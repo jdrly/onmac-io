@@ -12,7 +12,7 @@ Single pnpm workspace for `onmac.io` and all `<game>.onmac.io` static Astro site
 
 1. Create `sites/<game>/` with its own `package.json` (`@onmac/<game>`), `astro.config.mjs` (`site: 'https://<game>.onmac.io'`), layout, and theme.
 2. Add the site to `SITES` and (if driven by GitHub Releases) `REPO_MAP` in `.github/workflows/deploy.yml`.
-3. Create Cloudflare Pages project `onmac-<game>` (`wrangler pages project create onmac-<game> --production-branch=main`) and attach `<game>.onmac.io` as a custom domain (plus CNAME via `cf` if not auto-created).
+3. Create Cloudflare Pages project `onmac-<game>` (`wrangler pages project create onmac-<game> --production-branch=main --force`), attach `<game>.onmac.io` (`cf pages domains create onmac-<game> --name <game>.onmac.io`), and create its proxied CNAME (`cf dns records create -z onmac.io --body '{"type":"CNAME","name":"<game>.onmac.io","content":"onmac-<game>.pages.dev","proxied":true,"ttl":1}'`).
 4. Link `<game>.onmac.io` from `sites/hub/` and link back to `https://onmac.io` in the game site's footer.
 
 ## Cloudflare tooling
