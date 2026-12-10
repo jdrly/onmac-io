@@ -1,0 +1,17 @@
+{
+  "name": "onmac-io",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "dev:hub": "pnpm --filter @onmac/hub dev",
+    "build": "pnpm -r --filter './sites/*' build",
+    "check": "pnpm -r --filter './sites/*' check"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

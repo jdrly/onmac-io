@@ -1,0 +1,131 @@
+# Builds affected sites in this workspace and deploys each to its Cloudflare Pages project
+# (onmac-<site>).
+#   - On push to main: rebuilds only changed sites (or all sites if packages/shared changed).
+#   - On repository_dispatch (type: release): maps client_payload.repo to its site(s).
+#   - On workflow_dispatch: rebuilds all or a single selected site.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site to rebuild (or "all")
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - hub
+  repository_dispatch:
+    types: [release]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.select.outputs.sites }}
+      has_sites: ${{ steps.select.outputs.has_sites }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Select sites to build
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SITE: ${{ inputs.site }}
+          DISPATCH_REPO: ${{ github.event.client_payload.repo }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const { execSync } = require('node:child_process');
+
+          const ALL_SITES = ['hub'];
+          const REPO_MAP = {
+            // Example entries as game sites are added:
+            // 'jdrly/gw2-on-mac': ['gw2', 'hub'],
+            // 'jdrly/swtor-on-mac': ['sw', 'hub'],
+            // 'jdrly/swgl-on-mac': ['sw', 'hub'],
+          };
+
+          let selected = [];
+          const event = process.env.EVENT_NAME;
+
+          if (event === 'workflow_dispatch') {
+            selected = process.env.INPUT_SITE === 'all' ? ALL_SITES : [process.env.INPUT_SITE];
+          } else if (event === 'repository_dispatch') {
+            selected = REPO_MAP[process.env.DISPATCH_REPO] ?? [];
+          } else {
+            let files = [];
+            try {
+              files = execSync('git diff --name-only HEAD~1 HEAD', { encoding: 'utf8' })
+                .split('\n')
+                .filter(Boolean);
+            } catch {
+              selected = ALL_SITES;
+            }
+            if (selected.length === 0) {
+              const sharedChanged = files.some(
+                (f) =>
+                  f.startsWith('packages/shared/') ||
+                  f === 'package.json' ||
+                  f === 'pnpm-lock.yaml' ||
+                  f === 'pnpm-workspace.yaml',
+              );
+              if (sharedChanged) {
+                selected = ALL_SITES;
+              } else {
+                selected = ALL_SITES.filter((site) =>
+                  files.some((f) => f.startsWith(`sites/${site}/`)),
+                );
+              }
+            }
+          }
+
+          selected = [...new Set(selected)].filter((s) => ALL_SITES.includes(s));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `sites=${JSON.stringify(selected)}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `has_sites=${selected.length > 0}\n`);
+          console.log('Selected sites:', selected);
+          EOF
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.has_sites == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJson(needs.plan.outputs.sites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build ${{ matrix.site }}
+        run: pnpm --filter "@onmac/${{ matrix.site }}" build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Deploy ${{ matrix.site }} to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; skipping deploy for ${{ matrix.site }}"
+            exit 0
+          fi
+          pnpm exec wrangler pages deploy "sites/${{ matrix.site }}/dist" \
+            --project-name="onmac-${{ matrix.site }}" \
+            --branch=main

@@ -1,0 +1,10 @@
+{
+  "name": "@onmac/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./releases": "./src/releases.ts"
+  }
+}
