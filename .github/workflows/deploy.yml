@@ -1,13 +1,16 @@
 # Builds affected sites in this workspace and deploys each to its Cloudflare Pages project
 # (onmac-<site>).
 #   - On push to main: rebuilds only changed sites (or all sites if packages/shared changed).
-#   - On repository_dispatch (type: release): maps client_payload.repo to its site(s).
+#   - On GitHub release in this repo: maps tag prefix (e.g. quake1-v*) to affected site(s).
+#   - On repository_dispatch (type: release): maps client_payload.repo/tag to affected site(s).
 #   - On workflow_dispatch: rebuilds all or a single selected site.
 name: Deploy
 
 on:
   push:
     branches: [main]
+  release:
+    types: [published, edited, deleted]
   workflow_dispatch:
     inputs:
       site:
@@ -18,6 +21,12 @@ on:
         options:
           - all
           - hub
+          - quake
+          - quake1
+          - quake2
+          - quake3
+          - quake4
+          - quakelive
   repository_dispatch:
     types: [release]
 
@@ -40,18 +49,42 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_SITE: ${{ inputs.site }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_DRAFT: ${{ github.event.release.draft }}
           DISPATCH_REPO: ${{ github.event.client_payload.repo }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
         run: |
           node - <<'EOF'
           const fs = require('node:fs');
           const { execSync } = require('node:child_process');
 
-          const ALL_SITES = ['hub'];
+          const ALL_SITES = [
+            'hub',
+            'quake',
+            'quake1',
+            'quake2',
+            'quake3',
+            'quake4',
+            'quakelive',
+          ];
+
+          const TAG_PREFIX_MAP = [
+            { prefix: 'quake1-v', sites: ['quake1', 'quake', 'hub'] },
+            { prefix: 'quake2-v', sites: ['quake2', 'quake', 'hub'] },
+            { prefix: 'quake3-v', sites: ['quake3', 'quake', 'hub'] },
+            { prefix: 'quake4-v', sites: ['quake4', 'quake', 'hub'] },
+            { prefix: 'quakelive-v', sites: ['quakelive', 'quake', 'hub'] },
+          ];
+
           const REPO_MAP = {
-            // Example entries as game sites are added:
-            // 'jdrly/gw2-on-mac': ['gw2', 'hub'],
-            // 'jdrly/swtor-on-mac': ['sw', 'hub'],
-            // 'jdrly/swgl-on-mac': ['sw', 'hub'],
+            'jdrly/ql-on-mac': ['quakelive', 'quake', 'hub'],
+          };
+
+          const matchTag = (tag) => {
+            if (!tag) return [];
+            const hit = TAG_PREFIX_MAP.find((entry) => tag.startsWith(entry.prefix));
+            return hit ? hit.sites : [];
           };
 
           let selected = [];
@@ -59,8 +92,15 @@ jobs:
 
           if (event === 'workflow_dispatch') {
             selected = process.env.INPUT_SITE === 'all' ? ALL_SITES : [process.env.INPUT_SITE];
+          } else if (event === 'release') {
+            if (process.env.RELEASE_PRERELEASE !== 'true' && process.env.RELEASE_DRAFT !== 'true') {
+              selected = matchTag(process.env.RELEASE_TAG);
+            }
           } else if (event === 'repository_dispatch') {
-            selected = REPO_MAP[process.env.DISPATCH_REPO] ?? [];
+            selected = matchTag(process.env.DISPATCH_TAG);
+            if (selected.length === 0) {
+              selected = REPO_MAP[process.env.DISPATCH_REPO] ?? [];
+            }
           } else {
             let files = [];
             try {

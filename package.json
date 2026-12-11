@@ -8,6 +8,12 @@
   },
   "scripts": {
     "dev:hub": "pnpm --filter @onmac/hub dev",
+    "dev:quake": "pnpm --filter @onmac/quake dev",
+    "dev:quake1": "pnpm --filter @onmac/quake1 dev",
+    "dev:quake2": "pnpm --filter @onmac/quake2 dev",
+    "dev:quake3": "pnpm --filter @onmac/quake3 dev",
+    "dev:quake4": "pnpm --filter @onmac/quake4 dev",
+    "dev:quakelive": "pnpm --filter @onmac/quakelive dev",
     "build": "pnpm -r --filter './sites/*' build",
     "check": "pnpm -r --filter './sites/*' check"
   },

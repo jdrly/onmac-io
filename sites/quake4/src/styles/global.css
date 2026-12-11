@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root {
+  --c-bg: #0b0a09;
+  --c-surface: #151311;
+  --c-fg: #f4f1ec;
+  --c-fg-2: #b9b1a5;
+  --c-fg-3: #837a6f;
+  --c-accent: #78b833;
+  --c-accent-soft: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  --c-line: rgba(244, 241, 236, 0.1);
+  --c-line-strong: rgba(244, 241, 236, 0.22);
+}

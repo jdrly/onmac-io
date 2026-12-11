@@ -1,0 +1,216 @@
+---
+import {
+  GITHUB_PROFILE_URL,
+  ONMAC_HUB_URL,
+  QUAKE_HUB_URL,
+  QUAKE_LIST,
+  type QuakeGame,
+} from '../quake-catalog.ts';
+import type { ReleaseItem } from '../releases.ts';
+import FaqSection from './FaqSection.astro';
+import ReleasesSection from './ReleasesSection.astro';
+import StructuredData from './StructuredData.astro';
+
+interface Props {
+  game: QuakeGame;
+  releases: ReleaseItem[];
+}
+
+const { game, releases } = Astro.props;
+const latest = releases[0];
+const releasesUrl = `https://github.com/${game.repo}/releases`;
+const siblings = QUAKE_LIST.filter((g) => g.id !== game.id);
+---
+
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{game.name} — Native Apple Silicon Metal Port</title>
+    <meta name="description" content={game.description} />
+    <link rel="canonical" href={`${game.url}/`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={`${game.url}/`} />
+    <meta property="og:title" content={`${game.name} — Native Apple Silicon Metal Port`} />
+    <meta property="og:description" content={game.tagline} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <StructuredData
+      siteName={game.name}
+      siteDescription={game.description}
+      siteUrl={game.url}
+      apps={[{ game, latest }]}
+      faq={game.faq}
+    />
+  </head>
+
+  <body class="min-h-screen bg-[var(--c-bg)] text-[var(--c-fg)] antialiased selection:bg-[var(--c-accent-soft)] selection:text-[var(--c-accent)]">
+    <header class="sticky top-0 z-30 border-b border-[var(--c-line)] bg-[var(--c-bg)]/90 backdrop-blur">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+        <div class="flex items-center gap-3">
+          <a href={QUAKE_HUB_URL} class="font-mono text-xs uppercase tracking-wider text-[var(--c-fg-3)] hover:text-[var(--c-fg)]">
+            quake.onmac.io
+          </a>
+          <span class="text-[var(--c-line-strong)]">/</span>
+          <a href="#top" class="flex items-center gap-2 font-mono text-sm font-bold tracking-tight text-[var(--c-fg)]">
+            <span class="rounded border border-[var(--c-accent)] bg-[var(--c-accent-soft)] px-1.5 py-0.5 text-[11px] text-[var(--c-accent)]">
+              {game.short}
+            </span>
+            <span>{game.name}</span>
+          </a>
+        </div>
+
+        <nav aria-label="Page sections" class="hidden items-center gap-6 text-sm text-[var(--c-fg-2)] md:flex">
+          <a href="#features" class="hover:text-[var(--c-fg)]">Features</a>
+          <a href="#install" class="hover:text-[var(--c-fg)]">Install</a>
+          <a href="#faq" class="hover:text-[var(--c-fg)]">FAQ</a>
+          <a href="#releases" class="hover:text-[var(--c-fg)]">Releases</a>
+        </nav>
+
+        {
+          latest ? (
+            <a
+              href={latest.dmgUrl}
+              class="rounded bg-[var(--c-accent)] px-3.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-zinc-950 transition-opacity hover:opacity-90"
+            >
+              Download {latest.version}
+            </a>
+          ) : (
+            <a
+              href="#releases"
+              class="rounded border border-[var(--c-line-strong)] px-3.5 py-2 font-mono text-xs uppercase tracking-wider text-[var(--c-fg-2)] hover:text-[var(--c-fg)]"
+            >
+              In QA · Soon
+            </a>
+          )
+        }
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-20"
+          style="background: radial-gradient(60% 100% at 50% 0%, var(--c-accent), transparent 70%);"
+        />
+        <div class="relative mx-auto flex max-w-6xl flex-col gap-8 px-6 py-20 md:py-28">
+          <div class="flex flex-wrap items-center gap-3 font-mono text-xs uppercase tracking-widest">
+            <span class="rounded border border-[var(--c-accent)] bg-[var(--c-accent-soft)] px-2.5 py-1 text-[var(--c-accent)]">
+              {game.engine}
+            </span>
+            <span class="text-[var(--c-fg-3)]">{game.year}</span>
+            <span class="text-[var(--c-fg-3)]">·</span>
+            <span class="text-[var(--c-fg-3)]">{game.requirements}</span>
+          </div>
+
+          <h1 class="max-w-3xl text-4xl font-bold tracking-tight text-[var(--c-fg)] sm:text-5xl md:text-6xl">
+            {game.name}
+          </h1>
+
+          <p class="max-w-2xl text-lg leading-relaxed text-[var(--c-fg-2)] md:text-xl">
+            {game.description}
+          </p>
+
+          <div class="flex flex-wrap items-center gap-4 pt-2">
+            {
+              latest ? (
+                <a
+                  href={latest.dmgUrl}
+                  class="inline-flex items-center gap-2 rounded bg-[var(--c-accent)] px-6 py-3.5 font-mono text-sm font-bold uppercase tracking-wider text-zinc-950 transition-opacity hover:opacity-90"
+                >
+                  Download DMG · v{latest.version}
+                </a>
+              ) : (
+                <span class="inline-flex items-center gap-2 rounded border border-[var(--c-accent)]/50 bg-[var(--c-accent-soft)] px-6 py-3.5 font-mono text-sm font-semibold uppercase tracking-wider text-[var(--c-accent)]">
+                  Download coming soon (QA)
+                </span>
+              )
+            }
+            <a
+              href={QUAKE_HUB_URL}
+              class="inline-flex items-center gap-2 rounded border border-[var(--c-line-strong)] px-5 py-3.5 font-mono text-xs uppercase tracking-wider text-[var(--c-fg-2)] transition-colors hover:border-[var(--c-fg-3)] hover:text-[var(--c-fg)]"
+            >
+              All Quake Ports →
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" aria-labelledby="features-title" class="border-t border-[var(--c-line)]">
+        <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-16 md:py-24">
+          <div>
+            <p class="font-mono text-xs uppercase tracking-[0.2em] text-[var(--c-accent)]">Highlights</p>
+            <h2 id="features-title" class="mt-2 text-3xl font-semibold tracking-tight text-[var(--c-fg)] md:text-4xl">
+              Built natively for Apple Silicon
+            </h2>
+          </div>
+
+          <div class="grid gap-6 sm:grid-cols-2">
+            {
+              game.features.map((f) => (
+                <article class="rounded-lg border border-[var(--c-line)] bg-[var(--c-surface)] p-6">
+                  <h3 class="text-lg font-semibold text-[var(--c-fg)]">{f.title}</h3>
+                  <p class="mt-2 text-sm leading-relaxed text-[var(--c-fg-2)] md:text-base">{f.body}</p>
+                </article>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <section id="install" aria-labelledby="install-title" class="border-t border-[var(--c-line)]">
+        <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-16 md:py-24">
+          <div>
+            <p class="font-mono text-xs uppercase tracking-[0.2em] text-[var(--c-accent)]">Setup</p>
+            <h2 id="install-title" class="mt-2 text-3xl font-semibold tracking-tight text-[var(--c-fg)] md:text-4xl">
+              Up and running in minutes
+            </h2>
+          </div>
+
+          <ol class="grid gap-6 md:grid-cols-3">
+            {
+              game.installSteps.map((step, i) => (
+                <li class="rounded-lg border border-[var(--c-line)] bg-[var(--c-surface)] p-6">
+                  <span class="font-mono text-xs font-bold uppercase tracking-widest text-[var(--c-accent)]">
+                    0{i + 1}
+                  </span>
+                  <h3 class="mt-3 text-lg font-semibold text-[var(--c-fg)]">{step.title}</h3>
+                  <p class="mt-2 text-sm leading-relaxed text-[var(--c-fg-2)]">{step.body}</p>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </section>
+
+      <FaqSection items={game.faq} />
+      <ReleasesSection releases={releases} releasesUrl={releasesUrl} />
+    </main>
+
+    <footer class="border-t border-[var(--c-line)] bg-[var(--c-surface)]/50">
+      <div class="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-12 text-sm text-[var(--c-fg-3)]">
+        <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p class="font-mono text-xs uppercase tracking-widest text-[var(--c-fg)]">
+              {game.name} · Part of{' '}
+              <a href={ONMAC_HUB_URL} class="text-[var(--c-accent)] hover:underline">onmac.io</a>
+            </p>
+            <p class="mt-1.5 text-xs text-[var(--c-fg-3)]">
+              Unofficial native macOS port. Requires your own legally owned game data files. Quake is a trademark of id Software / ZeniMax Media.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-4 font-mono text-xs">
+            <a href={QUAKE_HUB_URL} class="hover:text-[var(--c-fg)]">All Quake</a>
+            {
+              siblings.map((s) => (
+                <a href={s.url} class="hover:text-[var(--c-fg)]">{s.title}</a>
+              ))
+            }
+            <a href={GITHUB_PROFILE_URL} class="hover:text-[var(--c-fg)]">GitHub</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

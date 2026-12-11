@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { QUAKE_HUB_URL, QUAKE_LIST } from '@onmac/shared';
 ---
 
 <!doctype html>
@@ -10,20 +11,71 @@ import '../styles/global.css';
     <title>onmac.io — Native Mac Game Ports</title>
     <meta
       name="description"
-      content="Standalone macOS Apple Silicon ports and launchers for PC games."
+      content="Standalone macOS Apple Silicon Metal ports, launchers, and release notes for PC games."
     />
     <link rel="canonical" href="https://onmac.io/" />
   </head>
   <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
-    <main class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-24">
-      <p class="font-mono text-xs uppercase tracking-widest text-zinc-500">onmac.io</p>
-      <h1 class="mt-3 text-4xl font-semibold tracking-tight text-white">
-        PC games on Apple Silicon.
-      </h1>
-      <p class="mt-4 text-base text-zinc-400">
-        Hub for standalone macOS ports, launchers, and release notes. Individual game portals are
-        moving here soon.
-      </p>
+    <main class="mx-auto flex min-h-screen max-w-4xl flex-col justify-center gap-12 px-6 py-24">
+      <div>
+        <p class="font-mono text-xs uppercase tracking-[0.2em] text-zinc-500">onmac.io</p>
+        <h1 class="mt-3 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+          PC games on Apple Silicon.
+        </h1>
+        <p class="mt-4 max-w-2xl text-base leading-relaxed text-zinc-400">
+          Hub for standalone macOS ports, direct-to-Metal renderers, and release notes.
+        </p>
+      </div>
+
+      <section aria-labelledby="portals-title" class="flex flex-col gap-4">
+        <h2 id="portals-title" class="font-mono text-xs uppercase tracking-[0.2em] text-zinc-500">
+          Portals
+        </h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <a
+            href={QUAKE_HUB_URL}
+            class="group flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/60 p-6 transition-colors hover:border-orange-500/60"
+          >
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs uppercase tracking-wider text-orange-400">
+                  quake.onmac.io
+                </span>
+                <span class="font-mono text-xs text-zinc-500">5 games · Metal</span>
+              </div>
+              <h3 class="mt-2 text-xl font-semibold text-white group-hover:text-orange-300">
+                Quake on Mac
+              </h3>
+              <p class="mt-2 text-sm text-zinc-400">
+                Quake 1, 2, 3, 4 &amp; Quake Live ported directly to Apple Metal.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2 font-mono text-[11px] text-zinc-500">
+              {QUAKE_LIST.map((g) => <span class="rounded border border-zinc-800 px-2 py-0.5">{g.short}</span>)}
+            </div>
+          </a>
+
+          <div class="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800/70 bg-zinc-900/30 p-6">
+            <div>
+              <span class="font-mono text-xs uppercase tracking-wider text-zinc-500">
+                Coming to onmac.io
+              </span>
+              <h3 class="mt-2 text-xl font-semibold text-zinc-300">More ports</h3>
+              <p class="mt-2 text-sm text-zinc-500">
+                GW2 on Mac and Star Wars on Mac portals are migrating here next.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-3 font-mono text-xs text-zinc-400">
+              <a href="https://gw2onmac.com" class="underline underline-offset-4 hover:text-white">
+                gw2onmac.com
+              </a>
+              <a href="https://swonmac.com" class="underline underline-offset-4 hover:text-white">
+                swonmac.com
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>

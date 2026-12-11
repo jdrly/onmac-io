@@ -1,0 +1,72 @@
+---
+import { AUTHOR_NAME, GITHUB_PROFILE_URL, type QuakeFaqItem, type QuakeGame } from '../quake-catalog.ts';
+import type { ReleaseItem } from '../releases.ts';
+
+interface Props {
+  siteName: string;
+  siteDescription: string;
+  siteUrl: string;
+  apps: Array<{ game: QuakeGame; latest?: ReleaseItem }>;
+  faq?: QuakeFaqItem[];
+}
+
+const { siteName, siteDescription, siteUrl, apps, faq = [] } = Astro.props;
+const home = new URL('/', siteUrl).href;
+const author = { '@id': `${home}#author` };
+
+const graph: Record<string, unknown>[] = [
+  {
+    '@type': 'WebSite',
+    '@id': `${home}#website`,
+    url: home,
+    name: siteName,
+    description: siteDescription,
+    inLanguage: 'en',
+    publisher: author,
+  },
+  {
+    '@type': 'Person',
+    '@id': `${home}#author`,
+    name: AUTHOR_NAME,
+    url: GITHUB_PROFILE_URL,
+    sameAs: [GITHUB_PROFILE_URL],
+  },
+  ...apps.map(({ game, latest }) => ({
+    '@type': 'SoftwareApplication',
+    '@id': `${home}#${game.id}`,
+    name: game.name,
+    url: game.url,
+    description: `${game.tagline} ${game.description}`,
+    applicationCategory: 'GameApplication',
+    operatingSystem: 'macOS 15 or later, Apple Silicon',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    author,
+    sameAs: [`https://github.com/${game.repo}`],
+    ...(latest && {
+      softwareVersion: latest.version,
+      datePublished: latest.publishedAt.toISOString(),
+      downloadUrl: latest.dmgUrl,
+    }),
+  })),
+];
+
+if (faq.length > 0) {
+  graph.push({
+    '@type': 'FAQPage',
+    '@id': `${home}#faq`,
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.a.map((p) => `<p>${p}</p>`).join(''),
+      },
+    })),
+  });
+}
+
+const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+---
+
+<script type="application/ld+json" is:inline set:html={json} />
