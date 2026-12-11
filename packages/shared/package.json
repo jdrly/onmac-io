@@ -5,6 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./releases": "./src/releases.ts"
+    "./releases": "./src/releases.ts",
+    "./quake-catalog": "./src/quake-catalog.ts",
+    "./sitemap": "./src/sitemap.ts",
+    "./components/ReleasesSection.astro": "./src/components/ReleasesSection.astro",
+    "./components/FaqSection.astro": "./src/components/FaqSection.astro",
+    "./components/StructuredData.astro": "./src/components/StructuredData.astro",
+    "./components/QuakeGameShell.astro": "./src/components/QuakeGameShell.astro"
   }
 }

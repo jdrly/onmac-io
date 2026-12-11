@@ -1,0 +1,14 @@
+---
+import '../styles/global.css';
+import { getCollection } from 'astro:content';
+import { QUAKE_GAMES, sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
+import QuakeGameShell from '@onmac/shared/components/QuakeGameShell.astro';
+
+const game = QUAKE_GAMES.quake3;
+const entries = await getCollection('releases');
+const releases: ReleaseItem[] = sortReleasesDesc(
+  entries.map((e) => ({ id: e.id, ...e.data })),
+);
+---
+
+<QuakeGameShell game={game} releases={releases} />
