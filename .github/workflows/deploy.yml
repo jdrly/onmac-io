@@ -69,6 +69,9 @@ jobs:
             'quakelive',
           ];
 
+          // Only sites in LIVE_SITES auto-deploy on push/release. Add Quake sites here on launch day.
+          const LIVE_SITES = ['hub'];
+
           const TAG_PREFIX_MAP = [
             { prefix: 'quake1-v', sites: ['quake1', 'quake', 'hub'] },
             { prefix: 'quake2-v', sites: ['quake2', 'quake', 'hub'] },
@@ -128,7 +131,8 @@ jobs:
             }
           }
 
-          selected = [...new Set(selected)].filter((s) => ALL_SITES.includes(s));
+          const allowed = event === 'workflow_dispatch' ? ALL_SITES : LIVE_SITES;
+          selected = [...new Set(selected)].filter((s) => allowed.includes(s));
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `sites=${JSON.stringify(selected)}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `has_sites=${selected.length > 0}\n`);
           console.log('Selected sites:', selected);
