@@ -1,4 +1,2 @@
 User-agent: *
-Allow: /
-
-Sitemap: https://quake1.onmac.io/sitemap.xml
+Disallow: /
