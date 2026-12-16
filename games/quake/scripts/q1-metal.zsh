@@ -1990,7 +1990,7 @@ PLIST
   fi
   printf 'APPL????' >"$app/Contents/PkgInfo"
 
-  cc -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -ffile-prefix-map="$ROOT/"= \
+  cc -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -ffile-prefix-map="$ROOT/"= -ffile-prefix-map="$SHARED/"= \
     -o "$app/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "applauncher failed to compile"
   if [[ "$UNAME_S" == Darwin ]]; then
     strip -x "$app/Contents/MacOS/launch" >/dev/null 2>&1 || die "strip failed on launch"
@@ -2106,7 +2106,7 @@ bundle_stamp() {
   local swift="$ROOT/app" from="${Q1M_FIRSTSTART:-$ROOT/app/.build}"
   local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$SHARED/.cache/sparkle-$SPARKLE_VERSION}}"
   local -a inputs=(
-    "$Q1M_HERE"/{common,platform,q1-metal,release/sparkle}.zsh "$Q1M_HERE/q1-nquake.list"
+    "$SHARED"/scripts/{common,platform,sparkle}.zsh "$Q1M_HERE/q1-metal.zsh" "$Q1M_HERE/q1-nquake.list"
     "$SHARED"/applauncher/applauncher*.(c|h)
     "$swift"/**/*(.) "$SHARED"/kit/**/*(.) "$ROOT"/release/AppIcon.icon/**/*(N.)
     "$ROOT"/docs/design-assets/q1-*(N.) "$Q1M_ENTITLEMENTS"(N.)

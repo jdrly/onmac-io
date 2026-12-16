@@ -191,7 +191,7 @@ jobs:
           done
           test ! -e "$RUNNER_TEMP/pack/QuakeNative.app/Contents/MacOS/FirstStart"
           test ! -e "$RUNNER_TEMP/pack/QuakeNative.app/Contents/Frameworks/Sparkle.framework"
-          test -z "$(git status --porcelain -- glmt/)"
+          test -z "$(git status --porcelain -- ../shared/applauncher/)"
           test ! -e work/q1
       - name: Verify prebuilt q1mtl.metallib with q1mtlshadercheck
         run: |
