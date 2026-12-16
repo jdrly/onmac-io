@@ -19,7 +19,7 @@ work=${QL_WORK:-$root/work}
 out="$work/release/quake-native/$version"
 identity=-
 repo=example/quake-native
-shared="${repo:h}/shared"
+shared="${root:h}/shared"
 if [[ $mode == --dry-run ]]; then
   out="$out-dry-run"
 elif [[ $mode == --sign-only || $mode == --no-notarize ]]; then
@@ -38,7 +38,7 @@ feed="https://github.com/$repo/releases/latest/download/appcast.xml"
 prefix="https://github.com/$repo/releases/download/v$version/"
 app="$out/$name.app"
 dmg="$out/Quake-Native-$version.dmg"
-source scripts/release/sparkle.zsh
+source "$shared/scripts/sparkle.zsh"
 sparkle=$(sparkle_dir "${root:h}/shared/.cache")
 driver="$root/scripts/q1-metal.zsh"
 "$driver" build
@@ -68,7 +68,7 @@ Q1M_BUILD_LOCK="$tmp/install.lock" Q1M_BUNDLE=app Q1M_APP="$app" Q1M_APP_VERSION
   Q1M_BUNDLE_ID="$identifier" Q1M_BUNDLE_NAME="$name" Q1N_SWIFT6=1 Q1M_SPARKLE="$sparkle" \
   Q1M_SIGN_IDENTITY="$identity" Q1M_ENTITLEMENTS="$root/scripts/release/quake-native.entitlements.plist" \
   Q1M_FEED_URL="$feed" Q1M_ED_PUBLIC_KEY="$key" "$driver" install
-BUNDLE_ID="$identifier" app/scripts/check-bundle.zsh "$app" release
+BUNDLE_ID="$identifier" "$shared/scripts/check-bundle.zsh" "$app" release
 plist="$app/Contents/Info.plist"
 res="$app/Contents/Resources"
 [[ $(plutil -extract CFBundleVersion raw "$plist") == "$version" &&
