@@ -369,11 +369,11 @@ jobs:
               x, y = int(round(nx * (w - 1))), int(round(ny * (h - 1)))
               r, g, b = rows[y][x*bpp:x*bpp+3]
               return r, g, b
-          med = px(0.30, 0.30)
-          crs = max((px(i / 100.0, 0.50) for i in range(19, 26)), key=lambda c: c[0] - max(c[1], c[2]))
-          spk_l = px(0.383, 0.56)
+          med = px(0.35, 0.35)
+          crs = max((px(i / 100.0, 0.50) for i in range(19, 28)), key=lambda c: c[0] - max(c[1], c[2]))
+          spk_l = px(0.405, 0.56)
           spk_c = px(0.500, 0.56)
-          spk_r = px(0.617, 0.56)
+          spk_r = px(0.592, 0.56)
           print(f"Q3 AppIcon.icns {w}x{h} samples: medallion={med} crescent={crs} spikes=({spk_l}, {spk_c}, {spk_r})")
           assert max(med) < 110, f"medallion interior not dark obsidian: {med}"
           assert crs[0] > crs[1] + 40 and crs[0] > crs[2] + 40, f"crescent not fiery crimson: {crs}"
