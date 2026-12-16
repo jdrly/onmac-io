@@ -16,9 +16,16 @@ packages/
 sites/
   hub/         onmac.io (live)
   quake/       quake.onmac.io + quake1..quakelive.onmac.io (gated off in deploy.yml until launch)
+social/        Launch posts, release announcements, and marketing drafts (see social/AGENTS.md)
 ```
 
-Each game under `games/<game>/` has its own `AGENTS.md`, `README.md`, renderer, patches, `app/` launcher, `release/` assets, `scripts/`, and GitHub Actions workflow under `.github/workflows/`.
+Each game under `games/<game>/` has its own `AGENTS.md`, `README.md`, renderer, patches, `app/` launcher, `release/` assets, `scripts/`, and GitHub Actions workflow under `.github/workflows/`. Websites and social follow `sites/AGENTS.md` and `social/AGENTS.md`.
+
+## Issue labels (Zeron dispatch lanes)
+
+- Game lanes: `game:quake1`, `game:quake2`, `game:quake3`, `game:quake-live` (optional `area:games` for cross-game tracking; `area:shared` for `games/shared/**`, which runs serialized because it triggers all four game CIs).
+- Web & Social lane: `area:web-social` (plus `area:web` or `area:social` sub-labels).
+- Workflow skip labels: `ready-for-human`, `needs-info`, `needs-triage`, `wontfix`.
 
 ## Shared drivers stay external
 
