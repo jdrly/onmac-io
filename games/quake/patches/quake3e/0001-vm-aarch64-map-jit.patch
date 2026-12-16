@@ -1,0 +1,134 @@
+diff --git a/code/qcommon/vm.c b/code/qcommon/vm.c
+index 97b1c2f..aa4f88d 100644
+--- a/code/qcommon/vm.c
++++ b/code/qcommon/vm.c
+@@ -1935,6 +1935,13 @@ vm_t *VM_Create( vmIndex_t index, syscall_t systemCalls, dllSyscall_t dllSyscall
+ 
+ 	Com_Printf( "%s loaded in %d bytes on the hunk\n", vm->name, remaining - Hunk_MemoryRemaining() );
+ 
++	{
++		const char *debugEnv = getenv( "Q3M_DEBUG" );
++		if ( debugEnv && *debugEnv && strcmp( debugEnv, "0" ) != 0 ) {
++			Com_Printf( "[q3m-vm] %s: %s (codeLength=%u)\n", vm->name, vm->compiled ? "compiled" : "interpreted", vm->codeLength );
++		}
++	}
++
+ 	return vm;
+ }
+ 
+diff --git a/code/qcommon/vm_aarch64.c b/code/qcommon/vm_aarch64.c
+index 26e77e1..cdbb392 100644
+--- a/code/qcommon/vm_aarch64.c
++++ b/code/qcommon/vm_aarch64.c
+@@ -35,6 +35,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <math.h>
++#if defined(__APPLE__) && defined(__aarch64__)
++#include <errno.h>
++#include <pthread.h>
++#include <libkern/OSCacheControl.h>
++#endif
+ #endif
+ 
+ #include "vm_local.h"
+@@ -231,8 +236,44 @@ static int VM_SearchLiteral( const uint32_t value )
+ #endif
+ 
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++static qboolean jitWriteUnlocked = qfalse;
++static vm_t *jitCompilingVM = NULL;
++
++static void VM_Destroy_Compiled( vm_t *vm );
++
++static void VM_JitWriteUnlock( vm_t *vm )
++{
++	if ( !jitWriteUnlocked ) {
++		pthread_jit_write_protect_np( 0 );
++		jitWriteUnlocked = qtrue;
++	}
++	jitCompilingVM = vm;
++}
++
++static void VM_JitWriteLock( void )
++{
++	if ( jitWriteUnlocked ) {
++		pthread_jit_write_protect_np( 1 );
++		jitWriteUnlocked = qfalse;
++	}
++	jitCompilingVM = NULL;
++}
++#endif
++
++
+ static void VM_FreeBuffers( void )
+ {
++#if defined(__APPLE__) && defined(__aarch64__)
++	if ( jitWriteUnlocked ) {
++		pthread_jit_write_protect_np( 1 );
++		jitWriteUnlocked = qfalse;
++	}
++	if ( jitCompilingVM ) {
++		VM_Destroy_Compiled( jitCompilingVM );
++		jitCompilingVM = NULL;
++	}
++#endif
+ 	// should be freed in reversed allocation order
+ 	//if ( instructionOffsets ) {
+ 	//	Z_Free( instructionOffsets );
+@@ -2286,6 +2327,24 @@ __recompile:
+ 			Com_Printf( S_COLOR_WARNING "%s(%s): VirtualAlloc failed\n", __func__, vm->name );
+ 			return qfalse;
+ 		}
++#elif defined(__APPLE__) && defined(__aarch64__)
++		if ( !pthread_main_np() ) {
++			VM_FreeBuffers();
++			Com_Printf( S_COLOR_WARNING "%s(%s): JIT compilation requires the main thread\n", __func__, vm->name );
++			return qfalse;
++		}
++		if ( !pthread_jit_write_protect_supported_np() ) {
++			VM_FreeBuffers();
++			Com_Printf( S_COLOR_WARNING "%s(%s): pthread_jit_write_protect_np not supported\n", __func__, vm->name );
++			return qfalse;
++		}
++		vm->codeBase.ptr = mmap( NULL, allocSize, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0 );
++		if ( vm->codeBase.ptr == MAP_FAILED ) {
++			vm->codeBase.ptr = NULL;
++			VM_FreeBuffers();
++			Com_Printf( S_COLOR_WARNING "%s(%s): mmap(MAP_JIT) failed (errno=%i)\n", __func__, vm->name, errno );
++			return qfalse;
++		}
+ #else
+ 		vm->codeBase.ptr = mmap( NULL, allocSize, PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0 );
+ 		if ( vm->codeBase.ptr == MAP_FAILED ) {
+@@ -2299,6 +2358,9 @@ __recompile:
+ 		vm->codeSize = compiledOfs;
+ 		code = (uint32_t*)vm->codeBase.ptr;
+ 		litBase = (uint32_t*)(vm->codeBase.ptr + compiledOfs);
++#if defined(__APPLE__) && defined(__aarch64__)
++		VM_JitWriteUnlock( vm );
++#endif
+ 		goto __recompile;
+ 	}
+ 
+@@ -2312,6 +2374,10 @@ __recompile:
+ 	}
+ #endif
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++	VM_JitWriteLock();
++#endif
++
+ #ifdef DUMP_CODE
+ 	dump_code( vm->name, code, compiledOfs / 4 );
+ #endif
+@@ -2337,6 +2403,8 @@ __recompile:
+ 			return qfalse;
+ 		}
+ 	}
++#elif defined(__APPLE__) && defined(__aarch64__)
++	sys_icache_invalidate( vm->codeBase.ptr, vm->codeLength );
+ #else
+ 	if ( mprotect( vm->codeBase.ptr, vm->codeLength, PROT_READ | PROT_EXEC ) ) {
+ 		VM_Destroy_Compiled( vm );

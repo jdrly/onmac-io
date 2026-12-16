@@ -1,0 +1,335 @@
+diff --git a/src/vid_sdl2.c b/src/vid_sdl2.c
+index dad8fcc7..25db7283 100644
+--- a/src/vid_sdl2.c
++++ b/src/vid_sdl2.c
+@@ -37,12 +37,16 @@ void Sys_ActiveAppChanged (void);
+ #endif
+ 
+ #ifdef __APPLE__
++#ifndef RENDERER_OPTION_METAL
+ #include <OpenGL/gl.h>
+ #include <OpenGL/OpenGL.h>
++#endif
+ #include "in_osx.h"
+ #else
++#ifndef RENDERER_OPTION_METAL
+ #include <GL/gl.h>
+ #endif
++#endif
+ 
+ #include "ezquake-icon.c"
+ #include "keys.h"
+@@ -61,8 +65,20 @@ void Sys_ActiveAppChanged (void);
+ #include "r_renderer.h"
+ #include "r_program.h"
+ 
++#ifdef RENDERER_OPTION_METAL
++int MTL_SDL_WindowFlags(void);
++void *MTL_SDL_CreateContext(SDL_Window *window);
++void MTL_SDL_DestroyContext(void *ctx);
++void MTL_SDL_GetDrawableSize(SDL_Window *window, int *w, int *h);
++void MTL_SDL_Resize(SDL_Window *window);
++void MTL_Present(void);
++int MTL_SetSwapInterval(int interval);
++void MTL_ProgramsPrecreate(void);
++void MTL_FramebufferSetFiltering(qbool linear);
++#else
+ SDL_GLContext GLM_SDL_CreateContext(SDL_Window* window);
+ SDL_GLContext GLC_SDL_CreateContext(SDL_Window* window);
++#endif
+ 
+ #ifdef __linux__
+ // This is hack to ignore keyboard events we receive between FOCUS_GAINED & TAKE_FOCUS
+@@ -105,7 +121,32 @@ static void VID_UpdateConRes(void);
+ void IN_Restart_f(void);
+ 
+ static SDL_Window       *sdl_window;
++#ifdef RENDERER_OPTION_METAL
++static void             *sdl_context;
++
++static float VID_MTL_PixelScale(void)
++{
++	int points = 0, pixels = 0;
++
++	if (!sdl_window) {
++		return 1.0f;
++	}
++	SDL_GetWindowSize(sdl_window, &points, NULL);
++	MTL_SDL_GetDrawableSize(sdl_window, &pixels, NULL);
++	return (points > 0 && pixels > points) ? (float)pixels / (float)points : 1.0f;
++}
++
++static void VID_MTL_UpdateSize(void)
++{
++	if (!sdl_window) {
++		return;
++	}
++	MTL_SDL_Resize(sdl_window);
++	MTL_SDL_GetDrawableSize(sdl_window, &glConfig.vidWidth, &glConfig.vidHeight);
++}
++#else
+ static SDL_GLContext    sdl_context;
++#endif
+ 
+ glconfig_t glConfig;
+ qbool vid_hwgamma_enabled = false;
+@@ -271,11 +312,31 @@ qbool IN_QuakeMouseCursorRequired(void)
+ 	return mouse_active && IN_MouseTrackingRequired() && !IN_OSMouseCursorRequired();
+ }
+ 
++#ifdef RENDERER_OPTION_METAL
++static void VID_WindowCentre(int *x, int *y)
++{
++	int w = 0, h = 0;
++
++	SDL_GetWindowSize(sdl_window, &w, &h);
++	*x = w / 2;
++	*y = h / 2;
++}
++#else
++static void VID_WindowCentre(int *x, int *y)
++{
++	*x = glConfig.vidWidth / 2;
++	*y = glConfig.vidHeight / 2;
++}
++#endif
++
+ static void IN_SnapMouseBackToCentre(void)
+ {
+-	SDL_WarpMouseInWindow(sdl_window, glConfig.vidWidth / 2, glConfig.vidHeight / 2);
+-	old_x = glConfig.vidWidth / 2;
+-	old_y = glConfig.vidHeight / 2;
++	int x, y;
++
++	VID_WindowCentre(&x, &y);
++	SDL_WarpMouseInWindow(sdl_window, x, y);
++	old_x = x;
++	old_y = y;
+ }
+ 
+ static void in_raw_callback(cvar_t *var, char *value, qbool *cancel)
+@@ -597,9 +658,17 @@ static void window_event(SDL_WindowEvent *event)
+ 			break;
+ 
+ 		case SDL_WINDOWEVENT_RESIZED:
++#ifdef RENDERER_OPTION_METAL
++		case SDL_WINDOWEVENT_SIZE_CHANGED:
++			VID_MTL_UpdateSize();
++			if ((flags & SDL_WINDOW_FULLSCREEN) && (!r_conwidth.integer || !r_conheight.integer))
++				VID_UpdateConRes();
++#endif
+ 			if (!(flags & SDL_WINDOW_FULLSCREEN)) {
++#ifndef RENDERER_OPTION_METAL
+ 				glConfig.vidWidth = event->data1;
+ 				glConfig.vidHeight = event->data2;
++#endif
+ 				if (r_win_save_size.integer) {
+ 					Cvar_LatchedSetValue(&vid_win_width, event->data1);
+ 					Cvar_LatchedSetValue(&vid_win_height, event->data2);
+@@ -931,8 +1000,13 @@ static void HandleEvents(void)
+ 		mx = pos_x - old_x;
+ 		my = pos_y - old_y;
+ 
+-		cursor_x = min(max(0, cursor_x + (pos_x - glConfig.vidWidth / 2) * factor), VID_RenderWidth2D());
+-		cursor_y = min(max(0, cursor_y + (pos_y - glConfig.vidHeight / 2) * factor), VID_RenderHeight2D());
++		{
++			int centre_x, centre_y;
++
++			VID_WindowCentre(&centre_x, &centre_y);
++			cursor_x = min(max(0, cursor_x + (pos_x - centre_x) * factor), VID_RenderWidth2D());
++			cursor_y = min(max(0, cursor_y + (pos_y - centre_y) * factor), VID_RenderHeight2D());
++		}
+ 
+ 		IN_SnapMouseBackToCentre();
+ 	}
+@@ -961,7 +1035,11 @@ void VID_Shutdown(qbool restart)
+ 	R_Shutdown(restart ? r_shutdown_restart : r_shutdown_full);
+ 
+ 	if (sdl_context) {
++#ifdef RENDERER_OPTION_METAL
++		MTL_SDL_DestroyContext(sdl_context);
++#else
+ 		SDL_GL_DeleteContext(sdl_context);
++#endif
+ 		sdl_context = NULL;
+ 	}
+ 
+@@ -970,7 +1048,9 @@ void VID_Shutdown(qbool restart)
+ 		sdl_window = NULL;
+ 	}
+ 
++#ifndef RENDERER_OPTION_METAL
+ 	SDL_GL_ResetAttributes();
++#endif
+ 
+ 	if (SDL_WasInit(SDL_INIT_VIDEO) != 0) {
+ 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
+@@ -1201,6 +1281,7 @@ const SDL_DisplayMode *VID_GetDisplayMode(int index)
+ 	return &modelist[index];
+ }
+ 
++#ifndef RENDERER_OPTION_METAL
+ static void VID_SDL_GL_SetupWindowAttributes(int options)
+ {
+ 	SDL_GL_ResetAttributes();
+@@ -1215,7 +1296,14 @@ static void VID_SDL_GL_SetupWindowAttributes(int options)
+ 	}
+ 	SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, options & VID_GAMMACORRECTED ? 1 : 0);
+ }
++#endif
+ 
++#ifdef RENDERER_OPTION_METAL
++static void *VID_SDL_SetupContext(void)
++{
++	return MTL_SDL_CreateContext(sdl_window);
++}
++#else
+ static SDL_GLContext VID_SDL_GL_SetupContextAttributes(void)
+ {
+ #ifdef EZ_MULTIPLE_RENDERERS
+@@ -1247,6 +1335,7 @@ static SDL_GLContext VID_SDL_GL_SetupContextAttributes(void)
+ 
+ 	return NULL;
+ }
++#endif
+ 
+ static int VID_SetWindowIcon(SDL_Window *sdl_window)
+ {
+@@ -1393,7 +1482,11 @@ static void VID_SDL_Init(void)
+ 
+ 	VID_SDL_InitSubSystem();
+ 
++#ifdef RENDERER_OPTION_METAL
++	flags = SDL_WINDOW_RESIZABLE | MTL_SDL_WindowFlags() | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN;
++#else
+ 	flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN;
++#endif
+ 	// MEAG: deliberately not specifying SDL_WINDOW_ALLOW_HIGHDPI as in our current workflow, it
+ 	//          breaks retina devices (we ask for display resolution and get told lower value)
+ 	//       Understand this is meant to be helped by NSHighResolutionCapable in Info.plist, but
+@@ -1458,7 +1551,9 @@ static void VID_SDL_Init(void)
+ 				}
+ 
+ 				sdl_window = NULL;
++#ifndef RENDERER_OPTION_METAL
+ 				VID_SDL_GL_SetupWindowAttributes(vid_options[i]);
++#endif
+ 				VID_SetupModeList();
+ 				VID_SetupResolution();
+ 				sdl_window = VID_SDL_CreateWindow(flags);
+@@ -1467,13 +1562,23 @@ static void VID_SDL_Init(void)
+ 					VID_SetWindowResolution();
+ 
+ 					// Try to create context and see what we get
++#ifdef RENDERER_OPTION_METAL
++					sdl_context = VID_SDL_SetupContext();
++#else
+ 					sdl_context = VID_SDL_GL_SetupContextAttributes();
++#endif
+ 
+ 					if (!sdl_context) {
+ 						SDL_DestroyWindow(sdl_window);
+ 						sdl_window = NULL;
++#ifdef RENDERER_OPTION_METAL
++						break;
++#endif
+ 					}
+ 					else {
++#ifdef RENDERER_OPTION_METAL
++						VID_MTL_UpdateSize();
++#endif
+ 						break;
+ 					}
+ 				}
+@@ -1549,7 +1654,11 @@ static void VID_SDL_Init(void)
+ 
+ static void VID_SwapBuffers (void)
+ {
++#ifdef RENDERER_OPTION_METAL
++	MTL_Present();
++#else
+ 	SDL_GL_SwapWindow(sdl_window);
++#endif
+ }
+ 
+ static void VID_SwapBuffersWithVsyncFix(void)
+@@ -1558,7 +1667,11 @@ static void VID_SwapBuffersWithVsyncFix(void)
+ 
+ 	time_before_swap = Sys_DoubleTime();
+ 
++#ifdef RENDERER_OPTION_METAL
++	MTL_Present();
++#else
+ 	SDL_GL_SwapWindow(sdl_window);
++#endif
+ 
+ 	vid_last_swap_time = Sys_DoubleTime();
+ 	vid_vsync_lag = vid_last_swap_time - time_before_swap;
+@@ -1589,6 +1702,9 @@ void R_BeginRendering(int *x, int *y, int *width, int *height)
+ void R_EndRendering(void)
+ {
+ 	if (r_swapInterval.modified) {
++#ifdef RENDERER_OPTION_METAL
++		MTL_SetSwapInterval(r_swapInterval.integer);
++#else
+ 		if (r_swapInterval.integer == 0) {
+ 			if (SDL_GL_SetSwapInterval(0)) {
+ 				Con_Printf("vsync: Failed to disable vsync...\n");
+@@ -1611,6 +1727,7 @@ void R_EndRendering(void)
+ 				Con_Printf("vsync: Failed to enable vsync...\n");
+ 			}
+ 		}
++#endif
+ 
+ 		r_swapInterval.modified = false;
+     }
+@@ -1783,7 +1900,11 @@ static void VID_Startup(void)
+ 	// last chance
+ 	CachePics_AtlasFrame();
+ 	// compile all programs
++#ifdef RENDERER_OPTION_METAL
++	MTL_ProgramsPrecreate();
++#else
+ 	R_ProgramCompileAll();
++#endif
+ 
+ 	Cvar_ClearAllModifiedFlags(CVAR_RELOAD_GFX);
+ }
+@@ -1902,8 +2023,15 @@ static void VID_UpdateConRes(void)
+ 
+ 	// Default
+ 	if (r_conwidth.integer == 0 && r_conheight.integer == 0) {
++#ifdef RENDERER_OPTION_METAL
++		float conscale = r_conscale.value * VID_MTL_PixelScale();
++
++		vid.width = vid.conwidth = bound(320, (int)(vidWidth  / conscale), vidWidth);
++		vid.height = vid.conheight = bound(200, (int)(vidHeight / conscale), vidHeight);
++#else
+ 		vid.width = vid.conwidth = bound(320, (int)(vidWidth  / r_conscale.value), vidWidth);
+ 		vid.height = vid.conheight = bound(200, (int)(vidHeight / r_conscale.value), vidHeight);
++#endif
+ 
+ 		set_width = set_height = true;
+ 	}
+@@ -1947,7 +2075,9 @@ static void VID_UpdateConRes(void)
+ 	Con_CheckResize();
+ }
+ 
++#ifndef RENDERER_OPTION_METAL
+ void GL_FramebufferSetFiltering(qbool linear);
++#endif
+ 
+ static void framebuffer_smooth_changed_callback(cvar_t* var, char* string, qbool* cancel)
+ {
+@@ -1957,7 +2087,11 @@ static void framebuffer_smooth_changed_callback(cvar_t* var, char* string, qbool
+ 		return;
+ 	}
+ 
++#ifdef RENDERER_OPTION_METAL
++	MTL_FramebufferSetFiltering(string[0] == '1');
++#else
+ 	GL_FramebufferSetFiltering(string[0] == '1');
++#endif
+ }
+ 
+ static void conres_changed_callback(cvar_t *var, char *string, qbool *cancel)

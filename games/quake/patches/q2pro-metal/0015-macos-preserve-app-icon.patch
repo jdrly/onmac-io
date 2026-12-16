@@ -1,0 +1,19 @@
+diff --git a/src/unix/video/sdl.c b/src/unix/video/sdl.c
+index af827a49..8c1e20e4 100644
+--- a/src/unix/video/sdl.c
++++ b/src/unix/video/sdl.c
+@@ -34,3 +34,5 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ #include "system/system.h"
++#ifndef __APPLE__
+ #include "../res/q2pro.xbm"
++#endif
+ #include <SDL.h>
+@@ -405,2 +407,3 @@ static bool init(void)
+
++#ifndef __APPLE__
+     SDL_Surface *icon = SDL_CreateRGBSurfaceWithFormatFrom(q2icon_bits, q2icon_width, q2icon_height,
+@@ -417,3 +420,4 @@ static bool init(void)
+     }
++#endif
+
+ #if USE_METAL

@@ -1,0 +1,282 @@
+diff --git a/src/client/client.h b/src/client/client.h
+index 9a100cb0..b5b7acb1 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -257,4 +257,5 @@ typedef struct {
+     char        layout[MAX_NET_STRING];     // general 2D overlay
+     int         inventory[MAX_ITEMS];
++    struct { byte weapon, ammo; } bar_items[12];
+
+     //
+@@ -534,4 +535,5 @@ extern char         cl_cmdbuf_text[MAX_STRING_CHARS];
+ //
+ extern cvar_t   *ch_weapon;
++extern cvar_t   *scr_weaponbar;
+ extern cvar_t   *cl_gun;
+ extern cvar_t   *cl_gunalpha;
+@@ -1012,4 +1014,5 @@ void    SCR_ClearCenterPrints(void);
+ void    SCR_BeginLoadingPlaque(void);
+ void    SCR_EndLoadingPlaque(void);
++void    SCR_UpdateWeaponItem(int index, const char *name);
+ byte    SCR_WeaponSlot(const char *model);
+ void    SCR_RegisterMedia(void);
+diff --git a/src/client/main.c b/src/client/main.c
+index 7fc8d41b..4292b67a 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -28,4 +28,5 @@ cvar_t  *cl_timeout;
+ cvar_t  *cl_predict;
+ cvar_t  *ch_weapon;
++cvar_t  *scr_weaponbar;
+ cvar_t  *cl_gun;
+ cvar_t  *cl_gunalpha;
+@@ -193,5 +194,5 @@ static void CL_UpdateGunSetting(void)
+         nogun = 2;
+     } else if (cl_gun->integer == 0 || (info_hand->integer == 2 && cl_gun->integer == 1)) {
+-        nogun = ch_weapon->integer ? 2 : 1;
++        nogun = (ch_weapon->integer || scr_weaponbar->integer) ? 2 : 1;
+     } else {
+         nogun = 0;
+@@ -2731,4 +2732,6 @@ static void CL_InitLocal(void)
+     ch_weapon = Cvar_Get("ch_weapon", "0", CVAR_ARCHIVE);
+     ch_weapon->changed = cl_gun_changed;
++    scr_weaponbar = Cvar_Get("scr_weaponbar", "0", CVAR_ARCHIVE);
++    scr_weaponbar->changed = cl_gun_changed;
+     cl_gun = Cvar_Get("cl_gun", "1", CVAR_ARCHIVE);
+     cl_gun->changed = cl_gun_changed;
+diff --git a/src/client/precache.c b/src/client/precache.c
+index 7a0ba54d..50962017 100644
+--- a/src/client/precache.c
++++ b/src/client/precache.c
+@@ -424,4 +424,7 @@ void CL_UpdateConfigstring(int index)
+     const char *s = cl.configstrings[index];
+
++    if (index > cl.csr.items && index < cl.csr.items + MAX_ITEMS)
++        SCR_UpdateWeaponItem(index - cl.csr.items, s);
++
+     if (index >= cl.csr.models + 2 && index < cl.csr.models + cl.csr.max_models)
+         cl.weapon_crosshair[index - cl.csr.models] = SCR_WeaponSlot(s);
+diff --git a/src/client/screen.c b/src/client/screen.c
+index e9818576..526e106f 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -103,4 +103,38 @@ static crosshair_t crosshairs[] = {
+ };
+
++static struct weapon_bar_entry {
++    const char *name, *ammo, *icon;
++    int low;
++    qhandle_t pic;
++} bar_weapons[] = {
++    { NULL },
++    { "Blaster", NULL, "w_blaster", 0 },
++    { "Super Shotgun", "Shells", "w_sshotgun", 4 },
++    { "Shotgun", "Shells", "w_shotgun", 3 },
++    { "Machinegun", "Bullets", "w_machinegun", 10 },
++    { "Chaingun", "Bullets", "w_chaingun", 20 },
++    { "Grenades", "Grenades", "a_grenades", 2 },
++    { "Grenade Launcher", "Grenades", "w_glauncher", 2 },
++    { "Rocket Launcher", "Rockets", "w_rlauncher", 2 },
++    { "HyperBlaster", "Cells", "w_hyperblaster", 10 },
++    { "Railgun", "Slugs", "w_railgun", 2 },
++    { "BFG10K", "Cells", "w_bfg", 50 },
++};
++
++void SCR_UpdateWeaponItem(int index, const char *name)
++{
++    _Static_assert(q_countof(bar_weapons) == q_countof(cl.bar_items), "weapon count");
++    for (size_t i = 1; i < q_countof(bar_weapons); i++) {
++        if (!Q_stricmp(name, bar_weapons[i].name))
++            cl.bar_items[i].weapon = index;
++        else if (cl.bar_items[i].weapon == index)
++            cl.bar_items[i].weapon = 0;
++        if (bar_weapons[i].ammo && !Q_stricmp(name, bar_weapons[i].ammo))
++            cl.bar_items[i].ammo = index;
++        else if (cl.bar_items[i].ammo == index)
++            cl.bar_items[i].ammo = 0;
++    }
++}
++
+ static cvar_t   *scr_chathud;
+ static cvar_t   *scr_chathud_lines;
+@@ -1395,4 +1429,7 @@ void SCR_RegisterMedia(void)
+     scr.sb_pics[1][i] = R_RegisterPic("anum_minus");
+
++    for (size_t j = 1; j < q_countof(bar_weapons); j++)
++        bar_weapons[j].pic = R_RegisterPic(bar_weapons[j].icon);
++
+     scr.inven_pic = R_RegisterPic("inventory");
+     scr.field_pic = R_RegisterPic("field_3");
+@@ -2402,4 +2439,68 @@ static const char pro_hud[] =
+     HUD_MATCH;
+
++static void SCR_DrawWeaponBar(void)
++{
++    int mode = scr_weaponbar->integer;
++    if (mode < 1 || mode > 3 || (cl.frame.ps.stats[STAT_LAYOUTS] & (LAYOUTS_LAYOUT | LAYOUTS_INVENTORY)))
++        return;
++
++    unsigned model = cl.frame.ps.gunindex & GUNINDEX_MASK;
++    int active = model && model < cl.csr.max_models ? cl.weapon_crosshair[model] : 0;
++    static const byte order[] = { 1, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11 };
++    byte visible[q_countof(order)];
++    int count = 0;
++    for (size_t i = 0; i < q_countof(order); i++) {
++        int slot = order[i];
++        int item = cl.bar_items[slot].weapon;
++        if (slot == active || (item && cl.inventory[item] > 0))
++            visible[count++] = slot;
++    }
++    if (!count)
++        return;
++
++    bool bottom = mode == 3;
++    int available = bottom ? scr.hud_width - 12 : scr.hud_height - 116;
++    int step = min(available / count, bottom ? 30 : 24);
++    if (step < 8)
++        return;
++    int size = min(step - 2, 22);
++    int digit = min(bottom ? (step - 1) / 3 : size / 2, 9);
++    int width = bottom ? step - 1 : size + 3 * digit + 6;
++    int height = bottom ? size + digit * 3 / 2 + 2 : step - 1;
++    int x = bottom ? (scr.hud_width - count * step) / 2 : mode == 1 ? 5 : scr.hud_width - width - 5;
++    int y = bottom ? scr.hud_height - 82 - height :
++            min((scr.hud_height - count * step) / 2, scr.hud_height - 82 - count * step);
++    int alpha = 255 * scr_alpha->value;
++    for (int i = 0; i < count; i++) {
++        int slot = visible[i];
++        bool selected = slot == active;
++        int ammo = cl.bar_items[slot].ammo;
++        bool live = selected || (ammo && ammo == cl.bar_items[active].ammo);
++        int value = live ? cl.frame.ps.stats[STAT_AMMO] : cl.inventory[ammo];
++        R_DrawFill32(x, y, width, height, selected ? MakeColor(14, 63, 72, alpha * 9 / 10) :
++                                                    MakeColor(6, 10, 18, alpha * 3 / 5));
++        if (selected)
++            R_DrawFill32(x, y, bottom ? width : 2, bottom ? 2 : height, MakeColor(83, 255, 227, alpha));
++        int left = bottom || !bar_weapons[slot].ammo ? (width - size) / 2 : 3;
++        R_DrawStretchPic(x + left, y + (bottom ? 2 : 0), size, size, bar_weapons[slot].pic);
++        if (bar_weapons[slot].ammo && (selected || ammo)) {
++            int n = Q_clip(value, 0, 999);
++            int red = n <= bar_weapons[slot].low;
++            int len = n >= 100 ? 3 : n >= 10 ? 2 : 1;
++            int dx = bottom ? (width + len * digit) / 2 : width - 2;
++            int dy = bottom ? size + 1 : (height - digit * 3 / 2) / 2;
++            do {
++                dx -= digit;
++                R_DrawStretchPic(x + dx, y + dy, digit, digit * 3 / 2, scr.sb_pics[red][n % 10]);
++                n /= 10;
++            } while (n);
++        }
++        if (bottom)
++            x += step;
++        else
++            y += step;
++    }
++}
++
+ static void SCR_DrawSpeed(void)
+ {
+@@ -2430,4 +2531,5 @@ static void SCR_DrawStats(void)
+     }
+     SCR_ExecuteLayoutString(layout ? layout : cl.configstrings[CS_STATUSBAR], layout != NULL);
++    SCR_DrawWeaponBar();
+     if (scr_speed->integer)
+         SCR_DrawSpeed();
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 097d0a83..aa73dd1a 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -189,4 +189,5 @@ begin hudlayout
+     title "HUD Layout Setup"
+     values "HUD style" scr_hud_style classic "compact center" "pro minimal" custom
++    values "weapon bar" scr_weaponbar off left right bottom
+     toggle "speedometer (ups)" scr_speed
+     pairs "HUD scale" scr_scale auto 0 1x 1 2x 2 4x 4
+diff --git a/src/game/g_bot.c b/src/game/g_bot.c
+index fe461757..8ecfcb30 100644
+--- a/src/game/g_bot.c
++++ b/src/game/g_bot.c
+@@ -63,4 +63,9 @@ void Bot_Clear(void)
+ }
+
++bool Bot_IsHost(edict_t *ent)
++{
++    return ent == host;
++}
++
+ void Bot_Connect(edict_t *ent, const char *userinfo)
+ {
+diff --git a/src/game/g_cmds.c b/src/game/g_cmds.c
+index 4c04c279..3bf8583d 100644
+--- a/src/game/g_cmds.c
++++ b/src/game/g_cmds.c
+@@ -412,5 +412,4 @@ Cmd_Inven_f
+ static void Cmd_Inven_f(edict_t *ent)
+ {
+-    int         i;
+     gclient_t   *cl;
+
+@@ -427,9 +426,5 @@ static void Cmd_Inven_f(edict_t *ent)
+     cl->showinventory = true;
+
+-    gi.WriteByte(svc_inventory);
+-    for (i = 0; i < MAX_ITEMS; i++) {
+-        gi.WriteShort(cl->pers.inventory[i]);
+-    }
+-    gi.unicast(ent, true);
++    ClientSyncInventory(ent, true);
+ }
+
+diff --git a/src/game/g_local.h b/src/game/g_local.h
+index e792b74d..d558286c 100644
+--- a/src/game/g_local.h
++++ b/src/game/g_local.h
+@@ -587,4 +587,6 @@ void Cmd_Score_f(edict_t *ent);
+ void Bot_Init(void);
+ void Bot_Clear(void);
++bool Bot_IsHost(edict_t *ent);
++void ClientSyncInventory(edict_t *ent, bool force);
+ void Bot_Connect(edict_t *ent, const char *userinfo);
+ bool Bot_Command(edict_t *sender);
+diff --git a/src/game/g_main.c b/src/game/g_main.c
+index 53f7653a..0214cd9f 100644
+--- a/src/game/g_main.c
++++ b/src/game/g_main.c
+@@ -279,4 +279,5 @@ static void ClientEndServerFrames(void)
+             continue;
+         ClientEndServerFrame(ent);
++        ClientSyncInventory(ent, false);
+     }
+ }
+diff --git a/src/game/p_client.c b/src/game/p_client.c
+index b519f6f2..14500901 100644
+--- a/src/game/p_client.c
++++ b/src/game/p_client.c
+@@ -1243,4 +1243,21 @@ static void ClientBeginDeathmatch(edict_t *ent)
+     // make sure all view stuff is valid
+     ClientEndServerFrame(ent);
++    if (Bot_IsHost(ent))
++        ClientSyncInventory(ent, true);
++}
++
++void ClientSyncInventory(edict_t *ent, bool force)
++{
++    static int previous[MAX_ITEMS];
++    const int *items = ent->client->pers.inventory;
++    if (!force && (!Bot_IsHost(ent) || !memcmp(previous, items, sizeof(previous))))
++        return;
++
++    gi.WriteByte(svc_inventory);
++    for (int i = 0; i < MAX_ITEMS; i++)
++        gi.WriteShort(items[i]);
++    gi.unicast(ent, true);
++    if (Bot_IsHost(ent))
++        memcpy(previous, items, sizeof(previous));
+ }
+
+@@ -1303,3 +1320,5 @@ void ClientBegin(edict_t *ent)
+     // make sure all view stuff is valid
+     ClientEndServerFrame(ent);
++    if (Bot_IsHost(ent))
++        ClientSyncInventory(ent, true);
+ }

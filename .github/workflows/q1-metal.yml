@@ -1,0 +1,281 @@
+name: Q1 Metal (q1mtl)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - games/quake/q1mtl/**
+      - games/quake/patches/ezquake-metal/**
+      - games/quake/patches/ezquake/**
+      - games/quake/app/games/q1native/**
+      - games/quake/app/kit/**
+      - games/quake/glmt/host/applauncher*
+      - games/quake/scripts/q1-metal*.zsh
+      - games/quake/scripts/test-q1-metal-*.zsh
+      - games/quake/scripts/release/quake-native*
+      - games/quake/scripts/release/sparkle.zsh
+      - games/quake/release/quake/**
+      - .github/workflows/q1-metal.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - games/quake/q1mtl/**
+      - games/quake/patches/ezquake-metal/**
+      - games/quake/patches/ezquake/**
+      - games/quake/app/games/q1native/**
+      - games/quake/app/kit/**
+      - games/quake/glmt/host/applauncher*
+      - games/quake/scripts/q1-metal*.zsh
+      - games/quake/scripts/test-q1-metal-*.zsh
+      - games/quake/scripts/release/quake-native*
+      - games/quake/scripts/release/sparkle.zsh
+      - games/quake/release/quake/**
+      - .github/workflows/q1-metal.yml
+
+concurrency:
+  group: q1-metal-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: games/quake
+
+jobs:
+  linux:
+    name: q1mtl Linux (mtl_null + audits + headless boot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            zsh cmake ninja-build pkg-config rsync curl \
+            libexpat1-dev libfreetype-dev libjpeg-dev libjansson-dev \
+            libminizip-dev libpcre2-dev libpng-dev libsndfile1-dev \
+            libcurl4-openssl-dev zlib1g-dev
+      - name: Cache static SDL2 2.32.10 build
+        uses: actions/cache@v4
+        with:
+          path: |
+            games/quake/work/q1-metal/sdl2
+            games/quake/work/downloads/SDL2-2.32.10.tar.gz
+          key: q1m-sdl2-linux-${{ runner.arch }}-5f5993c5-nogl-metal-1
+      - name: Fetch ezQuake 3.6.6 and run source, patch, shader, and bundle invariant tests
+        run: |
+          zsh scripts/q1-metal.zsh fetch
+          zsh scripts/test-q1-metal-source.zsh
+          zsh scripts/test-q1-metal-shaders.zsh
+          zsh scripts/test-q1-metal-bundle.zsh
+          zsh scripts/test-q1-metal-ab.zsh
+      - name: Build ezQuake (RENDERER_METAL=ON) and run linkage/symbol/ninja audits
+        run: zsh scripts/q1-metal.zsh build
+      - name: Off-screen 2D + 3D + feature-check + timedemo + 20x vid_restart check (Linux null)
+        run: |
+          zsh scripts/q1-metal.zsh shot
+          Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
+          Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
+          zsh scripts/q1-metal.zsh timedemo
+          zsh scripts/q1-metal.zsh restart-test
+      - name: Summary
+        run: |
+          {
+            echo "### Linux q1mtl audits"
+            echo '```'
+            cat work/q1-metal/bin/VERSION
+            ldd work/q1-metal/bin/ezquake
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: q1mtl macOS arm64 (Metal scaffold + audits)
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+        run: |
+          {
+            echo "### macOS arm64 runner environment"
+            echo '```'
+            echo "macOS $(sw_vers -productVersion) ($(uname -m))"
+            xcodebuild -version | sed -n '1,2p'
+            clang --version | sed -n 1p
+            if metal_bin=$(xcrun -f metal 2>/dev/null); then
+              echo "xcrun -f metal: $metal_bin"
+            else
+              echo "xcrun -f metal: NOT FOUND"
+            fi
+            cat <<'OBJC' > "$RUNNER_TEMP/metal_probe.m"
+          #import <Foundation/Foundation.h>
+          #import <Metal/Metal.h>
+          int main(void) {
+            @autoreleasepool {
+              id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+              if (dev) {
+                printf("MTLCreateSystemDefaultDevice: %s\n", dev.name.UTF8String);
+              } else {
+                printf("MTLCreateSystemDefaultDevice: nil (no Metal GPU on runner)\n");
+              }
+            }
+            return 0;
+          }
+          OBJC
+            clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
+            "$RUNNER_TEMP/metal_probe"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Ensure cmake, ninja, and pkg-config
+        run: |
+          for tool in cmake ninja pkg-config; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              brew install "$tool"
+            fi
+          done
+      - name: Cache static SDL2 2.32.10 build
+        uses: actions/cache@v4
+        with:
+          path: |
+            games/quake/work/q1-metal/sdl2
+            games/quake/work/downloads/SDL2-2.32.10.tar.gz
+          key: q1m-sdl2-macos-${{ runner.arch }}-5f5993c5-nogl-metal-1
+      - name: Cache vcpkg binary archive
+        uses: actions/cache@v4
+        with:
+          path: games/quake/work/q1-metal/vcpkg-cache
+          key: q1m-vcpkg-macos-${{ runner.arch }}-de99811b-${{ hashFiles('games/quake/patches/ezquake/0003-vcpkg-without-speex.patch') }}
+      - name: Fetch ezQuake 3.6.6 and run source, patch, shader, and bundle invariant tests
+        run: |
+          zsh scripts/q1-metal.zsh fetch
+          zsh scripts/test-q1-metal-source.zsh
+          zsh scripts/test-q1-metal-shaders.zsh
+          zsh scripts/test-q1-metal-bundle.zsh
+          zsh scripts/test-q1-metal-ab.zsh
+      - name: Build ezQuake (RENDERER_METAL=ON, arm64), q1mtl.metallib, and run audits
+        run: zsh scripts/q1-metal.zsh build
+      - name: Build Q1Native launcher (Swift 6) and run --render + test-handover.zsh
+        run: |
+          Q1N_SWIFT6=1 zsh app/games/q1native/build.zsh --render "$RUNNER_TEMP/q1n-renders"
+          test -s "$RUNNER_TEMP/q1n-renders/q1n-1-first-launch-depot.png"
+          test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
+          zsh app/games/q1native/test-handover.zsh
+      - name: Stage QuakeNative.app (default checkout, shared, and pack) and run codesign/linkage/zero-leakage audits
+        run: |
+          zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
+          Q1M_BUNDLE=shared Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
+          Q1M_BUNDLE=pack Q1M_APP="$RUNNER_TEMP/pack/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-pack.out"
+          for bundle in \
+            "work/q1-metal/QuakeNative.app" \
+            "$RUNNER_TEMP/shared/QuakeNative.app" \
+            "$RUNNER_TEMP/pack/QuakeNative.app"; do
+            zsh scripts/q1-metal.zsh check "$bundle"
+            codesign --verify --deep --strict "$bundle"
+            for bin in "$bundle"/Contents/MacOS/* \
+              "$bundle/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" \
+              "$bundle/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
+              "$bundle/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater"; do
+              test -f "$bin" || continue
+              test "$(lipo -archs "$bin")" = "arm64"
+              ! otool -L "$bin" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt'
+              if test "$(basename "$bin")" = "FirstStart"; then
+                ! LC_ALL=C grep -a -F -e "/home/runner" -e "$GITHUB_WORKSPACE" -e "$HOME/" "$bin"
+                test -z "$(LC_ALL=C grep -a -oE '/Users/[A-Za-z0-9._-]+/' "$bin" | grep -vxF '/Users/you/' || true)"
+              elif [[ "$bin" == *"/Contents/MacOS/"* ]]; then
+                ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" "$bin"
+              fi
+            done
+            ! nm -m "$bundle/Contents/MacOS/ezquake" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE ' _glConfig($| )'
+            ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
+              "$bundle/Contents/Resources/q1mtl.metallib" "$bundle/Contents/Info.plist" "$bundle/Contents/Resources/VERSION"
+          done
+          for bundle in "$RUNNER_TEMP/shared/QuakeNative.app" "$RUNNER_TEMP/pack/QuakeNative.app"; do
+            ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
+              "$bundle/Contents/Resources/launcher.conf"
+            if test -f "$bundle/Contents/Resources/first-start.conf"; then
+              ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
+                "$bundle/Contents/Resources/first-start.conf"
+            fi
+          done
+          test ! -e "$RUNNER_TEMP/pack/QuakeNative.app/Contents/MacOS/FirstStart"
+          test ! -e "$RUNNER_TEMP/pack/QuakeNative.app/Contents/Frameworks/Sparkle.framework"
+          test -z "$(git status --porcelain -- glmt/)"
+          test ! -e work/q1
+      - name: Verify prebuilt q1mtl.metallib with q1mtlshadercheck
+        run: |
+          test -f work/q1-metal/bin/q1mtl.metallib
+          test -x work/q1-metal/bin/q1mtlshadercheck
+          work/q1-metal/bin/q1mtlshadercheck work/q1-metal/bin/q1mtl.metallib | tee "$RUNNER_TEMP/q1mtlshadercheck.out"
+          ! nm -m work/q1-metal/bin/q1mtlshadercheck | grep -q 'newLibraryWithSource'
+      - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation, and 20x vid_restart leak check (macOS Metal)
+        run: |
+          run_macos_shot() {
+            local label="$1" log_path="$2" out_path="$3" note_path="$4"
+            shift 4
+            local val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+            set +e
+            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 "$@" > "$out_path" 2>&1
+            local rc=$?
+            set -e
+            if (( rc != 0 )); then
+              if grep -q 'PNG mostly blank/black' "$out_path" && \
+                 grep -q 'q1mtl: shutdown complete mode=full backend=metal' "$log_path" && \
+                 ! grep -iE 'q1mtl: command buffer error|MTLCommandBufferStatusError|MTLDebug|Metal API Validation|MTLGPUDebug|AGX.*assert|Failed assertion|validate.*failed' "$log_path" \
+                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled|Frame Capture Enabled'; then
+                echo "Note ($label): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+                val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+                MTL_DEBUG_LAYER=1 "$@" | tee "$out_path"
+              else
+                cat "$out_path"
+                exit "$rc"
+              fi
+            else
+              cat "$out_path"
+            fi
+            printf '%s\n' "$val_note" > "$note_path"
+          }
+          run_macos_shot "2D shot" work/logs/q1-metal-shot.log "$RUNNER_TEMP/q1m-shot-macos.out" "$RUNNER_TEMP/q1m-shot-val-note.txt" \
+            zsh scripts/q1-metal.zsh shot
+          run_macos_shot "3D shot q1mtl" work/logs/q1-metal-shot3d.log "$RUNNER_TEMP/q1m-shot3d-macos.out" "$RUNNER_TEMP/q1m-shot3d-val-note.txt" \
+            env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
+          run_macos_shot "feature-check" work/logs/q1-metal-feature-check.log "$RUNNER_TEMP/q1m-fc-macos.out" "$RUNNER_TEMP/q1m-fc-val-note.txt" \
+            env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
+          MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh timedemo | tee "$RUNNER_TEMP/q1m-timedemo-macos.out"
+          MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh restart-test | tee "$RUNNER_TEMP/q1m-restart-macos.out"
+      - name: Summary
+        run: |
+          {
+            echo "### macOS arm64 q1mtl audits"
+            echo "Validation env (2D): \`$(cat "$RUNNER_TEMP/q1m-shot-val-note.txt")\`"
+            echo "Validation env (3D): \`$(cat "$RUNNER_TEMP/q1m-shot3d-val-note.txt")\`"
+            echo "Validation env (feature-check): \`$(cat "$RUNNER_TEMP/q1m-fc-val-note.txt")\`"
+            echo '```'
+            cat work/q1-metal/bin/VERSION
+            echo "--- q1mtlshadercheck ---"
+            cat "$RUNNER_TEMP/q1mtlshadercheck.out"
+            echo "--- shot (2D) ---"
+            cat "$RUNNER_TEMP/q1m-shot-macos.out"
+            echo "--- shot (3D q1mtl) ---"
+            cat "$RUNNER_TEMP/q1m-shot3d-macos.out"
+            echo "--- feature-check ---"
+            cat "$RUNNER_TEMP/q1m-fc-macos.out"
+            echo "--- timedemo ---"
+            cat "$RUNNER_TEMP/q1m-timedemo-macos.out"
+            echo "--- restart-test ---"
+            cat "$RUNNER_TEMP/q1m-restart-macos.out"
+            echo "--- bundle install (checkout / shared / pack) ---"
+            cat "$RUNNER_TEMP/q1m-install-checkout.out"
+            cat "$RUNNER_TEMP/q1m-install-shared.out"
+            cat "$RUNNER_TEMP/q1m-install-pack.out"
+            echo "--- otool -L ---"
+            otool -L work/q1-metal/QuakeNative.app/Contents/MacOS/ezquake
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

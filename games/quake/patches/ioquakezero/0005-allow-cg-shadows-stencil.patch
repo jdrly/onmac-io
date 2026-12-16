@@ -1,0 +1,17 @@
+Allow cg_shadows values up to 3 (0=off, 1=blob, 2=stencil volumes, 3=planar)
+so renderermtl/renderervk stencil shadow volumes (cg_shadows 2) can be enabled
+in-game. code/cgame/cg_players.c already handles values 0..3; default stays 1.
+
+diff --git a/code/cgame/cg_main.c b/code/cgame/cg_main.c
+index 95b6649..eed5639 100644
+--- a/code/cgame/cg_main.c
++++ b/code/cgame/cg_main.c
+@@ -611,7 +611,7 @@ static cvarTable_t cvarTable[] = {
+     {&cg_zoomFov, "cg_zoomfov", "30", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "10", "130"},
+     {&cg_fov, "cg_fov", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "10", "130"},
+     {&cg_viewsize, "cg_viewsize", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "30", "100"},
+-    {&cg_shadows, "cg_shadows", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
++    {&cg_shadows, "cg_shadows", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "3"},
+     {&cg_gibCount, "cg_gibCount", "15", CVAR_ARCHIVE},
+     {&cg_gibColor, "cg_gibColor", "", CVAR_ARCHIVE},
+     {&cg_gibJump, "cg_gibJump", "0", CVAR_ARCHIVE},

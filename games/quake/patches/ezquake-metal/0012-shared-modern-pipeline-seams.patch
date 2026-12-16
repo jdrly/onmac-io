@@ -1,0 +1,536 @@
+diff --git a/src/cl_main.c b/src/cl_main.c
+index 215ebfe4..9b1ff16c 100644
+--- a/src/cl_main.c
++++ b/src/cl_main.c
+@@ -404,7 +404,12 @@ void CL_MakeActive(void)
+ 	CachePics_AtlasFrame();
+ 	// compile all programs
+ 	if (GL_Supported(R_SUPPORT_RENDERING_SHADERS)) {
++#ifdef RENDERER_OPTION_METAL
++		extern void MTL_ProgramsPrecreate(void);
++		MTL_ProgramsPrecreate();
++#else
+ 		R_ProgramCompileAll();
++#endif
+ 	}
+ 
+ 	cls.state = ca_active;
+@@ -1991,11 +1996,13 @@ static void CL_InitLocal(void)
+ 	}
+ #endif
+ 
++#ifndef RENDERER_OPTION_METAL
+ 	{
+ 		extern void GL_BenchmarkLightmapFormats(void);
+ 
+ 		Cmd_AddCommand("dev_gfxbenchmarklightmaps", GL_BenchmarkLightmapFormats);
+ 	}
++#endif
+ }
+ 
+ void GFX_Init (void) 
+@@ -2621,7 +2628,12 @@ void CL_Frame(double time)
+ 
+ 		R_PerformanceBeginFrame();
+ 		if (SCR_UpdateScreenPrePlayerView()) {
++#ifdef RENDERER_OPTION_METAL
++			extern qbool MTL_FramebufferEnabled2D(void);
++			qbool two_pass_rendering = MTL_FramebufferEnabled2D();
++#else
+ 			qbool two_pass_rendering = GL_FramebufferEnabled2D();
++#endif
+ 			renderer.ScreenDrawStart();
+ 
+ 			while (draw_next_view) {
+diff --git a/src/r_aliasmodel.c b/src/r_aliasmodel.c
+index 10594d44..17650e00 100644
+--- a/src/r_aliasmodel.c
++++ b/src/r_aliasmodel.c
+@@ -684,9 +684,11 @@ void R_DrawViewModel(void)
+ 
+ 	gun.alpha = bound(0, cl_drawgun.value, 1);
+ 
++#ifndef RENDERER_OPTION_METAL
+ 	if (R_UseImmediateOpenGL() && !gl_mtexable) {
+ 		gun.alpha = 0;
+ 	}
++#endif
+ 
+ 	switch (gun.model->type) {
+ 		case mod_alias:
+@@ -1007,7 +1009,11 @@ void R_AliasModelPrepare(entity_t* ent, int framecount, int* frame1_, int* frame
+ 	}
+ 
+ 	//
++#ifdef RENDERER_OPTION_METAL
++	ent->r_modelalpha = (ent->renderfx & RF_WEAPONMODEL) ? bound(0, cl_drawgun.value, 1) : 1;
++#else
+ 	ent->r_modelalpha = ((ent->renderfx & RF_WEAPONMODEL) && gl_mtexable) ? bound(0, cl_drawgun.value, 1) : 1;
++#endif
+ 	ent->r_modelalpha = (ent->alpha ? ent->alpha : ent->r_modelalpha);
+ 	if (!(ent->renderfx & RF_FORCECOLOURMOD))
+ 		ent->r_modelcolor[0] = -1;  // by default no solid fill color for model, using texture
+diff --git a/src/r_aliasmodel.h b/src/r_aliasmodel.h
+index 68fc9082..195f78aa 100644
+--- a/src/r_aliasmodel.h
++++ b/src/r_aliasmodel.h
+@@ -68,6 +68,11 @@ void R_SetSkinForPlayerEntity(entity_t* ent, texture_ref* texture, texture_ref*
+ void R_AliasModelDeterminePoses(const maliasframedesc_t* oldframe, const maliasframedesc_t* frame, int* prevpose, int* nextpose, float* lerpfrac);
+ 
+ // FIXME: not really GL_, probably Vulkan too?
++#ifdef RENDERER_OPTION_METAL
++#define GL_PrepareAliasModel R_PrepareAliasModel
++#define GL_AliasModelFixNormals R_AliasModelFixNormals
++#define GL_AliasModelSetVertexDirection R_AliasModelSetVertexDirection
++#endif
+ void GL_PrepareAliasModel(model_t* m, aliashdr_t* hdr);
+ 
+ #endif // EZQUAKE_R
+diff --git a/src/r_aliasmodel_md3.c b/src/r_aliasmodel_md3.c
+index 731b43d6..2eeedcba 100644
+--- a/src/r_aliasmodel_md3.c
++++ b/src/r_aliasmodel_md3.c
+@@ -26,7 +26,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ #include "r_buffers.h"
+ #include "r_local.h"
+ 
++#ifdef RENDERER_OPTION_METAL
++void MTL_MakeAlias3DisplayLists(model_t* model);
++#else
+ void GLM_MakeAlias3DisplayLists(model_t* model);
++#endif
+ 
+ typedef float m3by3_t[3][3];
+ 
+@@ -355,7 +359,11 @@ void Mod_LoadAlias3Model(model_t *mod, void *buffer, int filesize)
+ 	mod->flags = Mod_ReadFlagsFromMD1(mod->name, mem->flags);
+ 
+ 	if (buffers.supported) {
++#ifdef RENDERER_OPTION_METAL
++		MTL_MakeAlias3DisplayLists(mod);
++#else
+ 		GLM_MakeAlias3DisplayLists(mod);
++#endif
+ 	}
+ }
+ 
+diff --git a/src/r_aliasmodel_mesh.c b/src/r_aliasmodel_mesh.c
+index 1a69c468..eb5869a9 100644
+--- a/src/r_aliasmodel_mesh.c
++++ b/src/r_aliasmodel_mesh.c
+@@ -28,6 +28,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #ifdef RENDERER_OPTION_MODERN_OPENGL
+ void GLM_CreateAliasModelVAO(void);
+ #endif
++#ifdef RENDERER_OPTION_METAL
++void MTL_CreateAliasModelVAO(void);
++#endif
+ 
+ // Also used by .md3
+ void GL_AliasModelSetVertexDirection(int num_triangles, vbo_model_vert_t* vbo_buffer, int v1, int v2, qbool limit_lerp, int key_pose)
+@@ -298,6 +301,11 @@ void R_CreateAliasModelVBO(void)
+ 		buffers.BindBase(aliasModel_ssbo, EZQ_GL_BINDINGPOINT_ALIASMODEL_SSBO);
+ #endif
+ 	}
++#endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		MTL_CreateAliasModelVAO();
++	}
+ #endif
+ 	Q_free(aliasModelData);
+ 
+diff --git a/src/r_brushmodel.c b/src/r_brushmodel.c
+index a0410444..044a7b36 100644
+--- a/src/r_brushmodel.c
++++ b/src/r_brushmodel.c
+@@ -116,7 +116,7 @@ void R_BrushModelCreateVBO(void)
+ 	}
+ 
+ 	// Create vbo buffer
+-	buffer_size = size * (R_UseModernOpenGL() ? sizeof(vbo_world_vert_t) : sizeof(glc_vbo_world_vert_t));
++	buffer_size = size * (R_UseModernPipeline() ? sizeof(vbo_world_vert_t) : sizeof(glc_vbo_world_vert_t));
+ 	buffer = Q_malloc(buffer_size);
+ 
+ 	// Copy data into buffer
+diff --git a/src/r_brushmodel_surfaces.c b/src/r_brushmodel_surfaces.c
+index f2476c1e..6d1e78cb 100644
+--- a/src/r_brushmodel_surfaces.c
++++ b/src/r_brushmodel_surfaces.c
+@@ -272,7 +272,7 @@ void R_RecursiveWorldNode(mnode_t *node, int clipflags)
+ 			turbSurface = (surf->flags & SURF_DRAWTURB);
+ 			alphaSurface = (surf->flags & SURF_DRAWALPHA);
+ 			if (surf->flags & SURF_DRAWSKY) {
+-				if (r_fastsky.integer || R_UseModernOpenGL()) {
++				if (r_fastsky.integer || R_UseModernPipeline()) {
+ 					chain_surfaces_simple_drawflat(&cl.worldmodel->drawflat_chain, surf);
+ 					cl.worldmodel->drawflat_todo = true;
+ 				}
+@@ -285,7 +285,7 @@ void R_RecursiveWorldNode(mnode_t *node, int clipflags)
+ 					chain_surfaces_simple_drawflat(&cl.worldmodel->drawflat_chain, surf);
+ 					cl.worldmodel->drawflat_todo = true;
+ 				}
+-				else if (r_refdef2.solidTexTurb && R_UseModernOpenGL()) {
++				else if (r_refdef2.solidTexTurb && R_UseModernPipeline()) {
+ 					chain_surfaces_simple(&surf->texinfo->texture->texturechain, surf);
+ 				}
+ 				else {
+diff --git a/src/r_chaticons.c b/src/r_chaticons.c
+index 3b73e9ea..b0d444df 100644
+--- a/src/r_chaticons.c
++++ b/src/r_chaticons.c
+@@ -58,7 +58,7 @@ typedef struct ci_texture_s {
+ 	float        originalCoords[MAX_CITEX_COMPONENTS][4];
+ } ci_texture_t;
+ 
+-#define TEXTURE_DETAILS(x) (R_UseModernOpenGL() ? x.tex_array : x.texnum),(x.tex_index)
++#define TEXTURE_DETAILS(x) (R_UseModernPipeline() ? x.tex_array : x.texnum),(x.tex_index)
+ 
+ extern cvar_t r_chaticons_alpha;
+ 
+diff --git a/src/r_draw_line.c b/src/r_draw_line.c
+index 4c5314de..c9c19081 100644
+--- a/src/r_draw_line.c
++++ b/src/r_draw_line.c
+@@ -27,12 +27,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ 
+ glm_line_framedata_t lineData;
+ 
++#ifndef RENDERER_OPTION_METAL
+ void GLM_Draw_Line3D(byte* color, vec3_t start, vec3_t end)
+ {
+ 	if (lineData.lineCount >= MAX_LINES_PER_FRAME) {
+ 		return;
+ 	}
+ }
++#endif
+ 
+ void R_Draw_LineRGB(float thickness, byte* color, float x_start, float y_start, float x_end, float y_end)
+ {
+diff --git a/src/r_hud.c b/src/r_hud.c
+index ac819801..310ad2ea 100644
+--- a/src/r_hud.c
++++ b/src/r_hud.c
+@@ -84,6 +84,11 @@ void R_Hud_Initialise(void)
+ 		HudSetFunctionPointers(VK);
+ 	}
+ #endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		HudSetFunctionPointers(MTL);
++	}
++#endif
+ }
+ 
+ static void R_PrepareImageDraw(void)
+diff --git a/src/r_lighting.h b/src/r_lighting.h
+index f234de24..92d0c68c 100644
+--- a/src/r_lighting.h
++++ b/src/r_lighting.h
+@@ -45,7 +45,7 @@ static const float rgb9e5tab[32] = {
+ 
+ extern cvar_t r_dynamic;
+ #define R_NoLighting()       (r_dynamic.integer == 0)
+-#define R_HardwareLighting() (r_dynamic.integer == 2 && R_UseModernOpenGL())
++#define R_HardwareLighting() (r_dynamic.integer == 2 && R_UseModernPipeline())
+ #define R_SoftwareLighting() (r_dynamic.integer && !R_HardwareLighting())
+ 
+ #endif // EZQUAKE_R_LOCAL_HEADER
+diff --git a/src/r_lightmaps.c b/src/r_lightmaps.c
+index 38c8b428..66913349 100644
+--- a/src/r_lightmaps.c
++++ b/src/r_lightmaps.c
+@@ -493,6 +493,12 @@ void R_UploadChangedLightmaps(void)
+ 		else if (R_UseModernOpenGL()) {
+ 			GLM_ComputeLightmaps();
+ 		}
++#endif
++#ifdef RENDERER_OPTION_METAL
++		else if (R_UseMetal()) {
++			extern void MTL_ComputeLightmaps(void);
++			MTL_ComputeLightmaps();
++		}
+ #endif
+ 	}
+ 	else if (frameStats.lightmap_min_changed < lightmap_array_size) {
+diff --git a/src/r_main.c b/src/r_main.c
+index 44943e92..719a45cb 100644
+--- a/src/r_main.c
++++ b/src/r_main.c
+@@ -12,6 +12,9 @@
+ 
+ void GLM_Initialise(void);
+ void GLC_Initialise(void);
++#ifdef RENDERER_OPTION_METAL
++void MTL_Initialise(void);
++#endif
+ 
+ void CachePics_Shutdown(void);
+ void R_LightmapShutdown(void);
+@@ -107,6 +110,11 @@ void R_Initialise(void)
+ 		VK_InitialiseBufferHandling(&buffers);
+ 		VK_InitialiseState();
+ 	}
++#endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		MTL_Initialise();
++	}
+ #endif
+ 	R_Hud_Initialise();
+ }
+diff --git a/src/r_matrix.c b/src/r_matrix.c
+index 2f95ab71..1e172f02 100644
+--- a/src/r_matrix.c
++++ b/src/r_matrix.c
+@@ -352,6 +352,7 @@ void R_Frustum(double left, double right, double bottom, double top, double zNea
+ #endif
+ }
+ 
++#ifndef RENDERER_OPTION_METAL
+ void GLM_MultiplyMatrixVector(float* matrix, vec3_t vector, float* result)
+ {
+ 	result[0] = matrix[0] * vector[0] + matrix[4] * vector[1] + matrix[8] * vector[2] + matrix[12] * vector[3];
+@@ -359,6 +360,7 @@ void GLM_MultiplyMatrixVector(float* matrix, vec3_t vector, float* result)
+ 	result[2] = matrix[2] * vector[0] + matrix[6] * vector[1] + matrix[10] * vector[2] + matrix[14] * vector[3];
+ 	result[3] = matrix[3] * vector[0] + matrix[7] * vector[1] + matrix[11] * vector[2] + matrix[15] * vector[3];
+ }
++#endif
+ 
+ void R_RotateForEntity(const struct entity_s *e)
+ {
+diff --git a/src/r_part.c b/src/r_part.c
+index a3bb5da2..47137896 100644
+--- a/src/r_part.c
++++ b/src/r_part.c
+@@ -163,6 +163,12 @@ void Classic_LoadParticleTexures(int width, int height)
+ 		GLM_LoadParticleTextures();
+ 	}
+ #endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		extern void MTL_LoadParticleTextures(void);
++		MTL_LoadParticleTextures();
++	}
++#endif
+ }
+ 
+ void Classic_AllocParticles(void)
+diff --git a/src/r_particles_qmb.c b/src/r_particles_qmb.c
+index ec41b341..6f7bde56 100644
+--- a/src/r_particles_qmb.c
++++ b/src/r_particles_qmb.c
+@@ -127,7 +127,7 @@ static part_blend_info_t blend_options[NUMBER_OF_BLEND_TYPES] = {
+ };
+ 
+ #define MAX_BEAM_TRAIL 10
+-#define TEXTURE_DETAILS(x) (R_UseModernOpenGL() ? x->tex_array : x->texnum),(x->tex_index)
++#define TEXTURE_DETAILS(x) (R_UseModernPipeline() ? x->tex_array : x->texnum),(x->tex_index)
+ 
+ static float sint[7] = {0.000000, 0.781832, 0.974928, 0.433884, -0.433884, -0.974928, -0.781832};
+ static float cost[7] = {1.000000, 0.623490, -0.222521, -0.900969, -0.900969, -0.222521, 0.623490};
+diff --git a/src/r_rmain.c b/src/r_rmain.c
+index 687e724e..cddb9584 100644
+--- a/src/r_rmain.c
++++ b/src/r_rmain.c
+@@ -147,7 +147,7 @@ cvar_t r_speeds                            = {"r_speeds", "0"};
+ cvar_t r_fullbright                        = {"r_fullbright", "0"};
+ cvar_t r_shadows                           = {"r_shadows", "0"};
+ cvar_t r_wateralpha                        = {"gl_turbalpha", "1"};
+-#if defined(EZ_MULTIPLE_RENDERERS) || defined(RENDERER_OPTION_MODERN_OPENGL)
++#if defined(EZ_MULTIPLE_RENDERERS) || defined(RENDERER_OPTION_MODERN_OPENGL) || defined(RENDERER_OPTION_METAL)
+ cvar_t r_dynamic                           = {"r_dynamic", "2", 0, OnDynamicLightingChange };
+ #else
+ cvar_t r_dynamic                           = {"r_dynamic", "1", 0, OnDynamicLightingChange };
+@@ -822,7 +822,7 @@ static void R_Clear(void)
+ 	clear_color |= (!cl_multiview.integer && (gl_clear.integer || (!vid_hwgamma_enabled && v_contrast.value > 1)));
+ 
+ 	// If outside level or in wall, sky is usually visible
+-	clear_color |= (r_viewleaf->contents == CONTENTS_SOLID && (R_UseModernOpenGL() || r_fastsky.integer));
++	clear_color |= (r_viewleaf->contents == CONTENTS_SOLID && (R_UseModernPipeline() || r_fastsky.integer));
+ 
+ 	if (gl_clear.integer) {
+ 		//Tei custom clear color
+@@ -919,7 +919,7 @@ qbool R_CanDrawSimpleItem(entity_t* e)
+ 
+ 	skin = e->skinnum >= 0 && e->skinnum < MAX_SIMPLE_TEXTURES ? e->skinnum : 0;
+ 
+-	if (R_UseModernOpenGL()) {
++	if (R_UseModernPipeline()) {
+ 		return R_TextureReferenceIsValid(e->model->simpletexture_array[skin]);
+ 	}
+ 	else {
+@@ -940,7 +940,7 @@ static qbool R_DrawTrySimpleItem(entity_t* ent)
+ 	}
+ 
+ 	skin = ent->skinnum >= 0 && ent->skinnum < MAX_SIMPLE_TEXTURES ? ent->skinnum : 0;
+-	if (R_UseModernOpenGL()) {
++	if (R_UseModernPipeline()) {
+ 		simpletexture = ent->model->simpletexture_array[skin];
+ 	}
+ 	else {
+@@ -1126,6 +1126,12 @@ static void R_DrawEntities(void)
+ 		GLM_InitialiseAliasModelBatches();
+ 	}
+ #endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		extern void MTL_InitialiseAliasModelBatches(void);
++		MTL_InitialiseAliasModelBatches();
++	}
++#endif
+ 
+ 	if (!r_drawentities.integer) {
+ 		return;
+@@ -1142,7 +1148,7 @@ static void R_DrawEntities(void)
+ 		}
+ 		R_DrawEntitiesOnList(&cl_visents, ent_type);
+ 	}
+-	if (R_UseModernOpenGL() || R_UseVulkan()) {
++	if (R_UseModernPipeline() || R_UseVulkan()) {
+ 		R_DrawViewModel();
+ 	}
+ 	R_TraceLeaveNamedRegion();
+diff --git a/src/r_texture.c b/src/r_texture.c
+index 65963073..50792f75 100644
+--- a/src/r_texture.c
++++ b/src/r_texture.c
+@@ -332,7 +332,7 @@ void R_DeleteTextures(void)
+ 	R_InvalidateLightmapTextures();
+ 	Skin_InvalidateTextures();
+ 
+-#ifdef RENDERER_OPTION_MODERN_OPENGL
++#if defined(RENDERER_OPTION_MODERN_OPENGL) || defined(RENDERER_OPTION_METAL)
+ 	{
+ 		extern texture_ref particletexture_array;
+ 		R_TextureReferenceInvalidate(particletexture_array);
+@@ -470,12 +470,22 @@ gltexture_t* R_TextureAllocateSlot(r_texture_type_id type, const char* identifie
+ 
+ 	// Allocate storage
+ 	if (!glt->storage_allocated && !glt->is_array) {
++#if defined(RENDERER_OPTION_CLASSIC_OPENGL) || defined(RENDERER_OPTION_MODERN_OPENGL)
+ 		if (R_UseImmediateOpenGL() || R_UseModernOpenGL()) {
+ 			GL_AllocateStorage(glt);
+ 		}
+-		else if (R_UseVulkan()) {
++#endif
++#ifdef RENDERER_OPTION_VULKAN
++		if (R_UseVulkan()) {
+ 			// VK_AllocateStorage(glt);
+ 		}
++#endif
++#ifdef RENDERER_OPTION_METAL
++		if (R_UseMetal()) {
++			extern void MTL_AllocateStorage(gltexture_t* glt);
++			MTL_AllocateStorage(glt);
++		}
++#endif
+ 		glt->storage_allocated = true;
+ 	}
+ 
+@@ -529,6 +539,21 @@ texture_ref R_CreateTextureArray(const char* identifier, int width, int height,
+ 
+ 	}
+ #endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		extern qbool MTL_TextureAllocateArrayStorage(gltexture_t* slot);
++		texture_ref tex = slot->reference;
++
++		renderer.TextureUnitBind(0, tex);
++		if (MTL_TextureAllocateArrayStorage(slot)) {
++			R_TextureUtil_SetFiltering(slot->reference);
++			return tex;
++		}
++
++		R_DeleteTexture(&tex);
++		return null_texture_reference;
++	}
++#endif
+ 
+ 	return gl_texturenum;
+ }
+@@ -560,15 +585,25 @@ gltexture_t* R_NextTextureSlot(r_texture_type_id type)
+ 
+ static void R_AllocateTextureNames(gltexture_t* glt)
+ {
++#if defined(RENDERER_OPTION_CLASSIC_OPENGL) || defined(RENDERER_OPTION_MODERN_OPENGL)
+ 	if (R_UseImmediateOpenGL()) {
+ 		GL_AllocateTextureNames(glt);
+ 	}
+ 	else if (R_UseModernOpenGL()) {
+ 		GL_AllocateTextureNames(glt);
+ 	}
+-	else if (R_UseVulkan()) {
++#endif
++#ifdef RENDERER_OPTION_VULKAN
++	if (R_UseVulkan()) {
+ 		// VK_AllocateTextureNames(...);
+ 	}
++#endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		extern void MTL_AllocateTextureNames(gltexture_t* glt);
++		MTL_AllocateTextureNames(glt);
++	}
++#endif
+ }
+ 
+ gltexture_t* R_FindTexture(const char *identifier)
+diff --git a/src/r_texture_load.c b/src/r_texture_load.c
+index 29e2010a..71002753 100644
+--- a/src/r_texture_load.c
++++ b/src/r_texture_load.c
+@@ -537,12 +537,22 @@ static void R_Upload32(gltexture_t* glt, unsigned *data, int width, int height,
+ 		R_TextureUtil_Brighten32(newdata, width * height * 4);
+ 	}
+ 
++#if defined(RENDERER_OPTION_CLASSIC_OPENGL) || defined(RENDERER_OPTION_MODERN_OPENGL)
+ 	if (R_UseImmediateOpenGL() || R_UseModernOpenGL()) {
+ 		GL_UploadTexture(glt->reference, glt->texmode, width, height, newdata);
+ 	}
+-	else if (R_UseVulkan()) {
++#endif
++#ifdef RENDERER_OPTION_VULKAN
++	if (R_UseVulkan()) {
+ 		//VK_UploadTexture(glt->reference, glt->texmode, width, height, newdata);
+ 	}
++#endif
++#ifdef RENDERER_OPTION_METAL
++	if (R_UseMetal()) {
++		extern void MTL_UploadTexture(texture_ref ref, int mode, int width, int height, byte* data);
++		MTL_UploadTexture(glt->reference, glt->texmode, width, height, newdata);
++	}
++#endif
+ 
+ 	R_TextureUtil_SetFiltering(glt->reference);
+ 
+diff --git a/src/sys_osx.m b/src/sys_osx.m
+index 8733f560..021296cd 100644
+--- a/src/sys_osx.m
++++ b/src/sys_osx.m
+@@ -1,4 +1,11 @@
++#ifdef RENDERER_OPTION_METAL
++#import <AppKit/NSAlert.h>
++#import <AppKit/NSApplication.h>
++#import <AppKit/NSOpenPanel.h>
++#import <CoreServices/CoreServices.h>
++#else
+ #import <AppKit/Appkit.h>
++#endif
+ #import <Foundation/Foundation.h>
+ #import <SDL.h>
+ #import "common.h"
+diff --git a/src/vx_coronas.c b/src/vx_coronas.c
+index 718b8845..55c37f95 100644
+--- a/src/vx_coronas.c
++++ b/src/vx_coronas.c
+@@ -160,7 +160,7 @@ void R_DrawCoronas(void)
+ 			continue;
+ 		}
+ 
+-		R_Sprite3DInitialiseBatch(batch_id, r_state_coronas, R_UseModernOpenGL() ? texture->array_tex : texture->texnum, texture->array_index, r_primitive_triangle_strip);
++		R_Sprite3DInitialiseBatch(batch_id, r_state_coronas, R_UseModernPipeline() ? texture->array_tex : texture->texnum, texture->array_index, r_primitive_triangle_strip);
+ 
+ 		for (c = r_corona_by_tex[tex]; c; c = c->next) {
+ 			r_sprite3d_vert_t* vert;

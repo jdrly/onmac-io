@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] content/pak01: tune ioquakelive_default.cfg for smooth
+ Apple Silicon 250 fps play
+
+Keep upstream ioquakezero's r_enableBloom "0" default so 4K GPU p99
+stays well below the 4.00 ms 250 fps budget with direct blit active
+(r_enableBloom 1 remains toggleable anytime), enable 4x MSAA to keep
+Apple Silicon GPU clocks steady above the DVFS floor, set com_maxfps
+"250", and tune network cvars (snaps "40", cl_maxpackets "125") for
+Quake Live's 40 Hz server tick rate.
+
+Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+---
+ content/pak01/ioquakelive_default.cfg | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/content/pak01/ioquakelive_default.cfg b/content/pak01/ioquakelive_default.cfg
+index 7a6e57b..0c5d47e 100644
+--- a/content/pak01/ioquakelive_default.cfg
++++ b/content/pak01/ioquakelive_default.cfg
+@@ -14,3 +14,7 @@ seta con_scale "0.8"
+ seta r_enableBloom "0"
+ seta r_dynamicLight "0"
+ seta r_ext_max_anisotropy "2"
++seta r_ext_multisample "4"
++seta com_maxfps "250"
++seta snaps "40"
++seta cl_maxpackets "125"

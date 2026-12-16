@@ -1,0 +1,816 @@
+diff --git a/inc/client/client.h b/inc/client/client.h
+index 38bb82c..02e0bbc 100644
+--- a/inc/client/client.h
++++ b/inc/client/client.h
+@@ -96,6 +96,11 @@ void SCR_EndLoadingPlaque(void);
+
+ void SCR_ModeChanged(void);
+ void SCR_UpdateScreen(void);
++qhandle_t SCR_HudFont(const char *fallback);
++float SCR_HudScale(void);
++void SCR_HudNumber(int x, int y, int width, int value);
++void SCR_ReloadHud(void);
++const char *SCR_CustomHud(void);
+ bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit);
+
+ #define U32_BLACK   MakeColor(  0,   0,   0, 255)
+diff --git a/inc/client/ui.h b/inc/client/ui.h
+index 024a5b1..da89473 100644
+--- a/inc/client/ui.h
++++ b/inc/client/ui.h
+@@ -29,6 +29,7 @@ typedef enum {
+ } uiMenu_t;
+
+ #if USE_UI
++void        UI_UpdateFont(void);
+ void        UI_Init(void);
+ void        UI_Shutdown(void);
+ void        UI_ModeChanged(void);
+@@ -42,6 +43,7 @@ void        UI_ErrorEvent(const netadr_t *from);
+ void        UI_MouseEvent(int x, int y);
+ bool        UI_IsTransparent(void);
+ #else
++#define     UI_UpdateFont()         (void)0
+ #define     UI_Init()               (void)0
+ #define     UI_Shutdown()           (void)0
+ #define     UI_ModeChanged()        (void)0
+diff --git a/meson.build b/meson.build
+index 4c48908..949dee4 100644
+--- a/meson.build
++++ b/meson.build
+@@ -71,6 +71,7 @@ client_src = [
+ ui_src = [
+   'src/client/ui/demos.c',
+   'src/client/ui/menu.c',
++  'src/client/ui/hud.c',
+   'src/client/ui/playerconfig.c',
+   'src/client/ui/playermodels.c',
+   'src/client/ui/script.c',
+diff --git a/src/client/console.c b/src/client/console.c
+index 951abbd..122d770 100644
+--- a/src/client/console.c
++++ b/src/client/console.c
+@@ -661,7 +661,7 @@ Con_RegisterMedia
+ */
+ void Con_RegisterMedia(void)
+ {
+-    con.charsetImage = R_RegisterFont(con_font->string);
++    con.charsetImage = SCR_HudFont(con_font->string);
+     if (!con.charsetImage) {
+         if (strcmp(con_font->string, con_font->default_string)) {
+             Cvar_Reset(con_font);
+diff --git a/src/client/screen.c b/src/client/screen.c
+index fa95d12..8536500 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -1421,21 +1421,68 @@ void SCR_ModeChanged(void)
+ {
+     IN_Activate();
+     Con_CheckResize();
+-    UI_ModeChanged();
+-    cls.disable_screen = 0;
+     if (scr.initialized)
+         scr.hud_scale = R_ClampScale(scr_scale);
++    UI_ModeChanged();
++    cls.disable_screen = 0;
++}
++
++static const char *HUD_Theme(int font)
++{
++    static const char *const names[] = { "modern", "q4", "cpma", "tech" };
++    if (font == 4)
++        return NULL;
++    return names[(unsigned)font < q_countof(names) ? font : 0];
++}
++
++qhandle_t SCR_HudFont(const char *fallback)
++{
++    const char *theme = HUD_Theme(Cvar_VariableInteger("scr_hud_font"));
++    if (theme) {
++        qhandle_t pic = R_RegisterFont(va("hudfont/%s/conchars.png", theme));
++        if (pic)
++            return pic;
++    }
++    return R_RegisterFont(fallback);
++}
++
++float SCR_HudScale(void)
++{
++    return scr.hud_scale;
+ }
+
+ static void scr_font_changed(cvar_t *self)
+ {
+-    scr.font_pic = R_RegisterFont(self->string);
++    scr.font_pic = SCR_HudFont(self->string);
+     if (!scr.font_pic && strcmp(self->string, self->default_string)) {
+         Cvar_Reset(self);
+         scr.font_pic = R_RegisterFont(self->default_string);
+     }
+ }
+
++static void HUD_RegisterDigits(int font)
++{
++    const char *theme = HUD_Theme(font);
++    for (int row = 0; row < 2; row++) {
++        for (int i = 0; i <= STAT_MINUS; i++) {
++            char name[16];
++            Q_snprintf(name, sizeof(name), "%snum_%s", row ? "a" : "", i == STAT_MINUS ? "minus" : va("%d", i));
++            qhandle_t pic = theme ? R_RegisterPic(va("hudfont/%s/%s.png", theme, name)) : 0;
++            scr.sb_pics[row][i] = pic ? pic : R_RegisterPic(name);
++        }
++    }
++}
++
++static void scr_hud_font_changed(cvar_t *self)
++{
++    if (!scr.initialized)
++        return;
++    HUD_RegisterDigits(self->integer);
++    scr_font_changed(scr_font);
++    Con_RegisterMedia();
++    UI_UpdateFont();
++}
++
+ /*
+ ==================
+ SCR_RegisterMedia
+@@ -1443,15 +1490,7 @@ SCR_RegisterMedia
+ */
+ void SCR_RegisterMedia(void)
+ {
+-    int     i;
+-
+-    for (i = 0; i < STAT_MINUS; i++)
+-        scr.sb_pics[0][i] = R_RegisterPic(va("num_%d", i));
+-    scr.sb_pics[0][i] = R_RegisterPic("num_minus");
+-
+-    for (i = 0; i < STAT_MINUS; i++)
+-        scr.sb_pics[1][i] = R_RegisterPic(va("anum_%d", i));
+-    scr.sb_pics[1][i] = R_RegisterPic("anum_minus");
++    HUD_RegisterDigits(Cvar_VariableInteger("scr_hud_font"));
+
+     for (size_t j = 1; j < q_countof(bar_weapons); j++)
+         bar_weapons[j].pic = R_RegisterPic(bar_weapons[j].icon);
+@@ -1560,6 +1599,12 @@ void SCR_ReloadHud(void)
+         Com_Printf("Loaded hud.layout.\n");
+ }
+
++const char *SCR_CustomHud(void)
++{
++    SCR_ReloadHud();
++    return custom_hud;
++}
++
+ static void scr_hud_style_changed(cvar_t *self)
+ {
+     SCR_ReloadHud();
+@@ -1639,6 +1684,7 @@ void SCR_Init(void)
+     scr_lag_draw = Cvar_Get("scr_lag_draw", "0", 0);
+     scr_lag_min = Cvar_Get("scr_lag_min", "0", 0);
+     scr_lag_max = Cvar_Get("scr_lag_max", "200", 0);
++    Cvar_Get("scr_hud_font", "0", CVAR_ARCHIVE)->changed = scr_hud_font_changed;
+     scr_hud_style = Cvar_Get("scr_hud_style", "0", CVAR_ARCHIVE);
+     scr_hud_style->changed = scr_hud_style_changed;
+     scr_speed = Cvar_Get("scr_speed", "0", CVAR_ARCHIVE);
+@@ -1806,13 +1852,18 @@ static void HUD_DrawNumber(int x, int y, int color, int width, int value)
+         else
+             frame = *ptr - '0';
+
+-        R_DrawPic(x, y, scr.sb_pics[color][frame]);
++        R_DrawStretchPic(x, y, DIGIT_WIDTH, 24, scr.sb_pics[color][frame]);
+         x += DIGIT_WIDTH;
+         ptr++;
+         l--;
+     }
+ }
+
++void SCR_HudNumber(int x, int y, int width, int value)
++{
++    HUD_DrawNumber(x, y, 0, width, value);
++}
++
+ #define DISPLAY_ITEMS   17
+
+ static void SCR_DrawInventory(void)
+diff --git a/src/client/ui/hud.c b/src/client/ui/hud.c
+new file mode 100644
+index 0000000..022c690
+--- /dev/null
++++ b/src/client/ui/hud.c
+@@ -0,0 +1,416 @@
++#include "ui.h"
++#include "common/files.h"
++
++enum { HEALTH, ARMOR, AMMO, FRAGS, TIMER, PICKUP, SPEED, BLOCKS };
++typedef struct {
++    int x, y;
++    bool visible, icon;
++} block_t;
++
++typedef struct {
++    int preset, w, h;
++    block_t blocks[BLOCKS];
++} layout_t;
++
++static int Width(const layout_t *l, int i)
++{
++    bool icon = l->blocks[i].icon;
++    switch (i) {
++    case SPEED: return 64;
++    case PICKUP: return icon ? (l->preset ? 84 : 82) : 56;
++    case TIMER: return icon ? (l->preset ? 60 : 58) : 34;
++    default: return icon ? 74 : 50;
++    }
++}
++
++static int Height(int i)
++{
++    return i == SPEED ? 8 : 24;
++}
++
++static void Move(layout_t *l, int i, int x, int y)
++{
++    l->blocks[i].x = Q_clip(x, 0, max(0, l->w - Width(l, i)));
++    l->blocks[i].y = Q_clip(y, 0, max(0, l->h - Height(i)));
++}
++
++static int Anchor(int mid, int span)
++{
++    return mid < span / 4 ? 0 : mid > span * 3 / 4 ? 2 : 1;
++}
++
++static void Resize(layout_t *l, int w, int h)
++{
++    int old_w = l->w, old_h = l->h;
++    l->w = w;
++    l->h = h;
++    for (int i = 0; i < BLOCKS; i++) {
++        block_t b = l->blocks[i];
++        int ax = i == SPEED ? 1 : Anchor(b.x + Width(l, i) / 2, old_w);
++        int ay = i == SPEED ? (b.y >= old_h / 2 ? 2 : 0) : Anchor(b.y + 12, old_h);
++        Move(l, i, b.x + w * ax / 2 - old_w * ax / 2, b.y + h * ay / 2 - old_h * ay / 2);
++    }
++}
++
++static layout_t Preset(int p, int w, int h)
++{
++    static const int x[][3] = { {0, 200, 100}, {30, 122, 214}, {76, 134, 192} };
++    static const int y[] = {24, 30, 48};
++    layout_t l = { .preset = p, .w = w, .h = h };
++    int left = w / 2 - 160;
++    for (int i = HEALTH; i <= AMMO; i++)
++        l.blocks[i] = (block_t){left + x[p][i], h - y[p], true, p != 2};
++    l.blocks[FRAGS] = (block_t){w - (p ? 54 : 50), p ? 4 : 2, true, false};
++    l.blocks[TIMER] = (block_t){p ? w - 64 : left + 262, h - (p ? 58 : 50), p != 2, true};
++    l.blocks[PICKUP] = (block_t){p ? 6 : left, h - (p ? 58 : 50), p != 2, true};
++    l.blocks[SPEED] = (block_t){w / 2 - 32, h - 72, false, false};
++    Resize(&l, w, h);
++    return l;
++}
++
++static int Style(const layout_t *l)
++{
++    layout_t base = Preset(l->preset, l->w, l->h);
++    for (int i = 0; i < SPEED; i++) {
++        block_t a = l->blocks[i], b = base.blocks[i];
++        if (a.x != b.x || a.y != b.y || a.visible != b.visible || a.icon != b.icon)
++            return 3;
++    }
++    return l->preset;
++}
++
++static bool ParseLayout(layout_t *out, const char *s)
++{
++    layout_t l = {0};
++    int n = 0;
++    if (sscanf(s, "// hud1 %1d %5d %5d%n", &l.preset, &l.w, &l.h, &n) != 3 ||
++        l.preset < 0 || l.preset > 2 || l.w < 1 || l.h < 1 || l.w > 16384 || l.h > 16384)
++        return false;
++    s += n;
++    for (int i = 0; i < BLOCKS; i++) {
++        block_t *b = &l.blocks[i];
++        int flags;
++        if (sscanf(s, " %5d %5d %1d%n", &b->x, &b->y, &flags, &n) != 3 ||
++            flags < 0 || flags > 3 || ((i == FRAGS || i == SPEED) && flags > 1))
++            return false;
++        b->visible = flags & 1;
++        b->icon = flags & 2;
++        if (b->x < 0 || b->x > l.w - Width(&l, i) || b->y < 0 || b->y > l.h - Height(i))
++            return false;
++        s += n;
++    }
++    if (*s != '\n')
++        return false;
++    *out = l;
++    return true;
++}
++
++static bool LegacyLayout(layout_t *out, const char *s)
++{
++    if (strncmp(s, "// editor={", 11))
++        return false;
++    const char *end = strchr(s, '\n'), *p = strstr(s, "\"preset\":");
++    const char *list = strstr(s, "\"blocks\":[");
++    int preset;
++    char delim;
++    if (!end || !p || p >= end || !list || list >= end ||
++        sscanf(p, "\"preset\":%1d%c", &preset, &delim) != 2 || preset < 0 || preset > 2 ||
++        (delim != ',' && delim != '}'))
++        return false;
++    layout_t l = Preset(preset, 640, 360);
++    s = list + 10;
++    for (int i = 0; i < BLOCKS; i++) {
++        block_t *b = &l.blocks[i];
++        int seen = 0;
++        for (int j = 0; j < 4; j++) {
++            if (*s++ != (j ? ',' : '{'))
++                return false;
++            int n = 0;
++            if (sscanf(s, "\"x\":%3d%n", &b->x, &n) == 1 || sscanf(s, "\"y\":%3d%n", &b->y, &n) == 1) {
++                seen |= s[1] == 'x' ? 1 : 2;
++                s += n;
++            } else {
++                bool icon = !strncmp(s, "\"icon\":", 7);
++                if (!icon && strncmp(s, "\"visible\":", 10))
++                    return false;
++                seen |= icon ? 4 : 8;
++                s += icon ? 7 : 10;
++                bool value = !strncmp(s, "true", 4);
++                if (!value && strncmp(s, "false", 5))
++                    return false;
++                *(icon ? &b->icon : &b->visible) = value;
++                s += value ? 4 : 5;
++            }
++        }
++        if (seen != 15 || ((i == FRAGS || i == SPEED) && b->icon))
++            return false;
++        if (*s++ != '}' || b->x < 0 || b->x > 640 - Width(&l, i) || b->y < 0 || b->y > 336)
++            return false;
++        if (i != SPEED && *s++ != ',')
++            return false;
++    }
++    if (*s != ']' || s >= end)
++        return false;
++    *out = l;
++    return true;
++}
++
++static void WriteLayout(const layout_t *l, char *buf, size_t size)
++{
++    static const int stat[] = {0, 4, 2, 14, 9, 7};
++    static const char *const numbers[] = {"hnum", "rnum", "anum", "num 3 14", "num 2 10", "stat_string 8"};
++    static const char *const pro[] = {"num 3 1", "num 3 5", "num 3 3"};
++    size_t n = Q_scnprintf(buf, size, "// hud1 %d %d %d", l->preset, l->w, l->h);
++    for (int i = 0; i < BLOCKS; i++) {
++        block_t b = l->blocks[i];
++        n += Q_scnprintf(buf + n, size - n, " %d %d %d", b.x, b.y, b.visible + 2 * b.icon);
++    }
++    for (int i = 0; i < SPEED; i++) {
++        block_t b = l->blocks[i];
++        if (!b.visible)
++            continue;
++        int ax = Anchor(b.x + Width(l, i) / 2, l->w);
++        int ay = Anchor(b.y + 12, l->h);
++        int x = b.x - ax * l->w / 2 + (ax == 1 ? 160 : 0);
++        int y = b.y - ay * l->h / 2 + (ay == 1 ? 120 : 0);
++        bool minimal = l->preset == 2 && i <= AMMO;
++        bool conditional = i == TIMER || i == PICKUP || (!minimal && (i == ARMOR || i == AMMO));
++        int dx = b.icon && (i == PICKUP || (i <= AMMO && l->preset)) ? Width(l, i) - (i == PICKUP ? 56 : 50) : 0;
++        n += Q_scnprintf(buf + n, size - n, "\n%sx%c %d y%c %d %s",
++                         conditional ? va("if %d ", stat[i]) : "", "lvr"[ax], x + dx,
++                         "tvb"[ay], y + (i == PICKUP ? 8 : 0), minimal ? pro[i] : numbers[i]);
++        if (b.icon)
++            n += Q_scnprintf(buf + n, size - n, " x%c %d y%c %d pic %d", "lvr"[ax],
++                             x + (dx ? 0 : Width(l, i) - 24), "tvb"[ay], y, stat[i]);
++        if (conditional)
++            n += Q_scnprintf(buf + n, size - n, " endif");
++    }
++    Q_scnprintf(buf + n, size - n, "\nif 17 xv 0 yt 4 cstring2 \"SPECTATOR MODE\" endif\n"
++                "if 16 xv 0 yt 14 cstring Chasing yt 24 stat_cstring 16 endif\n");
++}
++
++static menuFrameWork_t editor;
++static layout_t layout;
++static int selected, drag_x, drag_y;
++static bool dragging;
++static const char *warning;
++static qhandle_t icons[BLOCKS];
++
++static void Size(menuFrameWork_t *menu)
++{
++    int w = Q_rint(r_config.width * SCR_HudScale());
++    int h = Q_rint(r_config.height * SCR_HudScale());
++    if (w != layout.w || h != layout.h) {
++        dragging = false;
++        Resize(&layout, w, h);
++    }
++}
++
++static bool Open(menuFrameWork_t *menu)
++{
++    int style = Cvar_VariableInteger("scr_hud_style");
++    layout = Preset(style >= 0 && style < 3 ? style : 0, 640, 360);
++    warning = NULL;
++    if (style == 3) {
++        const char *data = SCR_CustomHud();
++        if (!ParseLayout(&layout, data) && !LegacyLayout(&layout, data))
++            warning = "No editor data. Save replaces hud.layout.";
++    }
++    Size(menu);
++    int x = Q_clip(Cvar_VariableInteger("scr_speed_x"), -8192, 8192);
++    int y = Q_clip(Cvar_VariableInteger("scr_speed_y"), -8192, 8192);
++    Move(&layout, SPEED, layout.w / 2 + x - 32, y < 0 ? layout.h + y : y);
++    layout.blocks[SPEED].visible = Cvar_VariableInteger("scr_speed") != 0;
++    selected = HEALTH;
++    dragging = false;
++    icons[HEALTH] = R_RegisterPic("i_health");
++    icons[ARMOR] = R_RegisterPic("i_bodyarmor");
++    icons[AMMO] = R_RegisterPic("a_slugs");
++    icons[TIMER] = R_RegisterPic("p_quad");
++    icons[PICKUP] = R_RegisterPic("w_railgun");
++    return true;
++}
++
++static bool Save(void)
++{
++    char buf[4096];
++    WriteLayout(&layout, buf, sizeof(buf));
++    if (FS_WriteFile("hud.layout.tmp", buf, strlen(buf)) < 0 ||
++        FS_RenameFile("hud.layout.tmp", "hud.layout") < 0) {
++        warning = "Save failed. Check your game folder.";
++        return false;
++    }
++    block_t b = layout.blocks[SPEED];
++    Cvar_SetInteger(Cvar_FindVar("scr_speed"), b.visible, FROM_MENU);
++    Cvar_SetInteger(Cvar_FindVar("scr_speed_x"), b.x + 32 - layout.w / 2, FROM_MENU);
++    Cvar_SetInteger(Cvar_FindVar("scr_speed_y"), b.y >= layout.h / 2 ? b.y - layout.h : b.y, FROM_MENU);
++    cvar_t *style = Cvar_FindVar("scr_hud_style");
++    int next = Style(&layout);
++    if (style->integer == next)
++        SCR_ReloadHud();
++    else
++        Cvar_SetInteger(style, next, FROM_MENU);
++    return true;
++}
++
++static int Mouse(int axis)
++{
++    return Q_rint(uis.mouseCoords[axis] * SCR_HudScale() / uis.scale);
++}
++
++static int Hit(void)
++{
++    int x = Mouse(0), y = Mouse(1);
++    for (int j = 0; j < BLOCKS; j++) {
++        int i = (selected + j) % BLOCKS;
++        block_t b = layout.blocks[i];
++        if (x >= b.x && x < b.x + Width(&layout, i) && y >= b.y && y < b.y + Height(i))
++            return i;
++    }
++    return -1;
++}
++
++void Hud_Mouse(bool release)
++{
++    if (!dragging || uis.activeMenu != &editor)
++        return;
++    if (release) {
++        dragging = false;
++        return;
++    }
++    int x = Mouse(0) - drag_x, y = Mouse(1) - drag_y;
++    Move(&layout, selected, (x + 4) / 8 * 8, (y + 4) / 8 * 8);
++}
++
++static int Toolbar(bool draw)
++{
++    static const char *const labels[] = {"Classic", "Compact", "Pro", "Visible", "Icon", "Save", "Cancel"};
++    static const int keys[] = {'1', '2', '3', 'v', 'i', K_ENTER, K_ESCAPE};
++    static const char *const names[] = {"Health", "Armor", "Ammo", "Frags", "Timer", "Pickup", "Speedometer"};
++    block_t b = layout.blocks[selected];
++    bool icon = selected != FRAGS && selected != SPEED;
++    bool active[] = {layout.preset == 0, layout.preset == 1, layout.preset == 2, b.visible, b.icon, false, false};
++    float scale = max(uis.scale, 600.0f / r_config.width);
++    int center = Q_rint(r_config.width * scale) / 2;
++    int x = center - 216;
++    int mx = Q_rint(uis.mouseCoords[0] * scale / uis.scale);
++    int my = Q_rint(uis.mouseCoords[1] * scale / uis.scale);
++    if (draw) {
++        R_SetScale(scale);
++        R_DrawFill32(x - 4, 6, 440, 38, MakeColor(8, 15, 23, 240));
++        UI_DrawString(center, 31, UI_CENTER, warning ? warning :
++                      va("%s  %d,%d  TAB select  Arrows move  8u", names[selected], b.x, b.y));
++    }
++    for (size_t j = 0; j < q_countof(keys); j++) {
++        int w = strlen(labels[j]) * 8 + 16;
++        bool disabled = keys[j] == 'i' && !icon;
++        bool hover = mx >= x && mx < x + w && my >= 10 && my < 26 && !disabled;
++        if (!draw && hover)
++            return keys[j];
++        if (draw) {
++            uint32_t color = hover ? MakeColor(43, 105, 142, 255) :
++                             active[j] ? MakeColor(13, 108, 104, 255) : MakeColor(35, 49, 65, 255);
++            R_DrawFill32(x, 10, w, 16, color);
++            if (disabled)
++                R_SetAlpha(0.35f);
++            UI_DrawString(x + 8, 14, 0, labels[j]);
++            R_ClearColor();
++        }
++        x += w + 2;
++    }
++    if (draw)
++        R_SetScale(uis.scale);
++    return 0;
++}
++
++static void Draw(menuFrameWork_t *menu)
++{
++    static const int values[] = {100, 150, 50, 12, 25};
++    Size(menu);
++    int w = layout.w, h = layout.h;
++    int hover = Hit();
++    R_SetScale(SCR_HudScale());
++    R_DrawFill32(0, 0, w, h, MakeColor(0, 0, 0, 0x48));
++    for (int x = 0; x < w; x += 8)
++        R_DrawFill32(x, 0, 1, h, MakeColor(199, 224, 245, x % 64 ? 12 : 26));
++    for (int y = 0; y < h; y += 8)
++        R_DrawFill32(0, y, w, 1, MakeColor(199, 224, 245, y % 64 ? 12 : 26));
++    R_DrawFill32(w / 2 - 9, h / 2, 19, 1, MakeColor(97, 255, 227, 215));
++    R_DrawFill32(w / 2, h / 2 - 9, 1, 19, MakeColor(97, 255, 227, 215));
++    for (int i = 0; i < BLOCKS; i++) {
++        block_t b = layout.blocks[i];
++        int width = Width(&layout, i);
++        vrect_t rect = { b.x - 1, b.y - 1, width + 2, Height(i) + 2 };
++        R_DrawFill32(b.x, b.y, width, Height(i), MakeColor(6, 15, 24, 155));
++        UI_DrawRect32(&rect, 1, i == selected ? MakeColor(83, 255, 227, 255) :
++                      i == hover ? MakeColor(255, 255, 255, 230) : MakeColor(166, 201, 230, 85));
++        if (!b.visible)
++            R_SetAlpha(0.55f);
++        bool leading = i == PICKUP || (i <= AMMO && layout.preset);
++        if (b.icon)
++            R_DrawStretchPic(b.x + (leading ? 0 : width - 24), b.y, 24, 24, icons[i]);
++        if (i == SPEED)
++            UI_DrawString(b.x, b.y, 0, " 480 ups");
++        else if (i == PICKUP)
++            UI_DrawString(b.x + width - 56, b.y + 8, 0, "Railgun");
++        else
++            SCR_HudNumber(b.x + (leading && b.icon ? 24 : 0), b.y, i == TIMER ? 2 : 3, values[i]);
++        R_ClearColor();
++    }
++    Toolbar(true);
++}
++
++static menuSound_t Keydown(menuFrameWork_t *menu, int key)
++{
++    Size(menu);
++    block_t *b = &layout.blocks[selected];
++    dragging = false;
++    if (key == K_MOUSE1) {
++        key = Toolbar(false);
++        if (!key) {
++            int hit = Hit();
++            if (hit >= 0) {
++                selected = hit;
++                drag_x = Mouse(0) - layout.blocks[hit].x;
++                drag_y = Mouse(1) - layout.blocks[hit].y;
++                dragging = true;
++            }
++            return QMS_SILENT;
++        }
++    }
++    switch (key) {
++    case '1': case '2': case '3':
++        layout = Preset(key - '1', layout.w, layout.h);
++        break;
++    case K_TAB: selected = (selected + 1) % BLOCKS; break;
++    case 'v': b->visible = !b->visible; break;
++    case 'i':
++        if (selected != SPEED && selected != FRAGS)
++            b->icon = !b->icon;
++        Move(&layout, selected, b->x, b->y);
++        break;
++    case K_LEFTARROW:  Move(&layout, selected, b->x - 8, b->y); break;
++    case K_RIGHTARROW: Move(&layout, selected, b->x + 8, b->y); break;
++    case K_UPARROW:    Move(&layout, selected, b->x, b->y - 8); break;
++    case K_DOWNARROW:  Move(&layout, selected, b->x, b->y + 8); break;
++    case K_ENTER: case K_KP_ENTER:
++        if (!Save())
++            return QMS_BEEP;
++        UI_PopMenu();
++        return QMS_OUT;
++    case K_ESCAPE: case K_MOUSE2:
++        UI_PopMenu();
++        return QMS_OUT;
++    default: return QMS_SILENT;
++    }
++    return QMS_MOVE;
++}
++
++void M_Menu_Hud(void)
++{
++    editor = (menuFrameWork_t){
++        .name = "hud_editor", .transparent = true, .push = Open, .size = Size,
++        .draw = Draw, .keydown = Keydown
++    };
++    List_Append(&ui_menus, &editor.entry);
++}
+diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
+index fce0e7f..f7e574b 100644
+--- a/src/client/ui/menu.c
++++ b/src/client/ui/menu.c
+@@ -1854,6 +1854,12 @@ void Menu_Init(menuFrameWork_t *menu)
+         }
+     }
+
++    if (!menu->nitems) {
++        menu->mins[0] = uis.width / 2;
++        menu->mins[1] = uis.height / 2;
++        return;
++    }
++
+     // calc menu bounding box
+     UI_ClearBounds(menu->mins, menu->maxs);
+
+@@ -2478,12 +2484,27 @@ static menuSound_t LiveSetting_Change(menuCommon_t *item)
+         Slider_Pop((menuSlider_t *)item);
+     else if (item->type == MTYPE_SPINCONTROL)
+         SpinControl_Pop((menuSpinControl_t *)item);
++    else if (item->type == MTYPE_TOGGLE)
++        Toggle_Pop((menuSpinControl_t *)item);
+     else if (item->type == MTYPE_PAIRS)
+         Pairs_Pop((menuSpinControl_t *)item);
+     return QMS_SILENT;
+ }
+
+-bool Menu_Push(menuFrameWork_t *menu)
++static bool HudSetting(const menuFrameWork_t *menu, menuCommon_t *item)
++{
++    if (!menu->name)
++        return false;
++    if (!strcmp(menu->name, "hudlayout"))
++        return true;
++    if (strcmp(menu->name, "screen"))
++        return false;
++    if (item->type == MTYPE_PAIRS)
++        return ((menuSpinControl_t *)item)->cvar == Cvar_FindVar("scr_scale");
++    return item->type == MTYPE_SLIDER && ((menuSlider_t *)item)->cvar == Cvar_FindVar("scr_alpha");
++}
++
++static void PushSettings(menuFrameWork_t *menu, bool hud_only)
+ {
+     void *item;
+     int i;
+@@ -2491,7 +2512,9 @@ bool Menu_Push(menuFrameWork_t *menu)
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
+
+-        if (CrosshairMenu(menu) || (menu->name && !strcmp(menu->name, "gunmodel")))
++        if (hud_only && !HudSetting(menu, item))
++            continue;
++        if (CrosshairMenu(menu) || HudSetting(menu, item) || (menu->name && !strcmp(menu->name, "gunmodel")))
+             ((menuCommon_t *)item)->change = LiveSetting_Change;
+
+         switch (((menuCommon_t *)item)->type) {
+@@ -2527,6 +2550,16 @@ bool Menu_Push(menuFrameWork_t *menu)
+             break;
+         }
+     }
++}
++
++void Menu_RefreshHud(menuFrameWork_t *menu)
++{
++    PushSettings(menu, true);
++}
++
++bool Menu_Push(menuFrameWork_t *menu)
++{
++    PushSettings(menu, false);
+     return true;
+ }
+
+@@ -2537,6 +2570,8 @@ void Menu_Pop(menuFrameWork_t *menu)
+
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
++        if (HudSetting(menu, item))
++            continue;
+
+         switch (((menuCommon_t *)item)->type) {
+         case MTYPE_SLIDER:
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 90505e2..e8e48b8 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -189,6 +189,9 @@ end
+
+ begin hudlayout
+     title "HUD Layout Setup"
++    background #00000070
++    values "HUD font" scr_hud_font modern q4 cpma tech classic
++    action --align "edit HUD layout..." pushmenu hud_editor
+     values "HUD style" scr_hud_style classic "compact center" "pro minimal" custom
+     values "weapon bar" scr_weaponbar off left right bottom
+     toggle "speedometer (ups)" scr_speed
+diff --git a/src/client/ui/ui.c b/src/client/ui/ui.c
+index 307be2d..ee11ae7 100644
+--- a/src/client/ui/ui.c
++++ b/src/client/ui/ui.c
+@@ -156,6 +156,8 @@ void UI_PopMenu(void)
+     }
+
+     uis.activeMenu = uis.layers[uis.menuDepth - 1];
++    if (menu->name && (!strcmp(menu->name, "hud_editor") || !strcmp(menu->name, "hudlayout")))
++        Menu_RefreshHud(uis.activeMenu);
+     uis.mouseTracker = NULL;
+
+     UI_DoHitTest();
+@@ -338,7 +340,6 @@ void UI_DrawRect8(const vrect_t *rc, int border, int c)
+     R_DrawFill8(rc->x + border, rc->y + rc->height - border, rc->width - border * 2, border, c);   // bottom
+ }
+
+-#if 0
+ void UI_DrawRect32(const vrect_t *rc, int border, uint32_t color)
+ {
+     R_DrawFill32(rc->x, rc->y, border, rc->height, color);   // left
+@@ -346,7 +347,6 @@ void UI_DrawRect32(const vrect_t *rc, int border, uint32_t color)
+     R_DrawFill32(rc->x + border, rc->y, rc->width - border * 2, border, color);   // top
+     R_DrawFill32(rc->x + border, rc->y + rc->height - border, rc->width - border * 2, border, color);   // bottom
+ }
+-#endif
+
+ //=============================================================================
+ /* Menu Subsystem */
+@@ -399,6 +399,7 @@ void UI_MouseEvent(int x, int y)
+
+     uis.mouseCoords[0] = Q_rint(x * uis.scale);
+     uis.mouseCoords[1] = Q_rint(y * uis.scale);
++    Hud_Mouse(false);
+
+     UI_DoHitTest();
+ }
+@@ -501,6 +502,7 @@ void UI_KeyEvent(int key, bool down)
+
+     if (!down) {
+         if (key == K_MOUSE1) {
++            Hud_Mouse(true);
+             uis.mouseTracker = NULL;
+         }
+         return;
+@@ -607,6 +609,11 @@ static void UI_FreeMenus(void)
+ }
+
+
++void UI_UpdateFont(void)
++{
++    uis.fontHandle = SCR_HudFont("conchars");
++}
++
+ /*
+ =================
+ UI_Init
+@@ -621,7 +628,6 @@ void UI_Init(void)
+
+     UI_ModeChanged();
+
+-    uis.fontHandle = R_RegisterFont("conchars");
+     uis.cursorHandle = R_RegisterPic("ch1");
+     R_GetPicSize(&uis.cursorWidth, &uis.cursorHeight, uis.cursorHandle);
+
+@@ -639,11 +645,13 @@ void UI_Init(void)
+
+     // load custom menus
+     UI_LoadScript();
++    UI_UpdateFont();
+
+     // load built-in menus
+     M_Menu_PlayerConfig();
+     M_Menu_Servers();
+     M_Menu_Demos();
++    M_Menu_Hud();
+
+     Com_DPrintf("Registered %d menus.\n", List_Count(&ui_menus));
+
+diff --git a/src/client/ui/ui.h b/src/client/ui/ui.h
+index 81bdc61..56fbcc9 100644
+--- a/src/client/ui/ui.h
++++ b/src/client/ui/ui.h
+@@ -323,7 +323,9 @@ char        *UI_GetColumn(char *s, int n);
+ void        UI_DrawString(int x, int y, int flags, const char *string);
+ void        UI_DrawChar(int x, int y, int flags, int ch);
+ void        UI_DrawRect8(const vrect_t *rect, int border, int c);
+-//void        UI_DrawRect32(const vrect_t *rect, int border, uint32_t color);
++void M_Menu_Hud(void);
++void Hud_Mouse(bool release);
++void        UI_DrawRect32(const vrect_t *rect, int border, uint32_t color);
+ void        UI_StringDimensions(vrect_t *rc, int flags, const char *string);
+
+ void        UI_LoadScript(void);
+@@ -348,6 +350,7 @@ void        MenuList_SetValue(menuList_t *l, int value);
+ void        MenuList_Sort(menuList_t *l, int offset,
+                           int (*cmpfunc)(const void *, const void *));
+ void SpinControl_Init(menuSpinControl_t *s);
++void        Menu_RefreshHud(menuFrameWork_t *menu);
+ bool        Menu_Push(menuFrameWork_t *menu);
+ void        Menu_Pop(menuFrameWork_t *menu);
+ void        Menu_Free(menuFrameWork_t *menu);

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Required for Developer ID + hardened runtime builds of QuakeLive.app:
+     1. ioquakezero extracts cgame/qagame/ui dylibs from iobin.pk3 into fs_homepath and dlopens them.
+     2. ioquakezero dlopens Valve's native macOS steamclient.dylib (different Team ID) for Steam auth. -->
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

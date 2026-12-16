@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] vcpkg: build without Speex.
+
+vcpkg's speex and speexdsp ports are configured with autoreconf, which needs automake and GNU
+libtool on the machine. The two are optional (voice chat): they are taken out of the manifest, and
+an optional dependency that is not found is no longer given a target.
+---
+ cmake/CheckDependency.cmake | 7 +++++--
+ cmake/FindSpeex.cmake       | 5 +++--
+ cmake/FindSpeexDSP.cmake    | 5 +++--
+ vcpkg.json                  | 2 --
+ 4 files changed, 11 insertions(+), 8 deletions(-)
+
+diff --git a/cmake/CheckDependency.cmake b/cmake/CheckDependency.cmake
+index 5c8989ef..89969536 100644
+--- a/cmake/CheckDependency.cmake
++++ b/cmake/CheckDependency.cmake
+@@ -25,7 +25,10 @@ macro(check_dependency target_var pkg_config_name vcpkg_name vcpkg_target_name)
+         endif()
+     else()
+         find_package(${vcpkg_name} ${_CONFIG} ${_REQUIRED})
+-        add_library(Dep::${target_var} ALIAS ${vcpkg_target_name})
+-        set(HAVE_${_TARGET_VAR_UPPER} TRUE)
++        # an optional dependency that is not there has no target to alias
++        if (TARGET ${vcpkg_target_name})
++            add_library(Dep::${target_var} ALIAS ${vcpkg_target_name})
++            set(HAVE_${_TARGET_VAR_UPPER} TRUE)
++        endif()
+     endif()
+ endmacro()
+diff --git a/cmake/FindSpeex.cmake b/cmake/FindSpeex.cmake
+index bdad114b..615fbf0c 100644
+--- a/cmake/FindSpeex.cmake
++++ b/cmake/FindSpeex.cmake
+@@ -1,10 +1,11 @@
+ # Can be removed once vcpkg speexdsp package has gained a proper cmake-wrapper.
+ set(_VCPKG_ARCH_DIR "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+-find_path(SPEEX_INCLUDE_DIR NAMES speex/speex.h PATHS "${_VCPKG_ARCH_DIR}/include" NO_DEFAULT_PATH REQUIRED)
++find_path(SPEEX_INCLUDE_DIR NAMES speex/speex.h PATHS "${_VCPKG_ARCH_DIR}/include" NO_DEFAULT_PATH)
+ find_library(SPEEX_LIB_RELEASE NAMES speex PATHS "${_VCPKG_ARCH_DIR}/lib" NO_DEFAULT_PATH)
+ find_library(SPEEX_LIB_DEBUG NAMES speex PATHS "${_VCPKG_ARCH_DIR}/debug/lib" NO_DEFAULT_PATH)
+ if(NOT SPEEX_LIB_RELEASE AND NOT SPEEX_LIB_DEBUG)
+-    message(FATAL_ERROR "Speex library not found")
++    # optional: without it there is no target, and ezQuake is built without voice chat
++    return()
+ endif()
+ add_library(SPEEX::SPEEX STATIC IMPORTED)
+ set_target_properties(SPEEX::SPEEX PROPERTIES
+diff --git a/cmake/FindSpeexDSP.cmake b/cmake/FindSpeexDSP.cmake
+index f41091c6..0854b44c 100644
+--- a/cmake/FindSpeexDSP.cmake
++++ b/cmake/FindSpeexDSP.cmake
+@@ -1,10 +1,11 @@
+ # Can be removed once vcpkg speexdsp package has gained a proper cmake-wrapper.
+ set(_VCPKG_ARCH_DIR "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+-find_path(SPEEXDSP_INCLUDE_DIR NAMES speex/speexdsp_types.h PATHS "${_VCPKG_ARCH_DIR}/include" NO_DEFAULT_PATH REQUIRED)
++find_path(SPEEXDSP_INCLUDE_DIR NAMES speex/speexdsp_types.h PATHS "${_VCPKG_ARCH_DIR}/include" NO_DEFAULT_PATH)
+ find_library(SPEEXDSP_LIB_RELEASE NAMES speexdsp PATHS "${_VCPKG_ARCH_DIR}/lib" NO_DEFAULT_PATH)
+ find_library(SPEEXDSP_LIB_DEBUG NAMES speexdsp PATHS "${_VCPKG_ARCH_DIR}/debug/lib" NO_DEFAULT_PATH)
+ if(NOT SPEEXDSP_LIB_RELEASE AND NOT SPEEXDSP_LIB_DEBUG)
+-    message(FATAL_ERROR "SpeexDSP library not found")
++    # optional: without it there is no target, and ezQuake is built without voice chat
++    return()
+ endif()
+ add_library(SPEEX::SPEEXDSP STATIC IMPORTED)
+ set_target_properties(SPEEX::SPEEXDSP PROPERTIES
+diff --git a/vcpkg.json b/vcpkg.json
+index 0e934ba9..853f980d 100644
+--- a/vcpkg.json
++++ b/vcpkg.json
+@@ -14,8 +14,6 @@
+     { "name": "libpng", "default-features": false },
+     { "name": "libjpeg-turbo", "default-features": false },
+     { "name": "freetype", "default-features": false, "features": ["zlib"] },
+-    { "name": "speex", "default-features": false },
+-    { "name": "speexdsp", "default-features": false },
+     { "name": "libsndfile", "default-features": false, "features": ["external-libs"] },
+     { "name": "alsa", "default-features": false, "platform": "linux" },
+     { "name": "sdl2", "default-features": false, "platform": "windows, osx" },

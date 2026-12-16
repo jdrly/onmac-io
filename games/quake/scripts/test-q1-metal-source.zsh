@@ -1,0 +1,232 @@
+#!/bin/zsh
+# Source, patch, isolation, and sandbox invariant tests for Quake 1 Metal (q1mtl).
+set -uo pipefail
+repo="${0:A:h:h}"
+box="${1:-${TMPDIR:-/tmp}/q1-metal-source-test.$$}"
+[[ "$box" == /* ]] || box="$PWD/$box"
+rm -rf "$box"; mkdir -p "$box"
+box="${box:A}"
+
+export HOME="$box/home"
+mkdir -p "$HOME"
+export QL_WORK="$box/work"
+
+pass=0 failed=0
+ok() {
+  local what=$1; shift
+  if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); else failed=$((failed + 1)); print -r -- "FAIL: $what"; fi
+}
+is() {
+  if [[ "$2" == "$3" ]]; then pass=$((pass + 1)); else failed=$((failed + 1)); print -r -- "FAIL: $1: got '$2', wanted '$3'"; fi
+}
+
+ok "q1-metal.zsh exists, is executable, and passes zsh -n" eval '
+  [[ -x "$repo/scripts/q1-metal.zsh" ]] && zsh -n "$repo/scripts/q1-metal.zsh" &&
+  [[ -x "$repo/scripts/release/quake-native.zsh" ]] && zsh -n "$repo/scripts/release/quake-native.zsh" &&
+  [[ -x "$repo/scripts/q1-metal-ab.zsh" ]] && zsh -n "$repo/scripts/q1-metal-ab.zsh" &&
+  [[ -x "$repo/scripts/test-q1-metal-bundle.zsh" ]] && zsh -n "$repo/scripts/test-q1-metal-bundle.zsh" &&
+  [[ -x "$repo/scripts/test-q1-metal-ab.zsh" ]] && zsh -n "$repo/scripts/test-q1-metal-ab.zsh" &&
+  [[ -x "$repo/app/games/q1native/build.zsh" ]] && zsh -n "$repo/app/games/q1native/build.zsh" &&
+  [[ -x "$repo/app/games/q1native/test-handover.zsh" ]] && zsh -n "$repo/app/games/q1native/test-handover.zsh"
+'
+ok "q1-metal.zsh status runs cleanly when unbuilt" eval '
+  out=$("$repo/scripts/q1-metal.zsh" status 2>&1) &&
+  print -r -- "$out" | grep -q "^version=not built$" &&
+  print -r -- "$out" | grep -q "^binary=missing$"
+'
+
+lock_dir="$box/build.lock"
+lock_out=$(zsh -c "
+  set -euo pipefail
+  UNAME_S=Darwin
+  export Q1M_BUILD_LOCK='$lock_dir'
+  die() { print -r -- \"DIE:\$*\"; exit 1; }
+  eval \"\$(sed -n '/^zmodload zsh\/system$/,/^TRAPTERM()/p' '$repo/scripts/q1-metal.zsh')\"
+  acquire_lock
+  x=\$(true)
+  ( true )
+  [[ -d '$lock_dir' ]] && print held_after_subshells=1 || print held_after_subshells=0
+  ( acquire_lock ) && print second_acquired=1 || print second_refused=1
+  [[ -d '$lock_dir' ]] && print still_held_after_refusal=1 || print still_held_after_refusal=0
+" 2>&1)
+is "build lock stays held across subshells" "$(print -r -- "$lock_out" | grep -c '^held_after_subshells=1$')" 1
+is "concurrent build refused while lock held" "$(print -r -- "$lock_out" | grep -c '^second_refused=1$')" 1
+is "build lock still held after refusal" "$(print -r -- "$lock_out" | grep -c '^still_held_after_refusal=1$')" 1
+ok "build lock released on exit" test ! -e "$lock_dir"
+mkdir -p "$lock_dir"
+ok "refused fetch does not steal existing lock" eval '! Q1M_BUILD_LOCK="$lock_dir" "$repo/scripts/q1-metal.zsh" fetch >/dev/null 2>&1 && [[ -d "$lock_dir" ]]'
+rmdir "$lock_dir"
+
+ok "read-only ezQuake patches 0003-0005 exist" eval '
+  [[ -f "$repo/patches/ezquake/0003-vcpkg-without-speex.patch" &&
+     -f "$repo/patches/ezquake/0004-osx-raw-mouse.patch" &&
+     -f "$repo/patches/ezquake/0005-zoom-cvars.patch" ]]
+'
+
+metal_patches=("$repo"/patches/ezquake-metal/*.patch(N))
+is "patches/ezquake-metal has 6 patches (0010-0015)" "${#metal_patches}" 6
+for p in 0010-cmake-renderer-option-metal.patch 0011-gl-local-type-shim.patch 0012-shared-modern-pipeline-seams.patch 0013-vid-sdl2-metal-window-present.patch 0014-online-and-bot-matches.patch 0015-restart-and-archive-paths.patch; do
+  ok "patch $p exists" test -f "$repo/patches/ezquake-metal/$p"
+done
+
+ok "q1-metal.zsh references read-only 0003-0005 and never 0001 or 0002" eval '
+  grep -q "0003-vcpkg-without-speex.patch" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "0004-osx-raw-mouse.patch" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "0005-zoom-cvars.patch" "$repo/scripts/q1-metal.zsh" &&
+  ! grep -qE "0001-|0002-" "$repo/scripts/q1-metal.zsh"
+'
+
+ok "q1-metal.zsh builds SDL2 with zero OpenGL/Vulkan and Metal ON" eval '
+  grep -q -- "-DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=ON" "$repo/scripts/q1-metal.zsh"
+'
+
+ok "q1-metal.zsh uses Quake Native bundle name/ID, q1native launcher, and unconditional Darwin put_icon" eval '
+  grep -q "Q1M_BUNDLE_NAME=\"\${Q1M_BUNDLE_NAME:-Quake Native}\"" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "Q1M_BUNDLE_ID=\"\${Q1M_BUNDLE_ID:-cz.jandrly.quakenative}\"" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "Q1M_BUNDLE_ID=\"\${Q1M_BUNDLE_ID:-cz.jandrly.quakenative.pack}\"" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "app/games/q1native/build.zsh" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "app/games/q1native/.build" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "game=quake-metal" "$repo/scripts/q1-metal.zsh" &&
+  ! grep -q "Q1M_RELEASE.*put_icon" "$repo/scripts/q1-metal.zsh"
+'
+
+ok "app/games/q1native/ Swift 6 launcher files exist and stay isolated from Q3/QL/glmt" eval '
+  [[ -f "$repo/app/games/q1native/Q1Theme.swift" &&
+     -f "$repo/app/games/q1native/Q1NativeUpdates.swift" &&
+     -f "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
+     -f "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
+     -f "$repo/app/games/q1native/Q1NativeMain.swift" &&
+     -x "$repo/app/games/q1native/build.zsh" &&
+     -x "$repo/app/games/q1native/test-handover.zsh" ]] &&
+  ! grep -rnE "Q3Native|Q3Theme|Q3M_|Q3N_|QLM_|/Users/jd" "$repo/app/games/q1native" &&
+  grep -q "download_depot 2310 2311" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1NativeDepotWatcher" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1NativeWindowLevel" "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
+  grep -q "Q1NativeFastPath" "$repo/app/games/q1native/Q1NativeMain.swift" &&
+  grep -q "cl_independentPhysics 1" "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
+  grep -q "r_enemyskincolor" "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
+  grep -q -- "-condebug" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1M_STATS" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1M_FLIP_TRACE" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift"
+'
+
+ok "q1mtl/ core files and shader manifest exist" eval '
+  [[ -f "$repo/q1mtl/README.md" &&
+     -f "$repo/q1mtl/CMakeLists.q1mtl.cmake" &&
+     -f "$repo/q1mtl/q1mtl_gltypes.h" &&
+     -f "$repo/q1mtl/q1mtl_shared.h" &&
+     -f "$repo/q1mtl/mtl_shaders.h" &&
+     -f "$repo/q1mtl/mtl_shaders.c" &&
+     -f "$repo/q1mtl/mtl_local.h" &&
+     -f "$repo/q1mtl/mtl_device.m" &&
+     -f "$repo/q1mtl/mtl_present.m" &&
+     -f "$repo/q1mtl/mtl_sdl.m" &&
+     -f "$repo/q1mtl/mtl_misc.m" &&
+     -f "$repo/q1mtl/mtl_buffers.m" &&
+     -f "$repo/q1mtl/mtl_texture.m" &&
+     -f "$repo/q1mtl/mtl_texture_arrays.m" &&
+     -f "$repo/q1mtl/mtl_lightmaps.m" &&
+     -f "$repo/q1mtl/mtl_state.m" &&
+     -f "$repo/q1mtl/mtl_pipeline.m" &&
+     -f "$repo/q1mtl/mtl_world.m" &&
+     -f "$repo/q1mtl/mtl_aliasmodel.m" &&
+     -f "$repo/q1mtl/mtl_md3.m" &&
+     -f "$repo/q1mtl/mtl_sprite3d.m" &&
+     -f "$repo/q1mtl/mtl_draw.m" &&
+     -f "$repo/q1mtl/mtl_framebuffer.m" &&
+     -f "$repo/q1mtl/mtl_post.m" &&
+     -f "$repo/q1mtl/shaders/q1_common.h" &&
+     -f "$repo/q1mtl/tools/q1mtlshadercheck.m" &&
+     -f "$repo/q1mtl/tools/mkq1fixture.c" &&
+     -f "$repo/q1mtl/tools/pngcheck.c" &&
+     -f "$repo/q1mtl/mtl_null.c" &&
+     -f "$repo/q1mtl/mtl_main.m" ]]
+'
+
+ok "q1mtl/ source files use Q1M_* env vars with zero QLM_* leftovers" eval '
+  ! grep -rn --include="*.c" --include="*.m" --include="*.h" "QLM_" "$repo/q1mtl"
+'
+
+ok "q1mtl/ enforces Apple Silicon presenter and attachment invariants" eval '
+  grep -q "framebufferOnly = NO" "$repo/q1mtl/mtl_device.m" &&
+  grep -q "maximumDrawableCount = 3" "$repo/q1mtl/mtl_device.m" &&
+  grep -q "\[dev newCommandQueue\]" "$repo/q1mtl/mtl_device.m" &&
+  ! grep -q "newCommandQueueWithMaxCommandBufferCount" "$repo/q1mtl/mtl_device.m" &&
+  grep -q "MTLStorageModeMemoryless" "$repo/q1mtl/mtl_device.m" &&
+  grep -q "QOS_CLASS_USER_INTERACTIVE" "$repo/q1mtl/mtl_present.m" &&
+  grep -q "copyFromTexture:" "$repo/q1mtl/mtl_present.m" &&
+  grep -q "CVDisplayLinkStop" "$repo/q1mtl/mtl_present.m" &&
+  grep -q "CVDisplayLinkRelease" "$repo/q1mtl/mtl_present.m" &&
+  grep -q "SDL_Metal_DestroyView" "$repo/q1mtl/mtl_sdl.m" &&
+  grep -q "MTLResourceHazardTrackingModeUntracked" "$repo/q1mtl/mtl_buffers.m" &&
+  grep -q "MTLHazardTrackingModeUntracked" "$repo/q1mtl/mtl_texture.m" &&
+  grep -q "MTLFunctionConstantValues" "$repo/q1mtl/mtl_pipeline.m" &&
+  grep -q "MTL_ProgramsPrecreate" "$repo/q1mtl/mtl_pipeline.m" &&
+  grep -q "0xFFFFFFFF" "$repo/q1mtl/mtl_draw.m" &&
+  grep -q "drawPrimitives:MTLPrimitiveTypeTriangle" "$repo/q1mtl/mtl_aliasmodel.m" &&
+  grep -q "computeCommandEncoder" "$repo/q1mtl/mtl_lightmaps.m" &&
+  grep -q "lighting_cs" "$repo/q1mtl/mtl_pipeline.m" &&
+  grep -q "0xFFFFFFFF" "$repo/q1mtl/mtl_sprite3d.m" &&
+  grep -q "MTLStorageModeMemoryless" "$repo/q1mtl/mtl_framebuffer.m" &&
+  grep -q "MTLStoreActionMultisampleResolve" "$repo/q1mtl/mtl_device.m" &&
+  grep -q "MTLGPUFamilyApple1" "$repo/q1mtl/mtl_post.m" &&
+  grep -q "Q1M_INPLACE_GAMMA" "$repo/q1mtl/mtl_post.m" &&
+  grep -q "Q1M_FORCE_PRESENT_PASS" "$repo/q1mtl/mtl_post.m" &&
+  grep -q "Q1M_PROG_GAMMA_INPLACE" "$repo/q1mtl/mtl_post.m" &&
+  grep -q "feature-check)" "$repo/scripts/q1-metal.zsh"
+'
+
+ok "q1mtl/ contains no OpenGL/Vulkan/MoltenVK/glmt #include or #import" eval '
+  ! grep -rnE "^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]*[<\"][^>\"]*(OpenGL/|GL/gl|SDL_opengl|vulkan|MoltenVK|glmt)" "$repo/q1mtl"
+'
+
+ok "q1mtl/ source files contain no runtime MSL compilation (newLibraryWithSource)" eval '
+  ! grep -rn --include="*.c" --include="*.m" --include="*.h" --include="*.metal" --include="*.cmake" "newLibraryWithSource" "$repo/q1mtl"
+'
+
+ok "patches/ezquake-metal/ never reference glmt, renderermtl, or MoltenVK" eval '
+  ! grep -rnE "glmt|renderermtl|MoltenVK" "$repo/patches/ezquake-metal"
+'
+
+ok "0011 touches only src/gl_local.h and routes RENDERER_OPTION_METAL to q1mtl_gltypes.h" eval '
+  got=$(grep "^diff --git " "$repo/patches/ezquake-metal/0011-gl-local-type-shim.patch" | awk "{print \$3}" | sed "s|^a/||")
+  [[ "$got" == "src/gl_local.h" ]] &&
+  grep -q "q1mtl/q1mtl_gltypes.h" "$repo/patches/ezquake-metal/0011-gl-local-type-shim.patch"
+'
+
+ok "0013 touches only src/vid_sdl2.c" eval '
+  got=$(grep "^diff --git " "$repo/patches/ezquake-metal/0013-vid-sdl2-metal-window-present.patch" | awk "{print \$3}" | sed "s|^a/||")
+  [[ "$got" == "src/vid_sdl2.c" ]]
+'
+
+if git -C "$repo" rev-parse --verify origin/quake/q1-metal >/dev/null 2>&1; then
+  ok "all changed files vs origin/quake/q1-metal stay strictly inside allowed Q1 Metal paths" eval '
+    bad=$({ git -C "$repo" diff --name-only origin/quake/q1-metal...HEAD; git -C "$repo" diff --name-only HEAD; git -C "$repo" ls-files --others --exclude-standard; } | sort -u | grep -vE "^(app/games/q1native/|q1mtl/|patches/ezquake-metal/|scripts/q1-metal(-ab)?\.zsh$|scripts/release/quake-native\.(entitlements\.plist|zsh)$|scripts/test-q1-metal-|docs/games/q1-metal\.md$|\.github/workflows/q1-metal\.yml$)" || true)
+    [[ -z "$bad" ]]
+  '
+else
+  print -r -- "SKIP: origin/quake/q1-metal not fetched; skipping isolation diff check"
+fi
+
+ez_src="${Q1M_SRC:-$repo/work/q1-metal/src/ezquake}"
+if [[ -d "$ez_src/.git" ]] && git -C "$ez_src" cat-file -e "baab4dfd7c586a982d80f3caed153b3f93e8db28^{commit}" 2>/dev/null; then
+  tmp_ez="$box/ezquake-check"
+  git clone --quiet --no-checkout "$ez_src" "$tmp_ez"
+  git -C "$tmp_ez" checkout --quiet --force --detach baab4dfd7c586a982d80f3caed153b3f93e8db28
+  ok "all 9 patches (0003-0005 + 0010-0015) apply cleanly to pinned ezQuake 3.6.6" git -C "$tmp_ez" apply \
+    "$repo/patches/ezquake/0003-vcpkg-without-speex.patch" \
+    "$repo/patches/ezquake/0004-osx-raw-mouse.patch" \
+    "$repo/patches/ezquake/0005-zoom-cvars.patch" \
+    "$repo/patches/ezquake-metal/0010-cmake-renderer-option-metal.patch" \
+    "$repo/patches/ezquake-metal/0011-gl-local-type-shim.patch" \
+    "$repo/patches/ezquake-metal/0012-shared-modern-pipeline-seams.patch" \
+    "$repo/patches/ezquake-metal/0013-vid-sdl2-metal-window-present.patch" \
+    "$repo/patches/ezquake-metal/0014-online-and-bot-matches.patch" \
+    "$repo/patches/ezquake-metal/0015-restart-and-archive-paths.patch"
+else
+  print -r -- "SKIP: $ez_src not fetched; run scripts/q1-metal.zsh fetch to verify patch application"
+fi
+
+rm -rf "$box"
+print -r -- "$pass checks, $failed failures"
+(( failed == 0 ))

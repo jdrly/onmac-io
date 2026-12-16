@@ -1,0 +1,51 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.10196,0.25098,0.20392,1.00000",
+      "srgb:0.01176,0.03137,0.02745,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "name": "numeral",
+      "layers": [
+        {
+          "image-name": "numeral.svg",
+          "name": "numeral"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "crescent",
+      "layers": [
+        {
+          "image-name": "crescent.svg",
+          "name": "crescent"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

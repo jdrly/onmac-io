@@ -1,0 +1,258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Refresh Tier B Metal hooks (sky, draw, surf, models)
+
+---
+ src/refresh/draw.c   | 12 ++++++++++++
+ src/refresh/models.c | 14 ++++++++++++++
+ src/refresh/sky.c    |  4 ++++
+ src/refresh/surf.c   | 40 ++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 70 insertions(+)
+
+diff --git a/src/refresh/draw.c b/src/refresh/draw.c
+index 3ba10792..142d2ed0 100644
+--- a/src/refresh/draw.c
++++ b/src/refresh/draw.c
+@@ -197,7 +197,11 @@ void R_SetClipRect(const clipRect_t *clip)
+     if (!clip) {
+ clear:
+         if (draw.scissor) {
++#if USE_METAL
++            q2m_set_scissor_2d(NULL);
++#else
+             qglDisable(GL_SCISSOR_TEST);
++#endif
+             draw.scissor = false;
+         }
+         return;
+@@ -223,9 +227,13 @@ clear:
+     if (rc.bottom < rc.top)
+         goto clear;
+ 
++#if USE_METAL
++    q2m_set_scissor_2d(&rc);
++#else
+     qglEnable(GL_SCISSOR_TEST);
+     qglScissor(rc.left, r_config.height - rc.bottom,
+                rc.right - rc.left, rc.bottom - rc.top);
++#endif
+     draw.scissor = true;
+ }
+ 
+@@ -319,8 +327,12 @@ void R_DrawStretchRaw(int x, int y, int w, int h)
+ 
+ void R_UpdateRawPic(int pic_w, int pic_h, const uint32_t *pic)
+ {
++#if USE_METAL
++    q2m_tex_upload(TEXNUM_RAW, Q2M_TEX_DYNAMIC, pic_w, pic_h, pic);
++#else
+     GL_ForceTexture(TMU_TEXTURE, TEXNUM_RAW);
+     qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, pic_w, pic_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pic);
++#endif
+ }
+ 
+ #define DIV64 (1.0f / 64.0f)
+diff --git a/src/refresh/models.c b/src/refresh/models.c
+index 8c9c6e0b..1396939f 100644
+--- a/src/refresh/models.c
++++ b/src/refresh/models.c
+@@ -1484,11 +1484,17 @@ static void MOD_Reference(model_t *model)
+ // upload hunk to GPU and free it
+ static bool MOD_UploadVertexBuffer(model_t *model, memhunk_t *hunk)
+ {
++#if USE_METAL
++    model->buffers[0] = q2m_buffer_create(Q2M_BUF_STATIC_VERTEX, hunk->cursize, hunk->base);
++    if (!model->buffers[0])
++        return false;
++#else
+     GL_ClearErrors();
+     GL_BindBuffer(GL_ARRAY_BUFFER, model->buffers[0]);
+     qglBufferData(GL_ARRAY_BUFFER, hunk->cursize, hunk->base, GL_STATIC_DRAW);
+     if (GL_ShowErrors(__func__))
+         return false;
++#endif
+ 
+     const uintptr_t base = (uintptr_t)hunk->base;
+ 
+@@ -1519,11 +1525,17 @@ static bool MOD_UploadVertexBuffer(model_t *model, memhunk_t *hunk)
+ 
+ static bool MOD_UploadIndexBuffer(model_t *model, memhunk_t *hunk)
+ {
++#if USE_METAL
++    model->buffers[1] = q2m_buffer_create(Q2M_BUF_STATIC_INDEX, hunk->cursize, hunk->base);
++    if (!model->buffers[1])
++        return false;
++#else
+     GL_ClearErrors();
+     GL_BindBuffer(GL_ELEMENT_ARRAY_BUFFER, model->buffers[1]);
+     qglBufferData(GL_ELEMENT_ARRAY_BUFFER, hunk->cursize, hunk->base, GL_STATIC_DRAW);
+     if (GL_ShowErrors(__func__))
+         return false;
++#endif
+ 
+     const uintptr_t base = (uintptr_t)hunk->base;
+ 
+@@ -1642,7 +1654,9 @@ qhandle_t R_RegisterModel(const char *name)
+     Hunk_End(&model->hunk);
+ 
+     if (model->type == MOD_ALIAS && gl_static.use_gpu_lerp) {
++#if !USE_METAL
+         qglGenBuffers(2, model->buffers);
++#endif
+         if (!MOD_UploadVertexBuffer(model, &temp_hunk[0]) ||
+             !MOD_UploadIndexBuffer (model, &temp_hunk[1])) {
+             MOD_Free(model);
+diff --git a/src/refresh/sky.c b/src/refresh/sky.c
+index aa80a845..044f5d12 100644
+--- a/src/refresh/sky.c
++++ b/src/refresh/sky.c
+@@ -353,7 +353,11 @@ void R_DrawSkyBox(void)
+         MakeSkyVec(skymins[0][i], skymaxs[1][i], i, tess.vertices + 15);
+ 
+         GL_LockArrays(4);
++#if USE_METAL
++        q2m_draw_arrays(Q2M_PRIM_TRISTRIP, 0, 4);
++#else
+         qglDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++#endif
+         GL_UnlockArrays();
+     }
+ }
+diff --git a/src/refresh/surf.c b/src/refresh/surf.c
+index 2d485fd7..7d45964a 100644
+--- a/src/refresh/surf.c
++++ b/src/refresh/surf.c
+@@ -299,7 +299,9 @@ static void clear_dirty_region(lightmap_t *m)
+ void GL_UploadLightmaps(void)
+ {
+     lightmap_t *m;
++#if !USE_METAL
+     bool set = false;
++#endif
+     int i;
+ 
+     for (i = 0, m = lm.lightmaps; i < lm.nummaps; i++, m++) {
+@@ -313,6 +315,9 @@ void GL_UploadLightmaps(void)
+         w = m->maxs[0] - x;
+         h = m->maxs[1] - y;
+ 
++#if USE_METAL
++        q2m_tex_update(lm.texnums[i], x, y, w, h, lm.block_size * 4, LM_PIXELS(m, x, y));
++#else
+         if (!(gl_config.caps & QGL_CAP_UNPACK_SUBIMAGE)) {
+             x = 0;
+             w = lm.block_size;
+@@ -325,13 +330,16 @@ void GL_UploadLightmaps(void)
+         GL_ForceTexture(TMU_LIGHTMAP, lm.texnums[i]);
+         qglTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h,
+                          GL_RGBA, GL_UNSIGNED_BYTE, LM_PIXELS(m, x, y));
++#endif
+         clear_dirty_region(m);
+         c.texUploads++;
+         c.lightTexels += w * h;
+     }
+ 
++#if !USE_METAL
+     if (set)
+         qglPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++#endif
+ }
+ 
+ /*
+@@ -361,12 +369,19 @@ static void LM_UploadBlock(void)
+     lightmap_t *m = &lm.lightmaps[lm.nummaps];
+     clear_dirty_region(m);
+ 
++#if USE_METAL
++    q2m_tex_define(lm.texnums[lm.nummaps], Q2M_TEX_DYNAMIC,
++                   lm.block_size, lm.block_size, 1, Q2M_SAMPLER_LINEAR_CLAMP_NOMIP);
++    q2m_tex_update(lm.texnums[lm.nummaps], 0, 0, lm.block_size, lm.block_size,
++                   lm.block_size * 4, m->buffer);
++#else
+     GL_ForceTexture(TMU_LIGHTMAP, lm.texnums[lm.nummaps]);
+     qglTexImage2D(GL_TEXTURE_2D, 0, lm.comp,
+                   lm.block_size, lm.block_size, 0,
+                   GL_RGBA, GL_UNSIGNED_BYTE, m->buffer);
+     qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+     qglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++#endif
+ 
+     lm.nummaps++;
+     lm.dirty = false;
+@@ -516,10 +531,15 @@ static void LM_RebuildSurfaces(void)
+ 
+     // upload all lightmaps
+     for (i = 0, m = lm.lightmaps; i < lm.nummaps; i++, m++) {
++#if USE_METAL
++        q2m_tex_update(lm.texnums[i], 0, 0, lm.block_size, lm.block_size,
++                       lm.block_size * 4, m->buffer);
++#else
+         GL_ForceTexture(TMU_LIGHTMAP, lm.texnums[i]);
+         qglTexImage2D(GL_TEXTURE_2D, 0, lm.comp,
+                       lm.block_size, lm.block_size, 0,
+                       GL_RGBA, GL_UNSIGNED_BYTE, m->buffer);
++#endif
+         clear_dirty_region(m);
+         c.texUploads++;
+     }
+@@ -822,6 +842,15 @@ static void calc_surface_hash(mface_t *surf)
+ 
+ static bool create_surface_vbo(size_t size)
+ {
++#if USE_METAL
++    uint32_t buf = q2m_buffer_create(Q2M_BUF_STATIC_VERTEX, size, NULL);
++    if (!buf)
++        return false;
++
++    gl_static.world.vertices = NULL;
++    gl_static.world.buffer = buf;
++    return true;
++#else
+     GLuint buf = 0;
+ 
+     if (!qglGenBuffers)
+@@ -852,6 +881,7 @@ static bool create_surface_vbo(size_t size)
+     gl_static.world.vertices = NULL;
+     gl_static.world.buffer = buf;
+     return true;
++#endif
+ }
+ 
+ static void upload_surface_vbo(int lastvert)
+@@ -861,18 +891,26 @@ static void upload_surface_vbo(int lastvert)
+ 
+     Com_DDDPrintf("%s: %zu bytes at %zu\n", __func__, size, offset);
+ 
++#if USE_METAL
++    q2m_buffer_write(gl_static.world.buffer, offset, tess.vertices, size);
++#else
+     qglBufferSubData(GL_ARRAY_BUFFER, offset, size, tess.vertices);
++#endif
+     tess.numverts = 0;
+ }
+ 
+ static void check_multitexture(void)
+ {
++#if USE_METAL
++    return;
++#else
+     if (gl_vertexlight->integer)
+         return;
+     if (qglActiveTexture && (qglClientActiveTexture || gl_static.use_shaders))
+         return;
+     Com_WPrintf("OpenGL doesn't support multitexturing, forcing vertex lighting.\n");
+     Cvar_Set("gl_vertexlight", "1");
++#endif
+ }
+ 
+ static void upload_world_surfaces(void)
+@@ -889,8 +927,10 @@ static void upload_world_surfaces(void)
+     // begin building lightmaps
+     LM_BeginBuilding();
+ 
++#if !USE_METAL
+     if (!gl_static.world.vertices)
+         GL_BindBuffer(GL_ARRAY_BUFFER, gl_static.world.buffer);
++#endif
+ 
+     currvert = 0;
+     lastvert = 0;

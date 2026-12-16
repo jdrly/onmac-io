@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] +zoom: the zoomed field of view and the mouse's scale as
+ cvars.
+
+scr_zoomfov is the field of view +zoom switches to (35 as before). scr_zoomsensitivity above 0
+scales the mouse while zoomed the way Quake Live does with cg_zoomSensitivity above 0: that value
+times the vertical field of view of the zoomed fov on a 4:3 picture, over the vertical field of
+view of the unzoomed fov on the picture's own width and height. At 0 it is fov ratio as before.
+---
+ src/cl_screen.c | 27 +++++++++++++++++++++++++--
+ 1 file changed, 25 insertions(+), 2 deletions(-)
+
+diff --git a/src/cl_screen.c b/src/cl_screen.c
+index 543804fd..560bdafd 100644
+--- a/src/cl_screen.c
++++ b/src/cl_screen.c
+@@ -90,6 +90,13 @@ qbool	block_drawing;
+ float	oldscreensize, oldfov, oldsbar;
+ 
+ #define ZOOMEDFOV 35
++// +zoom: the field of view while zoomed, and how the mouse is scaled with it.
++//   scr_zoomsensitivity 0: sensitivity times scr_zoomfov / fov (as before, with 35)
++//   scr_zoomsensitivity above 0: as Quake Live's cgame does with cg_zoomSensitivity above 0:
++//     that value times the ratio of two vertical fields of view, the zoomed fov's on a 4:3
++//     picture and the unzoomed fov's on the picture's own width and height
++cvar_t	scr_zoomfov             = {"scr_zoomfov", "35"};
++cvar_t	scr_zoomsensitivity     = {"scr_zoomsensitivity", "0"};
+ qbool	zoomedin;
+ float	unzoomedfov;
+ float	unzoomedsensitivity;
+@@ -403,8 +410,22 @@ void SCR_ZoomIn_f(void)
+ 	zoomedin = true;
+ 	unzoomedfov = scr_fov.value;
+ 	unzoomedsensitivity = sensitivity.value;
+-	Cvar_SetValue(&scr_fov, ZOOMEDFOV);
+-	Cvar_SetValue(&sensitivity, unzoomedsensitivity * ((double)ZOOMEDFOV / unzoomedfov));
++	{
++		double zoomfov = scr_zoomfov.value >= 10 && scr_zoomfov.value <= 140 ? scr_zoomfov.value : ZOOMEDFOV;
++		double scale = zoomfov / unzoomedfov;
++
++		if (scr_zoomsensitivity.value > 0 && vid.width > 0 && vid.height > 0) {
++			// the vertical field of view of a horizontal one on a picture of that width and height
++			double zoomed = atan(480.0 / (640.0 / tan(zoomfov / 360 * M_PI))) * 360 / M_PI;
++			double unzoomed = atan((double)vid.height / ((double)vid.width / tan(unzoomedfov / 360 * M_PI))) * 360 / M_PI;
++
++			if (unzoomed > 0) {
++				scale = scr_zoomsensitivity.value * zoomed / unzoomed;
++			}
++		}
++		Cvar_SetValue(&scr_fov, zoomfov);
++		Cvar_SetValue(&sensitivity, unzoomedsensitivity * scale);
++	}
+ }
+ 
+ void SCR_ZoomOut_f(void)
+@@ -1084,6 +1105,8 @@ void SCR_Init (void)
+ 		Cvar_Register(&default_fov);
+ 		Cvar_Register(&scr_viewsize);
+ 		Cvar_Register(&scr_fovmode);
++		Cvar_Register(&scr_zoomfov);
++		Cvar_Register(&scr_zoomsensitivity);
+ 
+ 		Cvar_SetCurrentGroup(CVAR_GROUP_SBAR);
+ 		Cvar_Register(&scr_newHud);

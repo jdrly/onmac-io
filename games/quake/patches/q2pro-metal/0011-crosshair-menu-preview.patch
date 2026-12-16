@@ -1,0 +1,237 @@
+diff --git a/inc/client/client.h b/inc/client/client.h
+index aa06f659..38bb82c5 100644
+--- a/inc/client/client.h
++++ b/inc/client/client.h
+@@ -96,6 +96,7 @@ void SCR_EndLoadingPlaque(void);
+ 
+ void SCR_ModeChanged(void);
+ void SCR_UpdateScreen(void);
++bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit);
+ 
+ #define U32_BLACK   MakeColor(  0,   0,   0, 255)
+ #define U32_RED     MakeColor(255,   0,   0, 255)
+diff --git a/src/client/screen.c b/src/client/screen.c
+index 526e106f..fa95d12f 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -25,7 +25,7 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ static struct {
+     bool        initialized;        // ready to draw
+ 
+-    color_t     crosshair_color;
++    color_t     crosshair_color, preview_color;
+ 
+     qhandle_t   hit_marker_pic;
+     int         hit_marker_width, hit_marker_height;
+@@ -1334,14 +1334,39 @@ static void ch_scale_changed(cvar_t *self)
+ 
+ static void ch_color_changed(cvar_t *self)
+ {
+-    if (ch_health->integer) {
++    scr.preview_color.u8[0] = Cvar_ClampValue(ch_red, 0, 1) * 255;
++    scr.preview_color.u8[1] = Cvar_ClampValue(ch_green, 0, 1) * 255;
++    scr.preview_color.u8[2] = Cvar_ClampValue(ch_blue, 0, 1) * 255;
++    scr.preview_color.u8[3] = Cvar_ClampValue(ch_alpha, 0, 1) * 255;
++    scr.crosshair_color = scr.preview_color;
++    if (ch_health->integer)
+         SCR_SetCrosshairColor();
+-    } else {
+-        scr.crosshair_color.u8[0] = Cvar_ClampValue(ch_red, 0, 1) * 255;
+-        scr.crosshair_color.u8[1] = Cvar_ClampValue(ch_green, 0, 1) * 255;
+-        scr.crosshair_color.u8[2] = Cvar_ClampValue(ch_blue, 0, 1) * 255;
++}
++
++bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit)
++{
++    const crosshair_t *ch = crosshairs;
++    if (weapon && weapon->integer >= 0) {
++        for (size_t i = 1; i < q_countof(crosshairs); i++) {
++            if (crosshairs[i].var == weapon) {
++                ch = &crosshairs[i];
++                break;
++            }
++        }
+     }
+-    scr.crosshair_color.u8[3] = Cvar_ClampValue(ch_alpha, 0, 1) * 255;
++    if (!ch->pic)
++        return false;
++
++    int w = ch->width, h = ch->height;
++    int longest = max(w, h);
++    if (longest > limit) {
++        w = max(1, w * limit / longest);
++        h = max(1, h * limit / longest);
++    }
++    R_SetColor(scr.preview_color.u32);
++    R_DrawStretchPic(x - w / 2, y - h / 2, w, h, ch->pic);
++    R_ClearColor();
++    return true;
+ }
+ 
+ static void scr_crosshair_changed(cvar_t *self)
+diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
+index 6b9fa92c..fce0e7f1 100644
+--- a/src/client/ui/menu.c
++++ b/src/client/ui/menu.c
+@@ -610,6 +610,11 @@ static int SpinControl_DoSlide(menuSpinControl_t *s, int dir)
+     return QMS_MOVE;
+ }
+ 
++static bool CrosshairMenu(const menuFrameWork_t *menu)
++{
++    return menu->name && (!strcmp(menu->name, "crosshair") || !strcmp(menu->name, "crosshair_weapons"));
++}
++
+ /*
+ =================
+ SpinControl_Draw
+@@ -630,7 +635,7 @@ static void SpinControl_Draw(menuSpinControl_t *s)
+     }
+ 
+     if (s->curvalue < 0 || s->curvalue >= s->numItems)
+-        name = "???";
++        name = CrosshairMenu(s->generic.parent) ? va("%g", s->cvar->value) : "???";
+     else
+         name = s->itemnames[s->curvalue];
+ 
+@@ -1872,6 +1877,8 @@ void Menu_Init(menuFrameWork_t *menu)
+     if (menu->maxs[1] > uis.height) menu->maxs[1] = uis.height;
+ }
+ 
++enum { PREVIEW_HEIGHT = 48, PREVIEW_SPACE = PREVIEW_HEIGHT + MENU_SPACING };
++
+ void Menu_Size(menuFrameWork_t *menu)
+ {
+     menuCommon_t *item;
+@@ -1899,6 +1906,10 @@ void Menu_Size(menuFrameWork_t *menu)
+         h += GENERIC_SPACING(menu->banner_rc.height);
+     }
+ 
++    bool preview = CrosshairMenu(menu) && h + PREVIEW_SPACE + 2 * MENU_SPACING <= uis.height;
++    if (preview)
++        h += PREVIEW_SPACE;
++
+     // set menu top/bottom
+     if (menu->compact) {
+         menu->y1 = (uis.height - h) / 2 - MENU_SPACING;
+@@ -1925,6 +1936,8 @@ void Menu_Size(menuFrameWork_t *menu)
+ 
+     // set menu vertical base
+     y = (uis.height - h) / 2;
++    if (preview)
++        y += PREVIEW_SPACE;
+ 
+     // banner is horizontally centered and
+     // positioned on top of all menu items
+@@ -2126,6 +2139,28 @@ static void Menu_DrawStatus(menuFrameWork_t *menu)
+     }
+ }
+ 
++static void DrawCrosshairPreview(menuFrameWork_t *menu)
++{
++    if (!menu->nitems)
++        return;
++    menuCommon_t *first = menu->items[0];
++    int top = first->y - PREVIEW_SPACE;
++    if (top < menu->y1 + MENU_SPACING)
++        return;
++
++    menuCommon_t *focus = Menu_ItemAtCursor(menu);
++    const cvar_t *weapon = NULL;
++    if (!strcmp(menu->name, "crosshair_weapons") && focus && focus->type == MTYPE_PAIRS)
++        weapon = ((menuSpinControl_t *)focus)->cvar;
++
++    int x = uis.width / 2, y = top + PREVIEW_HEIGHT / 2;
++    R_DrawFill32(x - 48, top, 96, PREVIEW_HEIGHT, MakeColor(106, 145, 152, 255));
++    R_DrawFill32(x - 47, top + 1, 47, PREVIEW_HEIGHT - 2, MakeColor(22, 30, 39, 255));
++    R_DrawFill32(x, top + 1, 47, PREVIEW_HEIGHT - 2, MakeColor(89, 105, 117, 255));
++    if (!SCR_DrawCrosshairPreview(weapon, x, y, PREVIEW_HEIGHT - 8))
++        UI_DrawString(x, y - CONCHAR_HEIGHT / 2, UI_CENTER, "none");
++}
++
+ /*
+ =================
+ Menu_Draw
+@@ -2155,6 +2190,9 @@ void Menu_Draw(menuFrameWork_t *menu)
+                       UI_CENTER | UI_ALTCOLOR, menu->title);
+     }
+ 
++    if (CrosshairMenu(menu))
++        DrawCrosshairPreview(menu);
++
+ //
+ // draw banner, plaque and logo
+ //
+@@ -2434,12 +2472,14 @@ menuCommon_t *Menu_HitTest(menuFrameWork_t *menu)
+     return NULL;
+ }
+ 
+-static menuSound_t GunModel_Change(menuCommon_t *item)
++static menuSound_t LiveSetting_Change(menuCommon_t *item)
+ {
+     if (item->type == MTYPE_SLIDER)
+         Slider_Pop((menuSlider_t *)item);
+     else if (item->type == MTYPE_SPINCONTROL)
+         SpinControl_Pop((menuSpinControl_t *)item);
++    else if (item->type == MTYPE_PAIRS)
++        Pairs_Pop((menuSpinControl_t *)item);
+     return QMS_SILENT;
+ }
+ 
+@@ -2451,8 +2491,8 @@ bool Menu_Push(menuFrameWork_t *menu)
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
+ 
+-        if (menu->name && !strcmp(menu->name, "gunmodel"))
+-            ((menuCommon_t *)item)->change = GunModel_Change;
++        if (CrosshairMenu(menu) || (menu->name && !strcmp(menu->name, "gunmodel")))
++            ((menuCommon_t *)item)->change = LiveSetting_Change;
+ 
+         switch (((menuCommon_t *)item)->type) {
+         case MTYPE_SLIDER:
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index aa73dd1a..90505e2b 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -143,8 +143,9 @@ begin effects
+ end
+ 
+ begin crosshair
++    background #00000070
+     title "Crosshair Setup"
+-    values "crosshair type" crosshair none cross dot angle "circle dot" "small cross" pinpoint ring "gap cross" "rail cross" "ring cross" "x-cross" brackets
++    values "crosshair type" crosshair none cross dot angle "circle dot" "small cross" pinpoint ring "gap cross" "rail cross" "ring cross" "x-cross" brackets "target ring" "split ring" "chevron x" "claw brackets" "small dot" "halo dot"
+     toggle "per-weapon crosshairs" ch_weapon
+     action --align "per-weapon setup..." pushmenu crosshair_weapons
+     pairs "crosshair scale" ch_scale 0.5x 0.5 0.75x 0.75 1x 1 1.5x 1.5 2x 2
+@@ -157,18 +158,19 @@ begin crosshair
+ end
+ 
+ begin crosshair_weapons
++    background #00000070
+     title "Per-weapon Crosshairs"
+-    pairs "blaster" ch_blaster inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "shotgun" ch_shotgun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "super shotgun" ch_ssg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "machinegun" ch_machinegun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "chaingun" ch_chaingun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "hand grenades" ch_grenades inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "grenade launcher" ch_gl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "rocket launcher" ch_rl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "hyperblaster" ch_hb inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "railgun" ch_rail inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
+-    pairs "BFG10K" ch_bfg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "blaster" ch_blaster inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "shotgun" ch_shotgun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "super shotgun" ch_ssg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "machinegun" ch_machinegun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "chaingun" ch_chaingun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "hand grenades" ch_grenades inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "grenade launcher" ch_gl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "rocket launcher" ch_rl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "hyperblaster" ch_hb inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "railgun" ch_rail inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "BFG10K" ch_bfg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+ end
+ 
+ begin gunmodel

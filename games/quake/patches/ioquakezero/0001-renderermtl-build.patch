@@ -1,0 +1,857 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 1/3] renderermtl/SDL3: add USE_METAL=1 renderer build,
+ tr_local.h switch, Darwin Objective-C Metal rules, and Metal SDLimp
+
+With USE_METAL=1, ioquakezero builds only renderermtl (metal<arch>.<ext>)
+sharing the upstream code/renderervk/ frontend byte-identical behind
+renderermtl/mtl_vk.h, without compiling vk.c, opening any Vulkan header,
+linking -framework OpenGL, or referencing SDL_GL_*/SDL_Vulkan_* symbols.
+
+Changes:
+- Makefile: add USE_METAL=1 -> BUILD_RENDERER_METAL=1, disable
+  OPENGL1/OPENGL2/VULKAN, replace -framework OpenGL on Darwin with
+  Foundation/Metal/QuartzCore/CoreGraphics/CoreVideo, add
+  -DUSE_METAL_API -DUSE_QLMAC -I$(RMTLDIR) -I$(RVKDIR) -MD, add
+  DO_REFMTL_OBJC (-fobjc-arc -Wall -Wextra -Werror) compiling
+  renderermtl/mtl_{device,present,buffers,image,pipeline,draw}.m on Darwin while
+  keeping mtl_null.c on Linux, stage the three direct-#include-"vk.h"
+  frontend files (tr_bsp.c, tr_init.c, vk_vbo.c) into $(B)/renderermtl/src
+  so renderermtl/vk.h shadows renderervk/vk.h without modifying upstream .c
+  files, link metal$(SHLIBNAME) (including mtl_shaders.o) with @loader_path
+  (Darwin) or $ORIGIN (Linux) rpath, include $(RMTLDIR)/shaders.mk on
+  Darwin to build prebuilt $(B)/renderermtl.metallib at build time, and use
+  $(abspath $@) for pak01.pk3.
+- code/renderervk/tr_local.h: include mtl_vk.h instead of vk.h under
+  USE_METAL_API (only modified file in code/renderervk/).
+- code/client/cl_main.c: lock cl_renderer to "metal" (CVAR_ROM) with no
+  fallback under USE_METAL_API.
+- code/sdl/sdl_glimp.c: under USE_METAL_API drop renderercommon/tr_common.h
+  (qgl.h/SDL_opengl.h) and all SDL_GL_*/SDL_Vulkan_* references, create
+  windows with SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+  SDL_WINDOW_RESIZABLE, implement MTLimp_Init/GetLayer/Shutdown/Probe with
+  QLM_OFFSCREEN=1 and dummy video driver support, and keep rendering
+  single-threaded.
+
+Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+---
+ Makefile                   | 162 +++++++++++++++++++++++-
+ code/client/cl_main.c      |  12 ++
+ code/renderervk/tr_local.h |   4 +
+ code/sdl/sdl_glimp.c       | 309 ++++++++++++++++++++++++++++++++++++++++++++-
+ 4 files changed, 482 insertions(+), 5 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index 08c25cc..f11b543 100644
+--- a/Makefile
++++ b/Makefile
+@@ -34,6 +34,10 @@ ifndef BUILD_RENDERER_VULKAN
+   BUILD_RENDERER_VULKAN=
+ endif
+ 
++ifndef BUILD_RENDERER_METAL
++  BUILD_RENDERER_METAL=0
++endif
++
+ -include Makefile.local
+ 
+ ifeq ($(COMPILE_PLATFORM),cygwin)
+@@ -206,6 +210,7 @@ RCOMMONDIR=$(MOUNT_DIR)/renderercommon
+ RGL2DIR=$(MOUNT_DIR)/renderergl2
+ RGL1DIR=$(MOUNT_DIR)/renderergl1
+ RVKDIR=$(MOUNT_DIR)/renderervk
++RMTLDIR=$(MOUNT_DIR)/renderermtl
+ CMDIR=$(MOUNT_DIR)/qcommon
+ SDLDIR=$(MOUNT_DIR)/sdl
+ SYSDIR=$(MOUNT_DIR)/sys
+@@ -457,7 +462,11 @@ ifeq ($(PLATFORM),darwin)
+ 
+   CLIENT_LIBS += -framework IOKit
+   CLIENT_LIBS += -framework UniformTypeIdentifiers
+-  RENDERER_LIBS += -framework OpenGL
++  ifeq ($(USE_METAL),1)
++    RENDERER_LIBS += -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework CoreVideo
++  else
++    RENDERER_LIBS += -framework OpenGL
++  endif
+ 
+   ifneq ($(SDL_CFLAGS),)
+     BASE_CFLAGS += $(SDL_CFLAGS)
+@@ -885,6 +894,22 @@ ifneq ($(HAVE_VM_COMPILED),true)
+   BASE_CFLAGS += -DNO_VM_COMPILED
+ endif
+ 
++ifeq ($(USE_METAL),1)
++  BUILD_RENDERER_METAL := 1
++  BUILD_RENDERER_OPENGL1 := 0
++  BUILD_RENDERER_OPENGL2 := 0
++  BUILD_RENDERER_VULKAN := 0
++  BASE_CFLAGS += -DUSE_METAL_API -DUSE_QLMAC
++  ifeq ($(PLATFORM),darwin)
++    CLIENT_LDFLAGS += -Wl,-rpath,@loader_path
++    RENDERER_LDFLAGS += -Wl,-rpath,@loader_path
++  else
++  ifneq (,$(findstring "$(PLATFORM)", "linux" "gnu_kfreebsd" "kfreebsd-gnu" "gnu"))
++    RENDERER_LDFLAGS += -Wl,-rpath,'$$ORIGIN'
++  endif
++  endif
++endif
++
+ TARGETS =
+ 
+ ifndef FULLBINEXT
+@@ -910,6 +935,12 @@ ifneq ($(BUILD_CLIENT),0)
+     ifneq ($(BUILD_RENDERER_VULKAN),0)
+       TARGETS += $(B)/vulkan$(SHLIBNAME)
+     endif
++    ifneq ($(BUILD_RENDERER_METAL),0)
++      TARGETS += $(B)/metal$(SHLIBNAME)
++      ifeq ($(PLATFORM),darwin)
++        TARGETS += $(B)/renderermtl.metallib
++      endif
++    endif
+   else
+     ifneq ($(BUILD_RENDERER_OPENGL2),0)
+       TARGETS += $(B)/$(CLIENTBIN)_opengl2$(FULLBINEXT)
+@@ -1119,6 +1150,16 @@ $(echo_cmd) "REFVK_CC $<"
+ $(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(CLIENT_CFLAGS) $(OPTIMIZE) -DGLIMP_EXTERNAL_QGL -DUSE_VULKAN_API -o $@ -c $<
+ endef
+ 
++define DO_REFMTL_CC
++$(echo_cmd) "REFMTL_CC $<"
++$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(CLIENT_CFLAGS) $(OPTIMIZE) -DGLIMP_EXTERNAL_QGL -DUSE_METAL_API -DUSE_QLMAC -I$(RMTLDIR) -I$(RVKDIR) -MD -o $@ -c $<
++endef
++
++define DO_REFMTL_OBJC
++$(echo_cmd) "REFMTL_OBJC $<"
++$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(CLIENT_CFLAGS) $(OPTIMIZE) -fobjc-arc -Wall -Wextra -Werror -DGLIMP_EXTERNAL_QGL -DUSE_METAL_API -DUSE_QLMAC -I$(RMTLDIR) -I$(RVKDIR) $(if $(filter -MMD -MD,$(CFLAGS)),,-MD) -o $@ -c $<
++endef
++
+ define DO_REF_STR
+ $(echo_cmd) "REF_STR $<"
+ $(Q)rm -f $@
+@@ -1284,6 +1325,9 @@ makedirs:
+ 	@$(MKDIR) $(B)/renderergl2/glsl
+ 	@$(MKDIR) $(B)/renderergl1
+ 	@$(MKDIR) $(B)/renderervk
++	@$(MKDIR) $(B)/renderermtl
++	@$(MKDIR) $(B)/renderermtl/src
++	@$(MKDIR) $(B)/renderermtl/shaders
+ 	@$(MKDIR) $(B)/tools
+ 	@$(MKDIR) $(B)/$(BASEGAME)/cgame
+ 	@$(MKDIR) $(B)/$(BASEGAME)/game
+@@ -1620,6 +1664,68 @@ ifneq ($(USE_RENDERER_DLOPEN), 0)
+     $(B)/renderervk/q_math.o
+ endif
+ 
++Q3RMTLOBJ = \
++  $(B)/renderermtl/tr_animation.o \
++  $(B)/renderermtl/tr_backend.o \
++  $(B)/renderermtl/tr_bsp.o \
++  $(B)/renderermtl/tr_cmds.o \
++  $(B)/renderermtl/tr_curve.o \
++  $(B)/renderermtl/tr_font.o \
++  $(B)/renderermtl/tr_image.o \
++  $(B)/renderermtl/tr_import.o \
++  $(B)/renderermtl/tr_init.o \
++  $(B)/renderermtl/tr_light.o \
++  $(B)/renderermtl/tr_main.o \
++  $(B)/renderermtl/tr_marks.o \
++  $(B)/renderermtl/tr_mesh.o \
++  $(B)/renderermtl/tr_model.o \
++  $(B)/renderermtl/tr_model_iqm.o \
++  $(B)/renderermtl/tr_qlpost.o \
++  $(B)/renderermtl/tr_scene.o \
++  $(B)/renderermtl/tr_shade.o \
++  $(B)/renderermtl/tr_shade_calc.o \
++  $(B)/renderermtl/tr_shader.o \
++  $(B)/renderermtl/tr_shadows.o \
++  $(B)/renderermtl/tr_sky.o \
++  $(B)/renderermtl/tr_surface.o \
++  $(B)/renderermtl/tr_window.o \
++  $(B)/renderermtl/tr_world.o \
++  $(B)/renderermtl/vk_flares.o \
++  $(B)/renderermtl/vk_vbo.o \
++  $(B)/renderermtl/mtl_shaders.o \
++  \
++  $(B)/renderermtl/tr_stbtt.o \
++  $(B)/renderermtl/tr_fontstash.o \
++  $(B)/renderermtl/tr_image_bmp.o \
++  $(B)/renderermtl/tr_image_jpg.o \
++  $(B)/renderermtl/tr_image_pcx.o \
++  $(B)/renderermtl/tr_image_png.o \
++  $(B)/renderermtl/tr_image_tga.o \
++  $(B)/renderermtl/tr_noise.o \
++  \
++  $(B)/renderermtl/sdl_glimp.o
++
++ifeq ($(PLATFORM),darwin)
++  Q3RMTLOBJ += \
++    $(B)/renderermtl/mtl_device.o \
++    $(B)/renderermtl/mtl_present.o \
++    $(B)/renderermtl/mtl_buffers.o \
++    $(B)/renderermtl/mtl_image.o \
++    $(B)/renderermtl/mtl_pipeline.o \
++    $(B)/renderermtl/mtl_draw.o \
++    $(B)/renderermtl/mtl_post.o
++else
++  Q3RMTLOBJ += \
++    $(B)/renderermtl/mtl_null.o
++endif
++
++ifneq ($(USE_RENDERER_DLOPEN), 0)
++  Q3RMTLOBJ += \
++    $(B)/renderermtl/q_shared.o \
++    $(B)/renderermtl/puff.o \
++    $(B)/renderermtl/q_math.o
++endif
++
+ ifneq ($(USE_RENDERER_DLOPEN), 0)
+   Q3R2OBJ += \
+     $(B)/renderergl2/q_shared.o \
+@@ -2039,6 +2144,11 @@ $(B)/vulkan$(SHLIBNAME): $(Q3RVKOBJ) $(JPGOBJ)
+ 	$(echo_cmd) "LD $@"
+ 	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3RVKOBJ) $(JPGOBJ) \
+ 		$(THREAD_LIBS) $(LIBSDLMAIN) $(RENDERER_LIBS) $(LIBS)
++
++$(B)/metal$(SHLIBNAME): $(Q3RMTLOBJ) $(JPGOBJ)
++	$(echo_cmd) "LD $@"
++	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) $(RENDERER_LDFLAGS) -o $@ $(Q3RMTLOBJ) $(JPGOBJ) \
++		$(THREAD_LIBS) $(LIBSDLMAIN) $(RENDERER_LIBS) $(LIBS)
+ else
+ $(B)/$(CLIENTBIN)_opengl2$(FULLBINEXT): $(Q3OBJ) $(Q3R2OBJ) $(Q3R2STRINGOBJ) $(JPGOBJ) $(LIBSDLMAIN)
+ 	$(echo_cmd) "LD $@"
+@@ -2205,7 +2315,7 @@ PAK01_FILES = $(shell find $(PAK01_SRCDIR) -type f 2>/dev/null)
+ $(PAK01_PK3): $(PAK01_FILES)
+ 	$(echo_cmd) "PK3 $@"
+ 	@rm -f $@
+-	$(Q)cd $(PAK01_SRCDIR) && zip -r9 $(CURDIR)/$@ .
++	$(Q)cd $(PAK01_SRCDIR) && zip -r9 $(abspath $@) .
+ 
+ $(B)/client/%.o: $(CDIR)/%.c
+ 	$(DO_CC)
+@@ -2322,6 +2432,48 @@ $(B)/renderervk/%.o: $(RCOMMONDIR)/%.c
+ $(B)/renderervk/%.o: $(RVKDIR)/%.c
+ 	$(DO_REFVK_CC)
+ 
++$(B)/renderermtl/src/%.c: $(RVKDIR)/%.c
++	$(echo_cmd) "STAGE $<"
++	$(Q)cp -f $< $@
++
++$(B)/renderermtl/tr_bsp.o: $(B)/renderermtl/src/tr_bsp.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/tr_init.o: $(B)/renderermtl/src/tr_init.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/vk_vbo.o: $(B)/renderermtl/src/vk_vbo.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/%.o: $(CMDIR)/%.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/%.o: $(SDLDIR)/%.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/%.o: $(RCOMMONDIR)/%.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/%.o: $(RVKDIR)/%.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/%.o: $(RMTLDIR)/%.c
++	$(DO_REFMTL_CC)
++
++$(B)/renderermtl/%.o: $(RMTLDIR)/%.m
++	$(DO_REFMTL_OBJC)
++
++ifneq ($(BUILD_RENDERER_METAL),0)
++  ifeq ($(PLATFORM),darwin)
++    RMTL_SHADER_SRC_DIR = $(RMTLDIR)/shaders
++    RMTL_SHADER_OBJ_DIR = $(B)/renderermtl/shaders
++    RMTL_METALLIB       = $(B)/renderermtl.metallib
++    ifneq ($(B),)
++      include $(RMTLDIR)/shaders.mk
++    endif
++  endif
++endif
++
+ ifeq ($(USE_GIT),1)
+   $(B)/client/cl_console.o : .git
+   $(B)/client/common.o : .git
+@@ -2353,7 +2505,7 @@ $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
+ 	$(echo_cmd) "CP $@"
+ 	$(Q)cp $< $@
+ 
+-OBJ = $(Q3OBJ) $(Q3R2OBJ) $(Q3R1OBJ) $(Q3RVKOBJ) $(JPGOBJ) \
++OBJ = $(Q3OBJ) $(Q3R2OBJ) $(Q3R1OBJ) $(Q3RVKOBJ) $(Q3RMTLOBJ) $(JPGOBJ) \
+   $(Q3GOBJ) $(Q3CGOBJ) $(Q3UIOBJ)
+ STRINGOBJ = $(Q3R2STRINGOBJ)
+ 
+@@ -2380,6 +2532,12 @@ ifneq ($(BUILD_CLIENT),0)
+     ifneq ($(BUILD_RENDERER_VULKAN),0)
+ 	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/vulkan$(SHLIBNAME) $(COPYBINDIR)/vulkan$(SHLIBNAME)
+     endif
++    ifneq ($(BUILD_RENDERER_METAL),0)
++	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/metal$(SHLIBNAME) $(COPYBINDIR)/metal$(SHLIBNAME)
++      ifeq ($(PLATFORM),darwin)
++	$(INSTALL) -m 0644 $(BR)/renderermtl.metallib $(COPYBINDIR)/renderermtl.metallib
++      endif
++    endif
+   else
+     ifneq ($(BUILD_RENDERER_OPENGL2),0)
+ 	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(CLIENTBIN)_opengl2$(FULLBINEXT) $(COPYBINDIR)/$(CLIENTBIN)_opengl2$(FULLBINEXT)
+diff --git a/code/client/cl_main.c b/code/client/cl_main.c
+index 1dea051..ccc3423 100644
+--- a/code/client/cl_main.c
++++ b/code/client/cl_main.c
+@@ -3418,6 +3418,17 @@ void CL_InitRef(void) {
+     Com_Printf("----- Initializing Renderer ----\n");
+ 
+ #ifdef USE_RENDERER_DLOPEN
++#ifdef USE_METAL_API
++    cl_renderer = Cvar_Get("cl_renderer", "metal", CVAR_ROM);
++    Cvar_ForceReset("cl_renderer");
++
++    Com_sprintf(dllName, sizeof(dllName), "metal" ARCH_STRING DLL_EXT);
++    rendererLib = Sys_LoadDll(dllName, qfalse);
++    if (!rendererLib) {
++        Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
++        Com_Error(ERR_FATAL, "Failed to load renderer %s", dllName);
++    }
++#else
+     cl_renderer = Cvar_Get("cl_renderer", "opengl1", CVAR_ARCHIVE | CVAR_LATCH);
+ 
+     {
+@@ -3462,6 +3473,7 @@ void CL_InitRef(void) {
+         Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
+         Com_Error(ERR_FATAL, "Failed to load renderer");
+     }
++#endif
+ 
+     GetRefAPI = Sys_LoadFunction(rendererLib, "GetRefAPI");
+     if (!GetRefAPI) {
+diff --git a/code/renderervk/tr_local.h b/code/renderervk/tr_local.h
+index 3486cc5..f98fe5e 100644
+--- a/code/renderervk/tr_local.h
++++ b/code/renderervk/tr_local.h
+@@ -52,7 +52,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include "iqm.h"
+ 
+ #ifdef USE_VULKAN
++#ifdef USE_METAL_API
++#include "mtl_vk.h"
++#else
+ #include "vk.h"
++#endif
+ typedef enum {
+ 	GL_NEAREST,
+ 	GL_LINEAR,
+diff --git a/code/sdl/sdl_glimp.c b/code/sdl/sdl_glimp.c
+index 6e4bf89..45173d0 100644
+--- a/code/sdl/sdl_glimp.c
++++ b/code/sdl/sdl_glimp.c
+@@ -26,7 +26,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include <stdlib.h>
+ #include <math.h>
+ 
++#ifdef USE_METAL_API
++#include "../renderervk/tr_common.h"
++#include "mtl_vk.h"
++#ifdef __APPLE__
++#include <SDL3/SDL_metal.h>
++#endif
++#else
+ #include "../renderercommon/tr_common.h"
++#endif
+ #include "../sys/sys_local.h"
+ #include "sdl_icon.h"
+ 
+@@ -49,7 +57,13 @@ typedef enum {
+ } rserr_t;
+ 
+ SDL_Window* SDL_window = NULL;
++#ifdef USE_METAL_API
++#ifdef __APPLE__
++static SDL_MetalView SDL_metalView = NULL;
++#endif
++#else
+ static SDL_GLContext SDL_glContext = NULL;
++#endif
+ 
+ #ifdef USE_VULKAN_API
+ static qboolean glimp_vulkan;
+@@ -61,6 +75,7 @@ cvar_t* r_centerWindow;
+ cvar_t* r_sdlDriver;
+ cvar_t* r_preferOpenGLES;
+ 
++#ifndef USE_METAL_API
+ int qglMajorVersion, qglMinorVersion;
+ int qglesMajorVersion, qglesMinorVersion;
+ 
+@@ -94,13 +109,35 @@ QGL_ARB_framebuffer_object_PROCS;
+ QGL_ARB_vertex_array_object_PROCS;
+ QGL_EXT_direct_state_access_PROCS;
+ #undef GLE
++#endif
+ 
+ void GLimp_Shutdown(void) {
+     ri.IN_Shutdown();
+ 
++#ifdef USE_METAL_API
++#ifdef __APPLE__
++    if (SDL_metalView != NULL) {
++        SDL_Metal_DestroyView(SDL_metalView);
++        SDL_metalView = NULL;
++    }
++#endif
++    if (SDL_window != NULL) {
++        SDL_DestroyWindow(SDL_window);
++        SDL_window = NULL;
++    }
++#endif
++
+     SDL_QuitSubSystem(SDL_INIT_VIDEO);
+ }
+ 
++#ifdef USE_METAL_API
++void GLimp_SetGamma(unsigned char red[256], unsigned char green[256], unsigned char blue[256]) {
++    (void)red;
++    (void)green;
++    (void)blue;
++}
++#endif
++
+ void GLimp_Minimize(void) {
+     SDL_MinimizeWindow(SDL_window);
+ }
+@@ -205,6 +242,7 @@ static void GLimp_DetectAvailableModes(void) {
+     SDL_free(modes);
+ }
+ 
++#ifndef USE_METAL_API
+ static void APIENTRY GLimp_GLES_ClearDepth(GLclampd depth) {
+     qglClearDepthf(depth);
+ }
+@@ -340,6 +378,7 @@ static void GLimp_ClearProcAddresses(void) {
+ 
+ #undef GLE
+ }
++#endif
+ 
+ static void GLimp_PlaceWindow(qboolean center) {
+     SDL_Rect usable;
+@@ -424,6 +463,194 @@ static qboolean GLimp_SoftwarePixelFormat(void) {
+ #endif
+ 
+ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean fixedFunction) {
++#ifdef USE_METAL_API
++    SDL_Surface* icon = NULL;
++    SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE;
++    SDL_DisplayMode desktopMode;
++    const SDL_DisplayMode* desktop;
++    SDL_DisplayID display = SDL_GetPrimaryDisplay();
++    const char* offEnv = getenv("QLM_OFFSCREEN");
++    const char* drv = SDL_GetCurrentVideoDriver();
++    qboolean offscreen = ((offEnv && *offEnv && strcmp(offEnv, "0") != 0) ||
++                          (drv && Q_stricmp(drv, "dummy") == 0)) ? qtrue : qfalse;
++    int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
++    int aspectRatio;
++    int drawW = 0, drawH = 0;
++
++    (void)fixedFunction;
++
++#ifdef __APPLE__
++    if (!offscreen) {
++        flags |= SDL_WINDOW_METAL;
++    }
++#endif
++
++    ri.Printf(PRINT_ALL, "Initializing Metal display%s\n", offscreen ? " (offscreen)" : "");
++
++#ifdef USE_ICON
++    icon = SDL_CreateSurfaceFrom(
++        CLIENT_WINDOW_ICON.width,
++        CLIENT_WINDOW_ICON.height,
++        SDL_PIXELFORMAT_RGBA32,
++        (void*)CLIENT_WINDOW_ICON.pixel_data,
++        CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width);
++#endif
++
++    if (SDL_window != NULL) {
++        SDL_DisplayID current = SDL_GetDisplayForWindow(SDL_window);
++
++        if (current)
++            display = current;
++        else
++            ri.Printf(PRINT_DEVELOPER, "SDL_GetDisplayForWindow() failed: %s\n", SDL_GetError());
++    }
++
++    desktop = SDL_GetDesktopDisplayMode(display);
++    if (desktop) {
++        desktopMode = *desktop;
++        displayAspect = (float)desktopMode.w / (float)desktopMode.h;
++
++        ri.Printf(PRINT_ALL, "Display aspect: %.3f\n", displayAspect);
++    } else {
++        Com_Memset(&desktopMode, 0, sizeof(SDL_DisplayMode));
++
++        ri.Printf(PRINT_ALL, "Cannot determine display aspect, assuming 1.333\n");
++    }
++
++    ri.Printf(PRINT_ALL, "...setting mode %d:", mode);
++
++    if (mode == -2) {
++        if (desktopMode.h > 0) {
++            glConfig.vidWidth = desktopMode.w;
++            glConfig.vidHeight = desktopMode.h;
++        } else {
++            glConfig.vidWidth = SCREEN_WIDTH;
++            glConfig.vidHeight = SCREEN_HEIGHT;
++            ri.Printf(PRINT_ALL, "Cannot determine display resolution, assuming %ix%i\n",
++                      SCREEN_WIDTH, SCREEN_HEIGHT);
++        }
++
++        glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
++        aspectRatio = R_AspectRatioOf(glConfig.vidWidth, glConfig.vidHeight);
++    } else if (!R_GetModeInfo(&glConfig.vidWidth, &glConfig.vidHeight, &glConfig.windowAspect, &aspectRatio, mode, fullscreen)) {
++        ri.Printf(PRINT_ALL, " invalid mode\n");
++        SDL_DestroySurface(icon);
++        return RSERR_INVALID_MODE;
++    }
++    ri.Printf(PRINT_ALL, " %d %d\n", glConfig.vidWidth, glConfig.vidHeight);
++
++    ri.Cvar_Set("r_aspectRatio", va("%d", aspectRatio));
++
++    if (offscreen) {
++        fullscreen = 0;
++    }
++
++    if (r_centerWindow->integer && !fullscreen && desktopMode.w > 0 && desktopMode.h > 0) {
++        x = (desktopMode.w / 2) - (glConfig.vidWidth / 2);
++        y = (desktopMode.h / 2) - (glConfig.vidHeight / 2);
++    }
++
++#ifdef __APPLE__
++    if (SDL_metalView != NULL) {
++        SDL_Metal_DestroyView(SDL_metalView);
++        SDL_metalView = NULL;
++    }
++#endif
++
++    if (SDL_window != NULL) {
++        SDL_GetWindowPosition(SDL_window, &x, &y);
++        ri.Printf(PRINT_DEVELOPER, "Existing window at %dx%d before being destroyed\n", x, y);
++        SDL_DestroyWindow(SDL_window);
++        SDL_window = NULL;
++    }
++
++    if (offscreen) {
++        flags |= SDL_WINDOW_HIDDEN;
++        glConfig.isFullscreen = qfalse;
++    } else if (fullscreen == 2) {
++        SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
++        flags |= SDL_WINDOW_FULLSCREEN;
++        glConfig.isFullscreen = qtrue;
++    } else if (fullscreen) {
++        SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
++        flags |= SDL_WINDOW_HIDDEN;
++        glConfig.isFullscreen = qtrue;
++    } else {
++        if (noborder)
++            flags |= SDL_WINDOW_BORDERLESS;
++        if (getenv("IOQL_DEMOWINDOW") && *getenv("IOQL_DEMOWINDOW"))
++            flags |= SDL_WINDOW_HIDDEN;
++
++        glConfig.isFullscreen = qfalse;
++    }
++
++    glConfig.stereoEnabled = qfalse;
++
++    {
++        SDL_PropertiesID props = SDL_CreateProperties();
++
++        SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, CLIENT_WINDOW_TITLE);
++        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
++        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
++        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, glConfig.vidWidth);
++        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, glConfig.vidHeight);
++        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, flags);
++        SDL_window = SDL_CreateWindowWithProperties(props);
++        SDL_DestroyProperties(props);
++    }
++
++    if (SDL_window == NULL) {
++        ri.Printf(PRINT_ALL, "SDL_CreateWindow failed: %s\n", SDL_GetError());
++        SDL_DestroySurface(icon);
++        return RSERR_INVALID_MODE;
++    }
++
++    if (fullscreen == 1) {
++        if (!GLimp_ApplyFullscreen(1)) {
++            SDL_DestroyWindow(SDL_window);
++            SDL_window = NULL;
++            SDL_DestroySurface(icon);
++            return RSERR_INVALID_FULLSCREEN;
++        }
++        SDL_ShowWindow(SDL_window);
++    } else if (!fullscreen && !offscreen) {
++        GLimp_PlaceWindow(qfalse);
++    }
++
++    SDL_SetWindowIcon(SDL_window, icon);
++    SDL_DestroySurface(icon);
++
++#ifdef __APPLE__
++    if (!offscreen) {
++        SDL_metalView = SDL_Metal_CreateView(SDL_window);
++        if (!SDL_metalView) {
++            ri.Printf(PRINT_ALL, "SDL_Metal_CreateView() failed: %s\n", SDL_GetError());
++            SDL_DestroyWindow(SDL_window);
++            SDL_window = NULL;
++            return RSERR_INVALID_MODE;
++        }
++    }
++#endif
++
++    if (SDL_GetWindowSizeInPixels(SDL_window, &drawW, &drawH) && drawW > 0 && drawH > 0) {
++        glConfig.vidWidth = drawW;
++        glConfig.vidHeight = drawH;
++        glConfig.windowAspect = (float)drawW / (float)drawH;
++        ri.Cvar_Set("r_aspectRatio", va("%d", R_AspectRatioOf(drawW, drawH)));
++    }
++
++    glConfig.colorBits = 24;
++    glConfig.depthBits = 24;
++    glConfig.stencilBits = 8;
++
++    ri.Printf(PRINT_ALL, "Using %d color bits, %d depth, %d stencil display (%dx%d pixels).\n",
++              glConfig.colorBits, glConfig.depthBits, glConfig.stencilBits,
++              glConfig.vidWidth, glConfig.vidHeight);
++
++    GLimp_DetectAvailableModes();
++
++    return RSERR_OK;
++#else
+     struct GLimp_ContextType {
+         int profileMask;
+         int majorVersion;
+@@ -842,6 +1069,7 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
+     ri.Printf(PRINT_ALL, "GL_RENDERER: %s\n", glstring);
+ 
+     return RSERR_OK;
++#endif
+ }
+ 
+ #if defined(__APPLE__) && defined(USE_VULKAN_API)
+@@ -912,7 +1140,7 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, int fullscreen, qboolean n
+     return qtrue;
+ }
+ 
+-#ifndef GLIMP_EXTERNAL_QGL
++#if !defined(GLIMP_EXTERNAL_QGL) && !defined(USE_METAL_API)
+ static void GLimp_InitExtensions(qboolean fixedFunction) {
+     if (!r_allowExtensions->integer) {
+         ri.Printf(PRINT_ALL, "* IGNORING OPENGL EXTENSIONS *\n");
+@@ -1113,6 +1341,9 @@ qboolean GLimp_ApplyVideoMode(int* width, int* height) {
+ }
+ 
+ void GLimp_Init(qboolean fixedFunction) {
++#ifdef USE_METAL_API
++    (void)fixedFunction;
++#else
+     int mode;
+ 
+     ri.Printf(PRINT_DEVELOPER, "Glimp_Init( )\n");
+@@ -1192,10 +1423,16 @@ success:
+     ri.Cvar_Get("r_availableModes", "", CVAR_ROM);
+ 
+     ri.IN_Init(SDL_window);
++#endif
+ }
+ 
+ void* GLimp_GetProcAddress(const char* name) {
++#ifdef USE_METAL_API
++    (void)name;
++    return NULL;
++#else
+     return (void*)SDL_GL_GetProcAddress(name);
++#endif
+ }
+ 
+ enum { SMP_NOBODY, SMP_FRONTEND, SMP_RENDERER };
+@@ -1204,7 +1441,9 @@ static SDL_Thread* smpThread = NULL;
+ static SDL_ThreadID smpThreadId;
+ static SDL_Mutex* smpMutex = NULL;
+ static SDL_Condition* smpCond = NULL;
++#if !defined(__APPLE__) && !defined(USE_METAL_API)
+ static void (*smpFunction)(void);
++#endif
+ static void* volatile smpData;
+ static qboolean smpBusy;
+ static qboolean smpQuit;
+@@ -1222,14 +1461,16 @@ static void GLimp_DestroyRenderSync(void) {
+     }
+ }
+ 
++#if !defined(__APPLE__) && !defined(USE_METAL_API)
+ static int SDLCALL GLimp_RenderThreadMain(void* arg) {
+     (void)arg;
+     smpFunction();
+     return 0;
+ }
++#endif
+ 
+ qboolean GLimp_SpawnRenderThread(void (*function)(void)) {
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(USE_METAL_API)
+     (void)function;
+     return qfalse;
+ #else
+@@ -1280,9 +1521,11 @@ void GLimp_ShutdownRenderThread(void) {
+     smpThread = NULL;
+ 
+     if (smpOwner != SMP_FRONTEND) {
++#ifndef USE_METAL_API
+         if (SDL_glContext) {
+             SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
+         }
++#endif
+         smpOwner = SMP_FRONTEND;
+     }
+ 
+@@ -1304,9 +1547,11 @@ void* GLimp_RendererSleep(void) {
+     for (;;) {
+         if (smpRelease) {
+             if (smpOwner == SMP_RENDERER) {
++#ifndef USE_METAL_API
+                 if (SDL_glContext) {
+                     SDL_GL_MakeCurrent(SDL_window, NULL);
+                 }
++#endif
+                 smpOwner = SMP_NOBODY;
+             }
+             smpRelease = qfalse;
+@@ -1320,9 +1565,11 @@ void* GLimp_RendererSleep(void) {
+ 
+     if (smpQuit) {
+         if (smpOwner == SMP_RENDERER) {
++#ifndef USE_METAL_API
+             if (SDL_glContext) {
+                 SDL_GL_MakeCurrent(SDL_window, NULL);
+             }
++#endif
+             smpOwner = SMP_NOBODY;
+         }
+         SDL_BroadcastCondition(smpCond);
+@@ -1335,9 +1582,11 @@ void* GLimp_RendererSleep(void) {
+     smpBusy = qtrue;
+ 
+     if (smpOwner != SMP_RENDERER) {
++#ifndef USE_METAL_API
+         if (SDL_glContext) {
+             SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
+         }
++#endif
+         smpOwner = SMP_RENDERER;
+     }
+ 
+@@ -1368,6 +1617,7 @@ void GLimp_FrontEndAcquire(void) {
+     while (smpData || smpBusy) {
+         SDL_WaitCondition(smpCond, smpMutex);
+     }
++#ifndef USE_METAL_API
+     if (SDL_glContext) {
+         if (smpOwner == SMP_RENDERER) {
+             smpRelease = qtrue;
+@@ -1378,6 +1628,7 @@ void GLimp_FrontEndAcquire(void) {
+         }
+         SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
+     }
++#endif
+     smpOwner = SMP_FRONTEND;
+     SDL_UnlockMutex(smpMutex);
+ }
+@@ -1385,9 +1636,11 @@ void GLimp_FrontEndAcquire(void) {
+ void GLimp_WakeRenderer(void* data) {
+     SDL_LockMutex(smpMutex);
+     if (smpOwner == SMP_FRONTEND) {
++#ifndef USE_METAL_API
+         if (SDL_glContext) {
+             SDL_GL_MakeCurrent(SDL_window, NULL);
+         }
++#endif
+         smpOwner = SMP_NOBODY;
+     }
+     smpData = data;
+@@ -1425,6 +1678,7 @@ void GLimp_UpdateFullscreen(void) {
+ }
+ 
+ void GLimp_EndFrame(void) {
++#ifndef USE_METAL_API
+     if (Q_stricmp(r_drawBuffer->string, "GL_FRONT") != 0) {
+         SDL_GL_SwapWindow(SDL_window);
+     }
+@@ -1436,12 +1690,63 @@ void GLimp_EndFrame(void) {
+             ri.Printf(PRINT_DEVELOPER, "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError());
+         }
+     }
++#endif
+ 
+     if (!smpThread) {
+         GLimp_UpdateFullscreen();
+     }
+ }
+ 
++#ifdef USE_METAL_API
++void MTLimp_Init(glconfig_t* config) {
++    int mode;
++
++    (void)config;
++    ri.Printf(PRINT_DEVELOPER, "MTLimp_Init( )\n");
++
++    GLimp_InitCvars();
++
++    ri.Sys_GLimpInit();
++
++    if (r_fullscreen->integer == 2)
++        mode = -2;
++    else
++        mode = r_fullscreen->integer ? r_mode->integer : r_windowedMode->integer;
++
++    if (!GLimp_StartDriverAndSetMode(mode, r_fullscreen->integer, r_noborder->integer, qfalse) &&
++        !GLimp_StartDriverAndSetMode(R_MODE_FALLBACK, qfalse, qfalse, qfalse))
++        ri.Error(ERR_FATAL, "MTLimp_Init() - could not initialize Metal display");
++
++    glConfig.driverType = GLDRV_ICD;
++    glConfig.hardwareType = GLHW_GENERIC;
++    glConfig.deviceSupportsGamma = qfalse;
++
++    ri.Cvar_Get("r_availableModes", "", CVAR_ROM);
++
++    ri.IN_Init(SDL_window);
++}
++
++void* MTLimp_GetLayer(void) {
++#ifdef __APPLE__
++    return SDL_metalView ? SDL_Metal_GetLayer(SDL_metalView) : NULL;
++#else
++    return NULL;
++#endif
++}
++
++void MTLimp_Shutdown(qboolean unloadDLL) {
++    (void)unloadDLL;
++    GLimp_Shutdown();
++}
++
++qboolean MTLimp_Probe(char* reason, int reasonSize) {
++    if (reason && reasonSize > 0) {
++        reason[0] = '\0';
++    }
++    return qtrue;
++}
++#endif
++
+ #ifdef USE_VULKAN_API
+ void VKimp_Init(glconfig_t* config) {
+     int mode;

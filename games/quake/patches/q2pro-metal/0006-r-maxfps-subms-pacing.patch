@@ -1,0 +1,120 @@
+diff --git a/src/client/main.c b/src/client/main.c
+index 3f9a15d7..2a244916 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -18,6 +18,7 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ // cl_main.c  -- client main loop
+
+ #include "client.h"
++#include <time.h>
+
+ cvar_t  *rcon_address;
+
+@@ -3120,8 +3121,9 @@ static const char *const sync_names[] = {
+ };
+ #endif
+
+-static int ref_msec, phys_msec, main_msec;
+-static int ref_extra, phys_extra, main_extra;
++static uint64_t ref_interval_ns, ref_deadline_ns;
++static int phys_msec, main_msec;
++static int phys_extra, main_extra;
+ static sync_mode_t sync_mode;
+
+ #define MIN_PHYS_HZ 10
+@@ -3129,6 +3131,13 @@ static sync_mode_t sync_mode;
+ #define MIN_REF_HZ MIN_PHYS_HZ
+ #define MAX_REF_HZ 1000
+
++static uint64_t ref_now_ns(void)
++{
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return ts.tv_sec * 1000000000ULL + ts.tv_nsec;
++}
++
+ static inline int fps_to_msec(int fps)
+ {
+     return 1000 / fps;
+@@ -3188,8 +3197,9 @@ void CL_UpdateFrameTimes(void)
+         return; // not yet fully initialized
+     }
+
+-    phys_msec = ref_msec = main_msec = 0;
+-    ref_extra = phys_extra = main_extra = 0;
++    ref_interval_ns = ref_deadline_ns = 0;
++    phys_msec = main_msec = 0;
++    phys_extra = main_extra = 0;
+     cls.frametime = 0.0f;
+
+     if (com_timedemo->integer) {
+@@ -3209,7 +3219,10 @@ void CL_UpdateFrameTimes(void)
+         if (cl_async->integer > 1 && r_config.flags & QVF_VIDEOSYNC) {
+             sync_mode = ASYNC_VIDEO;
+         } else {
+-            ref_msec = fps_to_clamped_msec(r_maxfps, MIN_REF_HZ, MAX_REF_HZ);
++            int fps = r_maxfps->integer ? Cvar_ClampInteger(r_maxfps, MIN_REF_HZ, MAX_REF_HZ) : MAX_REF_HZ;
++            r_maxfps->modified = false;
++            ref_interval_ns = 1000000000ULL / fps;
++            ref_deadline_ns = ref_now_ns() + ref_interval_ns;
+             sync_mode = ASYNC_FULL;
+         }
+     } else {
+@@ -3218,8 +3231,8 @@ void CL_UpdateFrameTimes(void)
+         sync_mode = SYNC_MAXFPS;
+     }
+
+-    Com_DDPrintf("%s: mode=%s main_msec=%d ref_msec=%d, phys_msec=%d\n",
+-                 __func__, sync_names[sync_mode], main_msec, ref_msec, phys_msec);
++    Com_DDPrintf("%s: mode=%s main_msec=%d ref_ns=%u, phys_msec=%d\n",
++                 __func__, sync_names[sync_mode], main_msec, (unsigned)ref_interval_ns, phys_msec);
+ }
+
+ /*
+@@ -3271,11 +3284,12 @@ unsigned CL_Frame(unsigned msec)
+         if (sync_mode == ASYNC_VIDEO) {
+             ref_frame = R_VideoSync();
+         } else {
+-            ref_extra += main_extra;
+-            if (ref_extra < ref_msec) {
+-                ref_frame = false;
+-            } else if (ref_extra > ref_msec * 4) {
+-                ref_extra = ref_msec;
++            uint64_t now = ref_now_ns();
++            ref_frame = now >= ref_deadline_ns;
++            if (ref_frame) {
++                ref_deadline_ns += ref_interval_ns;
++                if (ref_deadline_ns <= now)
++                    ref_deadline_ns = now + ref_interval_ns;
+             }
+         }
+         break;
+@@ -3290,9 +3304,9 @@ unsigned CL_Frame(unsigned msec)
+         break;
+     }
+
+-    Com_DDDDPrintf("main_extra=%d ref_frame=%d ref_extra=%d "
++    Com_DDDDPrintf("main_extra=%d ref_frame=%d "
+                    "phys_frame=%d phys_extra=%d\n",
+-                   main_extra, ref_frame, ref_extra,
++                   main_extra, ref_frame,
+                    phys_frame, phys_extra);
+
+     // decide the simulation time
+@@ -3363,7 +3377,6 @@ unsigned CL_Frame(unsigned msec)
+
+         cls.frametime = 0.0f;
+
+-        ref_extra -= ref_msec;
+         R_FRAMES++;
+
+         // update audio after the 3D view was drawn
+@@ -3410,7 +3423,7 @@ bool CL_ProcessEvents(void)
+
+     CL_GTV_Run();
+
+-    return cl.sendPacketNow;
++    return cl.sendPacketNow || (sync_mode == ASYNC_FULL && ref_now_ns() >= ref_deadline_ns);
+ }
+
+ //============================================================================

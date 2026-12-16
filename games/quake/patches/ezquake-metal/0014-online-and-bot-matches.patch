@@ -1,0 +1,284 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0042449..fcb5a27 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -140,5 +140,12 @@ check_dependency(SndFile  "sndfile"    "SndFile"            "SndFile::sndfile"
+ check_dependency(Speex    "speex"      "Speex"              "SPEEX::SPEEX"                 OPTIONAL)
+ check_dependency(SpeexDSP "speexdsp"   "SpeexDSP"           "SPEEX::SPEEXDSP"              OPTIONAL)
+-check_dependency(cURL     "libcurl"    "CURL"               "CURL::libcurl"                REQUIRED CONFIG)
++if(APPLE AND RENDERER_METAL)
++    execute_process(COMMAND xcrun --sdk macosx --show-sdk-path OUTPUT_VARIABLE MACOS_SDK OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
++    find_library(SYSTEM_CURL curl PATHS "${MACOS_SDK}/usr/lib" NO_DEFAULT_PATH REQUIRED)
++    add_library(Dep::cURL UNKNOWN IMPORTED)
++    set_target_properties(Dep::cURL PROPERTIES IMPORTED_LOCATION "${SYSTEM_CURL}")
++else()
++    check_dependency(cURL     "libcurl"    "CURL"               "CURL::libcurl"                REQUIRED CONFIG)
++endif()
+ check_dependency(zlib     "zlib"       "ZLIB"               "ZLIB::ZLIB"                   REQUIRED)
+ 
+diff --git a/src/EX_browser.c b/src/EX_browser.c
+index 0cf3855..2093cd0 100644
+--- a/src/EX_browser.c
++++ b/src/EX_browser.c
+@@ -3057,5 +3057,5 @@ void Rebuild_All_Players(void)
+ void SB_Sources_Update_f(void)
+ {
+-	SB_Sources_Update_Begin(true);
++	GetServerPingsAndInfos(true);
+ }
+ 
+diff --git a/src/EX_browser_net.c b/src/EX_browser_net.c
+index 8ab9d04..4e0173d 100644
+--- a/src/EX_browser_net.c
++++ b/src/EX_browser_net.c
+@@ -345,8 +345,10 @@ void GetServerInfo(server_data *serv)
+     // send status request
+     ret = sendto (newsocket, senddata, sizeof(senddata), 0,
+-                  (struct sockaddr *)&server, sizeof(server) );
++                  (struct sockaddr *)&server, sizeof(struct sockaddr_in));
+ 
+-    if (ret == -1)
++    if (ret == -1) {
++        closesocket(newsocket);
+         return;
++    }
+ 
+     //fd.fd_count = 1;
+@@ -354,6 +356,6 @@ void GetServerInfo(server_data *serv)
+     FD_ZERO(&fd);
+     FD_SET(newsocket, &fd);
+-    tv.tv_sec = 0;
+-    tv.tv_usec = 1000 * 1.5 * sb_infotimeout.value; // multiply timeout by 1.5
++    tv.tv_sec = (sb_infotimeout.integer * 3 / 2) / 1000;
++    tv.tv_usec = ((sb_infotimeout.integer * 3 / 2) % 1000) * 1000;
+     ret = select(newsocket+1, &fd, NULL, NULL, &tv);
+ 
+diff --git a/src/EX_browser_pathfind.c b/src/EX_browser_pathfind.c
+index 8266c77..69b9f7e 100644
+--- a/src/EX_browser_pathfind.c
++++ b/src/EX_browser_pathfind.c
+@@ -323,6 +323,6 @@ _select:
+ 		FD_ZERO(&fd);
+ 		FD_SET(sock, &fd);
+-		timeout.tv_sec = 0;
+-		timeout.tv_usec = sb_proxtimeout.integer * 1000;
++		timeout.tv_sec = sb_proxtimeout.integer / 1000;
++		timeout.tv_usec = (sb_proxtimeout.integer % 1000) * 1000;
+ 		ret = select(sock+1, &fd, NULL, NULL, &timeout);
+ 		if (ret <= 0) { // timed out or error
+@@ -440,6 +440,6 @@ static qbool SB_PingTree_RecvQuery(proxy_request_queue *queue, FILE *f)
+ 	qbool allrecved = false;
+ 
+-	timeout.tv_sec = 0;
+-	timeout.tv_usec = sb_proxtimeout.integer * 1000;
++	timeout.tv_sec = sb_proxtimeout.integer / 1000;
++	timeout.tv_usec = (sb_proxtimeout.integer % 1000) * 1000;
+ 
+ 	for (;;) {
+diff --git a/src/EX_browser_ping.c b/src/EX_browser_ping.c
+index 332d239..db2efe1 100644
+--- a/src/EX_browser_ping.c
++++ b/src/EX_browser_ping.c
+@@ -725,6 +725,6 @@ _select:
+ 		FD_ZERO(&fd);
+ 		FD_SET(sock, &fd);
+-		timeout.tv_sec = 0;
+-		timeout.tv_usec = 1000 * time_out;
++		timeout.tv_sec = time_out / 1000;
++		timeout.tv_usec = (time_out % 1000) * 1000;
+ 		ret = select(sock+1, &fd, NULL, NULL, &timeout);
+ 		if (ret <= 0) // timed out or error
+diff --git a/src/EX_browser_sources.c b/src/EX_browser_sources.c
+index 2a6acb5..59739b5 100644
+--- a/src/EX_browser_sources.c
++++ b/src/EX_browser_sources.c
+@@ -98,5 +98,5 @@ qbool Update_Source_From_File(source_data *s, char *fname, server_data **servers
+ 
+     if (f) {
+-		while (VFS_GETS(f, line, sizeof(line)))
++		while (*pserversn < MAX_SERVERS && VFS_GETS(f, line, sizeof(line)))
+ 		{
+ 			netadr_t addr;
+@@ -211,13 +211,16 @@ static void SB_Process_URL_Buffer(const struct curl_buf *curl_buf, server_data *
+ 
+ 	// Don't modify curl_buf as it might be used to create cache file
+-	buf = Q_malloc(sizeof(char) * curl_buf->len);
++	buf = Q_malloc(curl_buf->len + 1);
+ 	memcpy(buf, curl_buf->ptr, sizeof(char) * curl_buf->len);
+ 
+ 	// Not using strtok as it's not thread safe
+-	for (p0 = buf, p1 = buf; p1 < buf + curl_buf->len; p1++) {
++	buf[curl_buf->len] = '\n';
++	for (p0 = buf, p1 = buf; p1 <= buf + curl_buf->len && *serversn < MAX_SERVERS; p1++) {
+ 		if (*p1 == '\n') {
+ 			*p1 = '\0';
+-			NET_StringToAdr(p0, &addr);
+-			servers[(*serversn)++] = Create_Server2(addr);
++			if (p1 > p0 && p1[-1] == '\r')
++				p1[-1] = '\0';
++			if (*p0 && NET_StringToAdr(p0, &addr))
++				servers[(*serversn)++] = Create_Server2(addr);
+ 			p0 = p1 + 1;
+ 		}
+@@ -289,4 +292,7 @@ struct curl_buf *SB_Retrieve_Data(const source_data *s)
+ 		curl_easy_setopt(curl, CURLOPT_URL, s->address.url);
+ 		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
++		curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
++		curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L);
++		curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)1048576);
+ 	}
+ 	else {
+@@ -301,5 +307,5 @@ struct curl_buf *SB_Retrieve_Data(const source_data *s)
+ 	res = curl_easy_perform(curl);
+ 	if (res != CURLE_OK) {
+-		Com_Printf("SB_Retrieve_Data(): Could not read URL %s\n", s->address.url);
++		Com_Printf("SB_Retrieve_Data(): Could not read URL %s (%s)\n", s->address.url, curl_easy_strerror(res));
+ 		curl_easy_cleanup(curl);
+ 		curl_buf_deinit(curl_buf);
+@@ -374,5 +380,5 @@ void Update_Source(source_data *s)
+ 		struct timeval tv;
+ 		int trynum;
+-		int timeout;
++		double timeout;
+ 
+ 		newsocket = UDP_OpenSocket(PORT_ANY);
+@@ -384,9 +390,11 @@ void Update_Source(source_data *s)
+ 			NetadrToSockadr (&(s->address.address), &server);
+ 			ret = sendto (newsocket, request, sizeof(request), 0,
+-					(struct sockaddr *)&server, sizeof(server) );
++					(struct sockaddr *)&server, sizeof(struct sockaddr_in));
+ 		}
+ 
+-		if (ret < 0)
++		if (ret < 0) {
++			closesocket(newsocket);
+ 			return;
++		}
+ 
+ 		timeout = Sys_DoubleTime() + (sb_mastertimeout.value / 1000.0);
+@@ -396,6 +404,6 @@ void Update_Source(source_data *s)
+ 			FD_ZERO(&fd);
+ 			FD_SET(newsocket, &fd);
+-			tv.tv_sec = 0;
+-			tv.tv_usec = 1000 * 1.5 * sb_mastertimeout.value; // multiply timeout by 1.5
++			tv.tv_sec = sb_mastertimeout.integer / 1000;
++			tv.tv_usec = (sb_mastertimeout.integer % 1000) * 1000;
+ 			ret = select(newsocket+1, &fd, NULL, NULL, &tv);
+ 
+@@ -415,5 +423,5 @@ void Update_Source(source_data *s)
+ 
+ 				// create servers avoiding duplicates
+-				for (i=6; i+5 < ret; i+=6)
++				for (i=6; i+5 < ret && serversn < MAX_SERVERS; i+=6)
+ 				{
+ 					char buf[32];
+@@ -561,5 +569,5 @@ int Update_Multiple_Sources_Proc(void * lpParameter)
+ 			NetadrToSockadr (&(s->address.address), &server);
+             ret = sendto (newsocket, request, sizeof(request), 0,
+-                          (struct sockaddr *)&server, sizeof(server) );
++                          (struct sockaddr *)&server, sizeof(struct sockaddr_in));
+ 		}
+ 
+@@ -576,6 +584,6 @@ int Update_Multiple_Sources_Proc(void * lpParameter)
+ 			FD_ZERO(&fd);
+ 			FD_SET(newsocket, &fd);
+-            tv.tv_sec = 0;
+-            tv.tv_usec = 1000 * sb_mastertimeout.value;
++            tv.tv_sec = sb_mastertimeout.integer / 1000;
++            tv.tv_usec = (sb_mastertimeout.integer % 1000) * 1000;
+             ret = select(newsocket+1, &fd, NULL, NULL, &tv);
+ 
+@@ -604,5 +612,5 @@ int Update_Multiple_Sources_Proc(void * lpParameter)
+ 
+                     // create servers avoiding duplicates
+-					for (i=6; i+5 < ret; i+=6)
++					for (i=6; i+5 < ret && serversn < MAX_SERVERS; i+=6)
+ 					{
+ 						char buf[32];
+diff --git a/src/cl_main.c b/src/cl_main.c
+index 9b1ff16..64f853f 100644
+--- a/src/cl_main.c
++++ b/src/cl_main.c
+@@ -427,4 +427,5 @@ void CL_MakeActive(void)
+ 		Con_ClearNotify ();
+ 	}
++	M_StartLocalBots();
+ 	TP_ExecTrigger("f_spawn");
+ }
+diff --git a/src/menu.h b/src/menu.h
+index 47e1838..e81e333 100644
+--- a/src/menu.h
++++ b/src/menu.h
+@@ -32,4 +32,5 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ //
+ void M_Init (void);
++void M_StartLocalBots(void);
+ void M_Keydown (int key, wchar unichar);
+ void M_Draw (void);
+diff --git a/src/menu_multiplayer.c b/src/menu_multiplayer.c
+index 12a2015..c8a64bd 100644
+--- a/src/menu_multiplayer.c
++++ b/src/menu_multiplayer.c
+@@ -189,4 +189,23 @@ episode_t    episodes[] = {
+ 
+ /* bot match starter */
++	static int bm_bots = 1;
++	static int bm_skill = 5;
++	static const char *pending_map;
++
++	void M_StartLocalBots(void)
++	{
++		static const char *modes[] = { "dmm4", "carena", "1on1", "ffa", "2on2" };
++		int i;
++
++		if (!pending_map)
++			return;
++		if (com_serveractive && !cls.demoplayback && !strcmp(host_mapname.string, pending_map)) {
++			Cbuf_AddText(va("cmd %s\n", modes[bm_type_var]));
++			for (i = 0; i < (bm_type_var == bmt_duel ? 1 : bm_bots); ++i)
++				Cbuf_AddText(va("cmd botcmd addbot %d\n", bm_skill));
++		}
++		pending_map = NULL;
++	}
++
+ 	static void M_CG_BotMatch_Start(void) {
+ 		const char *cfg;
+@@ -194,4 +213,12 @@ episode_t    episodes[] = {
+ 		extern cvar_t menu_botmatch_gamedir, menu_botmatch_mod_old;
+ 
++		if (!strcmp(menu_botmatch_gamedir.string, "qw")) {
++			pending_map = map;
++			Cbuf_AddText("disconnect; gamedir qw; sv_progsname qwprogs; coop 0; spectator 0; set k_fb_enabled 1\n");
++			Cbuf_AddText(va("map %s\n", map));
++			M_LeaveMenus();
++			return;
++		}
++
+ 		switch (bm_type_var) {
+ 			case bmt_arena:		cfg = "arena"; break;
+@@ -307,4 +334,6 @@ static setting create_game_options_arr[] = {
+ 					 "Choose one of the three available game types"),
+ 	ADDSET_CUSTOM	("Map", M_CG_bm_map_r, M_CG_bm_map_t, "Bots support only limit set of maps"),
++	ADDSET_INTNUMBER("Bots (one in Duel)", bm_bots, 1, 8, 1),
++	ADDSET_INTNUMBER("Bot skill", bm_skill, 1, 20, 1),
+ 	ADDSET_ACTION	("Start Bot Match", M_CG_BotMatch_Start, "Start the bot match"),
+ 
+@@ -491,4 +520,7 @@ CTabPage_Handlers_t sb_creategame_handlers = {
+ void Menu_MultiPlayer_Init(void)
+ {
++	bm_type_var = bmt_duel;
++	bm_map_var = bmm_dm6;
++	Cmd_AddCommand("botmatch", M_CG_BotMatch_Start);
+ 	Settings_Page_Init(sbsettings, sbsettings_arr);
+ 	Settings_Page_Init(create_game_options, create_game_options_arr);
+diff --git a/vcpkg.json b/vcpkg.json
+index 853f980..c3efcd7 100644
+--- a/vcpkg.json
++++ b/vcpkg.json
+@@ -11,5 +11,5 @@
+     { "name": "jansson", "default-features": false },
+     { "name": "curl", "default-features": false, "features": ["schannel"], "platform": "windows" },
+-    { "name": "curl", "default-features": false, "features": ["mbedtls"], "platform": "linux, osx" },
++    { "name": "curl", "default-features": false, "features": ["mbedtls"], "platform": "linux" },
+     { "name": "libpng", "default-features": false },
+     { "name": "libjpeg-turbo", "default-features": false },

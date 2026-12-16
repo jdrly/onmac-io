@@ -1,0 +1,341 @@
+diff --git a/src/client/client.h b/src/client/client.h
+index b9e7ed8f..9a100cb0 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -626,4 +626,5 @@ static inline void CL_AdvanceValue(float *restrict val, float target, float spee
+
+ void CL_Init(void);
++void CL_GetVelocity(vec3_t vel);
+ void CL_Quit_f(void);
+ void CL_Disconnect(error_type_t type);
+@@ -1013,4 +1014,5 @@ void    SCR_EndLoadingPlaque(void);
+ byte    SCR_WeaponSlot(const char *model);
+ void    SCR_RegisterMedia(void);
++void    SCR_ReloadHud(void);
+ void    SCR_ModeChanged(void);
+ void    SCR_LagSample(void);
+diff --git a/src/client/main.c b/src/client/main.c
+index 1c767075..7fc8d41b 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -2203,8 +2203,6 @@ static size_t CL_Server_m(char *buffer, size_t size)
+ }
+
+-static size_t CL_Ups_m(char *buffer, size_t size)
++void CL_GetVelocity(vec3_t vel)
+ {
+-    vec3_t vel;
+-
+     if (!cls.demo.playback && cl_predict->integer &&
+         !(cl.frame.ps.pmove.pm_flags & PMF_NO_PREDICTION)) {
+@@ -2213,5 +2211,10 @@ static size_t CL_Ups_m(char *buffer, size_t size)
+         VectorScale(cl.frame.ps.pmove.velocity, 0.125f, vel);
+     }
++}
+
++static size_t CL_Ups_m(char *buffer, size_t size)
++{
++    vec3_t vel;
++    CL_GetVelocity(vel);
+     return Q_snprintf(buffer, size, "%.f", VectorLength(vel));
+ }
+diff --git a/src/client/precache.c b/src/client/precache.c
+index 674dc51f..7a0ba54d 100644
+--- a/src/client/precache.c
++++ b/src/client/precache.c
+@@ -361,4 +361,5 @@ void CL_PrepRefresh(void)
+     // register models, pics, and skins
+     R_BeginRegistration(cl.mapname);
++    SCR_ReloadHud();
+
+     CL_LoadState(LOAD_MODELS);
+diff --git a/src/client/screen.c b/src/client/screen.c
+index 979873d7..e9818576 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -73,4 +73,7 @@ static cvar_t   *scr_lag_min;
+ static cvar_t   *scr_lag_max;
+ static cvar_t   *scr_alpha;
++static cvar_t   *scr_hud_style;
++static cvar_t   *scr_speed, *scr_speed_x, *scr_speed_y;
++static char     custom_hud[4096];
+
+ static cvar_t   *scr_demobar;
+@@ -1409,5 +1412,98 @@ static void scr_scale_changed(cvar_t *self)
+ }
+
++static bool HUD_Integer(const char **s, const char *limit, int low, int high)
++{
++    char token[16], *end;
++    size_t len = COM_ParseToken(s, token, sizeof(token));
++    if (!len || len >= sizeof(token) || *s > limit)
++        return false;
++    long n = strtol(token, &end, 10);
++    return !*end && n >= low && n <= high;
++}
++
++static bool HUD_ValidLayout(const char *s, int max_stats)
++{
++    const char *end = s + strlen(s);
++    int depth = 0;
++    bool draws = false;
++
++    while (s) {
++        char cmd[32];
++        size_t len = COM_ParseToken(&s, cmd, sizeof(cmd));
++        if (!s)
++            break;
++        if (!len || len >= sizeof(cmd) || s > end)
++            return false;
++
++        if (!strcmp(cmd, "xl") || !strcmp(cmd, "xr") || !strcmp(cmd, "xv") ||
++            !strcmp(cmd, "yt") || !strcmp(cmd, "yb") || !strcmp(cmd, "yv")) {
++            if (!HUD_Integer(&s, end, -8192, 8192))
++                return false;
++        } else if (!strcmp(cmd, "if")) {
++            if (!HUD_Integer(&s, end, 0, max_stats - 1))
++                return false;
++            depth++;
++        } else if (!strcmp(cmd, "endif")) {
++            if (--depth < 0)
++                return false;
++        } else if (!strcmp(cmd, "hnum") || !strcmp(cmd, "anum") || !strcmp(cmd, "rnum")) {
++            draws = true;
++        } else if (!strcmp(cmd, "num") || !strcmp(cmd, "pic")) {
++            if (!strcmp(cmd, "num") && !HUD_Integer(&s, end, 1, 5))
++                return false;
++            if (!HUD_Integer(&s, end, 0, max_stats - 1))
++                return false;
++            draws = true;
++        } else {
++            bool stat = !strncmp(cmd, "stat_", 5);
++            const char *name = stat ? cmd + 5 : cmd;
++            if (*name == 'c' || *name == 'r')
++                name++;
++            if (strcmp(name, "string") && strcmp(name, "string2"))
++                return false;
++            if (stat) {
++                if (!HUD_Integer(&s, end, 0, max_stats - 1))
++                    return false;
++            } else {
++                len = COM_SkipToken(&s);
++                if (!len || len >= MAX_TOKEN_CHARS)
++                    return false;
++            }
++            draws = true;
++        }
++        if (s > end)
++            return false;
++    }
++    return draws && !depth;
++}
++
++void SCR_ReloadHud(void)
++{
++    custom_hud[0] = 0;
++    if (scr_hud_style->integer != 3)
++        return;
++
++    char *data;
++    int len = FS_LoadFile("hud.layout", NULL);
++    if (len > 0 && len < (int)sizeof(custom_hud)) {
++        len = FS_LoadFile("hud.layout", (void **)&data);
++        if (len > 0 && len < (int)sizeof(custom_hud) && !memchr(data, 0, len) &&
++            HUD_ValidLayout(data, cl.max_stats ? cl.max_stats : MAX_STATS_OLD))
++            memcpy(custom_hud, data, len + 1);
++        FS_FreeFile(data);
++    }
++    if (!custom_hud[0])
++        Com_WPrintf("Missing or invalid hud.layout, using Classic.\n");
++    else
++        Com_Printf("Loaded hud.layout.\n");
++}
++
++static void scr_hud_style_changed(cvar_t *self)
++{
++    SCR_ReloadHud();
++}
++
+ static const cmdreg_t scr_cmds[] = {
++    { "hud_reload", SCR_ReloadHud },
+     { "timerefresh", SCR_TimeRefresh_f },
+     { "sizeup", SCR_SizeUp_f },
+@@ -1482,4 +1578,9 @@ void SCR_Init(void)
+     scr_lag_min = Cvar_Get("scr_lag_min", "0", 0);
+     scr_lag_max = Cvar_Get("scr_lag_max", "200", 0);
++    scr_hud_style = Cvar_Get("scr_hud_style", "0", CVAR_ARCHIVE);
++    scr_hud_style->changed = scr_hud_style_changed;
++    scr_speed = Cvar_Get("scr_speed", "0", CVAR_ARCHIVE);
++    scr_speed_x = Cvar_Get("scr_speed_x", "0", CVAR_ARCHIVE);
++    scr_speed_y = Cvar_Get("scr_speed_y", "-72", CVAR_ARCHIVE);
+     scr_alpha = Cvar_Get("scr_alpha", "1", 0);
+ #if USE_DEBUG
+@@ -1790,5 +1891,5 @@ static void SCR_DrawHealthBar(int x, int y, int value)
+ }
+
+-static void SCR_ExecuteLayoutString(const char *s)
++static void SCR_ExecuteLayoutString(const char *s, bool local)
+ {
+     char    buffer[MAX_QPATH];
+@@ -1855,8 +1956,12 @@ static void SCR_ExecuteLayoutString(const char *s)
+             value = Q_atoi(token);
+             if (value < 0 || value >= cl.max_stats) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid stat index", __func__);
+             }
+             value = cl.frame.ps.stats[value];
+             if (value < 0 || value >= cl.csr.max_images) {
++                if (local)
++                    continue;
+                 Com_Error(ERR_DROP, "%s: invalid pic index", __func__);
+             }
+@@ -1893,4 +1998,6 @@ static void SCR_ExecuteLayoutString(const char *s)
+             value = Q_atoi(token);
+             if (value < 0 || value >= MAX_CLIENTS) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid client index", __func__);
+             }
+@@ -1934,4 +2041,6 @@ static void SCR_ExecuteLayoutString(const char *s)
+             value = Q_atoi(token);
+             if (value < 0 || value >= MAX_CLIENTS) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid client index", __func__);
+             }
+@@ -1970,4 +2079,6 @@ static void SCR_ExecuteLayoutString(const char *s)
+             value = Q_atoi(token);
+             if (value < 0 || value >= cl.max_stats) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid stat index", __func__);
+             }
+@@ -2040,8 +2151,12 @@ static void SCR_ExecuteLayoutString(const char *s)
+             index = Q_atoi(token);
+             if (index < 0 || index >= cl.max_stats) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid stat index", __func__);
+             }
+             index = cl.frame.ps.stats[index];
+             if (index < 0 || index >= cl.csr.end) {
++                if (local)
++                    continue;
+                 Com_Error(ERR_DROP, "%s: invalid string index", __func__);
+             }
+@@ -2102,9 +2217,11 @@ static void SCR_ExecuteLayoutString(const char *s)
+             value = Q_atoi(token);
+             if (value < 0 || value >= cl.max_stats) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid stat index", __func__);
+             }
+             value = cl.frame.ps.stats[value];
+             if (!value) {   // skip to endif
+-                if (cl.csr.extended) {
++                if (local || cl.csr.extended) {
+                     SCR_SkipToEndif(&s);
+                 } else while (strcmp(token, "endif")) {
+@@ -2134,4 +2251,6 @@ static void SCR_ExecuteLayoutString(const char *s)
+             value = Q_atoi(token);
+             if (value < 0 || value >= cl.max_stats) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid stat index", __func__);
+             }
+@@ -2141,4 +2260,6 @@ static void SCR_ExecuteLayoutString(const char *s)
+             index = Q_atoi(token);
+             if (index < 0 || index >= cl.csr.end) {
++                if (local)
++                    goto done;
+                 Com_Error(ERR_DROP, "%s: invalid string index", __func__);
+             }
+@@ -2151,4 +2272,5 @@ static void SCR_ExecuteLayoutString(const char *s)
+     }
+
++done:
+     R_ClearColor();
+     R_SetAlpha(scr_alpha->value);
+@@ -2263,4 +2385,34 @@ static void SCR_DrawCrosshair(void)
+ }
+
++#define HUD_MATCH \
++    "xr -54 yt 4 num 3 14 " \
++    "if 17 xv 0 yt 4 cstring2 \"SPECTATOR MODE\" endif " \
++    "if 16 xv 0 yt 14 cstring Chasing yt 24 stat_cstring 16 endif"
++
++static const char compact_hud[] =
++    "yb -30 xv 30 pic 0 xv 54 hnum "
++    "if 4 xv 122 pic 4 xv 146 rnum endif "
++    "if 2 xv 214 pic 2 xv 238 anum endif "
++    "if 7 xl 6 yb -58 pic 7 xl 34 yb -50 stat_string 8 endif "
++    "if 9 xr -64 yb -58 num 2 10 xr -28 pic 9 endif "
++    HUD_MATCH;
++
++static const char pro_hud[] =
++    "yb -48 xv 76 num 3 1 xv 134 num 3 5 xv 192 num 3 3 "
++    HUD_MATCH;
++
++static void SCR_DrawSpeed(void)
++{
++    char text[24];
++    int x = scr.hud_width / 2 + Q_clip(scr_speed_x->integer, -8192, 8192);
++    int y = Q_clip(scr_speed_y->integer, -8192, 8192);
++    if (y < 0)
++        y += scr.hud_height;
++    vec3_t vel;
++    CL_GetVelocity(vel);
++    Q_snprintf(text, sizeof(text), "%4ld ups", lroundf(hypotf(vel[0], vel[1])));
++    SCR_DrawString(x, y, UI_CENTER, text);
++}
++
+ // The status bar is a small layout program that is based on the stats array
+ static void SCR_DrawStats(void)
+@@ -2271,5 +2423,13 @@ static void SCR_DrawStats(void)
+         return;
+
+-    SCR_ExecuteLayoutString(cl.configstrings[CS_STATUSBAR]);
++    const char *layout = NULL;
++    switch (scr_hud_style->integer) {
++    case 1: layout = compact_hud; break;
++    case 2: layout = pro_hud; break;
++    case 3: if (custom_hud[0]) layout = custom_hud; break;
++    }
++    SCR_ExecuteLayoutString(layout ? layout : cl.configstrings[CS_STATUSBAR], layout != NULL);
++    if (scr_speed->integer)
++        SCR_DrawSpeed();
+ }
+
+@@ -2286,5 +2446,5 @@ static void SCR_DrawLayout(void)
+
+ draw:
+-    SCR_ExecuteLayoutString(cl.layout);
++    SCR_ExecuteLayoutString(cl.layout, false);
+ }
+
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 5ede9684..097d0a83 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -186,4 +186,14 @@ begin gunmodel
+ end
+
++begin hudlayout
++    title "HUD Layout Setup"
++    values "HUD style" scr_hud_style classic "compact center" "pro minimal" custom
++    toggle "speedometer (ups)" scr_speed
++    pairs "HUD scale" scr_scale auto 0 1x 1 2x 2 4x 4
++    range "HUD opacity" scr_alpha 0 1
++    blank
++    action --align "reload custom hud.layout" hud_reload
++end
++
+ begin screen
+     title "Screen Setup"
+@@ -198,4 +208,5 @@ begin screen
+     blank
+     action --align "crosshair setup..." pushmenu crosshair
++    action --align "HUD layout setup..." pushmenu hudlayout
+     action --align "weapon model setup..." pushmenu gunmodel
+ end
