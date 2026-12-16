@@ -1788,7 +1788,7 @@ put_sparkle() {
     SPARKLE_LICENSE="$Q1M_SPARKLE/LICENSE"
   elif dir=$(firststart_dir) && [[ -d "$dir/Frameworks/Sparkle.framework" ]]; then
     from="$dir/Frameworks/Sparkle.framework"
-    SPARKLE_LICENSE=("$ROOT"/app/.cache/sparkle-*/LICENSE(N[1]))
+    SPARKLE_LICENSE=("$SHARED"/.cache/sparkle-*/LICENSE(N[1]))
   elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then
     source "$SHARED/scripts/sparkle.zsh"
     local cache="$Q1M_WORK/cache"
@@ -3252,7 +3252,13 @@ cmd_feature_check() {
   local w="${size%x*}" h="${size#*x}"
   local scaled_up_w=$(( w * 2 )) scaled_up_h=$(( h * 2 ))
   local scaled_dn_w=$(( w / 2 )) scaled_dn_h=$(( h / 2 ))
-  local run_dir="$Q1M_OFFSCREEN_DIR/feature-check"
+  local run_dir="$Q1M_OFFSCREEN_DIR/fc"
+  local tmp_run_dir=""
+  if (( ${#run_dir} + 44 >= 126 )); then
+    tmp_run_dir=$(mktemp -d "${TMPDIR:-/tmp}/q1m-fc.XXXXXX")
+    run_dir="$tmp_run_dir"
+    trap '[[ -z "$tmp_run_dir" ]] || rm -rf "$tmp_run_dir"' EXIT
+  fi
   local fixture_dir="$run_dir/fixture"
   local summary_log="$LOGS/q1-metal-feature-check.log"
   local nonblank_flag=0
@@ -3494,7 +3500,6 @@ vid_framebuffer_smooth 1
 r_drawhud 1
 scr_conspeed 999999
 scr_consize 0.5
-toggleconsole
 echo \"Q1MTL 3DONLY NATIVE HUD OVERLAY CHECKER 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ\"
 echo \"Q1MTL 3DONLY CRISP CONSOLE GLYPH ROW TWO 9876543210\"
 echo \"Q1MTL 3DONLY NATIVE RESOLUTION COMPOSITE ROW THREE\"
