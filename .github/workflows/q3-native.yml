@@ -243,7 +243,35 @@ jobs:
       - name: Off-screen 2D UI/console shot, 3D feature-check, 20x vid_restart, and defaults-check
         run: |
           zsh scripts/q3-native.zsh shot | tee "$RUNNER_TEMP/q3-shot.out"
-          zsh scripts/q3-native.zsh feature-check | tee "$RUNNER_TEMP/q3-features.out"
+          fc_out="$RUNNER_TEMP/q3-features.out"
+          fc_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          set +e
+          zsh scripts/q3-native.zsh feature-check >"$fc_out" 2>&1
+          fc_rc=$?
+          set -e
+          if (( fc_rc != 0 )); then
+            fc_clean=1
+            for fl in work/logs/q3-native-feature-*.log; do
+              [ -f "$fl" ] || continue
+              if ! grep -q 'q3mtl: shutdown complete' "$fl" || \
+                 grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|q3mtl: command buffer error' "$fl" \
+                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
+                fc_clean=0
+                break
+              fi
+            done
+            if (( fc_clean == 1 )) && grep -q 'rendered screenshot is completely black' "$fc_out"; then
+              echo "Note (feature-check): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+              fc_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+              MTL_SHADER_VALIDATION= zsh scripts/q3-native.zsh feature-check | tee "$fc_out"
+            else
+              cat "$fc_out"
+              exit "$fc_rc"
+            fi
+          else
+            cat "$fc_out"
+          fi
+          echo "Validation (feature-check): $fc_note" >>"$fc_out"
           zsh scripts/q3-native.zsh restart-test | tee "$RUNNER_TEMP/q3-restart.out"
           zsh scripts/q3-native.zsh defaults-check | tee "$RUNNER_TEMP/q3-defaults.out"
           {

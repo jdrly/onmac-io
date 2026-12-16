@@ -1384,7 +1384,7 @@ CFG
   local trace1="$Q3N_OFFSCREEN_HOME/q3m_feat_core.trace"
   rm -f "$gdir/q3config.cfg"
   if [[ "$UNAME_S" == Darwin ]]; then
-    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=10 Q3M_FLIP_TRACE="$trace1" \
+    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=10 Q3M_FLIP_TRACE="$trace1" \
       run_q3_offscreen "$limit" "$log1" "${core_cvars[@]}" +exec q3m_feat_core.cfg
     [[ -f "$sdir/q3m_feat_core.tga" ]] || die "feature-check 1/3 TGA missing: $sdir/q3m_feat_core.tga"
     verify_tga_to_png "$sdir/q3m_feat_core.tga" "$sdir/q3m_feat_core.png" "$shot_w" "$shot_h" 3d || die "feature-check 1/3 pixel check failed"
@@ -1401,7 +1401,7 @@ CFG
   local log2="$LOGS/q3-native-feature-wire.log"
   rm -f "$gdir/q3config.cfg"
   if [[ "$UNAME_S" == Darwin ]]; then
-    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=10 \
+    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=10 \
       run_q3_offscreen "$limit" "$log2" "${wire_cvars[@]}" +exec q3m_feat_wire.cfg
     [[ -f "$sdir/q3m_feat_wire.tga" ]] || die "feature-check 2/3 TGA missing: $sdir/q3m_feat_wire.tga"
     verify_tga_to_png "$sdir/q3m_feat_wire.tga" "$sdir/q3m_feat_wire.png" "$shot_w" "$shot_h" 3d || die "feature-check 2/3 pixel check failed"
@@ -1417,7 +1417,7 @@ CFG
   local trace3="$Q3N_OFFSCREEN_HOME/q3m_feat_singlepass.trace"
   rm -f "$gdir/q3config.cfg"
   if [[ "$UNAME_S" == Darwin ]]; then
-    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=10 Q3M_FORCE_PRESENT_PASS=1 Q3M_INPLACE_GAMMA=1 Q3M_FLIP_TRACE="$trace3" \
+    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=10 Q3M_FORCE_PRESENT_PASS=1 Q3M_INPLACE_GAMMA=1 Q3M_FLIP_TRACE="$trace3" \
       run_q3_offscreen "$limit" "$log3" "${singlepass_cvars[@]}" +exec q3m_feat_singlepass.cfg
     [[ -f "$sdir/q3m_feat_singlepass.tga" ]] || die "feature-check 3/3 TGA missing: $sdir/q3m_feat_singlepass.tga"
     verify_tga_to_png "$sdir/q3m_feat_singlepass.tga" "$sdir/q3m_feat_singlepass.png" "$shot_w" "$shot_h" 3d || die "feature-check 3/3 pixel check failed"
@@ -1434,7 +1434,7 @@ quit
 CFG
     local log3b="$LOGS/q3-native-feature-fallback.log"
     rm -f "$gdir/q3config.cfg"
-    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=10 Q3M_FORCE_PRESENT_PASS=1 Q3M_INPLACE_GAMMA=0 \
+    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=10 Q3M_FORCE_PRESENT_PASS=1 Q3M_INPLACE_GAMMA=0 \
       run_q3_offscreen "$limit" "$log3b" "${singlepass_cvars[@]}" +exec q3m_feat_fallback.cfg
     [[ -f "$sdir/q3m_feat_fallback.tga" ]] || die "feature-check 3b fallback TGA missing: $sdir/q3m_feat_fallback.tga"
     verify_tga_to_png "$sdir/q3m_feat_fallback.tga" "$sdir/q3m_feat_fallback.png" "$shot_w" "$shot_h" 3d || die "feature-check 3b fallback pixel check failed"
@@ -1475,7 +1475,7 @@ cmd_restart_test() {
 
   say "running 20x vid_restart stability test on q3m_box (fixture=$Q3N_FIXTURE_GAME)"
   if [[ "$UNAME_S" == Darwin ]]; then
-    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=1 \
+    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=1 \
       run_q3_offscreen "$limit" "$log_file" +set com_maxfps 100 +set r_vbo 1 +set r_mergeLightmaps 1 +exec q3m_restart_test.cfg
     verify_q3_restart_log "$log_file" 20 || die "macOS 20x vid_restart verification failed: $log_file"
   else
@@ -1529,7 +1529,7 @@ PY
 
   say "running mod-switch window-preservation test (vmtest -> $Q3N_FIXTURE_GAME)"
   if [[ "$UNAME_S" == Darwin ]]; then
-    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=1 \
+    MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=1 \
       run_q3_offscreen "$limit" "$mod_log" "${mod_args[@]}"
   else
     Q3M_DEBUG=1 run_q3_offscreen "$limit" "$mod_log" "${mod_args[@]}"
@@ -4889,7 +4889,7 @@ PLIST
     plutil -lint -s "$Q3N_APP/Contents/Info.plist" || die "$Q3N_APP/Contents/Info.plist is not a valid property list"
   fi
   printf 'APPL????' >"$Q3N_APP/Contents/PkgInfo"
-  cc -O2 ${=LAUNCHER_ARCH} -Wall -Wextra -ffile-prefix-map="$ROOT/"= -o "$Q3N_APP/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "the bundle's launcher does not compile"
+  cc -O2 ${=LAUNCHER_ARCH} -Wall -Wextra -ffile-prefix-map="$ROOT/"= -ffile-prefix-map="$SHARED/"= -o "$Q3N_APP/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "the bundle's launcher does not compile"
   {
     print -r -- "# written by scripts/q3-native.zsh bundle"
     print -r -- "run $Q3N_CLIENT_EXE"

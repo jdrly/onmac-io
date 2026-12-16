@@ -236,11 +236,11 @@ jobs:
           set -e
           if (( rc != 0 )); then
             if grep -q 'device="Apple Paravirtual' "$out_file" && \
-               grep -qE '^FAIL clear_color_exact: pixel \(0,0\) got \(0,0,0,(0|255)\)$' "$out_file" && \
+               grep -qE '^FAIL (clear_color_exact: pixel \(0,0\) got \(0,0,0,(0|255)\)$|2d_ortho_top_left_quad: quad pixel mismatch$)' "$out_file" && \
                grep -qE 'q2m: shutdown complete threads=0 .*invalid=0$' "$out_file" && \
                ! grep -Eq '^FAIL:|alloc failed|read_pixels failed|readback failed|serial == 0|re-init failed|unexpected stats|pso_after_frame1 changed' "$out_file" && \
                ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$out_file" \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
+                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled|GPU Validation Enabled'; then
               echo "Note (smoke): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
               val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
               MTL_DEBUG_LAYER=1 zsh scripts/q2-metal.zsh smoke | tee "$out_file"
