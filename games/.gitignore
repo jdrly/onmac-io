@@ -1,0 +1,5 @@
+*/work/
+*/app/.build/
+shared/.cache/
+.DS_Store
+*.log

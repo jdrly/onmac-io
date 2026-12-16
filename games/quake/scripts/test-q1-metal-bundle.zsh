@@ -4,6 +4,7 @@
 set -uo pipefail
 here="${0:A:h}"
 repo="${here:h}"
+shared="${repo:h}/shared"
 
 export Q1M_FIRSTSTART=0
 unset Q1M_BUNDLE Q1M_BUNDLE_ID Q1M_BUNDLE_NAME Q1M_APP Q1M_APP_VERSION Q1M_WORK Q1M_SRC Q1M_SDL Q1M_BUILD Q1M_BIN \
@@ -105,7 +106,7 @@ ok "checkout bundle has launch, Info.plist, PkgInfo, launcher.conf" eval '[[ -x 
 is "checkout Info.plist CFBundleName" "$(pl CFBundleName "$plist")" "Quake Native"
 is "checkout Info.plist CFBundleIdentifier is distinct from glmt" "$(pl CFBundleIdentifier "$plist")" "cz.jandrly.quakenative"
 is "checkout Info.plist CFBundleExecutable" "$(pl CFBundleExecutable "$plist")" "launch"
-if [[ "$(uname -s)" == Darwin && -f "$repo/release/quake/AppIcon.icon/icon.json" ]]; then
+if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; then
   is "checkout Info.plist CFBundleIconFile uses Liquid Glass AppIcon on Darwin" "$(pl CFBundleIconFile "$plist")" "AppIcon"
   is "checkout Info.plist CFBundleIconName uses AppIcon on Darwin" "$(pl CFBundleIconName "$plist")" "AppIcon"
   ok "checkout bundle has compiled Assets.car and AppIcon.icns on Darwin" eval '[[ -f "$app/Contents/Resources/Assets.car" && -f "$app/Contents/Resources/AppIcon.icns" ]]'
@@ -212,7 +213,7 @@ ok "shared bundle leaves checkout intact by default" eval 'Q1M_BUNDLE=shared q b
 ok "shared bundle-conf succeeds" eval 'Q1M_BUNDLE=shared Q1M_APP="$ship" q bundle-conf'
 sconf="$ship/Contents/Resources/launcher.conf"
 splist="$ship/Contents/Info.plist"
-if [[ "$(uname -s)" == Darwin && -f "$repo/release/quake/AppIcon.icon/icon.json" ]]; then
+if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; then
   ok "shared bundle uses Liquid Glass AppIcon (Assets.car + AppIcon.icns + CFBundleIconName)" eval '
     [[ "$(pl CFBundleIconFile "$splist")" == "AppIcon" && "$(pl CFBundleIconName "$splist")" == "AppIcon" && -f "$ship/Contents/Resources/Assets.car" && -f "$ship/Contents/Resources/AppIcon.icns" ]]'
 fi
@@ -292,7 +293,7 @@ ok "invalid Q1M_BUNDLE value is refused" eval '! Q1M_BUNDLE=bogus Q1M_APP="$box/
 pk="$box/pack/QuakeNative.app"
 ok "pack bundle-conf succeeds" eval 'Q1M_BUNDLE=pack Q1M_FIRSTSTART="$fs" Q1M_FEED_URL=https://example.invalid/appcast.xml Q1M_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== Q1M_APP="$pk" q bundle-conf'
 is "pack bundle has own identifier" "$(pl CFBundleIdentifier "$pk/Contents/Info.plist")" "cz.jandrly.quakenative.pack"
-if [[ "$(uname -s)" == Darwin && -f "$repo/release/quake/AppIcon.icon/icon.json" ]]; then
+if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; then
   ok "pack bundle uses Liquid Glass AppIcon on Darwin" eval '[[ "$(pl CFBundleIconFile "$pk/Contents/Info.plist")" == "AppIcon" && -f "$pk/Contents/Resources/Assets.car" ]]'
 fi
 is "pack bundle asks for macOS 26.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "26.0"
@@ -306,7 +307,7 @@ win="$box/with window/QuakeNative.app"
 ok "shared bundle with FirstStart" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART="$fs" Q1M_APP="$win" q bundle-conf'
 wres="$win/Contents/Resources"
 is "first-start.conf sets quake-metal game id with q1-metal.zsh" "$(tr '\n' '|' <"$wres/first-start.conf")" "game=quake-metal|script=scripts/q1-metal.zsh|"
-ok "bundled scripts match repo" eval 'cmp -s "$here/q1-metal.zsh" "$wres/scripts/q1-metal.zsh" && cmp -s "$here/common.zsh" "$wres/scripts/common.zsh" && cmp -s "$here/q1-nquake.list" "$wres/scripts/q1-nquake.list"'
+ok "bundled scripts match repo" eval 'cmp -s "$here/q1-metal.zsh" "$wres/scripts/q1-metal.zsh" && cmp -s "$shared/scripts/common.zsh" "$wres/scripts/common.zsh" && cmp -s "$here/q1-nquake.list" "$wres/scripts/q1-nquake.list"'
 is "with FirstStart, LSMinimumSystemVersion is 26.5" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "26.5"
 ok "launcher.conf has window FirstStart, env APPLAUNCHER_WINDOW=1, and no gate lines" eval '
   grep -q -F -x "window FirstStart" "$wres/launcher.conf" &&

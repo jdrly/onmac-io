@@ -1,5 +1,0 @@
-work/
-app/.cache/
-app/games/*/.build/
-.DS_Store
-*.log

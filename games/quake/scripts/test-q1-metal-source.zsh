@@ -2,6 +2,7 @@
 # Source, patch, isolation, and sandbox invariant tests for Quake 1 Metal (q1mtl).
 set -uo pipefail
 repo="${0:A:h:h}"
+shared="${repo:h}/shared"
 box="${1:-${TMPDIR:-/tmp}/q1-metal-source-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -26,8 +27,8 @@ ok "q1-metal.zsh exists, is executable, and passes zsh -n" eval '
   [[ -x "$repo/scripts/q1-metal-ab.zsh" ]] && zsh -n "$repo/scripts/q1-metal-ab.zsh" &&
   [[ -x "$repo/scripts/test-q1-metal-bundle.zsh" ]] && zsh -n "$repo/scripts/test-q1-metal-bundle.zsh" &&
   [[ -x "$repo/scripts/test-q1-metal-ab.zsh" ]] && zsh -n "$repo/scripts/test-q1-metal-ab.zsh" &&
-  [[ -x "$repo/app/games/q1native/build.zsh" ]] && zsh -n "$repo/app/games/q1native/build.zsh" &&
-  [[ -x "$repo/app/games/q1native/test-handover.zsh" ]] && zsh -n "$repo/app/games/q1native/test-handover.zsh"
+  [[ -x "$repo/app/build.zsh" ]] && zsh -n "$repo/app/build.zsh" &&
+  [[ -x "$repo/app/test-handover.zsh" ]] && zsh -n "$repo/app/test-handover.zsh"
 '
 ok "q1-metal.zsh status runs cleanly when unbuilt" eval '
   out=$("$repo/scripts/q1-metal.zsh" status 2>&1) &&
@@ -84,30 +85,30 @@ ok "q1-metal.zsh uses Quake Native bundle name/ID, q1native launcher, and uncond
   grep -q "Q1M_BUNDLE_NAME=\"\${Q1M_BUNDLE_NAME:-Quake Native}\"" "$repo/scripts/q1-metal.zsh" &&
   grep -q "Q1M_BUNDLE_ID=\"\${Q1M_BUNDLE_ID:-cz.jandrly.quakenative}\"" "$repo/scripts/q1-metal.zsh" &&
   grep -q "Q1M_BUNDLE_ID=\"\${Q1M_BUNDLE_ID:-cz.jandrly.quakenative.pack}\"" "$repo/scripts/q1-metal.zsh" &&
-  grep -q "app/games/q1native/build.zsh" "$repo/scripts/q1-metal.zsh" &&
-  grep -q "app/games/q1native/.build" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "app/build.zsh" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "app/.build" "$repo/scripts/q1-metal.zsh" &&
   grep -q "game=quake-metal" "$repo/scripts/q1-metal.zsh" &&
   ! grep -q "Q1M_RELEASE.*put_icon" "$repo/scripts/q1-metal.zsh"
 '
 
-ok "app/games/q1native/ Swift 6 launcher files exist and stay isolated from Q3/QL/glmt" eval '
-  [[ -f "$repo/app/games/q1native/Q1Theme.swift" &&
-     -f "$repo/app/games/q1native/Q1NativeUpdates.swift" &&
-     -f "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
-     -f "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
-     -f "$repo/app/games/q1native/Q1NativeMain.swift" &&
-     -x "$repo/app/games/q1native/build.zsh" &&
-     -x "$repo/app/games/q1native/test-handover.zsh" ]] &&
-  ! grep -rnE "Q3Native|Q3Theme|Q3M_|Q3N_|QLM_|/Users/jd" "$repo/app/games/q1native" &&
-  grep -q "download_depot 2310 2311" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
-  grep -q "Q1NativeDepotWatcher" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
-  grep -q "Q1NativeWindowLevel" "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
-  grep -q "Q1NativeFastPath" "$repo/app/games/q1native/Q1NativeMain.swift" &&
-  grep -q "cl_independentPhysics 1" "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
-  grep -q "r_enemyskincolor" "$repo/app/games/q1native/Q1NativeOnboardingViews.swift" &&
-  grep -q -- "-condebug" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
-  grep -q "Q1M_STATS" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift" &&
-  grep -q "Q1M_FLIP_TRACE" "$repo/app/games/q1native/Q1NativeOnboardingModel.swift"
+ok "app/ Swift 6 launcher files exist and stay isolated from Q3/QL/glmt" eval '
+  [[ -f "$repo/app/Q1Theme.swift" &&
+     -f "$repo/app/Q1NativeUpdates.swift" &&
+     -f "$repo/app/Q1NativeOnboardingModel.swift" &&
+     -f "$repo/app/Q1NativeOnboardingViews.swift" &&
+     -f "$repo/app/Q1NativeMain.swift" &&
+     -x "$repo/app/build.zsh" &&
+     -x "$repo/app/test-handover.zsh" ]] &&
+  ! grep -rnE "Q3Native|Q3Theme|Q3M_|Q3N_|QLM_|/Users/jd" "$repo/app" &&
+  grep -q "download_depot 2310 2311" "$repo/app/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1NativeDepotWatcher" "$repo/app/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1NativeWindowLevel" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "Q1NativeFastPath" "$repo/app/Q1NativeMain.swift" &&
+  grep -q "cl_independentPhysics 1" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "r_enemyskincolor" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q -- "-condebug" "$repo/app/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1M_STATS" "$repo/app/Q1NativeOnboardingModel.swift" &&
+  grep -q "Q1M_FLIP_TRACE" "$repo/app/Q1NativeOnboardingModel.swift"
 '
 
 ok "q1mtl/ core files and shader manifest exist" eval '
@@ -201,7 +202,7 @@ ok "0013 touches only src/vid_sdl2.c" eval '
 
 if git -C "$repo" rev-parse --verify origin/quake/q1-metal >/dev/null 2>&1; then
   ok "all changed files vs origin/quake/q1-metal stay strictly inside allowed Q1 Metal paths" eval '
-    bad=$({ git -C "$repo" diff --name-only origin/quake/q1-metal...HEAD; git -C "$repo" diff --name-only HEAD; git -C "$repo" ls-files --others --exclude-standard; } | sort -u | grep -vE "^(app/games/q1native/|q1mtl/|patches/ezquake-metal/|scripts/q1-metal(-ab)?\.zsh$|scripts/release/quake-native\.(entitlements\.plist|zsh)$|scripts/test-q1-metal-|docs/games/q1-metal\.md$|\.github/workflows/q1-metal\.yml$)" || true)
+    bad=$({ git -C "$repo" diff --name-only origin/quake/q1-metal...HEAD; git -C "$repo" diff --name-only HEAD; git -C "$repo" ls-files --others --exclude-standard; } | sort -u | grep -vE "^(app/|q1mtl/|patches/ezquake-metal/|scripts/q1-metal(-ab)?\.zsh$|scripts/release/quake-native\.(entitlements\.plist|zsh)$|scripts/test-q1-metal-|docs/games/q1-metal\.md$|\.github/workflows/q1-metal\.yml$)" || true)
     [[ -z "$bad" ]]
   '
 else

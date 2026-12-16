@@ -3,6 +3,7 @@
 set -uo pipefail
 here="${0:A:h}"
 repo="${here:h}"
+shared="${repo:h}/shared"
 
 box="${1:-${TMPDIR:-/tmp}/q1-metal-ab-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"

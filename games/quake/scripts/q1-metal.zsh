@@ -12,7 +12,14 @@ elif [[ "${QOM_SHARED:-0}" == 1 ]]; then
   export QL_LOGS="$HOME/Library/Logs/Quakes on Mac"
 fi
 [[ -z "${QOM_LOGS:-}" ]] || export QL_LOGS="$QOM_LOGS"
-source "${0:A:h}/common.zsh"
+_SCRIPT_DIR="${${(%):-%x}:A:h}"
+ROOT="${_SCRIPT_DIR:h}"
+SHARED="${ROOT:h}/shared"
+if [[ -f "$_SCRIPT_DIR/common.zsh" ]]; then
+  source "$_SCRIPT_DIR/common.zsh"
+else
+  source "$SHARED/scripts/common.zsh"
+fi
 
 QOM_NAME="Quakes on Mac"
 Q1M_HERE="${0:A:h}"
@@ -50,7 +57,7 @@ Q1M_APP="${${Q1M_APP:-$Q1M_WORK/QuakeNative.app}:A}"
 Q1M_BUNDLE_ID="${Q1M_BUNDLE_ID:-cz.jandrly.quakenative}"
 Q1M_BUNDLE_NAME="${Q1M_BUNDLE_NAME:-Quake Native}"
 Q1M_SIGN_IDENTITY="${Q1M_SIGN_IDENTITY:--}"
-Q1M_ENTITLEMENTS="${Q1M_ENTITLEMENTS:-$ROOT/scripts/release/entitlements.plist}"
+Q1M_ENTITLEMENTS="${Q1M_ENTITLEMENTS:-$SHARED/scripts/entitlements.plist}"
 
 Q1M_SRC="${Q1M_SRC:-$Q1M_WORK/src/ezquake}"
 Q1M_CACHE_DIR="${Q1M_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/q1-metal}"
@@ -1699,7 +1706,7 @@ bundle_defaults() {
       ;;
     shared)
       local -a dirs
-      dirs=("${(@f)$(env -u QOM_ROOT -u QL_WORK -u QL_LOGS -u QL_DOWNLOADS QOM_SHARED=1 HOME='${HOME}' zsh -fc 'source "$1"; print -rl -- "$WORK" "$DOWNLOADS" "$LOGS" "$GAMES_DIR/quake-metal"' platform "$Q1M_HERE/platform.zsh")}")
+      dirs=("${(@f)$(env -u QOM_ROOT -u QL_WORK -u QL_LOGS -u QL_DOWNLOADS QOM_SHARED=1 HOME='${HOME}' zsh -fc 'source "$1"; print -rl -- "$WORK" "$DOWNLOADS" "$LOGS" "$GAMES_DIR/quake-metal"' platform "$([[ -f "$Q1M_HERE/platform.zsh" ]] && print -r -- "$Q1M_HERE/platform.zsh" || print -r -- "$SHARED/scripts/platform.zsh")")}")
       [[ $#dirs == 4 && -z "${(M)dirs:#^\$\{HOME\}/*}" ]] || die "scripts/platform.zsh did not report shared folders"
       BUNDLE_ROOT="$dirs[1]"
       BUNDLE_DOWNLOADS="$dirs[2]"
@@ -1713,11 +1720,11 @@ bundle_defaults() {
 }
 
 build_firststart() {
-  local b="$ROOT/app/games/q1native/build.zsh"
+  local b="$ROOT/app/build.zsh"
   [[ "$UNAME_S" == Darwin && -f "$b" ]] || return 0
   (( ! ${+Q1M_FIRSTSTART} )) || return 0
   no_game
-  say "building first-start window (app/games/q1native)"
+  say "building first-start window (app)"
   zsh "$b" >"$LOGS/q1-metal-build-firststart.log" 2>&1 ||
     { tail -20 "$LOGS/q1-metal-build-firststart.log" >&2; die "first-start window failed to build: $LOGS/q1-metal-build-firststart.log (Q1M_FIRSTSTART=0 builds without it)"; }
 }
@@ -1727,7 +1734,7 @@ firststart_dir() {
   if (( ${+Q1M_FIRSTSTART} )); then
     d="$Q1M_FIRSTSTART"
   else
-    d="$ROOT/app/games/q1native/.build"
+    d="$ROOT/app/.build"
   fi
   [[ -n "$d" && "$d" != 0 && -x "$d/FirstStart" ]] && print -r -- "$d"
 }
@@ -1746,9 +1753,11 @@ put_firststart() {
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "FirstStart does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
   for f in "$from"/Resources/Art/q1-*(N.); do cp -f "$f" "$res/Art/"; done
-  for f in q1-metal.zsh common.zsh q1-nquake.list; do
+  for f in q1-metal.zsh q1-nquake.list; do
     cp -p "$Q1M_HERE/$f" "$res/scripts/$f" || die "scripts/$f does not copy into bundle"
   done
+  local csrc="$Q1M_HERE/common.zsh"; [[ -f "$csrc" ]] || csrc="$SHARED/scripts/common.zsh"
+  cp -p "$csrc" "$res/scripts/common.zsh" || die "scripts/common.zsh does not copy into bundle"
   print -rl -- "game=quake-metal" "script=scripts/q1-metal.zsh" >"$res/first-start.conf"
 }
 
@@ -1780,10 +1789,10 @@ put_sparkle() {
   elif dir=$(firststart_dir) && [[ -d "$dir/Frameworks/Sparkle.framework" ]]; then
     from="$dir/Frameworks/Sparkle.framework"
     SPARKLE_LICENSE=("$ROOT"/app/.cache/sparkle-*/LICENSE(N[1]))
-  elif [[ -f "$ROOT/scripts/release/sparkle.zsh" ]]; then
-    source "$ROOT/scripts/release/sparkle.zsh"
+  elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then
+    source "$SHARED/scripts/sparkle.zsh"
     local cache="$Q1M_WORK/cache"
-    [[ ! -d "$ROOT/app" ]] || cache="$ROOT/app/.cache"
+    [[ ! -d "$ROOT/app" ]] || cache="$SHARED/.cache"
     dir=$(sparkle_dir "$cache") || die "Sparkle is not available"
     from="$dir/Sparkle.framework"
     SPARKLE_LICENSE="$dir/LICENSE"
@@ -1807,7 +1816,7 @@ put_sparkle() {
 }
 
 put_icon() {
-  local doc="$ROOT/release/quake/AppIcon.icon" out="$Q1M_WORK/icon"
+  local doc="$ROOT/release/AppIcon.icon" out="$Q1M_WORK/icon"
   [[ -f "$doc/icon.json" ]] || return 0
   rm -rf "$out"; mkdir -p "$out" "$LOGS"
   xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 26.5 \
@@ -1828,8 +1837,8 @@ put_licenses() {
     port="${f:h:t}"
     [[ "$port" == vcpkg-* ]] || cp -f "$f" "$to/$port-copyright.txt"
   done
-  [[ ! -d "$app/Contents/Resources/Fonts" || ! -f "$ROOT/app/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] ||
-    cp -f "$ROOT/app/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$to/BarlowCondensed-OFL.txt"
+  [[ ! -d "$app/Contents/Resources/Fonts" || ! -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] ||
+    cp -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$to/BarlowCondensed-OFL.txt"
   [[ -z "${SPARKLE_LICENSE:-}" || ! -f "$SPARKLE_LICENSE" ]] || cp -f "$SPARKLE_LICENSE" "$to/Sparkle-LICENSE.txt"
   {
     print -r -- "What is in this app, and under which licence."
@@ -1851,7 +1860,7 @@ emit_launcher_conf() {
   if [[ -n "${Q1M_WINDOW:-}" ]]; then
     [[ "$Q1M_WINDOW" == <->x<-> ]] || die "Q1M_WINDOW must be WIDTHxHEIGHT: '$Q1M_WINDOW'"
   fi
-  print -r -- "# Written by scripts/q1-metal.zsh (bundle-conf) for glmt/host/applauncher.c"
+  print -r -- "# Written by scripts/q1-metal.zsh (bundle-conf) for ../shared/applauncher/applauncher.c"
   print -r -- "run $Q1M_EXE_NAME"
   print -r -- "env QOM_GAME_DIR=\${Q1M_DIR:-$BUNDLE_PLAYER}"
   print -r -- 'env Q1M_GAME=${QOM_GAME_DIR}/game'
@@ -1982,7 +1991,7 @@ PLIST
   printf 'APPL????' >"$app/Contents/PkgInfo"
 
   cc -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -ffile-prefix-map="$ROOT/"= \
-    -o "$app/Contents/MacOS/launch" "$ROOT/glmt/host/applauncher.c" || die "applauncher failed to compile"
+    -o "$app/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "applauncher failed to compile"
   if [[ "$UNAME_S" == Darwin ]]; then
     strip -x "$app/Contents/MacOS/launch" >/dev/null 2>&1 || die "strip failed on launch"
   elif command -v strip >/dev/null 2>&1; then
@@ -2094,12 +2103,12 @@ $hits"
 }
 
 bundle_stamp() {
-  local swift="$ROOT/app/games/q1native" from="${Q1M_FIRSTSTART:-$ROOT/app/games/q1native/.build}"
-  local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$ROOT/app/.cache/sparkle-$SPARKLE_VERSION}}"
+  local swift="$ROOT/app" from="${Q1M_FIRSTSTART:-$ROOT/app/.build}"
+  local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$SHARED/.cache/sparkle-$SPARKLE_VERSION}}"
   local -a inputs=(
     "$Q1M_HERE"/{common,platform,q1-metal,release/sparkle}.zsh "$Q1M_HERE/q1-nquake.list"
-    "$ROOT"/glmt/host/applauncher*.(c|h)
-    "$swift"/**/*(.) "$ROOT"/app/kit/**/*(.) "$ROOT"/release/quake/AppIcon.icon/**/*(N.)
+    "$SHARED"/applauncher/applauncher*.(c|h)
+    "$swift"/**/*(.) "$SHARED"/kit/**/*(.) "$ROOT"/release/AppIcon.icon/**/*(N.)
     "$ROOT"/docs/design-assets/q1-*(N.) "$Q1M_ENTITLEMENTS"(N.)
     "$Q1M_SRC"/{LICENSE,dist/macOS/ezquake.icns}(N.) "$Q1M_SDL"/LICENSE.txt(N.)
     "$Q1M_BUILD"/q1m-vcpkg/*/share/*/copyright(N.)
@@ -2127,7 +2136,7 @@ cmd_install() {
   q1m_running && die "ezQuake (metal) runs from $Q1M_APP: scripts/q1-metal.zsh stop first"
   check_sign_prereqs
   mkdir -p "${Q1M_APP:h}" "$LOGS"
-  source "$ROOT/scripts/release/sparkle.zsh"
+  source "$SHARED/scripts/sparkle.zsh"
   local fast=0 stamp="$Q1M_APP/Contents/Resources/q1m-template.sha256" expected
   local tmp rp
   STAGE_DIR=$(mktemp -d "${Q1M_APP:h}/.q1m.XXXXXXXX")
@@ -2720,7 +2729,7 @@ cmd_shot_3d() {
   fi
 
   [[ -s "$trace_file" ]] || die "Q1M_FLIP_TRACE was not written at $trace_file"
-  python3 "$ROOT/glmt/tools/flipread.py" --window 4 "$trace_file" || die "glmt/tools/flipread.py failed on $trace_file"
+  python3 "$SHARED/applauncher/flipread.py" --window 4 "$trace_file" || die "../shared/applauncher/flipread.py failed on $trace_file"
   say "off-screen 3D shot ($demo) + metrics + flipread passed ($shot_dir, $shot_log)"
   grep -E 'q1mtl: (init|stats|shutdown)' "$shot_log" | tail -8 || true
 }
@@ -2838,7 +2847,7 @@ cmd_shot() {
   fi
 
   [[ -s "$trace_file" ]] || die "Q1M_FLIP_TRACE was not written at $trace_file"
-  python3 "$ROOT/glmt/tools/flipread.py" --window 4 "$trace_file" || die "glmt/tools/flipread.py failed on $trace_file"
+  python3 "$SHARED/applauncher/flipread.py" --window 4 "$trace_file" || die "../shared/applauncher/flipread.py failed on $trace_file"
   say "off-screen 2D shot + metrics + Q1M_STATS + flipread passed ($shot_dir, $shot_log)"
   grep -E 'q1mtl: (init|stats|shutdown)' "$shot_log" | tail -8 || true
 }
@@ -3796,7 +3805,7 @@ cmd_timedemo() {
   local swap_count
   swap_count=$(grep -c '^S ' "$trace_file" || true)
   if (( swap_count >= 100 )); then
-    python3 "$ROOT/glmt/tools/flipread.py" --window 25 "$trace_file" || die "glmt/tools/flipread.py failed on $trace_file"
+    python3 "$SHARED/applauncher/flipread.py" --window 25 "$trace_file" || die "../shared/applauncher/flipread.py failed on $trace_file"
   fi
 
   if [[ "${Q1M_TIMEDEMO_FPS_CHECKS:-1}" == "1" ]]; then
@@ -4652,10 +4661,10 @@ cmd_verify() {
     scopes=(${scopes:#auto})
     for item in "${(@f)changed}"; do
       case "$item" in
-        app/games/q1native/*|app/kit/*) scopes+=(launcher) ;;
+        app/*|app/kit/*) scopes+=(launcher) ;;
         q1mtl/*|patches/ezquake-metal/*|scripts/test-q1-metal-shaders.zsh) scopes+=(renderer) ;;
         scripts/q1-metal.zsh) scopes+=(renderer scripts) ;;
-        scripts/test-q1-metal-(bundle|ab|verify|source).zsh|scripts/q1-metal-ab.zsh|scripts/q1-nquake.list|release/quake/*) scopes+=(scripts) ;;
+        scripts/test-q1-metal-(bundle|ab|verify|source).zsh|scripts/q1-metal-ab.zsh|scripts/q1-nquake.list|release/*) scopes+=(scripts) ;;
         docs/design-assets/*) scopes+=(launcher) ;;
         docs/*) scopes+=(docs) ;;
         *) scopes+=(full) ;;
@@ -4692,13 +4701,13 @@ cmd_verify() {
         acquire_lock
         no_game
         if [[ "$item" == swift ]]; then
-          Q1N_SWIFT6=1 zsh "$ROOT/app/games/q1native/build.zsh" --render "$Q1M_WORK/renders"
+          Q1N_SWIFT6=1 zsh "$ROOT/app/build.zsh" --render "$Q1M_WORK/renders"
         else
-          zsh "$ROOT/app/games/q1native/test-handover.zsh"
+          zsh "$ROOT/app/test-handover.zsh"
         fi
         release_lock ;;
       install)
-        [[ "$UNAME_S" != Darwin ]] || Q1M_FIRSTSTART="$ROOT/app/games/q1native/.build" "$Q1M_HERE/q1-metal.zsh" install ;;
+        [[ "$UNAME_S" != Darwin ]] || Q1M_FIRSTSTART="$ROOT/app/.build" "$Q1M_HERE/q1-metal.zsh" install ;;
       shot3d) Q1M_SYNTHETIC=1 "$Q1M_HERE/q1-metal.zsh" shot q1mtl ;;
       *) Q1M_SYNTHETIC=1 "$Q1M_HERE/q1-metal.zsh" "$item" ;;
     esac

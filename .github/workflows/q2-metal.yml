@@ -6,37 +6,15 @@ on:
     branches:
       - main
     paths:
-      - games/quake/q2mtl/**
-      - games/quake/patches/q2pro-metal/**
-      - games/quake/app/games/q2native/**
-      - games/quake/app/kit/**
-      - games/quake/glmt/host/applauncher*
-      - games/quake/scripts/q2-metal.zsh
-      - games/quake/scripts/test-q2-metal-*.zsh
-      - games/quake/scripts/check-q2m-*.zsh
-      - games/quake/release/quake2-native/**
-      - games/quake/scripts/release-native.zsh
-      - games/quake/scripts/release/quake2-native*
-      - games/quake/scripts/release/sparkle.zsh
-      - games/quake/docs/games/q2-metal.md
+      - games/quake2/**
+      - games/shared/**
       - .github/workflows/q2-metal.yml
   pull_request:
     branches:
       - main
     paths:
-      - games/quake/q2mtl/**
-      - games/quake/patches/q2pro-metal/**
-      - games/quake/app/games/q2native/**
-      - games/quake/app/kit/**
-      - games/quake/glmt/host/applauncher*
-      - games/quake/scripts/q2-metal.zsh
-      - games/quake/scripts/test-q2-metal-*.zsh
-      - games/quake/scripts/check-q2m-*.zsh
-      - games/quake/release/quake2-native/**
-      - games/quake/scripts/release-native.zsh
-      - games/quake/scripts/release/quake2-native*
-      - games/quake/scripts/release/sparkle.zsh
-      - games/quake/docs/games/q2-metal.md
+      - games/quake2/**
+      - games/shared/**
       - .github/workflows/q2-metal.yml
 
 concurrency:
@@ -49,7 +27,7 @@ permissions:
 defaults:
   run:
     shell: bash
-    working-directory: games/quake
+    working-directory: games/quake2
 
 jobs:
   linux:
@@ -185,7 +163,7 @@ jobs:
         run: zsh scripts/test-q2-metal-bundle.zsh | tee "$RUNNER_TEMP/q2m-bundle-test.out"
       - name: "Build FirstStart Swift 6 window (zero warnings), render 13 PNGs, and verify 1520px width"
         run: |
-          zsh app/games/q2native/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
+          zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
           expected=(
             q2n-1-first-launch-depot
             q2n-2-depot-guide-watching
@@ -214,10 +192,10 @@ jobs:
           name: q2n-firststart-renders
           path: ${{ runner.temp }}/q2n-renders/*.png
       - name: "Run FirstStart handover suite (10 drive modes, fast path, real q2-metal.zsh e2e)"
-        run: zsh app/games/q2native/test-handover.zsh | tee "$RUNNER_TEMP/q2n-firststart-handover.out"
+        run: zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q2n-firststart-handover.out"
       - name: "Audit FirstStart linkage (otool -L allowlist) and zero host-path leakage"
         run: |
-          fs="app/games/q2native/.build/FirstStart"
+          fs="app/.build/FirstStart"
           otool -L "$fs" | tee "$RUNNER_TEMP/q2n-firststart-otool.out"
           if otool -L "$fs" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|/opt/homebrew|/usr/local'; then
             echo "FAIL: forbidden linkage in FirstStart" >&2
@@ -520,7 +498,7 @@ jobs:
             echo "$cu_out" | grep -q 'no feed'
             echo "=== bundled FirstStart handover e2e with bundled q2-metal.zsh ==="
             FIRSTSTART_BIN="$bin/FirstStart" FIRSTSTART_SCRIPT="$res/scripts/q2-metal.zsh" \
-              zsh app/games/q2native/test-handover.zsh
+              zsh app/test-handover.zsh
             echo "=== launch binary handover to q2pro off-screen demo smoke ==="
             lh_box="$RUNNER_TEMP/q2m-launch-smoke"
             rm -rf "$lh_box"
