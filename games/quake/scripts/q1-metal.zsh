@@ -382,22 +382,48 @@ build_ezquake() {
     local deps="$Q1M_CACHE_DIR/deps/vcpkg-$key"
     stage_cache vcpkg "${deps:h}"
     if [[ ! -d "$deps" ]]; then
-      mkdir -p "$Q1M_VCPKG_CACHE" "$STAGE_DIR/triplets"
+      mkdir -p "$Q1M_VCPKG_CACHE" "$STAGE_DIR/triplets" "$STAGE_DIR/ports"
       {
         cat "$triplet"
         print
         print -r -- "set(VCPKG_C_FLAGS \"-ffile-prefix-map=$Q1M_SRC/vcpkg/buildtrees/=\")"
         print -r -- "set(VCPKG_CXX_FLAGS \"-ffile-prefix-map=$Q1M_SRC/vcpkg/buildtrees/=\")"
       } >"$STAGE_DIR/triplets/arm64-osx.cmake"
+      if [[ -f "$Q1M_SRC/vcpkg/ports/libogg/portfile.cmake" ]] &&
+         grep -q 'gitlab.xiph.org' "$Q1M_SRC/vcpkg/ports/libogg/portfile.cmake" &&
+         grep -q 'REF v1.3.5' "$Q1M_SRC/vcpkg/ports/libogg/portfile.cmake"; then
+        cp -R "$Q1M_SRC/vcpkg/ports/libogg" "$STAGE_DIR/ports/libogg"
+        python3 - "$STAGE_DIR/ports/libogg/portfile.cmake" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s2, n = re.subn(
+    r"vcpkg_from_gitlab\([^)]*gitlab\.xiph\.org[^)]*\)",
+    """vcpkg_from_github(
+    OUT_SOURCE_PATH SOURCE_PATH
+    REPO xiph/ogg
+    REF v1.3.5
+    SHA512 ecc1be8d09ebe9947128c3c8e858adb6881664b03a3a6ca9c6effae6515a0e7458ca3861ccfd5edad0c84963375dec0c7793cc15a4a25d7ec8d19734c8e60056
+    HEAD_REF master
+)""",
+    s,
+    count=1,
+    flags=re.S,
+)
+assert n == 1, "failed to rewrite libogg portfile overlay"
+open(p, "w").write(s2)
+PY
+      fi
       (
         cd "$Q1M_SRC"
         ./vcpkg/bootstrap-vcpkg.sh -disableMetrics &&
         env -u VCPKG_ROOT VCPKG_DEFAULT_BINARY_CACHE="$Q1M_VCPKG_CACHE" VCPKG_DISABLE_METRICS=1 \
           VCPKG_DOWNLOADS="$Q1M_CACHE_DIR/downloads" CMAKE_POLICY_VERSION_MINIMUM=3.5 \
           ./vcpkg/vcpkg install --triplet=arm64-osx --overlay-triplets="$STAGE_DIR/triplets" \
+            --overlay-ports="$STAGE_DIR/ports" \
             --x-install-root="$STAGE_DIR/install" --clean-after-build
       ) >"$LOGS/q1-metal-build-vcpkg.log" 2>&1 ||
-        { tail -20 "$LOGS/q1-metal-build-vcpkg.log" >&2; die "vcpkg install failed"; }
+        { tail -30 "$LOGS/q1-metal-build-vcpkg.log" >&2; die "vcpkg install failed"; }
       mv "$STAGE_DIR/install" "$deps"
     fi
     cleanup
