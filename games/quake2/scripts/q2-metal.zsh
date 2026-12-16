@@ -414,7 +414,7 @@ prefix_map_flags() {
   PFX_FLAGS=()
   local raw p
   local -A seen=()
-  for raw in "${HOME:-}" "${RUNNER_TEMP:-}" "${GITHUB_WORKSPACE:-}" "$ROOT" "$Q2M_WORK" "$Q2M_SRC"; do
+  for raw in "${HOME:-}" "${RUNNER_TEMP:-}" "${GITHUB_WORKSPACE:-}" "$ROOT" "$SHARED" "$Q2M_WORK" "$Q2M_SRC"; do
     [[ -n "$raw" ]] || continue
     p="${raw:A}"
     [[ -n "$p" && "$p" != "/" ]] || continue
