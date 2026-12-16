@@ -2477,7 +2477,7 @@ put_sparkle() {
     from="$Q2N_SPARKLE/Sparkle.framework" SPARKLE_LICENSE="$Q2N_SPARKLE/LICENSE"
   elif dir=$(firststart_dir) && [[ -d "$dir/Frameworks/Sparkle.framework" ]]; then
     from="$dir/Frameworks/Sparkle.framework"
-    local -a sp_lics=("$dir"/Sparkle-LICENSE(N) "$ROOT"/app/.cache/sparkle-*/LICENSE(N[1]))
+    local -a sp_lics=("$dir"/Sparkle-LICENSE(N) "$SHARED"/.cache/sparkle-*/LICENSE(N[1]))
     (( $#sp_lics )) || sp_lics=("$Q2M_WORK"/cache/sparkle-*/LICENSE(N[1]))
     (( $#sp_lics )) && SPARKLE_LICENSE="$sp_lics[1]"
   elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then

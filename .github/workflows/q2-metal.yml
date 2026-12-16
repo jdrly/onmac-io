@@ -427,7 +427,7 @@ jobs:
               "$res/Licenses/applauncher-LGPL-2.1.txt" "$res/Licenses/BarlowCondensed-OFL.txt" \
               "$res/Licenses/Sparkle-LICENSE.txt" \
               "$res/Art/q2-steam-library-hero.jpg" "$res/Art/q2-steam-logo.png"; do
-              test -s "$f"
+              test -s "$f" || { echo "MISSING: $f" >&2; exit 1; }
             done
             test -d "$app/Contents/Frameworks/Sparkle.framework"
             test -n "$(find "$res/Fonts" -type f -name '*.ttf' | head -1)"
