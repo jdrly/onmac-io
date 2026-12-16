@@ -447,7 +447,7 @@ fetch_q2pro() {
   fi
   with_cache_lock "$mirror" prepare_mirror
   if [[ ! -d "$Q2M_SRC/.git" ]]; then
-    git clone --quiet --no-checkout --reference-if-able "$mirror" "$mirror" "$Q2M_SRC"
+    git clone --quiet --no-hardlinks --no-checkout --reference-if-able "$mirror" "$mirror" "$Q2M_SRC"
   fi
   git -C "$Q2M_SRC" cat-file -e "$Q2PRO_COMMIT^{commit}" 2>/dev/null ||
     git -C "$Q2M_SRC" fetch --quiet "$mirror" "$Q2PRO_COMMIT"
@@ -2683,7 +2683,7 @@ launcher_stamp() (
     launcher_conf 1
     shasum -a 256 app/**/*(.) ../shared/kit/Sources/{Backend,Controls,Rows,Theme,Tokens,Window}.swift \
       assets/q2-hud/fonts/*OFL.txt ../shared/kit/Resources/Fonts/*(.) docs/design-assets/q2-*(N.) ../shared/applauncher/applauncher*(.) ../shared/applauncher/LICENSE(N) \
-      release/{quake2-native,quake2}/AppIcon.icon/**/*(N.) scripts/{common,platform}.zsh scripts/release/sparkle.zsh
+      release/AppIcon.icon/**/*(N.) ../shared/scripts/{common,platform,sparkle}.zsh
   } | sha256_of -
 )
 

@@ -142,8 +142,10 @@ verify_parity_and_speedup() {
   [[ "$bsp_jit" == "1" ]] || die "$label: JIT bsp_ok=$bsp_jit, wanted 1"
   [[ "$tok_jit" == "$tok_interp" ]] || die "$label: JIT tokens=$tok_jit != interpreter tokens=$tok_interp"
   [[ "$mode_jit" == "2" ]] || die "$label: JIT vm_game=$mode_jit, wanted 2"
-  print -r -- "$out_jit" | grep -qF '[q3m-vm] qagame: compiled' || \
+  print -r -- "$out_jit" | grep -qF '[q3m-vm] qagame: compiled' || {
+    print -r -- "$out_jit" >&2
     die "$label: Q3M_DEBUG=1 did not log '[q3m-vm] qagame: compiled' on vm_game=2"
+  }
   print -r -- "$out_jit" | grep -qF 'qagame : compiled on load' || \
     die "$label: vminfo did not report 'qagame : compiled on load' on vm_game=2"
 

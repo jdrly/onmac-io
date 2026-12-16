@@ -229,7 +229,7 @@ checkout_pin() {
       git -C "$CACHE_STAGE/repo" symbolic-ref HEAD refs/heads/pin
       mv "$CACHE_STAGE/repo" "$mirror"
     fi
-    git clone -q --no-checkout "${reference[@]}" "$mirror" "$STAGE_DIR/checkout"
+    git clone -q --no-hardlinks --no-checkout "${reference[@]}" "$mirror" "$STAGE_DIR/checkout"
     git -C "$STAGE_DIR/checkout" remote set-url origin "$url"
     [[ ! -d "$dst" ]] || rmdir "$dst"
     mv "$STAGE_DIR/checkout" "$dst"

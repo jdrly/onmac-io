@@ -75,7 +75,7 @@ jobs:
         run: |
           zsh scripts/check-q3mtl-shim.zsh
           zsh scripts/check-q3mtl-shaders.zsh
-          if [ -f scripts/check-q3mtl-drift.zsh ] && [ -d renderermtl ]; then
+          if [ -f scripts/check-q3mtl-drift.zsh ] && [ -d ../quake-live/renderermtl ]; then
             zsh scripts/check-q3mtl-drift.zsh
           fi
       - name: Build zero-retail synthetic fixture, boot dedicated server, and run x86_64 QVM JIT parity test
@@ -224,7 +224,7 @@ jobs:
         run: |
           zsh scripts/check-q3mtl-shim.zsh
           zsh scripts/check-q3mtl-shaders.zsh
-          if [ -f scripts/check-q3mtl-drift.zsh ] && [ -d renderermtl ]; then
+          if [ -f scripts/check-q3mtl-drift.zsh ] && [ -d ../quake-live/renderermtl ]; then
             zsh scripts/check-q3mtl-drift.zsh
           fi
       - name: Build and run mtlshadercheck against prebuilt q3mtl.metallib (75/75 variants)

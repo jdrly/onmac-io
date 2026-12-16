@@ -187,7 +187,7 @@ fetch_pinned_repo() {
   fi
   with_cache_lock "$mirror" prepare_mirror "$url" "$commit"
   if [[ ! -d "$dst/.git" ]]; then
-    git clone --quiet --no-checkout --reference-if-able "$mirror" -b "pin-$commit" "$mirror" "$dst"
+    git clone --quiet --no-hardlinks --no-checkout --reference-if-able "$mirror" -b "pin-$commit" "$mirror" "$dst"
   elif ! git -C "$dst" cat-file -e "$commit^{commit}" 2>/dev/null; then
     git -C "$dst" fetch --quiet --depth=1 "$mirror" "$commit"
   fi
