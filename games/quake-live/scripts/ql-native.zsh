@@ -1393,7 +1393,7 @@ PLIST
     plutil -lint -s "$QLN_APP/Contents/Info.plist" || die "$QLN_APP/Contents/Info.plist is not a valid property list"
   fi
   printf 'APPL????' >"$QLN_APP/Contents/PkgInfo"
-  cc -O2 ${=LAUNCHER_ARCH} -Wall -Wextra -ffile-prefix-map="$ROOT/"= -o "$QLN_APP/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "the bundle's launcher does not compile"
+  cc -O2 ${=LAUNCHER_ARCH} -Wall -Wextra -ffile-prefix-map="$ROOT/"= -ffile-prefix-map="$SHARED/"= -o "$QLN_APP/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "the bundle's launcher does not compile"
   {
     print -r -- "# written by scripts/ql-native.zsh build"
     print -r -- "run $QLN_EXE"
