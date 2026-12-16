@@ -4767,7 +4767,7 @@ put_sparkle() {
     from="$Q3N_SPARKLE/Sparkle.framework" SPARKLE_LICENSE="$Q3N_SPARKLE/LICENSE"
   elif dir=$(firststart_dir) && [[ -d "$dir/Frameworks/Sparkle.framework" ]]; then
     from="$dir/Frameworks/Sparkle.framework"
-    SPARKLE_LICENSE=("$ROOT"/app/.cache/sparkle-*/LICENSE(N[1]))
+    SPARKLE_LICENSE=("$SHARED"/.cache/sparkle-*/LICENSE(N[1]))
   elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then
     source "$SHARED/scripts/sparkle.zsh"
     local cache="$Q3N_WORK/cache"
