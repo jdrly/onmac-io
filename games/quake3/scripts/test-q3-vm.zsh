@@ -87,6 +87,7 @@ extract_field() {
 }
 
 LAST_VERIFIED_HASH=""
+DARWIN_JIT_UNSUPPORTED_CI=0
 
 verify_parity_and_speedup() {
   local label=$1 bin=$2
@@ -142,15 +143,28 @@ verify_parity_and_speedup() {
   [[ "$bsp_jit" == "1" ]] || die "$label: JIT bsp_ok=$bsp_jit, wanted 1"
   [[ "$tok_jit" == "$tok_interp" ]] || die "$label: JIT tokens=$tok_jit != interpreter tokens=$tok_interp"
   [[ "$mode_jit" == "2" ]] || die "$label: JIT vm_game=$mode_jit, wanted 2"
+  [[ "$h_jit" == "$h_interp" ]] || \
+    die "$label: hash mismatch: interpreter=$h_interp jit=$h_jit"
+  if [[ "$UNAME_S" == Darwin && "$UNAME_M" == arm64 && -n "${CI:-}" && "${Q3N_REQUIRE_JIT:-0}" != 1 ]] && \
+     print -r -- "$out_jit" | grep -qF 'pthread_jit_write_protect_np not supported'; then
+    print -r -- "$out_jit" | grep -qF '[q3m-vm] qagame: interpreted' || {
+      print -r -- "$out_jit" >&2
+      die "$label: missing interpreted fallback log when pthread_jit_write_protect_np is unsupported"
+    }
+    print -r -- "$out_jit" | grep -qF 'qagame : interpreted' || \
+      die "$label: vminfo did not report 'qagame : interpreted' on pthread_jit_write_protect_np fallback"
+    DARWIN_JIT_UNSUPPORTED_CI=1
+    LAST_VERIFIED_HASH="$h_jit"
+    say "$label PASS (CI VM without pthread_jit_write_protect_np): clean interpreted fallback, hash=$h_jit loops=$Q3N_VMTEST_LOOPS bsp_ok=1"
+    return 0
+  fi
+
   print -r -- "$out_jit" | grep -qF '[q3m-vm] qagame: compiled' || {
     print -r -- "$out_jit" >&2
     die "$label: Q3M_DEBUG=1 did not log '[q3m-vm] qagame: compiled' on vm_game=2"
   }
   print -r -- "$out_jit" | grep -qF 'qagame : compiled on load' || \
     die "$label: vminfo did not report 'qagame : compiled on load' on vm_game=2"
-
-  [[ "$h_jit" == "$h_interp" ]] || \
-    die "$label: hash mismatch: interpreter=$h_interp jit=$h_jit"
   [[ "$ms_interp" == <-> && "$ms_interp" -gt 0 ]] || \
     die "$label: interpreter elapsed_ms=$ms_interp too small to measure (increase Q3N_VMTEST_LOOPS)"
   [[ "$ms_jit" == <-> && "$ms_jit" -ge 0 ]] || \
@@ -223,8 +237,13 @@ if [[ "$UNAME_S" == Darwin && "$UNAME_M" == arm64 ]]; then
     die "hardened no-jit fallback hash $h_nojit != expected $host_hash"
   [[ "$bsp_nojit" == "1" ]] || \
     die "hardened no-jit fallback bsp_ok=$bsp_nojit, wanted 1"
-  print -r -- "$out_nojit" | grep -qF 'mmap(MAP_JIT) failed' || \
-    die "hardened binary without allow-jit did not log mmap(MAP_JIT) failure"
+  if (( DARWIN_JIT_UNSUPPORTED_CI )); then
+    print -r -- "$out_nojit" | grep -qE 'mmap\(MAP_JIT\) failed|pthread_jit_write_protect_np not supported' || \
+      die "hardened binary without allow-jit did not log JIT refusal reason"
+  else
+    print -r -- "$out_nojit" | grep -qF 'mmap(MAP_JIT) failed' || \
+      die "hardened binary without allow-jit did not log mmap(MAP_JIT) failure"
+  fi
   print -r -- "$out_nojit" | grep -qF '[q3m-vm] qagame: interpreted' || \
     die "hardened binary without allow-jit did not fall back to interpreted mode"
   print -r -- "$out_nojit" | grep -qF 'qagame : interpreted' || \

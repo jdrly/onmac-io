@@ -1547,6 +1547,25 @@ if [[ "$(uname -s)" == Darwin ]]; then
       mt=$(file_mtime "$2")
       [[ "$mt" == <-> && "$mt" -gt 0 ]]
     '\'' _ "$here" "$pak_dir/valid.pak"'
+  assert_apfs_clone() {
+    python3 - "$1" "$2" <<'PY'
+import fcntl, os, struct, sys
+F_LOG2PHYS = 49
+src, dst = sys.argv[1], sys.argv[2]
+st_src, st_dst = os.stat(src), os.stat(dst)
+assert st_src.st_size == st_dst.st_size == 4194304, (st_src.st_size, st_dst.st_size)
+assert st_src.st_ino != st_dst.st_ino, "expected APFS clone with distinct inode, not hardlink"
+def devoff(p):
+    fd = os.open(p, os.O_RDONLY)
+    try:
+        _, _, off = struct.unpack("=Iqq", fcntl.fcntl(fd, F_LOG2PHYS, bytearray(20)))
+        return off
+    finally:
+        os.close(fd)
+off_src, off_dst = devoff(src), devoff(dst)
+assert off_src > 0 and off_src == off_dst, f"expected shared APFS physical extent, got {off_src} vs {off_dst}"
+PY
+  }
   apfs_sb="$sb/apfs-clone"
   apfs_depot="$apfs_sb/steamapps/content/app_2320/depot_2321"
   apfs_store="$apfs_sb/store"
@@ -1554,11 +1573,9 @@ if [[ "$(uname -s)" == Darwin ]]; then
   make_pak "$apfs_depot/baseq2/pak0.pak" valid 4194304
   make_pak "$apfs_depot/baseq2/pak1.pak" valid 1024
   make_pak "$apfs_depot/baseq2/pak2.pak" valid 1024
-  used_before=$(df -Pk "$apfs_store" | awk 'NR == 2 { print $3 }')
   ok "Darwin use depot clones 4MB pak via APFS cp -c and swaps current via mv -h" eval '
     env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$apfs_sb/work" Q2M_STORE="$apfs_store" Q2M_HOME="$apfs_sb/home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4194304 Q2M_STEAM_DEPOT="$apfs_depot" zsh "$here/q2-metal.zsh" use depot &&
-    used_after=$(df -Pk "$apfs_store" | awk '\''NR == 2 { print $3 }'\'') &&
-    (( used_after - used_before <= 1024 )) &&
+    assert_apfs_clone "$apfs_depot/baseq2/pak0.pak" "$apfs_store/depot/baseq2/pak0.pak" &&
     [[ -L "$apfs_store/current" && "$(readlink "$apfs_store/current")" == "$apfs_store/depot" ]] &&
     env PATH="$clean_path" zsh -c '\''
       set -euo pipefail
