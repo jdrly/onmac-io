@@ -1,0 +1,73 @@
+diff --git a/src/client/client.h b/src/client/client.h
+index 73c05b31..3610510c 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -546,2 +546,3 @@ extern cvar_t   *cl_predict;
+ extern cvar_t   *cl_footsteps;
++extern cvar_t   *cl_hit_markers;
+ extern cvar_t   *cl_noskins, *cl_teamskin, *cl_enemyskin;
+diff --git a/src/client/screen.c b/src/client/screen.c
+index 8536500d..fd72d832 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -2435,3 +2435,3 @@ static void SCR_DrawHitMarker(void)
+         return;
+-    if (!scr.hit_marker_pic || scr_hit_marker_time->integer <= 0 ||
++    if (cl_hit_markers->integer <= 0 || !scr.hit_marker_pic || scr_hit_marker_time->integer <= 0 ||
+         cls.realtime - cl.hit_marker_time > scr_hit_marker_time->integer) {
+@@ -2480,6 +2480,8 @@ static void SCR_DrawCrosshair(void)
+
+-    if (!ch->pic)
+-        return;
+     if (cl.frame.ps.stats[STAT_LAYOUTS] & (LAYOUTS_HIDE_HUD | LAYOUTS_HIDE_CROSSHAIR))
+         return;
++    if (!ch->pic) {
++        SCR_DrawHitMarker();
++        return;
++    }
+
+diff --git a/src/client/tent.c b/src/client/tent.c
+index c11a41f5..e5e3ee86 100644
+--- a/src/client/tent.c
++++ b/src/client/tent.c
+@@ -58,3 +58,3 @@ qhandle_t   cl_img_flare;
+ static cvar_t   *cl_muzzleflashes;
+-static cvar_t   *cl_hit_markers;
++cvar_t          *cl_hit_markers;
+
+@@ -1668,3 +1668,3 @@ void CL_InitTEnts(void)
+     cl_muzzleflashes = Cvar_Get("cl_muzzleflashes", "1", 0);
+-    cl_hit_markers = Cvar_Get("cl_hit_markers", "2", 0);
++    cl_hit_markers = Cvar_Get("cl_hit_markers", "2", CVAR_ARCHIVE);
+     cl_railtrail_type = Cvar_Get("cl_railtrail_type", "0", 0);
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 812eb1be..a4ca7b3f 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -152,3 +152,4 @@ begin crosshair
+     pairs "crosshair scale" ch_scale 0.5x 0.5 0.75x 0.75 1x 1 1.5x 1.5 2x 2
+-    pairs "hit marker" scr_hit_marker_time off 0 100ms 100 200ms 200 300ms 300
++    values "hit markers" cl_hit_markers off visual "visual + sound"
++    pairs "hit marker time" scr_hit_marker_time off 0 100ms 100 200ms 200 300ms 300
+     toggle "color by health" ch_health
+diff --git a/src/game/g_combat.c b/src/game/g_combat.c
+index 678b63a5..3b42216a 100644
+--- a/src/game/g_combat.c
++++ b/src/game/g_combat.c
+@@ -440,2 +440,3 @@ void T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, const vec3_t
+
++    int dealt = take;
+     psave = CheckPowerArmor(targ, point, normal, take, dflags);
+@@ -453,2 +454,12 @@ void T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, const vec3_t
+
++    if (dealt > 0 && targ->health > 0 && !targ->deadflag && attacker != targ &&
++        attacker->client && Bot_IsHost(attacker) &&
++        ((client && !coop->value && !(mod & MOD_FRIENDLY_FIRE)) ||
++         ((targ->svflags & SVF_MONSTER) && !(targ->monsterinfo.aiflags & AI_GOOD_GUY)))) {
++        gi.WriteByte(svc_temp_entity);
++        gi.WriteByte(TE_DAMAGE_DEALT);
++        gi.WriteShort(min(dealt, INT16_MAX));
++        gi.unicast(attacker, false);
++    }
++
+ // do the damage

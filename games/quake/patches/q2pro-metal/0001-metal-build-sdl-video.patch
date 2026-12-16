@@ -1,0 +1,435 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] Metal refresh build, gl.h switch, and SDL2 Metal video driver
+
+---
+ inc/client/video.h   |  3 ++
+ meson.build          | 90 +++++++++++++++++++++++++++++++++++--
+ meson_options.txt    | 10 +++++
+ src/client/refresh.c |  4 ++
+ src/refresh/gl.h     |  6 +++
+ src/unix/video/sdl.c | 98 ++++++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 205 insertions(+), 6 deletions(-)
+
+diff --git a/inc/client/video.h b/inc/client/video.h
+index aecbd7e0..016b3e6b 100644
+--- a/inc/client/video.h
++++ b/inc/client/video.h
+@@ -35,6 +35,9 @@ typedef struct {
+     void *(*get_proc_addr)(const char *sym);
+     void (*swap_buffers)(void);
+     void (*swap_interval)(int val);
++#if USE_METAL
++    void *(*get_metal_layer)(void);
++#endif
+ 
+     char *(*get_selection_data)(void);
+     char *(*get_clipboard_data)(void);
+diff --git a/meson.build b/meson.build
+index 72394eac..522276e3 100644
+--- a/meson.build
++++ b/meson.build
+@@ -417,12 +417,96 @@ if get_option('debug')
+   refresh_src += 'src/refresh/debug.c'
+ endif
+ 
++metal_use = get_option('metal')
++q2m_objects = []
++q2m_link_depends = []
++q2m_deps = []
++if metal_use
++  if not sdl2.found()
++    error('metal refresh requires SDL2 (-Dsdl2=enabled)')
++  endif
++  if get_option('debug')
++    error('metal refresh does not support debug draw (-Ddebug=true)')
++  endif
++  if get_option('opengl-es1')
++    error('metal refresh does not support opengl-es1')
++  endif
++  if config.get('USE_X11', 0) != 0 or get_option('x11').enabled()
++    error('metal refresh does not support X11 (-Dx11=disabled)')
++  endif
++  if config.get('USE_WAYLAND', 0) != 0 or get_option('wayland').enabled()
++    error('metal refresh does not support Wayland (-Dwayland=disabled)')
++  endif
++  if win32 or config.get('USE_WIN32EGL', 0) != 0
++    error('metal refresh does not support Windows / windows-egl')
++  endif
++
++  config.set10('USE_METAL', true)
++  refresh_src = [
++    'src/refresh/draw.c',
++    'src/refresh/hq2x.c',
++    'src/refresh/images.c',
++    'src/refresh/models.c',
++    'src/refresh/sky.c',
++    'src/refresh/surf.c',
++    'src/refresh/world.c',
++  ]
++
++  q2m_src = [
++    'src/refresh/metal/q2m_cmdlist.c',
++    'src/refresh/metal/q2m_variants.c',
++    'src/refresh/metal/q2m_state.c',
++    'src/refresh/metal/q2m_tess.c',
++    'src/refresh/metal/q2m_texture.c',
++    'src/refresh/metal/q2m_main.c',
++    'src/refresh/metal/q2m_mesh.c',
++  ]
++
++  if host_machine.system() == 'darwin'
++    add_languages('objc', native: false)
++    subdir('src/refresh/metal/shaders')
++    subdir('src/refresh/metal/tools')
++    q2m_link_depends += q2m_metallib
++  endif
++
++  q2m_objc_args = []
++  if host_machine.system() != 'darwin' or get_option('q2m-null')
++    q2m_src += 'src/refresh/metal/q2m_null.c'
++  else
++    q2m_src += [
++      'src/refresh/metal/q2m_device.m',
++      'src/refresh/metal/q2m_encode.m',
++      'src/refresh/metal/q2m_pipeline.m',
++      'src/refresh/metal/q2m_present.m',
++      'src/refresh/metal/q2m_resources.m',
++    ]
++    q2m_objc_args = ['-fobjc-arc', '-Wall', '-Wextra', '-Werror']
++    q2m_deps += dependency('appleframeworks', modules: ['Metal', 'QuartzCore', 'CoreVideo', 'Foundation'])
++  endif
++
++  q2m_c_args = ['-DUSE_CLIENT=1', '-DUSE_REF=1', engine_args]
++  if cc.get_argument_syntax() == 'gcc'
++    q2m_c_args += ['-Wall', '-Wextra', '-Werror']
++  endif
++
++  q2m_lib = static_library('q2mtl', q2m_src,
++    dependencies:          common_deps + client_deps + q2m_deps,
++    include_directories:   ['inc', 'src/refresh'],
++    gnu_symbol_visibility: 'hidden',
++    c_args:                q2m_c_args,
++    objc_args:             q2m_objc_args,
++  )
++  q2m_objects = q2m_lib.extract_all_objects(recursive: false)
++endif
++
+ if get_option('game-abi-hack').require(x86 and cc.get_id() == 'gcc' and cc.has_argument('-mstackrealign')).allowed()
+   config.set10('USE_GAME_ABI_HACK', true)
+   engine_args += '-mstackrealign'
+ endif
+ 
+ executable('q2pro', common_src, client_src, refresh_src,
++  objects:               q2m_objects,
++  link_depends:          q2m_link_depends,
+-  dependencies:          common_deps + client_deps,
++  dependencies:          common_deps + client_deps + q2m_deps,
+   include_directories:   'inc',
+   gnu_symbol_visibility: 'hidden',
+@@ -479,12 +561,14 @@ config.set10('USE_PACKETDUP',     get_option('packetdup-hack'))
+ config.set10('USE_TGA',           get_option('tga'))
+ config.set10('USE_' + host_machine.endian().to_upper() + '_ENDIAN', true)
+ 
+-if host_machine.system() == 'darwin'
+-  config.set_quoted('DEFGLPROFILE', 'gl3.2')
+-elif get_option('opengl-es1')
+-  config.set_quoted('DEFGLPROFILE', 'es1')
+-else
+-  config.set_quoted('DEFGLPROFILE', '')
++if not metal_use
++  if host_machine.system() == 'darwin'
++    config.set_quoted('DEFGLPROFILE', 'gl3.2')
++  elif get_option('opengl-es1')
++    config.set_quoted('DEFGLPROFILE', 'es1')
++  else
++    config.set_quoted('DEFGLPROFILE', '')
++  endif
+ endif
+ 
+ # protocol extensions are always on
+@@ -517,6 +601,7 @@ summary({
+   'libpng'             : config.get('USE_PNG', 0) != 0,
+   'md3'                : config.get('USE_MD3', 0) != 0,
+   'md5'                : config.get('USE_MD5', 0) != 0,
++  'metal'              : config.get('USE_METAL', 0) != 0,
+   'mvd-client'         : config.get('USE_MVD_CLIENT', 0) != 0,
+   'mvd-server'         : config.get('USE_MVD_SERVER', 0) != 0,
+   'openal'             : config.get('USE_OPENAL', 0) != 0,
+diff --git a/meson_options.txt b/meson_options.txt
+index f964e001..b1523556 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -84,6 +84,16 @@ option('md5',
+   value: true,
+   description: 'MD5 (re-release) models support')
+ 
++option('metal',
++  type: 'boolean',
++  value: false,
++  description: 'Native Metal refresh (no OpenGL)')
++
++option('q2m-null',
++  type: 'boolean',
++  value: false,
++  description: 'Use recording null backend for Metal refresh')
++
+ option('mvd-client',
+   type: 'boolean',
+   value: true,
+diff --git a/src/client/refresh.c b/src/client/refresh.c
+index 67df2d2b..d03a439d 100644
+--- a/src/client/refresh.c
++++ b/src/client/refresh.c
+@@ -335,7 +335,11 @@ void CL_InitRefresh(void)
+         return;
+     }
+ 
++#if USE_METAL
++    Cvar_Get("vid_ref", "metal", CVAR_ROM);
++#else
+     Cvar_Get("vid_ref", "gl", CVAR_ROM);
++#endif
+ 
+     // Create the video variables so we know how to start the graphics drivers
+     cvar_t *vid_driver = Cvar_Get("vid_driver", "", CVAR_REFRESH);
+diff --git a/src/refresh/gl.h b/src/refresh/gl.h
+index 9905da44..6e4b3993 100644
+--- a/src/refresh/gl.h
++++ b/src/refresh/gl.h
+@@ -19,6 +19,10 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ #pragma once
+ 
+ #include "shared/shared.h"
++#if USE_METAL
++#include "metal/q2m_gl.h"
++#else
++
+ #include "common/bsp.h"
+ #include "common/cmd.h"
+ #include "common/common.h"
+@@ -981,3 +985,5 @@ void GL_DrawDebugObjects(void);
+ #define GL_ShutdownDebugDraw()  (void)0
+ #define GL_DrawDebugObjects()   (void)0
+ #endif
++
++#endif /* USE_METAL */
+diff --git a/src/unix/video/sdl.c b/src/unix/video/sdl.c
+index 450074f2..4e4794cb 100644
+--- a/src/unix/video/sdl.c
++++ b/src/unix/video/sdl.c
+@@ -34,10 +34,18 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ #include "system/system.h"
+ #include "../res/q2pro.xbm"
+ #include <SDL.h>
++#if USE_METAL
++#include <SDL_metal.h>
++#endif
+ 
+ static struct {
+     SDL_Window      *window;
++#if USE_METAL
++    SDL_MetalView   metal_view;
++    bool            offscreen;
++#else
+     SDL_GLContext   *context;
++#endif
+     vidFlags_t      flags;
+ 
+     int             width;
+@@ -57,6 +65,23 @@ OPENGL STUFF
+ ===============================================================================
+ */
+ 
++#if USE_METAL
++
++static bool metal_offscreen(void)
++{
++    const char *e = getenv("Q2M_OFFSCREEN");
++    const char *d = SDL_GetCurrentVideoDriver();
++
++    return (e && *e == '1') || (d && (!strcmp(d, "dummy") || !strcmp(d, "offscreen")));
++}
++
++static void *get_metal_layer(void)
++{
++    return sdl.metal_view ? SDL_Metal_GetLayer(sdl.metal_view) : NULL;
++}
++
++#else
++
+ static void set_gl_attributes(void)
+ {
+     r_opengl_config_t cfg = R_GetGLConfig();
+@@ -104,6 +129,8 @@ static void swap_interval(int val)
+         Com_EPrintf("Couldn't set swap interval %d: %s\n", val, SDL_GetError());
+ }
+ 
++#endif // !USE_METAL
++
+ /*
+ ===============================================================================
+ 
+@@ -116,7 +143,16 @@ static void mode_changed(void)
+ {
+     SDL_GetWindowSize(sdl.window, &sdl.win_width, &sdl.win_height);
+ 
++#if USE_METAL
++    if (sdl.metal_view) {
++        SDL_Metal_GetDrawableSize(sdl.window, &sdl.width, &sdl.height);
++    } else {
++        sdl.width = sdl.win_width;
++        sdl.height = sdl.win_height;
++    }
++#else
+     SDL_GL_GetDrawableSize(sdl.window, &sdl.width, &sdl.height);
++#endif
+ 
+     Uint32 flags = SDL_GetWindowFlags(sdl.window);
+     if (flags & SDL_WINDOW_FULLSCREEN)
+@@ -181,6 +217,7 @@ static void set_clipboard_data(const char *data)
+     SDL_SetClipboardText(data);
+ }
+ 
++#if !USE_METAL
+ static void update_gamma(const byte *table)
+ {
+     Uint16 ramp[256];
+@@ -193,6 +230,7 @@ static void update_gamma(const byte *table)
+         SDL_SetWindowGammaRamp(sdl.window, ramp, ramp, ramp);
+     }
+ }
++#endif
+ 
+ static int my_event_filter(void *userdata, SDL_Event *event)
+ {
+@@ -243,8 +281,13 @@ static int get_dpi_scale(void)
+ 
+ static void shutdown(void)
+ {
++#if USE_METAL
++    if (sdl.metal_view)
++        SDL_Metal_DestroyView(sdl.metal_view);
++#else
+     if (sdl.context)
+         SDL_GL_DeleteContext(sdl.context);
++#endif
+ 
+     if (sdl.window)
+         SDL_DestroyWindow(sdl.window);
+@@ -253,6 +296,37 @@ static void shutdown(void)
+     memset(&sdl, 0, sizeof(sdl));
+ }
+ 
++#if USE_METAL
++static bool create_window_and_context(const vrect_t *rc)
++{
++    Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
++#ifdef __APPLE__
++    const char *retina = getenv("Q2M_RETINA");
++    if (retina && *retina == '0')
++        flags &= ~SDL_WINDOW_ALLOW_HIGHDPI;
++    if (!sdl.offscreen)
++        flags |= SDL_WINDOW_METAL;
++#endif
++
++    sdl.window = SDL_CreateWindow(PRODUCT, rc->x, rc->y, rc->width, rc->height, flags);
++    if (!sdl.window) {
++        Com_EPrintf("Couldn't create SDL window: %s\n", SDL_GetError());
++        return false;
++    }
++
++    if (!sdl.offscreen) {
++        sdl.metal_view = SDL_Metal_CreateView(sdl.window);
++        if (!sdl.metal_view) {
++            Com_EPrintf("Couldn't create Metal view: %s\n", SDL_GetError());
++            SDL_DestroyWindow(sdl.window);
++            sdl.window = NULL;
++            return false;
++        }
++    }
++
++    return true;
++}
++#else
+ static bool create_window_and_context(const vrect_t *rc)
+ {
+     sdl.window = SDL_CreateWindow(PRODUCT, rc->x, rc->y, rc->width, rc->height,
+@@ -272,6 +346,7 @@ static bool create_window_and_context(const vrect_t *rc)
+ 
+     return true;
+ }
++#endif
+ 
+ static bool init(void)
+ {
+@@ -282,7 +357,11 @@ static bool init(void)
+         return false;
+     }
+ 
++#if USE_METAL
++    sdl.offscreen = metal_offscreen();
++#else
+     set_gl_attributes();
++#endif
+ 
+     SDL_SetEventFilter(my_event_filter, NULL);
+ 
+@@ -291,6 +370,12 @@ static bool init(void)
+         rc.y = SDL_WINDOWPOS_UNDEFINED;
+     }
+ 
++#if USE_METAL
++    if (!create_window_and_context(&rc)) {
++        shutdown();
++        return false;
++    }
++#else
+     if (!create_window_and_context(&rc)) {
+         Com_Printf("Falling back to failsafe config\n");
+         SDL_GL_ResetAttributes();
+@@ -299,6 +384,7 @@ static bool init(void)
+             return false;
+         }
+     }
++#endif
+ 
+     SDL_SetWindowMinimumSize(sdl.window, 320, 240);
+ 
+@@ -315,6 +401,13 @@ static bool init(void)
+         SDL_FreeSurface(icon);
+     }
+ 
++#if USE_METAL
++    cvar_t *vid_hwgamma = Cvar_Get("vid_hwgamma", "1", CVAR_REFRESH);
++    if (vid_hwgamma->integer) {
++        Com_Printf("...enabling Metal tile gamma\n");
++        sdl.flags |= QVF_GAMMARAMP;
++    }
++#else
+     cvar_t *vid_hwgamma = Cvar_Get("vid_hwgamma", "0", CVAR_REFRESH);
+     if (vid_hwgamma->integer) {
+         Uint16  gamma[3][256];
+@@ -328,6 +421,7 @@ static bool init(void)
+             Cvar_Reset(vid_hwgamma);
+         }
+     }
++#endif
+ 
+     Com_Printf("Using SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
+ 
+@@ -575,11 +669,15 @@ const vid_driver_t vid_sdl = {
+     .get_mode_list = get_mode_list,
+     .get_dpi_scale = get_dpi_scale,
+     .set_mode = set_mode,
++#if USE_METAL
++    .get_metal_layer = get_metal_layer,
++#else
+     .update_gamma = update_gamma,
+ 
+     .get_proc_addr = get_proc_addr,
+     .swap_buffers = swap_buffers,
+     .swap_interval = swap_interval,
++#endif
+ 
+     .get_clipboard_data = get_clipboard_data,
+     .set_clipboard_data = set_clipboard_data,

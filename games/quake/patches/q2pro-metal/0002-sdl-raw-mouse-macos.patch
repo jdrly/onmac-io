@@ -1,0 +1,453 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] SDL video driver: raw mouse input on macOS (m_raw)
+
+---
+ meson.build              |   9 ++
+ src/unix/video/gcmouse.m | 143 ++++++++++++++++++++++++
+ src/unix/video/sdl.c     | 232 +++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 384 insertions(+)
+ create mode 100644 src/unix/video/gcmouse.m
+
+diff --git a/meson.build b/meson.build
+index 522276e3..d61936b0 100644
+--- a/meson.build
++++ b/meson.build
+@@ -293,10 +293,19 @@ sdl2 = dependency('sdl2', required: get_option('sdl2'))
+ if sdl2.found()
+   client_src += 'src/unix/video/sdl.c'
+   config.set('USE_SDL', 'USE_CLIENT')
++  # macOS: raw mouse motion from the GameController framework (m_raw 1)
++  if host_machine.system() == 'darwin'
++    add_languages('objc', native: false)
++    client_src += 'src/unix/video/gcmouse.m'
++    gcmouse_deps = dependency('appleframeworks', modules: ['GameController', 'Foundation'])
++  endif
+ endif
+ 
+ common_deps = [zlib]
+ client_deps = [png, curl, sdl2]
++if sdl2.found() and host_machine.system() == 'darwin'
++  client_deps += gcmouse_deps
++endif
+ server_deps = []
+ game_deps = [zlib]
+ 
+diff --git a/src/unix/video/gcmouse.m b/src/unix/video/gcmouse.m
+new file mode 100644
+index 00000000..2df745d8
+--- /dev/null
++++ b/src/unix/video/gcmouse.m
+@@ -0,0 +1,143 @@
++/*
++Raw mouse motion on macOS from the GameController framework.
++
++This program is free software; you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation; either version 2 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License along
++with this program; if not, write to the Free Software Foundation, Inc.,
++51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++*/
++
++// GCMouse hands a program the motion its mice report, before the system's pointer handling
++// (tracking speed, acceleration) has touched it, and without the user's consent that reading a
++// HID device needs. It is the source Wine's Mac driver gives Windows programs as raw input
++// (winemac.drv's cocoa_gcmouse.m in the Mach9 engine), so a count here is a count there.
++//
++// The handlers run on a queue of their own as the reports come; the game takes what has added up
++// once a frame. Fractions are kept from one take to the next. GameController's y axis points up,
++// the game's down.
++//
++// Plain Objective-C without ARC: nothing made here is ever given up.
++
++#import <Foundation/Foundation.h>
++#import <GameController/GameController.h>
++#include <os/lock.h>
++#include <stdbool.h>
++
++void gcmouse_start(void);
++int gcmouse_count(void);
++bool gcmouse_take(int *dx, int *dy);
++void gcmouse_reset(void);
++
++static os_unfair_lock gcmouse_lock = OS_UNFAIR_LOCK_INIT;
++static double gcmouse_x, gcmouse_y;     // not taken yet, fractions included
++static bool gcmouse_reported;           // a mouse has reported motion since the start
++static bool gcmouse_started;
++static dispatch_queue_t gcmouse_queue;
++static NSMutableSet *gcmouse_mice;
++
++static void gcmouse_add(GCMouse *mouse)
++{
++    GCMouseInput *input = [mouse mouseInput];
++
++    if (!input || [gcmouse_mice containsObject:mouse])
++        return;
++
++    [gcmouse_mice addObject:mouse];
++    [mouse setHandlerQueue:gcmouse_queue];
++    [input setMouseMovedHandler:^(GCMouseInput *moved, float delta_x, float delta_y) {
++        if (!delta_x && !delta_y)
++            return;
++        os_unfair_lock_lock(&gcmouse_lock);
++        gcmouse_x += delta_x;
++        gcmouse_y -= delta_y;
++        gcmouse_reported = true;
++        os_unfair_lock_unlock(&gcmouse_lock);
++    }];
++}
++
++static void gcmouse_remove(GCMouse *mouse)
++{
++    if (![gcmouse_mice containsObject:mouse])
++        return;
++
++    [[mouse mouseInput] setMouseMovedHandler:nil];
++    [gcmouse_mice removeObject:mouse];
++}
++
++// Begins listening to every mouse GameController has now and to those it finds later. Once.
++void gcmouse_start(void)
++{
++    NSNotificationCenter *center;
++    NSOperationQueue *main_queue;
++    dispatch_queue_attr_t attr;
++
++    if (gcmouse_started)
++        return;
++    gcmouse_started = true;
++
++    center = [NSNotificationCenter defaultCenter];
++    main_queue = [NSOperationQueue mainQueue];
++
++    attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
++    gcmouse_queue = dispatch_queue_create("q2pro.gcmouse", attr);
++    gcmouse_mice = [[NSMutableSet alloc] init];
++
++    [center addObserverForName:GCMouseDidConnectNotification object:nil queue:main_queue
++                    usingBlock:^(NSNotification *note) {
++        gcmouse_add([note object]);
++    }];
++    [center addObserverForName:GCMouseDidDisconnectNotification object:nil queue:main_queue
++                    usingBlock:^(NSNotification *note) {
++        gcmouse_remove([note object]);
++    }];
++
++    for (GCMouse *mouse in [GCMouse mice])
++        gcmouse_add(mouse);
++}
++
++// The mice listened to now.
++int gcmouse_count(void)
++{
++    return gcmouse_mice ? (int)[gcmouse_mice count] : 0;
++}
++
++// The motion since the last take, in whole counts; what is left of a count stays for the next.
++// False as long as no mouse has reported anything since the start: the caller keeps the motion
++// it has from elsewhere.
++bool gcmouse_take(int *dx, int *dy)
++{
++    bool reported;
++    int x, y;
++
++    os_unfair_lock_lock(&gcmouse_lock);
++    reported = gcmouse_reported;
++    x = (int)gcmouse_x;
++    y = (int)gcmouse_y;
++    gcmouse_x -= x;
++    gcmouse_y -= y;
++    os_unfair_lock_unlock(&gcmouse_lock);
++
++    if (!reported)
++        return false;
++
++    *dx = x;
++    *dy = y;
++    return true;
++}
++
++// Motion from before the game took the mouse (in a menu, in another window) is not the game's.
++void gcmouse_reset(void)
++{
++    os_unfair_lock_lock(&gcmouse_lock);
++    gcmouse_x = gcmouse_y = 0;
++    os_unfair_lock_unlock(&gcmouse_lock);
++}
+diff --git a/src/unix/video/sdl.c b/src/unix/video/sdl.c
+index 4e4794cb..cc83fcfd 100644
+--- a/src/unix/video/sdl.c
++++ b/src/unix/video/sdl.c
+@@ -612,12 +612,234 @@ MOUSE
+ ===============================================================================
+ */
+ 
++#ifdef __APPLE__
++
++// Raw mouse input on macOS. SDL takes relative motion from the window system's events, which carry
++// what the system's pointer acceleration and tracking speed made of the mouse, in whole points.
++// m_raw says where the motion comes from instead:
++//
++//   0  SDL's motion, as upstream
++//   1  (the default) the GameController framework's mice (gcmouse.m): what the mice report,
++//      untouched, with nothing for the user to allow. Wine's Mac driver gives Windows games the
++//      same as raw input, so a count is the same count there.
++//   2  IOKit's HID manager: the values of the mice's own input reports, for a mouse
++//      GameController does not list. The manager's reports arrive on the main run loop, which is
++//      run for them right before the motion is read. macOS lets a program read the reports of
++//      keyboards and mice only with the user's consent ("Input Monitoring" in System Settings,
++//      Privacy & Security): it is asked for when it is missing (macOS shows its own dialog the
++//      first time), and the game has to be started again after it is given.
++//
++// With 1 and 2, SDL's motion is used until a mouse has reported, and the console says what is the
++// case. Once a mouse has reported, the motion is that source's alone.
++
++void gcmouse_start(void);
++int gcmouse_count(void);
++bool gcmouse_take(int *dx, int *dy);
++void gcmouse_reset(void);
++
++#include <IOKit/hid/IOHIDManager.h>
++#include <IOKit/hidsystem/IOHIDLib.h>
++
++static struct {
++    cvar_t          *enable;    // m_raw
++    IOHIDManagerRef manager;
++    int             dx, dy;     // counts since the last read
++    bool            seen;       // a device has reported motion
++    bool            failed;     // the manager did not open: not tried again until m_raw is set anew
++    bool            consent;    // macOS says this program may listen
++    int             unseen;     // frames in which SDL saw motion and no device had reported yet
++    bool            gc_started; // GameController's mice are listened to
++    bool            gc_seen;    // one of them has reported motion
++    int             gc_unseen;  // as unseen, for GameController
++} rawmouse;
++
++static void rawmouse_value(void *context, IOReturn result, void *sender, IOHIDValueRef value)
++{
++    IOHIDElementRef element = IOHIDValueGetElement(value);
++
++    if (IOHIDElementGetUsagePage(element) != kHIDPage_GenericDesktop || !IOHIDElementIsRelative(element))
++        return;
++
++    switch (IOHIDElementGetUsage(element)) {
++    case kHIDUsage_GD_X:
++        rawmouse.dx += (int)IOHIDValueGetIntegerValue(value);
++        break;
++    case kHIDUsage_GD_Y:
++        rawmouse.dy += (int)IOHIDValueGetIntegerValue(value);
++        break;
++    default:
++        return;
++    }
++
++    if (!rawmouse.seen) {
++        rawmouse.seen = true;
++        Com_Printf("Raw mouse input: the mouse reports motion (IOKit).\n");
++    }
++}
++
++static CFDictionaryRef rawmouse_matching(int usage)
++{
++    int page = kHIDPage_GenericDesktop;
++    CFNumberRef values[2] = {
++        CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &page),
++        CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &usage)
++    };
++    const void *keys[2] = { CFSTR(kIOHIDDeviceUsagePageKey), CFSTR(kIOHIDDeviceUsageKey) };
++    CFDictionaryRef dict = CFDictionaryCreate(kCFAllocatorDefault, keys, (const void **)values, 2,
++                                              &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
++
++    CFRelease(values[0]);
++    CFRelease(values[1]);
++    return dict;
++}
++
++static void rawmouse_close(void)
++{
++    if (!rawmouse.manager)
++        return;
++
++    IOHIDManagerUnscheduleFromRunLoop(rawmouse.manager, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
++    IOHIDManagerClose(rawmouse.manager, kIOHIDOptionsTypeNone);
++    CFRelease(rawmouse.manager);
++    rawmouse.manager = NULL;
++    rawmouse.seen = false;
++    rawmouse.unseen = 0;
++    rawmouse.dx = rawmouse.dy = 0;
++}
++
++static void rawmouse_open(void)
++{
++    CFDictionaryRef dicts[2] = { rawmouse_matching(kHIDUsage_GD_Mouse), rawmouse_matching(kHIDUsage_GD_Pointer) };
++    CFArrayRef matching = CFArrayCreate(kCFAllocatorDefault, (const void **)dicts, 2, &kCFTypeArrayCallBacks);
++    CFSetRef devices;
++    IOReturn ret;
++
++    CFRelease(dicts[0]);
++    CFRelease(dicts[1]);
++
++    rawmouse.manager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
++    IOHIDManagerSetDeviceMatchingMultiple(rawmouse.manager, matching);
++    CFRelease(matching);
++    IOHIDManagerRegisterInputValueCallback(rawmouse.manager, rawmouse_value, NULL);
++    IOHIDManagerScheduleWithRunLoop(rawmouse.manager, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
++
++    // The consent: asked for when macOS does not say it is given. The first time, macOS shows its
++    // dialog ("... would like to receive keystrokes from any application": its wording for every
++    // program that reads an input device; only the mice's motion is read here).
++    rawmouse.consent = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted;
++    if (!rawmouse.consent) {
++        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);
++        Com_WPrintf("Raw mouse input: macOS has not allowed this program Input Monitoring "
++                    "(System Settings, Privacy & Security, Input Monitoring). "
++                    "Allow it there and start the game again; until then the mouse is the system's.\n");
++    }
++
++    ret = IOHIDManagerOpen(rawmouse.manager, kIOHIDOptionsTypeNone);
++    if (ret != kIOReturnSuccess) {
++        Com_EPrintf("Raw mouse input: the HID manager does not open (%#x), SDL's motion is used.\n", (unsigned)ret);
++        rawmouse_close();
++        rawmouse.failed = true;
++        return;
++    }
++
++    devices = IOHIDManagerCopyDevices(rawmouse.manager);
++    Com_Printf("Raw mouse input: %d device(s), SDL's motion until one reports.\n",
++               devices ? (int)CFSetGetCount(devices) : 0);
++    if (devices)
++        CFRelease(devices);
++}
++
++// Runs the main run loop for the reports that are waiting. A bounded number of rounds: a source
++// that is always ready must not hold a frame.
++static void rawmouse_pump(void)
++{
++    for (int i = 0; i < 64; i++)
++        if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true) != kCFRunLoopRunHandledSource)
++            break;
++}
++
++// Follows m_raw, and hands out raw motion once a device has reported. False: use SDL's.
++static bool rawmouse_motion(int *dx, int *dy)
++{
++    if (!rawmouse.enable)
++        return false;
++
++    if (rawmouse.enable->integer != 2) {
++        rawmouse_close();
++        rawmouse.failed = false;
++    }
++
++    if (rawmouse.enable->integer == 1) {
++        if (!rawmouse.gc_started) {
++            rawmouse.gc_started = true;
++            gcmouse_start();
++            Com_Printf("Raw mouse input: GameController, %d mouse(s) now; SDL's motion until one reports.\n",
++                       gcmouse_count());
++        }
++        if (!gcmouse_take(dx, dy)) {
++            // SDL sees the mouse move and GameController reports nothing: say so once
++            if ((*dx || *dy) && ++rawmouse.gc_unseen == 250)
++                Com_WPrintf("Raw mouse input: the mouse moves and GameController reports nothing (%d mouse(s) listed). "
++                            "SDL's motion stays in use; m_raw 2 reads the device through IOKit.\n", gcmouse_count());
++            return false;
++        }
++        if (!rawmouse.gc_seen) {
++            rawmouse.gc_seen = true;
++            Com_Printf("Raw mouse input: the mouse reports motion (GameController).\n");
++        }
++        return true;
++    }
++
++    if (rawmouse.enable->integer != 2)
++        return false;
++
++    if (!rawmouse.manager) {
++        if (rawmouse.failed)
++            return false;
++        rawmouse_open();
++        if (!rawmouse.manager)
++            return false;
++    }
++
++    // the reports that have come in since the events were pumped
++    rawmouse_pump();
++
++    if (!rawmouse.seen) {
++        // SDL sees the mouse move and no device reports: say so once, after a second or so of it
++        if ((*dx || *dy) && ++rawmouse.unseen == 250)
++            Com_WPrintf("Raw mouse input: the mouse moves and no device reports%s. SDL's motion stays in use.\n",
++                        rawmouse.consent ? "" : ": macOS withholds the reports without Input Monitoring");
++        return false;
++    }
++
++    *dx = rawmouse.dx;
++    *dy = rawmouse.dy;
++    rawmouse.dx = rawmouse.dy = 0;
++    return true;
++}
++
++// Motion from before the grab (in a menu, in another window) is not the game's.
++static void rawmouse_reset(void)
++{
++    if (rawmouse.manager)
++        rawmouse_pump();
++    rawmouse.dx = rawmouse.dy = 0;
++    if (rawmouse.gc_started)
++        gcmouse_reset();
++}
++
++#endif // __APPLE__
++
+ static bool get_mouse_motion(int *dx, int *dy)
+ {
+     if (!SDL_GetRelativeMouseMode()) {
+         return false;
+     }
+     SDL_GetRelativeMouseState(dx, dy);
++#ifdef __APPLE__
++    // (SDL's motion is read either way, so that none of it piles up)
++    rawmouse_motion(dx, dy);
++#endif
+     return true;
+ }
+ 
+@@ -629,6 +851,9 @@ static void warp_mouse(int x, int y)
+ 
+ static void shutdown_mouse(void)
+ {
++#ifdef __APPLE__
++    rawmouse_close();
++#endif
+     SDL_SetWindowGrab(sdl.window, SDL_FALSE);
+     SDL_SetRelativeMouseMode(SDL_FALSE);
+     SDL_ShowCursor(SDL_ENABLE);
+@@ -640,6 +865,10 @@ static bool init_mouse(void)
+         return false;
+     }
+ 
++#ifdef __APPLE__
++    rawmouse.enable = Cvar_Get("m_raw", "1", CVAR_ARCHIVE);
++#endif
++
+     Com_Printf("SDL mouse initialized.\n");
+     return true;
+ }
+@@ -649,6 +878,9 @@ static void grab_mouse(bool grab)
+     SDL_SetWindowGrab(sdl.window, grab);
+     SDL_SetRelativeMouseMode(grab && !(Key_GetDest() & KEY_MENU));
+     SDL_GetRelativeMouseState(NULL, NULL);
++#ifdef __APPLE__
++    rawmouse_reset();
++#endif
+     SDL_ShowCursor(!(sdl.flags & QVF_FULLSCREEN));
+ }
+ 

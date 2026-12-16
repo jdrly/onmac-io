@@ -1,0 +1,72 @@
+diff --git a/src/client/main.c b/src/client/main.c
+index 36e15bec..da8b54c6 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -2652,2 +2652,3 @@ static const cmdreg_t c_client[] = {
+     { "userinfo", CL_Userinfo_f },
++    { "s_restart", CL_RestartSound_f },
+     { "snd_restart", CL_RestartSound_f },
+diff --git a/src/client/sound/al.c b/src/client/sound/al.c
+index 9343d085..3a6a0e11 100644
+--- a/src/client/sound/al.c
++++ b/src/client/sound/al.c
+@@ -91,3 +91,3 @@ static bool AL_Init(void)
+     Com_DPrintf("AL_VENDOR: %s\n", qalGetString(AL_VENDOR));
+-    Com_DPrintf("AL_RENDERER: %s\n", qalGetString(AL_RENDERER));
++    Com_Printf("AL_RENDERER: %s\n", qalGetString(AL_RENDERER));
+     Com_DPrintf("AL_VERSION: %s\n", qalGetString(AL_VERSION));
+diff --git a/src/client/sound/main.c b/src/client/sound/main.c
+--- a/src/client/sound/main.c
++++ b/src/client/sound/main.c
+@@ -140,2 +140,5 @@ void S_Init(void)
+     s_enable = Cvar_Get("s_enable", "1", CVAR_SOUND);
++#if USE_OPENAL
++    Cvar_Get("al_hrtf", "2", 0);
++#endif
+     if (s_enable->integer <= SS_NOT) {
+diff --git a/src/client/sound/qal.c b/src/client/sound/qal.c
+--- a/src/client/sound/qal.c
++++ b/src/client/sound/qal.c
+@@ -151,3 +151,3 @@ static const char *const al_drivers[] = {
+ #elif (defined __APPLE__)
+-    "libopenal.1.dylib", "libopenal.dylib"
++    "@executable_path/../Frameworks/libopenal.1.dylib"
+ #else
+@@ -188,3 +188,3 @@ int QAL_Init(void)
+     al_device = Cvar_Get("al_device", "", 0);
+-    al_hrtf = Cvar_Get("al_hrtf", "0", 0);
++    al_hrtf = Cvar_FindVar("al_hrtf");
+
+@@ -232,5 +232,5 @@ int QAL_Init(void)
+
+-    if (al_hrtf->integer != 1 && qalcIsExtensionPresent(device, "ALC_SOFT_HRTF")) {
++    if (al_hrtf->integer != 2 && qalcIsExtensionPresent(device, "ALC_SOFT_HRTF")) {
+         ALCint attrs[] = {
+-            ALC_HRTF_SOFT, al_hrtf->integer > 1,
++            ALC_HRTF_SOFT, al_hrtf->integer == 1,
+             0
+@@ -276,4 +276,8 @@ int QAL_Init(void)
+     al_device->flags |= CVAR_SOUND;
+-    if (qalcIsExtensionPresent(device, "ALC_SOFT_HRTF"))
++    if (qalcIsExtensionPresent(device, "ALC_SOFT_HRTF")) {
++        ALCint active = 0;
++        qalcGetIntegerv(device, ALC_HRTF_SOFT, 1, &active);
++        Com_Printf("HRTF: %s (al_hrtf %d)\n", active ? "on" : "off", al_hrtf->integer);
+         al_hrtf->flags |= CVAR_SOUND;
++    }
+
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 32da4c84..812eb1be 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -106,3 +106,4 @@ begin sound
+     title "Sound Setup"
+-    values "sound engine" s_enable "no sound" "software" "OpenAL"
++    values "Sound driver" s_enable "off" "software" "OpenAL"
++    values "3D HRTF audio" al_hrtf "off" "on" "auto"
+     range "sound latency" s_mixahead 0.05 0.2
+@@ -113,3 +114,3 @@ begin sound
+     toggle "underwater effect" s_underwater
+-    values "ambient sounds" s_ambient "no" "yes" "only player's own"
++    values "Ambient sounds" s_ambient "off" "on" "visible only"
+     values "chat beep" cl_chat_sound "disabled" "default" "alternative"

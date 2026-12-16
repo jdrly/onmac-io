@@ -1,0 +1,17 @@
+diff --git a/src/gl_local.h b/src/gl_local.h
+index e36ae238..3f928f61 100644
+--- a/src/gl_local.h
++++ b/src/gl_local.h
+@@ -20,8 +20,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #ifndef __GL_LOCAL_H__
+ #define __GL_LOCAL_H__
+ 
++#ifdef RENDERER_OPTION_METAL
++#include "q1mtl/q1mtl_gltypes.h"
++#else
+ #include <SDL_opengl.h>
+ #include <SDL_opengl_glext.h>
++#endif
+ 
+ #include "gl_model.h"
+ #include "r_framestats.h"

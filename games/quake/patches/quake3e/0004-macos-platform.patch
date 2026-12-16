@@ -1,0 +1,1010 @@
+diff --git a/Makefile b/Makefile
+index 3783353..3aad29c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -551,6 +551,11 @@ ifeq ($(COMPILE_PLATFORM),darwin)
+     LDFLAGS += -arch arm64
+   endif
+ 
++  ifneq ($(MACOSX_DEPLOYMENT_TARGET),)
++    BASE_CFLAGS += -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
++    LDFLAGS += -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
++  endif
++
+   ifeq ($(USE_SDL3),1)
+     BASE_CFLAGS += $(SDL_INCLUDE)
+     CLIENT_LDFLAGS += $(SDL_LIBS)
+@@ -580,7 +585,7 @@ ifeq ($(COMPILE_PLATFORM),darwin)
+   endif
+ 
+   ifeq ($(USE_METAL),1)
+-    CLIENT_LDFLAGS += -framework Foundation -framework Metal -framework QuartzCore -framework CoreGraphics -framework CoreVideo
++    CLIENT_LDFLAGS += -framework Foundation -framework Cocoa -framework Carbon -framework Metal -framework QuartzCore -framework CoreGraphics -framework CoreVideo
+   endif
+ 
+   ifeq ($(USE_OGG_VORBIS),1)
+@@ -764,6 +769,11 @@ $(echo_cmd) "RENDM_OBJC $<"
+ $(Q)$(CC) $(CFLAGS) $(RENDCFLAGS) -fobjc-arc -Wall -Wextra -Werror -I$(Q3MTLDIR) -I$(RVDIR) -o $@ -c $<
+ endef
+ 
++define DO_CLIENT_OBJC
++$(echo_cmd) "OBJC $<"
++$(Q)$(CC) $(CFLAGS) -fobjc-arc -Wall -Wextra -Werror -o $@ -c $<
++endef
++
+ define DO_REF_STR
+ $(echo_cmd) "REF_STR $<"
+ $(Q)rm -f $@
+@@ -1378,6 +1388,12 @@ else # !MINGW
+     $(B)/client/unix_shared.o \
+     $(B)/client/linux_signals.o
+ 
++ifeq ($(USE_METAL),1)
++  ifeq ($(PLATFORM),darwin)
++    Q3OBJ += $(B)/client/macos_platform.o
++  endif
++endif
++
+ ifeq ($(USE_SDL),1)
+     Q3OBJ += \
+         $(B)/client/sdl_glimp.o \
+@@ -1651,6 +1667,9 @@ endif
+ $(B)/client/%.o: $(UDIR)/%.c
+ 	$(DO_CC)
+ 
++$(B)/client/%.o: $(UDIR)/%.m
++	$(DO_CLIENT_OBJC)
++
+ $(B)/client/%.o: $(W32DIR)/%.c
+ 	$(DO_CC)
+ 
+diff --git a/code/client/cl_main.c b/code/client/cl_main.c
+index 9a3a36c..ab68d97 100644
+--- a/code/client/cl_main.c
++++ b/code/client/cl_main.c
+@@ -1033,7 +1033,16 @@ void CL_ShutdownAll( void ) {
+ 	// shutdown the renderer
+ 	if ( re.Shutdown ) {
+ 		if ( CL_GameSwitch() ) {
++#ifdef USE_METAL_API
++			if ( MTLimp_HasWindow() ) {
++				S_Shutdown();
++				CL_ShutdownRef( REF_KEEP_WINDOW );
++			} else {
++				CL_ShutdownRef( REF_DESTROY_WINDOW );
++			}
++#else
+ 			CL_ShutdownRef( REF_DESTROY_WINDOW ); // shutdown renderer & GLimp
++#endif
+ 		} else {
+ 			re.Shutdown( REF_KEEP_CONTEXT ); // don't destroy window or context
+ 		}
+@@ -1843,7 +1852,16 @@ static void CL_Vid_Restart_f( void ) {
+ 				return;
+ 			}
+ 		}
++#ifdef USE_METAL_API
++		if ( MTLimp_HasWindow() ) {
++			S_Shutdown();
++			CL_Vid_Restart( REF_KEEP_WINDOW );
++		} else {
++			CL_Vid_Restart( REF_DESTROY_WINDOW );
++		}
++#else
+ 		CL_Vid_Restart( REF_DESTROY_WINDOW );
++#endif
+ 	}
+ }
+ 
+@@ -3187,12 +3205,21 @@ CL_InitRenderer
+ ============
+ */
+ static void CL_InitRenderer( void ) {
++#ifdef USE_METAL_API
++	qboolean needInitRef = !re.BeginRegistration ? qtrue : qfalse;
++#endif
+ 
+ 	// fixup renderer -EC-
+ 	if ( !re.BeginRegistration ) {
+ 		CL_InitRef();
+ 	}
+ 
++#ifdef USE_METAL_API
++	if ( needInitRef ) {
++		MTLimp_PrepareWindowForInit();
++	}
++#endif
++
+ 	// this sets up the renderer and calls R_Init
+ 	re.BeginRegistration( &cls.glconfig );
+ 
+diff --git a/code/client/client.h b/code/client/client.h
+index 13e65c2..517e071 100644
+--- a/code/client/client.h
++++ b/code/client/client.h
+@@ -631,5 +631,8 @@ qboolean VK_CreateSurface( VkInstance instance, VkSurfaceKHR* pSurface );
+ void	MTLimp_Init( glconfig_t *config );
+ void	MTLimp_Shutdown( qboolean unloadDLL );
+ void	*MTLimp_GetLayer( void );
++void	MTLimp_UpdateWindowSize( void );
++qboolean MTLimp_HasWindow( void );
++void	MTLimp_PrepareWindowForInit( void );
+ void	GLimp_EndFrame( void );
+ #endif
+diff --git a/code/qcommon/common.c b/code/qcommon/common.c
+index fabdf1e..391a521 100644
+--- a/code/qcommon/common.c
++++ b/code/qcommon/common.c
+@@ -4053,7 +4053,11 @@ void Com_Init( char *commandLine ) {
+ 	com_maxfps = Cvar_Get( "com_maxfps", "125", 0 ); // try to force that in some light way
+ 	Cvar_CheckRange( com_maxfps, "0", "1000", CV_INTEGER );
+ 	Cvar_SetDescription( com_maxfps, "Sets maximum frames per second." );
++#ifdef USE_METAL_API
++	com_maxfpsUnfocused = Cvar_Get( "com_maxfpsUnfocused", "0", CVAR_ARCHIVE_ND );
++#else
+ 	com_maxfpsUnfocused = Cvar_Get( "com_maxfpsUnfocused", "60", CVAR_ARCHIVE_ND );
++#endif
+ 	Cvar_CheckRange( com_maxfpsUnfocused, "0", "1000", CV_INTEGER );
+ 	Cvar_SetDescription( com_maxfpsUnfocused, "Sets maximum frames per second in unfocused game window." );
+ 	com_yieldCPU = Cvar_Get( "com_yieldCPU", "1", CVAR_ARCHIVE_ND );
+diff --git a/code/qcommon/qcommon.h b/code/qcommon/qcommon.h
+index 25b5344..c636c24 100644
+--- a/code/qcommon/qcommon.h
++++ b/code/qcommon/qcommon.h
+@@ -1346,6 +1346,11 @@ const char *Sys_SteamPath( void );
+ 
+ #ifdef __APPLE__
+ char    *Sys_DefaultAppPath( void );
++#ifdef USE_METAL_API
++void    Sys_DisableStateRestoration( void );
++void    Sys_SetMacGameplayKeys( void *nswindow, qboolean suppress );
++void    Sys_EnsureMacFullscreenSpace( void *nswindow, qboolean wantFullscreen );
++#endif
+ #endif
+ 
+ char **Sys_ListFiles( const char *directory, const char *extension, const char *filter, int *numfiles, int subdirs );
+diff --git a/code/renderervk/tr_init.c b/code/renderervk/tr_init.c
+index d766288..213332e 100644
+--- a/code/renderervk/tr_init.c
++++ b/code/renderervk/tr_init.c
+@@ -596,6 +596,33 @@ static void InitOpenGL( void )
+ #ifdef USE_VULKAN
+ 	if ( !vk.active ) {
+ 		// might happen after REF_KEEP_WINDOW
++#ifdef USE_METAL_API
++		if ( glConfig.vidWidth > 0 && glConfig.vidHeight > 0 ) {
++			gls.windowWidth = glConfig.vidWidth;
++			gls.windowHeight = glConfig.vidHeight;
++			gls.captureWidth = glConfig.vidWidth;
++			gls.captureHeight = glConfig.vidHeight;
++			ri.CL_SetScaling( 1.0, glConfig.vidWidth, glConfig.vidHeight );
++
++			if ( r_fbo->integer ) {
++				if ( r_renderScale->integer ) {
++					glConfig.vidWidth = r_renderWidth->integer;
++					glConfig.vidHeight = r_renderHeight->integer;
++				}
++
++				gls.captureWidth = glConfig.vidWidth;
++				gls.captureHeight = glConfig.vidHeight;
++
++				ri.CL_SetScaling( 1.0, gls.captureWidth, gls.captureHeight );
++
++				if ( r_ext_supersample->integer ) {
++					glConfig.vidWidth *= 2;
++					glConfig.vidHeight *= 2;
++					ri.CL_SetScaling( 2.0, gls.captureWidth, gls.captureHeight );
++				}
++			}
++		}
++#endif
+ 		vk_initialize();
+ 		gls.initTime = ri.Milliseconds();
+ 	}
+diff --git a/code/sdl/sdl_glimp.c b/code/sdl/sdl_glimp.c
+index f41d1a8..257e1af 100644
+--- a/code/sdl/sdl_glimp.c
++++ b/code/sdl/sdl_glimp.c
+@@ -67,6 +67,8 @@ SDL_Window *SDL_window = NULL;
+ #ifdef __APPLE__
+ static SDL_MetalView SDL_metalView = NULL;
+ #endif
++static int s_windowNoborder = 0;
++static int s_windowDevice = -1;
+ #else
+ static SDL_GLContext SDL_glContext = NULL;
+ #endif
+@@ -396,6 +398,11 @@ static int GLW_SetMode( int mode, const char *modeFS, qboolean fullscreen, qbool
+ 	}
+ #endif
+ 	if ( SDL_window != NULL ) {
++#if defined(__APPLE__) && defined(USE_SDL3)
++		void *nswindow = SDL_GetPointerProperty( SDL_GetWindowProperties( SDL_window ),
++		                                         SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL );
++		Sys_EnsureMacFullscreenSpace( nswindow, qfalse );
++#endif
+ 		SDL_GetWindowPosition( SDL_window, &x, &y );
+ 		SDL_DestroyWindow( SDL_window );
+ 		SDL_window = NULL;
+@@ -492,6 +499,8 @@ static int GLW_SetMode( int mode, const char *modeFS, qboolean fullscreen, qbool
+ 		if ( config->vidHeight > 0 ) {
+ 			config->windowAspect = (float)config->vidWidth / (float)config->vidHeight;
+ 		}
++		glw_state.pixel_width = config->vidWidth;
++		glw_state.pixel_height = config->vidHeight;
+ 	}
+ #else
+ 	SDL_GetWindowSize( SDL_window, &glw_state.window_width, &glw_state.window_height );
+@@ -511,6 +520,9 @@ static int GLW_SetMode( int mode, const char *modeFS, qboolean fullscreen, qbool
+ 	config->depthBits = 24;
+ 	config->stencilBits = 8;
+ 
++	s_windowNoborder = r_noborder ? r_noborder->integer : 0;
++	s_windowDevice = Cvar_VariableIntegerValue( "r_device" );
++
+ 	Com_Printf( "Using %d color bits, %d depth, %d stencil display (%dx%d pixels).\n",
+ 	            config->colorBits, config->depthBits, config->stencilBits,
+ 	            config->vidWidth, config->vidHeight );
+@@ -1071,6 +1083,90 @@ void *MTLimp_GetLayer( void )
+ #endif
+ }
+ 
++void MTLimp_UpdateWindowSize( void )
++{
++	if ( !glw_state.config ) {
++		return;
++	}
++#ifdef USE_SDL3
++	if ( SDL_window && !glw_state.offscreen ) {
++		int winW = 0, winH = 0, drawW = 0, drawH = 0;
++
++		if ( SDL_GetWindowSize( SDL_window, &winW, &winH ) && winW > 0 && winH > 0 ) {
++			glw_state.window_width = winW;
++			glw_state.window_height = winH;
++		}
++		if ( SDL_GetWindowSizeInPixels( SDL_window, &drawW, &drawH ) && drawW > 0 && drawH > 0 ) {
++			glw_state.pixel_width = drawW;
++			glw_state.pixel_height = drawH;
++		}
++	}
++#endif
++	if ( glw_state.pixel_width > 0 && glw_state.pixel_height > 0 ) {
++		glw_state.config->vidWidth = glw_state.pixel_width;
++		glw_state.config->vidHeight = glw_state.pixel_height;
++		glw_state.config->windowAspect = (float)glw_state.pixel_width / (float)glw_state.pixel_height;
++	}
++}
++
++qboolean MTLimp_HasWindow( void )
++{
++	return SDL_window != NULL ? qtrue : qfalse;
++}
++
++void MTLimp_PrepareWindowForInit( void )
++{
++	qboolean needRecreate = qfalse;
++	int wantDevice;
++
++	if ( !SDL_window ) {
++		return;
++	}
++
++	if ( Cvar_Flags( "r_device" ) != CVAR_NONEXISTENT ) {
++		cvar_t *dev = Cvar_Get( "r_device", "-1", CVAR_ARCHIVE_ND | CVAR_LATCH );
++		wantDevice = dev ? dev->integer : s_windowDevice;
++	} else {
++		wantDevice = s_windowDevice;
++	}
++	if ( wantDevice != s_windowDevice ) {
++		needRecreate = qtrue;
++	}
++
++	if ( !needRecreate && !glw_state.offscreen ) {
++		qboolean wantFS = ( r_fullscreen && r_fullscreen->integer ) ? qtrue : qfalse;
++		if ( in_nograb && in_nograb->integer ) {
++			wantFS = qfalse;
++		}
++		if ( wantFS != glw_state.isFullscreen ) {
++			needRecreate = qtrue;
++		} else if ( !wantFS ) {
++			int wantNoborder = r_noborder ? r_noborder->integer : 0;
++			int reqW = 0, reqH = 0;
++			float reqAspect = 1.0f;
++			if ( wantNoborder != s_windowNoborder ) {
++				needRecreate = qtrue;
++			} else if ( r_mode && r_modeFullscreen &&
++			            CL_GetModeInfo( &reqW, &reqH, &reqAspect, r_mode->integer, r_modeFullscreen->string,
++			                            glw_state.desktop_width, glw_state.desktop_height, qfalse ) &&
++			            ( reqW != glw_state.window_width || reqH != glw_state.window_height ) ) {
++				needRecreate = qtrue;
++			}
++		}
++	}
++
++	if ( needRecreate ) {
++		glconfig_t *cfg = glw_state.config;
++		MTLimp_Shutdown( qfalse );
++		if ( cfg ) {
++			Com_Memset( cfg, 0, sizeof( *cfg ) );
++		}
++		return;
++	}
++
++	MTLimp_UpdateWindowSize();
++}
++
+ void MTLimp_Shutdown( qboolean unloadDLL )
+ {
+ 	IN_Shutdown();
+@@ -1103,7 +1199,10 @@ void MTLimp_Shutdown( qboolean unloadDLL )
+ 		SDL_window = NULL;
+ 	}
+ 
++	glw_state.isFullscreen = qfalse;
+ 	glw_state.offscreen = qfalse;
++	glw_state.pixel_width = 0;
++	glw_state.pixel_height = 0;
+ 
+ 	if ( unloadDLL ) {
+ 		SDL_QuitSubSystem( SDL_INIT_VIDEO );
+diff --git a/code/sdl/sdl_glw.h b/code/sdl/sdl_glw.h
+index d3d04bb..71b8c31 100644
+--- a/code/sdl/sdl_glw.h
++++ b/code/sdl/sdl_glw.h
+@@ -51,6 +51,8 @@ typedef struct
+ 
+ #ifdef USE_METAL_API
+ 	qboolean offscreen;
++	int pixel_width;
++	int pixel_height;
+ #endif
+ 
+ } glwstate_t;
+diff --git a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
+index 9e6b13d..e2b436b 100644
+--- a/code/sdl/sdl_input.c
++++ b/code/sdl/sdl_input.c
+@@ -71,6 +71,11 @@ static qboolean mouse_focus;
+ #ifdef USE_SDL3
+ static float mouseFracX = 0.0f;
+ static float mouseFracY = 0.0f;
++static qboolean textInputActive = qfalse;
++#ifdef USE_METAL_API
++static qboolean pendingResize = qfalse;
++static int pendingResizeTime = 0;
++#endif
+ #endif
+ 
+ #define CTRL(a) ((a)-'a'+1)
+@@ -547,6 +552,17 @@ static void IN_DeactivateMouse( void )
+ 		if ( SDL_window ) {
+ 			SDL_SetWindowMouseGrab( SDL_window, false );
+ 			SDL_SetWindowRelativeMouseMode( SDL_window, false );
++#ifdef USE_METAL_API
++			if ( !glw_state.offscreen && ( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS ) )
++#else
++			if ( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS )
++#endif
++			{
++				int w = 0, h = 0;
++				if ( SDL_GetWindowSize( SDL_window, &w, &h ) && w > 0 && h > 0 ) {
++					SDL_WarpMouseInWindow( SDL_window, w / 2.0f, h / 2.0f );
++				}
++			}
+ 		}
+ 
+ 		if ( !gw_active && glw_state.isFullscreen )
+@@ -1422,12 +1438,12 @@ void HandleEvents( void )
+ 				break;
+ 
+ 			case SDL_EVENT_MOUSE_WHEEL:
+-				if( e.wheel.y > 0.0f )
++				if ( e.wheel.integer_y > 0 )
+ 				{
+ 					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELUP, qtrue, 0, NULL );
+ 					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELUP, qfalse, 0, NULL );
+ 				}
+-				else if( e.wheel.y < 0.0f )
++				else if ( e.wheel.integer_y < 0 )
+ 				{
+ 					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELDOWN, qtrue, 0, NULL );
+ 					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELDOWN, qfalse, 0, NULL );
+@@ -1471,7 +1487,34 @@ void HandleEvents( void )
+ 			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+ 			case SDL_EVENT_WINDOW_METAL_VIEW_RESIZED:
+ 				if ( SDL_window ) {
+-					SDL_GetWindowSize( SDL_window, &glw_state.window_width, &glw_state.window_height );
++					int winW = 0, winH = 0;
++
++					if ( SDL_GetWindowSize( SDL_window, &winW, &winH ) && winW > 0 && winH > 0 ) {
++						glw_state.window_width = winW;
++						glw_state.window_height = winH;
++					}
++#ifdef USE_METAL_API
++					if ( !glw_state.offscreen && !gw_minimized ) {
++						int drawW = 0, drawH = 0;
++						SDL_WindowFlags wflags = SDL_GetWindowFlags( SDL_window );
++						qboolean isFS = ( glw_state.isFullscreen || ( wflags & SDL_WINDOW_FULLSCREEN ) ) ? qtrue : qfalse;
++
++						if ( !SDL_GetWindowSizeInPixels( SDL_window, &drawW, &drawH ) || drawW <= 0 || drawH <= 0 ) {
++							drawW = glw_state.window_width;
++							drawH = glw_state.window_height;
++						}
++						if ( !isFS && glw_state.window_width > 0 && glw_state.window_height > 0 ) {
++							Cvar_SetIntegerValue( "r_customWidth", glw_state.window_width );
++							Cvar_SetIntegerValue( "r_customHeight", glw_state.window_height );
++							Cvar_SetIntegerValue( "r_mode", -1 );
++						}
++						if ( drawW > 0 && drawH > 0 &&
++						     ( drawW != glw_state.pixel_width || drawH != glw_state.pixel_height ) ) {
++							pendingResize = qtrue;
++							pendingResizeTime = Sys_Milliseconds();
++						}
++					}
++#endif
+ 				}
+ 				break;
+ 
+@@ -1612,6 +1655,84 @@ static void IN_Minimize( void )
+ }
+ 
+ 
++#ifdef USE_SDL3
++static qboolean IN_WantTextInput( void )
++{
++#ifdef USE_METAL_API
++	if ( glw_state.offscreen ) {
++		return qfalse;
++	}
++#endif
++	if ( ( Key_GetCatcher() & ( KEYCATCH_CONSOLE | KEYCATCH_MESSAGE | KEYCATCH_UI ) ) != 0 ) {
++		return qtrue;
++	}
++	if ( cls.state == CA_DISCONNECTED ) {
++		return qtrue;
++	}
++	return qfalse;
++}
++
++#if defined(__APPLE__) && defined(USE_METAL_API)
++static void IN_SyncMacGameplayKeys( void )
++{
++	void *nswindow = NULL;
++
++	if ( SDL_window && SDL_WasInit( SDL_INIT_VIDEO ) && !glw_state.offscreen ) {
++		nswindow = SDL_GetPointerProperty( SDL_GetWindowProperties( SDL_window ),
++		                                   SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL );
++	}
++	Sys_SetMacGameplayKeys( nswindow, ( !textInputActive && nswindow != NULL ) ? qtrue : qfalse );
++}
++
++static void IN_SyncMacFullscreenSpace( void )
++{
++	void *nswindow = NULL;
++	qboolean wantFullscreen = qfalse;
++
++	if ( SDL_window && SDL_WasInit( SDL_INIT_VIDEO ) && !glw_state.offscreen ) {
++		nswindow = SDL_GetPointerProperty( SDL_GetWindowProperties( SDL_window ),
++		                                   SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL );
++		if ( nswindow && glw_state.isFullscreen &&
++		     SDL_GetHintBoolean( SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, true ) ) {
++			wantFullscreen = qtrue;
++		}
++	}
++	Sys_EnsureMacFullscreenSpace( nswindow, wantFullscreen );
++}
++#endif
++
++static void IN_SyncTextInput( void )
++{
++	qboolean want;
++
++	if ( !SDL_window || !SDL_WasInit( SDL_INIT_VIDEO ) ) {
++		textInputActive = qfalse;
++#if defined(__APPLE__) && defined(USE_METAL_API)
++		Sys_SetMacGameplayKeys( NULL, qfalse );
++#endif
++		return;
++	}
++
++	want = IN_WantTextInput();
++	if ( want == textInputActive ) {
++		return;
++	}
++
++	if ( want ) {
++		if ( SDL_StartTextInput( SDL_window ) ) {
++			textInputActive = qtrue;
++		}
++	} else {
++		SDL_StopTextInput( SDL_window );
++		textInputActive = qfalse;
++	}
++#if defined(__APPLE__) && defined(USE_METAL_API)
++	IN_SyncMacGameplayKeys();
++#endif
++}
++#endif
++
++
+ /*
+ ===============
+ IN_Frame
+@@ -1623,6 +1744,21 @@ void IN_Frame( void )
+ 	IN_JoyMove();
+ #endif
+ 
++#ifdef USE_SDL3
++	IN_SyncTextInput();
++#ifdef USE_METAL_API
++	if ( pendingResize && !glw_state.offscreen && !gw_minimized && SDL_window &&
++	     ( Sys_Milliseconds() - pendingResizeTime ) >= 100 ) {
++		int drawW = 0, drawH = 0;
++		pendingResize = qfalse;
++		if ( SDL_GetWindowSizeInPixels( SDL_window, &drawW, &drawH ) && drawW > 0 && drawH > 0 &&
++		     ( drawW != glw_state.pixel_width || drawH != glw_state.pixel_height ) ) {
++			Cbuf_AddText( "vid_restart keep_window\n" );
++		}
++	}
++#endif
++#endif
++
+ 	if ( Key_GetCatcher() & KEYCATCH_CONSOLE ) {
+ 		// temporarily deactivate if not in the game and
+ 		// running on the desktop with multimonitor configuration
+@@ -1732,13 +1868,12 @@ void IN_Init( void )
+ 	mouseAvailable = ( in_mouse->value != 0 ) ? qtrue : qfalse;
+ 
+ #ifdef USE_SDL3
+-	if ( SDL_window
+-#ifdef USE_METAL_API
+-	     && !glw_state.offscreen
++	textInputActive = ( SDL_window && SDL_TextInputActive( SDL_window ) ) ? qtrue : qfalse;
++	IN_SyncTextInput();
++#if defined(__APPLE__) && defined(USE_METAL_API)
++	IN_SyncMacGameplayKeys();
++	IN_SyncMacFullscreenSpace();
+ #endif
+-	) {
+-		SDL_StartTextInput( SDL_window );
+-	}
+ #else
+ 	SDL_StartTextInput();
+ #endif
+@@ -1764,9 +1899,24 @@ IN_Shutdown
+ void IN_Shutdown( void )
+ {
+ #ifdef USE_SDL3
+-	if ( SDL_window ) {
++#ifdef USE_METAL_API
++	pendingResize = qfalse;
++#endif
++	if ( SDL_window && textInputActive ) {
+ 		SDL_StopTextInput( SDL_window );
+ 	}
++	textInputActive = qfalse;
++#if defined(__APPLE__) && defined(USE_METAL_API)
++	{
++		void *nswindow = NULL;
++		if ( SDL_window && SDL_WasInit( SDL_INIT_VIDEO ) ) {
++			nswindow = SDL_GetPointerProperty( SDL_GetWindowProperties( SDL_window ),
++			                                   SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL );
++		}
++		Sys_SetMacGameplayKeys( NULL, qfalse );
++		Sys_EnsureMacFullscreenSpace( nswindow, qfalse );
++	}
++#endif
+ #else
+ 	SDL_StopTextInput();
+ #endif
+diff --git a/code/sdl/sdl_snd.c b/code/sdl/sdl_snd.c
+index d5b0490..c457481 100644
+--- a/code/sdl/sdl_snd.c
++++ b/code/sdl/sdl_snd.c
+@@ -329,6 +329,16 @@ qboolean SNDDMA_Init( void )
+ 		else
+ 			devSamples = 2048;
+ 
++#ifdef SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES
++		if ( s_sdlDevSamps->integer > 0 ) {
++			char sampleFrames[16];
++			Com_sprintf( sampleFrames, sizeof( sampleFrames ), "%d", devSamples );
++			SDL_SetHint( SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, sampleFrames );
++		} else {
++			SDL_ResetHint( SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES );
++		}
++#endif
++
+ 		sdlPlaybackStream = SDL_OpenAudioDeviceStream(
+ 			SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+ 			&desired,
+diff --git a/code/unix/macos_platform.m b/code/unix/macos_platform.m
+new file mode 100644
+index 0000000..3a2bdf9
+--- /dev/null
++++ b/code/unix/macos_platform.m
+@@ -0,0 +1,356 @@
++/*
++===========================================================================
++Copyright (C) 1999-2005 Id Software, Inc.
++
++This file is part of Quake III Arena source code.
++
++Quake III Arena source code is free software; you can redistribute it
++and/or modify it under the terms of the GNU General Public License as
++published by the Free Software Foundation; either version 2 of the License,
++or (at your option) any later version.
++
++Quake III Arena source code is distributed in the hope that it will be
++useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++GNU General Public License for more details.
++
++You should have received a copy of the GNU General Public License
++along with Quake III Arena source code; if not, write to the Free Software
++Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
++===========================================================================
++*/
++
++#include "../qcommon/q_shared.h"
++#include "../qcommon/qcommon.h"
++
++#include <stdlib.h>
++#include <objc/runtime.h>
++
++#import <Carbon/Carbon.h>
++#import <Cocoa/Cocoa.h>
++
++void Sys_DisableStateRestoration( void )
++{
++	[[NSUserDefaults standardUserDefaults] registerDefaults:@{
++		@"ApplePersistenceIgnoreState" : @YES,
++		@"ApplePressAndHoldEnabled" : @NO,
++		@"NSQuitAlwaysKeepsWindows" : @NO
++	}];
++}
++
++static void (*s_origNSAppSendEvent)(id, SEL, NSEvent *);
++static BOOL s_suppressGameplayAppKitKeys = NO;
++static __weak NSWindow *s_gameplayNSWindow = nil;
++
++static BOOL Q3_IsMetalHudShortcut( NSEvent *theEvent )
++{
++	if ( ( [theEvent modifierFlags] & NSEventModifierFlagShift ) == 0 ) {
++		return NO;
++	}
++	switch ( [theEvent keyCode] ) {
++		case kVK_F7:
++		case kVK_F8:
++		case kVK_F9:
++		case kVK_F10:
++		case kVK_F11:
++		case kVK_F12:
++			return YES;
++		default:
++			return NO;
++	}
++}
++
++static void Q3_NSAppSendEvent( id self, SEL _cmd, NSEvent *theEvent )
++{
++	if ( s_suppressGameplayAppKitKeys && theEvent ) {
++		NSEventType type = [theEvent type];
++		if ( ( type == NSEventTypeKeyDown || type == NSEventTypeKeyUp ) &&
++		     ( ( [theEvent modifierFlags] & NSEventModifierFlagCommand ) == 0 ) &&
++		     !Q3_IsMetalHudShortcut( theEvent ) ) {
++			NSApplication *app = (NSApplication *)self;
++			NSWindow *gameWin = s_gameplayNSWindow;
++			NSWindow *evWin = [theEvent window];
++			NSRunLoopMode mode = [[NSRunLoop currentRunLoop] currentMode];
++			if ( gameWin != nil && [app keyWindow] == gameWin &&
++			     ( evWin == nil || evWin == gameWin ) &&
++			     [app modalWindow] == nil && [gameWin attachedSheet] == nil &&
++			     ( mode == nil || [mode isEqualToString:NSDefaultRunLoopMode] ) ) {
++				return;
++			}
++		}
++	}
++	s_origNSAppSendEvent( self, _cmd, theEvent );
++}
++
++static void Sys_InstallSendEventHook( void )
++{
++	static dispatch_once_t onceToken;
++	dispatch_once( &onceToken, ^{
++		Method method = class_getInstanceMethod( [NSApplication class], @selector(sendEvent:) );
++		if ( !method ) {
++			return;
++		}
++		IMP orig = method_getImplementation( method );
++		if ( !orig || orig == (IMP)Q3_NSAppSendEvent ) {
++			return;
++		}
++		s_origNSAppSendEvent = (void (*)(id, SEL, NSEvent *))orig;
++		method_setImplementation( method, (IMP)Q3_NSAppSendEvent );
++	} );
++}
++
++static id<NSObject> s_latencyActivity = nil;
++
++static void Q3_EndLatencyActivity( void )
++{
++	@autoreleasepool {
++		if ( s_latencyActivity != nil ) {
++			[[NSProcessInfo processInfo] endActivity:s_latencyActivity];
++			s_latencyActivity = nil;
++		}
++	}
++}
++
++static void Q3_BeginLatencyActivity( void )
++{
++	static dispatch_once_t atexitOnce;
++	dispatch_once( &atexitOnce, ^{
++		atexit( Q3_EndLatencyActivity );
++	} );
++	if ( s_latencyActivity == nil ) {
++		s_latencyActivity = [[NSProcessInfo processInfo]
++			beginActivityWithOptions:( NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical )
++			                  reason:@"Quake III Arena Native gameplay"];
++	}
++}
++
++void Sys_SetMacGameplayKeys( void *nswindow, qboolean suppress )
++{
++	if ( !nswindow ) {
++		s_gameplayNSWindow = nil;
++		s_suppressGameplayAppKitKeys = NO;
++		Q3_EndLatencyActivity();
++		return;
++	}
++	Q3_BeginLatencyActivity();
++	Sys_InstallSendEventHook();
++	s_gameplayNSWindow = (__bridge NSWindow *)nswindow;
++	s_suppressGameplayAppKitKeys = suppress ? YES : NO;
++}
++
++#define Q3_FULLSCREEN_SPACE_TRIES  5
++#define Q3_FULLSCREEN_SPACE_SETTLE 1.0
++
++static NSTimeInterval s_fullscreenSpaceLeftTime = 0.0;
++static __weak NSWindow *s_fullscreenWindow = nil;
++static BOOL s_fullscreenSpaceWanted = NO;
++static BOOL s_fullscreenSpaceDone = NO;
++static BOOL s_fullscreenSpacePending = NO;
++static BOOL s_fullscreenSpaceEntering = NO;
++static int s_fullscreenSpaceTries = 0;
++static uint64_t s_fullscreenSpaceGen = 0;
++
++static void Q3_ScheduleFullscreenSpaceTry( NSTimeInterval delay );
++
++static void Q3_TryFullscreenSpace( uint64_t gen )
++{
++	if ( gen != s_fullscreenSpaceGen ) {
++		return;
++	}
++	s_fullscreenSpacePending = NO;
++
++	NSWindow *win = s_fullscreenWindow;
++	if ( !s_fullscreenSpaceWanted || s_fullscreenSpaceDone || s_fullscreenSpaceEntering || !win ) {
++		return;
++	}
++	if ( ( [win styleMask] & NSWindowStyleMaskFullScreen ) != 0 ) {
++		s_fullscreenSpaceDone = YES;
++		return;
++	}
++	if ( ![win isVisible] || [win isMiniaturized] ) {
++		return;
++	}
++
++	NSTimeInterval sinceLeft = [[NSProcessInfo processInfo] systemUptime] - s_fullscreenSpaceLeftTime;
++	if ( s_fullscreenSpaceLeftTime > 0.0 && sinceLeft >= 0.0 && sinceLeft < Q3_FULLSCREEN_SPACE_SETTLE ) {
++		Q3_ScheduleFullscreenSpaceTry( 0.0 );
++		return;
++	}
++
++	if ( s_fullscreenSpaceTries > 0 && ![NSApp isActive] ) {
++		return;
++	}
++
++	[win setCollectionBehavior:( [win collectionBehavior] | NSWindowCollectionBehaviorFullScreenPrimary )];
++	s_fullscreenSpaceTries++;
++	[win toggleFullScreen:nil];
++}
++
++static void Q3_ScheduleFullscreenSpaceTry( NSTimeInterval delay )
++{
++	NSTimeInterval sinceLeft = [[NSProcessInfo processInfo] systemUptime] - s_fullscreenSpaceLeftTime;
++
++	if ( s_fullscreenSpaceLeftTime > 0.0 && sinceLeft >= 0.0 && sinceLeft < Q3_FULLSCREEN_SPACE_SETTLE ) {
++		NSTimeInterval need = Q3_FULLSCREEN_SPACE_SETTLE - sinceLeft;
++		if ( delay < need ) {
++			delay = need;
++		}
++	}
++
++	s_fullscreenSpacePending = YES;
++	uint64_t gen = s_fullscreenSpaceGen;
++	if ( delay <= 0.0 ) {
++		dispatch_async( dispatch_get_main_queue(), ^{
++			Q3_TryFullscreenSpace( gen );
++		} );
++	} else {
++		dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t)( delay * (double)NSEC_PER_SEC ) ),
++		                dispatch_get_main_queue(), ^{
++			Q3_TryFullscreenSpace( gen );
++		} );
++	}
++}
++
++static void Q3_FullscreenSpaceRefused( void )
++{
++	static const NSTimeInterval delays[Q3_FULLSCREEN_SPACE_TRIES - 1] = { 0.5, 1.0, 2.0, 4.0 };
++
++	if ( !s_fullscreenSpaceWanted || s_fullscreenSpaceDone || s_fullscreenSpacePending ) {
++		return;
++	}
++	if ( s_fullscreenSpaceTries == 0 ) {
++		s_fullscreenSpaceTries = 1;
++	}
++	if ( s_fullscreenSpaceTries >= Q3_FULLSCREEN_SPACE_TRIES ) {
++		s_fullscreenSpaceDone = YES;
++		return;
++	}
++	Q3_ScheduleFullscreenSpaceTry( delays[s_fullscreenSpaceTries - 1] );
++}
++
++@interface Q3FullscreenSpaceObserver : NSObject
++- (void)windowWillEnterFullScreen:(NSNotification *)note;
++- (void)windowDidEnterFullScreen:(NSNotification *)note;
++- (void)windowDidExitFullScreen:(NSNotification *)note;
++- (void)windowDidFailToEnterFullScreen:(NSNotification *)note;
++- (void)windowDidBecomeKey:(NSNotification *)note;
++@end
++
++@implementation Q3FullscreenSpaceObserver
++- (void)windowWillEnterFullScreen:(NSNotification *)note
++{
++	if ( [note object] == s_fullscreenWindow ) {
++		s_fullscreenSpaceEntering = YES;
++	}
++}
++
++- (void)windowDidEnterFullScreen:(NSNotification *)note
++{
++	if ( [note object] == s_fullscreenWindow ) {
++		s_fullscreenSpaceEntering = NO;
++		s_fullscreenSpaceDone = YES;
++	}
++}
++
++- (void)windowDidExitFullScreen:(NSNotification *)note
++{
++	s_fullscreenSpaceLeftTime = [[NSProcessInfo processInfo] systemUptime];
++	if ( [note object] == s_fullscreenWindow ) {
++		s_fullscreenSpaceEntering = NO;
++	}
++}
++
++- (void)windowDidFailToEnterFullScreen:(NSNotification *)note
++{
++	if ( [note object] == s_fullscreenWindow ) {
++		s_fullscreenSpaceEntering = NO;
++		Q3_FullscreenSpaceRefused();
++	}
++}
++
++- (void)windowDidBecomeKey:(NSNotification *)note
++{
++	if ( [note object] == s_fullscreenWindow &&
++	     s_fullscreenSpaceWanted && !s_fullscreenSpaceDone &&
++	     !s_fullscreenSpacePending && !s_fullscreenSpaceEntering &&
++	     s_fullscreenSpaceTries > 0 && s_fullscreenSpaceTries < Q3_FULLSCREEN_SPACE_TRIES ) {
++		Q3_ScheduleFullscreenSpaceTry( 0.0 );
++	}
++}
++@end
++
++static Q3FullscreenSpaceObserver *s_fullscreenObserver = nil;
++
++static void Sys_InstallFullscreenSpaceObservers( void )
++{
++	static dispatch_once_t onceToken;
++	dispatch_once( &onceToken, ^{
++		NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
++		s_fullscreenObserver = [Q3FullscreenSpaceObserver new];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowWillEnterFullScreen:)
++		           name:NSWindowWillEnterFullScreenNotification
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidEnterFullScreen:)
++		           name:NSWindowDidEnterFullScreenNotification
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidExitFullScreen:)
++		           name:NSWindowDidExitFullScreenNotification
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidFailToEnterFullScreen:)
++		           name:@"NSWindowDidFailToEnterFullScreenNotification"
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidBecomeKey:)
++		           name:NSWindowDidBecomeKeyNotification
++		         object:nil];
++	} );
++}
++
++void Sys_EnsureMacFullscreenSpace( void *nswindow, qboolean wantFullscreen )
++{
++	Sys_InstallFullscreenSpaceObservers();
++
++	if ( !nswindow || !wantFullscreen ) {
++		if ( nswindow ) {
++			NSWindow *oldWin = (__bridge NSWindow *)nswindow;
++			if ( ( [oldWin styleMask] & NSWindowStyleMaskFullScreen ) != 0 ) {
++				s_fullscreenSpaceLeftTime = [[NSProcessInfo processInfo] systemUptime];
++			}
++		}
++		s_fullscreenWindow = nil;
++		s_fullscreenSpaceWanted = NO;
++		s_fullscreenSpaceDone = NO;
++		s_fullscreenSpacePending = NO;
++		s_fullscreenSpaceEntering = NO;
++		s_fullscreenSpaceTries = 0;
++		s_fullscreenSpaceGen++;
++		return;
++	}
++
++	NSWindow *win = (__bridge NSWindow *)nswindow;
++	if ( win == s_fullscreenWindow && s_fullscreenSpaceWanted ) {
++		if ( ( [win styleMask] & NSWindowStyleMaskFullScreen ) != 0 ) {
++			s_fullscreenSpaceDone = YES;
++		}
++		return;
++	}
++
++	s_fullscreenWindow = win;
++	s_fullscreenSpaceWanted = YES;
++	s_fullscreenSpacePending = NO;
++	s_fullscreenSpaceEntering = NO;
++	s_fullscreenSpaceDone = ( ( [win styleMask] & NSWindowStyleMaskFullScreen ) != 0 ) ? YES : NO;
++	s_fullscreenSpaceTries = 0;
++	s_fullscreenSpaceGen++;
++
++	if ( !s_fullscreenSpaceDone ) {
++		NSTimeInterval sinceLeft = [[NSProcessInfo processInfo] systemUptime] - s_fullscreenSpaceLeftTime;
++		if ( s_fullscreenSpaceLeftTime > 0.0 && sinceLeft >= 0.0 && sinceLeft < Q3_FULLSCREEN_SPACE_SETTLE ) {
++			Q3_ScheduleFullscreenSpaceTry( 0.1 );
++		}
++	}
++}
+diff --git a/code/unix/unix_main.c b/code/unix/unix_main.c
+index 1f30a13..fa8f7e5 100644
+--- a/code/unix/unix_main.c
++++ b/code/unix/unix_main.c
+@@ -41,6 +41,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ 
+ #include <dlfcn.h>
+ 
++#if !defined(DEDICATED) && defined(USE_SDL3)
++#include <SDL3/SDL_hints.h>
++#endif
++
+ #ifdef __linux__
+ #ifdef __GLIBC__
+   #include <fpu_control.h> // bk001213 - force dumps on divide by zero
+@@ -992,6 +996,12 @@ int main( int argc, const char* argv[] )
+ 	if ( argc >= 2 && Q_strncmp( argv[1], "-psn", 4 ) == 0 ) {
+ 		argc = 1;
+ 	}
++#if !defined(DEDICATED) && defined(USE_METAL_API)
++	Sys_DisableStateRestoration();
++#endif
++#endif
++#if !defined(DEDICATED) && defined(USE_SDL3) && defined(SDL_HINT_MAC_PRESS_AND_HOLD)
++	SDL_SetHint( SDL_HINT_MAC_PRESS_AND_HOLD, "0" );
+ #endif
+ 
+ 	if ( Sys_ParseArgs( argc, argv ) )

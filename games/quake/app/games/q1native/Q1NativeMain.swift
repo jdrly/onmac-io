@@ -1,0 +1,778 @@
+import AppKit
+import CoreGraphics
+import SwiftUI
+
+@MainActor
+enum Q1NativeSetup {
+  static func config() -> (gameID: String, script: URL?) {
+    let resources = Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")
+    let conf = (try? String(contentsOf: resources.appendingPathComponent("first-start.conf"), encoding: .utf8)).map(Backend.values) ?? [:]
+    let environment = ProcessInfo.processInfo.environment
+    let gameID = environment["FIRSTSTART_GAME"] ?? conf["game"] ?? Q1NativeArt.gameID
+    let script: URL?
+    if let path = environment["FIRSTSTART_SCRIPT"], path.hasPrefix("/") {
+      script = URL(fileURLWithPath: path)
+    } else if let path = conf["script"], !path.isEmpty {
+      script = resources.appendingPathComponent(path)
+    } else {
+      script = nil
+    }
+    return (gameID, script)
+  }
+
+  static func model() -> Q1NativeOnboardingModel {
+    let cfg = config()
+    let model = Q1NativeOnboardingModel(script: cfg.script)
+    if cfg.script == nil {
+      model.problem = "This copy of \(Q1NativeArt.name) is missing its setup configuration and cannot import files."
+    }
+    return model
+  }
+}
+
+final class Q1NativeDelegate: NSObject, NSApplicationDelegate {
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+struct Q1NativeApp: App {
+  @NSApplicationDelegateAdaptor(Q1NativeDelegate.self) private var delegate
+  @StateObject private var model = Q1NativeSetup.model()
+
+  var body: some Scene {
+    Window(Q1NativeArt.name, id: "first-start") {
+      Q1NativeOnboardingWindow(model: model)
+        .underTitleBar()
+        .containerBackground(Theme.q1Native.bg, for: .window)
+        .preferredColorScheme(.dark)
+        .onAppear {
+          model.start()
+          Q1NativeUpdates.windowOpened()
+        }
+        .onDisappear {
+          model.stop()
+        }
+    }
+    .windowStyle(.hiddenTitleBar)
+    .windowResizability(.contentSize)
+    .windowBackgroundDragBehavior(.enabled)
+    .commands {
+      CommandGroup(replacing: .newItem) {}
+      CommandGroup(after: .appInfo) {
+        Button("Check for Updates…") { Q1NativeUpdates.checkNow() }
+          .disabled(!Q1NativeUpdates.hasFeed)
+        Divider()
+        Button("Open Config Folder") {
+          model.openConfigFolder()
+        }
+        .disabled(model.homeConfigDir == nil)
+        Button(model.collectingLogs ? "Collecting Logs…" : "Collect Logs…") {
+          model.collectLogs()
+        }
+        .disabled(model.collectingLogs)
+      }
+    }
+  }
+}
+
+@MainActor
+enum Q1NativeFastPath {
+  enum Decision: Equatable, Sendable {
+    case showWindow(reason: String)
+    case handover(metalHUD: Bool, frameCap: Q1NativeFrameCap, debugLogging: Bool)
+  }
+
+  static func optionKeyHeld() -> Bool {
+    CGEventSource.flagsState(.hidSystemState).contains(.maskAlternate)
+  }
+
+  static var updatePromptPending: Bool {
+    Q1NativeUpdates.broughtForAnUpdate ||
+      (Q1NativeUpdates.marker.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+  }
+
+  static func evaluate(
+    status: [String: String],
+    optionHeld: Bool,
+    updatePending: Bool,
+    launchedByAppLauncher: Bool
+  ) -> Decision {
+    guard launchedByAppLauncher else { return .showWindow(reason: "not launched by launcher") }
+    guard !optionHeld else { return .showWindow(reason: "option held") }
+    guard !updatePending else { return .showWindow(reason: "update pending") }
+    guard status["ready"] == "1" else { return .showWindow(reason: "game files not ready") }
+    guard status["pref_skip_launcher"] == "1" else { return .showWindow(reason: "skip_launcher disabled") }
+    let metalHUD = status["pref_metal_hud"] == "1"
+    let frameCap = Q1NativeFrameCap(rawValue: status["pref_fps"] ?? "") ?? .fps308
+    let debugLogging = status["pref_debug_logging"] == "1"
+    return .handover(metalHUD: metalHUD, frameCap: frameCap, debugLogging: debugLogging)
+  }
+
+  static func runScriptSync(script: URL, arguments: [String], environment: [String: String]) -> (output: String, code: Int32) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    process.arguments = [script.path] + arguments
+    process.environment = environment
+    process.standardInput = FileHandle.nullDevice
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    do {
+      try process.run()
+      let data = pipe.fileHandleForReading.readDataToEndOfFile()
+      process.waitUntilExit()
+      return (String(decoding: data, as: UTF8.self), process.terminationStatus)
+    } catch {
+      return ("", -1)
+    }
+  }
+
+  static func playerDirectory(in environment: [String: String]) -> String? {
+    let keys = environment["QOM_SHARED"] == "1" ? ["QOM_GAME_DIR", "Q1M_DIR"] : ["QOM_GAME_DIR", "Q1M_DIR", "Q1M_WORK"]
+    for key in keys {
+      if let value = environment[key], !value.isEmpty {
+        return value
+      }
+    }
+    return nil
+  }
+
+  static func isSkipLauncherEnabled(script: URL, environment: [String: String]) -> Bool {
+    if let playerDir = playerDirectory(in: environment) {
+      let prefsURL = URL(fileURLWithPath: playerDir).appendingPathComponent("prefs.conf")
+      guard let contents = try? String(contentsOf: prefsURL, encoding: .utf8) else { return false }
+      return Backend.values(contents)["skip_launcher"] == "1"
+    }
+    let result = runScriptSync(script: script, arguments: ["prefs", "get", "skip_launcher"], environment: environment)
+    guard result.code == 0 else { return true }
+    return result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+  }
+
+  static func readStatusSync(script: URL, environment: [String: String]) -> [String: String] {
+    let result = runScriptSync(script: script, arguments: ["source"], environment: environment)
+    guard result.code == 0 else { return [:] }
+    return Backend.values(result.output)
+  }
+
+  static func tryImmediateHandover(
+    optionHeld: Bool? = nil,
+    updatePending: Bool? = nil,
+    launchedByAppLauncher: Bool? = nil,
+    script: URL? = nil,
+    environment: [String: String]? = nil
+  ) {
+    let resolvedOptionHeld = optionHeld ?? optionKeyHeld()
+    let resolvedUpdatePending = updatePending ?? updatePromptPending
+    let resolvedLaunched = launchedByAppLauncher ?? (applauncher_is_window() != 0)
+    let resolvedEnvironment = environment ?? ProcessInfo.processInfo.environment
+    guard resolvedLaunched, !resolvedOptionHeld, !resolvedUpdatePending else { return }
+    guard let resolvedScript = script ?? Q1NativeSetup.config().script else { return }
+    guard isSkipLauncherEnabled(script: resolvedScript, environment: resolvedEnvironment) else { return }
+    let status = readStatusSync(script: resolvedScript, environment: resolvedEnvironment)
+    guard case let .handover(metalHUD, frameCap, debugLogging) = evaluate(
+      status: status,
+      optionHeld: resolvedOptionHeld,
+      updatePending: resolvedUpdatePending,
+      launchedByAppLauncher: resolvedLaunched
+    ) else {
+      return
+    }
+    Q1NativeOnboardingModel.applyLaunchEnvironment(
+      metalHUD: metalHUD,
+      frameCap: frameCap,
+      debugLogging: debugLogging,
+      environment: resolvedEnvironment
+    )
+    _ = applauncher_play(CommandLine.unsafeArgv)
+  }
+}
+
+@main
+enum Q1NativeMain {
+  @MainActor static func main() {
+    let arguments = CommandLine.arguments
+    if let i = arguments.firstIndex(of: "--render"), i + 1 < arguments.count {
+      Q1NativeRender.run(into: URL(fileURLWithPath: arguments[i + 1]))
+    } else if let i = arguments.firstIndex(of: "--drive"), i + 1 < arguments.count {
+      Q1NativeDrive.run(mode: arguments[i + 1])
+    } else if arguments.contains("--test-handover") {
+      Q1NativeDrive.run(mode: "skip-launcher")
+    } else if arguments.contains("--check-updates") {
+      Q1NativeUpdates.check()
+    } else {
+      Q1NativeFastPath.tryImmediateHandover()
+      Kit.registerFonts()
+      Q1NativeApp.main()
+    }
+  }
+}
+
+@MainActor
+enum Q1NativeRender {
+  static func run(into folder: URL) {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    guard Kit.registerFonts() else { fail("the display face (\(Kit.displayFont)) is not in \(Kit.resources.path)/Fonts") }
+
+    let q1Game = "~/Library/Application Support/Quakes on Mac/games/quake-metal/game"
+    let homeCfg = "\(q1Game)/ezquake/configs"
+    let depotDir = "~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2310/depot_2311"
+    let steamCommonDir = "~/Library/Application Support/Steam/steamapps/common/Quake"
+
+    let empty = [
+      "ready": "0",
+      "source": "",
+      "data": "",
+      "data_kind": "unknown",
+      "depot": "absent",
+      "depot_state": "absent",
+      "depot_dir": depotDir,
+      "depot_paks": "0",
+      "depot_bytes": "0",
+      "depot_message": "",
+      "steam": "absent",
+      "steam_app": "running",
+      "folder_state": "none",
+      "free": "absent",
+      "free_message": "",
+      "home_config_present": "no",
+      "home_config_dir": homeCfg,
+      "pref_fps": "308",
+      "pref_metal_hud": "0",
+      "pref_skip_launcher": "0",
+      "pref_debug_logging": "0",
+      "busy": "",
+    ]
+
+    let readyDepot = empty.merging([
+      "ready": "1",
+      "source": "depot",
+      "data": q1Game,
+      "data_kind": "full",
+      "in_use_path": depotDir,
+      "in_use_label": "Steam (macOS)",
+      "depot": "found",
+      "depot_state": "found",
+      "depot_paks": "2",
+      "free": "ready",
+    ]) { $1 }
+
+    let steamFoundWithConfig = empty.merging([
+      "steam": "found",
+      "steam_dir": steamCommonDir,
+      "detected_config_dir": "~/Library/Application Support/Quakes on Mac/games/quake/nquake/ezquake/configs",
+      "detected_config_label": "Quakes on Mac (Quake)",
+      "detected_config_count": "2",
+    ]) { $1 }
+
+    let readyDebugAndConfig = readyDepot.merging([
+      "home_config_present": "yes",
+      "imported_config_from": "~/Library/Application Support/Quakes on Mac/games/quake/nquake/ezquake/configs",
+      "detected_config_dir": "~/Library/Application Support/Quakes on Mac/games/quake/nquake/ezquake/configs",
+      "detected_config_label": "Quakes on Mac (Quake)",
+      "detected_config_count": "2",
+      "pref_fps": "231",
+      "pref_metal_hud": "1",
+      "pref_skip_launcher": "1",
+      "pref_debug_logging": "1",
+    ]) { $1 }
+
+    let readyFree = empty.merging([
+      "ready": "1",
+      "source": "free",
+      "data": q1Game,
+      "data_kind": "free",
+      "in_use_path": q1Game,
+      "in_use_label": "nQuake Shareware (Free)",
+      "free": "ready",
+    ]) { $1 }
+
+    let watchingSnap = Q1NativeDepotSnapshot(
+      depotExists: true,
+      expectedPaks: 2,
+      validPaks: 1,
+      presentPaks: 2,
+      requiredReady: false,
+      hasInvalidPaks: false,
+      totalBytes: 24_500_000,
+      hasTempFiles: false,
+      stable: false
+    )
+
+    let readySnap = Q1NativeDepotSnapshot(
+      depotExists: true,
+      expectedPaks: 2,
+      validPaks: 2,
+      presentPaks: 2,
+      requiredReady: true,
+      hasInvalidPaks: false,
+      totalBytes: 52_600_000,
+      hasTempFiles: false,
+      stable: true
+    )
+
+    typealias M = Q1NativeOnboardingModel
+    let states: [(String, Q1NativeOnboardingModel)] = [
+      ("q1n-1-first-launch-depot", M(status: empty, choice: .depot, phase: .choices, steamApp: .running)),
+      ("q1n-2-depot-guide-watching", M(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)),
+      ("q1n-3-depot-guide-copying", M(status: empty.merging(["import_bytes": "18689235", "import_total": "52940811"]) { $1 }, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: readySnap, using: true)),
+      ("q1n-4-ready-depot", M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)),
+      ("q1n-5-ready-free", M(status: readyFree, choice: .free, phase: .choices, steamApp: .running, openedOn: .free)),
+      ("q1n-6-steam-library-and-config", M(status: steamFoundWithConfig, choice: .steam, phase: .choices, steamApp: .running)),
+      ("q1n-7-folder-missing-pak", M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No pak1.pak in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running)),
+      ("q1n-8-first-launch-steam-absent", M(status: empty, choice: .depot, phase: .choices, steamApp: .absent)),
+      ("q1n-9-launch-options-debug-and-config", M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, configNotice: "Applied", openedOn: .depot)),
+    ]
+
+    for (name, model) in states {
+      KitPicture.write(
+        Q1NativeOnboardingWindow(model: model),
+        background: Theme.q1Native.bg,
+        to: folder.appendingPathComponent("\(name).png")
+      )
+    }
+    print("rendered \(states.count) pictures into \(folder.path)")
+  }
+
+  private static func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data("FirstStart: \(message)\n".utf8))
+    exit(1)
+  }
+}
+
+@MainActor
+enum Q1NativeDrive {
+  @MainActor
+  private final class DriveState {
+    var copied: [String] = []
+    var openedURLs: [String] = []
+    var openedSteamCount = 0
+    var activatedCount = 0
+    var steamState: Q1NativeOnboardingModel.SteamAppState = .running
+    var looked = false
+    var revealed: [String] = []
+    var importDone = false
+    var importOK = false
+    var defaultsDone = false
+    var defaultsOK = false
+    var alertZip: String?
+    var alertProblem: String?
+    var alertCount = 0
+    var collectDone = false
+  }
+
+  static func run(mode: String) -> Never {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    if mode == "skip-launcher" {
+      runSkipLauncher()
+    }
+
+    let model = Q1NativeSetup.model()
+    let state = DriveState()
+    model.copyToClipboard = { state.copied.append($0) }
+    model.openURL = { url in state.openedURLs.append(url.absoluteString); return true }
+    model.openSteamApp = { state.openedSteamCount += 1; return true }
+    model.activateWindow = { state.activatedCount += 1 }
+    model.probeSteamApp = { state.steamState }
+
+    model.start()
+    guard wait(15, until: { model.loaded }) else {
+      print("not handed over: the script gave no status")
+      exit(2)
+    }
+
+    if mode == "watch" {
+      var failures = 0
+      func check(_ what: String, _ holds: Bool) {
+        print((holds ? "ok    " : "FAIL  ") + what)
+        if !holds { failures += 1 }
+      }
+      let depot = model.depotURL
+      let id1 = depot.appendingPathComponent("Id1")
+      state.steamState = .running
+      model.refreshSteamApp()
+
+      model.startSteamDepotGuide()
+      check("guide transitions to depotGuide", model.phase == .depotGuide)
+      check("copied download_depot 2310 2311 command", state.copied == [Q1NativeArt.depotCommand] && model.copiedFeedback)
+      check("opened steam://open/console", state.openedURLs == [Q1NativeArt.steamConsoleURL.absoluteString])
+
+      try? FileManager.default.createDirectory(at: id1, withIntermediateDirectories: true)
+      writePack(id1.appendingPathComponent("PAK0.PAK"), entries: ["maps/start.bsp"])
+      _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("partial depot (only pak0.pak) does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
+
+      writeBadPack(id1.appendingPathComponent("PAK1.PAK"), badKind: .magic)
+      _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("bad PACK magic on pak1.pak does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
+
+      writeBadPack(id1.appendingPathComponent("PAK1.PAK"), badKind: .truncated)
+      _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("truncated PACK header on pak1.pak does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
+
+      writePack(id1.appendingPathComponent("PAK1.PAK"), entries: ["maps/dm9.bsp"])
+      _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("pak1.pak missing maps/e2m1.bsp does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
+
+      writePack(id1.appendingPathComponent("PAK1.PAK"), entries: ["maps/e2m1.bsp"])
+      let downloadingURL = id1.appendingPathComponent("PAK1.PAK.downloading")
+      FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
+      _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("Id1/.downloading temp file blocks import", !model.autoCloned && !model.using && model.phase == .depotGuide)
+      check("activateWindow not called while waiting in depotGuide", state.activatedCount == 0)
+
+      let start = ProcessInfo.processInfo.systemUptime
+      try? FileManager.default.removeItem(at: downloadingURL)
+      let attempted = wait(5, until: { model.using || model.problem != nil || model.autoCloned })
+      check("depot stable for 1.0s before import", attempted && ProcessInfo.processInfo.systemUptime - start >= 1)
+      let failed = wait(5, until: { model.problem != nil })
+      check("failed import stays in guide", failed && model.phase == .depotGuide)
+      writePack(id1.appendingPathComponent("PAK1.PAK"), entries: ["maps/e2m1.bsp", "maps/e2m2.bsp"])
+      let cloned = wait(15, until: { model.autoCloned && model.readyOn == .depot && model.phase == .choices })
+      check("live watcher auto-imports once case-insensitive Id1/PAK0.PAK + PAK1.PAK stabilize", cloned)
+      check("activateWindow called once when depot auto-import returns to choices", state.activatedCount == 1)
+      check("no problem reported after auto-import", model.problem == nil)
+
+      state.steamState = .stopped
+      model.refreshSteamApp()
+      model.triggerOpenSteam()
+      check("triggerOpenSteam invokes Steam launcher hook", state.openedSteamCount == 1 && model.openingSteam)
+
+      state.steamState = .absent
+      model.refreshSteamApp()
+      model.openGetSteam()
+      check("openGetSteam opens Steam download URL", state.openedURLs.last == Q1NativeArt.getSteamURL.absoluteString)
+
+      print(failures == 0 ? "q1-native watch: all hold" : "q1-native watch: \(failures) FAILED")
+      exit(failures == 0 ? 0 : 5)
+    }
+
+    if mode == "folder" {
+      if let folder = ProcessInfo.processInfo.environment["FIRSTSTART_FOLDER"] {
+        model.look(at: folder) { state.looked = true }
+        _ = wait(15, until: { state.looked })
+        print("looked at the folder: \(model.folderState), \(model.folderMessage)")
+        fflush(stdout)
+      }
+      guard model.canPlaySelected else {
+        print("not handed over: Play is not available with this folder")
+        exit(4)
+      }
+      model.play()
+      _ = wait(30, until: { model.problem != nil })
+      print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
+      exit(3)
+    }
+
+    if mode == "free" {
+      model.select(.free)
+      guard model.canPlaySelected else {
+        print("not handed over: Play is not available with free shareware")
+        exit(4)
+      }
+      model.play()
+      _ = wait(30, until: { model.problem != nil })
+      print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
+      exit(3)
+    }
+
+    if mode == "launch-options" {
+      let env = ProcessInfo.processInfo.environment
+      let wantHUD = (env["FIRSTSTART_METAL_HUD"] ?? "1") == "1"
+      let wantFPS = Q1NativeFrameCap(rawValue: env["FIRSTSTART_FPS"] ?? "231") ?? .fps231
+      let wantDebug = (env["FIRSTSTART_DEBUG_LOGGING"] ?? "0") == "1"
+      guard !model.homeConfigPresent else {
+        print("FAIL: config was unexpectedly present before launch")
+        exit(5)
+      }
+      model.setMetalHUD(wantHUD)
+      model.setFrameCap(wantFPS)
+      model.setSkipLauncher(false)
+      model.setDebugLogging(wantDebug)
+      guard wait(15, until: { !model.hasPendingPrefsSave }) else {
+        print("FAIL: prefs save did not finish")
+        exit(5)
+      }
+      guard model.prefsProblem == nil else {
+        print("FAIL: prefs save reported error: \(model.prefsProblem ?? "")")
+        exit(5)
+      }
+      model.refresh()
+      let expectedHUD = wantHUD ? "1" : "0"
+      let expectedDebug = wantDebug ? "1" : "0"
+      guard wait(15, until: {
+        model.status["pref_metal_hud"] == expectedHUD &&
+          model.status["pref_fps"] == wantFPS.rawValue &&
+          model.status["pref_debug_logging"] == expectedDebug
+      }) else {
+        print("FAIL: refreshed status did not reflect saved prefs")
+        exit(5)
+      }
+      guard model.canPlaySelected else {
+        print("not handed over: Play is not available")
+        exit(4)
+      }
+      fflush(stdout)
+      model.play()
+      _ = wait(30, until: { model.problem != nil })
+      print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
+      exit(3)
+    }
+
+    if mode == "config-import" {
+      var failures = 0
+      func check(_ what: String, _ holds: Bool) {
+        print((holds ? "ok    " : "FAIL  ") + what)
+        if !holds { failures += 1 }
+      }
+      model.revealFolder = { url in
+        state.revealed.append(url.path)
+        return true
+      }
+      check("starts with clean default config (not auto-imported)", !model.homeConfigPresent && model.importedConfigFrom == nil)
+      check("detected external config is surfaced", model.detectedConfigDir != nil && model.detectedConfigCount > 0)
+      model.openConfigFolder()
+      check("Open Folder invokes revealFolder hook for home_config_dir",
+            model.homeConfigDir != nil && state.revealed == [model.homeConfigDir ?? ""] && model.configProblem == nil)
+
+      model.importDetectedConfig { ok in
+        state.importOK = ok
+        state.importDone = true
+      }
+      _ = wait(15, until: { state.importDone })
+      check("explicit importDetectedConfig succeeds", state.importDone && state.importOK && model.configProblem == nil)
+      check("status reflects imported config after explicit import",
+            model.homeConfigPresent && model.importedConfigFrom != nil)
+
+      model.applyProDefaults { ok in
+        state.defaultsOK = ok
+        state.defaultsDone = true
+      }
+      _ = wait(15, until: { state.defaultsDone })
+      check("applyProDefaults succeeds and sets Applied notice",
+            state.defaultsDone && state.defaultsOK && model.configProblem == nil && model.configNotice == "Applied")
+
+      print(failures == 0 ? "q1-native config-import: all hold" : "q1-native config-import: \(failures) FAILED")
+      exit(failures == 0 ? 0 : 5)
+    }
+
+    if mode == "collect-logs" {
+      var failures = 0
+      func check(_ what: String, _ holds: Bool) {
+        print((holds ? "ok    " : "FAIL  ") + what)
+        if !holds { failures += 1 }
+      }
+      model.screenLimitProvider = { "120 8.3 16.7" }
+      model.presentCollectLogsResult = { zip, problem in
+        state.alertZip = zip
+        state.alertProblem = problem
+        state.alertCount += 1
+      }
+      model.collectLogs { _, _ in
+        state.collectDone = true
+      }
+      check("collectingLogs becomes true while collecting", model.collectingLogs || state.collectDone)
+      _ = wait(15, until: { state.collectDone })
+      check("collectLogs finishes and clears collectingLogs", state.collectDone && !model.collectingLogs)
+      check("presentCollectLogsResult invoked once with zip path and no error",
+            state.alertCount == 1 && state.alertProblem == nil && (state.alertZip.map { FileManager.default.fileExists(atPath: $0) } ?? false))
+      print(failures == 0 ? "q1-native collect-logs: all hold" : "q1-native collect-logs: \(failures) FAILED")
+      exit(failures == 0 ? 0 : 5)
+    }
+
+    if mode == "play" {
+      guard model.canPlaySelected else {
+        print("not handed over: Play is not available")
+        exit(4)
+      }
+      model.play()
+      _ = wait(30, until: { model.problem != nil })
+      print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
+      exit(3)
+    }
+
+    print("q1-native drive mode is watch, folder, free, play, launch-options, config-import, collect-logs, or skip-launcher")
+    exit(64)
+  }
+
+  private static func runSkipLauncher() -> Never {
+    var failures = 0
+    func check(_ what: String, _ holds: Bool) {
+      print((holds ? "ok    " : "FAIL  ") + what)
+      if !holds { failures += 1 }
+    }
+
+    let tmpPackDir = FileManager.default.temporaryDirectory
+      .appendingPathComponent("q1n-pack-test-\(ProcessInfo.processInfo.processIdentifier)")
+    try? FileManager.default.removeItem(at: tmpPackDir)
+    try? FileManager.default.createDirectory(at: tmpPackDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tmpPackDir) }
+
+    let goodPak0 = tmpPackDir.appendingPathComponent("pak0.pak")
+    let goodPak1 = tmpPackDir.appendingPathComponent("pak1.pak")
+    let badMagic = tmpPackDir.appendingPathComponent("bad-magic.pak")
+    let badTrunc = tmpPackDir.appendingPathComponent("bad-trunc.pak")
+    let badAlign = tmpPackDir.appendingPathComponent("bad-align.pak")
+    let badZero = tmpPackDir.appendingPathComponent("bad-zero.pak")
+    let wrongPak1 = tmpPackDir.appendingPathComponent("wrong-pak1.pak")
+
+    writePack(goodPak0, entries: ["maps/start.bsp"])
+    writePack(goodPak1, entries: ["maps/e2m1.bsp", "maps/e4m8.bsp"])
+    writeBadPack(badMagic, badKind: .magic)
+    writeBadPack(badTrunc, badKind: .truncated)
+    writeBadPack(badAlign, badKind: .unaligned)
+    writeBadPack(badZero, badKind: .zeroSize)
+    writePack(wrongPak1, entries: ["maps/dm9.bsp"])
+
+    check("shared fast path ignores checkout", Q1NativeFastPath.playerDirectory(in: ["QOM_SHARED": "1", "Q1M_WORK": "/checkout"]) == nil)
+    check("PACK validator accepts valid pak0.pak", Q1NativeDepotWatcher.isValidQuakePack(goodPak0))
+    check("PACK validator accepts valid pak1.pak with maps/e2m1.bsp", Q1NativeDepotWatcher.isValidQuakePack(goodPak1, requireEntry: "maps/e2m1.bsp"))
+    check("PACK validator rejects bad magic", !Q1NativeDepotWatcher.isValidQuakePack(badMagic))
+    check("PACK validator rejects out-of-bounds dir_offset+dir_size", !Q1NativeDepotWatcher.isValidQuakePack(badTrunc))
+    check("PACK validator rejects unaligned dir_size (% 64 != 0)", !Q1NativeDepotWatcher.isValidQuakePack(badAlign))
+    check("PACK validator rejects zero dir_size", !Q1NativeDepotWatcher.isValidQuakePack(badZero))
+    check("PACK validator rejects pak1.pak without maps/e2m1.bsp", !Q1NativeDepotWatcher.isValidQuakePack(wrongPak1, requireEntry: "maps/e2m1.bsp"))
+
+    let readySkip = [
+      "ready": "1",
+      "pref_skip_launcher": "1",
+      "pref_metal_hud": "1",
+      "pref_fps": "231",
+      "pref_debug_logging": "1",
+    ]
+    let readyUncapped = [
+      "ready": "1",
+      "pref_skip_launcher": "1",
+      "pref_metal_hud": "0",
+      "pref_fps": "0",
+      "pref_debug_logging": "0",
+    ]
+    let invalidFPSSkip = [
+      "ready": "1",
+      "pref_skip_launcher": "1",
+      "pref_metal_hud": "0",
+      "pref_fps": "999",
+      "pref_debug_logging": "0",
+    ]
+    let readyNoSkip = [
+      "ready": "1",
+      "pref_skip_launcher": "0",
+      "pref_metal_hud": "1",
+      "pref_fps": "308",
+      "pref_debug_logging": "0",
+    ]
+    let missingDataSkip = [
+      "ready": "0",
+      "pref_skip_launcher": "1",
+      "pref_metal_hud": "0",
+      "pref_fps": "308",
+      "pref_debug_logging": "0",
+    ]
+
+    check("skip_launcher=0 shows window",
+          Q1NativeFastPath.evaluate(status: readyNoSkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .showWindow(reason: "skip_launcher disabled"))
+    check("missing game files shows window even when skip_launcher=1",
+          Q1NativeFastPath.evaluate(status: missingDataSkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .showWindow(reason: "game files not ready"))
+    check("Option held overrides skip_launcher=1",
+          Q1NativeFastPath.evaluate(status: readySkip, optionHeld: true, updatePending: false, launchedByAppLauncher: true) == .showWindow(reason: "option held"))
+    check("pending update overrides skip_launcher=1",
+          Q1NativeFastPath.evaluate(status: readySkip, optionHeld: false, updatePending: true, launchedByAppLauncher: true) == .showWindow(reason: "update pending"))
+    check("standalone launch without launcher shows window",
+          Q1NativeFastPath.evaluate(status: readySkip, optionHeld: false, updatePending: false, launchedByAppLauncher: false) == .showWindow(reason: "not launched by launcher"))
+    check("skip_launcher=1 with ready files hands over with saved HUD, 231 fps, and debug logging",
+          Q1NativeFastPath.evaluate(status: readySkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: true, frameCap: .fps231, debugLogging: true))
+    check("skip_launcher=1 supports uncapped fps=0",
+          Q1NativeFastPath.evaluate(status: readyUncapped, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: false, frameCap: .uncapped, debugLogging: false))
+    check("skip_launcher=1 defaults unknown pref_fps to 308",
+          Q1NativeFastPath.evaluate(status: invalidFPSSkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: false, frameCap: .fps308, debugLogging: false))
+    check("launchArguments omits -condebug when debugLogging is false",
+          Q1NativeOnboardingModel.launchArguments(frameCap: .fps308, debugLogging: false) == "+cl_maxfps 308")
+    check("launchArguments includes -condebug when debugLogging is true",
+          Q1NativeOnboardingModel.launchArguments(frameCap: .fps231, debugLogging: true) == "+cl_maxfps 231 -condebug")
+    check("launchArguments formats uncapped as cl_maxfps 0",
+          Q1NativeOnboardingModel.launchArguments(frameCap: .uncapped, debugLogging: false) == "+cl_maxfps 0")
+
+    let env = ProcessInfo.processInfo.environment
+    if failures == 0, env["FIRSTSTART_SKIP_EXEC"] == "1" {
+      let optionHeld = env["FIRSTSTART_OPTION_HELD"] == "1"
+      let updatePending = env["FIRSTSTART_UPDATE_PENDING"] == "1"
+      let expectNoExec = optionHeld || updatePending || env["FIRSTSTART_EXPECT_NO_EXEC"] == "1"
+      fflush(stdout)
+      Q1NativeFastPath.tryImmediateHandover(optionHeld: optionHeld, updatePending: updatePending)
+      if expectNoExec {
+        print("ok    fast-path did not exec when guarded")
+        exit(0)
+      }
+      print("FAIL  fast-path did not exec launcher")
+      exit(3)
+    }
+
+    print(failures == 0 ? "q1-native skip-launcher: all hold" : "q1-native skip-launcher: \(failures) FAILED")
+    exit(failures == 0 ? 0 : 5)
+  }
+
+  private enum BadPackKind {
+    case magic, truncated, unaligned, zeroSize
+  }
+
+  private static func appendLE32(_ value: UInt32, to data: inout Data) {
+    data.append(UInt8(value & 0xFF))
+    data.append(UInt8((value >> 8) & 0xFF))
+    data.append(UInt8((value >> 16) & 0xFF))
+    data.append(UInt8((value >> 24) & 0xFF))
+  }
+
+  private static func writePack(_ url: URL, entries: [String]) {
+    let bodyChunk = 64
+    let body = Data(repeating: 0x78, count: bodyChunk * entries.count)
+    var dir = Data()
+    for (i, name) in entries.enumerated() {
+      var nameBytes = Array(name.utf8.prefix(55))
+      while nameBytes.count < 56 { nameBytes.append(0) }
+      dir.append(contentsOf: nameBytes)
+      appendLE32(UInt32(12 + bodyChunk * i), to: &dir)
+      appendLE32(UInt32(bodyChunk), to: &dir)
+    }
+    var out = Data("PACK".utf8)
+    appendLE32(UInt32(12 + body.count), to: &out)
+    appendLE32(UInt32(dir.count), to: &out)
+    out.append(body)
+    out.append(dir)
+    try? out.write(to: url, options: .atomic)
+  }
+
+  private static func writeBadPack(_ url: URL, badKind: BadPackKind) {
+    var out = Data()
+    switch badKind {
+    case .magic:
+      out.append(contentsOf: "NOPE".utf8)
+      appendLE32(12, to: &out)
+      appendLE32(64, to: &out)
+      out.append(Data(repeating: 0, count: 64))
+    case .truncated:
+      out.append(contentsOf: "PACK".utf8)
+      appendLE32(12, to: &out)
+      appendLE32(128, to: &out)
+      out.append(Data(repeating: 0, count: 64))
+    case .unaligned:
+      out.append(contentsOf: "PACK".utf8)
+      appendLE32(12, to: &out)
+      appendLE32(65, to: &out)
+      out.append(Data(repeating: 0, count: 65))
+    case .zeroSize:
+      out.append(contentsOf: "PACK".utf8)
+      appendLE32(12, to: &out)
+      appendLE32(0, to: &out)
+      out.append(Data(repeating: 0, count: 64))
+    }
+    try? out.write(to: url, options: .atomic)
+  }
+
+  private static func wait(_ seconds: TimeInterval, until done: () -> Bool) -> Bool {
+    let limit = Date().addingTimeInterval(seconds)
+    while !done() {
+      if Date() > limit { return false }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+    }
+    return true
+  }
+}

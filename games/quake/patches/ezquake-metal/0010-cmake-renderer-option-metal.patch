@@ -1,0 +1,194 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a725278d..0042449f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -9,12 +9,18 @@ endif()
+ option(USE_SYSTEM_LIBS          "Use system libraries instead of VCPKG"       ON)
+ option(RENDERER_MODERN_OPENGL   "Enable modern OpenGL renderer"               ON)
+ option(RENDERER_CLASSIC_OPENGL  "Enable classic OpenGL renderer"              ON)
++option(RENDERER_METAL           "Native Metal renderer (q1mtl)"               OFF)
+ option(DEBUG_MEMORY_ALLOCATIONS "Enable debug prints for memory allocations" OFF)
+ option(ENABLE_SANDBOX           "Enables application sandboxing (macOS)"      ON)
+ option(ENABLE_LTO               "Enable Link Time Optimization"               ON)
+ 
+-if(NOT RENDERER_CLASSIC_OPENGL AND NOT RENDERER_MODERN_OPENGL)
+-    message(FATAL_ERROR "At least one of RENDERER_CLASSIC_OPENGL or RENDERER_MODERN_OPENGL must be enabled.")
++if(RENDERER_METAL)
++    set(RENDERER_MODERN_OPENGL OFF CACHE BOOL "Enable modern OpenGL renderer" FORCE)
++    set(RENDERER_CLASSIC_OPENGL OFF CACHE BOOL "Enable classic OpenGL renderer" FORCE)
++endif()
++
++if(NOT RENDERER_CLASSIC_OPENGL AND NOT RENDERER_MODERN_OPENGL AND NOT RENDERER_METAL)
++    message(FATAL_ERROR "At least one of RENDERER_CLASSIC_OPENGL, RENDERER_MODERN_OPENGL, or RENDERER_METAL must be enabled.")
+ endif()
+ 
+ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR}/cmake)
+@@ -113,11 +119,12 @@ endif()
+ 
+ find_library(MATH m)
+ 
+-# Override by configuring with -DOpenGL_GL_PREFERENCE=GLVND
+-if(NOT OpenGL_GL_PREFERENCE)
+-    set(OpenGL_GL_PREFERENCE LEGACY)
++if(NOT RENDERER_METAL)
++    if(NOT OpenGL_GL_PREFERENCE)
++        set(OpenGL_GL_PREFERENCE LEGACY)
++    endif()
++    find_package(OpenGL REQUIRED)
+ endif()
+-find_package(OpenGL REQUIRED)
+ find_package(Threads REQUIRED)
+ 
+ # Args: target name, pkg-config name, vcpkg package name, vcpkg target name, extra args
+@@ -397,33 +404,35 @@ if(RENDERER_CLASSIC_OPENGL)
+     source_group(TREE ${SOURCE_DIR} PREFIX "Header Files/classic_opengl" FILES ${classic_opengl_headers})
+ endif()
+ 
+-set(common_opengl_headers
+-        ${SOURCE_DIR}/gl_framebuffer.h
+-        ${SOURCE_DIR}/gl_local.h
+-        ${SOURCE_DIR}/gl_sprite3d.h
+-        ${SOURCE_DIR}/gl_texture.h
+-        ${SOURCE_DIR}/gl_texture_internal.h
+-)
+-set(common_opengl
+-        ${SOURCE_DIR}/gl_aliasmodel.c
+-        ${SOURCE_DIR}/gl_aliasmodel_md3.c
+-        ${SOURCE_DIR}/gl_buffers.c
+-        ${SOURCE_DIR}/gl_debug.c
+-        ${SOURCE_DIR}/gl_drawcall_wrappers.c
+-        ${SOURCE_DIR}/gl_framebuffer.c
+-        ${SOURCE_DIR}/gl_misc.c
+-        ${SOURCE_DIR}/gl_program.c
+-        ${SOURCE_DIR}/gl_sdl.c
+-        ${SOURCE_DIR}/gl_sprite3d.c
+-        ${SOURCE_DIR}/gl_state.c
+-        ${SOURCE_DIR}/gl_texture.c
+-        ${SOURCE_DIR}/gl_texture_functions.c
+-        ${SOURCE_DIR}/vid_common_gl.c
+-        ${SOURCE_DIR}/r_vao.h
+-        ${common_opengl_headers}
+-)
+-source_group(TREE ${SOURCE_DIR} PREFIX "Source Files/common_opengl" FILES ${common_opengl})
+-source_group(TREE ${SOURCE_DIR} PREFIX "Header Files/common_opengl" FILES ${common_opengl_headers})
++if(RENDERER_MODERN_OPENGL OR RENDERER_CLASSIC_OPENGL)
++    set(common_opengl_headers
++            ${SOURCE_DIR}/gl_framebuffer.h
++            ${SOURCE_DIR}/gl_local.h
++            ${SOURCE_DIR}/gl_sprite3d.h
++            ${SOURCE_DIR}/gl_texture.h
++            ${SOURCE_DIR}/gl_texture_internal.h
++    )
++    set(common_opengl
++            ${SOURCE_DIR}/gl_aliasmodel.c
++            ${SOURCE_DIR}/gl_aliasmodel_md3.c
++            ${SOURCE_DIR}/gl_buffers.c
++            ${SOURCE_DIR}/gl_debug.c
++            ${SOURCE_DIR}/gl_drawcall_wrappers.c
++            ${SOURCE_DIR}/gl_framebuffer.c
++            ${SOURCE_DIR}/gl_misc.c
++            ${SOURCE_DIR}/gl_program.c
++            ${SOURCE_DIR}/gl_sdl.c
++            ${SOURCE_DIR}/gl_sprite3d.c
++            ${SOURCE_DIR}/gl_state.c
++            ${SOURCE_DIR}/gl_texture.c
++            ${SOURCE_DIR}/gl_texture_functions.c
++            ${SOURCE_DIR}/vid_common_gl.c
++            ${SOURCE_DIR}/r_vao.h
++            ${common_opengl_headers}
++    )
++    source_group(TREE ${SOURCE_DIR} PREFIX "Source Files/common_opengl" FILES ${common_opengl})
++    source_group(TREE ${SOURCE_DIR} PREFIX "Header Files/common_opengl" FILES ${common_opengl_headers})
++endif()
+ 
+ set(common_renderer_headers
+         ${SOURCE_DIR}/anorm_dots.h
+@@ -812,7 +821,7 @@ add_executable(ezquake ${TARGET_TYPE}
+         ${server}
+         ${client}
+ 
+-        ${common_opengl}
++        $<$<OR:$<BOOL:${RENDERER_MODERN_OPENGL}>,$<BOOL:${RENDERER_CLASSIC_OPENGL}>>:${common_opengl}>
+         ${common_renderer}
+         $<$<BOOL:${RENDERER_MODERN_OPENGL}>:${modern_opengl}>
+         $<$<BOOL:${RENDERER_CLASSIC_OPENGL}>:${classic_opengl}>
+@@ -838,10 +847,11 @@ target_compile_definitions(ezquake PRIVATE
+         $<$<BOOL:${DEBUG_MEMORY_ALLOCATIONS}>:DEBUG_MEMORY_ALLOCATIONS>
+         $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:WITH_RENDERING_TRACE>
+ 
+-        $<$<PLATFORM_ID:Darwin>:GL_SILENCE_DEPRECATION>
++        $<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<BOOL:${RENDERER_METAL}>>>:GL_SILENCE_DEPRECATION>
+ 
+         $<$<BOOL:${RENDERER_MODERN_OPENGL}>:RENDERER_OPTION_MODERN_OPENGL>
+         $<$<BOOL:${RENDERER_CLASSIC_OPENGL}>:RENDERER_OPTION_CLASSIC_OPENGL>
++        $<$<BOOL:${RENDERER_METAL}>:RENDERER_OPTION_METAL>
+ 
+         WITH_PNG
+         WITH_JPEG
+@@ -859,7 +869,7 @@ target_compile_definitions(ezquake PRIVATE
+ target_link_libraries(ezquake PRIVATE
+         $<$<BOOL:${RENDERER_MODERN_OPENGL}>:shaders_modern>
+         $<$<BOOL:${RENDERER_CLASSIC_OPENGL}>:shaders_classic>
+-        shaders_shared
++        $<$<OR:$<BOOL:${RENDERER_MODERN_OPENGL}>,$<BOOL:${RENDERER_CLASSIC_OPENGL}>>:shaders_shared>
+         documentation
+         git_version
+ 
+@@ -881,7 +891,7 @@ target_link_libraries(ezquake PRIVATE
+         $<$<AND:$<BOOL:${HAVE_SPEEX}>,$<BOOL:${HAVE_SPEEXDSP}>>:Dep::Speex>
+         $<$<AND:$<BOOL:${HAVE_SPEEX}>,$<BOOL:${HAVE_SPEEXDSP}>>:Dep::SpeexDSP>
+ 
+-        OpenGL::GL
++        $<$<NOT:$<BOOL:${RENDERER_METAL}>>:OpenGL::GL>
+         Threads::Threads
+ 
+         ${FRAMEWORK_APPKIT}
+@@ -894,6 +904,10 @@ if(MATH)
+     target_link_libraries(ezquake PRIVATE ${MATH})
+ endif()
+ 
++if(RENDERER_METAL)
++    include(${SOURCE_DIR}/q1mtl/CMakeLists.q1mtl.cmake)
++endif()
++
+ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+     string(TOLOWER "ezQuake" EXECUTABLE_NAME)
+ elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+diff --git a/src/r_local.h b/src/r_local.h
+index c211585a..aef95d54 100644
+--- a/src/r_local.h
++++ b/src/r_local.h
+@@ -58,6 +58,7 @@ extern cvar_t vid_renderer;
+ #define R_UseImmediateOpenGL()    (vid_renderer.integer == 0)
+ #define R_UseModernOpenGL()       (vid_renderer.integer == 1)
+ #define R_UseVulkan()             (vid_renderer.integer == 2)
++#define R_UseMetal()              (0)
+ 
+ void R_SelectRenderer(void);
+ #endif
+@@ -68,14 +69,25 @@ void R_SelectRenderer(void);
+ #define R_UseImmediateOpenGL()    (1)
+ #define R_UseModernOpenGL()       (0)
+ #define R_UseVulkan()             (0)
++#define R_UseMetal()              (0)
+ #elif defined(RENDERER_OPTION_MODERN_OPENGL)
+ #define R_UseImmediateOpenGL()    (0)
+ #define R_UseModernOpenGL()       (1)
+ #define R_UseVulkan()             (0)
++#define R_UseMetal()              (0)
++#elif defined(RENDERER_OPTION_METAL)
++#define R_UseImmediateOpenGL()    (0)
++#define R_UseModernOpenGL()       (0)
++#define R_UseVulkan()             (0)
++#define R_UseMetal()              (1)
+ #else
+ #error No renderer options defined
+ #endif
+ #endif
++#ifndef R_UseMetal
++#define R_UseMetal()              (0)
++#endif
++#define R_UseModernPipeline()     (R_UseModernOpenGL() || R_UseMetal())
+ 
+ // Debug profile may or may not do anything, but if it does anything it's slower, so only enable in dev mode
+ #define R_DebugProfileContext()  ((IsDeveloperMode() && COM_CheckParm(cmdline_param_client_video_r_debug)) || COM_CheckParm(cmdline_param_client_video_r_trace))

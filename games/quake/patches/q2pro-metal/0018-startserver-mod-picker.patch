@@ -1,0 +1,213 @@
+diff --git a/src/client/tent.c b/src/client/tent.c
+index e5e3ee8..b96db1d 100644
+--- a/src/client/tent.c
++++ b/src/client/tent.c
+@@ -1668,3 +1668,3 @@ void CL_InitTEnts(void)
+     cl_muzzleflashes = Cvar_Get("cl_muzzleflashes", "1", 0);
+-    cl_hit_markers = Cvar_Get("cl_hit_markers", "2", CVAR_ARCHIVE);
++    cl_hit_markers = Cvar_Get("cl_hit_markers", "2", CVAR_ARCHIVE | CVAR_USERINFO);
+     cl_railtrail_type = Cvar_Get("cl_railtrail_type", "0", 0);
+diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
+index f7e574b..5a3dba8 100644
+--- a/src/client/ui/menu.c
++++ b/src/client/ui/menu.c
+@@ -20,2 +20,6 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ #include "server/server.h"
++#include "common/files.h"
++#include "system/system.h"
++#include <dirent.h>
++#include <sys/stat.h>
+
+@@ -732,7 +736,128 @@ STRINGS CONTROL
+
++static int ModCompare(const void *a, const void *b)
++{
++    return Q_stricmp(*(char *const *)a, *(char *const *)b);
++}
++
++static void StartMods(menuSpinControl_t *s, const char *const roots[], size_t count)
++{
++    FS_FreeList((void **)s->itemnames);
++    s->itemnames = UI_Malloc(2 * sizeof(char *));
++    s->itemnames[0] = UI_CopyString(BASEGAME);
++    s->numItems = 1;
++
++    for (size_t i = 0; i < count; i++) {
++        DIR *dir = *roots[i] ? opendir(roots[i]) : NULL;
++        if (!dir)
++            continue;
++        struct dirent *ent;
++        while ((ent = readdir(dir))) {
++            const char *name = ent->d_name;
++            char path[MAX_OSPATH];
++            struct stat st;
++            if (!COM_IsPath(name) || strlen(name) >= MAX_QPATH || !Q_stricmp(name, BASEGAME))
++                continue;
++            if (Q_snprintf(path, sizeof(path), "%s/%s/game" CPUSTRING LIBSUFFIX,
++                           roots[i], name) >= sizeof(path) || stat(path, &st) ||
++                !S_ISREG(st.st_mode) || os_access(path, X_OK))
++                continue;
++            s->itemnames = FS_ReallocList(s->itemnames, s->numItems + 2);
++            s->itemnames[s->numItems++] = UI_CopyString(name);
++        }
++        closedir(dir);
++    }
++
++    qsort(s->itemnames + 1, s->numItems - 1, sizeof(char *), ModCompare);
++    int n = 1;
++    for (int i = 1; i < s->numItems; i++) {
++        if (!Q_stricmp(s->itemnames[n - 1], s->itemnames[i]))
++            Z_Free(s->itemnames[i]);
++        else
++            s->itemnames[n++] = s->itemnames[i];
++    }
++    s->itemnames[n] = NULL;
++    s->numItems = n;
++}
++
++static bool ValidMap(const char *name)
++{
++    return COM_IsPath(name) && strlen(name) + sizeof("maps/.bsp") <= MAX_QPATH;
++}
++
++static void StartCommands(char *out, size_t size, const char *mod, const char *map,
++                          int coop, int clients, int bots, int skill, bool config)
++{
++    static const char *const lists[] = { "dm0", "dm1", "dm2", "default" };
++    char extra[96] = "";
++    bots = Q_clip(bots, 0, 8);
++    skill = Q_clip(skill, 0, 3);
++    if (!coop)
++        clients = max(clients, max(8, bots + 1));
++    if (!Q_stricmp(mod, "3zb2")) {
++        if (coop)
++            strcpy(extra, "set autospawn 0; ");
++        else if (config)
++            Q_snprintf(extra, sizeof(extra), "set autospawn %d; set ctf 0; set botlist %s; ", bots, lists[skill]);
++        else
++            Q_snprintf(extra, sizeof(extra), "set autospawn %d; set ctf 0; ", bots);
++    }
++    Q_snprintf(out, size, "set coop %d; set deathmatch %d; set maxclients %d; "
++               "set bot_count %d; set bot_skill %d; %smap %s force",
++               !!coop, !coop, clients, bots, skill, extra, map);
++}
++
++void UI_StartServer_f(void)
++{
++    if (sv_running->integer)
++        SV_Shutdown("Server was killed.\n", ERR_DISCONNECT);
++    UI_ForceMenuOff();
++
++    const char *mod = Cvar_VariableString("_ui_startmod");
++    char map[MAX_QPATH], commands[MAX_STRING_CHARS];
++    int coop = Cvar_VariableInteger("coop");
++    int clients = Cvar_VariableInteger("maxclients");
++    int bots = Cvar_VariableInteger("bot_count");
++    int skill = Cvar_VariableInteger("bot_skill");
++
++    if (!COM_IsPath(mod) || strlen(mod) >= MAX_QPATH)
++        return;
++    Cvar_VariableStringBuffer("_ui_nextserver", map, sizeof(map));
++    CL_Disconnect(ERR_RECONNECT);
++    Cvar_SetByVar(fs_game, !Q_stricmp(mod, BASEGAME) ? "" : mod, FROM_CONSOLE);
++    if (!ValidMap(map) || !FS_FileExists(va("maps/%s.bsp", map))) {
++        void **maps = FS_ListFiles("maps", ".bsp", FS_SEARCH_STRIPEXT, NULL);
++        map[0] = 0;
++        for (int i = 0; maps && maps[i]; i++) {
++            if (ValidMap(maps[i])) {
++                Q_strlcpy(map, maps[i], sizeof(map));
++                break;
++            }
++        }
++        FS_FreeList(maps);
++        if (!*map) {
++            Com_WPrintf("No maps available for Start Server.\n");
++            return;
++        }
++    }
++    StartCommands(commands, sizeof(commands), fs_game->string, map, coop, clients, bots, skill,
++                  FS_FileExists("3zbconfig.cfg"));
++    Cbuf_InsertText(&cmd_buffer, commands);
++}
++
+ static void Strings_Push(menuSpinControl_t *s)
+ {
+-    int i;
++    bool mods = !strcmp(s->cvar->name, "_ui_startmod");
++    bool maps = !strcmp(s->cvar->name, "_ui_nextserver");
++    if (mods) {
++        const char *roots[] = { sys_homedir->string, sys_libdir->string, sys_basedir->string };
++        StartMods(s, roots, q_countof(roots));
++        Cvar_SetByVar(s->cvar, *fs_game->string ? fs_game->string : BASEGAME, FROM_CODE);
++    }
+
+-    for (i = 0; i < s->numItems; i++) {
++    s->curvalue = -1;
++    for (int i = 0; i < s->numItems; i++) {
++        if (maps && !ValidMap(s->itemnames[i]))
++            continue;
++        if ((mods || maps) && s->curvalue == -1)
++            s->curvalue = i;
+         if (!Q_stricmp(s->itemnames[i], s->cvar->string)) {
+@@ -742,4 +867,2 @@ static void Strings_Push(menuSpinControl_t *s)
+     }
+-
+-    s->curvalue = -1;
+ }
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index a4ca7b3..1974f72 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -253,2 +253,3 @@ begin startserver
+     banner m_banner_start_server
++    strings "game mod" _ui_startmod baseq2
+     strings "initial map" _ui_nextserver $$com_maplist
+@@ -259,2 +260,3 @@ begin startserver
+     values --status "Local deathmatch only" "bots" bot_count 0 1 2 3 4 5 6 7 8
++    values "bot skill" bot_skill easy medium hard nightmare
+     field --width 16 "host name" hostname
+@@ -262,3 +264,3 @@ begin startserver
+     action --align "deathmatch flags..." pushmenu gameflags
+-    action --align "begin game!" "if $sv_running != 0 then killserver; forcemenuoff; if $coop == 1 then deathmatch 0 else deathmatch 1; if $coop == 0 then if $maxclients <= 0$bot_count then maxclients 8; if $coop == 0 then if 0$bot_count == 8 then if $maxclients == 8 then maxclients 9; map $_ui_nextserver force"
++    action --align "begin game!" ui_startserver
+ end
+diff --git a/src/client/ui/ui.c b/src/client/ui/ui.c
+index 23bcd3a..b941fb8 100644
+--- a/src/client/ui/ui.c
++++ b/src/client/ui/ui.c
+@@ -584,2 +584,3 @@ static const cmdreg_t c_ui[] = {
+     { "forcemenuoff", UI_ForceMenuOff },
++    { "ui_startserver", UI_StartServer_f },
+     { "pushmenu", UI_PushMenu_f, UI_PushMenu_c },
+@@ -628,2 +629,5 @@ void UI_Init(void)
+     Cmd_Register(c_ui);
++    Cvar_Get("_ui_startmod", BASEGAME, CVAR_NOARCHIVE);
++    Cvar_Get("bot_count", "0", 0);
++    Cvar_Get("bot_skill", "1", CVAR_ARCHIVE);
+
+diff --git a/src/client/ui/ui.h b/src/client/ui/ui.h
+index 7fba0c5..f95f76e 100644
+--- a/src/client/ui/ui.h
++++ b/src/client/ui/ui.h
+@@ -354,2 +354,3 @@ void SpinControl_Init(menuSpinControl_t *s);
+ void        Menu_RefreshHud(menuFrameWork_t *menu);
++void        UI_StartServer_f(void);
+ bool        Menu_Push(menuFrameWork_t *menu);
+diff --git a/src/game/g_bot.c b/src/game/g_bot.c
+index 8ecfcb3..78daf2b 100644
+--- a/src/game/g_bot.c
++++ b/src/game/g_bot.c
+@@ -41,3 +41,3 @@ void Bot_Init(void)
+     gi.cvar_forceset("bot_count", va("%d", count));
+-    bot_skill = gi.cvar("bot_skill", "1", 0);
++    bot_skill = gi.cvar("bot_skill", "1", CVAR_ARCHIVE);
+     host = NULL;
+diff --git a/src/server/game.c b/src/server/game.c
+index 052d100..4640536 100644
+--- a/src/server/game.c
++++ b/src/server/game.c
+@@ -989,2 +989,4 @@ void SV_InitGameProgs(void)
+             entry = SV_LoadGameLibrary(sys_libdir->string, fs_game->string);
++        if (!entry && strcmp(sys_basedir->string, sys_libdir->string))
++            entry = SV_LoadGameLibrary(sys_basedir->string, fs_game->string);
+     }

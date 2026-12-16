@@ -1,0 +1,726 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 2/3] macos/platform: carry forward Retina input, PressAndHold,
+ AppKit key scan, fullscreen Space vid_restart, and unfocused fps fixes under USE_QLMAC
+
+Re-guards all proven macOS platform fixes from patches/ioquakezero/0001
+(code/sdl/sdl_input.c) and patches/ioquakezero/0003 under USE_QLMAC:
+- code/sdl/sdl_input.c: handle SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED while
+  keeping windowed point dimensions in r_windowedWidth/r_windowedHeight,
+  scale pointer coordinates from window points to physical render pixels
+  in IN_PointerToRender, warp cursor to window point center in
+  IN_DeactivateMouse, dynamically gate SDL_StartTextInput/StopTextInput
+  to text-entry states, guard SDL_ClearComposition when inactive, sync
+  Sys_SetMacGameplayKeys, and ensure macOS Fullscreen Space re-entry
+  across vid_restart via Sys_EnsureMacFullscreenSpace.
+- code/sys/sys_osx.m & code/sys/sys_local.h: register
+  ApplePressAndHoldEnabled = NO, install Sys_SetMacGameplayKeys
+  -[NSApplication sendEvent:] hook suppressing non-Command gameplay key
+  repeats from triggering 30 Hz AppKit/libMTLHud sendAction: scans while
+  passing Shift+F7..F12 through for Metal Performance HUD shortcuts, and
+  implement Sys_EnsureMacFullscreenSpace observing Space enter/exit/fail
+  notifications with 1.0 s Space-exit settle wait and {0.5, 1.0, 2.0, 4.0} s
+  retry backoff (up to 5 tries) matching 0003-winemac-fullscreen-space.patch.
+- code/sys/sys_main.c: set SDL_HINT_MAC_PRESS_AND_HOLD=0 before SDL_Init.
+- code/qcommon/common.c: keep com_maxfpsUnfocused default at "0" and
+  run one-time com_qlmacConfigVersion migration ("60" -> "0").
+
+Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+---
+ code/qcommon/common.c |  31 +++++
+ code/sdl/sdl_input.c  | 169 ++++++++++++++++++++++++++-
+ code/sys/sys_local.h  |   4 +
+ code/sys/sys_main.c   |   3 +
+ code/sys/sys_osx.m    | 307 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 512 insertions(+), 2 deletions(-)
+
+diff --git a/code/qcommon/common.c b/code/qcommon/common.c
+index d702c48..c5ed235 100644
+--- a/code/qcommon/common.c
++++ b/code/qcommon/common.c
+@@ -1890,7 +1890,9 @@ static void Com_MigrateConfig(void) {
+             const char* oldValue;
+             const char* newValue;
+         } defaults[] = {
++#ifndef USE_QLMAC
+             {"com_maxfpsUnfocused", "0", "60"},
++#endif
+             {"com_maxfpsMinimized", "0", "10"},
+         };
+         int i;
+@@ -1923,6 +1925,25 @@ static void Com_MigrateConfig(void) {
+         Cvar_Set("com_configVersion", va("%i", COM_CONFIG_VERSION));
+ }
+ 
++#ifdef USE_QLMAC
++#define COM_QLMAC_CONFIG_VERSION 1
++
++static void Com_MigrateQlmacConfig(void) {
++    cvar_t* version = Cvar_Get("com_qlmacConfigVersion", "0", CVAR_ARCHIVE);
++
++    if (version->integer < 1) {
++        if (Cvar_Flags("com_maxfpsUnfocused") != CVAR_NONEXISTENT &&
++            !strcmp(Cvar_VariableString("com_maxfpsUnfocused"), "60")) {
++            Cvar_Set("com_maxfpsUnfocused", "0");
++        }
++    }
++
++    if (version->integer != COM_QLMAC_CONFIG_VERSION) {
++        Cvar_Set("com_qlmacConfigVersion", va("%i", COM_QLMAC_CONFIG_VERSION));
++    }
++}
++#endif
++
+ static void Com_CheckCrash(void) {
+     com_ignoreCrash = Cvar_Get("com_ignoreCrash", "0", 0);
+     com_crashed = Cvar_Get("com_crashed", "0", CVAR_ROM);
+@@ -1977,8 +1998,14 @@ void Com_ExecuteCfg(void) {
+ 
+         if (readConfig) {
+             Com_MigrateConfig();
++#ifdef USE_QLMAC
++            Com_MigrateQlmacConfig();
++#endif
+         } else {
+             Cvar_Get("com_configVersion", va("%i", COM_CONFIG_VERSION), CVAR_ARCHIVE);
++#ifdef USE_QLMAC
++            Cvar_Get("com_qlmacConfigVersion", va("%i", COM_QLMAC_CONFIG_VERSION), CVAR_ARCHIVE);
++#endif
+         }
+     }
+ }
+@@ -2134,7 +2161,11 @@ void Com_Init(char* commandLine) {
+     com_ansiColor = Cvar_Get("com_ansiColor", "0", CVAR_ARCHIVE);
+ 
+     com_unfocused = Cvar_Get("com_unfocused", "0", CVAR_ROM);
++#ifdef USE_QLMAC
++    com_maxfpsUnfocused = Cvar_Get("com_maxfpsUnfocused", "0", CVAR_ARCHIVE);
++#else
+     com_maxfpsUnfocused = Cvar_Get("com_maxfpsUnfocused", "60", CVAR_ARCHIVE);
++#endif
+     com_minimized = Cvar_Get("com_minimized", "0", CVAR_ROM);
+     com_maxfpsMinimized = Cvar_Get("com_maxfpsMinimized", "10", CVAR_ARCHIVE);
+     com_busyWait = Cvar_Get("com_busyWait", "0", CVAR_ARCHIVE);
+diff --git a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
+index 7a64ceb..e65bc4d 100644
+--- a/code/sdl/sdl_input.c
++++ b/code/sdl/sdl_input.c
+@@ -44,6 +44,9 @@ static int64_t in_rateUsTotal, in_rateUsMax, in_rateStartUs;
+ static int in_rateWanted, in_rateFrames, in_rateEvents, in_rateMouse, in_rateMaxFrame;
+ 
+ static qboolean mouseActive = qfalse;
++#ifdef USE_QLMAC
++static qboolean textInputActive = qfalse;
++#endif
+ 
+ static cvar_t* in_mouse = NULL;
+ static cvar_t* in_mouseMode = NULL;
+@@ -413,8 +416,19 @@ static void IN_DeactivateMouse(qboolean isFullscreen) {
+ 
+         IN_ReleaseMouse();
+ 
+-        if (SDL_GetWindowFlags(SDL_window) & SDL_WINDOW_MOUSE_FOCUS)
++        if (SDL_GetWindowFlags(SDL_window) & SDL_WINDOW_MOUSE_FOCUS) {
++#ifdef USE_QLMAC
++            int w, h;
++
++            if (SDL_GetWindowSize(SDL_window, &w, &h) && w > 0 && h > 0) {
++                SDL_WarpMouseInWindow(SDL_window, w / 2.0f, h / 2.0f);
++            } else {
++                SDL_WarpMouseInWindow(SDL_window, cls.glconfig.vidWidth / 2.0f, cls.glconfig.vidHeight / 2.0f);
++            }
++#else
+             SDL_WarpMouseInWindow(SDL_window, cls.glconfig.vidWidth / 2.0f, cls.glconfig.vidHeight / 2.0f);
++#endif
++        }
+ 
+         mouseActive = qfalse;
+     }
+@@ -881,6 +895,19 @@ static void IN_JoyMove(void) {
+ }
+ 
+ static void IN_PointerToRender(float* mx, float* my) {
++#ifdef USE_QLMAC
++    int w, h;
++
++    if (!SDL_window || !SDL_GetWindowSize(SDL_window, &w, &h)) {
++        return;
++    }
++    if (w <= 0 || h <= 0 || cls.glconfig.vidWidth <= 0 || cls.glconfig.vidHeight <= 0 ||
++        (w == cls.glconfig.vidWidth && h == cls.glconfig.vidHeight)) {
++        return;
++    }
++    *mx *= (float)cls.glconfig.vidWidth / w;
++    *my *= (float)cls.glconfig.vidHeight / h;
++#else
+     int pw, ph, w, h;
+ 
+     if (!SDL_window || !SDL_GetWindowSizeInPixels(SDL_window, &pw, &ph) || !SDL_GetWindowSize(SDL_window, &w, &h)) {
+@@ -891,6 +918,7 @@ static void IN_PointerToRender(float* mx, float* my) {
+     }
+     *mx *= (float)cls.glconfig.vidWidth / w;
+     *my *= (float)cls.glconfig.vidHeight / h;
++#endif
+ }
+ 
+ static void IN_InputRateReport(void) {
+@@ -936,7 +964,13 @@ static void IN_ClearDeadKey(void) {
+     memset(state, 0, sizeof(state));
+     ToUnicodeEx(VK_SPACE, MapVirtualKeyW(VK_SPACE, MAPVK_VK_TO_VSC), state, out, ARRAY_LEN(out), 0, GetKeyboardLayout(0));
+ #endif
++#ifdef USE_QLMAC
++    if (textInputActive && SDL_window) {
++        SDL_ClearComposition(SDL_window);
++    }
++#else
+     SDL_ClearComposition(SDL_window);
++#endif
+ }
+ 
+ static void IN_ProcessEvents(void) {
+@@ -1099,11 +1133,27 @@ static void IN_ProcessEvents(void) {
+                 Cbuf_ExecuteText(EXEC_NOW, "quit Closed window\n");
+                 break;
+ 
+-            case SDL_EVENT_WINDOW_RESIZED: {
++            case SDL_EVENT_WINDOW_RESIZED:
++#ifdef USE_QLMAC
++            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
++#endif
++                {
+                     int width, height;
++#ifdef USE_QLMAC
++                    int winWidth = e.window.data1;
++                    int winHeight = e.window.data2;
+ 
++                    if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
++                        SDL_GetWindowSize(SDL_window, &winWidth, &winHeight);
++                    }
++                    if (!SDL_GetWindowSizeInPixels(SDL_window, &width, &height) || width <= 0 || height <= 0) {
++                        width = winWidth;
++                        height = winHeight;
++                    }
++#else
+                     width = e.window.data1;
+                     height = e.window.data2;
++#endif
+ 
+                     {
+                         SDL_WindowFlags wflags = SDL_GetWindowFlags(SDL_window);
+@@ -1122,8 +1172,13 @@ static void IN_ProcessEvents(void) {
+                     }
+ 
+                     if (!Cvar_VariableIntegerValue("r_fullscreen")) {
++#ifdef USE_QLMAC
++                        Cvar_SetValue("r_windowedWidth", winWidth);
++                        Cvar_SetValue("r_windowedHeight", winHeight);
++#else
+                         Cvar_SetValue("r_windowedWidth", width);
+                         Cvar_SetValue("r_windowedHeight", height);
++#endif
+                         Cvar_Set("r_windowedMode", "-1");
+                     }
+ 
+@@ -1191,12 +1246,86 @@ static void IN_SyncFocus(void) {
+     }
+ }
+ 
++#ifdef USE_QLMAC
++static qboolean IN_WantTextInput(void) {
++    if (CL_IntroActive()) {
++        return qfalse;
++    }
++    if ((Key_GetCatcher() & (KEYCATCH_CONSOLE | KEYCATCH_MESSAGE | KEYCATCH_UI)) != 0) {
++        return qtrue;
++    }
++    if (CL_DemoWindowOpen() || clc.state == CA_DISCONNECTED) {
++        return qtrue;
++    }
++    return qfalse;
++}
++
++#ifdef __APPLE__
++static void IN_SyncMacGameplayKeys(void) {
++    void* nswindow = NULL;
++
++    if (SDL_window && SDL_WasInit(SDL_INIT_VIDEO)) {
++        nswindow = SDL_GetPointerProperty(SDL_GetWindowProperties(SDL_window),
++                                          SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
++    }
++    Sys_SetMacGameplayKeys(nswindow, (!textInputActive && nswindow != NULL) ? qtrue : qfalse);
++}
++
++static void IN_SyncMacFullscreenSpace(void) {
++    void* nswindow = NULL;
++    qboolean wantFullscreen = qfalse;
++
++    if (SDL_window && SDL_WasInit(SDL_INIT_VIDEO)) {
++        nswindow = SDL_GetPointerProperty(SDL_GetWindowProperties(SDL_window),
++                                          SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
++        if (nswindow && Cvar_VariableIntegerValue("r_fullscreen") == 2 &&
++            SDL_GetHintBoolean(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, true)) {
++            wantFullscreen = qtrue;
++        }
++    }
++    Sys_EnsureMacFullscreenSpace(nswindow, wantFullscreen);
++}
++#endif
++
++static void IN_SyncTextInput(void) {
++    qboolean want;
++
++    if (!SDL_window || !SDL_WasInit(SDL_INIT_VIDEO)) {
++        textInputActive = qfalse;
++#ifdef __APPLE__
++        Sys_SetMacGameplayKeys(NULL, qfalse);
++#endif
++        return;
++    }
++
++    want = IN_WantTextInput();
++    if (want == textInputActive) {
++        return;
++    }
++
++    if (want) {
++        if (SDL_StartTextInput(SDL_window)) {
++            textInputActive = qtrue;
++        }
++    } else {
++        SDL_StopTextInput(SDL_window);
++        textInputActive = qfalse;
++    }
++#ifdef __APPLE__
++    IN_SyncMacGameplayKeys();
++#endif
++}
++#endif
++
+ void IN_Frame(void) {
+     static qboolean menuPointerSeen;
+     qboolean loading;
+ 
+     IN_JoyMove();
+     IN_SyncFocus();
++#ifdef USE_QLMAC
++    IN_SyncTextInput();
++#endif
+ 
+     loading = (clc.state != CA_DISCONNECTED && clc.state != CA_ACTIVE);
+ 
+@@ -1407,7 +1536,16 @@ void IN_Init(void* windowData) {
+     SDL_SetEventEnabled(SDL_EVENT_DROP_FILE, true);
+ #endif
+ 
++#ifdef USE_QLMAC
++    textInputActive = (SDL_window && SDL_TextInputActive(SDL_window)) ? qtrue : qfalse;
++    IN_SyncTextInput();
++#ifdef __APPLE__
++    IN_SyncMacGameplayKeys();
++    IN_SyncMacFullscreenSpace();
++#endif
++#else
+     SDL_StartTextInput(SDL_window);
++#endif
+ 
+     SDL_AddEventWatch(IN_FocusWatch, NULL);
+ #ifdef _WIN32
+@@ -1447,7 +1585,25 @@ void IN_Shutdown(void) {
+     IN_HookWindow(qfalse);
+ #endif
+ 
++#ifdef USE_QLMAC
++    if (SDL_window && textInputActive) {
++        SDL_StopTextInput(SDL_window);
++    }
++    textInputActive = qfalse;
++#ifdef __APPLE__
++    {
++        void* nswindow = NULL;
++        if (SDL_window && SDL_WasInit(SDL_INIT_VIDEO)) {
++            nswindow = SDL_GetPointerProperty(SDL_GetWindowProperties(SDL_window),
++                                              SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
++        }
++        Sys_SetMacGameplayKeys(NULL, qfalse);
++        Sys_EnsureMacFullscreenSpace(nswindow, qfalse);
++    }
++#endif
++#else
+     SDL_StopTextInput(SDL_window);
++#endif
+ 
+     IN_DeactivateMouse(Cvar_VariableIntegerValue("r_fullscreen") != 0);
+     mouseAvailable = qfalse;
+@@ -1460,6 +1616,15 @@ void IN_Shutdown(void) {
+ void IN_Restart(void) {
+     Cmd_RemoveCommand("inputrate");
+     SDL_RemoveEventWatch(IN_FocusWatch, NULL);
++#ifdef USE_QLMAC
++    if (SDL_window && textInputActive) {
++        SDL_StopTextInput(SDL_window);
++    }
++    textInputActive = qfalse;
++#ifdef __APPLE__
++    Sys_SetMacGameplayKeys(NULL, qfalse);
++#endif
++#endif
+ 
+     IN_ShutdownJoystick();
+     IN_Init(SDL_window);
+diff --git a/code/sys/sys_local.h b/code/sys/sys_local.h
+index 7bac245..d0ca42d 100644
+--- a/code/sys/sys_local.h
++++ b/code/sys/sys_local.h
+@@ -40,6 +40,10 @@ unsigned int CON_LogRead(char* out, unsigned int outSize);
+ #ifdef __APPLE__
+ char* Sys_StripAppBundle(char* pwd);
+ void Sys_DisableStateRestoration(void);
++#ifdef USE_QLMAC
++void Sys_SetMacGameplayKeys(void* nswindow, qboolean suppress);
++void Sys_EnsureMacFullscreenSpace(void* nswindow, qboolean wantFullscreen);
++#endif
+ #endif
+ 
+ char* Sys_BinaryPath(void);
+diff --git a/code/sys/sys_main.c b/code/sys/sys_main.c
+index 07545a5..fa5e257 100644
+--- a/code/sys/sys_main.c
++++ b/code/sys/sys_main.c
+@@ -563,6 +563,9 @@ int main(int argc, char** argv) {
+ 
+     Sys_DisableStateRestoration();
+ #endif
++#if defined(USE_QLMAC) && defined(SDL_HINT_MAC_PRESS_AND_HOLD)
++    SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
++#endif
+ 
+     Sys_ParseArgs(argc, argv);
+ 
+diff --git a/code/sys/sys_osx.m b/code/sys/sys_osx.m
+index bc8c3d5..942e4a5 100644
+--- a/code/sys/sys_osx.m
++++ b/code/sys/sys_osx.m
+@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include "sys_local.h"
+ 
+ #include <errno.h>
++#ifdef USE_QLMAC
++#include <objc/runtime.h>
++#endif
+ 
+ #import <Carbon/Carbon.h>
+ #import <Cocoa/Cocoa.h>
+@@ -101,10 +104,314 @@ void Sys_DisableStateRestoration( void )
+ {
+ 	[[NSUserDefaults standardUserDefaults] registerDefaults: @{
+ 		@"ApplePersistenceIgnoreState" : @YES,
++#ifdef USE_QLMAC
++		@"ApplePressAndHoldEnabled" : @NO,
++#endif
+ 		@"NSQuitAlwaysKeepsWindows" : @NO
+ 	}];
+ }
+ 
++#ifdef USE_QLMAC
++static void (*s_origNSAppSendEvent)(id, SEL, NSEvent *);
++static BOOL s_suppressGameplayAppKitKeys = NO;
++static __weak NSWindow *s_gameplayNSWindow = nil;
++
++/* SDL3's -[SDL3Application sendEvent:] dispatches key events to SDL via
++ * Cocoa_DispatchEvent before calling [super sendEvent:theEvent] (-[NSApplication
++ * sendEvent:]). During live gameplay (text input off), forwarding non-Command
++ * keyDown/keyUp repeats to AppKit triggers NSMenu performKeyEquivalent: scans
++ * and sendAction: (rebuilding libMTLHud's menu at 30 Hz when MTL_HUD_ENABLED=1).
++ * Intercept -[NSApplication sendEvent:] after SDL has already consumed the event,
++ * while passing Command shortcuts (Cmd-Q/H/M/W), Shift+F7..F12 (Metal HUD),
++ * text-input states, FlagsChanged (CapsLock), modal dialogs/sheets, and menu
++ * tracking through. */
++static BOOL QL_IsMetalHudShortcut(NSEvent *theEvent)
++{
++	if (([theEvent modifierFlags] & NSEventModifierFlagShift) == 0) {
++		return NO;
++	}
++	switch ([theEvent keyCode]) {
++		case kVK_F7:
++		case kVK_F8:
++		case kVK_F9:
++		case kVK_F10:
++		case kVK_F11:
++		case kVK_F12:
++			return YES;
++		default:
++			return NO;
++	}
++}
++
++static void QL_NSAppSendEvent(id self, SEL _cmd, NSEvent *theEvent)
++{
++	if (s_suppressGameplayAppKitKeys && theEvent) {
++		NSEventType type = [theEvent type];
++		if ((type == NSEventTypeKeyDown || type == NSEventTypeKeyUp) &&
++		    (([theEvent modifierFlags] & NSEventModifierFlagCommand) == 0) &&
++		    !QL_IsMetalHudShortcut(theEvent)) {
++			NSApplication *app = (NSApplication *)self;
++			NSWindow *gameWin = s_gameplayNSWindow;
++			NSWindow *evWin = [theEvent window];
++			NSRunLoopMode mode = [[NSRunLoop currentRunLoop] currentMode];
++			if (gameWin != nil && [app keyWindow] == gameWin &&
++			    (evWin == nil || evWin == gameWin) &&
++			    [app modalWindow] == nil && [gameWin attachedSheet] == nil &&
++			    (mode == nil || [mode isEqualToString:NSDefaultRunLoopMode])) {
++				return;
++			}
++		}
++	}
++	s_origNSAppSendEvent(self, _cmd, theEvent);
++}
++
++static void Sys_InstallSendEventHook(void)
++{
++	static dispatch_once_t onceToken;
++	dispatch_once(&onceToken, ^{
++		Method method = class_getInstanceMethod([NSApplication class], @selector(sendEvent:));
++		if (!method) {
++			return;
++		}
++		IMP orig = method_getImplementation(method);
++		if (!orig || orig == (IMP)QL_NSAppSendEvent) {
++			return;
++		}
++		s_origNSAppSendEvent = (void (*)(id, SEL, NSEvent *))orig;
++		method_setImplementation(method, (IMP)QL_NSAppSendEvent);
++	});
++}
++
++void Sys_SetMacGameplayKeys(void *nswindow, qboolean suppress)
++{
++	if (!nswindow) {
++		s_gameplayNSWindow = nil;
++		s_suppressGameplayAppKitKeys = NO;
++		return;
++	}
++	Sys_InstallSendEventHook();
++	s_gameplayNSWindow = (__bridge NSWindow *)nswindow;
++	s_suppressGameplayAppKitKeys = suppress ? YES : NO;
++}
++
++#define QL_FULLSCREEN_SPACE_TRIES  5
++#define QL_FULLSCREEN_SPACE_SETTLE 1.0
++
++static NSTimeInterval s_fullscreenSpaceLeftTime = 0.0;
++static __weak NSWindow *s_fullscreenWindow = nil;
++static BOOL s_fullscreenSpaceWanted = NO;
++static BOOL s_fullscreenSpaceDone = NO;
++static BOOL s_fullscreenSpacePending = NO;
++static BOOL s_fullscreenSpaceEntering = NO;
++static int s_fullscreenSpaceTries = 0;
++static uint64_t s_fullscreenSpaceGen = 0;
++
++static void QL_ScheduleFullscreenSpaceTry(NSTimeInterval delay);
++
++static void QL_TryFullscreenSpace(uint64_t gen)
++{
++	if (gen != s_fullscreenSpaceGen) {
++		return;
++	}
++	s_fullscreenSpacePending = NO;
++
++	NSWindow *win = s_fullscreenWindow;
++	if (!s_fullscreenSpaceWanted || s_fullscreenSpaceDone || s_fullscreenSpaceEntering || !win) {
++		return;
++	}
++	if (([win styleMask] & NSWindowStyleMaskFullScreen) != 0) {
++		s_fullscreenSpaceDone = YES;
++		return;
++	}
++	if (![win isVisible] || [win isMiniaturized]) {
++		return;
++	}
++
++	NSTimeInterval sinceLeft = [[NSProcessInfo processInfo] systemUptime] - s_fullscreenSpaceLeftTime;
++	if (s_fullscreenSpaceLeftTime > 0.0 && sinceLeft >= 0.0 && sinceLeft < QL_FULLSCREEN_SPACE_SETTLE) {
++		QL_ScheduleFullscreenSpaceTry(0.0);
++		return;
++	}
++
++	if (s_fullscreenSpaceTries > 0 && ![NSApp isActive]) {
++		return;
++	}
++
++	[win setCollectionBehavior:([win collectionBehavior] | NSWindowCollectionBehaviorFullScreenPrimary)];
++	s_fullscreenSpaceTries++;
++	[win toggleFullScreen:nil];
++}
++
++static void QL_ScheduleFullscreenSpaceTry(NSTimeInterval delay)
++{
++	NSTimeInterval sinceLeft = [[NSProcessInfo processInfo] systemUptime] - s_fullscreenSpaceLeftTime;
++
++	if (s_fullscreenSpaceLeftTime > 0.0 && sinceLeft >= 0.0 && sinceLeft < QL_FULLSCREEN_SPACE_SETTLE) {
++		NSTimeInterval need = QL_FULLSCREEN_SPACE_SETTLE - sinceLeft;
++		if (delay < need) {
++			delay = need;
++		}
++	}
++
++	s_fullscreenSpacePending = YES;
++	uint64_t gen = s_fullscreenSpaceGen;
++	if (delay <= 0.0) {
++		dispatch_async(dispatch_get_main_queue(), ^{
++			QL_TryFullscreenSpace(gen);
++		});
++	} else {
++		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * (double)NSEC_PER_SEC)),
++		               dispatch_get_main_queue(), ^{
++			QL_TryFullscreenSpace(gen);
++		});
++	}
++}
++
++static void QL_FullscreenSpaceRefused(void)
++{
++	static const NSTimeInterval delays[QL_FULLSCREEN_SPACE_TRIES - 1] = { 0.5, 1.0, 2.0, 4.0 };
++
++	if (!s_fullscreenSpaceWanted || s_fullscreenSpaceDone || s_fullscreenSpacePending) {
++		return;
++	}
++	if (s_fullscreenSpaceTries == 0) {
++		s_fullscreenSpaceTries = 1;
++	}
++	if (s_fullscreenSpaceTries >= QL_FULLSCREEN_SPACE_TRIES) {
++		s_fullscreenSpaceDone = YES;
++		return;
++	}
++	QL_ScheduleFullscreenSpaceTry(delays[s_fullscreenSpaceTries - 1]);
++}
++
++@interface QLFullscreenSpaceObserver : NSObject
++- (void)windowWillEnterFullScreen:(NSNotification *)note;
++- (void)windowDidEnterFullScreen:(NSNotification *)note;
++- (void)windowDidExitFullScreen:(NSNotification *)note;
++- (void)windowDidFailToEnterFullScreen:(NSNotification *)note;
++- (void)windowDidBecomeKey:(NSNotification *)note;
++@end
++
++@implementation QLFullscreenSpaceObserver
++- (void)windowWillEnterFullScreen:(NSNotification *)note
++{
++	if ([note object] == s_fullscreenWindow) {
++		s_fullscreenSpaceEntering = YES;
++	}
++}
++
++- (void)windowDidEnterFullScreen:(NSNotification *)note
++{
++	if ([note object] == s_fullscreenWindow) {
++		s_fullscreenSpaceEntering = NO;
++		s_fullscreenSpaceDone = YES;
++	}
++}
++
++- (void)windowDidExitFullScreen:(NSNotification *)note
++{
++	s_fullscreenSpaceLeftTime = [[NSProcessInfo processInfo] systemUptime];
++	if ([note object] == s_fullscreenWindow) {
++		s_fullscreenSpaceEntering = NO;
++	}
++}
++
++- (void)windowDidFailToEnterFullScreen:(NSNotification *)note
++{
++	if ([note object] == s_fullscreenWindow) {
++		s_fullscreenSpaceEntering = NO;
++		QL_FullscreenSpaceRefused();
++	}
++}
++
++- (void)windowDidBecomeKey:(NSNotification *)note
++{
++	if ([note object] == s_fullscreenWindow &&
++	    s_fullscreenSpaceWanted && !s_fullscreenSpaceDone &&
++	    !s_fullscreenSpacePending && !s_fullscreenSpaceEntering &&
++	    s_fullscreenSpaceTries > 0 && s_fullscreenSpaceTries < QL_FULLSCREEN_SPACE_TRIES) {
++		QL_ScheduleFullscreenSpaceTry(0.0);
++	}
++}
++@end
++
++static QLFullscreenSpaceObserver *s_fullscreenObserver = nil;
++
++static void Sys_InstallFullscreenSpaceObservers(void)
++{
++	static dispatch_once_t onceToken;
++	dispatch_once(&onceToken, ^{
++		NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
++		s_fullscreenObserver = [QLFullscreenSpaceObserver new];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowWillEnterFullScreen:)
++		           name:NSWindowWillEnterFullScreenNotification
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidEnterFullScreen:)
++		           name:NSWindowDidEnterFullScreenNotification
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidExitFullScreen:)
++		           name:NSWindowDidExitFullScreenNotification
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidFailToEnterFullScreen:)
++		           name:@"NSWindowDidFailToEnterFullScreenNotification"
++		         object:nil];
++		[nc addObserver:s_fullscreenObserver
++		       selector:@selector(windowDidBecomeKey:)
++		           name:NSWindowDidBecomeKeyNotification
++		         object:nil];
++	});
++}
++
++void Sys_EnsureMacFullscreenSpace(void *nswindow, qboolean wantFullscreen)
++{
++	Sys_InstallFullscreenSpaceObservers();
++
++	if (!nswindow || !wantFullscreen) {
++		if (nswindow) {
++			NSWindow *oldWin = (__bridge NSWindow *)nswindow;
++			if (([oldWin styleMask] & NSWindowStyleMaskFullScreen) != 0) {
++				s_fullscreenSpaceLeftTime = [[NSProcessInfo processInfo] systemUptime];
++			}
++		}
++		s_fullscreenWindow = nil;
++		s_fullscreenSpaceWanted = NO;
++		s_fullscreenSpaceDone = NO;
++		s_fullscreenSpacePending = NO;
++		s_fullscreenSpaceEntering = NO;
++		s_fullscreenSpaceTries = 0;
++		s_fullscreenSpaceGen++;
++		return;
++	}
++
++	NSWindow *win = (__bridge NSWindow *)nswindow;
++	if (win == s_fullscreenWindow && s_fullscreenSpaceWanted) {
++		if (([win styleMask] & NSWindowStyleMaskFullScreen) != 0) {
++			s_fullscreenSpaceDone = YES;
++		}
++		return;
++	}
++
++	s_fullscreenWindow = win;
++	s_fullscreenSpaceWanted = YES;
++	s_fullscreenSpacePending = NO;
++	s_fullscreenSpaceEntering = NO;
++	s_fullscreenSpaceDone = (([win styleMask] & NSWindowStyleMaskFullScreen) != 0) ? YES : NO;
++	s_fullscreenSpaceTries = 0;
++	s_fullscreenSpaceGen++;
++
++	if (!s_fullscreenSpaceDone) {
++		NSTimeInterval sinceLeft = [[NSProcessInfo processInfo] systemUptime] - s_fullscreenSpaceLeftTime;
++		if (s_fullscreenSpaceLeftTime > 0.0 && sinceLeft >= 0.0 && sinceLeft < QL_FULLSCREEN_SPACE_SETTLE) {
++			QL_ScheduleFullscreenSpaceTry(0.1);
++		}
++	}
++}
++#endif
++
+ char *Sys_DefaultAppPath( void )
+ {
+ 	static char resourcePath[MAX_OSPATH];

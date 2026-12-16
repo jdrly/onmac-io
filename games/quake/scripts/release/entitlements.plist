@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- None. The game's programs are all signed by the one identity (the game, glmt's library, the
+     game's own code library), so the hardened runtime's library validation lets them load each
+     other, and nothing here writes or runs code of its own making. -->
+<dict/>
+</plist>

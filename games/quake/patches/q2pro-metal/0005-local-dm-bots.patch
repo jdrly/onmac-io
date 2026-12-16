@@ -1,0 +1,414 @@
+diff --git a/meson.build b/meson.build
+index 4a7249d5..eff351b2 100644
+--- a/meson.build
++++ b/meson.build
+@@ -112,2 +112,3 @@ game_src = [
+   'src/game/g_ai.c',
++  'src/game/g_bot.c',
+   'src/game/g_chase.c',
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index e935e8b0..3a0b89b6 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -206,2 +206,3 @@ begin startserver
+     field --integer --width 3 "max players" maxclients
++    values --status "Local deathmatch only" "bots" bot_count 0 1 2 3 4 5 6 7 8
+     field --width 16 "host name" hostname
+@@ -209,3 +210,3 @@ begin startserver
+     action --align "deathmatch flags..." pushmenu gameflags
+-    action --align "begin game!" "forcemenuoff; if $coop == 1 then deathmatch 0 else deathmatch 1; map $_ui_nextserver force"
++    action --align "begin game!" "if $sv_running != 0 then killserver; forcemenuoff; if $coop == 1 then deathmatch 0 else deathmatch 1; if $coop == 0 then if $maxclients <= 0$bot_count then maxclients 8; if $coop == 0 then if 0$bot_count == 8 then if $maxclients == 8 then maxclients 9; map $_ui_nextserver force"
+ end
+diff --git a/src/game/g_bot.c b/src/game/g_bot.c
+new file mode 100644
+index 00000000..fe461757
+--- /dev/null
++++ b/src/game/g_bot.c
+@@ -0,0 +1,324 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "g_local.h"
++
++#define MAX_BOTS 8
++#define MAX_NODES 256
++
++typedef struct {
++    edict_t *ent;
++    int links[12], count;
++} node_t;
++
++typedef struct {
++    edict_t *ent;
++    node_t *goal, *last;
++    int deadline, escape, moves, ticks;
++    float heading;
++} bot_t;
++
++static cvar_t *bot_count, *bot_skill;
++static edict_t *host;
++static bot_t bots[MAX_BOTS];
++static node_t nodes[MAX_NODES];
++static int num_nodes;
++
++static bool enabled(void)
++{
++    return deathmatch->value && !coop->value && !dedicated->value;
++}
++
++static int bounded(const char *s, int max)
++{
++    long n = strtol(s, NULL, 10);
++    return n < 0 ? 0 : n > max ? max : (int)n;
++}
++
++void Bot_Init(void)
++{
++    cvar_t *menu = gi.cvar("bot_count", NULL, 0);
++    int count = menu ? bounded(menu->string, MAX_BOTS) : 0;
++    bot_count = gi.cvar("bot_count", "0", 0);
++    gi.cvar_forceset("bot_count", va("%d", count));
++    bot_skill = gi.cvar("bot_skill", "1", 0);
++    host = NULL;
++}
++
++static void remove_bot(bot_t *bot)
++{
++    edict_t *ent = bot->ent;
++    gi.dprintf("bot %s ticks=%d moves=%d score=%d\n", ent->client->pers.netname,
++               bot->ticks, bot->moves, ent->client->resp.score);
++    ClientDisconnect(ent);
++    gi.configstring(game.csr.playerskins + (ent - g_edicts - 1), "");
++    memset(ent->client, 0, sizeof(*ent->client));
++    memset(bot, 0, sizeof(*bot));
++}
++
++void Bot_Clear(void)
++{
++    for (int i = 0; i < MAX_BOTS; i++)
++        if (bots[i].ent)
++            remove_bot(&bots[i]);
++    num_nodes = 0;
++}
++
++void Bot_Connect(edict_t *ent, const char *userinfo)
++{
++    for (int i = 0; i < MAX_BOTS; i++)
++        if (bots[i].ent == ent)
++            remove_bot(&bots[i]);
++    if (!strcmp(Info_ValueForKey(userinfo, "ip"), "loopback"))
++        host = ent;
++    else if (host == ent)
++        host = NULL;
++}
++
++static bool reachable(edict_t *from, edict_t *to)
++{
++    vec3_t delta;
++    VectorSubtract(to->s.origin, from->s.origin, delta);
++    if (delta[2] > 64 || delta[2] < -128 || VectorLengthSquared(delta) > 768 * 768)
++        return false;
++    return gi.trace(from->s.origin, NULL, NULL, to->s.origin, from, MASK_SOLID).fraction == 1;
++}
++
++static void build_graph(void)
++{
++    for (int i = game.maxclients + 1; i < globals.num_edicts && num_nodes < MAX_NODES; i++) {
++        edict_t *ent = &g_edicts[i];
++        if (ent->inuse && (ent->item || !strcmp(ent->classname, "info_player_deathmatch")))
++            nodes[num_nodes++] = (node_t){ .ent = ent };
++    }
++    for (int i = 0; i < num_nodes; i++) {
++        node_t *node = &nodes[i];
++        for (int j = 0; j < num_nodes && node->count < q_countof(node->links); j++)
++            if (i != j && reachable(node->ent, nodes[j].ent))
++                node->links[node->count++] = j;
++    }
++}
++
++static void add_bots(int count, const char *name)
++{
++    static const char *skins[] = { "male/grunt", "female/athena", "male/viper", "female/brianna",
++                                   "cyborg/oni911", "male/major", "female/venus", "male/recon" };
++    for (int i = 0; i < MAX_BOTS && count; i++) {
++        if (bots[i].ent)
++            continue;
++        int slot = game.maxclients;
++        while (slot > 1 && (g_edicts[slot].inuse || g_edicts[slot].client->pers.connected))
++            slot--;
++        if (slot <= 1)
++            break;
++
++        if (!num_nodes)
++            build_graph();
++        edict_t *ent = &g_edicts[slot];
++        bots[i].ent = ent;
++        memset(ent->client, 0, sizeof(*ent->client));
++        Q_snprintf(ent->client->pers.userinfo, MAX_INFO_STRING, "\\name\\%s\\skin\\%s\\fov\\90",
++                   name ? name : va("Bot%d", i + 1), skins[i]);
++        ClientBegin(ent);
++        bots[i].heading = ent->client->v_angle[YAW];
++        gi.dprintf("bot %s players/%.*s/tris.md2 skin=%s slot=%d\n", ent->client->pers.netname,
++                   (int)strcspn(skins[i], "/"), skins[i], skins[i], slot);
++        count--;
++    }
++    if (count)
++        gi.dprintf("No more free bot slots. Increase maxclients before starting the map.\n");
++}
++
++bool Bot_Command(edict_t *sender)
++{
++    int arg = sender ? 0 : 1;
++    const char *cmd = gi.argv(arg);
++    bool remove = !Q_stricmp(cmd, "removebots");
++    if (!remove && Q_stricmp(cmd, "addbot"))
++        return false;
++    if (!enabled() || (sender && sender != host) || level.intermission_framenum)
++        return true;
++    if (remove) {
++        gi.cvar_set("bot_count", "0");
++        Bot_Clear();
++        return true;
++    }
++
++    const char *name = gi.argv(arg + 1);
++    if (!*name || (sender && strspn(name, "0123456789") == strlen(name))) {
++        add_bots(*name ? bounded(name, MAX_BOTS) : 1, NULL);
++    } else {
++        for (const char *p = name; *p; p++)
++            if (!Q_ispath(*p) && *p != ' ')
++                return true;
++        char short_name[sizeof(game.clients->pers.netname)];
++        Q_strlcpy(short_name, name, sizeof(short_name));
++        if (!COM_IsWhite(short_name))
++            add_bots(1, short_name);
++    }
++    return true;
++}
++
++static void navigate(bot_t *bot)
++{
++    edict_t *ent = bot->ent;
++    node_t *at = NULL;
++    if (bot->goal && Distance(ent->s.origin, bot->goal->ent->s.origin) < 40) {
++        at = bot->goal;
++        bot->goal = NULL;
++    }
++    if (!bot->goal || level.framenum >= bot->deadline) {
++        float best = -1;
++        bot->goal = NULL;
++        for (int i = 0; i < (at ? at->count : num_nodes); i++) {
++            node_t *node = &nodes[at ? at->links[i] : i];
++            edict_t *dest = node->ent;
++            if (!dest->inuse || Distance(ent->s.origin, dest->s.origin) < 40 || !reachable(ent, dest))
++                continue;
++            float score = frand();
++            if (dest->item && dest->solid == SOLID_TRIGGER)
++                score += (dest->item->flags & IT_WEAPON) ? 1 : 0.5f;
++            if (node == bot->last)
++                score *= 0.1f;
++            if (score > best) {
++                best = score;
++                bot->goal = node;
++            }
++        }
++        bot->last = at;
++        bot->deadline = level.framenum + 32;
++    }
++    if (bot->goal) {
++        vec3_t delta;
++        VectorSubtract(bot->goal->ent->s.origin, ent->s.origin, delta);
++        bot->heading = RAD2DEG(atan2f(delta[1], delta[0]));
++    }
++}
++
++static edict_t *target(edict_t *ent, vec3_t aim)
++{
++    edict_t *enemy = NULL;
++    vec3_t eye;
++    VectorCopy(ent->s.origin, eye);
++    eye[2] += ent->viewheight;
++    float best = 2048;
++    for (int i = 1; i <= game.maxclients; i++) {
++        edict_t *other = &g_edicts[i];
++        if (other == ent || !other->inuse || other->health <= 0 || other->client->resp.spectator)
++            continue;
++        float range = Distance(eye, other->s.origin);
++        if (range >= best || !gi.inPVS(eye, other->s.origin))
++            continue;
++        trace_t tr = gi.trace(eye, NULL, NULL, other->s.origin, ent, MASK_SHOT);
++        if (tr.ent != other)
++            continue;
++        best = range;
++        enemy = other;
++        VectorSubtract(other->s.origin, eye, aim);
++    }
++    return enemy;
++}
++
++static void choose_weapon(gclient_t *cl, float range)
++{
++    const char *choices[] = {
++        range < 220 ? "Super Shotgun" : "Railgun",
++        range > 180 ? "Rocket Launcher" : "Chaingun",
++        "HyperBlaster", "Chaingun", "Railgun", "Super Shotgun",
++        range < 400 ? "Shotgun" : "Machinegun", "Machinegun", "Shotgun", "Blaster"
++    };
++    for (int i = 0; i < q_countof(choices); i++) {
++        const gitem_t *item = FindItem(choices[i]);
++        if (!cl->pers.inventory[ITEM_INDEX(item)])
++            continue;
++        if (item->ammo && cl->pers.inventory[ITEM_INDEX(FindItem(item->ammo))] < item->quantity)
++            continue;
++        if (item != cl->pers.weapon)
++            cl->newweapon = item;
++        return;
++    }
++}
++
++static void move_bot(bot_t *bot, usercmd_t *cmd, float yaw)
++{
++    edict_t *ent = bot->ent;
++    vec3_t dir = { cosf(DEG2RAD(bot->heading)), sinf(DEG2RAD(bot->heading)), 0 };
++    vec3_t end, down;
++    VectorMA(ent->s.origin, 60, dir, end);
++    trace_t wall = gi.trace(ent->s.origin, ent->mins, ent->maxs, end, ent, MASK_PLAYERSOLID);
++    end[2] += 36;
++    VectorCopy(end, down);
++    down[2] -= 152;
++    trace_t floor = gi.trace(end, NULL, NULL, down, ent, MASK_SOLID | MASK_WATER);
++    bool stuck = ent->velocity[0] * ent->velocity[0] + ent->velocity[1] * ent->velocity[1] < 400;
++    if (ent->waterlevel >= 2)
++        cmd->upmove = 400;
++    else if (ent->groundentity) {
++        if (floor.fraction == 1 || floor.startsolid || (floor.contents & (CONTENTS_LAVA | CONTENTS_SLIME)) ||
++            (stuck && !(level.framenum % 5))) {
++            bot->heading += 100 + frand() * 160;
++            bot->escape = level.framenum + 6;
++            bot->goal = NULL;
++        } else if (wall.fraction < 1 || stuck) {
++            cmd->upmove = 400;
++        }
++    }
++    float angle = DEG2RAD(bot->heading - yaw);
++    cmd->forwardmove = 300 * cosf(angle);
++    cmd->sidemove = -300 * sinf(angle);
++}
++
++static void think(bot_t *bot)
++{
++    edict_t *ent = bot->ent;
++    gclient_t *cl = ent->client;
++    usercmd_t cmd = { .msec = BASE_FRAMETIME };
++    bot->ticks++;
++    if (ent->deadflag) {
++        if (level.framenum > cl->respawn_framenum)
++            cmd.buttons = BUTTON_ATTACK;
++        bot->goal = NULL;
++    } else {
++        int ability = bounded(bot_skill->string, 3);
++        vec3_t aim, angles = { 0, bot->heading, 0 };
++        edict_t *enemy = target(ent, aim);
++        if (enemy) {
++            float range = VectorLength(aim);
++            choose_weapon(cl, range);
++            vectoangles(aim, angles);
++            angles[YAW] += crand() * (3 - ability) * 2;
++            angles[PITCH] += crand() * (3 - ability);
++            if (level.framenum >= bot->escape)
++                bot->heading = angles[YAW] + ((level.framenum / 10 + ent->s.number) % 2 ? 1 : -1) *
++                               (range < 140 ? 125 : range < 500 ? 75 : 30);
++        } else if (level.framenum >= bot->escape) {
++            navigate(bot);
++            angles[YAW] = bot->heading;
++        }
++        bool aligned = true;
++        for (int i = 0; i < 2; i++) {
++            float delta = remainderf(angles[i] - cl->v_angle[i], 360);
++            float turn = 16 + 12 * ability;
++            aligned &= fabsf(delta) < turn + 5;
++            angles[i] = cl->v_angle[i] + Q_clipf(delta, -turn, turn);
++            cmd.angles[i] = ANGLE2SHORT(angles[i]) - cl->ps.pmove.delta_angles[i];
++        }
++        if (enemy && aligned)
++            cmd.buttons = BUTTON_ATTACK;
++        move_bot(bot, &cmd, angles[YAW]);
++    }
++    vec3_t before;
++    VectorCopy(ent->s.origin, before);
++    ClientThink(ent, &cmd);
++    if (DistanceSquared(before, ent->s.origin) > 1)
++        bot->moves++;
++}
++
++void Bot_Frame(void)
++{
++    if (!enabled() || level.intermission_framenum)
++        return;
++    if (level.framenum == 3)
++        add_bots(bounded(bot_count->string, MAX_BOTS), NULL);
++    for (int i = 0; i < MAX_BOTS; i++)
++        if (bots[i].ent)
++            think(&bots[i]);
++}
+diff --git a/src/game/g_cmds.c b/src/game/g_cmds.c
+index 8cddf335..4c04c279 100644
+--- a/src/game/g_cmds.c
++++ b/src/game/g_cmds.c
+@@ -845,2 +845,4 @@ void ClientCommand(edict_t *ent)
+     cmd = gi.argv(0);
++    if (Bot_Command(ent))
++        return;
+
+diff --git a/src/game/g_local.h b/src/game/g_local.h
+index 30c54032..e792b74d 100644
+--- a/src/game/g_local.h
++++ b/src/game/g_local.h
+@@ -586,2 +586,8 @@ void Cmd_Help_f(edict_t *ent);
+ void Cmd_Score_f(edict_t *ent);
++void Bot_Init(void);
++void Bot_Clear(void);
++void Bot_Connect(edict_t *ent, const char *userinfo);
++bool Bot_Command(edict_t *sender);
++void Bot_Frame(void);
++
+ void ClientCommand(edict_t *ent);
+diff --git a/src/game/g_main.c b/src/game/g_main.c
+index d3ac9329..53f7653a 100644
+--- a/src/game/g_main.c
++++ b/src/game/g_main.c
+@@ -82,2 +82,3 @@ static void ShutdownGame(void)
+     gi.dprintf("==== ShutdownGame ====\n");
++    Bot_Clear();
+
+@@ -128,2 +129,3 @@ static void InitGame(void)
+     coop = gi.cvar("coop", "0", CVAR_LATCH);
++    Bot_Init();
+     skill = gi.cvar("skill", "1", CVAR_LATCH);
+@@ -465,2 +467,3 @@ static void G_RunFrame(void)
+     level.time = level.framenum * FRAMETIME;
++    Bot_Frame();
+
+diff --git a/src/game/g_spawn.c b/src/game/g_spawn.c
+index 13fe21fe..ae72682a 100644
+--- a/src/game/g_spawn.c
++++ b/src/game/g_spawn.c
+@@ -637,2 +637,3 @@ void SpawnEntities(const char *mapname, const char *entities, const char *spawnp
+
++    Bot_Clear();
+     SaveClientData();
+diff --git a/src/game/g_svcmds.c b/src/game/g_svcmds.c
+index 9f8891a9..009e62db 100644
+--- a/src/game/g_svcmds.c
++++ b/src/game/g_svcmds.c
+@@ -285,2 +285,4 @@ void    ServerCommand(void)
+     cmd = gi.argv(1);
++    if (Bot_Command(NULL))
++        return;
+     if (Q_stricmp(cmd, "test") == 0)
+diff --git a/src/game/p_client.c b/src/game/p_client.c
+index 48026087..b519f6f2 100644
+--- a/src/game/p_client.c
++++ b/src/game/p_client.c
+@@ -1422,2 +1422,3 @@ qboolean ClientConnect(edict_t *ent, char *userinfo)
+     // they can connect
++    Bot_Connect(ent, userinfo);
+     ent->client = game.clients + (ent - g_edicts - 1);

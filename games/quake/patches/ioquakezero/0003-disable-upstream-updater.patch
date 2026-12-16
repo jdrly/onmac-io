@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 3/3] client: disable upstream GitHub/Quake Club auto-updater
+ under USE_QLMAC
+
+Under USE_QLMAC, lock cl_checkUpdates to 0 (CVAR_ROM) and disable upstream
+GitHub/Quake Club update checks, downloads, and exit-time binary replacement so
+upstream Apple OpenGL / MoltenVK releases can never overwrite a renderermtl
+build or signed app bundle. Keeps exported symbols (including randombytes for
+tweetnacl) intact.
+
+Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+---
+ code/client/cl_update.c | 54 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 54 insertions(+)
+
+diff --git a/code/client/cl_update.c b/code/client/cl_update.c
+index b03daad..05523ad 100644
+--- a/code/client/cl_update.c
++++ b/code/client/cl_update.c
+@@ -1,4 +1,57 @@
+ #include "client.h"
++
++#ifdef USE_QLMAC
++/* QL on Mac builds are updated through the bundle's own updater (or rebuilt from source),
++ * never overwritten in place by upstream GitHub/Quake Club releases. */
++void randombytes(unsigned char* out, unsigned long long len) {
++    while (len > 0) {
++        int n = len > 1024 ? 1024 : (int)len;
++
++        Com_RandomBytes(out, n);
++        out += n;
++        len -= (unsigned long long)n;
++    }
++}
++
++int CL_UpdateNotes(char* buf, int size) {
++    if (buf && size > 0) {
++        buf[0] = '\0';
++    }
++    return 0;
++}
++
++qboolean CL_ServerVerified(const netadr_t* adr) {
++    (void)adr;
++    return qfalse;
++}
++
++qboolean CL_ClubActive(void) {
++    return qfalse;
++}
++
++qhandle_t CL_ClubFlag(uint64_t steamId) {
++    (void)steamId;
++    return 0;
++}
++
++void CL_ClubClearShaders(void) {
++}
++
++void CL_UpdateApplyOnExit(void) {
++}
++
++void CL_UpdateInit(void) {
++    Cvar_Get("cl_checkUpdates", "0", CVAR_ROM);
++    Cvar_Get("cl_updateVersion", "", CVAR_ROM);
++    Cvar_Get("cl_updateStatus", "", CVAR_ROM);
++    Cvar_Get("cl_updateProgress", "0", CVAR_ROM);
++    Cvar_Get("cl_updateAuto", "0", CVAR_ROM);
++    Cvar_Get("cl_videoProgress", "0", CVAR_ROM);
++}
++
++void CL_UpdateFrame(void) {
++}
++#else
+ #include "../qcommon/json.h"
+ #include "../qcommon/unzip.h"
+ #include "tweetnacl.h"
+@@ -1547,3 +1600,4 @@ void CL_UpdateFrame(void) {
+     Cvar_Set("cl_updateAuto", clUpdateAsset[0] && clUpdateDir[0] ? "1" : "0");
+     Com_Printf("A new version of ioquakezero is available: %s\n%s\n", version, url);
+ }
++#endif

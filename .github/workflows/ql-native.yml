@@ -1,0 +1,451 @@
+name: QL Native (renderermtl)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - games/quake/renderermtl/**
+      - games/quake/patches/ioquakezero/**
+      - games/quake/glmt/host/applauncher.c
+      - games/quake/glmt/host/applauncher_handover.h
+      - games/quake/glmt/tools/flipread.py
+      - games/quake/glmt/LICENSE
+      - games/quake/app/kit/**
+      - games/quake/app/games/firststart/**
+      - games/quake/app/scripts/check-bundle.zsh
+      - games/quake/app/scripts/check-appcast.swift
+      - games/quake/app/scripts/testcopy.zsh
+      - games/quake/scripts/ql-native.zsh
+      - games/quake/scripts/common.zsh
+      - games/quake/scripts/platform.zsh
+      - games/quake/scripts/ql-ab.zsh
+      - games/quake/scripts/test-ql-native-*
+      - games/quake/scripts/check-mtl-shim.zsh
+      - games/quake/scripts/check-mtl-shaders.zsh
+      - games/quake/scripts/release-native.zsh
+      - games/quake/scripts/release/quakelive-native.zsh
+      - games/quake/scripts/release/quakelive-native.entitlements.plist
+      - games/quake/scripts/release/sparkle.zsh
+      - games/quake/scripts/export-public.zsh
+      - games/quake/scripts/test-release.zsh
+      - games/quake/release/quakelive-native/**
+      - .github/workflows/ql-native.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - games/quake/renderermtl/**
+      - games/quake/patches/ioquakezero/**
+      - games/quake/glmt/host/applauncher.c
+      - games/quake/glmt/host/applauncher_handover.h
+      - games/quake/glmt/tools/flipread.py
+      - games/quake/glmt/LICENSE
+      - games/quake/app/kit/**
+      - games/quake/app/games/firststart/**
+      - games/quake/app/scripts/check-bundle.zsh
+      - games/quake/app/scripts/check-appcast.swift
+      - games/quake/app/scripts/testcopy.zsh
+      - games/quake/scripts/ql-native.zsh
+      - games/quake/scripts/common.zsh
+      - games/quake/scripts/platform.zsh
+      - games/quake/scripts/ql-ab.zsh
+      - games/quake/scripts/test-ql-native-*
+      - games/quake/scripts/check-mtl-shim.zsh
+      - games/quake/scripts/check-mtl-shaders.zsh
+      - games/quake/scripts/release-native.zsh
+      - games/quake/scripts/release/quakelive-native.zsh
+      - games/quake/scripts/release/quakelive-native.entitlements.plist
+      - games/quake/scripts/release/sparkle.zsh
+      - games/quake/scripts/export-public.zsh
+      - games/quake/scripts/test-release.zsh
+      - games/quake/release/quakelive-native/**
+      - .github/workflows/ql-native.yml
+
+concurrency:
+  group: ql-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: games/quake
+
+jobs:
+  linux:
+    name: renderermtl Linux (null backend + audits)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh cmake ninja-build pkg-config zip rsync libogg-dev
+      - name: Source & patch invariant tests
+        run: zsh scripts/test-ql-native-source.zsh
+      - name: Bundle packaging & zero-Wine data discovery sandbox tests
+        run: zsh scripts/test-ql-native-bundle.zsh
+      - name: Build SDL3 + ioquakezero (USE_METAL=1) and run linkage/symbol/-MD audits
+        run: zsh scripts/ql-native.zsh build
+      - name: Verify mtl_vk.h shim sync against upstream vk.h
+        run: zsh scripts/check-mtl-shim.zsh
+      - name: Verify 81-variant MSL shader manifest and GLSL/MSL bindings
+        run: zsh scripts/check-mtl-shaders.zsh
+      - name: Off-screen 2D UI/font/console render check, PNG readback, PSO/ring metrics, QLM_STATS, and QLM_FLIP_TRACE
+        run: |
+          zsh scripts/ql-native.zsh shot | tee "$RUNNER_TEMP/ql-native-shot.out"
+          {
+            echo "### Off-screen 2D UI/font/console render, PSO/ring metrics, QLM_STATS & QLM_FLIP_TRACE"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-shot.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: "Off-screen 3D world static VBO/IBO & feature check (synthetic BSP v47)"
+        run: |
+          QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh shot qlm_box ffa | tee "$RUNNER_TEMP/ql-native-shot-3d.out"
+          QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh feature-check qlm_box ffa | tee "$RUNNER_TEMP/ql-native-features.out"
+          {
+            echo "### Off-screen 3D world static VBO/IBO & features (synthetic BSP v47)"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-shot-3d.out"
+            cat "$RUNNER_TEMP/ql-native-features.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: 20x vid_restart leak check (presenter threads & currentAllocatedSize)
+        run: |
+          zsh scripts/ql-native.zsh restart-test | tee "$RUNNER_TEMP/ql-native-restart.out"
+          {
+            echo "### 20x vid_restart leak check"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-restart.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Public export & 1.0.0 release invariant tests
+        run: |
+          if [ -f scripts/test-release.zsh ]; then
+            zsh scripts/test-release.zsh quakelive-native
+          fi
+      - name: Summary
+        run: |
+          {
+            echo "### Linux renderermtl audits"
+            echo '```'
+            cat work/ql-native/bin/VERSION
+            ldd work/ql-native/bin/metalx86_64.so
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: renderermtl macOS arm64 (metalarm64.dylib + audits)
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+        run: |
+          {
+            echo "### macOS arm64 runner environment"
+            echo '```'
+            echo "macOS $(sw_vers -productVersion) ($(uname -m))"
+            xcodebuild -version | sed -n '1,2p'
+            clang --version | sed -n 1p
+            if metal_bin=$(xcrun -f metal 2>/dev/null); then
+              echo "xcrun -f metal: $metal_bin"
+            else
+              echo "xcrun -f metal: NOT FOUND"
+            fi
+            cat <<'OBJC' > "$RUNNER_TEMP/metal_probe.m"
+          #import <Foundation/Foundation.h>
+          #import <Metal/Metal.h>
+          int main(void) {
+            @autoreleasepool {
+              id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+              if (dev) {
+                printf("MTLCreateSystemDefaultDevice: %s\n", dev.name.UTF8String);
+              } else {
+                printf("MTLCreateSystemDefaultDevice: nil (no Metal GPU on runner)\n");
+              }
+            }
+            return 0;
+          }
+          OBJC
+            clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
+            "$RUNNER_TEMP/metal_probe"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Ensure cmake and ninja
+        run: |
+          if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1; then
+            brew install cmake ninja
+          fi
+      - name: Source & patch invariant tests
+        run: zsh scripts/test-ql-native-source.zsh
+      - name: Bundle packaging & zero-Wine data discovery sandbox tests
+        run: zsh scripts/test-ql-native-bundle.zsh
+      - name: Build FirstStart SwiftUI onboarding, verify handover, and drive ql-native watcher + Steam prompt
+        run: |
+          zsh app/games/firststart/build.zsh --render "$RUNNER_TEMP/firststart-renders" | tee "$RUNNER_TEMP/firststart-build.out"
+          zsh app/games/firststart/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
+          qln_box="$RUNNER_TEMP/qln-drive"
+          rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
+          cat >"$qln_box/launcher" <<'LAUNCH'
+          #!/bin/sh
+          echo "APPLAUNCHER_PLAY=$APPLAUNCHER_PLAY" >"$QLN_HANDED"
+          LAUNCH
+          chmod +x "$qln_box/launcher"
+          cat >"$qln_box/script" <<'SCRIPT'
+          #!/bin/zsh
+          case "${1:-}" in
+            source)
+              chosen=$(cat "$QLN_DRIVE_BOX/chosen" 2>/dev/null || true)
+              print -r -- "ready=$([[ -n "$chosen" ]] && print 1 || print 0)"
+              print -r -- "source=$chosen"
+              print -r -- "depot=$([[ -f "$QLN_STEAM_DEPOT/baseq3/pak00.pk3" && -f "$QLN_STEAM_DEPOT/baseq3/bin.pk3" ]] && print found || print absent)"
+              print -r -- "depot_dir=$QLN_STEAM_DEPOT"
+              print -r -- "steam=absent"
+              print -r -- "folder_state=none"
+              print -r -- "busy=" ;;
+            use)
+              [[ "${2:-}" == depot && -f "$QLN_STEAM_DEPOT/baseq3/pak00.pk3" ]] || exit 1
+              shift 2
+              no_web=0; no_bin=0
+              for a in "$@"; do
+                case "$a" in
+                  --no-webpak) no_web=1 ;;
+                  --no-binpk3) no_bin=1 ;;
+                  *) exit 1 ;;
+                esac
+              done
+              (( no_bin )) || [[ -f "$QLN_STEAM_DEPOT/baseq3/bin.pk3" ]] || exit 1
+              (( no_web )) || [[ -f "$QLN_STEAM_DEPOT/web.pak" ]] || exit 1
+              print -r -- depot >"$QLN_DRIVE_BOX/chosen"
+              print -r -- "[ql-native] cloned depot" ;;
+          esac
+          SCRIPT
+          chmod +x "$qln_box/script"
+          QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
+            FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
+            QUAKE_KIT_RESOURCES="$PWD/app/games/firststart/.build/Resources" \
+            app/games/firststart/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
+          QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" \
+            QLN_HANDED="$qln_box/handed" APPLAUNCHER_EXECUTABLE="$qln_box/launcher" \
+            FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
+            QUAKE_KIT_RESOURCES="$PWD/app/games/firststart/.build/Resources" \
+            app/games/firststart/.build/FirstStart --drive steam-prompt
+          grep -qx "APPLAUNCHER_PLAY=1" "$qln_box/handed"
+          {
+            echo "### FirstStart SwiftUI onboarding build, renders & drives"
+            echo '```'
+            cat "$RUNNER_TEMP/firststart-build.out"
+            cat "$RUNNER_TEMP/firststart-handover.out"
+            cat "$RUNNER_TEMP/qln-drive-watch.out"
+            echo "qln-drive steam-prompt + Continue Offline handover: OK"
+            ls -1 "$RUNNER_TEMP/firststart-renders"/qln-*.png
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build SDL3 + ioquakezero (USE_METAL=1, arm64) and assemble signed QuakeLive.app
+        run: zsh scripts/ql-native.zsh build
+      - name: Verify mtl_vk.h shim sync against upstream vk.h
+        run: zsh scripts/check-mtl-shim.zsh
+      - name: Verify 81-variant MSL shader manifest and GLSL/MSL bindings
+        run: zsh scripts/check-mtl-shaders.zsh
+      - name: Build and run mtlshadercheck against prebuilt renderermtl.metallib
+        run: |
+          make -C renderermtl/tools check \
+            OUT_DIR="$PWD/work/ql-native/tools" \
+            METALLIB="$PWD/work/ql-native/QuakeLive.app/Contents/Resources/renderermtl.metallib" \
+            | tee "$RUNNER_TEMP/mtlshadercheck.out"
+          {
+            echo "### Prebuilt renderermtl.metallib & mtlshadercheck"
+            echo '```'
+            ls -lh work/ql-native/QuakeLive.app/Contents/Resources/renderermtl.metallib
+            cat "$RUNNER_TEMP/mtlshadercheck.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Off-screen 2D UI/font/console render check, PNG readback, PSO/ring metrics, QLM_STATS, and QLM_FLIP_TRACE
+        run: |
+          zsh scripts/ql-native.zsh shot | tee "$RUNNER_TEMP/ql-native-shot.out"
+          {
+            echo "### Off-screen 2D UI/font/console render, PSO/ring metrics, QLM_STATS & QLM_FLIP_TRACE"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-shot.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Off-screen 3D world render check (static VBO/IBO, sky, fog, dlights, depth ranges) + Metal validation
+        run: |
+          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          set +e
+          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 QLN_SYNTHETIC=1 \
+            zsh scripts/ql-native.zsh shot qlm_box ffa \
+            > "$RUNNER_TEMP/ql-native-shot-3d.out" 2>&1
+          rc=$?
+          set -e
+          if (( rc != 0 )); then
+            if grep -q '3D PNG mostly blank/black' "$RUNNER_TEMP/ql-native-shot-3d.out" && \
+               grep -q 'renderermtl: shutdown complete' work/logs/ql-native.log && \
+               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' work/logs/ql-native.log \
+                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
+              echo "Note: Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+              MTL_DEBUG_LAYER=1 QLN_SYNTHETIC=1 \
+                zsh scripts/ql-native.zsh shot qlm_box ffa \
+                | tee "$RUNNER_TEMP/ql-native-shot-3d.out"
+            else
+              cat "$RUNNER_TEMP/ql-native-shot-3d.out"
+              exit "$rc"
+            fi
+          else
+            cat "$RUNNER_TEMP/ql-native-shot-3d.out"
+          fi
+          {
+            echo "### Off-screen 3D world render (static VBO/IBO, sky, fog, dlights) + Metal validation"
+            echo "Validation env: \`$val_note\`"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-shot-3d.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: "Off-screen feature check (QL bloom, classic bloom, mirror, flare occlusion, MSAA 4x, greyscale/gamma, r_showtris, r_renderScale, capture)"
+        run: |
+          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          set +e
+          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 QLN_SYNTHETIC=1 \
+            zsh scripts/ql-native.zsh feature-check qlm_box ffa \
+            > "$RUNNER_TEMP/ql-native-features.out" 2>&1
+          rc=$?
+          set -e
+          if (( rc != 0 )); then
+            if grep -q 'PNG mostly blank/black' "$RUNNER_TEMP/ql-native-features.out" && \
+               grep -q 'renderermtl: shutdown complete' work/logs/ql-native.log && \
+               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' work/logs/ql-native.log \
+                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
+              echo "Note: Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying feature-check with MTL_DEBUG_LAYER=1"
+              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+              MTL_DEBUG_LAYER=1 QLN_SYNTHETIC=1 \
+                zsh scripts/ql-native.zsh feature-check qlm_box ffa \
+                | tee "$RUNNER_TEMP/ql-native-features.out"
+            else
+              cat "$RUNNER_TEMP/ql-native-features.out"
+              exit "$rc"
+            fi
+          else
+            cat "$RUNNER_TEMP/ql-native-features.out"
+          fi
+          {
+            echo "### Off-screen feature check"
+            echo "Validation env: \`$val_note\`"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-features.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: 20x vid_restart leak check (presenter threads & currentAllocatedSize)
+        run: |
+          zsh scripts/ql-native.zsh restart-test | tee "$RUNNER_TEMP/ql-native-restart.out"
+          {
+            echo "### 20x vid_restart leak check"
+            echo '```'
+            cat "$RUNNER_TEMP/ql-native-restart.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Explicit Darwin binary, bundle, codesign, and shared-bundle zero-leakage audit
+        run: |
+          bin="work/ql-native/QuakeLive.app/Contents/MacOS"
+          shared_app="$RUNNER_TEMP/shared-bundle/QuakeLive.app"
+          QLN_BUNDLE=shared QLN_APP="$shared_app" zsh scripts/ql-native.zsh install
+          codesign --verify --deep --strict work/ql-native/QuakeLive.app
+          codesign --verify --deep --strict "$shared_app"
+          test -s work/ql-native/QuakeLive.app/Contents/Resources/Assets.car
+          test -s work/ql-native/QuakeLive.app/Contents/Resources/AppIcon.icns
+          test -s "$shared_app/Contents/Resources/Assets.car"
+          test -s "$shared_app/Contents/Resources/AppIcon.icns"
+          sips -s format png work/ql-native/QuakeLive.app/Contents/Resources/AppIcon.icns --out "$RUNNER_TEMP/appicon.png" >/dev/null
+          python3 - "$RUNNER_TEMP/appicon.png" <<'PY'
+          import struct, sys, zlib
+          raw = open(sys.argv[1], "rb").read()
+          assert raw[:8] == b"\x89PNG\r\n\x1a\n"
+          pos, idat = 8, bytearray()
+          w = h = bd = ct = 0
+          while pos < len(raw):
+              ln = struct.unpack(">I", raw[pos:pos+4])[0]
+              tp = raw[pos+4:pos+8]
+              dt = raw[pos+8:pos+8+ln]
+              pos += 12 + ln
+              if tp == b"IHDR":
+                  w, h, bd, ct = struct.unpack(">IIBB", dt[:10])
+              elif tp == b"IDAT":
+                  idat.extend(dt)
+              elif tp == b"IEND":
+                  break
+          assert w >= 128 and h >= 128 and bd == 8 and ct in (2, 6), (w, h, bd, ct)
+          bpp = 4 if ct == 6 else 3
+          stride = w * bpp
+          dec = zlib.decompress(bytes(idat))
+          rows, prev = [], bytearray(stride)
+          for y in range(h):
+              off = y * (stride + 1)
+              ft = dec[off]
+              row = bytearray(dec[off+1:off+1+stride])
+              if ft == 1:
+                  for i in range(bpp, stride): row[i] = (row[i] + row[i-bpp]) & 0xff
+              elif ft == 2:
+                  for i in range(stride): row[i] = (row[i] + prev[i]) & 0xff
+              elif ft == 3:
+                  for i in range(stride):
+                      a = row[i-bpp] if i >= bpp else 0
+                      row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xff
+              elif ft == 4:
+                  for i in range(stride):
+                      a = row[i-bpp] if i >= bpp else 0
+                      b = prev[i]
+                      c = prev[i-bpp] if i >= bpp else 0
+                      p = a + b - c
+                      pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+                      pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                      row[i] = (row[i] + pr) & 0xff
+              rows.append(row)
+              prev = row
+          def px(nx, ny):
+              x, y = int(round(nx * (w - 1))), int(round(ny * (h - 1)))
+              r, g, b = rows[y][x*bpp:x*bpp+3]
+              return r, g, b
+          med = px(0.50, 0.40)
+          spk = px(0.50, 0.66)
+          crs = max((px(i / 100.0, 0.50) for i in range(15, 36)), key=min)
+          print(f"AppIcon.icns {w}x{h} samples: medallion={med} spike={spk} crescent_left_max={crs}")
+          assert med[0] > med[1] + 40 and med[0] > med[2] + 40, f"medallion not crimson: {med}"
+          assert min(spk) > 160, f"spike not bright silver-white (layer order?): {spk}"
+          assert min(crs) > 160, f"crescent not bright silver-white (layer order?): {crs}"
+          PY
+          {
+            echo "### macOS arm64 binary, bundle & codesign audits"
+            echo '```'
+            cat work/ql-native/QuakeLive.app/Contents/Resources/VERSION
+            echo "--- AppIcon bundle resources ---"
+            ls -lh work/ql-native/QuakeLive.app/Contents/Resources/Assets.car work/ql-native/QuakeLive.app/Contents/Resources/AppIcon.icns "$shared_app/Contents/Resources/Assets.car" "$shared_app/Contents/Resources/AppIcon.icns"
+            echo "--- codesign --verify --deep --strict ---"
+            codesign --verify --deep --strict --verbose=2 work/ql-native/QuakeLive.app 2>&1
+            codesign --verify --deep --strict --verbose=2 "$shared_app" 2>&1
+            echo "--- lipo -archs ---"
+            echo "launch: $(lipo -archs "$bin/launch")"
+            echo "FirstStart: $(lipo -archs "$bin/FirstStart")"
+            echo "ioquakelive.arm64: $(lipo -archs "$bin/ioquakelive.arm64")"
+            echo "metalarm64.dylib: $(lipo -archs "$bin/metalarm64.dylib")"
+            echo "--- otool -L metalarm64.dylib ---"
+            otool -L "$bin/metalarm64.dylib"
+            echo "--- otool -L ioquakelive.arm64 ---"
+            otool -L "$bin/ioquakelive.arm64"
+            echo "--- otool -L FirstStart ---"
+            otool -L "$bin/FirstStart"
+            echo "--- nm -m _vk/_glmt symbol count (must be 0) ---"
+            vk_count=$(nm -m "$bin/metalarm64.dylib" | grep -cE ' _vk([A-Za-z0-9_]*|\b)| _VK([A-Za-z0-9_]*|\b)| _Vk([A-Za-z0-9_]*|\b)| _glmt_' || true)
+            echo "metalarm64.dylib _vk/_VK/_Vk/_glmt symbols: $vk_count"
+            test "$vk_count" -eq 0
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,49 @@
+diff --git a/src/cvar.c b/src/cvar.c
+index b60d9f732..1b50efeeb 100644
+--- a/src/cvar.c
++++ b/src/cvar.c
+@@ -383,3 +383,3 @@ void Cvar_Register(cvar_t *var)
+ 		// warn if CVAR_SILENT is not set
+-		if (!(old->flags & CVAR_SILENT)) {
++		if (old != var && !(old->flags & CVAR_SILENT)) {
+ 			Com_Printf("Can't register variable %s, already defined\n", var->name);
+diff --git a/src/vfs_zip.c b/src/vfs_zip.c
+index b1954c7bd..d36142eb5 100644
+--- a/src/vfs_zip.c
++++ b/src/vfs_zip.c
+@@ -115,3 +115,3 @@ typedef struct zipfile_s
+ {
+-	char filename[MAX_QPATH];
++	char filename[MAX_OSPATH];
+ 	unzFile handle;
+diff --git a/src/r_texture_cvars.c b/src/r_texture_cvars.c
+index b94652b6f..fd43de57f 100644
+--- a/src/r_texture_cvars.c
++++ b/src/r_texture_cvars.c
+@@ -60,3 +60,3 @@ static void OnChange_gl_max_size(cvar_t *var, char *string, qbool *cancel)
+ 	if (newvalue > glConfig.gl_max_size_default) {
+-		Com_Printf("Your hardware doesn't support texture sizes bigger than %dx%d\n", glConfig.gl_max_size_default, glConfig.gl_max_size_default);
++		Cvar_SetValue(var, glConfig.gl_max_size_default);
+ 		*cancel = true;
+diff --git a/src/cl_main.c b/src/cl_main.c
+index 64f853f5f..c013e6468 100644
+--- a/src/cl_main.c
++++ b/src/cl_main.c
+@@ -2642,4 +2642,8 @@ void CL_Frame(double time)
+ 				if (!first_view) {
++#ifdef RENDERER_OPTION_METAL
++					renderer.EnsureFinished();
++#else
+ 					buffers.EndFrame();
+ 					buffers.StartFrame();
++#endif
+ 				}
+@@ -2669,4 +2673,7 @@ void CL_Frame(double time)
+ 			if (two_pass_rendering) {
++#ifdef RENDERER_OPTION_METAL
++				renderer.EnsureFinished();
++#else
+ 				buffers.EndFrame();
++#endif
+-
+ 				draw_next_view = true;

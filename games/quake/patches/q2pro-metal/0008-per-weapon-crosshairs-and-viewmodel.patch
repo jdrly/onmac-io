@@ -1,0 +1,347 @@
+diff --git a/src/client/client.h b/src/client/client.h
+index 27fe81a8..b9e7ed8f 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -289,6 +289,7 @@ typedef struct {
+     //
+     bsp_t        *bsp;
+
++    byte weapon_crosshair[MAX_MODELS];
+     qhandle_t model_draw[MAX_MODELS];
+     const mmodel_t *model_clip[MAX_MODELS];
+
+@@ -531,6 +532,7 @@ extern char         cl_cmdbuf_text[MAX_STRING_CHARS];
+ //
+ // cvars
+ //
++extern cvar_t   *ch_weapon;
+ extern cvar_t   *cl_gun;
+ extern cvar_t   *cl_gunalpha;
+ extern cvar_t   *cl_gunfov;
+@@ -1008,6 +1010,7 @@ void    SCR_CenterPrint(const char *str, bool typewrite);
+ void    SCR_ClearCenterPrints(void);
+ void    SCR_BeginLoadingPlaque(void);
+ void    SCR_EndLoadingPlaque(void);
++byte    SCR_WeaponSlot(const char *model);
+ void    SCR_RegisterMedia(void);
+ void    SCR_ModeChanged(void);
+ void    SCR_LagSample(void);
+diff --git a/src/client/main.c b/src/client/main.c
+index 2a244916..1c767075 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -26,6 +26,7 @@ cvar_t  *cl_noskins;
+ cvar_t  *cl_footsteps;
+ cvar_t  *cl_timeout;
+ cvar_t  *cl_predict;
++cvar_t  *ch_weapon;
+ cvar_t  *cl_gun;
+ cvar_t  *cl_gunalpha;
+ cvar_t  *cl_gunfov;
+@@ -191,7 +192,7 @@ static void CL_UpdateGunSetting(void)
+     if (cl_gun->integer == -1) {
+         nogun = 2;
+     } else if (cl_gun->integer == 0 || (info_hand->integer == 2 && cl_gun->integer == 1)) {
+-        nogun = 1;
++        nogun = ch_weapon->integer ? 2 : 1;
+     } else {
+         nogun = 0;
+     }
+@@ -2724,13 +2725,15 @@ static void CL_InitLocal(void)
+     //
+     // register our variables
+     //
+-    cl_gun = Cvar_Get("cl_gun", "1", 0);
++    ch_weapon = Cvar_Get("ch_weapon", "0", CVAR_ARCHIVE);
++    ch_weapon->changed = cl_gun_changed;
++    cl_gun = Cvar_Get("cl_gun", "1", CVAR_ARCHIVE);
+     cl_gun->changed = cl_gun_changed;
+-    cl_gunalpha = Cvar_Get("cl_gunalpha", "1", 0);
+-    cl_gunfov = Cvar_Get("cl_gunfov", "90", 0);
+-    cl_gun_x = Cvar_Get("cl_gun_x", "0", 0);
+-    cl_gun_y = Cvar_Get("cl_gun_y", "0", 0);
+-    cl_gun_z = Cvar_Get("cl_gun_z", "0", 0);
++    cl_gunalpha = Cvar_Get("cl_gunalpha", "1", CVAR_ARCHIVE);
++    cl_gunfov = Cvar_Get("cl_gunfov", "90", CVAR_ARCHIVE);
++    cl_gun_x = Cvar_Get("cl_gun_x", "0", CVAR_ARCHIVE);
++    cl_gun_y = Cvar_Get("cl_gun_y", "0", CVAR_ARCHIVE);
++    cl_gun_z = Cvar_Get("cl_gun_z", "0", CVAR_ARCHIVE);
+     cl_footsteps = Cvar_Get("cl_footsteps", "1", 0);
+     cl_footsteps->changed = cl_footsteps_changed;
+     cl_noskins = Cvar_Get("cl_noskins", "0", 0);
+diff --git a/src/client/precache.c b/src/client/precache.c
+index a7adc32e..674dc51f 100644
+--- a/src/client/precache.c
++++ b/src/client/precache.c
+@@ -422,6 +422,9 @@ void CL_UpdateConfigstring(int index)
+ {
+     const char *s = cl.configstrings[index];
+
++    if (index >= cl.csr.models + 2 && index < cl.csr.models + cl.csr.max_models)
++        cl.weapon_crosshair[index - cl.csr.models] = SCR_WeaponSlot(s);
++
+     if (index == cl.csr.maxclients) {
+         cl.maxclients = Q_atoi(s);
+         return;
+diff --git a/src/client/screen.c b/src/client/screen.c
+index 430f15ea..979873d7 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -25,8 +25,6 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ static struct {
+     bool        initialized;        // ready to draw
+
+-    qhandle_t   crosshair_pic;
+-    int         crosshair_width, crosshair_height;
+     color_t     crosshair_color;
+
+     qhandle_t   hit_marker_pic;
+@@ -79,7 +77,27 @@ static cvar_t   *scr_demobar;
+ static cvar_t   *scr_font;
+ static cvar_t   *scr_scale;
+
+-static cvar_t   *scr_crosshair;
++typedef struct {
++    const char *model, *name, *initial;
++    cvar_t *var;
++    qhandle_t pic;
++    int width, height;
++} crosshair_t;
++
++static crosshair_t crosshairs[] = {
++    { NULL, "crosshair", "0" },
++    { "models/weapons/v_blast/tris.md2", "ch_blaster", "6" },
++    { "models/weapons/v_shotg2/tris.md2", "ch_ssg", "7" },
++    { "models/weapons/v_shotg/tris.md2", "ch_shotgun", "7" },
++    { "models/weapons/v_machn/tris.md2", "ch_machinegun", "5" },
++    { "models/weapons/v_chain/tris.md2", "ch_chaingun", "8" },
++    { "models/weapons/v_handgr/tris.md2", "ch_grenades", "3" },
++    { "models/weapons/v_launch/tris.md2", "ch_gl", "12" },
++    { "models/weapons/v_rocket/tris.md2", "ch_rl", "4" },
++    { "models/weapons/v_hyperb/tris.md2", "ch_hb", "8" },
++    { "models/weapons/v_rail/tris.md2", "ch_rail", "9" },
++    { "models/weapons/v_bfg/tris.md2", "ch_bfg", "10" },
++};
+
+ static cvar_t   *scr_chathud;
+ static cvar_t   *scr_chathud_lines;
+@@ -1269,7 +1287,11 @@ static void ch_scale_changed(cvar_t *self)
+ {
+     float scale = Cvar_ClampValue(self, 0.1f, 9.0f);
+
+-    ch_pic_size(scr.crosshair_pic, scale, &scr.crosshair_width, &scr.crosshair_height);
++    for (size_t i = 0; i < q_countof(crosshairs); i++) {
++        crosshair_t *ch = &crosshairs[i];
++        if (ch->pic)
++            ch_pic_size(ch->pic, scale, &ch->width, &ch->height);
++    }
+     ch_pic_size(scr.hit_marker_pic, scale, &scr.hit_marker_width, &scr.hit_marker_height);
+ }
+
+@@ -1287,12 +1309,14 @@ static void ch_color_changed(cvar_t *self)
+
+ static void scr_crosshair_changed(cvar_t *self)
+ {
+-    if (self->integer > 0) {
+-        scr.crosshair_pic = R_RegisterPic(va("ch%i", self->integer));
+-        ch_scale_changed(ch_scale);
+-    } else {
+-        scr.crosshair_pic = 0;
++    for (size_t i = 0; i < q_countof(crosshairs); i++) {
++        crosshair_t *ch = &crosshairs[i];
++        if (!self || self == ch->var) {
++            int id = ch->var->integer;
++            ch->pic = id > 0 ? R_RegisterPic(va("ch%i", id)) : 0;
++        }
+     }
++    ch_scale_changed(ch_scale);
+ }
+
+ void SCR_SetCrosshairColor(void)
+@@ -1375,7 +1399,7 @@ void SCR_RegisterMedia(void)
+     scr.net_pic = R_RegisterPic("net");
+     scr.hit_marker_pic = R_RegisterImage("marker", IT_PIC, IF_PERMANENT | IF_OPTIONAL);
+
+-    scr_crosshair_changed(scr_crosshair);
++    scr_crosshair_changed(NULL);
+     scr_font_changed(scr_font);
+ }
+
+@@ -1413,8 +1437,11 @@ void SCR_Init(void)
+     scr_font->changed = scr_font_changed;
+     scr_scale = Cvar_Get("scr_scale", "0", 0);
+     scr_scale->changed = scr_scale_changed;
+-    scr_crosshair = Cvar_Get("crosshair", "0", CVAR_ARCHIVE);
+-    scr_crosshair->changed = scr_crosshair_changed;
++    for (size_t i = 0; i < q_countof(crosshairs); i++) {
++        crosshair_t *ch = &crosshairs[i];
++        ch->var = Cvar_Get(ch->name, ch->initial, CVAR_ARCHIVE);
++        ch->var->changed = scr_crosshair_changed;
++    }
+
+     scr_netgraph = Cvar_Get("netgraph", "0", 0);
+     scr_timegraph = Cvar_Get("timegraph", "0", 0);
+@@ -2192,25 +2219,45 @@ static void SCR_DrawHitMarker(void)
+                      scr.hit_marker_pic);
+ }
+
++byte SCR_WeaponSlot(const char *model)
++{
++    for (size_t i = 1; i < q_countof(crosshairs); i++)
++        if (!Q_stricmp(model, crosshairs[i].model))
++            return i;
++    return 0;
++}
++
++static const crosshair_t *SCR_CurrentCrosshair(void)
++{
++    unsigned index = cl.frame.ps.gunindex & GUNINDEX_MASK;
++    if (ch_weapon->integer && index && index < cl.csr.max_models) {
++        const crosshair_t *ch = &crosshairs[cl.weapon_crosshair[index]];
++        if (ch->var->integer >= 0)
++            return ch;
++    }
++    return &crosshairs[0];
++}
++
+ static void SCR_DrawCrosshair(void)
+ {
+     int x, y;
++    const crosshair_t *ch = SCR_CurrentCrosshair();
+
+-    if (!scr_crosshair->integer)
++    if (!ch->pic)
+         return;
+     if (cl.frame.ps.stats[STAT_LAYOUTS] & (LAYOUTS_HIDE_HUD | LAYOUTS_HIDE_CROSSHAIR))
+         return;
+
+-    x = (scr.hud_width - scr.crosshair_width) / 2;
+-    y = (scr.hud_height - scr.crosshair_height) / 2;
++    x = (scr.hud_width - ch->width) / 2;
++    y = (scr.hud_height - ch->height) / 2;
+
+     R_SetColor(scr.crosshair_color.u32);
+
+     R_DrawStretchPic(x + ch_x->integer,
+                      y + ch_y->integer,
+-                     scr.crosshair_width,
+-                     scr.crosshair_height,
+-                     scr.crosshair_pic);
++                     ch->width,
++                     ch->height,
++                     ch->pic);
+
+     SCR_DrawHitMarker();
+ }
+diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
+index 9c140a01..6b9fa92c 100644
+--- a/src/client/ui/menu.c
++++ b/src/client/ui/menu.c
+@@ -1582,6 +1582,8 @@ static menuSound_t Slider_MouseMove(menuSlider_t *s)
+
+     s->modified = true;
+     s->curvalue = s->minvalue + steps * s->step;
++    if (s->generic.change)
++        s->generic.change(&s->generic);
+     return QMS_SILENT;
+ }
+
+@@ -1589,12 +1591,11 @@ static menuSound_t Slider_Key(menuSlider_t *s, int key)
+ {
+     switch (key) {
+     case K_END:
+-        s->modified = true;
+-        s->curvalue = s->maxvalue;
+-        return QMS_MOVE;
+     case K_HOME:
+         s->modified = true;
+-        s->curvalue = s->minvalue;
++        s->curvalue = key == K_END ? s->maxvalue : s->minvalue;
++        if (s->generic.change)
++            s->generic.change(&s->generic);
+         return QMS_MOVE;
+     case K_MOUSE1:
+         return Slider_Click(s);
+@@ -2433,6 +2434,15 @@ menuCommon_t *Menu_HitTest(menuFrameWork_t *menu)
+     return NULL;
+ }
+
++static menuSound_t GunModel_Change(menuCommon_t *item)
++{
++    if (item->type == MTYPE_SLIDER)
++        Slider_Pop((menuSlider_t *)item);
++    else if (item->type == MTYPE_SPINCONTROL)
++        SpinControl_Pop((menuSpinControl_t *)item);
++    return QMS_SILENT;
++}
++
+ bool Menu_Push(menuFrameWork_t *menu)
+ {
+     void *item;
+@@ -2441,6 +2451,9 @@ bool Menu_Push(menuFrameWork_t *menu)
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
+
++        if (menu->name && !strcmp(menu->name, "gunmodel"))
++            ((menuCommon_t *)item)->change = GunModel_Change;
++
+         switch (((menuCommon_t *)item)->type) {
+         case MTYPE_SLIDER:
+             Slider_Push(item);
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 02b1109d..5ede9684 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -145,6 +145,8 @@ end
+ begin crosshair
+     title "Crosshair Setup"
+     values "crosshair type" crosshair none cross dot angle "circle dot" "small cross" pinpoint ring "gap cross" "rail cross" "ring cross" "x-cross" brackets
++    toggle "per-weapon crosshairs" ch_weapon
++    action --align "per-weapon setup..." pushmenu crosshair_weapons
+     pairs "crosshair scale" ch_scale 0.5x 0.5 0.75x 0.75 1x 1 1.5x 1.5 2x 2
+     pairs "hit marker" scr_hit_marker_time off 0 100ms 100 200ms 200 300ms 300
+     toggle "color by health" ch_health
+@@ -154,6 +156,35 @@ begin crosshair
+     range "alpha channel" ch_alpha 0 1
+ end
+
++begin crosshair_weapons
++    title "Per-weapon Crosshairs"
++    pairs "blaster" ch_blaster inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "shotgun" ch_shotgun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "super shotgun" ch_ssg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "machinegun" ch_machinegun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "chaingun" ch_chaingun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "hand grenades" ch_grenades inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "grenade launcher" ch_gl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "rocket launcher" ch_rl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "hyperblaster" ch_hb inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "railgun" ch_rail inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++    pairs "BFG10K" ch_bfg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12
++end
++
++begin gunmodel
++    background #00000070
++    title "Weapon Model Setup"
++    values "show weapon" cl_gun "off" "on" "always (incl. centered)"
++    values "handedness" hand "right" "left" "center"
++    range "offset X (left/right)" cl_gun_x -10 10 0.5
++    range "offset Y (forward/back)" cl_gun_y -10 10 0.5
++    range "offset Z (up/down)" cl_gun_z -10 10 0.5
++    range "weapon FOV" cl_gunfov 30 160 5
++    range "weapon opacity" cl_gunalpha 0.1 1 0.1
++    blank
++    action --align "reset weapon position" "popmenu; set cl_gun 1; set cl_gun_x 0; set cl_gun_y 0; set cl_gun_z 0; set cl_gunfov 90; set cl_gunalpha 1; pushmenu gunmodel"
++end
++
+ begin screen
+     title "Screen Setup"
+     range "screen size" viewsize 40 100 10
+@@ -166,6 +197,7 @@ begin screen
+     pairs "menu scale" ui_scale auto 0 1x 1 2x 2 4x 4
+     blank
+     action --align "crosshair setup..." pushmenu crosshair
++    action --align "weapon model setup..." pushmenu gunmodel
+ end
+
+ begin downloads

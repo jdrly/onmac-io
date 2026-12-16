@@ -1,0 +1,1074 @@
+diff --git a/src/client/client.h b/src/client/client.h
+index b5b7acb1..c0455d9f 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -102,6 +102,7 @@ typedef struct {
+     char name[MAX_QPATH];
+     qhandle_t skin;
+     qhandle_t icon;
++    char raw_model[MAX_QPATH], raw_skin[MAX_QPATH];
+     char model_name[MAX_QPATH];
+     char skin_name[MAX_QPATH];
+     qhandle_t model;
+@@ -543,7 +544,7 @@ extern cvar_t   *cl_gun_y;
+ extern cvar_t   *cl_gun_z;
+ extern cvar_t   *cl_predict;
+ extern cvar_t   *cl_footsteps;
+-extern cvar_t   *cl_noskins;
++extern cvar_t   *cl_noskins, *cl_teamskin, *cl_enemyskin;
+ extern cvar_t   *cl_kickangles;
+ extern cvar_t   *cl_rollhack;
+ extern cvar_t   *cl_noglow;
+@@ -660,6 +661,7 @@ typedef enum {
+ } load_state_t;
+
+ void CL_ParsePlayerSkin(char *name, char *model, char *skin, const char *s);
++void CL_ReloadClientinfo(void);
+ void CL_LoadClientinfo(clientinfo_t *ci, const char *s);
+ void CL_LoadState(load_state_t state);
+ void CL_RegisterSounds(void);
+diff --git a/src/client/main.c b/src/client/main.c
+index 4292b67a..36e15bec 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -22,7 +22,7 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+
+ cvar_t  *rcon_address;
+
+-cvar_t  *cl_noskins;
++cvar_t  *cl_noskins, *cl_teamskin, *cl_enemyskin;
+ cvar_t  *cl_footsteps;
+ cvar_t  *cl_timeout;
+ cvar_t  *cl_predict;
+@@ -1167,21 +1167,8 @@ static void CL_Skins_f(void)
+
+ static void cl_noskins_changed(cvar_t *self)
+ {
+-    int i;
+-    char *s;
+-    clientinfo_t *ci;
+-
+-    if (cls.state < ca_precached) {
+-        return;
+-    }
+-
+-    for (i = 0; i < MAX_CLIENTS; i++) {
+-        s = cl.configstrings[cl.csr.playerskins + i];
+-        if (!s[0])
+-            continue;
+-        ci = &cl.clientinfo[i];
+-        CL_LoadClientinfo(ci, s);
+-    }
++    if (cls.state >= ca_precached)
++        CL_ReloadClientinfo();
+ }
+
+ static void cl_vwep_changed(cvar_t *self)
+@@ -1563,7 +1550,7 @@ void CL_UpdateUserinfo(cvar_t *var, from_t from)
+ {
+     int i;
+
+-    if (var == info_skin && from > FROM_CONSOLE && gender_auto->integer) {
++    if (var == info_skin && (from == FROM_MENU || from > FROM_CONSOLE) && gender_auto->integer) {
+         CL_FixUpGender();
+     }
+
+@@ -2744,6 +2731,9 @@ static void CL_InitLocal(void)
+     cl_footsteps->changed = cl_footsteps_changed;
+     cl_noskins = Cvar_Get("cl_noskins", "0", 0);
+     cl_noskins->changed = cl_noskins_changed;
++    cl_teamskin = Cvar_Get("cl_teamskin", "", CVAR_ARCHIVE);
++    cl_enemyskin = Cvar_Get("cl_enemyskin", "", CVAR_ARCHIVE);
++    cl_teamskin->changed = cl_enemyskin->changed = cl_noskins_changed;
+     cl_predict = Cvar_Get("cl_predict", "1", 0);
+     cl_predict->changed = cl_predict_changed;
+     cl_kickangles = Cvar_Get("cl_kickangles", "1", CVAR_CHEAT);
+diff --git a/src/client/precache.c b/src/client/precache.c
+index 50962017..2edcfbe7 100644
+--- a/src/client/precache.c
++++ b/src/client/precache.c
+@@ -30,7 +30,7 @@ Breaks up playerskin into name (optional), model and skin components.
+ If model or skin are found to be invalid, replaces them with sane defaults.
+ ================
+ */
+-void CL_ParsePlayerSkin(char *name, char *model, char *skin, const char *s)
++static void ParsePlayerSkin(char *name, char *model, char *skin, const char *s, int noskins)
+ {
+     size_t len;
+     char *t;
+@@ -70,10 +70,10 @@ void CL_ParsePlayerSkin(char *name, char *model, char *skin, const char *s)
+         strcpy(model, "male");
+
+     // apply restrictions on skins
+-    if (cl_noskins->integer == 2 || !COM_IsPath(skin))
++    if (noskins == 2 || !COM_IsPath(skin))
+         goto default_skin;
+
+-    if (cl_noskins->integer || !COM_IsPath(model))
++    if (noskins || !COM_IsPath(model))
+         goto default_model;
+
+     return;
+@@ -89,6 +89,69 @@ default_model:
+     }
+ }
+
++void CL_ParsePlayerSkin(char *name, char *model, char *skin, const char *s)
++{
++    ParsePlayerSkin(name, model, skin, s, cl_noskins->integer);
++}
++
++static bool CL_IsTeammate(const clientinfo_t *ci, const clientinfo_t *local)
++{
++    static const char *const prefixes[] = { "ctf_r", "ctf_b", "red", "blue", "team_" };
++
++    if (Q_stricmp(ci->raw_skin, local->raw_skin))
++        return false;
++    for (size_t i = 0; i < q_countof(prefixes); i++)
++        if (!Q_stricmpn(ci->raw_skin, prefixes[i], strlen(prefixes[i])))
++            return true;
++    return *cl_teamskin->string && !Q_stricmp(ci->raw_model, local->raw_model);
++}
++
++static bool CL_OverrideSkin(clientinfo_t *ci, char *model, char *skin)
++{
++    if (ci == &cl.baseclientinfo || cl_noskins->integer)
++        return false;
++
++    const clientinfo_t *local = (unsigned)cl.clientNum < MAX_CLIENTS ? &cl.clientinfo[cl.clientNum] : NULL;
++    if (ci == local)
++        return false;
++
++    const char *value = local && CL_IsTeammate(ci, local) ? cl_teamskin->string : cl_enemyskin->string;
++    char path[MAX_QPATH];
++    if (!*value || Q_concat(path, sizeof(path), "/players/", value, "_i.pcx") >= sizeof(path))
++        return false;
++    strcpy(model, value);
++    char *slash = strchr(model, '/');
++    if (!slash)
++        return false;
++    *slash++ = 0;
++    if (!COM_IsPath(model) || !COM_IsPath(slash))
++        return false;
++    strcpy(skin, slash);
++
++    Q_concat(path, sizeof(path), "players/", model, "/tris.md2");
++    ci->model = R_RegisterModel(path);
++    Q_concat(path, sizeof(path), "players/", value, ".pcx");
++    ci->skin = R_RegisterSkin(path);
++    return ci->model && ci->skin;
++}
++
++void CL_ReloadClientinfo(void)
++{
++    if ((unsigned)cl.clientNum < MAX_CLIENTS) {
++        clientinfo_t *local = &cl.clientinfo[cl.clientNum];
++        const char *s = cl.configstrings[cl.csr.playerskins + cl.clientNum];
++        if (*s)
++            CL_LoadClientinfo(local, s);
++        else
++            memset(local, 0, sizeof(*local));
++    }
++    for (int i = 0; i < MAX_CLIENTS; i++) {
++        const char *s = cl.configstrings[cl.csr.playerskins + i];
++        if (i != cl.clientNum && *s)
++            CL_LoadClientinfo(&cl.clientinfo[i], s);
++    }
++}
++
+ /*
+ ================
+ CL_LoadClientinfo
+@@ -105,7 +168,11 @@ void CL_LoadClientinfo(clientinfo_t *ci, const char *s)
+     char        weapon_filename[MAX_QPATH];
+     char        icon_filename[MAX_QPATH];
+
+-    CL_ParsePlayerSkin(ci->name, model_name, skin_name, s);
++    ParsePlayerSkin(ci->name, ci->raw_model, ci->raw_skin, s, 0);
++    if (CL_OverrideSkin(ci, model_name, skin_name))
++        goto weapons;
++
++    CL_ParsePlayerSkin(NULL, model_name, skin_name, s);
+
+     // model file
+     Q_concat(model_filename, sizeof(model_filename),
+@@ -153,12 +220,13 @@ void CL_LoadClientinfo(clientinfo_t *ci, const char *s)
+         ci->skin = R_RegisterSkin(skin_filename);
+     }
+
++weapons:
+     // weapon file
+     for (i = 0; i < cl.numWeaponModels; i++) {
+         Q_concat(weapon_filename, sizeof(weapon_filename),
+                  "players/", model_name, "/", cl.weaponModels[i]);
+         ci->weaponmodel[i] = R_RegisterModel(weapon_filename);
+-        if (!ci->weaponmodel[i] && !Q_stricmp(model_name, "cyborg")) {
++        if (!ci->weaponmodel[i] && (!i || !Q_stricmp(model_name, "cyborg"))) {
+             // try male
+             Q_concat(weapon_filename, sizeof(weapon_filename),
+                      "players/male/", cl.weaponModels[i]);
+@@ -179,7 +247,7 @@ void CL_LoadClientinfo(clientinfo_t *ci, const char *s)
+         return;
+
+     // must have loaded all data types to be valid
+-    if (!ci->skin || !ci->icon || !ci->model || !ci->weaponmodel[0]) {
++    if (!ci->skin || !ci->model || !ci->weaponmodel[0]) {
+         ci->skin = 0;
+         ci->icon = 0;
+         ci->model = 0;
+@@ -387,13 +455,7 @@ void CL_PrepRefresh(void)
+     }
+
+     CL_LoadState(LOAD_CLIENTS);
+-    for (i = 0; i < MAX_CLIENTS; i++) {
+-        name = cl.configstrings[cl.csr.playerskins + i];
+-        if (!name[0]) {
+-            continue;
+-        }
+-        CL_LoadClientinfo(&cl.clientinfo[i], name);
+-    }
++    CL_ReloadClientinfo();
+
+     CL_LoadClientinfo(&cl.baseclientinfo, "unnamed\\male/grunt");
+
+@@ -476,7 +538,10 @@ void CL_UpdateConfigstring(int index)
+     }
+
+     if (index >= cl.csr.playerskins && index < cl.csr.playerskins + MAX_CLIENTS) {
+-        CL_LoadClientinfo(&cl.clientinfo[index - cl.csr.playerskins], s);
++        if (index - cl.csr.playerskins == cl.clientNum)
++            CL_ReloadClientinfo();
++        else
++            CL_LoadClientinfo(&cl.clientinfo[index - cl.csr.playerskins], s);
+         return;
+     }
+
+diff --git a/src/client/ui/playerconfig.c b/src/client/ui/playerconfig.c
+index bda42356..90b0cee3 100644
+--- a/src/client/ui/playerconfig.c
++++ b/src/client/ui/playerconfig.c
+@@ -27,327 +27,412 @@ PLAYER CONFIG MENU
+ =============================================================================
+ */
+
+-#define ID_MODEL 103
+-#define ID_SKIN    104
++enum { PLAYER, TEAM, ENEMY, ROLES };
++enum { COLS = 6, ROWS = 4, PAGE = COLS * ROWS };
+
+-typedef struct {
+-    menuFrameWork_t     menu;
+-    menuField_t         name;
+-    menuSpinControl_t   model;
+-    menuSpinControl_t   skin;
+-    menuSpinControl_t   hand;
+-
+-    refdef_t    refdef;
+-    entity_t    entities[2];
+-
+-    unsigned    time;
+-    unsigned    oldTime;
++static const char *const variables[] = { "skin", "cl_teamskin", "cl_enemyskin" };
+
+-    char *pmnames[MAX_PLAYERMODELS + 1];
+-} m_player_t;
++static struct {
++    menuFrameWork_t menu;
++    menuField_t name;
++    menuSpinControl_t hand, bright;
++    menuAction_t actions[ROLES];
++    char labels[ROLES][64];
++} setup;
+
+-static m_player_t    m_player;
+-
+-static const char *const handedness[] = {
+-    "right",
+-    "left",
+-    "center",
+-    NULL
+-};
++typedef struct {
++    const char *model, *skin;
++    qhandle_t portrait;
++} tile_t;
+
+-static void ReloadMedia(void)
++typedef struct {
++    menuFrameWork_t menu;
++    int role, count, selected, last_click;
++    tile_t *tiles;
++    entity_t entities[2];
++    refdef_t view;
++    int x, y, pitch, width, height;
++    float scale;
++    vrect_t preview, button;
++    unsigned click_time, time;
++    bool dragging;
++    int drag_x;
++    float yaw;
++} browser_t;
++
++static browser_t browsers[ROLES];
++
++static void Labels(void)
+ {
+-    char scratch[MAX_QPATH];
+-    char *model = uis.pmi[m_player.model.curvalue].directory;
+-    char *skin = uis.pmi[m_player.model.curvalue].skindisplaynames[m_player.skin.curvalue];
+-
+-    m_player.refdef.num_entities = 0;
+-
+-    Q_concat(scratch, sizeof(scratch), "players/", model, "/tris.md2");
+-    m_player.entities[0].model = R_RegisterModel(scratch);
+-    if (!m_player.entities[0].model)
+-        return;
+-
+-    m_player.refdef.num_entities++;
+-
+-    Q_concat(scratch, sizeof(scratch), "players/", model, "/", skin, ".pcx");
+-    m_player.entities[0].skin = R_RegisterSkin(scratch);
+-
+-    if (!uis.weaponModel[0])
+-        return;
+-
+-    Q_concat(scratch, sizeof(scratch), "players/", model, "/", uis.weaponModel);
+-    m_player.entities[1].model = R_RegisterModel(scratch);
+-    if (!m_player.entities[1].model)
+-        return;
+-
+-    m_player.refdef.num_entities++;
++    static const char *const names[] = { "My character", "Team character", "Enemy character" };
++    for (int i = 0; i < ROLES; i++) {
++        const char *value = Cvar_VariableString(variables[i]);
++        Q_snprintf(setup.labels[i], sizeof(setup.labels[i]), "%16s    %-18.18s",
++                   names[i], *value ? value : "Server default");
++    }
+ }
+
+-static void RunFrame(void)
++static int Navigate(const browser_t *b, int key)
+ {
+-    int frame;
+-    int i;
+-
+-    if (m_player.time < uis.realtime) {
+-        m_player.oldTime = m_player.time;
+-
+-        m_player.time += 120;
+-        if (m_player.time < uis.realtime) {
+-            m_player.time = uis.realtime;
+-        }
+-
+-        frame = (m_player.time / 120) % 40;
+-
+-        for (i = 0; i < m_player.refdef.num_entities; i++) {
+-            m_player.entities[i].oldframe = m_player.entities[i].frame;
+-            m_player.entities[i].frame = frame;
++    int n = b->selected;
++    switch (key) {
++    case K_LEFTARROW:  n--; break;
++    case K_RIGHTARROW: n++; break;
++    case K_UPARROW:    n -= COLS; break;
++    case K_DOWNARROW:  n += COLS; break;
++    case K_MWHEELUP:
++    case K_PGUP:
++        if (n >= PAGE)
++            n -= PAGE;
++        break;
++    case K_MWHEELDOWN:
++    case K_PGDN:
++        if (n / PAGE < (b->count - 1) / PAGE)
++            n += PAGE;
++        break;
++    default:
++        if (Q_isalpha(key)) {
++            for (int i = 0; i < b->count; i++)
++                if (b->tiles[i].model && Q_tolower(*b->tiles[i].model) == Q_tolower(key))
++                    return i;
+         }
+     }
++    return Q_clip(n, 0, b->count - 1);
+ }
+
+-static void Draw(menuFrameWork_t *self)
++static void Highlight(browser_t *b, int index)
+ {
+-    float backlerp;
+-    int i;
+-
+-    m_player.refdef.time = uis.realtime * 0.001f;
+-
+-    RunFrame();
+-
+-    if (m_player.time == m_player.oldTime) {
+-        backlerp = 0;
+-    } else {
+-        backlerp = 1 - (float)(uis.realtime - m_player.oldTime) /
+-                   (float)(m_player.time - m_player.oldTime);
+-    }
+-
+-    for (i = 0; i < m_player.refdef.num_entities; i++) {
+-        m_player.entities[i].backlerp = backlerp;
++    char path[MAX_QPATH];
++    int first = index / PAGE * PAGE;
++    for (int i = first; i < min(first + PAGE, b->count); i++) {
++        tile_t *t = &b->tiles[i];
++        if (!t->model)
++            continue;
++        if (!t->portrait) {
++            t->portrait = R_RegisterTempPic(va("/players/%s/%s_i.pcx", t->model, t->skin));
++            if (!t->portrait)
++                t->portrait = -1;
++        }
+     }
++    b->selected = index;
++    b->view.num_entities = 0;
++    const tile_t *tile = &b->tiles[index];
++    if (!tile->model)
++        return;
+
+-    Menu_Draw(self);
+-
+-    R_RenderFrame(&m_player.refdef);
+-
+-    R_SetScale(uis.scale);
++    Q_concat(path, sizeof(path), "players/", tile->model, "/tris.md2");
++    b->entities[0].model = R_RegisterModel(path);
++    Q_concat(path, sizeof(path), "players/", tile->model, "/", tile->skin, ".pcx");
++    b->entities[0].skin = R_RegisterSkin(path);
++    if (!b->entities[0].model || !b->entities[0].skin)
++        return;
++    Q_concat(path, sizeof(path), "players/", tile->model, "/weapon.md2");
++    b->entities[1].model = R_RegisterModel(path);
++    b->view.num_entities = b->entities[1].model ? 2 : 1;
+ }
+
+-static void Size(menuFrameWork_t *self)
++static bool BrowserPush(menuFrameWork_t *menu)
+ {
+-    int w = uis.width / uis.scale;
+-    int h = uis.height / uis.scale;
+-    int x = uis.width / 2;
+-    int y = uis.height / 2 - MENU_SPACING * 5 / 2;
+-
+-    m_player.refdef.x = w / 2;
+-    m_player.refdef.y = h / 10;
+-    m_player.refdef.width = w / 2;
+-    m_player.refdef.height = h - h / 5;
+-
+-    m_player.refdef.fov_x = 90;
+-    m_player.refdef.fov_y = V_CalcFov(m_player.refdef.fov_x,
+-                                      m_player.refdef.width, m_player.refdef.height);
+-
+-    if (uis.width < 800 && uis.width >= 640) {
+-        x -= CONCHAR_WIDTH * 10;
++    browser_t *b = (browser_t *)menu;
++    if (!uis.numPlayerModels)
++        PlayerModel_Load();
++    b->count = b->role != PLAYER;
++    for (int i = 0; i < uis.numPlayerModels; i++)
++        b->count += uis.pmi[i].nskins;
++    if (!b->count) {
++        Com_Printf("No player models found.\n");
++        return false;
+     }
+
+-    if (m_player.menu.banner) {
+-        h = GENERIC_SPACING(m_player.menu.banner_rc.height);
+-        m_player.menu.banner_rc.x = x - m_player.menu.banner_rc.width / 2;
+-        m_player.menu.banner_rc.y = y - h / 2;
+-        y += h / 2;
++    b->tiles = UI_Mallocz(b->count * sizeof(*b->tiles));
++    int n = b->role != PLAYER, selected = 0;
++    const char *current = Cvar_VariableString(variables[b->role]);
++    for (int i = 0; i < uis.numPlayerModels; i++) {
++        const playerModelInfo_t *model = &uis.pmi[i];
++        for (int j = 0; j < model->nskins; j++, n++) {
++            tile_t *tile = &b->tiles[n];
++            tile->model = model->directory;
++            tile->skin = model->skindisplaynames[j];
++            if (!Q_stricmp(current, va("%s/%s", tile->model, tile->skin)))
++                selected = n;
++        }
+     }
+
+-    if (uis.width < 640) {
+-        x -= CONCHAR_WIDTH * 10;
+-        m_player.hand.generic.name = "hand";
+-    } else {
+-        m_player.hand.generic.name = "handedness";
++    b->last_click = -1;
++    b->dragging = false;
++    b->yaw = 205;
++    b->time = uis.realtime;
++    b->view.entities = b->entities;
++    b->view.rdflags = RDF_NOWORLDMODEL;
++    for (int i = 0; i < 2; i++) {
++        b->entities[i].flags = RF_FULLBRIGHT;
++        VectorSet(b->entities[i].origin, 82, 0, 0);
++        VectorCopy(b->entities[i].origin, b->entities[i].oldorigin);
+     }
++    Highlight(b, selected);
++    return true;
++}
+
+-    m_player.name.generic.x     = x;
+-    m_player.name.generic.y     = y;
+-    y += MENU_SPACING * 2;
++static void BrowserPop(menuFrameWork_t *menu)
++{
++    browser_t *b = (browser_t *)menu;
++    Z_Free(b->tiles);
++    b->tiles = NULL;
++}
+
+-    m_player.model.generic.x    = x;
+-    m_player.model.generic.y    = y;
+-    y += MENU_SPACING;
++static void BrowserSize(menuFrameWork_t *menu)
++{
++    browser_t *b = (browser_t *)menu;
++    b->scale = max(uis.scale, max(640.0f / r_config.width, 360.0f / r_config.height));
++    b->width = Q_rint(r_config.width * b->scale);
++    b->height = Q_rint(r_config.height * b->scale);
++    int p = min((b->width - 44) / 10, (b->height - 114) / ROWS);
++    b->pitch = p;
++    b->x = (b->width - 10 * p - 16) / 2;
++    b->y = (b->height - ROWS * p) / 2 - 8;
++    b->preview = (vrect_t){ b->x + COLS * p + 16, b->y, 4 * p, 4 * p };
++    b->button = (vrect_t){ b->preview.x + 2 * p - 48, b->y + ROWS * p + 8, 96, 22 };
++    b->view.x = Q_rint(b->preview.x / b->scale);
++    b->view.y = Q_rint(b->preview.y / b->scale);
++    b->view.width = b->view.height = Q_rint(4 * p / b->scale);
++    b->view.fov_x = b->view.fov_y = 48;
++}
+
+-    m_player.skin.generic.x     = x;
+-    m_player.skin.generic.y     = y;
+-    y += MENU_SPACING;
++static bool Inside(const browser_t *b, const vrect_t *r)
++{
++    float x = uis.mouseCoords[0] * b->scale / uis.scale;
++    float y = uis.mouseCoords[1] * b->scale / uis.scale;
++    return x >= r->x && x < r->x + r->width && y >= r->y && y < r->y + r->height;
++}
+
+-    m_player.hand.generic.x     = x;
+-    m_player.hand.generic.y     = y;
++static vrect_t TileRect(const browser_t *b, int index)
++{
++    int p = b->pitch;
++    return (vrect_t){ b->x + index % COLS * p + 2, b->y + index % PAGE / COLS * p + 2, p - 4, p - 4 };
+ }
+
+-static menuSound_t Change(menuCommon_t *self)
++static void BrowserMouse(menuFrameWork_t *menu, bool release)
+ {
+-    switch (self->id) {
+-    case ID_MODEL:
+-        m_player.skin.itemnames =
+-            uis.pmi[m_player.model.curvalue].skindisplaynames;
+-        m_player.skin.curvalue = 0;
+-        SpinControl_Init(&m_player.skin);
+-        // fall through
+-    case ID_SKIN:
+-        ReloadMedia();
+-        break;
+-    default:
+-        break;
++    browser_t *b = (browser_t *)menu;
++    if (b->dragging) {
++        b->yaw += (uis.mouseCoords[0] - b->drag_x) * 360.0f * b->scale / (uis.scale * b->preview.width);
++        b->drag_x = uis.mouseCoords[0];
++        b->dragging = !release;
+     }
+-    return QMS_MOVE;
+ }
+
+-static void Pop(menuFrameWork_t *self)
++static menuSound_t SelectSkin(browser_t *b)
+ {
+-    char scratch[MAX_QPATH];
+-
+-    Cvar_SetEx("name", m_player.name.field.text, FROM_CONSOLE);
+-
+-    Q_concat(scratch, sizeof(scratch),
+-             uis.pmi[m_player.model.curvalue].directory, "/",
+-             uis.pmi[m_player.model.curvalue].skindisplaynames[m_player.skin.curvalue]);
+-
+-    Cvar_SetEx("skin", scratch, FROM_CONSOLE);
+-
+-    Cvar_SetEx("hand", va("%d", m_player.hand.curvalue), FROM_CONSOLE);
++    const tile_t *tile = &b->tiles[b->selected];
++    if (tile->model && !b->view.num_entities)
++        return QMS_BEEP;
++    Cvar_SetEx(variables[b->role], tile->model ? va("%s/%s", tile->model, tile->skin) : "", FROM_MENU);
++    Labels();
++    UI_PopMenu();
++    return QMS_OUT;
+ }
+
+-static bool Push(menuFrameWork_t *self)
++static menuSound_t BrowserKey(menuFrameWork_t *menu, int key)
+ {
+-    char currentdirectory[MAX_QPATH];
+-    char currentskin[MAX_QPATH];
+-    int i, j;
+-    int currentdirectoryindex = 0;
+-    int currentskinindex = 0;
+-    char *p;
+-
+-    // find and register all player models
+-    if (!uis.numPlayerModels) {
+-        PlayerModel_Load();
+-        if (!uis.numPlayerModels) {
+-            Com_Printf("No player models found.\n");
+-            return false;
++    browser_t *b = (browser_t *)menu;
++    if (key == K_ESCAPE || key == K_MOUSE2)
++        return QMS_NOTHANDLED;
++    if (key == K_ENTER || key == K_KP_ENTER)
++        return SelectSkin(b);
++    if (key == K_MOUSE1) {
++        if (Inside(b, &b->button))
++            return SelectSkin(b);
++        if (Inside(b, &b->preview)) {
++            b->dragging = true;
++            b->drag_x = uis.mouseCoords[0];
++            b->last_click = -1;
++            return QMS_SILENT;
++        }
++        int first = b->selected / PAGE * PAGE;
++        for (int i = first; i < min(first + PAGE, b->count); i++) {
++            vrect_t r = TileRect(b, i);
++            if (!Inside(b, &r))
++                continue;
++            if (i == b->last_click && uis.realtime - b->click_time < 350)
++                return SelectSkin(b);
++            b->click_time = uis.realtime;
++            b->last_click = i;
++            Highlight(b, i);
++            return QMS_MOVE;
+         }
++        return QMS_SILENT;
+     }
++    b->last_click = -1;
++    int next = Navigate(b, key);
++    if (next == b->selected)
++        return QMS_SILENT;
++    Highlight(b, next);
++    return QMS_MOVE;
++}
+
+-    Cvar_VariableStringBuffer("skin", currentdirectory, sizeof(currentdirectory));
+-
+-    if ((p = strchr(currentdirectory, '/')) || (p = strchr(currentdirectory, '\\'))) {
+-        *p++ = 0;
+-        Q_strlcpy(currentskin, p, sizeof(currentskin));
+-    } else {
+-        strcpy(currentdirectory, "male");
+-        strcpy(currentskin, "grunt");
++static void Preview(browser_t *b)
++{
++    if (!b->dragging)
++        b->yaw += (uis.realtime - b->time) * 0.018f;
++    b->time = uis.realtime;
++    b->view.time = uis.realtime * 0.001f;
++    for (int i = 0; i < b->view.num_entities; i++) {
++        entity_t *e = &b->entities[i];
++        e->angles[YAW] = b->yaw;
++        e->oldframe = (uis.realtime / 120) % 40;
++        e->frame = (e->oldframe + 1) % 40;
++        e->backlerp = 1 - uis.realtime % 120 / 120.0f;
+     }
++    R_RenderFrame(&b->view);
++}
+
+-    for (i = 0; i < uis.numPlayerModels; i++) {
+-        m_player.pmnames[i] = uis.pmi[i].directory;
+-        if (Q_stricmp(uis.pmi[i].directory, currentdirectory) == 0) {
+-            currentdirectoryindex = i;
+-
+-            for (j = 0; j < uis.pmi[i].nskins; j++) {
+-                if (Q_stricmp(uis.pmi[i].skindisplaynames[j], currentskin) == 0) {
+-                    currentskinindex = j;
+-                    break;
+-                }
+-            }
++static void BrowserDraw(menuFrameWork_t *menu)
++{
++    browser_t *b = (browser_t *)menu;
++    const uint32_t accent = MakeColor(80, 244, 211, 255);
++    const uint32_t edge = MakeColor(57, 78, 93, 255);
++    const uint32_t hover = MakeColor(180, 218, 234, 255);
++    int first = b->selected / PAGE * PAGE;
++    int bottom = b->y + ROWS * b->pitch;
++    vrect_t r = b->preview;
++    R_SetScale(b->scale);
++    R_DrawFill32(0, 0, b->width, b->height, MakeColor(9, 15, 24, 255));
++    R_DrawFill32(r.x, r.y, r.width, r.height, MakeColor(19, 30, 43, 255));
++    UI_DrawRect32(&r, 1, edge);
++    R_SetColor(accent);
++    UI_DrawString(b->x, b->y - 21, 0, menu->title);
++    R_ClearColor();
++    R_DrawFill32(b->x, b->y - 8, r.x + r.width - b->x, 1, edge);
++
++    for (int i = first; i < min(first + PAGE, b->count); i++) {
++        tile_t *t = &b->tiles[i];
++        vrect_t box = TileRect(b, i);
++        int x = box.x, y = box.y, w = box.width;
++        R_DrawFill32(x, y, w, w, MakeColor(24, 36, 48, 255));
++        UI_DrawRect32(&box, i == b->selected ? 3 : 1,
++                      i == b->selected ? accent : Inside(b, &box) ? hover : edge);
++        if (!t->model) {
++            UI_DrawString(x + w / 2, y + w / 2 - 9, UI_CENTER, "Server");
++            UI_DrawString(x + w / 2, y + w / 2 + 2, UI_CENTER, w < 64 ? "skin" : "default");
++            continue;
+         }
++        if (t->portrait > 0)
++            R_DrawStretchPic(x + 5, y + 5, w - 10, w - 10, t->portrait);
++        else
++            UI_DrawString(x + w / 2, y + w / 2 - 4, UI_CENTER, va("%.5s", t->skin));
+     }
+
+-    IF_Init(&m_player.name.field, m_player.name.width, m_player.name.width);
+-    IF_Replace(&m_player.name.field, Cvar_VariableString("name"));
+-
+-    m_player.model.curvalue = currentdirectoryindex;
+-    m_player.model.itemnames = m_player.pmnames;
+-
+-    m_player.skin.curvalue = currentskinindex;
+-    m_player.skin.itemnames = uis.pmi[currentdirectoryindex].skindisplaynames;
+-
+-    m_player.hand.curvalue = Cvar_VariableInteger("hand");
+-    if (m_player.hand.curvalue < 0 || m_player.hand.curvalue > 2)
+-        m_player.hand.curvalue = 0;
+-
+-    m_player.menu.banner = R_RegisterPic("m_banner_plauer_setup");
+-    if (m_player.menu.banner) {
+-        R_GetPicSize(&m_player.menu.banner_rc.width,
+-                     &m_player.menu.banner_rc.height, m_player.menu.banner);
+-        m_player.menu.title = NULL;
+-    } else {
+-        m_player.menu.title = "Player Setup";
+-    }
++    const tile_t *t = &b->tiles[b->selected];
++    char name[MAX_QPATH];
++    Q_strlcpy(name, t->model ? va("%s / %s", t->model, t->skin) : "SERVER DEFAULT",
++              min(sizeof(name), (size_t)(COLS * b->pitch / CONCHAR_WIDTH + 1)));
++    R_SetColor(accent);
++    UI_DrawString(b->x, bottom + 9, 0, Q_strupr(name));
++    R_ClearColor();
++    UI_DrawString(b->x, bottom + 22, 0, va("Page %d of %d, %d skins",
++                  first / PAGE + 1, (b->count + PAGE - 1) / PAGE, b->count - (b->role != PLAYER)));
++    UI_DrawString(b->width / 2, bottom + 45, UI_CENTER,
++                  "Enter: select  PgUp/PgDn: page  Letter: model  Drag model: turn  Esc: back");
++    vrect_t button = b->button;
++    R_DrawFill32(button.x, button.y, button.width, button.height,
++                 Inside(b, &button) ? MakeColor(33, 128, 113, 255) : MakeColor(21, 78, 76, 255));
++    UI_DrawRect32(&button, 1, accent);
++    UI_DrawString(button.x + button.width / 2, button.y + 7, UI_CENTER, "SELECT");
++    if (b->view.num_entities)
++        Preview(b);
++    else
++        UI_DrawString(r.x + r.width / 2, r.y + r.height / 2 - 4, UI_CENTER,
++                      t->model ? "Preview unavailable" : "Use server skins");
++    R_SetScale(uis.scale);
++}
+
+-    ReloadMedia();
++static menuSound_t OpenBrowser(menuCommon_t *item)
++{
++    UI_PushMenu(&browsers[item->id].menu);
++    return QMS_IN;
++}
+
+-    // set up oldframe correctly
+-    m_player.time = uis.realtime - 120;
+-    m_player.oldTime = m_player.time;
+-    RunFrame();
++static menuSound_t Brightness(menuCommon_t *item)
++{
++    Cvar_SetEx("gl_brightskin", setup.bright.curvalue ? "1" : "0", FROM_MENU);
++    return QMS_MOVE;
++}
+
++static bool Push(menuFrameWork_t *menu)
++{
++    IF_Init(&setup.name.field, setup.name.width, setup.name.width);
++    IF_Replace(&setup.name.field, Cvar_VariableString("name"));
++    setup.hand.curvalue = Q_clip(Cvar_VariableInteger("hand"), 0, 2);
++    setup.bright.curvalue = !!Cvar_VariableInteger("gl_brightskin");
++    Labels();
+     return true;
+ }
+
+-static void Free(menuFrameWork_t *self)
++static void Pop(menuFrameWork_t *menu)
+ {
+-    Z_Free(m_player.menu.items);
+-    memset(&m_player, 0, sizeof(m_player));
++    Cvar_SetEx("name", setup.name.field.text, FROM_CONSOLE);
++    Cvar_SetEx("hand", va("%d", setup.hand.curvalue), FROM_CONSOLE);
++}
++
++static void Free(menuFrameWork_t *menu)
++{
++    Z_Free(menu->items);
++    memset(&setup, 0, sizeof(setup));
+ }
+
+ void M_Menu_PlayerConfig(void)
+ {
+-    static const vec3_t origin = { 40.0f, 0.0f, 0.0f };
+-    static const vec3_t angles = { 0.0f, 260.0f, 0.0f };
+-
+-    m_player.menu.name = "players";
+-    m_player.menu.push = Push;
+-    m_player.menu.pop = Pop;
+-    m_player.menu.size = Size;
+-    m_player.menu.draw = Draw;
+-    m_player.menu.free = Free;
+-    m_player.menu.image = uis.backgroundHandle;
+-    m_player.menu.color.u32 = uis.color.background.u32;
+-    m_player.menu.transparent = uis.transparent;
+-
+-    m_player.entities[0].flags = RF_FULLBRIGHT;
+-    VectorCopy(angles, m_player.entities[0].angles);
+-    VectorCopy(origin, m_player.entities[0].origin);
+-    VectorCopy(origin, m_player.entities[0].oldorigin);
+-
+-    m_player.entities[1].flags = RF_FULLBRIGHT;
+-    VectorCopy(angles, m_player.entities[1].angles);
+-    VectorCopy(origin, m_player.entities[1].origin);
+-    VectorCopy(origin, m_player.entities[1].oldorigin);
+-
+-    m_player.refdef.num_entities = 0;
+-    m_player.refdef.entities = m_player.entities;
+-    m_player.refdef.rdflags = RDF_NOWORLDMODEL;
+-
+-    m_player.name.generic.type = MTYPE_FIELD;
+-    m_player.name.generic.flags = QMF_HASFOCUS;
+-    m_player.name.generic.name = "name";
+-    m_player.name.width = MAX_CLIENT_NAME - 1;
+-
+-    m_player.model.generic.type = MTYPE_SPINCONTROL;
+-    m_player.model.generic.id = ID_MODEL;
+-    m_player.model.generic.name = "model";
+-    m_player.model.generic.change = Change;
+-
+-    m_player.skin.generic.type = MTYPE_SPINCONTROL;
+-    m_player.skin.generic.id = ID_SKIN;
+-    m_player.skin.generic.name = "skin";
+-    m_player.skin.generic.change = Change;
+-
+-    m_player.hand.generic.type = MTYPE_SPINCONTROL;
+-    m_player.hand.generic.name = "handedness";
+-    m_player.hand.itemnames = (char **)handedness;
+-
+-    Menu_AddItem(&m_player.menu, &m_player.name);
+-    Menu_AddItem(&m_player.menu, &m_player.model);
+-    Menu_AddItem(&m_player.menu, &m_player.skin);
+-    Menu_AddItem(&m_player.menu, &m_player.hand);
+-
+-    List_Append(&ui_menus, &m_player.menu.entry);
++    static char *handedness[] = { "right", "left", "center", NULL };
++    static char *toggle[] = { "off", "on", NULL };
++    static char *names[] = { "skins_player", "skins_team", "skins_enemy" };
++    static char *titles[] = { "PLAYER SKINS", "TEAM SKINS", "ENEMY SKINS" };
++
++    setup.menu.name = "players";
++    setup.menu.title = "Player Setup";
++    setup.menu.compact = true;
++    setup.menu.push = Push;
++    setup.menu.pop = Pop;
++    setup.menu.free = Free;
++    setup.menu.image = uis.backgroundHandle;
++    setup.menu.color = uis.color.background;
++    setup.menu.transparent = uis.transparent;
++
++    setup.name.generic.type = MTYPE_FIELD;
++    setup.name.generic.flags = QMF_HASFOCUS;
++    setup.name.generic.name = "Name";
++    setup.name.width = MAX_CLIENT_NAME - 1;
++    setup.hand.generic.type = MTYPE_SPINCONTROL;
++    setup.hand.generic.name = "Handedness";
++    setup.hand.itemnames = handedness;
++    setup.bright.generic.type = MTYPE_SPINCONTROL;
++    setup.bright.generic.name = "Enemy brightskin";
++    setup.bright.generic.change = Brightness;
++    setup.bright.itemnames = toggle;
++
++    Menu_AddItem(&setup.menu, &setup.name);
++    Menu_AddItem(&setup.menu, &setup.hand);
++    memset(browsers, 0, sizeof(browsers));
++    for (int i = 0; i < ROLES; i++) {
++        menuCommon_t *item = &setup.actions[i].generic;
++        item->type = MTYPE_ACTION;
++        item->id = i;
++        item->name = setup.labels[i];
++        item->uiFlags = UI_CENTER;
++        item->activate = OpenBrowser;
++        Menu_AddItem(&setup.menu, item);
++
++        browser_t *b = &browsers[i];
++        b->role = i;
++        b->menu.name = names[i];
++        b->menu.title = titles[i];
++        b->menu.push = BrowserPush;
++        b->menu.pop = BrowserPop;
++        b->menu.size = BrowserSize;
++        b->menu.draw = BrowserDraw;
++        b->menu.keydown = BrowserKey;
++        b->menu.mouse = BrowserMouse;
++        List_Append(&ui_menus, &b->menu.entry);
++    }
++    Menu_AddItem(&setup.menu, &setup.bright);
++    List_Append(&ui_menus, &setup.menu.entry);
+ }
+diff --git a/src/client/ui/playermodels.c b/src/client/ui/playermodels.c
+index f4bc2e62..d5f23f17 100644
+--- a/src/client/ui/playermodels.c
++++ b/src/client/ui/playermodels.c
+@@ -27,20 +27,14 @@ PLAYER MODELS
+ =============================================================================
+ */
+
+-static bool IconOfSkinExists(char *skin, char **pcxfiles, int npcxfiles)
++static bool IsPlayerSkin(const char *model, const char *name)
+ {
+-    int i;
+-    char scratch[MAX_QPATH];
+-
+-    COM_StripExtension(scratch, skin, sizeof(scratch));
+-    Q_strlcat(scratch, "_i.pcx", sizeof(scratch));
+-
+-    for (i = 0; i < npcxfiles; i++) {
+-        if (Q_stricmp(pcxfiles[i], scratch) == 0)
+-            return true;
+-    }
+-
+-    return false;
++    size_t n = strlen(name);
++    return COM_IsPath(name) && strlen(model) + 1 + n < MAX_QPATH - MAX_CLIENT_NAME &&
++           (n < 2 || Q_stricmp(name + n - 2, "_i")) &&
++           (n < 5 || Q_stricmp(name + n - 5, "_glow")) &&
++           Q_stricmp(name, "weapon") && Q_stricmp(name, "disguise") &&
++           Q_stricmpn(name, "w_", 2);
+ }
+
+ static int pmicmpfnc(const void *_a, const void *_b)
+@@ -80,54 +74,35 @@ void PlayerModel_Load(void)
+
+     // go through the subdirectories
+     for (i = 0; i < ndirs; i++) {
+-        int k, s;
+-        char **pcxnames;
++        int k;
++        char **files;
+         char **skinnames;
+-        int npcxfiles;
++        int nfiles;
+         int nskins = 0;
+
+         // verify the existence of tris.md2
+         Q_concat(scratch, sizeof(scratch), "players/", dirnames[i], "/tris.md2");
+-        if (!FS_FileExists(scratch)) {
++        if (!COM_IsPath(dirnames[i]) || !FS_FileExists(scratch)) {
+             continue;
+         }
+
+-        // verify the existence of at least one pcx skin
+         Q_concat(scratch, sizeof(scratch), "players/", dirnames[i]);
+-        pcxnames = (char **)FS_ListFiles(scratch, ".pcx", 0, &npcxfiles);
+-        if (!pcxnames) {
++        files = (char **)FS_ListFiles(scratch, ".pcx;.png", FS_SEARCH_STRIPEXT, &nfiles);
++        if (!files)
+             continue;
+-        }
+
+-        // count valid skins, which consist of a skin with a matching "_i" icon
+-        for (k = 0; k < npcxfiles; k++) {
+-            if (!strstr(pcxnames[k], "_i.pcx")) {
+-                if (IconOfSkinExists(pcxnames[k], pcxnames, npcxfiles)) {
+-                    nskins++;
+-                }
+-            }
++        skinnames = UI_Malloc(sizeof(char *) * (nfiles + 1));
++        for (k = 0; k < nfiles; k++) {
++            if (IsPlayerSkin(dirnames[i], files[k]))
++                skinnames[nskins++] = UI_CopyString(files[k]);
+         }
+-
++        FS_FreeList((void **)files);
+         if (!nskins) {
+-            FS_FreeList((void **)pcxnames);
++            Z_Free(skinnames);
+             continue;
+         }
+-
+-        skinnames = UI_Malloc(sizeof(char *) * (nskins + 1));
+         skinnames[nskins] = NULL;
+
+-        // copy the valid skins
+-        for (s = 0, k = 0; k < npcxfiles; k++) {
+-            if (!strstr(pcxnames[k], "_i.pcx")) {
+-                if (IconOfSkinExists(pcxnames[k], pcxnames, npcxfiles)) {
+-                    COM_StripExtension(scratch, pcxnames[k], sizeof(scratch));
+-                    skinnames[s++] = UI_CopyString(scratch);
+-                }
+-            }
+-        }
+-
+-        FS_FreeList((void **)pcxnames);
+-
+         // at this point we have a valid player model
+         pmi = &uis.pmi[uis.numPlayerModels++];
+         pmi->nskins = nskins;
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index e8e48b80..32da4c84 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -263,6 +263,7 @@ end
+
+ begin multiplayer
+     banner m_banner_multiplayer
++    action "player setup" pushmenu players
+     action "browse q2servers.com" pushmenu servers "+http://q2servers.com/?raw=2"
+     action "browse address book" pushmenu servers "favorites://" "file:///servers.lst" "broadcast://"
+     action "browse demos" pushmenu demos
+diff --git a/src/client/ui/ui.c b/src/client/ui/ui.c
+index ee11ae77..23bcd3a7 100644
+--- a/src/client/ui/ui.c
++++ b/src/client/ui/ui.c
+@@ -400,6 +400,8 @@ void UI_MouseEvent(int x, int y)
+     uis.mouseCoords[0] = Q_rint(x * uis.scale);
+     uis.mouseCoords[1] = Q_rint(y * uis.scale);
+     Hud_Mouse(false);
++    if (uis.activeMenu && uis.activeMenu->mouse)
++        uis.activeMenu->mouse(uis.activeMenu, false);
+
+     UI_DoHitTest();
+ }
+@@ -503,6 +505,8 @@ void UI_KeyEvent(int key, bool down)
+     if (!down) {
+         if (key == K_MOUSE1) {
+             Hud_Mouse(true);
++            if (uis.activeMenu->mouse)
++                uis.activeMenu->mouse(uis.activeMenu, true);
+             uis.mouseTracker = NULL;
+         }
+         return;
+diff --git a/src/client/ui/ui.h b/src/client/ui/ui.h
+index 56fbcc93..7fba0c5a 100644
+--- a/src/client/ui/ui.h
++++ b/src/client/ui/ui.h
+@@ -121,6 +121,7 @@ typedef struct menuFrameWork_s {
+     void (*pop)(struct menuFrameWork_s *);
+     void (*expose)(struct menuFrameWork_s *);
+     void (*draw)(struct menuFrameWork_s *);
++    void (*mouse)(struct menuFrameWork_s *, bool release);
+     void (*size)(struct menuFrameWork_s *);
+     void (*free)(struct menuFrameWork_s *);
+     menuSound_t (*keydown)(struct menuFrameWork_s *, int);

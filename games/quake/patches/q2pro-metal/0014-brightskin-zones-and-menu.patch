@@ -1,0 +1,266 @@
+diff --git a/inc/refresh/refresh.h b/inc/refresh/refresh.h
+index a7b8922b..739454ec 100644
+--- a/inc/refresh/refresh.h
++++ b/inc/refresh/refresh.h
+@@ -30,6 +30,10 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ #define WEAPONSHELL_SCALE   0.5f
+
+ #define RF_TRACKER          BIT_ULL(32)
++#define RF_TEAMMATE         BIT_ULL(33)
++#define RF_LOCAL_PLAYER     BIT_ULL(34)
++#define RF_HELD_WEAPON      BIT_ULL(35)
++#define RF_SKIN_PREVIEW     BIT_ULL(36)
+
+ #define RF_SHELL_MASK       (RF_SHELL_RED | RF_SHELL_GREEN | RF_SHELL_BLUE | \
+                              RF_SHELL_DOUBLE | RF_SHELL_HALF_DAM | RF_SHELL_LITE_GREEN)
+diff --git a/src/client/client.h b/src/client/client.h
+index c0455d9f..73c05b31 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -661,6 +661,7 @@ typedef enum {
+ } load_state_t;
+
+ void CL_ParsePlayerSkin(char *name, char *model, char *skin, const char *s);
++bool CL_IsTeammate(const clientinfo_t *ci, const clientinfo_t *local);
+ void CL_ReloadClientinfo(void);
+ void CL_LoadClientinfo(clientinfo_t *ci, const char *s);
+ void CL_LoadState(load_state_t state);
+diff --git a/src/client/entities.c b/src/client/entities.c
+index f7e1e14a..2e23c72a 100644
+--- a/src/client/entities.c
++++ b/src/client/entities.c
+@@ -849,6 +849,15 @@ static void CL_AddPacketEntities(void)
+
+         ent.scale = s1->scale;
+
++        if (s1->modelindex == MODELINDEX_PLAYER && (unsigned)cl.clientNum < MAX_CLIENTS) {
++            int client = s1->skinnum & 0xff;
++            if (client == cl.clientNum)
++                custom_flags |= RF_LOCAL_PLAYER;
++            else if (CL_IsTeammate(&cl.clientinfo[client], &cl.clientinfo[cl.clientNum]))
++                custom_flags |= RF_TEAMMATE;
++            ent.flags |= custom_flags;
++        }
++
+         // add to refresh list
+         V_AddEntity(&ent);
+
+@@ -919,6 +928,8 @@ static void CL_AddPacketEntities(void)
+                 ent.flags = RF_TRANSLUCENT;
+             }
+
++            if (s1->modelindex == MODELINDEX_PLAYER)
++                ent.flags |= RF_HELD_WEAPON | (renderfx & RF_IR_VISIBLE);
+             V_AddEntity(&ent);
+
+             //PGM - make sure these get reset.
+diff --git a/src/client/precache.c b/src/client/precache.c
+index 2edcfbe7..3a28cb06 100644
+--- a/src/client/precache.c
++++ b/src/client/precache.c
+@@ -94,7 +94,7 @@ void CL_ParsePlayerSkin(char *name, char *model, char *skin, const char *s)
+     ParsePlayerSkin(name, model, skin, s, cl_noskins->integer);
+ }
+
+-static bool CL_IsTeammate(const clientinfo_t *ci, const clientinfo_t *local)
++bool CL_IsTeammate(const clientinfo_t *ci, const clientinfo_t *local)
+ {
+     static const char *const prefixes[] = { "ctf_r", "ctf_b", "red", "blue", "team_" };
+
+diff --git a/src/client/ui/playerconfig.c b/src/client/ui/playerconfig.c
+index 4cc3b231..0fa16397 100644
+--- a/src/client/ui/playerconfig.c
++++ b/src/client/ui/playerconfig.c
+@@ -35,7 +35,8 @@ static const char *const variables[] = { "skin", "cl_teamskin", "cl_enemyskin" }
+ static struct {
+     menuFrameWork_t menu;
+     menuField_t name;
+-    menuSpinControl_t hand, bright;
++    menuSpinControl_t hand;
++    menuAction_t bright;
+     menuAction_t actions[ROLES];
+     char labels[ROLES][64];
+ } setup;
+@@ -166,6 +167,12 @@ static bool BrowserPush(menuFrameWork_t *menu)
+     b->view.rdflags = RDF_NOWORLDMODEL;
+     for (int i = 0; i < 2; i++) {
+         b->entities[i].flags = RF_FULLBRIGHT;
++        if (b->role != PLAYER)
++            b->entities[i].flags |= RF_SKIN_PREVIEW;
++        if (b->role == TEAM)
++            b->entities[i].flags |= RF_TEAMMATE;
++        if (i == 1)
++            b->entities[i].flags |= RF_HELD_WEAPON;
+         VectorSet(b->entities[i].origin, 82, 0, 0);
+         VectorCopy(b->entities[i].origin, b->entities[i].oldorigin);
+     }
+@@ -352,18 +359,113 @@ static menuSound_t OpenBrowser(menuCommon_t *item)
+     return QMS_IN;
+ }
+
++enum { MODE, HEAD, BODY, LEGS, WEAPON, TEAM_COLOR, CONTROLS };
++
++static const char *const settings[] = {
++    "gl_brightskin", "gl_brightskin_head", "gl_brightskin_body",
++    "gl_brightskin_legs", "gl_brightskin_weapon", "gl_brightskin_team"
++};
++static const char *const palette[] = {
++    "", "00e000", "00c8ff", "ffff00", "ff50bf", "ff3030", "ff8000", "ffffff", "4080ff"
++};
++static struct {
++    menuFrameWork_t menu;
++    menuSpinControl_t controls[CONTROLS];
++    browser_t enemy, team;
++} colors;
++
+ static menuSound_t Brightness(menuCommon_t *item)
+ {
+-    Cvar_SetEx("gl_brightskin", setup.bright.curvalue ? "1" : "0", FROM_MENU);
++    int id = item->id, value = colors.controls[id].curvalue;
++    Cvar_SetEx(settings[id], id == MODE ? va("%d", value) : palette[value + (id < WEAPON)], FROM_MENU);
+     return QMS_MOVE;
+ }
+
++static bool ColorsPush(menuFrameWork_t *menu)
++{
++    int mode = Cvar_VariableInteger(settings[MODE]);
++    colors.controls[MODE].curvalue = (mode == 1 || mode == 2) ? mode : 0;
++    for (int i = HEAD; i < CONTROLS; i++) {
++        const char *value = Cvar_VariableString(settings[i]);
++        int start = i < WEAPON;
++        colors.controls[i].curvalue = -1;
++        for (int j = start; j < q_countof(palette); j++)
++            if (!Q_stricmp(value, palette[j]))
++                colors.controls[i].curvalue = j - start;
++    }
++    for (int i = TEAM; i <= ENEMY; i++) {
++        browser_t *b = i == TEAM ? &colors.team : &colors.enemy;
++        b->role = i;
++        BrowserPush(&b->menu);
++        if (!b->selected && b->count > 1)
++            Highlight(b, 1);
++    }
++    return true;
++}
++
++static void ColorsPop(menuFrameWork_t *menu)
++{
++    BrowserPop(&colors.team.menu);
++    BrowserPop(&colors.enemy.menu);
++}
++
++static int PreviewSize(void)
++{
++    return min(uis.height - 64, max(0, uis.width - 320));
++}
++
++static void ColorsSize(menuFrameWork_t *menu)
++{
++    Menu_Size(menu);
++    menu->y1 = 16;
++    menu->y2 -= 16;
++    for (int i = 0; i < CONTROLS; i++) {
++        menuCommon_t *item = &colors.controls[i].generic;
++        item->x = (uis.width - PreviewSize()) / 2 + 20;
++        item->y = uis.height / 2 + (i - 3) * 20;
++    }
++}
++
++static void ColorsDraw(menuFrameWork_t *menu)
++{
++    R_DrawFill32(0, 0, uis.width, uis.height, MakeColor(9, 15, 24, 215));
++    Menu_Draw(menu);
++    for (int i = HEAD; i < CONTROLS; i++) {
++        menuCommon_t *item = &colors.controls[i].generic;
++        const char *hex = Cvar_VariableString(settings[i]);
++        color_t swatch;
++        if (strlen(hex) == 6 && SCR_ParseColor(va("#%s", hex), &swatch))
++            R_DrawFill32(item->x + 88, item->y, 10, 9, swatch.u32);
++    }
++    int size = PreviewSize();
++    if (size < 64)
++        return;
++    bool team = colors.controls[TEAM_COLOR].generic.flags & QMF_HASFOCUS;
++    browser_t *b = team ? &colors.team : &colors.enemy;
++    int x = uis.width - size - 12, y = (uis.height - size) / 2;
++    R_DrawFill32(x, y, size, size, MakeColor(19, 30, 43, 175));
++    UI_DrawString(x + size / 2, y + 8, UI_CENTER, team ? "TEAM" : "ENEMY");
++    if (b->view.num_entities) {
++        b->view.x = Q_rint(x / uis.scale);
++        b->view.y = Q_rint(y / uis.scale);
++        b->view.width = b->view.height = Q_rint(size / uis.scale);
++        b->view.fov_x = b->view.fov_y = 48;
++        Preview(b);
++        R_SetScale(uis.scale);
++    }
++}
++
++static menuSound_t OpenColors(menuCommon_t *item)
++{
++    UI_PushMenu(&colors.menu);
++    return QMS_IN;
++}
++
+ static bool Push(menuFrameWork_t *menu)
+ {
+     IF_Init(&setup.name.field, setup.name.width, setup.name.width);
+     IF_Replace(&setup.name.field, Cvar_VariableString("name"));
+     setup.hand.curvalue = Q_clip(Cvar_VariableInteger("hand"), 0, 2);
+-    setup.bright.curvalue = !!Cvar_VariableInteger("gl_brightskin");
+     Labels();
+     return true;
+ }
+@@ -377,13 +479,18 @@ static void Pop(menuFrameWork_t *menu)
+ static void Free(menuFrameWork_t *menu)
+ {
+     Z_Free(menu->items);
++    Z_Free(colors.menu.items);
++    memset(&colors, 0, sizeof(colors));
+     memset(&setup, 0, sizeof(setup));
+ }
+
+ void M_Menu_PlayerConfig(void)
+ {
+     static char *handedness[] = { "right", "left", "center", NULL };
+-    static char *toggle[] = { "off", "on", NULL };
++    static char *modes[] = { "off", "semi-bright", "solid", NULL };
++    static char *swatches[] = { "off", "green", "cyan", "yellow", "pink", "red", "orange", "white", "blue", NULL };
++    static char *labels[] = { "Enemy brightskin", "Enemy head color", "Enemy body color",
++                              "Enemy legs color", "Enemy weapon color", "Team brightskin" };
+     static char *names[] = { "skins_player", "skins_team", "skins_enemy" };
+     static char *titles[] = { "PLAYER SKINS", "TEAM SKINS", "ENEMY SKINS" };
+
+@@ -404,10 +511,29 @@ void M_Menu_PlayerConfig(void)
+     setup.hand.generic.type = MTYPE_SPINCONTROL;
+     setup.hand.generic.name = "Handedness";
+     setup.hand.itemnames = handedness;
+-    setup.bright.generic.type = MTYPE_SPINCONTROL;
+-    setup.bright.generic.name = "Enemy brightskin";
+-    setup.bright.generic.change = Brightness;
+-    setup.bright.itemnames = toggle;
++    setup.bright.generic.type = MTYPE_ACTION;
++    setup.bright.generic.name = "Brightskin Colors...";
++    setup.bright.generic.uiFlags = UI_CENTER;
++    setup.bright.generic.activate = OpenColors;
++
++    colors.menu.name = "brightskins";
++    colors.menu.title = "BRIGHTSKIN COLORS";
++    colors.menu.transparent = true;
++    colors.menu.color.u32 = 0;
++    colors.menu.push = ColorsPush;
++    colors.menu.pop = ColorsPop;
++    colors.menu.size = ColorsSize;
++    colors.menu.draw = ColorsDraw;
++    for (int i = 0; i < CONTROLS; i++) {
++        menuSpinControl_t *control = &colors.controls[i];
++        control->generic.type = MTYPE_SPINCONTROL;
++        control->generic.name = labels[i];
++        control->generic.id = i;
++        control->generic.change = Brightness;
++        control->itemnames = i == MODE ? modes : swatches + (i < WEAPON);
++        Menu_AddItem(&colors.menu, control);
++    }
++    List_Append(&ui_menus, &colors.menu.entry);
+
+     Menu_AddItem(&setup.menu, &setup.name);
+     Menu_AddItem(&setup.menu, &setup.hand);

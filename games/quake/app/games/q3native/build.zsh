@@ -1,0 +1,87 @@
+#!/bin/zsh
+set -euo pipefail
+here="${0:A:h}"
+app="${here:h:h}"
+repo="${app:h}"
+[[ "$(uname -s)" == Darwin ]] || { print -u2 "this builds on a Mac"; exit 1; }
+build="$here/.build"
+rm -rf "$build/Resources"
+mkdir -p "$build/Resources/Fonts" "$build/Resources/Art"
+cp "$app"/kit/Resources/Fonts/*.ttf "$build/Resources/Fonts/"
+
+hero="$repo/docs/design-assets/q3-steam-library-hero.jpg"
+logo="$repo/docs/design-assets/q3-steam-logo.png"
+art_status="typographic header"
+if [[ -f "$hero" && -f "$logo" ]]; then
+  cp "$hero" "$logo" "$build/Resources/Art/"
+  art_status="q3 art"
+elif [[ -f "$hero" || -f "$logo" ]]; then
+  print -u2 "docs/design-assets has one of q3's two pictures and not the other"
+  exit 1
+fi
+
+if [[ -n "${Q3N_SPARKLE:-}" ]]; then
+  sparkle="$Q3N_SPARKLE"
+elif [[ -n "${FIRSTSTART_SPARKLE:-}" ]]; then
+  sparkle="$FIRSTSTART_SPARKLE"
+elif [[ -f "$repo/scripts/release/sparkle.zsh" ]]; then
+  source "$repo/scripts/release/sparkle.zsh"
+  sparkle=$(sparkle_dir "$app/.cache")
+else
+  sparkle="$app/.cache/sparkle-2.10.0"
+fi
+[[ -d "$sparkle/Sparkle.framework" ]] || {
+  print -u2 "no Sparkle.framework in $sparkle: set Q3N_SPARKLE=<unpacked archive> or run scripts/release/sparkle.zsh"
+  exit 1
+}
+
+rm -rf "$build/Frameworks"
+mkdir -p "$build/Frameworks"
+ditto "$sparkle/Sparkle.framework" "$build/Frameworks/Sparkle.framework"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+
+swift_flags=(
+  -parse-as-library
+  -O
+  -target arm64-apple-macos26.5
+  -strict-concurrency=complete
+)
+if [[ "${Q3N_SWIFT6:-0}" == 1 ]]; then
+  swift_flags+=(-swift-version 6 -warnings-as-errors)
+fi
+
+build_log="$build/swiftc.log"
+swiftc "${swift_flags[@]}" \
+  -import-objc-header "$repo/glmt/host/applauncher_handover.h" \
+  -F "$sparkle" -framework Sparkle \
+  -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
+  -o "$build/FirstStart" \
+  "$app/kit/Sources/Backend.swift" \
+  "$app/kit/Sources/Controls.swift" \
+  "$app/kit/Sources/Rows.swift" \
+  "$app/kit/Sources/Theme.swift" \
+  "$app/kit/Sources/Tokens.swift" \
+  "$app/kit/Sources/Window.swift" \
+  "$here/Q3Theme.swift" \
+  "$here/Q3NativeUpdates.swift" \
+  "$here/Q3NativeOnboardingModel.swift" \
+  "$here/Q3NativeOnboardingViews.swift" \
+  "$here/Q3NativeMain.swift" >"$build_log" 2>&1 || {
+    cat "$build_log" >&2
+    exit 1
+  }
+[[ ! -s "$build_log" ]] || cat "$build_log" >&2
+if grep -E '(^|/)(Q3Theme|Q3Native[A-Za-z]+)\.swift:[0-9]+:[0-9]+: warning:' "$build_log" >/dev/null 2>&1; then
+  print -u2 "build failed: Swift warnings found in app/games/q3native/"
+  exit 1
+fi
+
+strip -x "$build/FirstStart"
+print "built $build/FirstStart ($art_status)"
+
+if [[ "${1:-}" == --render ]]; then
+  out="${2:-$repo/work/q3-firststart-renders}"
+  mkdir -p "$out"
+  QUAKE_KIT_RESOURCES="$build/Resources" "$build/FirstStart" --render "${out:A}"
+fi

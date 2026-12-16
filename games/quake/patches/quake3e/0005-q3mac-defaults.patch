@@ -1,0 +1,387 @@
+diff --git a/code/client/cl_main.c b/code/client/cl_main.c
+index ab68d97..6e46bd1 100644
+--- a/code/client/cl_main.c
++++ b/code/client/cl_main.c
+@@ -4065,6 +4065,9 @@ void CL_Init( void ) {
+ 	Cvar_Get ("cg_viewsize", "100", CVAR_ARCHIVE_ND );
+ 	// Make sure cg_stereoSeparation is zero as that variable is deprecated and should not be used anymore.
+ 	Cvar_Get ("cg_stereoSeparation", "0", CVAR_ROM);
++#ifdef USE_METAL_API
++	Cvar_Get( "ui_cdkeychecked", "1", CVAR_ARCHIVE );
++#endif
+ 
+ 	//
+ 	// register client commands
+diff --git a/code/qcommon/common.c b/code/qcommon/common.c
+index 391a521..3f1edc7 100644
+--- a/code/qcommon/common.c
++++ b/code/qcommon/common.c
+@@ -46,8 +46,12 @@ const int demo_protocols[] = { 66, 67, OLD_PROTOCOL_VERSION, NEW_PROTOCOL_VERSIO
+ #define DEF_COMHUNKMEGS		56
+ #else
+ #define MIN_COMHUNKMEGS		64
++#ifdef USE_METAL_API
++#define DEF_COMHUNKMEGS		256
++#else
+ #define DEF_COMHUNKMEGS		128
+ #endif
++#endif
+ 
+ #ifdef USE_MULTI_SEGMENT
+ #define DEF_COMZONEMEGS		12
+@@ -3129,6 +3133,55 @@ Com_ExecuteCfg
+ For controlling environment variables
+ ==================
+ */
++#if defined(USE_METAL_API) && !defined(DEDICATED)
++static void Com_ApplyQ3MacFirstRunDefaults( void )
++{
++	static const struct {
++		const char *name;
++		const char *value;
++	} defaults[] = {
++		{ "cg_fov", "110" },
++		{ "cg_trueLightning", "1" },
++		{ "cg_enemyModel", "tankjr/pm" },
++		{ "cg_enemyColors", "iiiii" },
++		{ "cg_forceColors", "1" },
++		{ "cg_teamRails", "2" },
++		{ "rate", "25000" },
++		{ "snaps", "40" },
++		{ "cl_maxpackets", "125" },
++		{ "cl_timeNudge", "0" },
++		{ "cg_smoothClients", "0" },
++		{ "cg_predictItems", "0" },
++		{ "cl_allowDownload", "1" },
++		{ "cg_bobup", "0" },
++		{ "cg_bobpitch", "0" },
++		{ "cg_bobroll", "0" },
++		{ "cg_runpitch", "0" },
++		{ "cg_runroll", "0" },
++		{ "cg_drawTimer", "1" },
++		{ "cg_crosshairHealth", "0" },
++		{ "cg_crosshairSize", "20" },
++	};
++	int i;
++
++	FS_BypassPure();
++	i = FS_FOpenFileRead( Q3CONFIG_CFG, NULL, qfalse );
++	FS_RestorePure();
++	if ( i >= 0 ) {
++		return;
++	}
++
++	for ( i = 0; i < (int)ARRAY_LEN( defaults ); i++ ) {
++		cvar_t *v = Cvar_Set2( defaults[i].name, defaults[i].value, qfalse );
++		if ( v && !( v->flags & CVAR_ARCHIVE ) ) {
++			v->flags |= CVAR_ARCHIVE;
++			cvar_modifiedFlags |= CVAR_ARCHIVE;
++		}
++	}
++}
++#endif
++
++
+ static void Com_ExecuteCfg( void )
+ {
+ 	Cbuf_ExecuteText(EXEC_NOW, "exec default.cfg\n");
+@@ -3137,6 +3190,9 @@ static void Com_ExecuteCfg( void )
+ 	if (!Com_SafeMode())
+ 	{
+ 		// skip the q3config.cfg and autoexec.cfg if "safe" is on the command line
++#if defined(USE_METAL_API) && !defined(DEDICATED)
++		Com_ApplyQ3MacFirstRunDefaults();
++#endif
+ 		Cbuf_ExecuteText(EXEC_NOW, "exec " Q3CONFIG_CFG "\n");
+ 		Cbuf_Execute();
+ 		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
+diff --git a/code/qcommon/files.c b/code/qcommon/files.c
+index 187e090..62e9149 100644
+--- a/code/qcommon/files.c
++++ b/code/qcommon/files.c
+@@ -3815,6 +3815,33 @@ static void FS_SortFileList( char** list, int n ) {
+ }
+
+
++#ifdef USE_METAL_API
++static qboolean FS_ActiveModHasMenus( void ) {
++	const char *name = "ui/menus.txt";
++	const searchpath_t *search;
++
++	for ( search = fs_searchpaths; search; search = search->next ) {
++		const pack_t *pak = search->pack;
++		const directory_t *dir = search->dir;
++
++		if ( pak && !Q_stricmp( pak->pakGamename, fs_gamedir ) && FS_PakIsPure( pak ) ) {
++			const fileInPack_t *entry;
++			for ( entry = pak->hashTable[FS_HashFileName( name, pak->hashSize )]; entry; entry = entry->next ) {
++				if ( !FS_FilenameCompare( entry->name, name ) )
++					return qtrue;
++			}
++		} else if ( dir && search->policy != DIR_DENY && !Q_stricmp( dir->gamedir, fs_gamedir ) ) {
++			FILE *file = Sys_FOpen( FS_BuildOSPath( dir->path, dir->gamedir, name ), "rb" );
++			if ( file ) {
++				fclose( file );
++				return qtrue;
++			}
++		}
++	}
++	return qfalse;
++}
++#endif
++
+ /*
+ ================
+ FS_GetModList
+@@ -3843,6 +3870,25 @@ static int FS_GetModList( char *listbuf, int bufsize ) {
+ 	*listbuf = '\0';
+ 	nMods = nTotal = 0;
+ 
++#ifdef USE_METAL_API
++	if ( bufsize > 0 && fs_gamedir[0] != '\0' && !FS_IsBaseGame( fs_gamedir ) &&
++		( Q_stricmp( fs_gamedir, "missionpack" ) == 0 || FS_ActiveModHasMenus() ) )
++	{
++		const char *baseDir = ( basegame && *basegame ) ? basegame : BASEGAME;
++		const char *baseDesc = "Quake III Arena";
++		nLen = (int)strlen( baseDir ) + 1;
++		nDescLen = (int)strlen( baseDesc ) + 1;
++		if ( nTotal + nLen + 1 + nDescLen + 1 < bufsize ) {
++			strcpy( listbuf, baseDir );
++			listbuf += nLen;
++			strcpy( listbuf, baseDesc );
++			listbuf += nDescLen;
++			nTotal += nLen + nDescLen;
++			nMods++;
++		}
++	}
++#endif
++
+ 	// iterate through paths and get list of potential mods
+ 	for (i = 0; i < ARRAY_LEN( paths ); i++) {
+ 		if ( !*paths[ i ] || !(*paths[i])->string[0] )
+diff --git a/code/renderervk/tr_init.c b/code/renderervk/tr_init.c
+index 213332e..f5f1750 100644
+--- a/code/renderervk/tr_init.c
++++ b/code/renderervk/tr_init.c
+@@ -94,6 +94,9 @@ cvar_t	*r_renderWidth;
+ cvar_t	*r_renderHeight;
+ cvar_t	*r_renderScale;
+ cvar_t	*r_ext_supersample;
++#ifdef USE_METAL_API
++cvar_t	*r_fovAspectAdjust;
++#endif
+ #endif // USE_VULKAN
+ 
+ cvar_t	*r_dlightBacks;
+@@ -1639,7 +1642,11 @@ static void R_Register( void )
+ 	ri.Cvar_SetDescription( r_dlightBacks, "Whether or not dynamic lights should light up back-face culled geometry, affects only VQ3 dynamic lights." );
+ 	r_finish = ri.Cvar_Get( "r_finish", "0", CVAR_ARCHIVE_ND );
+ 	ri.Cvar_SetDescription( r_finish, "Force a glFinish call after rendering a scene." );
++#ifdef USE_METAL_API
++	r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE );
++#else
+ 	r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE );
++#endif
+ 	ri.Cvar_SetDescription( r_textureMode, "Texture interpolation mode:\n GL_NEAREST: Nearest neighbor interpolation and will therefore appear similar to Quake II except with the added colored lighting\n GL_LINEAR: Linear interpolation and will appear to blend in objects that are closer than the resolution that the textures are set as\n GL_NEAREST_MIPMAP_NEAREST: Nearest neighbor interpolation with mipmapping for bilinear hardware, mipmapping will blend objects that are farther away than the resolution that they are set as\n GL_LINEAR_MIPMAP_NEAREST: Linear interpolation with mipmapping for bilinear hardware\n GL_NEAREST_MIPMAP_LINEAR: Nearest neighbor interpolation with mipmapping for trilinear hardware\n GL_LINEAR_MIPMAP_LINEAR: Linear interpolation with mipmapping for trilinear hardware" );
+ 	ri.Cvar_SetGroup( r_textureMode, CVG_RENDERER );
+ 	r_gamma = ri.Cvar_Get( "r_gamma", "1", CVAR_ARCHIVE_ND );
+@@ -1795,7 +1802,11 @@ static void R_Register( void )
+ 	ri.Cvar_CheckRange( r_ext_texture_filter_anisotropic, "0", "1", CV_INTEGER );
+ 	ri.Cvar_SetDescription( r_ext_texture_filter_anisotropic, "Allow anisotropic filtering." );
+ 
++#ifdef USE_METAL_API
++	r_ext_max_anisotropy = ri.Cvar_Get( "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND | CVAR_LATCH );
++#else
+ 	r_ext_max_anisotropy = ri.Cvar_Get( "r_ext_max_anisotropy", "8", CVAR_ARCHIVE_ND | CVAR_LATCH );
++#endif
+ 	ri.Cvar_CheckRange( r_ext_max_anisotropy, "1", NULL, CV_INTEGER );
+ 	ri.Cvar_SetDescription( r_ext_max_anisotropy, "Sets maximum anisotropic level for your graphics driver. Requires \\r_ext_texture_filter_anisotropic." );
+ 
+@@ -1815,18 +1826,33 @@ static void R_Register( void )
+ 		" -2 - first integrated GPU" );
+ 	r_device->modified = qfalse;
+ 
++#ifdef USE_METAL_API
++	r_fbo = ri.Cvar_Get( "r_fbo", "1", CVAR_ROM );
++	ri.Cvar_SetDescription( r_fbo, "Locked on for the native Metal renderer (required for in-tile gamma, MSAA, bloom, HDR, and screenshots)." );
++#else
+ 	r_fbo = ri.Cvar_Get( "r_fbo", "0", CVAR_ARCHIVE_ND | CVAR_LATCH );
+ 	ri.Cvar_SetDescription( r_fbo, "Use framebuffer objects, enables gamma correction in windowed mode and allows arbitrary video size and screenshot/video capture.\n Required for bloom, HDR rendering, anti-aliasing and greyscale effects." );
++#endif
+ 	r_hdr = ri.Cvar_Get( "r_hdr", "0", CVAR_ARCHIVE_ND | CVAR_LATCH );
+ 	ri.Cvar_SetDescription(r_hdr, "Enables high dynamic range frame buffer texture format. Requires \\r_fbo 1.\n -1: 4-bit, for testing purposes, heavy color banding, might not work on all systems\n  0: 8 bit, default, moderate color banding with multi-stage shaders\n  1: 16 bit, enhanced blending precision, no color banding, might decrease performance on AMD / Intel GPUs\n" );
+ 	r_bloom = ri.Cvar_Get( "r_bloom", "0", CVAR_ARCHIVE_ND | CVAR_LATCH );
+ 	ri.Cvar_CheckRange( r_bloom, "0", "1", CV_INTEGER );
+ 	ri.Cvar_SetDescription(r_bloom, "Enables bloom post-processing effect. Requires \\r_fbo 1.");
+ 
++#ifdef USE_METAL_API
++	r_ext_multisample = ri.Cvar_Get( "r_ext_multisample", "4", CVAR_ARCHIVE_ND | CVAR_LATCH );
++#else
+ 	r_ext_multisample = ri.Cvar_Get( "r_ext_multisample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH );
++#endif
+ 	ri.Cvar_CheckRange( r_ext_multisample, "0", "64", CV_INTEGER );
+ 	ri.Cvar_SetDescription( r_ext_multisample, "For anti-aliasing geometry edges, valid values: 0|2|4|6|8. Requires \\r_fbo 1." );
+ 
++#ifdef USE_METAL_API
++	r_fovAspectAdjust = ri.Cvar_Get( "r_fovAspectAdjust", "1", CVAR_ARCHIVE );
++	ri.Cvar_CheckRange( r_fovAspectAdjust, "0", "1", CV_INTEGER );
++	ri.Cvar_SetDescription( r_fovAspectAdjust, "Automatically expand horizontal FOV (Hor+) on widescreen viewports wider than 4:3 (0: classic 4:3 Vert-, 1: Hor+ widescreen)." );
++#endif
++
+ 	r_ext_supersample = ri.Cvar_Get( "r_ext_supersample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH );
+ 	ri.Cvar_CheckRange( r_ext_supersample, "0", "1", CV_INTEGER );
+ 	ri.Cvar_SetDescription( r_ext_supersample, "Super-sample anti-aliasing, requires \\r_fbo 1." );
+diff --git a/code/renderervk/tr_local.h b/code/renderervk/tr_local.h
+index b34a130..1993732 100644
+--- a/code/renderervk/tr_local.h
++++ b/code/renderervk/tr_local.h
+@@ -1347,6 +1347,9 @@ extern cvar_t	*r_ext_supersample;
+ extern cvar_t	*r_renderWidth;
+ extern cvar_t	*r_renderHeight;
+ extern cvar_t	*r_renderScale;
++#ifdef USE_METAL_API
++extern cvar_t	*r_fovAspectAdjust;
++#endif
+ #endif
+ 
+ extern cvar_t	*r_dlightBacks;			// dlight non-facing surfaces for continuity
+diff --git a/code/renderervk/tr_scene.c b/code/renderervk/tr_scene.c
+index 22e6445..6447deb 100644
+--- a/code/renderervk/tr_scene.c
++++ b/code/renderervk/tr_scene.c
+@@ -415,6 +415,114 @@ void RE_RenderScene( const refdef_t *fd ) {
+ 	VectorCopy( fd->viewaxis[1], tr.refdef.viewaxis[1] );
+ 	VectorCopy( fd->viewaxis[2], tr.refdef.viewaxis[2] );
+ 
++#ifdef USE_METAL_API
++	{
++		float vieworgDx = 0.0f;
++		qboolean legacyUiFixed = qfalse;
++
++		if ( r_fovAspectAdjust && r_fovAspectAdjust->integer &&
++			!( fd->rdflags & RDF_NOWORLDMODEL ) &&
++			fd->width > 0 && fd->height > 0 &&
++			!Q_isnan( fd->fov_x ) && fd->fov_x > 1.0f && fd->fov_x < 179.0f )
++		{
++			const double aspect = (double)fd->width / (double)fd->height;
++			if ( aspect > ( 4.0 / 3.0 ) + 0.01 ) {
++				const double tanHalfFovY = tan( (double)fd->fov_x * ( (double)M_PI / 360.0 ) ) * 0.75;
++				double newFovX = atan( tanHalfFovY * aspect ) * ( 360.0 / (double)M_PI );
++				double newFovY = atan( tanHalfFovY ) * ( 360.0 / (double)M_PI );
++				if ( newFovX > 160.0 ) {
++					newFovX = 160.0;
++					newFovY = atan( tan( 160.0 * ( (double)M_PI / 360.0 ) ) / aspect ) * ( 360.0 / (double)M_PI );
++				}
++				tr.refdef.fov_x = (float)newFovX;
++				tr.refdef.fov_y = (float)newFovY;
++			}
++		} else if ( ( fd->rdflags & RDF_NOWORLDMODEL ) &&
++			fd->width > 0 && fd->height > 0 &&
++			glConfig.vidWidth > 0 && glConfig.vidHeight > 0 &&
++			fd->vieworg[0] == 0.0f && fd->vieworg[1] == 0.0f && fd->vieworg[2] == 0.0f &&
++			fd->viewaxis[0][0] == 1.0f && fd->viewaxis[0][1] == 0.0f && fd->viewaxis[0][2] == 0.0f &&
++			fd->viewaxis[1][0] == 0.0f && fd->viewaxis[1][1] == 1.0f && fd->viewaxis[1][2] == 0.0f &&
++			fd->viewaxis[2][0] == 0.0f && fd->viewaxis[2][1] == 0.0f && fd->viewaxis[2][2] == 1.0f &&
++			!Q_isnan( fd->fov_x ) && fd->fov_x >= 89.0f && fd->fov_x < 10000.0f )
++		{
++			const double scaleX = (double)glConfig.vidWidth / 640.0;
++			const double scaleY = (double)glConfig.vidHeight / 480.0;
++			const double scale = ( scaleX < scaleY ) ? scaleX : scaleY;
++			if ( scale > 1.01 ) {
++				const double expectedUnscaledFovX = floor( (double)fd->width / 640.0 * 90.0 );
++				if ( fabs( (double)fd->fov_x - expectedUnscaledFovX ) <= 1.5 ) {
++					const double goodFovX = floor( ( (double)fd->width / scale ) / 640.0 * 90.0 );
++					if ( goodFovX >= 10.0 && goodFovX <= 120.0 ) {
++						const double tanHalfGood = tan( goodFovX * ( (double)M_PI / 360.0 ) );
++						const double tanHalfBad = tan( (double)fd->fov_x * ( (double)M_PI / 360.0 ) );
++						if ( fabs( tanHalfGood ) > 1e-4 && fabs( tanHalfBad ) > 1e-4 ) {
++							const double xx = ( (double)fd->width / scale ) / tanHalfGood;
++							const double goodFovY = atan2( (double)fd->height / scale, xx ) * ( 360.0 / (double)M_PI );
++							const double len = 39.2;
++							const double badOriginX = len / tanHalfBad;
++							const double goodOriginX = len / tanHalfGood;
++							vieworgDx = -(float)( goodOriginX - badOriginX );
++							tr.refdef.fov_x = (float)goodFovX;
++							tr.refdef.fov_y = (float)goodFovY;
++							tr.refdef.vieworg[0] = fd->vieworg[0] + vieworgDx;
++							legacyUiFixed = qtrue;
++						}
++					}
++				}
++			}
++		}
++		{
++			static int fovDebug = -1;
++			if ( fovDebug < 0 ) {
++				const char *env = getenv( "Q3M_DEBUG" );
++				fovDebug = ( env && *env && strcmp( env, "0" ) != 0 ) ? 1 : 0;
++			}
++			if ( fovDebug && !Q_isnan( fd->fov_x ) && !Q_isnan( fd->fov_y ) ) {
++				static struct {
++					int valid;
++					int adjust;
++					int legacy;
++					int w, h;
++					float inX, inY, outX, outY, dx;
++				} last[2];
++				const int slot = ( fd->rdflags & RDF_NOWORLDMODEL ) ? 1 : 0;
++				const int adj = ( r_fovAspectAdjust && r_fovAspectAdjust->integer ) ? 1 : 0;
++				const int leg = legacyUiFixed ? 1 : 0;
++				if ( !last[slot].valid || last[slot].adjust != adj ||
++					last[slot].legacy != leg ||
++					last[slot].w != fd->width || last[slot].h != fd->height ||
++					fabsf( last[slot].inX - fd->fov_x ) > 0.005f ||
++					fabsf( last[slot].inY - fd->fov_y ) > 0.005f ||
++					fabsf( last[slot].outX - tr.refdef.fov_x ) > 0.005f ||
++					fabsf( last[slot].outY - tr.refdef.fov_y ) > 0.005f ||
++					fabsf( last[slot].dx - vieworgDx ) > 0.005f )
++				{
++					last[slot].valid = 1;
++					last[slot].adjust = adj;
++					last[slot].legacy = leg;
++					last[slot].w = fd->width;
++					last[slot].h = fd->height;
++					last[slot].inX = fd->fov_x;
++					last[slot].inY = fd->fov_y;
++					last[slot].outX = tr.refdef.fov_x;
++					last[slot].outY = tr.refdef.fov_y;
++					last[slot].dx = vieworgDx;
++					if ( legacyUiFixed ) {
++						ri.Printf( PRINT_ALL, "[q3m-fov] world=%d adjust=%d viewport=%dx%d in=%.2fx%.2f out=%.2fx%.2f vieworg_dx=%.2f\n",
++							slot ? 0 : 1, adj, fd->width, fd->height,
++							fd->fov_x, fd->fov_y, tr.refdef.fov_x, tr.refdef.fov_y, vieworgDx );
++					} else {
++						ri.Printf( PRINT_ALL, "[q3m-fov] world=%d adjust=%d viewport=%dx%d in=%.2fx%.2f out=%.2fx%.2f\n",
++							slot ? 0 : 1, adj, fd->width, fd->height,
++							fd->fov_x, fd->fov_y, tr.refdef.fov_x, tr.refdef.fov_y );
++					}
++				}
++			}
++		}
++	}
++#endif
++
+ 	tr.refdef.time = fd->time;
+ 	tr.refdef.rdflags = fd->rdflags;
+ 
+@@ -503,12 +611,20 @@ void RE_RenderScene( const refdef_t *fd ) {
+ 	
+ 	parms.stereoFrame = tr.refdef.stereoFrame;
+ 
++#ifdef USE_METAL_API
++	VectorCopy( tr.refdef.vieworg, parms.or.origin );
++#else
+ 	VectorCopy( fd->vieworg, parms.or.origin );
++#endif
+ 	VectorCopy( fd->viewaxis[0], parms.or.axis[0] );
+ 	VectorCopy( fd->viewaxis[1], parms.or.axis[1] );
+ 	VectorCopy( fd->viewaxis[2], parms.or.axis[2] );
+ 
++#ifdef USE_METAL_API
++	VectorCopy( tr.refdef.vieworg, parms.pvsOrigin );
++#else
+ 	VectorCopy( fd->vieworg, parms.pvsOrigin );
++#endif
+ 
+ #ifdef USE_VULKAN
+ 	lastRenderCommand = tr.lastRenderCommand;

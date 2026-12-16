@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] OSX: raw mouse input moves the view the way SDL's motion
+ does, and loses nothing.
+
+GCMouse reports a move away from the user as a positive deltaY, and SDL's relative motion, which
+OSX_Mouse_GetMouseMovement stands in for, as a negative one. With in_raw 1 the view's vertical axis
+was inverted against in_raw 0 and against every other platform.
+
+The deltas are floats and were handed out as whole numbers with the rest thrown away at every
+call, once a frame. The fraction is kept for the next call now.
+---
+ src/in_osx.m | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/in_osx.m b/src/in_osx.m
+index fe15073d..2f7001dd 100644
+--- a/src/in_osx.m
++++ b/src/in_osx.m
+@@ -33,7 +33,9 @@ static void OSX_RegisterMouseMovedHandler(GCMouse *mouse)
+ 	mouse.mouseInput.mouseMovedHandler = ^(GCMouseInput *input, float deltaX, float deltaY) {
+ 		SDL_LockMutex(mouse_mutex);
+ 		mouse_x += deltaX;
+-		mouse_y += deltaY;
++		// GCMouse counts a move away from the user as positive; SDL's relative motion, which
++		// the rest of the input code is written for, counts it as negative
++		mouse_y -= deltaY;
+ 		SDL_UnlockMutex(mouse_mutex);
+ 	};
+ }
+@@ -96,8 +98,9 @@ void OSX_Mouse_GetMouseMovement(int *m_x, int *m_y)
+ 	*m_x = (int)mouse_x;
+ 	*m_y = (int)mouse_y;
+ 
+-	mouse_x = 0;
+-	mouse_y = 0;
++	// whole counts go out, a fraction waits for the next call (GCMouse's deltas are floats)
++	mouse_x -= *m_x;
++	mouse_y -= *m_y;
+ 
+ 	SDL_UnlockMutex(mouse_mutex);
+ }

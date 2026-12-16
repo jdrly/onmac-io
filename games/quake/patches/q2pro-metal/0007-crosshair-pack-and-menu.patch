@@ -1,0 +1,64 @@
+diff --git a/src/client/screen.c b/src/client/screen.c
+index eddfcb5b..430f15ea 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -1253,21 +1253,24 @@ static void SCR_TimeRefresh_f(void)
+
+ //============================================================================
+
+-static void ch_scale_changed(cvar_t *self)
++static void ch_pic_size(qhandle_t pic, float scale, int *width, int *height)
+ {
+     int w, h;
+-    float scale;
+
+-    scale = Cvar_ClampValue(self, 0.1f, 9.0f);
++    R_GetPicSize(&w, &h, pic);
++    int longest = max(w, h);
++    if (longest > 16)
++        scale *= 16.0f / longest;
++    *width = Q_rint(w * scale);
++    *height = Q_rint(h * scale);
++}
+
+-    // prescale
+-    R_GetPicSize(&w, &h, scr.crosshair_pic);
+-    scr.crosshair_width = Q_rint(w * scale);
+-    scr.crosshair_height = Q_rint(h * scale);
++static void ch_scale_changed(cvar_t *self)
++{
++    float scale = Cvar_ClampValue(self, 0.1f, 9.0f);
+
+-    R_GetPicSize(&w, &h, scr.hit_marker_pic);
+-    scr.hit_marker_width = Q_rint(w * scale);
+-    scr.hit_marker_height = Q_rint(h * scale);
++    ch_pic_size(scr.crosshair_pic, scale, &scr.crosshair_width, &scr.crosshair_height);
++    ch_pic_size(scr.hit_marker_pic, scale, &scr.hit_marker_width, &scr.hit_marker_height);
+ }
+
+ static void ch_color_changed(cvar_t *self)
+@@ -1460,7 +1460,7 @@ void SCR_Init(void)
+     scr_showpmove = Cvar_Get("scr_showpmove", "0", 0);
+ #endif
+
+-    scr_hit_marker_time = Cvar_Get("scr_hit_marker_time", "500", 0);
++    scr_hit_marker_time = Cvar_Get("scr_hit_marker_time", "200", 0);
+
+     Cmd_Register(scr_cmds);
+
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 3a0b89b6..02b1109d 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -144,8 +144,9 @@ end
+
+ begin crosshair
+     title "Crosshair Setup"
+-    values "crosshair type" crosshair none cross dot angle
+-    pairs "crosshair scale" ch_scale 0.5x 0.5 1x 1 2x 2
++    values "crosshair type" crosshair none cross dot angle "circle dot" "small cross" pinpoint ring "gap cross" "rail cross" "ring cross" "x-cross" brackets
++    pairs "crosshair scale" ch_scale 0.5x 0.5 0.75x 0.75 1x 1 1.5x 1.5 2x 2
++    pairs "hit marker" scr_hit_marker_time off 0 100ms 100 200ms 200 300ms 300
+     toggle "color by health" ch_health
+     range "red channel" ch_red 0 1
+     range "green channel" ch_green 0 1
