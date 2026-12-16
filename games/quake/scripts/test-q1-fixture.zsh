@@ -12,7 +12,7 @@
 # and a line, so a test can tell it from any other file.
 set -euo pipefail
 here="${0:A:h}"
-source "$here/common.zsh"
+ROOT="${here:h}"; SHARED="${ROOT:h}/shared"; source "$SHARED/scripts/common.zsh"
 to="${1:?usage: test-q1-fixture.zsh <folder>}"
 f="$to/files"
 rm -rf "$f" "$to/list"

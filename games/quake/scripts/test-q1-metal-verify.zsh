@@ -8,7 +8,8 @@ git init -q
 git config user.name test
 git config user.email test@example.org
 mkdir scripts
-cp "$here"/{common,q1-metal}.zsh scripts/
+cp "$here/q1-metal.zsh" scripts/
+cp "${here:h:h}/shared/scripts/common.zsh" scripts/
 git add .
 git commit -qm base
 git update-ref refs/remotes/origin/quake/q1-metal HEAD
@@ -28,8 +29,8 @@ renderer=" shaders shot shot3d feature-check timedemo restart-test"
 check "build source verify$renderer" q1mtl/world.m
 check "build source verify$renderer" scripts/test-q1-metal-shaders.zsh
 check "build source verify bundle ab$renderer" scripts/q1-metal.zsh
-check "source verify swift handover" app/games/q1native/Main.swift
+check "source verify swift handover" app/Main.swift
 check "source verify bundle ab" scripts/test-q1-metal-ab.zsh
-check "source verify" docs/games/q1-metal.md
-check "build source verify swift handover$renderer" app/games/q1native/Main.swift q1mtl/world.m
+check "source verify" docs/q1-metal.md
+check "build source verify swift handover$renderer" app/Main.swift q1mtl/world.m
 print "verify scopes passed"

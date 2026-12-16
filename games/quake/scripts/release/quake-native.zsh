@@ -19,6 +19,7 @@ work=${QL_WORK:-$root/work}
 out="$work/release/quake-native/$version"
 identity=-
 repo=example/quake-native
+shared="${repo:h}/shared"
 if [[ $mode == --dry-run ]]; then
   out="$out-dry-run"
 elif [[ $mode == --sign-only || $mode == --no-notarize ]]; then
@@ -38,7 +39,7 @@ prefix="https://github.com/$repo/releases/download/v$version/"
 app="$out/$name.app"
 dmg="$out/Quake-Native-$version.dmg"
 source scripts/release/sparkle.zsh
-sparkle=$(sparkle_dir "$root/app/.cache")
+sparkle=$(sparkle_dir "${root:h}/shared/.cache")
 driver="$root/scripts/q1-metal.zsh"
 "$driver" build
 lock=${Q1M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}

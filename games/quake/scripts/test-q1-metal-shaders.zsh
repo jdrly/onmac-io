@@ -3,6 +3,7 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
+shared="${repo:h}/shared"
 ez_src="${1:-${Q1M_SRC:-$repo/work/q1-metal/src/ezquake}}"
 
 python3 - "$repo" "$ez_src" <<'PY'
@@ -16,7 +17,7 @@ shaders_h = os.path.join(q1mtl_dir, "mtl_shaders.h")
 shaders_c = os.path.join(q1mtl_dir, "mtl_shaders.c")
 cmake_file = os.path.join(q1mtl_dir, "CMakeLists.q1mtl.cmake")
 check_m = os.path.join(q1mtl_dir, "tools", "q1mtlshadercheck.m")
-docs_md = os.path.join(repo, "docs", "games", "q1-metal.md")
+docs_md = os.path.join(repo, "docs", "q1-metal.md")
 
 pass_cnt = 0
 fail_cnt = 0
@@ -73,7 +74,7 @@ fxaa_raw = open(os.path.join(shader_dir, "fxaa.metal")).read()
 check("fxaa.metal preserves NVIDIA FXAA 3.11 copyright and BSD-3-Clause notice",
       "NVIDIA CORPORATION" in fxaa_raw and "FXAA 3.11" in fxaa_raw and "Redistribution and use in source and binary forms" in fxaa_raw)
 docs_raw = open(docs_md).read()
-check("docs/games/q1-metal.md records NVIDIA FXAA 3.11 license",
+check("docs/q1-metal.md records NVIDIA FXAA 3.11 license",
       "NVIDIA" in docs_raw and "FXAA 3.11" in docs_raw)
 
 msl_entries = {}

@@ -6,61 +6,15 @@ on:
     branches:
       - main
     paths:
-      - games/quake/renderermtl/**
-      - games/quake/patches/ioquakezero/**
-      - games/quake/glmt/host/applauncher.c
-      - games/quake/glmt/host/applauncher_handover.h
-      - games/quake/glmt/tools/flipread.py
-      - games/quake/glmt/LICENSE
-      - games/quake/app/kit/**
-      - games/quake/app/games/firststart/**
-      - games/quake/app/scripts/check-bundle.zsh
-      - games/quake/app/scripts/check-appcast.swift
-      - games/quake/app/scripts/testcopy.zsh
-      - games/quake/scripts/ql-native.zsh
-      - games/quake/scripts/common.zsh
-      - games/quake/scripts/platform.zsh
-      - games/quake/scripts/ql-ab.zsh
-      - games/quake/scripts/test-ql-native-*
-      - games/quake/scripts/check-mtl-shim.zsh
-      - games/quake/scripts/check-mtl-shaders.zsh
-      - games/quake/scripts/release-native.zsh
-      - games/quake/scripts/release/quakelive-native.zsh
-      - games/quake/scripts/release/quakelive-native.entitlements.plist
-      - games/quake/scripts/release/sparkle.zsh
-      - games/quake/scripts/export-public.zsh
-      - games/quake/scripts/test-release.zsh
-      - games/quake/release/quakelive-native/**
+      - games/quake-live/**
+      - games/shared/**
       - .github/workflows/ql-native.yml
   pull_request:
     branches:
       - main
     paths:
-      - games/quake/renderermtl/**
-      - games/quake/patches/ioquakezero/**
-      - games/quake/glmt/host/applauncher.c
-      - games/quake/glmt/host/applauncher_handover.h
-      - games/quake/glmt/tools/flipread.py
-      - games/quake/glmt/LICENSE
-      - games/quake/app/kit/**
-      - games/quake/app/games/firststart/**
-      - games/quake/app/scripts/check-bundle.zsh
-      - games/quake/app/scripts/check-appcast.swift
-      - games/quake/app/scripts/testcopy.zsh
-      - games/quake/scripts/ql-native.zsh
-      - games/quake/scripts/common.zsh
-      - games/quake/scripts/platform.zsh
-      - games/quake/scripts/ql-ab.zsh
-      - games/quake/scripts/test-ql-native-*
-      - games/quake/scripts/check-mtl-shim.zsh
-      - games/quake/scripts/check-mtl-shaders.zsh
-      - games/quake/scripts/release-native.zsh
-      - games/quake/scripts/release/quakelive-native.zsh
-      - games/quake/scripts/release/quakelive-native.entitlements.plist
-      - games/quake/scripts/release/sparkle.zsh
-      - games/quake/scripts/export-public.zsh
-      - games/quake/scripts/test-release.zsh
-      - games/quake/release/quakelive-native/**
+      - games/quake-live/**
+      - games/shared/**
       - .github/workflows/ql-native.yml
 
 concurrency:
@@ -73,7 +27,7 @@ permissions:
 defaults:
   run:
     shell: bash
-    working-directory: games/quake
+    working-directory: games/quake-live
 
 jobs:
   linux:
@@ -192,8 +146,8 @@ jobs:
         run: zsh scripts/test-ql-native-bundle.zsh
       - name: Build FirstStart SwiftUI onboarding, verify handover, and drive ql-native watcher + Steam prompt
         run: |
-          zsh app/games/firststart/build.zsh --render "$RUNNER_TEMP/firststart-renders" | tee "$RUNNER_TEMP/firststart-build.out"
-          zsh app/games/firststart/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
+          zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" | tee "$RUNNER_TEMP/firststart-build.out"
+          zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
           qln_box="$RUNNER_TEMP/qln-drive"
           rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
           cat >"$qln_box/launcher" <<'LAUNCH'
@@ -233,13 +187,13 @@ jobs:
           chmod +x "$qln_box/script"
           QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
             FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
-            QUAKE_KIT_RESOURCES="$PWD/app/games/firststart/.build/Resources" \
-            app/games/firststart/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
+            QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
+            app/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
           QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" \
             QLN_HANDED="$qln_box/handed" APPLAUNCHER_EXECUTABLE="$qln_box/launcher" \
             FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
-            QUAKE_KIT_RESOURCES="$PWD/app/games/firststart/.build/Resources" \
-            app/games/firststart/.build/FirstStart --drive steam-prompt
+            QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
+            app/.build/FirstStart --drive steam-prompt
           grep -qx "APPLAUNCHER_PLAY=1" "$qln_box/handed"
           {
             echo "### FirstStart SwiftUI onboarding build, renders & drives"

@@ -33,6 +33,7 @@ setopt extendedglob
 
 SCRIPT_PATH="${0:A}"
 ROOT="${SCRIPT_PATH:h:h}"
+SHARED="${ROOT:h}/shared"
 WORK="${QL_WORK:-$ROOT/work}"
 Q1M_BUILD_LOCK="${Q1M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}"
 LOCK_HELD=0
@@ -97,7 +98,7 @@ resolve_exe() {
 
 parse_and_summarize() {
   local dir=$1 enforce_gate=$2
-  python3 - "$dir" "$enforce_gate" "$ROOT/glmt/tools/flipread.py" <<'PY'
+  python3 - "$dir" "$enforce_gate" "$SHARED/applauncher/flipread.py" <<'PY'
 import json, os, re, statistics, subprocess, sys
 
 out_dir = sys.argv[1]

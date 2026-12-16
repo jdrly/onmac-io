@@ -3,34 +3,18 @@ name: Q1 Metal (q1mtl)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
-      - games/quake/q1mtl/**
-      - games/quake/patches/ezquake-metal/**
-      - games/quake/patches/ezquake/**
-      - games/quake/app/games/q1native/**
-      - games/quake/app/kit/**
-      - games/quake/glmt/host/applauncher*
-      - games/quake/scripts/q1-metal*.zsh
-      - games/quake/scripts/test-q1-metal-*.zsh
-      - games/quake/scripts/release/quake-native*
-      - games/quake/scripts/release/sparkle.zsh
-      - games/quake/release/quake/**
+      - games/quake/**
+      - games/shared/**
       - .github/workflows/q1-metal.yml
   pull_request:
-    branches: [main]
+    branches:
+      - main
     paths:
-      - games/quake/q1mtl/**
-      - games/quake/patches/ezquake-metal/**
-      - games/quake/patches/ezquake/**
-      - games/quake/app/games/q1native/**
-      - games/quake/app/kit/**
-      - games/quake/glmt/host/applauncher*
-      - games/quake/scripts/q1-metal*.zsh
-      - games/quake/scripts/test-q1-metal-*.zsh
-      - games/quake/scripts/release/quake-native*
-      - games/quake/scripts/release/sparkle.zsh
-      - games/quake/release/quake/**
+      - games/quake/**
+      - games/shared/**
       - .github/workflows/q1-metal.yml
 
 concurrency:
@@ -164,10 +148,10 @@ jobs:
         run: zsh scripts/q1-metal.zsh build
       - name: Build Q1Native launcher (Swift 6) and run --render + test-handover.zsh
         run: |
-          Q1N_SWIFT6=1 zsh app/games/q1native/build.zsh --render "$RUNNER_TEMP/q1n-renders"
+          Q1N_SWIFT6=1 zsh app/build.zsh --render "$RUNNER_TEMP/q1n-renders"
           test -s "$RUNNER_TEMP/q1n-renders/q1n-1-first-launch-depot.png"
           test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
-          zsh app/games/q1native/test-handover.zsh
+          zsh app/test-handover.zsh
       - name: Stage QuakeNative.app (default checkout, shared, and pack) and run codesign/linkage/zero-leakage audits
         run: |
           zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
