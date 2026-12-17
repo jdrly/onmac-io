@@ -37,7 +37,7 @@ pause a Steam transfer. The older PlatformGame backend is a different contract.
 | Launch, import cancellation, diagnostics, manual update checks | Existing per-game operations | Existing controls |
 | Playing, Focus Game, End session, held update | Supervised child, verified PID and deferred presentation | QA only |
 | Pause and resume | Range transfer with pinned SHA-256 | QA only, omit for Steam and imports |
-| Repair, Start fresh | Needs bounded replacement and reset with backup | QA only |
+| Repair, Start fresh | Pinned loose-engine repair and launcher preference reset with backup | QA only |
 | Rollback, general migration, removal | No common signed version history, migration plan or ownership manifest | Omit, retain existing previews and specialized backend flows |
 
 Do not enable preview actions merely because a shared operation exists.
@@ -74,3 +74,23 @@ verified file named by digest can be consumed. A pause at EOF can also be
 verified directly. On cancellation, changed content or unsupported resume,
 wait for the task to stop then run `discard SHA256` to drop the partial.
 No existing game script adopts this automatically. Run `python3 tests/transfer.py`.
+
+## Recovery boundary
+
+Use `zsh -f recover.zsh ROOT reset` for prefs.conf or
+`zsh -f recover.zsh ROOT repair ABSOLUTE_PAYLOAD SHA256` for a loose engine.
+ROOT must be a canonical, private, adapter-owned directory provisioned with
+a .launcher-managed marker. Never derive it from a selected source or mark
+an existing user directory. The caller must guarantee exclusive access and
+supply an independently trusted release hash. These operations cannot
+patch signed app bundles or reset arbitrary game configs. Shipping engines
+need signed whole-app replacement before advertising Repair.
+
+Wait for @ready and confirmation before writing a line containing commit.
+EOF or any other answer cancels with 130. Invalid requests, verification
+and I/O failures exit nonzero. After commit, wait for exit without sending
+signals. The rename is the commit point. Preserve any .recovery.* directory
+left after interruption. Successful replacement reports the prior file as
+@backup when present. Reset moves only prefs.conf to that backup. Surface
+the backup path and require a successful exit before reporting completion.
+Run `zsh test-recovery.zsh` for disposable-directory checks.
