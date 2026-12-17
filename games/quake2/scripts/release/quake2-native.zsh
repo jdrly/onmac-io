@@ -76,6 +76,7 @@ PUBLIC_NEED=(
   patches/q2pro-metal/0016-openal-bundled-hrtf.patch
   patches/q2pro-metal/0017-hitmarker-sound-and-game-events.patch
   patches/q2pro-metal/0018-startserver-mod-picker.patch
+  patches/q2pro-metal/0019-input-guard-in-enable-zero.patch
   scripts/gen-q2-hud.py
   ../shared/kit/Resources/Fonts/BarlowCondensed-{Bold.ttf,OFL.txt}
   assets/q2-hud/fonts/{NotoSansMono-Bold.ttf,OFL.txt}

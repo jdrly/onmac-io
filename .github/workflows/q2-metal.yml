@@ -137,6 +137,30 @@ jobs:
         run: |
           Q2M_STATS=200 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             zsh scripts/q2-metal.zsh timedemo q2demo1 | tee "$RUNNER_TEMP/q2m-timedemo.out"
+      - name: Headless demo smoke with +set in_enable 0 (IN_Activate guard)
+        run: |
+          box="$RUNNER_TEMP/q2m-in-enable-0"
+          rm -rf "$box"
+          mkdir -p "$box/baseq2"
+          if ! SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy Q2M_OFFSCREEN=1 \
+            timeout 60 work/q2-metal/build/q2pro/q2pro \
+            +set basedir "$PWD/work/q2-metal/demo" \
+            +set libdir "$PWD/work/q2-metal/build/q2pro" \
+            +set homedir "$box" \
+            +set logfile 1 +set logfile_flush 1 +set logfile_name console \
+            +set vid_fullscreen 0 +set vid_geometry 640x480 \
+            +set gl_swapinterval 0 +set r_maxfps 0 \
+            +set in_enable 0 +set timedemo 1 +set nextserver quit +demo q2demo1 \
+            </dev/null >"$box/stdout.log" 2>&1; then
+            tail -40 "$box/stdout.log" "$box/baseq2/logs/console.log" 2>/dev/null >&2 || true
+            exit 1
+          fi
+          cat "$box/stdout.log" "$box/baseq2/logs/console.log" >"$box/combined.log"
+          grep -Fq 'Mouse input disabled.' "$box/combined.log"
+          grep -Eq '[0-9]+ frames, .* fps' "$box/combined.log"
+          grep -Eq 'q2m: shutdown complete .*threads=0 .*invalid=0( |$)' "$box/combined.log"
+          grep -E 'Mouse input disabled\.|[0-9]+ frames, .* fps|q2m: shutdown complete' "$box/combined.log" \
+            | tee "$RUNNER_TEMP/q2m-in-enable-0.out"
       - name: Headless feature soak + 20x vid_restart + full-tier keylog check
         run: |
           zsh scripts/q2-metal.zsh soak | tee "$RUNNER_TEMP/q2m-soak.out"
@@ -157,6 +181,7 @@ jobs:
             cat "$RUNNER_TEMP/q2m-bundle-test.out"
             cat "$RUNNER_TEMP/q2m-audit.out"
             cat "$RUNNER_TEMP/q2m-timedemo.out"
+            cat "$RUNNER_TEMP/q2m-in-enable-0.out"
             cat "$RUNNER_TEMP/q2m-soak.out"
             cat "$RUNNER_TEMP/q2m-keys.out"
             cat "$RUNNER_TEMP/q2m-shot-demo1.out"
