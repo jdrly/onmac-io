@@ -77,9 +77,11 @@ res="$app/Contents/Resources"
 [[ $(otool -L "$app/Contents/MacOS/FirstStart") == *Sparkle.framework* ]] || fail "launcher has no updater"
 grep -q '^daily .*--check-updates' "$res/launcher.conf"
 grep -q '^window-if ' "$res/launcher.conf"
-for license in ezQuake-GPL-2.0 SDL2-zlib Sparkle-LICENSE BarlowCondensed-OFL; do
+for license in ezQuake-GPL-2.0 applauncher-LGPL-2.1 SDL2-zlib Sparkle-LICENSE BarlowCondensed-OFL; do
   [[ -s "$res/Licenses/$license.txt" ]] || fail "missing $license"
 done
+art_files=("$res"/Art/*(N.:t))
+[[ "${(j:,:)${(o)art_files}}" == "q1-background.jpg,q1-logo.png" ]] || fail "unexpected Art contents: ${art_files[*]:-none}"
 codesign --verify --deep --strict "$app"
 [[ $mode != --sign-only ]] || exit 0
 
@@ -99,7 +101,7 @@ if [[ -z $mode ]]; then
   spctl --assess --type open --context context:primary-signature "$image"
   spctl --assess --type execute "$app"
 fi
-print -r -- "Quake Native $version brings native Apple Silicon Metal rendering, Steam depot import, online server discovery and local KTX bot matches." >"${image:r}.md"
+print -r -- "Quake Native $version brings native Apple silicon rendering, Steam depot import, online server discovery and local KTX bot matches." >"${image:r}.md"
 "$sparkle/bin/generate_appcast" "${keyargs[@]}" --maximum-versions 1 --embed-release-notes --download-url-prefix "$prefix" "$tmp/feed"
 cast="$tmp/feed/appcast.xml"
 swift app/scripts/check-appcast.swift "$cast" "$tmp/feed" "$key"

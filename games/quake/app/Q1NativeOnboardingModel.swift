@@ -10,21 +10,6 @@ enum Q1NativeArt {
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
   static let steamBundleID = "com.valvesoftware.steam"
-
-  static let header = HeaderArt(
-    name: name,
-    hero: ArtPlacement(
-      file: "q1-steam-library-hero.jpg",
-      box: CGRect(x: 0, y: 0, width: 760, height: 176),
-      image: CGRect(x: -50, y: -74, width: 960, height: 310)
-    ),
-    logo: ArtPlacement(
-      file: "q1-steam-logo.png",
-      box: CGRect(x: 24, y: 126, width: 280, height: 32),
-      image: CGRect(x: 0, y: -4.25, width: 280, height: 157.5)
-    )
-  )
-
   static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC."
 }
 
@@ -56,6 +41,10 @@ struct Q1NativeDepotSnapshot: Equatable, Sendable {
   var modified: [TimeInterval] = []
   var stable = false
   var depotURL: URL? = nil
+  var pak0Present: Bool? = nil
+  var pak0Valid: Bool? = nil
+  var pak1Present: Bool? = nil
+  var pak1Valid: Bool? = nil
 
   var filesReady: Bool {
     expectedPaks > 0 && requiredReady && !hasInvalidPaks && !hasTempFiles
@@ -238,19 +227,33 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
       ("pak0.pak", nil),
       ("pak1.pak", "maps/e2m1.bsp"),
     ]
-    for target in targets {
+    for (index, target) in targets.enumerated() {
+      let present: Bool
+      let valid: Bool
       if let pakURL = Self.locateFile(named: target.name, in: searchDirs),
          let info = Self.statInfo(pakURL) {
+        present = true
         presentCount += 1
         totalBytes += info.size
         stamps.append((info.size, info.mtime))
         if Self.isValidQuakePack(pakURL, fileSize: info.size, requireEntry: target.requireEntry) {
+          valid = true
           validCount += 1
         } else {
+          valid = false
           invalidCount += 1
         }
       } else {
+        present = false
+        valid = false
         stamps.append((-1, -1))
+      }
+      if index == 0 {
+        snap.pak0Present = present
+        snap.pak0Valid = snap.hasTempFiles ? false : valid
+      } else {
+        snap.pak1Present = present
+        snap.pak1Valid = snap.hasTempFiles ? false : valid
       }
     }
 
@@ -699,6 +702,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
   var detectedConfigLabel: String? { nonEmpty(status["detected_config_label"]) }
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
+  var proDefaultsApplied: Bool { status["pro_defaults_applied"] == "1" || configNotice == "Applied" }
+  var gameDataDir: String? { nonEmpty(status["data"]) }
+  var hasScript: Bool { script != nil || preview }
 
   func start() {
     guard !preview else { return }
@@ -1038,6 +1044,24 @@ final class Q1NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func openGameDataFolder() {
+    guard !preview else { return }
+    guard let dir = gameDataDir else {
+      problem = "Game data folder is not available yet."
+      return
+    }
+    problem = nil
+    if !revealFolder(URL(fileURLWithPath: dir)) {
+      problem = "Game data folder could not be opened."
+    }
+  }
+
+  func selectSourceOnly(_ source: Source) {
+    guard playing == nil, !fetching else { return }
+    choice = source
+    problem = nil
+  }
+
   func select(_ source: Source) {
     guard playing == nil, !fetching else { return }
     choice = source
@@ -1122,6 +1146,14 @@ final class Q1NativeOnboardingModel: ObservableObject {
     problem = nil
     if !openURL(Q1NativeArt.steamConsoleURL) {
       problem = "Steam could not be opened. Install Steam from store.steampowered.com first."
+    }
+  }
+
+  func showSteamApp() {
+    guard !preview else { return }
+    problem = nil
+    if !openSteamApp() {
+      problem = "Steam was not found in Applications. Install Steam first."
     }
   }
 

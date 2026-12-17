@@ -1,24 +1,14 @@
-# Artwork in this repository that is not under its licence
+# Artwork in Quake Native (`games/quake`)
 
-The code here is under the GPL ([`LICENSE`](LICENSE)), and glmt under the LGPL
-([`glmt/LICENSE`](glmt/LICENSE)). The files below are under neither. They are Quake Live's own
-artwork, the property of id Software LLC (Bethesda Softworks publishes the game), and are here
-only because the app's window shows the game it starts. Nothing in this repository grants any
-right to them. Quake Live is a trademark of id Software LLC.
+The code in this repository is under its open source licenses, while the game artwork below is kept separately for the launcher window and app icon.
 
-| File | What it is | Where it came from |
+| File | What it is | Origin & SHA-256 |
 |---|---|---|
-| `docs/design-assets/ql-steam-library-hero.jpg` | Steam's library picture for Quake Live (app 282440), 1920 by 620. The first-start window's header shows a crop of it. | `https://shared.steamstatic.com/store_item_assets/steam/apps/282440/library_hero.jpg`, fetched 2026-11-24, unchanged |
-| `docs/design-assets/ql-steam-logo.png` | Steam's library logo for Quake Live, 640 by 161. The wordmark in the first-start window's header. | `https://shared.steamstatic.com/store_item_assets/steam/apps/282440/logo.png`, fetched 2026-11-24, unchanged |
+| `app/Resources/Art/q1-background.jpg` | Full-bleed Quake launcher painting (`01-ranger-at-gloom-keep.jpg`). | Approved launcher handoff (`assets/q1/q1-background.jpg`), SHA-256 `2a46b4f1ecf591c97200e069b617304459126e04b5f3a88ed04c2346c1bb674e` |
+| `app/Resources/Art/q1-logo.png` | Transparent Quake wordmark (`q1-steam-logo.png`). | Approved launcher handoff (`assets/q1/q1-logo.png`), SHA-256 `50383c8d897649b3f88650d3865db008f4dd430c8e88780e90468daf21dc657f` |
 
-[`app/games/firststart/build.zsh`](app/games/firststart/build.zsh) copies the two beside the
-first-start window's program, and [`scripts/ql-native.zsh`](scripts/ql-native.zsh) stages them
-into Quake Live Native. [`app/build.zsh`](app/build.zsh) also copies them for the older launcher.
+[`app/build.zsh`](app/build.zsh) copies only `q1-background.jpg` and `q1-logo.png` into `app/.build/Resources/Art/`, and [`scripts/q1-metal.zsh`](scripts/q1-metal.zsh) stages only that pair into `QuakeNative.app/Contents/Resources/Art/`.
 
-The app's icon is in [`release/quakelive-native/AppIcon.icon`](release/quakelive-native/AppIcon.icon).
-It holds no bitmap of id's. Its crescent and spike are vector shapes redrawn after Quake Live's
-emblem, which is id Software's mark all the same, and the icon is not under this repository's
-licence either.
+The app icon lives in [`release/AppIcon.icon`](release/AppIcon.icon).
 
-Quake Live Native is unofficial. It is not made, endorsed, or supported by id Software or
-Bethesda.
+Quake Native is unofficial. It is not made, endorsed, or supported by id Software or Bethesda. Quake is a trademark of id Software LLC.
