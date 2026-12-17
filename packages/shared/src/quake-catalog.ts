@@ -15,13 +15,24 @@ export interface QuakeFaqItem {
   a: string[];
 }
 
+export interface QuakeInstallPath {
+  key: string;
+  label: string;
+  needs: [string, string];
+  steps: [string, string][];
+}
+
 export interface QuakeGame {
   id: QuakeId;
   name: string;
   short: string;
   title: string;
   year: number;
+  originalDeveloper: string;
   engine: string;
+  minMacOS: string;
+  operatingSystem: string;
+  processorRequirements: string;
   subdomain: `${QuakeId}.onmac.io`;
   url: `https://${QuakeId}.onmac.io`;
   repo: string;
@@ -38,6 +49,9 @@ export interface QuakeGame {
 export const ONMAC_HUB_URL = 'https://onmac.io';
 export const QUAKE_HUB_URL = 'https://quake.onmac.io';
 export const AUTHOR_NAME = 'Jan Drlý';
+export const AUTHOR_WEBSITE_URL = 'https://www.jandrly.cz/en/';
+export const AUTHOR_EMAIL = 'jd@jandrly.cz';
+export const AUTHOR_X_URL = 'https://x.com/jdrly_dev';
 export const GITHUB_PROFILE_URL = 'https://github.com/jdrly';
 export const QUAKE_MONOREPO = 'jdrly/onmac-io';
 export const SUPPORT_DISCORD_URL = 'https://discord.gg/AnV3fZWz2b';
@@ -49,7 +63,11 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     short: 'Q1',
     title: 'Quake',
     year: 1996,
+    originalDeveloper: 'id Software',
     engine: 'id Tech 2 (Quake engine) → Metal',
+    minMacOS: '26.5',
+    operatingSystem: 'macOS 26.5 or later',
+    processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake1.onmac.io',
     url: 'https://quake1.onmac.io',
     repo: QUAKE_MONOREPO,
@@ -118,7 +136,11 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     short: 'Q2',
     title: 'Quake II',
     year: 1997,
+    originalDeveloper: 'id Software',
     engine: 'id Tech 2 → Metal',
+    minMacOS: '26.5',
+    operatingSystem: 'macOS 26.5 or later',
+    processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake2.onmac.io',
     url: 'https://quake2.onmac.io',
     repo: QUAKE_MONOREPO,
@@ -187,7 +209,11 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     short: 'Q3',
     title: 'Quake III Arena',
     year: 1999,
+    originalDeveloper: 'id Software',
     engine: 'id Tech 3 → Metal',
+    minMacOS: '26.5',
+    operatingSystem: 'macOS 26.5 or later',
+    processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake3.onmac.io',
     url: 'https://quake3.onmac.io',
     repo: QUAKE_MONOREPO,
@@ -256,7 +282,11 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     short: 'Q4',
     title: 'Quake 4',
     year: 2005,
+    originalDeveloper: 'Raven Software',
     engine: 'id Tech 4 → Metal',
+    minMacOS: '15',
+    operatingSystem: 'macOS 15 or later',
+    processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake4.onmac.io',
     url: 'https://quake4.onmac.io',
     repo: QUAKE_MONOREPO,
@@ -325,7 +355,11 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     short: 'QL',
     title: 'Quake Live',
     year: 2010,
+    originalDeveloper: 'id Software',
     engine: 'Quake Live → Metal',
+    minMacOS: '26.5',
+    operatingSystem: 'macOS 26.5 or later',
+    processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quakelive.onmac.io',
     url: 'https://quakelive.onmac.io',
     repo: QUAKE_MONOREPO,
@@ -397,3 +431,156 @@ export const QUAKE_LIST: QuakeGame[] = [
   QUAKE_GAMES.quake4,
   QUAKE_GAMES.quakelive,
 ];
+
+const INSTALL_APP_STEP: [string, string] = [
+  'Install the app',
+  'Open the DMG. Drag the app to Applications, then launch it.',
+];
+
+export function getQuakeInstallPaths(game: QuakeId): QuakeInstallPath[] {
+  const sequel = game === 'quake2';
+  const steamPath: QuakeInstallPath = {
+    key: 'steam',
+    label: 'Steam',
+    needs: ['Steam for Mac, signed in', 'Game in your Steam library'],
+    steps: [
+      INSTALL_APP_STEP,
+      [
+        'Copy the command',
+        'In the launcher, click “Download via macOS Steam” to copy the command.',
+      ],
+      [
+        'Download the game',
+        'In the Steam console, press ⌘V, then Return to start the download.',
+      ],
+      [
+        'Start playing',
+        sequel
+          ? 'The launcher imports the original game files. Click Play.'
+          : 'The launcher imports the files automatically. Click Play.',
+      ],
+    ],
+  };
+
+  if (game === 'quakelive') {
+    return [
+      steamPath,
+      {
+        key: 'folder',
+        label: 'Own files',
+        needs: ['Quake Live game files', 'Steam for online play'],
+        steps: [
+          INSTALL_APP_STEP,
+          ['Choose a source', 'Select “Existing Quake Live folder” in the launcher.'],
+          ['Find your files', 'Choose the game folder, baseq3 or pak00.pk3.'],
+          ['Start playing', 'Click Import & Play. The original files stay in place.'],
+        ],
+      },
+    ];
+  }
+
+  if (game === 'quake4') {
+    return [
+      steamPath,
+      {
+        key: 'folder',
+        label: 'Own files',
+        needs: ['Quake 4 game folder', 'Retail q4base files'],
+        steps: [
+          INSTALL_APP_STEP,
+          ['Choose a source', 'Select “Existing Quake 4 folder” and click Choose.'],
+          ['Find your files', 'Select your Quake 4 folder, q4base or pak001.pk4.'],
+          [
+            'Start playing',
+            'When the launcher says your game files are ready, click Play.',
+          ],
+        ],
+      },
+    ];
+  }
+
+  if (game === 'quake3') {
+    return [
+      steamPath,
+      {
+        key: 'folder',
+        label: 'Own files',
+        needs: ['Quake III Arena folder', 'baseq3 with pak0.pk3 to pak8.pk3'],
+        steps: [
+          INSTALL_APP_STEP,
+          ['Choose a source', 'Select “Existing Quake III Arena folder” in the launcher.'],
+          ['Find your files', 'Choose the game folder, baseq3 or pak0.pk3.'],
+          ['Start playing', 'Click Import & Play. Your original files stay in place.'],
+        ],
+      },
+      {
+        key: 'mods',
+        label: 'Mods',
+        needs: ['Quake III Arena installed', 'Internet connection'],
+        steps: [
+          ['Open the launcher', 'Find Install mod in the Quake III Arena launcher.'],
+          ['Pick a mod', 'Choose CPMA, OSP or DeFRaG from the list.'],
+          ['Get the files', 'Click Download and wait for the install to finish.'],
+          ['Start playing', 'Select the mod under Game / Mod, then click Play.'],
+        ],
+      },
+    ];
+  }
+
+  if (sequel) {
+    return [
+      steamPath,
+      {
+        key: 'folder',
+        label: 'Own files',
+        needs: ['Quake II folder or CD', 'Original baseq2 files'],
+        steps: [
+          INSTALL_APP_STEP,
+          ['Choose a source', 'Select “Existing Quake II folder” in the launcher.'],
+          ['Find your files', 'Click Choose and select Quake II, baseq2 or pak0.pak.'],
+          ['Start playing', 'Click Import & Play to start the game.'],
+        ],
+      },
+      {
+        key: 'free',
+        label: 'Free demo',
+        needs: ['Internet connection', 'No Steam account needed'],
+        steps: [
+          INSTALL_APP_STEP,
+          ['Select the demo', 'Choose “Free 1998 Demo” in the launcher.'],
+          ['Get the files', 'Click Download & Play. The launcher checks the download.'],
+          ['Start playing', 'Play the three demo maps offline.'],
+        ],
+      },
+    ];
+  }
+
+  return [
+    steamPath,
+    {
+      key: 'folder',
+      label: 'Own files',
+      needs: ['Your Quake folder', 'Original pak1.pak file'],
+      steps: [
+        INSTALL_APP_STEP,
+        ['Choose a source', 'Select “Existing Quake folder” in the launcher.'],
+        ['Find your files', 'Choose your Quake folder or select pak1.pak inside id1.'],
+        ['Start playing', 'Click Import & Play. Your original files stay in place.'],
+      ],
+    },
+    {
+      key: 'free',
+      label: 'Shareware',
+      needs: ['Internet connection', 'No Steam account needed'],
+      steps: [
+        INSTALL_APP_STEP,
+        ['Choose shareware', 'Select “nQuake Free (Shareware)” in the launcher.'],
+        ['Get the files', 'Click Download & Play. The launcher fetches the free game data.'],
+        [
+          'Start playing',
+          'Play Episode One or join an online QuakeWorld server.',
+        ],
+      ],
+    },
+  ];
+}

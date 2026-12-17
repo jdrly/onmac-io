@@ -8,6 +8,8 @@ import {
   type QuakeId,
 } from '../quake-catalog.ts';
 import { latestDmgUrl, type ReleaseItem } from '../releases.ts';
+import { readSiteRobotsMeta } from '../robots.ts';
+import AgentMeta from './AgentMeta.astro';
 import GameReleases from './GameReleases.astro';
 import GameplayGallery from './GameplayGallery.tsx';
 import MobileDock from './MobileDock.tsx';
@@ -26,6 +28,7 @@ interface Props {
   launch: { version: string; changes: { heading: string; notes: string[] }[] };
   discord: { name: string; url: string; text: string };
   art: { title: string; hero: string; invite: string; poster: string; mark: string };
+  robots?: string;
 }
 
 const {
@@ -40,6 +43,7 @@ const {
   launch,
   discord,
   art,
+  robots = readSiteRobotsMeta(id),
 } = Astro.props;
 
 const game = QUAKE_GAMES[id];
@@ -77,7 +81,6 @@ const sections: [string, string][] = [
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={game.description} />
-    <link rel="canonical" href={`${game.url}/`} />
     <link rel="icon" href={art.mark} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={`${game.url}/`} />
@@ -85,12 +88,18 @@ const sections: [string, string][] = [
     <meta property="og:description" content={game.tagline} />
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
+    <AgentMeta siteUrl={game.url} robots={robots} />
     <StructuredData
       siteName={game.name}
       siteDescription={game.description}
       siteUrl={game.url}
       apps={[{ game, latest }]}
       faq={structuredFaq}
+      breadcrumbs={[
+        { name: 'onmac.io', url: `${ONMAC_HUB_URL}/` },
+        { name: 'Quake on Mac', url: `${QUAKE_HUB_URL}/` },
+        { name: game.name, url: `${game.url}/` },
+      ]}
     />
     <slot name="materials" />
   </head>
@@ -162,7 +171,7 @@ const sections: [string, string][] = [
         </div>
         <div class="wrap">
           <div class="origin">
-            {game.year} <i /> {id === 'quake4' ? 'Raven Software' : 'id Software'}
+            {game.year} <i /> {game.originalDeveloper}
           </div>
           <h1>
             <img src={art.title} alt={game.title} />

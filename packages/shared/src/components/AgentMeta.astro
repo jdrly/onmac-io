@@ -1,0 +1,25 @@
+---
+interface Props {
+  siteUrl: string;
+  path?: string;
+  robots?: string;
+  summaryTitle?: string;
+  fullTitle?: string;
+}
+
+const {
+  siteUrl,
+  path = '/',
+  robots = 'index, follow',
+  summaryTitle = 'LLM Summary',
+  fullTitle = 'Full Markdown Documentation',
+} = Astro.props;
+
+const canonicalUrl = new URL(path, siteUrl).href;
+---
+
+<link rel="canonical" href={canonicalUrl} />
+<meta name="robots" content={robots} />
+<link rel="alternate" type="text/markdown" href="/llms.txt" title={summaryTitle} />
+<link rel="alternate" type="text/markdown" href="/llms-full.txt" title={fullTitle} />
+<link rel="sitemap" type="application/xml" href="/sitemap.xml" />

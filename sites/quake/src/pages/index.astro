@@ -4,18 +4,22 @@ import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
 import {
   ONMAC_HUB_URL,
+  QUAKE_HUB_URL,
   QUAKE_LIST,
   QUAKE_MONOREPO,
   SUPPORT_DISCORD_URL,
   hasDirectDmg,
+  readSiteRobotsMeta,
   sortReleasesDesc,
   type QuakeFaqItem,
   type QuakeId,
   type ReleaseItem,
 } from '@onmac/shared';
+import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
 import GameplayGallery from '@onmac/shared/components/GameplayGallery.tsx';
 import MobileDock from '@onmac/shared/components/MobileDock.tsx';
 import StructuredData from '@onmac/shared/components/StructuredData.astro';
+import { modes, questions, siteDescription, siteTitle } from '../data.ts';
 
 const entries = await getCollection('releases');
 const releases: ReleaseItem[] = sortReleasesDesc(
@@ -39,14 +43,6 @@ const covers: Record<QuakeId, string> = {
   quake4: '/art/q4-kane.webp',
   quakelive: '/art/ql-crash.webp',
 };
-
-const modes = [
-  'Campaign + Multiplayer',
-  'Campaign + Multiplayer',
-  'Arena Multiplayer',
-  'Campaign + Multiplayer',
-  'Online Multiplayer',
-];
 
 const captures = [
   {
@@ -96,25 +92,8 @@ const captures = [
   },
 ];
 
-const questions: [string, string][] = [
-  [
-    'Can I use game files I already have?',
-    'Yes. Choose your existing game folder in the launcher to skip the Steam download.',
-  ],
-  [
-    'Does Steam need to stay open?',
-    'Keep Steam open for downloads and Quake Live online play. Quake, Quake II and Quake III Arena can run without Steam after setup.',
-  ],
-  [
-    'Do I need Wine or Rosetta?',
-    'No. The ports run natively on Apple silicon and use Metal for graphics.',
-  ],
-];
-
 const hubFaq: QuakeFaqItem[] = questions.map(([q, a]) => ({ q, a: [a] }));
-const siteTitle = 'Quake on Mac - Native Apple silicon ports';
-const siteDescription =
-  'From Quake to Quake Live. Play natively on Apple silicon with Metal rendering.';
+const robots = readSiteRobotsMeta('quake');
 const sections: [string, string][] = [
   ['games', 'Games'],
   ['gameplay', 'Gameplay'],
@@ -130,7 +109,6 @@ const sections: [string, string][] = [
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{siteTitle}</title>
     <meta name="description" content={siteDescription} />
-    <link rel="canonical" href="https://quake.onmac.io/" />
     <link rel="icon" href="/art/mark.svg" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://quake.onmac.io/" />
@@ -138,12 +116,17 @@ const sections: [string, string][] = [
     <meta property="og:description" content={siteDescription} />
     <meta property="og:image" content="https://quake.onmac.io/art/five-worlds-4k.webp" />
     <meta name="twitter:card" content="summary_large_image" />
+    <AgentMeta siteUrl={QUAKE_HUB_URL} robots={robots} />
     <StructuredData
       siteName="Quake on Mac"
       siteDescription={siteDescription}
-      siteUrl="https://quake.onmac.io"
+      siteUrl={QUAKE_HUB_URL}
       apps={QUAKE_LIST.map((game) => ({ game, latest: latestByGame[game.id] }))}
       faq={hubFaq}
+      breadcrumbs={[
+        { name: 'onmac.io', url: `${ONMAC_HUB_URL}/` },
+        { name: 'Quake on Mac', url: `${QUAKE_HUB_URL}/` },
+      ]}
     />
     <style is:inline>
       :root {
@@ -199,7 +182,14 @@ const sections: [string, string][] = [
     <main>
       <section class="hero">
         <div class="scene" aria-hidden="true">
-          <img class="poster-art" src="/art/five-worlds-4k.webp" fetchpriority="high" alt="" />
+          <img
+            class="poster-art"
+            src="/art/five-worlds-4k.webp"
+            srcset="/art/five-worlds-1600.webp 1600w, /art/five-worlds-4k.webp 4588w"
+            sizes="100vw"
+            fetchpriority="high"
+            alt=""
+          />
           <canvas hidden></canvas>
         </div>
         <div class="wrap">
@@ -236,7 +226,7 @@ const sections: [string, string][] = [
                     </span>
                     <h3>{game.title}</h3>
                     <p>
-                      <b>{game.year}</b> {modes[i]}
+                      <b>{game.year}</b> {modes[game.id]}
                     </p>
                   </a>
                   <div class="actions">

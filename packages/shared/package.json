@@ -3,13 +3,20 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "scripts": {
+    "test": "node --test src/*.test.ts"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./releases": "./src/releases.ts",
     "./quake-catalog": "./src/quake-catalog.ts",
     "./sitemap": "./src/sitemap.ts",
+    "./robots": "./src/robots.ts",
+    "./llms": "./src/llms.ts",
+    "./structured-data": "./src/structured-data.ts",
     "./styles/landing.css": "./src/styles/landing.css",
     "./styles/game-landing.css": "./src/styles/game-landing.css",
+    "./components/AgentMeta.astro": "./src/components/AgentMeta.astro",
     "./components/GameLanding.astro": "./src/components/GameLanding.astro",
     "./components/GameReleases.astro": "./src/components/GameReleases.astro",
     "./components/GameplayGallery.tsx": "./src/components/GameplayGallery.tsx",

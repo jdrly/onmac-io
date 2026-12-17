@@ -1,5 +1,18 @@
 ---
 import '../styles/global.css';
+import {
+  AUTHOR_EMAIL,
+  AUTHOR_WEBSITE_URL,
+  AUTHOR_X_URL,
+  ONMAC_HUB_URL,
+  readSiteRobotsMeta,
+} from '@onmac/shared';
+import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
+import StructuredData from '@onmac/shared/components/StructuredData.astro';
+
+const siteDescription =
+  'My favorite PC games ported to macOS - standalone ports, launchers, and release notes.';
+const robots = readSiteRobotsMeta('hub');
 ---
 
 <!doctype html>
@@ -7,12 +20,15 @@ import '../styles/global.css';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>onmac.io — Native Mac Game Ports</title>
-    <meta
-      name="description"
-      content="My favorite PC games ported to macOS — standalone ports, launchers, and release notes."
+    <title>onmac.io - Native Mac Game Ports</title>
+    <meta name="description" content={siteDescription} />
+    <AgentMeta siteUrl={ONMAC_HUB_URL} robots={robots} />
+    <StructuredData
+      siteName="onmac.io"
+      siteDescription={siteDescription}
+      siteUrl={ONMAC_HUB_URL}
+      breadcrumbs={[{ name: 'onmac.io', url: `${ONMAC_HUB_URL}/` }]}
     />
-    <link rel="canonical" href="https://onmac.io/" />
   </head>
   <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
     <main class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-24">
@@ -24,29 +40,34 @@ import '../styles/global.css';
         Hub for standalone macOS ports, launchers, and release notes. Individual game portals are
         moving here soon.
       </p>
-      <div class="mt-10 border-t border-zinc-800/80 pt-6 text-sm text-zinc-400">
-        <p class="font-mono text-xs uppercase tracking-wider text-zinc-500">Contact</p>
-        <div class="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+      <section
+        aria-labelledby="contact-heading"
+        class="mt-10 border-t border-zinc-800/80 pt-6 text-sm text-zinc-400"
+      >
+        <h2 id="contact-heading" class="font-mono text-xs uppercase tracking-wider text-zinc-500">
+          Contact
+        </h2>
+        <nav aria-label="Contact links" class="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
           <a
-            href="https://www.jandrly.cz/en/"
+            href={AUTHOR_WEBSITE_URL}
             class="text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-white hover:decoration-zinc-300"
           >
             jandrly.cz
           </a>
           <a
-            href="mailto:jd@jandrly.cz"
+            href={`mailto:${AUTHOR_EMAIL}`}
             class="text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-white hover:decoration-zinc-300"
           >
-            jd@jandrly.cz
+            {AUTHOR_EMAIL}
           </a>
           <a
-            href="https://x.com/jdrly_dev"
+            href={AUTHOR_X_URL}
             class="text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-white hover:decoration-zinc-300"
           >
             x.com/jdrly_dev
           </a>
-        </div>
-      </div>
+        </nav>
+      </section>
     </main>
   </body>
 </html>

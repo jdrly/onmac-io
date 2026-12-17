@@ -77,6 +77,7 @@ export interface LoadReleasesOptions {
   /** Optional asset suffix filter (defaults to ".dmg"). */
   assetSuffix?: string;
   token?: string;
+  strictRateLimit?: boolean;
 }
 
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -102,12 +103,16 @@ export function latestDmgUrl(releases: ReadonlyArray<Pick<ReleaseItem, 'dmgUrl' 
   return releases.find((r) => hasDirectDmg(r))?.dmgUrl;
 }
 
-async function fetchRepoReleases(repo: string, token?: string): Promise<GitHubRelease[]> {
+async function fetchRepoReleases(
+  repo: string,
+  token?: string,
+  strictRateLimit = false,
+): Promise<GitHubRelease[]> {
   if (!REPO_PATTERN.test(repo)) {
     throw new Error(`Invalid GitHub repository format: ${repo}`);
   }
 
-  const cacheKey = `${repo}\0${token ?? ''}`;
+  const cacheKey = `${repo}\0${token ?? ''}\0${strictRateLimit ? '1' : '0'}`;
   const cached = releaseCache.get(cacheKey);
   if (cached) return cached;
 
@@ -125,7 +130,24 @@ async function fetchRepoReleases(repo: string, token?: string): Promise<GitHubRe
       throw error;
     }
 
-    if (res.status === 404 || res.status === 403 || res.status === 429) return [];
+    if (res.status === 404) return [];
+    if (res.status === 403 || res.status === 429) {
+      if (token) {
+        const remaining = res.headers.get('x-ratelimit-remaining');
+        const retryAfter = res.headers.get('retry-after');
+        const details = [
+          remaining !== null ? `x-ratelimit-remaining=${remaining}` : '',
+          retryAfter ? `retry-after=${retryAfter}` : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        const suffix = details ? ` (${details})` : '';
+        const message = `GitHub releases request for ${repo} returned HTTP ${res.status}${suffix} with GITHUB_TOKEN set; build would fall back to empty releases ("Coming soon")`;
+        if (strictRateLimit) throw new Error(message);
+        console.warn(`[onmac/shared] ${message}`);
+      }
+      return [];
+    }
     if (!res.ok) throw new Error(`GitHub releases of ${repo}: ${res.status} ${res.statusText}`);
 
     return (await res.json()) as GitHubRelease[];
@@ -149,9 +171,11 @@ export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<
     tagPrefix,
     assetSuffix = '.dmg',
     token = process.env.GITHUB_TOKEN,
+    strictRateLimit = process.env.ONMAC_STRICT_RELEASES === '1' ||
+      process.env.ONMAC_STRICT_RELEASES === 'true',
   } = options;
 
-  const releases = await fetchRepoReleases(repo, token);
+  const releases = await fetchRepoReleases(repo, token, strictRateLimit);
 
   return releases
     .filter((r) => !r.draft && !r.prerelease)

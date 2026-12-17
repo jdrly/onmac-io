@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
 import { sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
 import GameLanding from '@onmac/shared/components/GameLanding.astro';
+import { siteData } from '../data.ts';
 
 const entries = await getCollection('releases');
 const releases: ReleaseItem[] = sortReleasesDesc(
@@ -12,85 +13,18 @@ const releases: ReleaseItem[] = sortReleasesDesc(
 const video = existsSync(new URL('../../public/clips/quake1.mp4', import.meta.url))
   ? '/clips/quake1.mp4'
   : '';
-
-const launch = {
-  version: '1.0.0',
-  changes: [
-    {
-      heading: 'Launcher',
-      notes: [
-        'Import Quake from Steam or an existing folder.',
-        'Download Episode One with nQuake Free.',
-      ],
-    },
-    {
-      heading: 'Metal renderer',
-      notes: [
-        'Run ezQuake 3.6.6 natively on Apple silicon.',
-        'Set the frame cap to 154, 231, 308 FPS or Uncapped.',
-      ],
-    },
-  ],
-};
-
-const questions: [string, string][] = [
-  [
-    'Can I play Quake for free?',
-    'Yes. Choose nQuake Free (Shareware) in the launcher to play Episode One and online QuakeWorld. The full campaign needs your own copy of Quake.',
-  ],
-  [
-    'Can I use a GOG or original copy?',
-    'Yes. Choose Existing Quake folder and select the folder that contains id1, or select pak1.pak directly.',
-  ],
-  [
-    'Do I need to keep Steam open?',
-    'Only while Steam downloads the files. Once the launcher imports them, you can quit Steam and launch Quake directly.',
-  ],
-];
-
-const modes: [string, string, string, string][] = [
-  [
-    '/art/q1-e1m1.webp',
-    'Single player',
-    'Campaign',
-    'Battle through haunted castles and lava pits in search of four runes. Play the first episode free.',
-  ],
-  [
-    '/art/q1-dm6.webp',
-    'Online multiplayer',
-    'QuakeWorld',
-    'Join QuakeWorld’s active community for deathmatches, one-on-one duels and Capture the Flag.',
-  ],
-];
-
-const resources: [string, string, string, string][] = [
-  ['QuakeWorld Hub', 'Find a busy server or watch a live match.', 'https://hub.quakeworld.nu/', 'radio'],
-  ['Slipseer', 'Discover player-made maps and mods.', 'https://www.slipseer.com/', 'map'],
-  ['QWLeague', 'Play ranked duels, 2v2 and 4v4.', 'https://qwleague.com/', 'trophy'],
-];
 ---
 
 <GameLanding
-  id="quake1"
+  {...siteData}
   {releases}
   {video}
-  {questions}
-  {resources}
-  {launch}
-  {modes}
-  intro="The original Quake, native on Apple silicon"
-  offer="Play Episode One free or bring the full game."
   art={{
     title: '/art/quake.webp',
     hero: '/art/q1-gloom-keep.webp',
     invite: '/art/q1-lift.webp',
     poster: '/art/q1-e1m7.webp',
     mark: '/art/mark.svg',
-  }}
-  discord={{
-    name: 'Quake.World',
-    url: 'https://discord.com/invite/quake-world-166866762787192833',
-    text: 'Meet other players, find a duel or get help with your first match.',
   }}
 >
   <Fragment slot="materials">
