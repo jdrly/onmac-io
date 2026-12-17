@@ -1,0 +1,1146 @@
+diff --git a/src/framework/DeclManager.cpp b/src/framework/DeclManager.cpp
+index c9041bd..9a58604 100644
+--- a/src/framework/DeclManager.cpp
++++ b/src/framework/DeclManager.cpp
+@@ -372,6 +372,7 @@ public:
+ 	bool						ShadowedSource( declType_t type, int index, idStr &fileName, int &line ) const;	// DeclManager_ShadowedSource
+ 	bool						IsRetailHiddenDecl( declType_t type, int index ) const;
+ 	int							GetRetailChecksum( const char *fsGame, const char *fsGameBase, int *outDeclCount ) const;
++	int							GetOpenQ4242Checksum( void ) const;
+ 
+ 	virtual const idDecl*		FindDeclWithoutParsing( declType_t type, const char *name, bool makeDefault = true );
+ 	virtual void				ReloadFile( const char* filename, bool force );
+@@ -586,6 +587,10 @@ int DeclManager_GetRetailChecksum( const char *fsGame, const char *fsGameBase, i
+ 	return declManagerLocal.GetRetailChecksum( fsGame, fsGameBase, outDeclCount );
+ }
+ 
++int DeclManager_GetOpenQ4242Checksum( void ) {
++	return declManagerLocal.GetOpenQ4242Checksum();
++}
++
+ bool idDeclManagerLocal::IsRetailHiddenDecl( declType_t type, int index ) const {
+ 	const int typeIndex = static_cast<int>( type );
+ 	if ( typeIndex < 0 || typeIndex >= DECL_MAX_TYPES || index < 0 || index >= linearLists[ typeIndex ].Num() ) {
+@@ -3587,6 +3592,43 @@ int idDeclManagerLocal::GetChecksum( void ) const {
+ 	return MD5_BlockChecksum( checksumData, total * 2 * sizeof( int ) );
+ }
+ 
++int idDeclManagerLocal::GetOpenQ4242Checksum( void ) const {
++	int i, j, total, num;
++
++	total = 0;
++	for ( i = 0; i < DECL_MAX_TYPES; i++ ) {
++		total += linearLists[i].Num();
++	}
++
++	const int checksumCapacity = total > 0 ? total * 2 : 2;
++	OPENQ4_ALLOC16_SCRATCH( int, checksumData, checksumCapacity );
++
++	total = 0;
++	for ( i = 0; i < DECL_MAX_TYPES; i++ ) {
++		declType_t type = (declType_t) i;
++
++		if ( type == DECL_PDA || type == DECL_VIDEO || type == DECL_AUDIO || type == DECL_EMAIL ) {
++			continue;
++		}
++
++		num = linearLists[i].Num();
++		for ( j = 0; j < num; j++ ) {
++			idDeclLocal *decl = linearLists[i][j];
++
++			if ( decl->sourceFile == &implicitDecls ) {
++				continue;
++			}
++
++			checksumData[total*2+0] = total;
++			checksumData[total*2+1] = decl->hasRetailChecksum ? decl->retailChecksum : decl->checksum;
++			total++;
++		}
++	}
++
++	LittleRevBytes( checksumData, sizeof(int), total * 2 );
++	return MD5_BlockChecksum( checksumData, total * 2 * sizeof( int ) );
++}
++
+ int idDeclManagerLocal::GetRetailChecksum( const char *fsGame, const char *fsGameBase, int *outDeclCount ) const {
+ 	if ( outDeclCount != NULL ) {
+ 		*outDeclCount = 0;
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index 4aede9d..009454d 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -1394,6 +1394,9 @@ typedef struct {
+ 	addonInfo_t			*addon_info;
+ 	pureStatus_t		pureStatus;
+ 	bool				pureStatusRetail285;
++	bool				pureStatusOpenQ4242;
++	bool				pureCompat;
++	bool				pureCompatActive;
+ 	bool				isNew;						// for downloaded paks
+ 	fileInPack_t		*hashTable[FILE_HASH_SIZE];
+ 	fileInPack_t		*buildBuffer;
+@@ -1584,6 +1587,7 @@ public:
+ 	bool					ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
+ 	fsPureReply_t			SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
+ 	void					GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
++	bool					HasActivePureCompatPaks( void ) const { return activePureCompatMounted; }
+ 	virtual idFile *		GetNewFileMemory( void );
+ 	virtual idFile *		GetNewFilePermanent( void );
+ 	virtual idFile *		OpenFileReadFlags( const char *relativePath, int searchFlags, pack_t **foundInPak = NULL, bool allowCopyFiles = true, const char* gamedir = NULL );
+@@ -1642,6 +1646,8 @@ private:
+ 	idStr					gameFolder;			// this will be a single name without separators
+ 
+ 	searchpath_t			*addonPaks;			// not loaded up, but we saw them
++	searchpath_t			*pureCompatPaks;
++	bool					activePureCompatMounted;
+ 
+ 	idDict					mapDict;			// for GetMapDecl
+ 
+@@ -1741,6 +1747,7 @@ private:
+ 	int						GetFileListTree( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, const char* gamedir = NULL );
+ 	pack_t *				LoadZipFile( const char *zipfile );
+ 	void					AddGameDirectory( const char *path, const char *dir );
++	void					LoadPureCompatPaks( void );
+ 	void					SetupGameDirectories( const char *gameName );
+ 	bool					IsGameDirPack( const pack_t *pak, const char *gameDir ) const;
+ 	bool					IsBaseGamePack( const pack_t *pak ) const;
+@@ -1826,6 +1833,9 @@ idFileSystemLocal::idFileSystemLocal
+ */
+ idFileSystemLocal::idFileSystemLocal( void ) {
+ 	searchPaths = NULL;
++	addonPaks = NULL;
++	pureCompatPaks = NULL;
++	activePureCompatMounted = false;
+ 	fileSystemMainThread = std::this_thread::get_id();
+ 	readCount.store( 0, std::memory_order_relaxed );
+ 	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
+@@ -3711,6 +3721,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
+ 	pack->addon_info = NULL;
+ 	pack->pureStatus = PURE_UNKNOWN;
+ 	pack->pureStatusRetail285 = false;
++	pack->pureStatusOpenQ4242 = false;
++	pack->pureCompat = false;
++	pack->pureCompatActive = false;
+ 	pack->isNew = false;
+ 
+ 	pack->length = fileLength;
+@@ -7261,6 +7274,10 @@ bool FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PA
+ 	return fileSystemLocal.ResolveRetailOS0GamePakChecksum( gamePakChecksums, matchedGamePakChecksum );
+ }
+ 
++bool FS_HasActivePureCompatPaks( void ) {
++	return fileSystemLocal.HasActivePureCompatPaks();
++}
++
+ void FS_RaiseDeferredContentPackFailure( void ) {
+ 	fs_openQ4PackProblemsMayRaise = true;
+ 	if ( fs_openQ4PackProblems.Num() == 0 ) {
+@@ -7799,7 +7816,24 @@ void idFileSystemLocal::Startup( void ) {
+ 	assert( !addonChecksums.Num() );
+ 	addonChecksums.Clear();	// just in case
+ 
++	LoadPureCompatPaks();
++
+ 	if ( restartChecksums.Num() ) {
++		searchpath_t **compatLink = &pureCompatPaks;
++		while ( *compatLink ) {
++			searchpath_t *compatSp = *compatLink;
++			if ( compatSp->pack && restartChecksums.FindIndex( compatSp->pack->checksum ) != -1 ) {
++				*compatLink = compatSp->next;
++				compatSp->pack->pureCompatActive = true;
++				activePureCompatMounted = true;
++				compatSp->next = searchPaths;
++				searchPaths = compatSp;
++				common->Printf( "Mounted pure-compat pk4 %s with checksum 0x%x for pure server\n",
++					compatSp->pack->pakFilename.c_str(), compatSp->pack->checksum );
++				continue;
++			}
++			compatLink = &( compatSp->next );
++		}
+ 		search = &searchPaths;
+ 		while ( *search ) {
+ 			if ( !( *search )->pack ) {
+@@ -8017,6 +8051,11 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
+ 				return search->pack;
+ 			}
+ 		}
++		for ( search = pureCompatPaks; search; search = search->next ) {
++			if ( search->pack && search->pack->checksum == checksum ) {
++				return search->pack;
++			}
++		}
+ 	}
+ 	return NULL;
+ }
+@@ -8105,6 +8144,71 @@ static bool FS_IsRetail285PureMode( void ) {
+ 	return cvarSystem != NULL && cvarSystem->IsInitialized() && cvarSystem->GetCVarBool( "net_clientRetail285" );
+ }
+ 
++static bool FS_IsOpenQ4242PureMode( void ) {
++	return cvarSystem != NULL && cvarSystem->IsInitialized() && cvarSystem->GetCVarBool( "net_clientOpenQ4242" );
++}
++
++void idFileSystemLocal::LoadPureCompatPaks( void ) {
++	idStr saveRoot = fs_savepath.GetString();
++	idStr baseRoot = fs_basepath.GetString();
++	idStr cdRoot = fs_cdpath.GetString();
++	saveRoot.BackSlashesToSlashes();
++	saveRoot.StripTrailing( '/' );
++	baseRoot.BackSlashesToSlashes();
++	baseRoot.StripTrailing( '/' );
++	cdRoot.BackSlashesToSlashes();
++	cdRoot.StripTrailing( '/' );
++	const bool skipSaveRoot = !saveRoot.IsEmpty() && saveRoot.Icmp( baseRoot ) != 0 && saveRoot.Icmp( cdRoot ) != 0;
++
++	idStrList seenRoots;
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		if ( search->dir == NULL || search->dir->gamedir.Icmp( OPENQ4_GAMEDIR ) != 0 ) {
++			continue;
++		}
++		if ( skipSaveRoot ) {
++			idStr dirRoot = search->dir->path;
++			dirRoot.BackSlashesToSlashes();
++			dirRoot.StripTrailing( '/' );
++			if ( dirRoot.Icmp( saveRoot ) == 0 ) {
++				continue;
++			}
++		}
++		idStr compatDir = BuildOSPath( search->dir->path, OPENQ4_GAMEDIR, "pure-compat" );
++		compatDir.StripTrailing( '/' );
++		compatDir.StripTrailing( '\\' );
++		if ( seenRoots.FindIndex( compatDir ) >= 0 ) {
++			continue;
++		}
++		seenRoots.Append( compatDir );
++
++		idStrList pakFiles;
++		ListOSFiles( compatDir, ".pk4", pakFiles );
++		pakFiles.Sort();
++		for ( int i = 0; i < pakFiles.Num(); i++ ) {
++			idStr fullPath = compatDir;
++			fullPath += "/";
++			fullPath += pakFiles[ i ];
++			pack_t *pak = LoadZipFile( fullPath.c_str() );
++			if ( pak == NULL ) {
++				continue;
++			}
++			if ( GetPackForChecksum( pak->checksum, true ) != NULL ) {
++				FreePack( pak );
++				continue;
++			}
++			pak->pureCompat = true;
++			pak->pureCompatActive = false;
++			searchpath_t *sp = new searchpath_t;
++			sp->dir = NULL;
++			sp->pack = pak;
++			sp->next = pureCompatPaks;
++			pureCompatPaks = sp;
++			common->Printf( "Staged dormant pure-compat pk4 %s with checksum 0x%x\n",
++				fullPath.c_str(), pak->checksum );
++		}
++	}
++}
++
+ static bool FS_IsRetail285UIProtected( void ) {
+ 	if ( FS_IsRetail285PureMode() ) {
+ 		return true;
+@@ -8473,6 +8577,12 @@ fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums
+ 				}
+ 				success = false;
+ 			}
++			if ( pack && pack->pureCompat && !pack->pureCompatActive ) {
++				if ( fs_debug.GetBool() ) {
++					common->Printf( "pak %s checksumed 0x%x is a dormant pure-compat pak. Restart required.\n", pack->pakFilename.c_str(), pack->checksum );
++				}
++				success = false;
++			}
+ 			if ( pack && pack->isNew ) {
+ 				// that's a downloaded pack, we will need to restart
+ 				if ( fs_debug.GetBool() ) {
+@@ -8580,6 +8690,9 @@ bool idFileSystemLocal::IsShippedPack( const pack_t *pak ) const {
+ 	if ( official != NULL && (unsigned int)pak->checksum == official->checksum && IsBaseGamePack( pak ) ) {
+ 		return true;
+ 	}
++	if ( pak->pureCompat ) {
++		return true;
++	}
+ 	return FS_FindOpenQ4PackTableEntry( name.c_str() ) != NULL && IsGameDirPack( pak, OPENQ4_GAMEDIR );
+ }
+ 
+@@ -8635,6 +8748,10 @@ bool idFileSystemLocal::FilePack( const char *relativePath, int &checksum, idStr
+ 		return false;
+ 	}
+ 	checksum = pak->checksum;
++	if ( pak->pureCompat ) {
++		gameDir = OPENQ4_GAMEDIR;
++		return true;
++	}
+ 	idStr directory = pak->pakFilename;
+ 	directory.BackSlashesToSlashes();
+ 	directory.StripFilename();
+@@ -8932,7 +9049,7 @@ Frees all resources and closes all files
+ ================
+ */
+ void idFileSystemLocal::Shutdown( bool reloading ) {
+-	searchpath_t *sp, *next, *loop;
++	searchpath_t *sp, *next;
+ 	if ( levelLoadCache != NULL ) {
+ 		levelLoadCache->Cancel();
+ 		if ( !reloading ) {
+@@ -8972,9 +9089,10 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+ 	osListingCache.Clear();
+ 	ClearDirCache();
+ 
+-	// free everything - loop through searchPaths and addonPaks
+-	for ( loop = searchPaths; loop; loop == searchPaths ? loop = addonPaks : loop = NULL ) {
+-		for ( sp = loop; sp; sp = next ) {
++	// free everything - loop through searchPaths, addonPaks and pureCompatPaks
++	searchpath_t *lists[ 3 ] = { searchPaths, addonPaks, pureCompatPaks };
++	for ( int listIndex = 0; listIndex < 3; listIndex++ ) {
++		for ( sp = lists[ listIndex ]; sp; sp = next ) {
+ 			next = sp->next;
+ 
+ 			if ( sp->pack ) {
+@@ -8990,6 +9108,8 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+ 	// any FS_ calls will now be an error until reinitialized
+ 	searchPaths = NULL;
+ 	addonPaks = NULL;
++	pureCompatPaks = NULL;
++	activePureCompatMounted = false;
+ 	cachedContentKeyValid = false;
+ 
+ 	cmdSystem->RemoveCommand( "path" );
+@@ -9175,16 +9295,23 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+ 	const officialPk4Info_t *officialInfo;
+ 
+ 	const bool retail285 = FS_IsRetail285PureMode();
+-	if ( pak->pureStatus != PURE_UNKNOWN && pak->pureStatusRetail285 == retail285 ) {
++	const bool openQ4242 = FS_IsOpenQ4242PureMode();
++	if ( pak->pureStatus != PURE_UNKNOWN && pak->pureStatusRetail285 == retail285 && pak->pureStatusOpenQ4242 == openQ4242 ) {
+ 		return pak->pureStatus;
+ 	}
+ 	pak->pureStatusRetail285 = retail285;
++	pak->pureStatusOpenQ4242 = openQ4242;
+ 
+ 	if ( retail285 && IsGameDirPack( pak, OPENQ4_GAMEDIR ) ) {
+ 		pak->pureStatus = PURE_NEVER;
+ 		return PURE_NEVER;
+ 	}
+ 
++	if ( pak->pureCompat ) {
++		pak->pureStatus = PURE_ALWAYS;
++		return PURE_ALWAYS;
++	}
++
+ 	// Keep openQ4's canonical runtime pack in the pure list no matter its content mix.
+ 	pak->pakFilename.ExtractFileName( name );
+ 	if ( IsOpenQ4PurePack( pak ) ) {
+@@ -9193,6 +9320,10 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+ 	}
+ 	// Client-only packs never enter a pure list, and stay readable on a pure server.
+ 	if ( IsOpenQ4ClientOnlyPack( pak ) ) {
++		if ( openQ4242 && name.Icmp( "pak1.pk4" ) != 0 && name.Icmp( "pak2.pk4" ) != 0 ) {
++			pak->pureStatus = PURE_NEUTRAL;
++			return PURE_NEUTRAL;
++		}
+ 		pak->pureStatus = PURE_NEVER;
+ 		return PURE_NEVER;
+ 	}
+diff --git a/src/framework/FileSystem.h b/src/framework/FileSystem.h
+index 064695c..c56d0fb 100644
+--- a/src/framework/FileSystem.h
++++ b/src/framework/FileSystem.h
+@@ -554,6 +554,7 @@ bool						FS_HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS
+ fsPureReply_t				FS_SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
+ void						FS_GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
+ bool						FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
++bool						FS_HasActivePureCompatPaks( void );
+ 
+ /*
+ ================================================
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index b4b6132..fff543a 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -131,6 +131,12 @@ static ID_INLINE void AsyncClient_SetRetail285CVar( bool enabled ) {
+ 	}
+ }
+ 
++static ID_INLINE void AsyncClient_SetOpenQ4242CVar( bool enabled ) {
++	if ( cvarSystem != NULL && cvarSystem->IsInitialized() ) {
++		idAsyncNetwork::clientOpenQ4242.SetBool( enabled );
++	}
++}
++
+ static bool AsyncClient_LoadLocalRetailCDKey( char outKey[ 24 ] ) {
+ 	idCrypto::SecureZero( outKey, 24 );
+ 	if ( fileSystem == NULL || cvarSystem == NULL ) {
+@@ -500,6 +506,13 @@ idAsyncClient::idAsyncClient( void ) {
+ 	retail285AutoSwitchedMod = false;
+ 	pendingRetail285Reconnect = false;
+ 	memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
++	openQ4242Mode = false;
++	openQ4242Reloading = false;
++	openQ4242FallbackTried = false;
++	pendingOpenQ4242Reconnect = false;
++	memset( &pendingOpenQ4242Address, 0, sizeof( pendingOpenQ4242Address ) );
++	pendingPureCompatReconnect = false;
++	memset( &pendingPureCompatAddress, 0, sizeof( pendingPureCompatAddress ) );
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+ 	retailDlNegotiating = false;
+ 	retailDlActive = false;
+@@ -619,6 +632,8 @@ void idAsyncClient::Clear( void ) {
+ 	connectChallengeDeferred = false;
+ 	const bool wasRetail285 = retail285Mode;
+ 	retail285Mode = false;
++	openQ4242Mode = false;
++	openQ4242FallbackTried = false;
+ 	retailEnteredGame = false;
+ 	retailAuthPending = false;
+ 	retailGameAuthSent = false;
+@@ -628,6 +643,9 @@ void idAsyncClient::Clear( void ) {
+ 	if ( !retail285Reloading ) {
+ 		AsyncClient_SetRetail285CVar( false );
+ 	}
++	if ( !openQ4242Reloading ) {
++		AsyncClient_SetOpenQ4242CVar( false );
++	}
+ 	if ( wasRetail285 && !idAsyncNetwork::multiViewDemo.IsPlaying() ) {
+ 		openq4_retail::ClearDeclRemap();
+ 	}
+@@ -803,6 +821,25 @@ idAsyncClient::ConnectToServer
+ ==================
+ */
+ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
++	bool resumeRetail285 = false;
++	if ( pendingRetail285Reconnect ) {
++		resumeRetail285 = AsyncClient_SameEndpoint( adr, pendingRetail285Address );
++		pendingRetail285Reconnect = false;
++		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
++	}
++	bool resumeOpenQ4242 = false;
++	if ( pendingOpenQ4242Reconnect ) {
++		resumeOpenQ4242 = AsyncClient_SameEndpoint( adr, pendingOpenQ4242Address );
++		pendingOpenQ4242Reconnect = false;
++		memset( &pendingOpenQ4242Address, 0, sizeof( pendingOpenQ4242Address ) );
++	}
++	bool resumePureCompat = false;
++	if ( pendingPureCompatReconnect ) {
++		resumePureCompat = AsyncClient_SameEndpoint( adr, pendingPureCompatAddress );
++		pendingPureCompatReconnect = false;
++		memset( &pendingPureCompatAddress, 0, sizeof( pendingPureCompatAddress ) );
++	}
++
+ 	// shutdown any current game. that includes network disconnect
+ 	// A console connect/reconnect can arrive during Arena's pre-server entrance,
+ 	// or replace its loopback client. Release that campaign transaction before
+@@ -811,6 +848,17 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 	arenaCampaign.AbortMatch();
+ 	session->Stop();
+ 
++	if ( !resumePureCompat && !openQ4242Reloading && FS_HasActivePureCompatPaks() ) {
++		common->Printf( "Restoring default baseoq4 packs before connecting to %s\n", Sys_NetAdrToString( adr ) );
++		AsyncClient_SetOpenQ4242CVar( false );
++		struct pureCompatGuard_t {
++			bool &flag;
++			explicit pureCompatGuard_t( bool &f ) : flag( f ) { flag = true; }
++			~pureCompatGuard_t() { flag = false; }
++		} reloadGuard( openQ4242Reloading );
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
++	}
++
+ 	if ( !InitPort() ) {
+ 		return;
+ 	}
+@@ -838,16 +886,14 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 	connectProtocolKnown = false;
+ 	connectChallengeDeferred = false;
+ 
+-	bool resumeRetail285 = false;
+-	if ( pendingRetail285Reconnect ) {
+-		resumeRetail285 = AsyncClient_SameEndpoint( adr, pendingRetail285Address );
+-		pendingRetail285Reconnect = false;
+-		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
+-	}
+ 	if ( resumeRetail285 || serverList.IsRetail285Server( adr ) ) {
+ 		retail285Mode = true;
+ 		connectProtocolKnown = true;
+ 		AsyncClient_SetRetail285CVar( true );
++	} else if ( resumeOpenQ4242 || serverList.IsOpenQ4242Server( adr ) ) {
++		openQ4242Mode = true;
++		connectProtocolKnown = true;
++		AsyncClient_SetOpenQ4242CVar( true );
+ 	}
+ 
+ 	// Keep the legacy 15-bit wire field but remove the predictable clock seed.
+@@ -859,6 +905,9 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 	// calculate a checksum on some of the essential data used
+ 	if ( retail285Mode ) {
+ 		UpdateRetailClientDataChecksum( cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) );
++	} else if ( openQ4242Mode ) {
++		clientDataChecksum = DeclManager_GetOpenQ4242Checksum();
++		common->DPrintf( "Client 2.42 decl checksum: 0x%08x\n", static_cast<unsigned int>( clientDataChecksum ) );
+ 	} else {
+ 		clientDataChecksum = declManager->GetChecksum();
+ 		common->DPrintf( "Client decl checksum: 0x%08x\n", static_cast<unsigned int>( clientDataChecksum ) );
+@@ -1009,6 +1058,8 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 	connectChallengeDeferred = false;
+ 	const bool wasRetail285 = retail285Mode;
+ 	retail285Mode = false;
++	openQ4242Mode = false;
++	openQ4242FallbackTried = false;
+ 	retailEnteredGame = false;
+ 	retailAuthPending = false;
+ 	retailGameAuthSent = false;
+@@ -1020,6 +1071,13 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
+ 		AsyncClient_SetRetail285CVar( false );
+ 	}
++	if ( !openQ4242Reloading ) {
++		pendingOpenQ4242Reconnect = false;
++		memset( &pendingOpenQ4242Address, 0, sizeof( pendingOpenQ4242Address ) );
++		pendingPureCompatReconnect = false;
++		memset( &pendingPureCompatAddress, 0, sizeof( pendingPureCompatAddress ) );
++		AsyncClient_SetOpenQ4242CVar( false );
++	}
+ 	if ( wasRetail285 && !idAsyncNetwork::multiViewDemo.IsPlaying() ) {
+ 		openq4_retail::ClearDeclRemap();
+ 	}
+@@ -1053,8 +1111,9 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ }
+ 
+ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+-	if ( !retail285AutoSwitchedMod || active || clientState == CS_PURERESTART ||
++	if ( active || clientState == CS_PURERESTART ||
+ 		 retail285Reloading || pendingRetail285Reconnect ||
++		 openQ4242Reloading || pendingOpenQ4242Reconnect || pendingPureCompatReconnect ||
+ 		 retailDlNegotiating || retailDlActive || dlList.Num() > 0 || !backgroundDownload.completed.load() ) {
+ 		return false;
+ 	}
+@@ -1065,25 +1124,42 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+ 		 cvarSystem->GetCVarBool( "net_serverDedicated" ) || cmdSystem == NULL ) {
+ 		return false;
+ 	}
++	const bool needsPureCompatRestore = FS_HasActivePureCompatPaks();
++	if ( !retail285AutoSwitchedMod && !needsPureCompatRestore ) {
++		return false;
++	}
+ 	const char *curGame = cvarSystem->GetCVarString( "fs_game" );
+ 	const char *curBase = cvarSystem->GetCVarString( "fs_game_base" );
+-	const bool needsRestore =
++	const bool needsModRestore = retail285AutoSwitchedMod && (
+ 		( curGame != NULL && curGame[ 0 ] != '\0' && idStr::Icmp( curGame, OPENQ4_GAMEDIR ) != 0 ) ||
+-		( curBase != NULL && curBase[ 0 ] != '\0' );
++		( curBase != NULL && curBase[ 0 ] != '\0' ) );
+ 	retail285AutoSwitchedMod = false;
+-	if ( !needsRestore ) {
++	if ( !needsModRestore && !needsPureCompatRestore ) {
+ 		return false;
+ 	}
+-	common->Printf( "Restoring fs_game from '%s' to '%s' after retail 2.85 disconnect\n",
+-		curGame != NULL ? curGame : "", OPENQ4_GAMEDIR );
+-	cvarSystem->SetCVarString( "fs_game_base", "" );
+-	cvarSystem->SetCVarString( "fs_game", OPENQ4_GAMEDIR );
++	if ( needsModRestore ) {
++		common->Printf( "Restoring fs_game from '%s' to '%s' after retail 2.85 disconnect\n",
++			curGame != NULL ? curGame : "", OPENQ4_GAMEDIR );
++		cvarSystem->SetCVarString( "fs_game_base", "" );
++		cvarSystem->SetCVarString( "fs_game", OPENQ4_GAMEDIR );
++	}
++	if ( needsPureCompatRestore ) {
++		common->Printf( "Restoring default baseoq4 packs after pure-compat disconnect\n" );
++	}
+ 	AsyncClient_SetRetail285CVar( false );
+-	struct retailReloadGuard_t {
+-		bool &flag;
+-		explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
+-		~retailReloadGuard_t() { flag = false; }
+-	} reloadGuard( retail285Reloading );
++	AsyncClient_SetOpenQ4242CVar( false );
++	struct restoreReloadGuard_t {
++		bool &retailFlag;
++		bool &compatFlag;
++		restoreReloadGuard_t( bool &rf, bool &cf ) : retailFlag( rf ), compatFlag( cf ) {
++			retailFlag = true;
++			compatFlag = true;
++		}
++		~restoreReloadGuard_t() {
++			retailFlag = false;
++			compatFlag = false;
++		}
++	} reloadGuard( retail285Reloading, openQ4242Reloading );
+ 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine menu" );
+ 	return true;
+ }
+@@ -1217,6 +1293,28 @@ void idAsyncClient::GetNETServers( void ) {
+ 	msg.WriteBits( 0, 2 );
+ 	msg.WriteBits( 0, 2 );
+ 
++	idBitMsg	msg242;
++	byte		msg242Buf[MAX_MESSAGE_SIZE];
++	msg242.Init( msg242Buf, sizeof( msg242Buf ) );
++	msg242.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++	msg242.WriteString( "getServers" );
++	msg242.WriteLong( ASYNC_PROTOCOL_OPENQ4_242_VERSION );
++	msg242.WriteString( cvarSystem->GetCVarString( "fs_game" ) );
++	msg242.WriteBits( 0, 2 );
++	msg242.WriteBits( 0, 2 );
++	msg242.WriteBits( 0, 2 );
++
++	idBitMsg	extMsg242;
++	byte		extMsg242Buf[MAX_MESSAGE_SIZE];
++	extMsg242.Init( extMsg242Buf, sizeof( extMsg242Buf ) );
++	extMsg242.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++	extMsg242.WriteString( "getServersExt" );
++	extMsg242.WriteLong( ASYNC_PROTOCOL_OPENQ4_242_VERSION );
++	extMsg242.WriteString( cvarSystem->GetCVarString( "fs_game" ) );
++	extMsg242.WriteBits( 0, 2 );
++	extMsg242.WriteBits( 0, 2 );
++	extMsg242.WriteBits( 0, 2 );
++
+ 	idBitMsg	retailMsg;
+ 	byte		retailMsgBuf[MAX_MESSAGE_SIZE];
+ 	retailMsg.Init( retailMsgBuf, sizeof( retailMsgBuf ) );
+@@ -1242,6 +1340,19 @@ void idAsyncClient::GetNETServers( void ) {
+ 		if ( !idAsyncNetwork::GetMasterAddress( masterIndex, adr ) ) {
+ 			continue;
+ 		}
++		bool alreadyQueried = false;
++		for ( int j = 0; j < retailQueriedCount; j++ ) {
++			if ( AsyncClient_SameEndpoint( retailQueried[ j ], adr ) ) {
++				alreadyQueried = true;
++				break;
++			}
++		}
++		if ( alreadyQueried ) {
++			continue;
++		}
++		if ( retailQueriedCount < MAX_MASTER_SERVERS ) {
++			retailQueried[ retailQueriedCount++ ] = adr;
++		}
+ 		clientPort.SendPacket( adr, msg.GetData(), msg.GetSize() );
+ 
+ 		// Ask for the address-family tagged list as well. A master that does
+@@ -1260,19 +1371,9 @@ void idAsyncClient::GetNETServers( void ) {
+ 		extMsg.WriteBits( 0, 2 );
+ 		clientPort.SendPacket( adr, extMsg.GetData(), extMsg.GetSize() );
+ 
+-		bool alreadySentRetail = false;
+-		for ( int j = 0; j < retailQueriedCount; j++ ) {
+-			if ( AsyncClient_SameEndpoint( retailQueried[ j ], adr ) ) {
+-				alreadySentRetail = true;
+-				break;
+-			}
+-		}
+-		if ( !alreadySentRetail ) {
+-			clientPort.SendPacket( adr, retailMsg.GetData(), retailMsg.GetSize() );
+-			if ( retailQueriedCount < MAX_MASTER_SERVERS ) {
+-				retailQueried[ retailQueriedCount++ ] = adr;
+-			}
+-		}
++		clientPort.SendPacket( adr, msg242.GetData(), msg242.GetSize() );
++		clientPort.SendPacket( adr, extMsg242.GetData(), extMsg242.GetSize() );
++		clientPort.SendPacket( adr, retailMsg.GetData(), retailMsg.GetSize() );
+ 	}
+ 
+ 	netadr_t retailMasterAdr;
+@@ -3243,13 +3344,17 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+ 	protocol = msg.ReadLong();
+ 	serverInfo.protocol = protocol;
+ 	serverInfo.isRetail285 = ( protocol == ASYNC_PROTOCOL_RETAIL_VERSION );
++	serverInfo.isOpenQ4242 = ( protocol == ASYNC_PROTOCOL_OPENQ4_242_VERSION );
+ 	if ( CheckConnectServerProtocol( from, serverInfo.challenge, protocol ) ) {
+ 		return;
+ 	}
+-	if ( protocol != ASYNC_PROTOCOL_VERSION && protocol != ASYNC_PROTOCOL_RETAIL_VERSION ) {
+-		common->Printf( "server %s ignored - protocol %d.%d, expected %d.%d or %d.%d\n",
++	if ( protocol != ASYNC_PROTOCOL_VERSION &&
++		 protocol != ASYNC_PROTOCOL_OPENQ4_242_VERSION &&
++		 protocol != ASYNC_PROTOCOL_RETAIL_VERSION ) {
++		common->Printf( "server %s ignored - protocol %d.%d, expected %d.%d, %d.%d or %d.%d\n",
+ 			Sys_NetAdrToString( serverInfo.adr ), protocol >> 16, protocol & 0xffff,
+ 			ASYNC_PROTOCOL_MAJOR, ASYNC_PROTOCOL_MINOR,
++			ASYNC_PROTOCOL_MAJOR, ASYNC_PROTOCOL_OPENQ4_242_MINOR,
+ 			ASYNC_PROTOCOL_MAJOR, ASYNC_PROTOCOL_RETAIL_MINOR );
+ 		return;
+ 	}
+@@ -3325,7 +3430,9 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
+ 	}
+ 	if ( protocol == ASYNC_PROTOCOL_VERSION ) {
+ 		retail285Mode = false;
++		openQ4242Mode = false;
+ 		AsyncClient_SetRetail285CVar( false );
++		AsyncClient_SetOpenQ4242CVar( false );
+ 		connectProtocolKnown = true;
+ 		if ( connectChallengeDeferred || connectInfoRequests == 1 ) {
+ 			connectChallengeDeferred = false;
+@@ -3333,8 +3440,28 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
+ 		}
+ 		return true;
+ 	}
++	if ( protocol == ASYNC_PROTOCOL_OPENQ4_242_VERSION ) {
++		const bool newlyEntered = !openQ4242Mode;
++		retail285Mode = false;
++		AsyncClient_SetRetail285CVar( false );
++		openQ4242Mode = true;
++		AsyncClient_SetOpenQ4242CVar( true );
++		connectProtocolKnown = true;
++		clientDataChecksum = DeclManager_GetOpenQ4242Checksum();
++		if ( newlyEntered ) {
++			common->Printf( "server %s uses openQ4 0.15 protocol %d.%d - entering openQ4242 mode\n",
++				Sys_NetAdrToString( from ), protocol >> 16, protocol & 0xffff );
++		}
++		if ( connectChallengeDeferred || connectInfoRequests == 1 || newlyEntered ) {
++			connectChallengeDeferred = false;
++			lastConnectTime = -9999;
++		}
++		return true;
++	}
+ 	if ( protocol == ASYNC_PROTOCOL_RETAIL_VERSION ) {
+ 		const bool newlyEntered = !retail285Mode;
++		openQ4242Mode = false;
++		AsyncClient_SetOpenQ4242CVar( false );
+ 		retail285Mode = true;
+ 		AsyncClient_SetRetail285CVar( true );
+ 		connectProtocolKnown = true;
+@@ -3391,6 +3518,19 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+ 		}
+ 		return;
+ 	}
++	if ( !retail285Mode && !openQ4242Mode && !openQ4242FallbackTried &&
++		 clientState == CS_CONNECTING && opcode == SERVER_PRINT_BADPROTOCOL &&
++		 AsyncClient_SameEndpoint( from, serverAddress ) && idStr::FindText( raw, "2.42", false ) >= 0 ) {
++		openQ4242FallbackTried = true;
++		openQ4242Mode = true;
++		AsyncClient_SetOpenQ4242CVar( true );
++		connectProtocolKnown = true;
++		clientDataChecksum = DeclManager_GetOpenQ4242Checksum();
++		lastConnectTime = -9999;
++		common->Printf( "server %s reported protocol 2.42 - retrying in openQ4242 mode\n",
++			Sys_NetAdrToString( from ) );
++		return;
++	}
+ 	// look up localized string. if the message is not an #str_ format, we'll just get it back unchanged
+ 	idStr::Copynz( string, common->GetLanguageDict()->GetString( raw ), sizeof( string ) );
+ 	common->Printf( "%s\n", string );
+@@ -3452,6 +3592,13 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+ 		if ( retail285Mode ) {
+ 			pendingRetail285Reconnect = true;
+ 			pendingRetail285Address = serverAddress;
++		} else if ( openQ4242Mode ) {
++			pendingOpenQ4242Reconnect = true;
++			pendingOpenQ4242Address = serverAddress;
++		}
++		if ( FS_HasActivePureCompatPaks() ) {
++			pendingPureCompatReconnect = true;
++			pendingPureCompatAddress = serverAddress;
+ 		}
+ 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reconnect" );
+ 	}
+@@ -3914,14 +4061,27 @@ bool idAsyncClient::ValidatePureServerChecksums( const netadr_t from, const idBi
+ 		}
+ 	}
+ 	switch ( reply ) {
+-		case PURE_RESTART:
++		case PURE_RESTART: {
+ 			// need to restart the filesystem with a different pure configuration
++			if ( openQ4242Mode ) {
++				pendingOpenQ4242Reconnect = true;
++				pendingOpenQ4242Address = serverAddress;
++				AsyncClient_SetOpenQ4242CVar( true );
++			}
++			pendingPureCompatReconnect = true;
++			pendingPureCompatAddress = serverAddress;
++			struct pureReloadGuard_t {
++				bool &flag;
++				explicit pureReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++				~pureReloadGuard_t() { flag = false; }
++			} reloadGuard( openQ4242Reloading );
+ 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+ 			// restart with the right FS configuration and get back to the server
+ 			clientState = CS_PURERESTART;	
+ 			fileSystem->SetRestartChecksums( inChecksums, inGamePakChecksum );
+ 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
+ 			return false;
++		}
+ 		case PURE_MISSING: {
+ 
+ 			idStr checksums;
+@@ -4307,6 +4467,7 @@ void idAsyncClient::SetupConnection( void ) {
+ 
+ 		common->Printf( "sending challenge to %s\n", Sys_NetAdrToString( serverAddress ) );
+ 		msg.Init( msgBuf, sizeof( msgBuf ) );
++		msg.BeginWriting();
+ 		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
+ 		msg.WriteString( "challenge" );
+ 		msg.WriteLong( clientId );
+@@ -4336,7 +4497,7 @@ void idAsyncClient::SetupConnection( void ) {
+ 			msg.Init( msgBuf, sizeof( msgBuf ) );
+ 			msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
+ 			msg.WriteString( "connect" );
+-			msg.WriteLong( ASYNC_PROTOCOL_VERSION );
++			msg.WriteLong( openQ4242Mode ? ASYNC_PROTOCOL_OPENQ4_242_VERSION : ASYNC_PROTOCOL_VERSION );
+ #if ID_FAKE_PURE
+ 			// fake win32 OS - might need to adapt depending on the case
+ 			msg.WriteShort( 0 );
+@@ -4390,6 +4551,14 @@ void idAsyncClient::SendReliableGameMessage( const idBitMsg &msg ) {
+ 			return;
+ 		}
+ 	}
++	if ( openQ4242Mode ) {
++		static const int OPENQ4_242_MAX_GAME_RELIABLE_ID = 47;
++		if ( msg.GetSize() < 1 || msg.GetData()[ 0 ] > OPENQ4_242_MAX_GAME_RELIABLE_ID ) {
++			common->DPrintf( "suppressed openQ4 2.42 game reliable (size=%d, id=%d)\n",
++				msg.GetSize(), msg.GetSize() > 0 ? msg.GetData()[ 0 ] : -1 );
++			return;
++		}
++	}
+ 
+ 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
+ 	outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_GAME );
+@@ -4514,6 +4683,9 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 	}
+ 
+ 	if ( clientState == CS_DISCONNECTED ) {
++		if ( !active && FS_HasActivePureCompatPaks() ) {
++			RestoreRetail285ModOnMenuReturn();
++		}
+ 		usercmdGen->GetDirectUsercmd();
+ 		gameTimeResidual = AsyncClient_NextGameFrameMsec( gameFrame ) - 1;
+ 		clientPredictTime = 0;
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index 293f79e..30bc847 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -123,6 +123,7 @@ public:
+ 	// openQ4 MP-22: what a client-view recording starts from
+ 	bool				IsInGame( void ) const { return active && clientState == CS_INGAME; }
+ 	bool				IsRetail285( void ) const { return retail285Mode; }
++	bool				IsOpenQ4242( void ) const { return openQ4242Mode; }
+ 	bool				RestoreRetail285ModOnMenuReturn( void );
+ 	int					GetClientNum( void ) const { return clientNum; }
+ 	int					GetGameFrame( void ) const { return gameFrame; }
+@@ -184,6 +185,13 @@ private:
+ 	bool				retail285AutoSwitchedMod;
+ 	bool				pendingRetail285Reconnect;
+ 	netadr_t			pendingRetail285Address;
++	bool				openQ4242Mode;
++	bool				openQ4242Reloading;
++	bool				openQ4242FallbackTried;
++	bool				pendingOpenQ4242Reconnect;
++	netadr_t			pendingOpenQ4242Address;
++	bool				pendingPureCompatReconnect;
++	netadr_t			pendingPureCompatAddress;
+ 	char				retailAuthGuid[ 16 ];
+ 	bool				deferredServerInfo;			// connected; the game-init message brings the server info
+ 	int					serverId;					// server identification
+diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
+index 81664c4..f05d10e 100644
+--- a/src/framework/async/AsyncNetwork.cpp
++++ b/src/framework/async/AsyncNetwork.cpp
+@@ -96,8 +96,10 @@ idCVar				idAsyncNetwork::master1( "net_master1", "", CVAR_SYSTEM | CVAR_ARCHIVE
+ idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE, "2nd master server address" );
+ idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
+ idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE, "4th master server address" );
++idCVar				idAsyncNetwork::masterCustom( "net_masterCustom", OPENQ4_MASTER_HOST ":" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "community master server address, asked for the server list and sent heartbeats like net_master1-4 (empty to disable)" );
+ idCVar				idAsyncNetwork::retailMaster( "net_retailMaster", "master.quakehub.net:" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "retail protocol 2.85 master server address" );
+ idCVar				idAsyncNetwork::clientRetail285( "net_clientRetail285", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT, "1 while connected or reloading into a retail 1.4.2 (protocol 2.85) server" );
++idCVar				idAsyncNetwork::clientOpenQ4242( "net_clientOpenQ4242", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT, "1 while connected or reloading into an openQ4 0.15.0 (protocol 2.42) server" );
+ idCVar				idAsyncNetwork::LANServer( "net_LANServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "config LAN games only - affects clients and servers" );
+ idCVar				idAsyncNetwork::serverReloadEngine( "net_serverReloadEngine", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "perform a full reload on next map restart (including flushing referenced pak files) - decreased if > 0" );
+ idCVar				idAsyncNetwork::serverAllowServerMod( "net_serverAllowServerMod", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "allow server-side mods" );
+@@ -200,6 +202,7 @@ void idAsyncNetwork::Init( void ) {
+ 	masters[2].var = &master2;
+ 	masters[3].var = &master3;
+ 	masters[4].var = &master4;
++	masters[5].var = &masterCustom;
+ 	memset( &retailMasterEntry, 0, sizeof( retailMasterEntry ) );
+ 	retailMasterEntry.var = &retailMaster;
+ 
+diff --git a/src/framework/async/AsyncNetwork.h b/src/framework/async/AsyncNetwork.h
+index 1a689f7..59e06e3 100644
+--- a/src/framework/async/AsyncNetwork.h
++++ b/src/framework/async/AsyncNetwork.h
+@@ -48,6 +48,8 @@ DOOM III gold:	33
+ // (idGameLocal::IsDemoProtocolCompatible).
+ const int ASYNC_PROTOCOL_MINOR		= 43;
+ const int ASYNC_PROTOCOL_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR;
++const int ASYNC_PROTOCOL_OPENQ4_242_MINOR	= 42;
++const int ASYNC_PROTOCOL_OPENQ4_242_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_OPENQ4_242_MINOR;
+ const int ASYNC_PROTOCOL_RETAIL_MINOR	= 85;
+ const int ASYNC_PROTOCOL_RETAIL_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_RETAIL_MINOR;
+ #define MAJOR_VERSION(v) ( v >> 16 )
+@@ -63,7 +65,7 @@ const int MAX_USERCMD_RELAY			= 10;
+ 
+ // index 0 is hardcoded to be the idnet master
+ // which leaves 4 to user customization
+-const int MAX_MASTER_SERVERS		= 5;
++const int MAX_MASTER_SERVERS		= 6;
+ 
+ const int MAX_NICKLEN				= 32;
+ 
+@@ -230,8 +232,10 @@ public:
+ 	static idCVar			master2;						// 2nd master server
+ 	static idCVar			master3;						// 3rd master server
+ 	static idCVar			master4;						// 4th master server
++	static idCVar			masterCustom;					// community master server
+ 	static idCVar			retailMaster;
+ 	static idCVar			clientRetail285;
++	static idCVar			clientOpenQ4242;
+ 	static idCVar			LANServer;						// LAN mode
+ 	static idCVar			serverReloadEngine;				// reload engine on map change instead of growing the referenced paks
+ 	static idCVar			serverAllowServerMod;			// let a pure server start with a different game code than what is referenced in game code
+diff --git a/src/framework/async/NetworkSystem.cpp b/src/framework/async/NetworkSystem.cpp
+index 5bf8d63..df73ec4 100644
+--- a/src/framework/async/NetworkSystem.cpp
++++ b/src/framework/async/NetworkSystem.cpp
+@@ -213,6 +213,10 @@ bool idNetworkSystem::IsRetail285Live( void ) const {
+ 	return idAsyncNetwork::client.IsActive() && idAsyncNetwork::client.IsRetail285();
+ }
+ 
++bool idNetworkSystem::IsOpenQ4242Live( void ) const {
++	return idAsyncNetwork::client.IsActive() && idAsyncNetwork::client.IsOpenQ4242();
++}
++
+ /*
+ ==================
+ idNetworkSystem::ServerDropClient
+diff --git a/src/framework/async/NetworkSystem.h b/src/framework/async/NetworkSystem.h
+index ae49b05..4fe1ce5 100644
+--- a/src/framework/async/NetworkSystem.h
++++ b/src/framework/async/NetworkSystem.h
+@@ -249,6 +249,7 @@ public:
+ 	virtual int				RetailDemoDeclCount( int declType ) const;
+ 	virtual int				RetailDemoReverseDeclIndex( int declType, int localIndex ) const;
+ 	virtual bool			IsRetail285Live( void ) const;
++	virtual bool			IsOpenQ4242Live( void ) const;
+ };
+ 
+ extern idNetworkSystem *	networkSystem;
+diff --git a/src/framework/async/ServerScan.cpp b/src/framework/async/ServerScan.cpp
+index 4ad9200..d6b52c2 100644
+--- a/src/framework/async/ServerScan.cpp
++++ b/src/framework/async/ServerScan.cpp
+@@ -1194,7 +1194,7 @@ idStr idServerScan::MatchTypeName( const idDict &serverInfo ) {
+ 
+ const char *idServerScan::ProtocolTag( const networkServer_t &server ) {
+ 	if ( !server.isRetail285 ) {
+-		return "openQ4";
++		return server.isOpenQ4242 ? "openQ4 0.15" : "openQ4";
+ 	}
+ 	const char *fsGame = server.serverInfo.GetString( "fs_game" );
+ 	const char *gameName = server.serverInfo.GetString( "gamename" );
+@@ -1206,7 +1206,7 @@ const char *idServerScan::ProtocolTag( const networkServer_t &server ) {
+ 
+ const char *idServerScan::ProtocolLabel( const networkServer_t &server ) {
+ 	if ( !server.isRetail285 ) {
+-		return "openQ4 (2.43)";
++		return server.isOpenQ4242 ? "openQ4 0.15 (2.42)" : "openQ4 (2.43)";
+ 	}
+ 	const char *fsGame = server.serverInfo.GetString( "fs_game" );
+ 	const char *gameName = server.serverInfo.GetString( "gamename" );
+@@ -1226,6 +1226,16 @@ bool idServerScan::IsRetail285Server( const netadr_t &adr ) const {
+ 	return false;
+ }
+ 
++bool idServerScan::IsOpenQ4242Server( const netadr_t &adr ) const {
++	for ( int i = 0; i < Num(); i++ ) {
++		const networkServer_t &entry = (*this)[ i ];
++		if ( entry.adr.port == adr.port && Sys_CompareNetAdrBase( entry.adr, adr ) ) {
++			return entry.isOpenQ4242;
++		}
++	}
++	return false;
++}
++
+ /*
+ ================
+ idServerScan::ValidMapPath
+diff --git a/src/framework/async/ServerScan.h b/src/framework/async/ServerScan.h
+index f44363d..8c56db4 100644
+--- a/src/framework/async/ServerScan.h
++++ b/src/framework/async/ServerScan.h
+@@ -60,6 +60,7 @@ typedef struct {
+     int			challenge;
+ 	int			protocol;
+ 	bool		isRetail285;
++	bool		isOpenQ4242;
+ } networkServer_t;
+ 
+ typedef enum {
+@@ -186,6 +187,7 @@ public:
+ 	static const char *	ProtocolTag( const networkServer_t &server );
+ 	static const char *	ProtocolLabel( const networkServer_t &server );
+ 	bool				IsRetail285Server( const netadr_t &adr ) const;
++	bool				IsOpenQ4242Server( const netadr_t &adr ) const;
+ 	// Whether a server's si_map is a map path the browser may look up (no
+ 	// parent references, no absolute paths, plain path characters).
+ 	static bool			ValidMapPath( const char *path );
+diff --git a/src/framework/declManager.h b/src/framework/declManager.h
+index 1199bda..2ec793a 100644
+--- a/src/framework/declManager.h
++++ b/src/framework/declManager.h
+@@ -491,6 +491,7 @@ extern idDeclManager *		declManager;
+ bool							DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, int &line );
+ bool							DeclManager_IsRetailHiddenDecl( declType_t type, int index );
+ int							DeclManager_GetRetailChecksum( const char *fsGame = NULL, const char *fsGameBase = NULL, int *outDeclCount = NULL );
++int							DeclManager_GetOpenQ4242Checksum( void );
+ 
+ // Engine only: a campaign remount (idCommonLocal::RemountCampaign) changes the
+ // search path under a running engine. ReleaseModuleDecls frees the decls the
+diff --git a/src/framework/licensee.h b/src/framework/licensee.h
+index e88e547..9c6818b 100644
+--- a/src/framework/licensee.h
++++ b/src/framework/licensee.h
+@@ -90,6 +90,10 @@
+ // RAVEN END
+ 
+ // default idnet master port
++#ifndef OPENQ4_MASTER_HOST
++	#define OPENQ4_MASTER_HOST			"master.akacross.com"
++#endif
++
+ #ifndef IDNET_MASTER_PORT
+ 	#define IDNET_MASTER_PORT			"27650"
+ #endif
+diff --git a/src/game/Game_local.h b/src/game/Game_local.h
+index d33f8ab..3aeb5db 100644
+--- a/src/game/Game_local.h
++++ b/src/game/Game_local.h
+@@ -1784,6 +1784,9 @@ public:
+ 	bool					RetailLiveConnection( void ) const {
+ 		return isClient && networkSystem != NULL && networkSystem->IsRetail285Live();
+ 	}
++	bool					OpenQ4242LiveConnection( void ) const {
++		return isClient && !IsServerDemoPlaying() && networkSystem != NULL && networkSystem->IsOpenQ4242Live();
++	}
+ 	bool					LegacySnapshotFormat( void ) const {
+ 		return RetailLiveConnection() || ( demoState == DEMO_PLAYING &&
+ 			( ( serverDemo && demo_protocol == GAME_SNAPSHOT_PROTOCOL_LEGACY ) || demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL ) );
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 7335b60..382ca73 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -3392,7 +3392,8 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+ 			int clientNum = msg.ReadByte();
+ 			// openQ4 MP-22: Quake 4 1.4.2 sent its twelve vote flags in a short
+ 			voteData.m_fieldFlags = RetailSnapshotFormat() ? ( msg.ReadShort() & 0x0fff ) : msg.ReadLong();
+-			if ( voteData.m_fieldFlags <= 0 || ( voteData.m_fieldFlags & ~VOTEFLAG_ALL ) != 0 ) {
++			const int allowedVoteMask = OpenQ4242LiveConnection() ? 0x000fffff : VOTEFLAG_ALL;
++			if ( voteData.m_fieldFlags <= 0 || ( voteData.m_fieldFlags & ~allowedVoteMask ) != 0 ) {
+ 				Warning( "Ignoring packed vote state with invalid field flags 0x%x", voteData.m_fieldFlags );
+ 				break;
+ 			}
+@@ -3450,7 +3451,7 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+ 				voteData.m_overtime = msg.ReadShort();
+ 			}
+ 			// openQ4 MP-14/MP-16: the modifier, spectator chat, preset and arena fields
+-			if ( !idMultiplayerGame::ReadVoteExtensionFields( msg, voteData ) ) {
++			if ( !OpenQ4242LiveConnection() && !idMultiplayerGame::ReadVoteExtensionFields( msg, voteData ) ) {
+ 				Warning( "Ignoring packed vote state with a malformed modifier, preset or arena field" );
+ 				break;
+ 			}
+@@ -3477,7 +3478,8 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+ 			idMultiplayerGame::EmptyVoteStruct( voteData );
+ 			if ( multiVote ) {
+ 				voteData.m_fieldFlags = RetailSnapshotFormat() ? ( msg.ReadShort() & 0x0fff ) : msg.ReadLong();
+-				if ( voteData.m_fieldFlags <= 0 || ( voteData.m_fieldFlags & ~VOTEFLAG_ALL ) != 0 ) {
++				const int allowedVoteMask = OpenQ4242LiveConnection() ? 0x000fffff : VOTEFLAG_ALL;
++				if ( voteData.m_fieldFlags <= 0 || ( voteData.m_fieldFlags & ~allowedVoteMask ) != 0 ) {
+ 					Warning( "Ignoring vote update with invalid field flags 0x%x", voteData.m_fieldFlags );
+ 					break;
+ 				}
+@@ -3503,7 +3505,7 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+ 					voteData.m_instagib = msg.ReadByte();
+ 					voteData.m_overtime = msg.ReadShort();
+ 				}
+-				if ( !RetailSnapshotFormat() && !idMultiplayerGame::ReadVoteExtensionFields( msg, voteData ) ) {
++				if ( !RetailSnapshotFormat() && !OpenQ4242LiveConnection() && !idMultiplayerGame::ReadVoteExtensionFields( msg, voteData ) ) {
+ 					Warning( "Ignoring vote update with a malformed modifier, preset or arena field" );
+ 					break;
+ 				}
+@@ -3691,8 +3693,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+ 			mpGame.ClientReceiveRefereeAuthChallenge( msg );
+ 			break;
+ 		case GAME_RELIABLE_MESSAGE_IDENTITY:
+-			// openQ4 MP-17: the server asks for this player's identity
+-			mpGame.ClientReceiveIdentityChallenge( msg );
++			if ( !OpenQ4242LiveConnection() ) {
++				mpGame.ClientReceiveIdentityChallenge( msg );
++			}
+ 			break;
+ 		// openQ4 END
+ 		default: {
+@@ -5294,7 +5297,7 @@ refused, or that this connection is not logged in as an admin.
+ ================
+ */
+ bool idGameLocal::ClientModerationRequest( int verb, int clientNum, mpModTime_t seconds, const char *reason ) {
+-	if ( !isMultiplayer || !isClient || RetailSnapshotFormat() ) {
++	if ( !isMultiplayer || !isClient || RetailSnapshotFormat() || OpenQ4242LiveConnection() ) {
+ 		return false;
+ 	}
+ 	int identity = 0;
+@@ -6581,7 +6584,9 @@ void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg ) {
+ 		}
+ 		// openQ4: Quake III Arena style score plums
+ 		case GAME_UNRELIABLE_MESSAGE_SCOREPLUM: {
+-			mpGame.scorePlums.ClientReceive( msg );
++			if ( !OpenQ4242LiveConnection() ) {
++				mpGame.scorePlums.ClientReceive( msg );
++			}
+ 			break;
+ 		}
+ #ifdef _USE_VOICECHAT
+diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
+index db5e878..df49e15 100644
+--- a/src/game/MultiplayerGame.cpp
++++ b/src/game/MultiplayerGame.cpp
+@@ -15141,10 +15141,15 @@ void idMultiplayerGame::ClientCallPackedVote( const voteStruct_t &voteData, int
+ 
+ 	assert( 0 != voteData.m_fieldFlags );
+ 	const bool retailFormat = gameLocal.RetailSnapshotFormat();
++	const bool openQ4242 = gameLocal.OpenQ4242LiveConnection();
+ 	if ( retailFormat && ( voteData.m_fieldFlags & ~0x0fff ) != 0 ) {
+ 		common->Printf( "That vote option is not supported on a retail 1.4.2 server.\n" );
+ 		return;
+ 	}
++	if ( openQ4242 && ( voteData.m_fieldFlags & ~0x000fffff ) != 0 ) {
++		common->Printf( "That vote option is not supported on an openQ4 0.15 (protocol 2.42) server.\n" );
++		return;
++	}
+ 	if ( voteData.m_fieldFlags & VOTEFLAG_KICK ) {
+ 		if ( !PrepareVoteKickTarget( voteData.m_kick, kickIdentity ) ) return;
+ 	}
+@@ -15205,7 +15210,9 @@ void idMultiplayerGame::ClientCallPackedVote( const voteStruct_t &voteData, int
+ 	if ( 0 != ( effectiveFlags & VOTEFLAG_OVERTIME ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_overtime ) );
+ 	}
+-	WriteVoteExtensionFields( outMsg, voteData );
++	if ( !openQ4242 ) {
++		WriteVoteExtensionFields( outMsg, voteData );
++	}
+ 	if ( effectiveFlags & VOTEFLAG_KICK ) outMsg.WriteLong( kickIdentity );
+ 	networkSystem->ClientSendReliableMessage( outMsg );
+ }
+diff --git a/src/game/mp/IdentityHost.cpp b/src/game/mp/IdentityHost.cpp
+index 4b78020..d5aa3cb 100644
+--- a/src/game/mp/IdentityHost.cpp
++++ b/src/game/mp/IdentityHost.cpp
+@@ -852,7 +852,7 @@ void idMultiplayerGame::ClientReceiveIdentityChallenge( const idBitMsg &msg ) {
+ 	idCrypto::SecureWipe( seed, sizeof( seed ) );
+ 	MPIdFingerprint( publicKey, identityLocalFingerprint );
+ 
+-	if ( gameLocal.isClient && gameLocal.RetailSnapshotFormat() ) {
++	if ( gameLocal.isClient && ( gameLocal.RetailSnapshotFormat() || gameLocal.OpenQ4242LiveConnection() ) ) {
+ 		return;
+ 	}
+ 	idBitMsg	outMsg;
+@@ -923,7 +923,7 @@ void idMultiplayerGame::Ghost_f( const idCmdArgs &args ) {
+ 		common->Printf( "%s\n", common->GetLocalizedString( ID_STR_GHOST_USAGE ) );
+ 		return;
+ 	}
+-	if ( !gameLocal.isMultiplayer || !gameLocal.isClient || gameLocal.RetailSnapshotFormat() ) {
++	if ( !gameLocal.isMultiplayer || !gameLocal.isClient || gameLocal.RetailSnapshotFormat() || gameLocal.OpenQ4242LiveConnection() ) {
+ 		common->Printf( "ghost: only a player who joined a server needs this\n" );
+ 		return;
+ 	}

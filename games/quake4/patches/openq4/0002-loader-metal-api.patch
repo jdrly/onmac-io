@@ -1,0 +1,227 @@
+diff --git a/src/framework/Common.cpp b/src/framework/Common.cpp
+index 5f9d0dd..5acd3c4 100644
+--- a/src/framework/Common.cpp
++++ b/src/framework/Common.cpp
+@@ -4019,15 +4019,17 @@ bool Common_CapturePerformancePresetSignals(openq4::PerformancePresetSignals& ou
+  signals.drawableWidth=config.vidWidth;signals.drawableHeight=config.vidHeight;
+  // The retired GetCardCaps reports false unconditionally; observe the actual
+  // live backend instead. Vulkan does not populate GL-specific capability bits.
+- const bool vulkan=config.version_string && RendererNameContains(config.version_string,"Vulkan");
+- signals.postAAAvailable=vulkan || (config.GLSLProgramAvailable && config.GLSL130Available && config.backendCaps.hasFBO);
+- signals.modernEffects=signals.postAAAvailable && (vulkan || config.maxTextureSize>=4096);
++ const bool nonGlModern=config.version_string &&
++  (RendererNameContains(config.version_string,"Vulkan") ||
++   RendererNameContains(config.version_string,"Metal"));
++ signals.postAAAvailable=nonGlModern || (config.GLSLProgramAvailable && config.GLSL130Available && config.backendCaps.hasFBO);
++ signals.modernEffects=signals.postAAAvailable && (nonGlModern || config.maxTextureSize>=4096);
+  // Apple GL 2.1 has GLSL 1.20 and runs the classic material path well. Missing
+  // SMAA/HDR/post support says nothing about its texture or MSAA performance.
+  // Only a limited classic material pipeline/texture size warrants Minimum.
+  const bool classicPrograms=config.GLSLProgramAvailable ||
+   (config.ARBVertexProgramAvailable && config.ARBFragmentProgramAvailable);
+- signals.legacyRenderer=!vulkan && (!classicPrograms || config.maxTextureSize<2048);
++ signals.legacyRenderer=!nonGlModern && (!classicPrograms || config.maxTextureSize<2048);
+ #if defined( USE_SDL3 )
+  signals.logicalCpus=SDL_GetNumLogicalCPUCores();
+  // The display the window is on, so a detected start can match its rate.
+diff --git a/src/renderer/RendererModule.cpp b/src/renderer/RendererModule.cpp
+index 25ee9d9..3a6802a 100644
+--- a/src/renderer/RendererModule.cpp
++++ b/src/renderer/RendererModule.cpp
+@@ -29,8 +29,11 @@
+ // loader-owned cvars: defined here (not in a renderer TU) so they exist in
+ // every build shape, including module-only clients that shed the static
+ // renderer sources
+-static const char *r_renderApiArgs[] = { "best", "gl", "vulkan", "gl-module", "gles", NULL };
+-#ifdef OPENQ4_RENDERER_MODULE_STATIC
++static const char *r_renderApiArgs[] = { "best", "gl", "vulkan", "gl-module", "gles", "metal", NULL };
++#ifdef OPENQ4_RENDERER_MTL_ONLY
++#define OPENQ4_DEFAULT_RENDER_API	"best"
++static const rendererModuleApi_t rm_platformDefaultApi = RENDER_MODULE_API_METAL;
++#elif defined( OPENQ4_RENDERER_MODULE_STATIC )
+ // Static Vulkan builds ship a single renderer; OpenGL is not linked or staged.
+ // Defaulting to vulkan keeps the only working path active even if an older
+ // archived config requested another API.
+@@ -107,7 +110,7 @@ static idStr rm_bootDevicePreference;
+ static bool rm_selectionReloadPending = false;
+ 
+ static rendererModuleApi_t RM_AutomaticApi(bool vrRequested) {
+-#if defined(OPENQ4_OPENXR) && !defined(__ANDROID__) && !defined(OPENQ4_RENDERER_MODULE_STATIC)
++#if defined(OPENQ4_OPENXR) && !defined(__ANDROID__) && !defined(OPENQ4_RENDERER_MODULE_STATIC) && !defined(OPENQ4_RENDERER_MTL_ONLY)
+ 	// Automatic keeps VR on OpenGL; Vulkan VR is an explicit r_renderApi choice.
+ 	if (vrRequested) return RENDER_MODULE_API_GL;
+ #else
+@@ -149,8 +152,8 @@ static void RM_AdvanceDisplayEpoch( void ) {
+ }
+ 
+ // module binary short tags; indexed by rendererModuleApi_t
+-static const char *rm_moduleBinaryTags[ RENDER_MODULE_API_COUNT ] = { "gl", "vk", "gl", "gles" };
+-static const char *rm_apiNames[ RENDER_MODULE_API_COUNT ] = { "gl", "vulkan", "gl-module", "gles" };
++static const char *rm_moduleBinaryTags[ RENDER_MODULE_API_COUNT ] = { "gl", "vk", "gl", "gles", "mtl" };
++static const char *rm_apiNames[ RENDER_MODULE_API_COUNT ] = { "gl", "vulkan", "gl-module", "gles", "metal" };
+ 
+ /*
+ ====================
+@@ -400,6 +403,10 @@ bool R_RendererModule_ParseApi( const char *value, rendererModuleApi_t &api ) {
+ 		api = RENDER_MODULE_API_GLES;
+ 		return true;
+ 	}
++	if ( idStr::Icmp( value, "metal" ) == 0 || idStr::Icmp( value, "mtl" ) == 0 ) {
++		api = RENDER_MODULE_API_METAL;
++		return true;
++	}
+ 	if ( idStr::Icmp( value, "best" ) == 0 ) {
+ 		api = rm_platformDefaultApi;
+ 		return true;
+@@ -447,7 +454,11 @@ int R_RendererModule_BuildFallbackLadder( rendererModuleApi_t requested, rendere
+ 	if ( maxEntries <= 0 ) {
+ 		return 0;
+ 	}
+-#ifdef OPENQ4_RENDERER_MODULE_STATIC
++#ifdef OPENQ4_RENDERER_MTL_ONLY
++	(void)requested;
++	outLadder[ numEntries++ ] = RENDER_MODULE_API_METAL;
++	return numEntries;
++#elif defined( OPENQ4_RENDERER_MODULE_STATIC )
+ 	// Only the statically linked Vulkan renderer exists in this binary.
+ 	outLadder[ numEntries++ ] = RENDER_MODULE_API_VULKAN;
+ 	return numEntries;
+@@ -883,6 +894,12 @@ void R_RendererModule_Boot( void ) {
+ 		common->Printf( "r_renderApi '%s' ignored on the dedicated server; using 'gl'\n", requestedValue );
+ 		requestedApi = RENDER_MODULE_API_GL;
+ 	}
++#endif
++#ifdef OPENQ4_RENDERER_MTL_ONLY
++	if ( requestedApi == RENDER_MODULE_API_GL || requestedApi == RENDER_MODULE_API_GL_MODULE ) {
++		common->FatalError( "OpenGL is not built in this package (requested r_renderApi '%s')", requestedValue );
++		return;
++	}
+ #endif
+ 	status.requestedApi = requestedApi;
+ 
+@@ -947,7 +964,11 @@ bool R_RendererModule_PrepareStartupDevice( void ) {
+ }
+ 
+ bool R_RendererModule_RetryFailedStartup( void ) {
+-#ifdef OPENQ4_RENDERER_MODULE_STATIC
++#ifdef OPENQ4_RENDERER_MTL_ONLY
++	common->Printf( "Renderer startup recovery: refused in Metal-only build (no OpenGL fallback): %s\n",
++			rm_state.status.fallbackReason );
++	return false;
++#elif defined( OPENQ4_RENDERER_MODULE_STATIC )
+ 	// Static Vulkan builds have no OpenGL fallback; let the caller fail loudly
+ 	// instead of attempting a second boot onto a nonexistent GL renderer.
+ 	common->Printf( "Renderer startup recovery: refused in static Vulkan build (no OpenGL fallback): %s\n",
+@@ -1360,8 +1381,8 @@ command line has nothing archived to undo.
+ ====================
+ */
+ bool R_RendererModule_ResetApiAfterDeviceFailure( void ) {
+-#ifdef OPENQ4_RENDERER_MODULE_STATIC
+-	// No OpenGL renderer exists in a static Vulkan build; do not rewrite the
++#if defined( OPENQ4_RENDERER_MODULE_STATIC ) || defined( OPENQ4_RENDERER_MTL_ONLY )
++	// No OpenGL renderer exists in this build; do not rewrite the
+ 	// archived r_renderApi to "gl".
+ 	return false;
+ #else
+@@ -1975,6 +1996,14 @@ bool RendererModule_RunSelfTest( void ) {
+ 			common->Warning( "rendererModuleSelfTest: parse 'vk' alias failed" );
+ 			numFailures++;
+ 		}
++		if ( !R_RendererModule_ParseApi( "metal", api ) || api != RENDER_MODULE_API_METAL ) {
++			common->Warning( "rendererModuleSelfTest: parse 'metal' failed" );
++			numFailures++;
++		}
++		if ( !R_RendererModule_ParseApi( "mtl", api ) || api != RENDER_MODULE_API_METAL ) {
++			common->Warning( "rendererModuleSelfTest: parse 'mtl' alias failed" );
++			numFailures++;
++		}
+ 		if ( !R_RendererModule_ParseApi( "best", api ) || api != rm_platformDefaultApi ) {
+ 			common->Warning( "rendererModuleSelfTest: 'best' must resolve to the platform default" );
+ 			numFailures++;
+@@ -2000,6 +2029,12 @@ bool RendererModule_RunSelfTest( void ) {
+ 			common->Warning( "rendererModuleSelfTest: gl module name '%s', expected '%s'", name, expected.c_str() );
+ 			numFailures++;
+ 		}
++		R_RendererModule_BuildBinaryName( RENDER_MODULE_API_METAL, name, sizeof( name ) );
++		expected = va( "renderer-mtl_%s", RENDERER_MODULE_ARCH_TAG );
++		if ( expected.Cmp( name ) != 0 ) {
++			common->Warning( "rendererModuleSelfTest: metal module name '%s', expected '%s'", name, expected.c_str() );
++			numFailures++;
++		}
+ 
+ 		// a universal2 macOS package carries one two-slice module, so both
+ 		// executable slices must be able to name it
+@@ -2013,7 +2048,13 @@ bool RendererModule_RunSelfTest( void ) {
+ 	// fallback ladder composition
+ 	{
+ 		rendererModuleApi_t ladder[ RENDER_MODULE_API_COUNT ];
+-#ifdef OPENQ4_RENDERER_MODULE_STATIC
++#ifdef OPENQ4_RENDERER_MTL_ONLY
++		int numEntries = R_RendererModule_BuildFallbackLadder( RENDER_MODULE_API_METAL, ladder, RENDER_MODULE_API_COUNT );
++		if ( numEntries != 1 || ladder[ 0 ] != RENDER_MODULE_API_METAL ) {
++			common->Warning( "rendererModuleSelfTest: metal-only ladder must be [metal]" );
++			numFailures++;
++		}
++#elif defined( OPENQ4_RENDERER_MODULE_STATIC )
+ 		int numEntries = R_RendererModule_BuildFallbackLadder( RENDER_MODULE_API_VULKAN, ladder, RENDER_MODULE_API_COUNT );
+ 		if ( numEntries != 1 || ladder[ 0 ] != RENDER_MODULE_API_VULKAN ) {
+ 			common->Warning( "rendererModuleSelfTest: static vulkan ladder must be [vulkan]" );
+diff --git a/src/renderer/RendererModule.h b/src/renderer/RendererModule.h
+index 01a66c9..eb9bb65 100644
+--- a/src/renderer/RendererModule.h
++++ b/src/renderer/RendererModule.h
+@@ -29,6 +29,7 @@ typedef enum {
+ 	RENDER_MODULE_API_VULKAN,	// native Vulkan renderer module
+ 	RENDER_MODULE_API_GL_MODULE,// OpenGL renderer as a dynamic module (opt-in Phase B8 soak path)
+ 	RENDER_MODULE_API_GLES,		// OpenGL ES renderer module (Android backend bring-up; macOS needs ANGLE)
++	RENDER_MODULE_API_METAL,	// native Metal renderer module
+ 	RENDER_MODULE_API_COUNT
+ } rendererModuleApi_t;
+ 
+diff --git a/src/sys/posix/posix_syscon.cpp b/src/sys/posix/posix_syscon.cpp
+index 930cc45..0f0ab9d 100644
+--- a/src/sys/posix/posix_syscon.cpp
++++ b/src/sys/posix/posix_syscon.cpp
+@@ -344,6 +344,10 @@ gone, so every support-window operation hands the binding back as it found it.
+ */
+ class Posix_SupportGLBindingScope {
+ public:
++#if defined( OPENQ4_RENDERER_MTL_ONLY )
++	Posix_SupportGLBindingScope() {}
++	~Posix_SupportGLBindingScope() {}
++#else
+ 	Posix_SupportGLBindingScope() :
+ 		window( Posix_SplashVideoReady() ? SDL_GL_GetCurrentWindow() : NULL ),
+ 		context( Posix_SplashVideoReady() ? SDL_GL_GetCurrentContext() : NULL ),
+@@ -364,15 +368,18 @@ public:
+ 			(void)SDL_GL_MakeCurrent( window, context );
+ 		}
+ 	}
++#endif
+ 
+ private:
+ 	Posix_SupportGLBindingScope( const Posix_SupportGLBindingScope & ) = delete;
+ 	Posix_SupportGLBindingScope &operator=( const Posix_SupportGLBindingScope & ) = delete;
+ 
++#if !defined( OPENQ4_RENDERER_MTL_ONLY )
+ 	SDL_Window *window;
+ 	SDL_GLContext context;
+ 	bool wasSplashWindow;
+ 	bool wasConsoleWindow;
++#endif
+ };
+ 
+ static SDL_Renderer *Posix_CreateSupportRenderer( SDL_Window *window, const char *purpose ) {
+diff --git a/src/ui/SettingsDisplayService.cpp b/src/ui/SettingsDisplayService.cpp
+index 843bc38..75cd501 100644
+--- a/src/ui/SettingsDisplayService.cpp
++++ b/src/ui/SettingsDisplayService.cpp
+@@ -19,7 +19,7 @@ bool EngineSettingsDisplayHost::SupportsMultisampling() const {
+ 	// carries the samples, otherwise in render targets that follow
+ 	// r_multiSamples on the running device.
+ 	const auto api = R_RendererModule_GetStatus().activeApi;
+-	return api == RENDER_MODULE_API_GL || api == RENDER_MODULE_API_GL_MODULE || api == RENDER_MODULE_API_GLES || api == RENDER_MODULE_API_VULKAN;
++	return api == RENDER_MODULE_API_GL || api == RENDER_MODULE_API_GL_MODULE || api == RENDER_MODULE_API_GLES || api == RENDER_MODULE_API_VULKAN || api == RENDER_MODULE_API_METAL;
+ }
+ bool EngineSettingsDisplayHost::WindowMultisampling() const {
+ 	// Vulkan's swapchain is single-sample. An OpenGL ES window always carries

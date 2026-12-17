@@ -1,0 +1,114 @@
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index 171b166..368bd0f 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -1287,8 +1287,8 @@ every user info update for a bot is topped up here instead.
+ ================
+ */
+ void rvBot::FillUserInfo( idDict &info ) {
+-	info.Set( "ui_name", ProDuel() ? "^3q4n^7tum" : name.c_str() );
+-	info.Set( "ui_clan", ProDuel() ? "^7by on^3mac.io" : "" );
++	info.Set( "ui_name", ProDuel() ? "^c950q4n^7tum" : name.c_str() );
++	info.Set( "ui_clan", ProDuel() ? "^7by on^c950mac.io" : "" );
+ 	info.SetBool( "ui_autoJoin", true );
+ 	info.SetBool( "ui_joined", true );
+ 	info.Set( "ui_spectate", "Play" );
+diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+index ed286ba..0ab9925 100644
+--- a/src/game/bots/LivePolicy.inc
++++ b/src/game/bots/LivePolicy.inc
+@@ -65,6 +65,52 @@ void rvBotManager::HitCue( int client, int band, bool armor ) {
+ 	if ( IsPro( client ) && band >= 0 && band < 4 ) bots[client].duel.policy.hit( gameLocal.time, band, armor );
+ }
+ 
++#if defined(__linux__) && defined(Q4NTUM_LEAGUE)
++#include <random>
++static idCVar bot_duelRollout( "bot_duelRollout", "0", CVAR_GAME | CVAR_FLOAT, "league exploration temperature", 0, 3 );
++
++static void DuelRollout( const q4ntum::Sample &s, const q4ntum::Input &input, q4ntum::Prediction &p, const q4ntum::State &prior ) {
++	static std::mt19937 rng( cvarSystem->GetCVarInteger("net_port") );
++	static FILE *out = fopen( "rollout.bin", "wb" );
++	const float temperature = bot_duelRollout.GetFloat();
++	std::vector<float> row = { float(s.now), float(input.mask.size()), temperature };
++	row.insert( row.end(), prior.begin(), prior.end() );
++	row.insert( row.end(), input.obs.begin(), input.obs.end() );
++	row.insert( row.end(), input.goals.begin(), input.goals.end() );
++	auto sample = [&]( std::vector<float> &logits, const std::vector<bool> &mask ) {
++		int choice = -1;
++		float top = -1e30f, maximum = -1e30f;
++		for ( size_t i = 0; i < logits.size(); ++i ) {
++			row.push_back( mask[i] );
++			if ( mask[i] ) maximum = std::max( maximum, logits[i] );
++		}
++		float total = 0, weight = 0;
++		std::extreme_value_distribution<float> noise;
++		for ( size_t i = 0; i < logits.size(); ++i ) {
++			if ( !mask[i] ) continue;
++			float w = (logits[i]-maximum)/temperature;
++			total += std::exp(w);
++			logits[i] += temperature * noise(rng);
++			if ( logits[i] > top ) {
++				top = logits[i];
++				choice = int(i);
++				weight = w;
++			}
++		}
++		row.push_back( float(choice) );
++		row.push_back( choice < 0 ? 0 : weight-std::log(total) );
++	};
++	std::vector<bool> guns(8);
++	for ( int i = 0; i < 8; ++i ) guns[i] = s.owned[i] && s.ammo[i] > 0;
++	if ( s.visible && q4ntum::length(q4ntum::delta(s.pos,s.target)) > 320 ) guns[1] = false;
++	sample( p.utility, input.mask );
++	sample( p.weapon, guns );
++	sample( p.mode, std::vector<bool>(5,true) );
++	if ( !out || fwrite(row.data(),sizeof(float),row.size(),out) != row.size() || fflush(out) )
++		gameLocal.Error( "Cannot write league rollout" );
++}
++#endif
++
+ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &obs ) {
+ 	using namespace q4ntum;
+ 	Memory &m = duel.policy;
+@@ -103,9 +149,19 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 		m.scores = {};
+ 		return;
+ 	}
++#if defined(__linux__) && defined(Q4NTUM_LEAGUE)
++	const bool rollout = bot_duelRollout.GetFloat() > 0 && !name.Icmp("q4ntum") &&
++		gameLocal.mpGame.GetGameState() && gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON;
++	State prior;
++	if ( rollout ) prior = m.state;
++#endif
+ 	m.scores = brain->step( m.state, input.obs, input.goals );
+ 	auto &p = m.scores;
+ 	for ( int i = 0; i < m.rows; ++i ) if ( !input.mask[i] ) p.utility[i] = -1e6f;
++#if defined(__linux__) && defined(Q4NTUM_LEAGUE)
++	if ( rollout ) DuelRollout( s, input, p, prior );
++#endif
++	m.prioritizePickups( s, input );
+ 	const int edge = obs.stack - duel.estimate;
+ 	int mode = int( std::max_element( p.mode.begin(), p.mode.end() ) - p.mode.begin() );
+ 	const bool danger = m.weak || obs.stack < 55;
+diff --git a/src/game/bots/Q4Policy.h b/src/game/bots/Q4Policy.h
+index 2870acb..c92c9ad 100644
+--- a/src/game/bots/Q4Policy.h
++++ b/src/game/bots/Q4Policy.h
+@@ -61,6 +61,17 @@ struct Memory {
+     bool armorHit = false, visible = false, weak = false;
+     Point target{}, velocity{};
+ 
++    void prioritizePickups(const Sample &self, const Input &input) {
++        for (const auto &node : nodes) {
++            if (node.kind != Lightning && node.kind != Rail && node.kind != Rocket) continue;
++            const int gun = node.kind == Lightning ? 7 : node.kind == Rail ? 6 : 5;
++            if (self.owned[gun]) continue;
++            const float *goal = &input.goals[36 * node.row];
++            const bool readyOnArrival = goal[30] <= 0;
++            if (readyOnArrival && goal[23] < 1)
++                scores.utility[node.row] += node.kind == Lightning ? 5 : 2;
++        }
++    }
+     void layout() {
+         int slots[] = {Mega,Red,Yellow,Yellow,Rail,Lightning,Rocket,Rocket};
+         for (auto &a : nodes) {

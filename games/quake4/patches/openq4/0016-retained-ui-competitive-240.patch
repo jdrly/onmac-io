@@ -1,0 +1,1005 @@
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index ea03a6f..3e6318a 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Tipo de jogo"
+ 	"#str_233801"	"Tipo de partida"
+-	"#str_233802"	"Casual;Competitivo"
++	"#str_233802"	"Casual;Competitivo;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Aquecimento"
+ 	"#str_233804"	"Prontos"
+ 	"#str_233805"	"Prontos para começar (porcentagem)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Sem limite;1;2;3;5"
+ 	"#str_233833"	"Espectadores votam"
+ 	"#str_233834"	"Frequência do servidor"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Conexões por endereço"
+ 	"#str_233837"	"Sem limite;1;2;4"
+ 	"#str_233838"	"Identidades dos jogadores"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Compartilhado"
+ 	"#str_234251"	"Mantém gráficos, áudio, conforto e botões de RV separados em openQ4_vr.cfg."
+ 	"#str_234252"	"Veja o status do perfil RV, copie ajustes do desktop ou redefina openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index ca77862..2ba25bb 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Typ hry"
+ 	"#str_233801"	"Typ zápasu"
+-	"#str_233802"	"Neformální;Soutěžní"
++	"#str_233802"	"Neformální;Soutěžní;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Rozcvička"
+ 	"#str_233804"	"Připravenost"
+ 	"#str_233805"	"Připraveno ke startu (procenta)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Bez limitu;1;2;3;5"
+ 	"#str_233833"	"Diváci hlasují"
+ 	"#str_233834"	"Frekvence serveru"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Připojení na adresu"
+ 	"#str_233837"	"Bez limitu;1;2;4"
+ 	"#str_233838"	"Identity hráčů"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Sdílený"
+ 	"#str_234251"	"Odděluje grafiku, zvuk, pohodlí a vazby ovladačů pro VR v openQ4_vr.cfg."
+ 	"#str_234252"	"Zobrazte stav VR profilu, zkopírujte nastavení z plochy nebo obnovte openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index c5fe077..14382ae 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Game Type"
+ 	"#str_233801"	"Match Type"
+-	"#str_233802"	"Casual;Competitive"
++	"#str_233802"	"Casual;Competitive;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Warmup"
+ 	"#str_233804"	"Ready-Up"
+ 	"#str_233805"	"Ready to Start (percent)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"No Limit;1;2;3;5"
+ 	"#str_233833"	"Spectators Vote"
+ 	"#str_233834"	"Server Tick Rate"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Connections per Address"
+ 	"#str_233837"	"No Limit;1;2;4"
+ 	"#str_233838"	"Player Identities"
+@@ -2425,7 +2425,7 @@
+ 	"#str_233877"	"NETWORK"
+ 	"#str_233878"	"RECORDS"
+ 	"#str_233900"	"The rules the match is played by. The maps listed change with it."
+-	"#str_233901"	"Casual is open play. Competitive runs a managed match with fixed rules, ready-up, Match Control and a match report."
++	"#str_233901"	"Casual is open play. Competitive runs a managed human match. Q4Max 240 (Bots OK) sets 240 Hz competitive rules with item timers and bot filling enabled."
+ 	"#str_233902"	"Frags a player needs to win. 0 plays without a frag limit."
+ 	"#str_233903"	"Captures a team needs to win."
+ 	"#str_233904"	"Seconds a team must hold the dead zone to score."
+@@ -2498,7 +2498,7 @@
+ 	"#str_233971"	"Share of the eligible players that must vote yes for a vote to pass."
+ 	"#str_233972"	"Votes one player may call on each map."
+ 	"#str_233973"	"Spectators may call and cast votes."
+-	"#str_233974"	"Game updates the server runs each second. Higher feels more responsive and uses more bandwidth."
++	"#str_233974"	"Game updates the server runs each second (240 Hz Q4Max runs a 4 ms / 250 Hz tick). Higher feels more responsive and uses more bandwidth."
+ 	"#str_233975"	"The upload speed the server plans its traffic for."
+ 	"#str_233976"	"Players must use the server's exact game files."
+ 	"#str_233977"	"Let players load mods this server runs."
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Shared"
+ 	"#str_234251"	"Keeps VR graphics, audio device, comfort settings and controller binds separate in openQ4_vr.cfg."
+ 	"#str_234252"	"Inspect active VR profile status, copy desktop settings into VR, or reset openQ4_vr.cfg to safe defaults."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index e742a10..edec192 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -2358,7 +2358,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Type de partie"
+ 	"#str_233801"	"Type de match"
+-	"#str_233802"	"Détente;Compétition"
++	"#str_233802"	"Détente;Compétition;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Échauffement"
+ 	"#str_233804"	"Prêt"
+ 	"#str_233805"	"Prêts pour lancer (pourcentage)"
+@@ -2391,7 +2391,7 @@
+ 	"#str_233832"	"Sans limite;1;2;3;5"
+ 	"#str_233833"	"Les spectateurs votent"
+ 	"#str_233834"	"Fréquence du serveur"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Connexions par adresse"
+ 	"#str_233837"	"Sans limite;1;2;4"
+ 	"#str_233838"	"Identités des joueurs"
+@@ -2745,4 +2745,17 @@
+ 	"#str_234250"	"Partagé"
+ 	"#str_234251"	"Sépare graphismes, audio, confort et touches VR dans openQ4_vr.cfg."
+ 	"#str_234252"	"Consultez le profil VR, copiez les réglages bureau ou réinitialisez openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index 7a81a30..29c1bfd 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Spieltyp"
+ 	"#str_233801"	"Matchart"
+-	"#str_233802"	"Locker;Wettkampf"
++	"#str_233802"	"Locker;Wettkampf;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Aufwärmen"
+ 	"#str_233804"	"Bereitmeldung"
+ 	"#str_233805"	"Bereit zum Start (Prozent)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Kein Limit;1;2;3;5"
+ 	"#str_233833"	"Zuschauer stimmen ab"
+ 	"#str_233834"	"Server-Tickrate"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Verbindungen pro Adresse"
+ 	"#str_233837"	"Kein Limit;1;2;4"
+ 	"#str_233838"	"Spieler-Identitäten"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Geteilt"
+ 	"#str_234251"	"Trennt VR-Grafik, Audiogerät, Komfort und Controller-Belegungen in openQ4_vr.cfg."
+ 	"#str_234252"	"VR-Profilstatus prüfen, Desktop-Einstellungen kopieren oder openQ4_vr.cfg zurücksetzen."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 6599b00..15470ff 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Játékmód"
+ 	"#str_233801"	"Mérkőzés típusa"
+-	"#str_233802"	"Kötetlen;Versenyszerű"
++	"#str_233802"	"Kötetlen;Versenyszerű;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Bemelegítés"
+ 	"#str_233804"	"Készenlét"
+ 	"#str_233805"	"Kész az indításhoz (százalék)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Nincs korlát;1;2;3;5"
+ 	"#str_233833"	"Nézők szavaznak"
+ 	"#str_233834"	"Szerver frissítési üteme"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Kapcsolat címenként"
+ 	"#str_233837"	"Nincs korlát;1;2;4"
+ 	"#str_233838"	"Játékos-identitások"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Megosztott"
+ 	"#str_234251"	"Külön openQ4_vr.cfg fájlban tartja a VR-grafikát, hangot, kényelmet és gombokat."
+ 	"#str_234252"	"VR-profil állapota, asztali beállítások másolása vagy openQ4_vr.cfg alaphelyzetbe állítása."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index 3cf877d..6d1d4e1 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -2358,7 +2358,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Tipo di partita"
+ 	"#str_233801"	"Tipo di incontro"
+-	"#str_233802"	"Informale;Competitivo"
++	"#str_233802"	"Informale;Competitivo;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Riscaldamento"
+ 	"#str_233804"	"Pronti"
+ 	"#str_233805"	"Pronti per iniziare (percentuale)"
+@@ -2391,7 +2391,7 @@
+ 	"#str_233832"	"Nessun limite;1;2;3;5"
+ 	"#str_233833"	"Votano gli spettatori"
+ 	"#str_233834"	"Frequenza del server"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Connessioni per indirizzo"
+ 	"#str_233837"	"Nessun limite;1;2;4"
+ 	"#str_233838"	"Identità dei giocatori"
+@@ -2745,4 +2745,17 @@
+ 	"#str_234250"	"Condiviso"
+ 	"#str_234251"	"Separa grafica, audio, comfort e comandi VR in openQ4_vr.cfg."
+ 	"#str_234252"	"Controlla il profilo VR, copia le impostazioni desktop o ripristina openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index 819b7b8..33b9d07 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -2413,7 +2413,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Tryb gry"
+ 	"#str_233801"	"Rodzaj meczu"
+-	"#str_233802"	"Rekreacyjny;Turniejowy"
++	"#str_233802"	"Rekreacyjny;Turniejowy;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Rozgrzewka"
+ 	"#str_233804"	"Gotowość"
+ 	"#str_233805"	"Gotowi do startu (procent)"
+@@ -2446,7 +2446,7 @@
+ 	"#str_233832"	"Bez limitu;1;2;3;5"
+ 	"#str_233833"	"Widzowie głosują"
+ 	"#str_233834"	"Częstotliwość serwera"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Połączenia z adresu"
+ 	"#str_233837"	"Bez limitu;1;2;4"
+ 	"#str_233838"	"Tożsamości graczy"
+@@ -2795,4 +2795,17 @@
+ 	"#str_234250"	"Wspólny"
+ 	"#str_234251"	"Oddziela grafikę, audio, komfort i klawisze VR w pliku openQ4_vr.cfg."
+ 	"#str_234252"	"Sprawdź stan profilu VR, skopiuj ustawienia z pulpitu lub zresetuj openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index bf32ade..d5b7358 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Режим игры"
+ 	"#str_233801"	"Тип матча"
+-	"#str_233802"	"Обычный;Соревновательный"
++	"#str_233802"	"Обычный;Соревновательный;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Разминка"
+ 	"#str_233804"	"Готовность"
+ 	"#str_233805"	"Готовы к старту (проценты)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Без ограничения;1;2;3;5"
+ 	"#str_233833"	"Зрители голосуют"
+ 	"#str_233834"	"Частота сервера"
+-	"#str_233835"	"30 Гц;40 Гц;60 Гц;90 Гц"
++	"#str_233835"	"30 Гц;40 Гц;60 Гц;90 Гц;240 Гц (Q4Max)"
+ 	"#str_233836"	"Подключений с адреса"
+ 	"#str_233837"	"Без ограничения;1;2;4"
+ 	"#str_233838"	"Личности игроков"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Общий"
+ 	"#str_234251"	"Хранит графику, звук, комфорт и привязки VR отдельно в openQ4_vr.cfg."
+ 	"#str_234252"	"Статус VR-профиля, копирование настроек экрана или сброс openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index 81cbbce..7cc402f 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Tipo de partida"
+ 	"#str_233801"	"Tipo de encuentro"
+-	"#str_233802"	"Informal;Competitivo"
++	"#str_233802"	"Informal;Competitivo;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Calentamiento"
+ 	"#str_233804"	"Listos"
+ 	"#str_233805"	"Listos para empezar (porcentaje)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Sin límite;1;2;3;5"
+ 	"#str_233833"	"Votan los espectadores"
+ 	"#str_233834"	"Frecuencia del servidor"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Conexiones por dirección"
+ 	"#str_233837"	"Sin límite;1;2;4"
+ 	"#str_233838"	"Identidades de jugadores"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Compartido"
+ 	"#str_234251"	"Separa gráficos, audio, comodidad y controles de VR en openQ4_vr.cfg."
+ 	"#str_234252"	"Consulta el perfil VR, copia ajustes de escritorio o restablece openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index 4023a33..cf9002a 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Oyun türü"
+ 	"#str_233801"	"Maç türü"
+-	"#str_233802"	"Gündelik;Rekabetçi"
++	"#str_233802"	"Gündelik;Rekabetçi;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Isınma"
+ 	"#str_233804"	"Hazır olma"
+ 	"#str_233805"	"Başlamak için hazır (yüzde)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Sınırsız;1;2;3;5"
+ 	"#str_233833"	"İzleyiciler oy verir"
+ 	"#str_233834"	"Sunucu güncelleme hızı"
+-	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz"
++	"#str_233835"	"30 Hz;40 Hz;60 Hz;90 Hz;240 Hz (Q4Max)"
+ 	"#str_233836"	"Adres başına bağlantı"
+ 	"#str_233837"	"Sınırsız;1;2;4"
+ 	"#str_233838"	"Oyuncu kimlikleri"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Paylaşılan"
+ 	"#str_234251"	"VR grafik, ses aygıtı, konfor ve kontrolcü tuşlarını openQ4_vr.cfg dosyasında ayrı tutar."
+ 	"#str_234252"	"VR profil durumunu görün, masaüstü ayarlarını kopyalayın veya openQ4_vr.cfg dosyasını sıfırlayın."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index 54dc3c4..ca9a747 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -2349,7 +2349,7 @@
+ // Create Server audit (30 November 2026): labels, value lists, section headings and tooltips.
+ 	"#str_233800"	"Режим гри"
+ 	"#str_233801"	"Тип матчу"
+-	"#str_233802"	"Звичайний;Змагальний"
++	"#str_233802"	"Звичайний;Змагальний;Q4Max 240 (Bots OK)"
+ 	"#str_233803"	"Розминка"
+ 	"#str_233804"	"Готовність"
+ 	"#str_233805"	"Готові до старту (відсотки)"
+@@ -2382,7 +2382,7 @@
+ 	"#str_233832"	"Без обмеження;1;2;3;5"
+ 	"#str_233833"	"Глядачі голосують"
+ 	"#str_233834"	"Частота сервера"
+-	"#str_233835"	"30 Гц;40 Гц;60 Гц;90 Гц"
++	"#str_233835"	"30 Гц;40 Гц;60 Гц;90 Гц;240 Гц (Q4Max)"
+ 	"#str_233836"	"Підключень з адреси"
+ 	"#str_233837"	"Без обмеження;1;2;4"
+ 	"#str_233838"	"Особи гравців"
+@@ -2731,4 +2731,17 @@
+ 	"#str_234250"	"Спільний"
+ 	"#str_234251"	"Зберігає графіку, звук, комфорт і прив'язки VR окремо в openQ4_vr.cfg."
+ 	"#str_234252"	"Стан VR-профілю, копіювання налаштувань екрана або скидання openQ4_vr.cfg."
++	"#str_234253"	"Weapon View Style"
++	"#str_234254"	"Q3 Style;Shouldered"
++	"#str_234255"	"Weapon FOV Effect"
++	"#str_234256"	"Weapon Bob"
++	"#str_234257"	"Chooses the first-person weapon stance: Q3 Style or Shouldered."
++	"#str_234258"	"Shifts the view weapon forward in multiplayer when FOV is above 90."
++	"#str_234259"	"Scales first-person weapon bob, sway, landing drop, and idle drift. Set to 0 for a static weapon."
++	"#str_234260"	"Q4Max 240 (Bots OK)"
++	"#str_234261"	"Local 240 Hz competitive rules with bots allowed to fill and ready up."
++	"#str_234262"	"Double Vision"
++	"#str_234263"	"Classic Dynamic Lights"
++	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
+index 6d8f5f2..a3884c2 100644
+--- a/src/framework/Session.cpp
++++ b/src/framework/Session.cpp
+@@ -12072,7 +12072,12 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
+ 		{ "cl_player_brightskin_enemy",	"0",	CVAR_FLOAT },
+ 		{ "cl_player_brightskin_team",	"0",	CVAR_FLOAT },
+ 		{ "cl_player_brightskin_enemy_color", "1 0.05 0.02", 0 },
+-		{ "cl_player_brightskin_team_color",  "0.05 1 0.22", 0 }
++		{ "cl_player_brightskin_team_color",  "0.05 1 0.22", 0 },
++		{ "g_gunViewStyle",			"0",	CVAR_INTEGER | CVAR_NOCHEAT },
++		{ "g_weaponFovEffect",		"0",	CVAR_BOOL },
++		{ "cl_gunBob",				"1",	CVAR_FLOAT | CVAR_NOCHEAT },
++		{ "g_doubleVision",			"1",	CVAR_BOOL },
++		{ "g_classicDynamicLights",	"1",	CVAR_BOOL }
+ 	};
+ 
+ 	for ( int i = 0; i < (int)( sizeof( menuGameCVars ) / sizeof( menuGameCVars[0] ) ); i++ ) {
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index d19aa30..9b0e9cd 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -7302,7 +7302,7 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
+ 	// type's competitive profile (1, g_matchProfile) and the ready share is a
+ 	// percentage of si_warmupReadyPercentage (both Session_RetainedCreateValue);
+ 	// the lists' values are each CVar's own seconds, percent, Hz or players.
+-	{ "createMatchType",	"matchtype",	"g_matchProfile",			0, 1,	false },	// Session_RetainedCreateValue
++	{ "createMatchType",	"matchtype",	"g_matchProfile",			0, 2,	false },	// Session_RetainedCreateValue
+ 	{ "createReadyShare",	"readyshare",	"si_warmupReadyPercentage",	0, 100,	false },	// Session_RetainedCreateValue
+ 	{ "createCountdown",	"countdown",	"si_countDown",				4, 30,	false },
+ 	{ "createRoundTime",	"roundtime",	"si_roundTimeLimit",		0, 300,	false },
+@@ -7349,6 +7349,7 @@ static const retainedCreateProfile_t RETAINED_CREATE_PROFILES[] = {
+ 	{ "Clan Arena", "competitive_round" }, { "Freeze Tag", "competitive_round" }, { "Red Rover", "competitive_round" },
+ };
+ static const int RETAINED_CREATE_PROFILE_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_PROFILES ) / sizeof( RETAINED_CREATE_PROFILES[0] ) );
++static const char *const RETAINED_CREATE_Q4MAX_240_PROFILE = "competitive_q4max_240";
+ // si_maxBrightskin's levels, the appearance rows' Off, Low, Medium and High.
+ static const float RETAINED_CREATE_BRIGHTSKIN_LEVELS[] = { 0.0f, 0.35f, 0.7f, 1.0f };
+ static const int RETAINED_CREATE_SETTING_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_SETTINGS ) / sizeof( RETAINED_CREATE_SETTINGS[0] ) );
+@@ -10718,9 +10719,15 @@ static const char *Session_RetainedCreateProfile( void ) {
+ // chosen game type's profile. A casual one is left alone.
+ static void Session_SyncRetainedCreateProfile( void ) {
+ 	const char *profile = cvarSystem->GetCVarString( "g_matchProfile" );
+-	if ( profile[ 0 ] != '\0' && idStr::Icmp( profile, "casual" ) != 0 ) {
+-		cvarSystem->SetCVarString( "g_matchProfile", Session_RetainedCreateProfile(), CVAR_ARCHIVE );
++	if ( profile[ 0 ] == '\0' || idStr::Icmp( profile, "casual" ) == 0 ) {
++		return;
++	}
++	const char *recommended = Session_RetainedCreateProfile();
++	if ( idStr::Icmp( profile, RETAINED_CREATE_Q4MAX_240_PROFILE ) == 0 ) {
++		cvarSystem->SetCVarString( "g_matchProfile", idStr::Icmp( recommended, "casual" ) == 0 ? "casual" : RETAINED_CREATE_Q4MAX_240_PROFILE, CVAR_ARCHIVE );
++		return;
+ 	}
++	cvarSystem->SetCVarString( "g_matchProfile", recommended, CVAR_ARCHIVE );
+ }
+ 
+ // A setting's value as the page offers it. Buying is one choice over two
+@@ -10729,7 +10736,13 @@ static void Session_SyncRetainedCreateProfile( void ) {
+ static int Session_RetainedCreateValue( const retainedCreateSetting_t &setting ) {
+ 	if ( !idStr::Icmp( setting.verb, "createMatchType" ) ) {
+ 		const char *profile = cvarSystem->GetCVarString( "g_matchProfile" );
+-		return profile[ 0 ] != '\0' && idStr::Icmp( profile, "casual" ) != 0 ? 1 : 0;
++		if ( profile[ 0 ] == '\0' || idStr::Icmp( profile, "casual" ) == 0 ) {
++			return 0;
++		}
++		if ( idStr::Icmp( profile, RETAINED_CREATE_Q4MAX_240_PROFILE ) == 0 ) {
++			return 2;
++		}
++		return 1;
+ 	}
+ 	if ( !idStr::Icmp( setting.verb, "createReadyShare" ) ) {
+ 		return idMath::ClampInt( 0, 100, idMath::Ftoi( cvarSystem->GetCVarFloat( "si_warmupReadyPercentage" ) * 100.0f + 0.5f ) );
+@@ -10765,6 +10778,18 @@ static int Session_RetainedCreateValue( const retainedCreateSetting_t &setting )
+ 
+ static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setting, int value ) {
+ 	if ( !idStr::Icmp( setting.verb, "createMatchType" ) ) {
++		if ( value == 2 ) {
++			const char *recommended = Session_RetainedCreateProfile();
++			if ( idStr::Icmp( recommended, "casual" ) == 0 ) {
++				cvarSystem->SetCVarString( "g_matchProfile", "casual", CVAR_ARCHIVE );
++			} else {
++				cvarSystem->SetCVarString( "g_matchProfile", RETAINED_CREATE_Q4MAX_240_PROFILE, CVAR_ARCHIVE );
++				cvarSystem->SetCVarInteger( "si_fps", 240, CVAR_ARCHIVE );
++				cvarSystem->SetCVarInteger( "si_itemTimers", 1, CVAR_ARCHIVE );
++				cvarSystem->SetCVarBool( "g_doubleVision", false, CVAR_ARCHIVE );
++			}
++			return;
++		}
+ 		cvarSystem->SetCVarString( "g_matchProfile", value != 0 ? Session_RetainedCreateProfile() : "casual", CVAR_ARCHIVE );
+ 		return;
+ 	}
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index f127680..ef7a641 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -5169,6 +5169,90 @@ void idPlayer::DrawShadow( renderEntity_t *headRenderEnt ) {
+ 	}
+ }
+ 
++static const char *Player_Q4MaxPMSkinName( const char *modelName ) {
++	if ( modelName == NULL || modelName[ 0 ] == '\0' ) {
++		return NULL;
++	}
++	if ( idStr::Icmp( modelName, "model_player_marine_medic" ) == 0 || idStr::Icmp( modelName, "medic" ) == 0 ) {
++		return "skins/pmskins/medic_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_marine_tech" ) == 0 || idStr::Icmp( modelName, "tech" ) == 0 ) {
++		return "skins/pmskins/tech_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_marine_fatigues" ) == 0 || idStr::Icmp( modelName, "bidwell" ) == 0 ) {
++		return "skins/pmskins/bidwell_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_marine_officer" ) == 0 || idStr::Icmp( modelName, "harper" ) == 0 ) {
++		return "skins/pmskins/harper_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_tactical_transfer" ) == 0
++			|| idStr::Icmp( modelName, "model_player_tactical_transfer_bright" ) == 0
++			|| idStr::Icmp( modelName, "tactical" ) == 0 ) {
++		return "skins/pmskins/tactical_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_kane_strogg" ) == 0 || idStr::Icmp( modelName, "strogg" ) == 0 ) {
++		return "skins/pmskins/kane_stroggified_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_tactical_elite" ) == 0 || idStr::Icmp( modelName, "elite" ) == 0 ) {
++		return "skins/pmskins/tactical_elite_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_tactical_command" ) == 0 || idStr::Icmp( modelName, "command" ) == 0 ) {
++		return "skins/pmskins/tactical_command_pm";
++	}
++	if ( idStr::Icmp( modelName, "model_player_failed_transfer" ) == 0 || idStr::Icmp( modelName, "failed" ) == 0 ) {
++		return "skins/pmskins/failed_transfer_PM";
++	}
++	if ( idStr::Icmpn( modelName, "model_player_marine", 19 ) == 0
++			|| idStr::Icmp( modelName, "marine" ) == 0
++			|| idStr::Icmp( modelName, "morris" ) == 0
++			|| idStr::Icmp( modelName, "voss" ) == 0
++			|| idStr::Icmp( modelName, "cortez" ) == 0
++			|| idStr::Icmp( modelName, "helmeted" ) == 0 ) {
++		return "skins/pmskins/marine_pm";
++	}
++	return NULL;
++}
++
++static bool Player_IsQ4MaxPMSkinDecl( const idDeclSkin *skinDecl ) {
++	if ( skinDecl == NULL ) {
++		return false;
++	}
++	const char *name = skinDecl->GetName();
++	if ( name == NULL || name[ 0 ] == '\0' ) {
++		return false;
++	}
++	return idStr::Icmpn( name, "skins/pmskins/", 14 ) == 0
++		|| idStr::Icmp( name, "skins/multiplayer/helmet_mp_pm" ) == 0;
++}
++
++static void Player_ClearQ4MaxPMSkin( renderEntity_t *renderEnt, const idDeclSkin *baseSkin, bool hasOverrideSkin ) {
++	if ( renderEnt == NULL || !Player_IsQ4MaxPMSkinDecl( renderEnt->customSkin ) ) {
++		return;
++	}
++	renderEnt->shaderParms[ SHADERPARM_RED ] = 1.0f;
++	renderEnt->shaderParms[ SHADERPARM_GREEN ] = 1.0f;
++	renderEnt->shaderParms[ SHADERPARM_BLUE ] = 1.0f;
++	renderEnt->shaderParms[ SHADERPARM_DIVERSITY ] = 0.0f;
++	if ( !hasOverrideSkin ) {
++		renderEnt->customSkin = baseSkin;
++	}
++}
++
++static void Player_ApplyQ4MaxPMSkin( renderEntity_t *renderEnt, const char *skinName, const idVec4 &brightSkinColor, bool hasOverrideSkin ) {
++	if ( renderEnt == NULL || hasOverrideSkin || skinName == NULL || brightSkinColor[ 3 ] <= 0.0f ) {
++		return;
++	}
++	const idDeclSkin *pmSkin = declManager->FindSkin( skinName, false );
++	if ( pmSkin == NULL || pmSkin->GetState() == DS_DEFAULTED ) {
++		return;
++	}
++	renderEnt->customSkin = pmSkin;
++	renderEnt->shaderParms[ SHADERPARM_RED ] = brightSkinColor[ 0 ];
++	renderEnt->shaderParms[ SHADERPARM_GREEN ] = brightSkinColor[ 1 ];
++	renderEnt->shaderParms[ SHADERPARM_BLUE ] = brightSkinColor[ 2 ];
++	renderEnt->shaderParms[ SHADERPARM_DIVERSITY ] = 1.0f;
++}
++
+ /*
+ ================
+ idPlayer::UpdateMultiplayerVisibilityEffects
+@@ -5180,6 +5264,10 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 		weaponRenderEnt = weaponWorldModel->GetRenderEntity();
+ 	}
+ 
++	const bool bodyOverrideSkin = ( powerUpSkin != NULL || influenceSkin != NULL || renderEntity.customSkin == gibSkin );
++	const bool headOverrideSkin = ( powerUpSkin != NULL || influenceSkin != NULL );
++	Player_ClearQ4MaxPMSkin( &renderEntity, skin, bodyOverrideSkin );
++	Player_ClearQ4MaxPMSkin( headRenderEnt, headSkin, headOverrideSkin );
+ 	Player_ClearVisibilityEffects( &renderEntity );
+ 	Player_ClearVisibilityEffects( headRenderEnt );
+ 	Player_ClearVisibilityEffects( weaponRenderEnt );
+@@ -5224,12 +5312,7 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 		Player_ReportVisibilityEffects( entityNumber, PVR_IS_VIEWER, "skipped: this is the viewer" );
+ 		return;
+ 	}
+-	// A live viewer has to be alive to be shown anything. A spectator always is -
+-	// free flight has no reference player to be alive or dead in the first place.
+-	if ( !spectatorView && reference->health <= 0 ) {
+-		Player_ReportVisibilityEffects( entityNumber, PVR_VIEWER_DEAD, "skipped: viewer is dead" );
+-		return;
+-	}
++	const bool viewerDead = ( !spectatorView && reference->health <= 0 );
+ 	// Instances partition a match into separate games. A spectator belongs to one
+ 	// even while flying free, so the test falls back to its own.
+ 	const idPlayer *instanceOwner = ( reference != NULL ) ? reference : localViewer;
+@@ -5239,19 +5322,20 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 	}
+ 
+ 	const bool teamColor = Player_VisibilityUsesTeamColor( reference, this );
+-	if ( idItem::UsesFlatOpponentWeapons() && !teamColor && weaponRenderEnt != NULL &&
++	if ( !viewerDead && idItem::UsesFlatOpponentWeapons() && !teamColor && weaponRenderEnt != NULL &&
+ 		weaponRenderEnt->flatDiffuseColor.w > 0.0f ) {
+ 		weaponRenderEnt->flatDiffuseFlags = REF_FLAT_DIFFUSE;
+ 	}
+ 
+-	const float outlineStrength = Player_VisibilityStrength( spectatorView, teamColor,
++	const float outlineStrength = viewerDead ? 0.0f : Player_VisibilityStrength( spectatorView, teamColor,
+ 		cl_player_outline_team, cl_player_outline_enemy );
+-	const float rimlightStrength = Player_VisibilityStrength( spectatorView, teamColor,
++	const float rimlightStrength = viewerDead ? 0.0f : Player_VisibilityStrength( spectatorView, teamColor,
+ 		cl_player_rimlight_team, cl_player_rimlight_enemy );
+ 	const float brightSkinStrength = Player_VisibilityStrength( spectatorView, teamColor,
+ 		cl_player_brightskin_team, cl_player_brightskin_enemy );
+ 	if ( outlineStrength <= 0.0f && rimlightStrength <= 0.0f && brightSkinStrength <= 0.0f ) {
+-		Player_ReportVisibilityEffects( entityNumber, PVR_NO_STRENGTH, "skipped: every strength cvar that applies is zero" );
++		Player_ReportVisibilityEffects( entityNumber, viewerDead ? PVR_VIEWER_DEAD : PVR_NO_STRENGTH,
++			viewerDead ? "skipped: viewer is dead" : "skipped: every strength cvar that applies is zero" );
+ 		return;
+ 	}
+ 
+@@ -5270,6 +5354,12 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 	}
+ 	if ( brightSkinStrength > 0.0f ) {
+ 		brightSkinColor = Player_BrightSkinColor( teamColor, brightSkinStrength );
++		const char *pmBodySkin = Player_Q4MaxPMSkinName( modelName.c_str() );
++		Player_ApplyQ4MaxPMSkin( &renderEntity, pmBodySkin, brightSkinColor, bodyOverrideSkin );
++		if ( headRenderEnt != NULL
++				&& ( headSkin == NULL || idStr::Icmpn( headSkin->GetName(), "skins/multiplayer/marine_head", 29 ) == 0 ) ) {
++			Player_ApplyQ4MaxPMSkin( headRenderEnt, "skins/multiplayer/helmet_mp_pm", brightSkinColor, headOverrideSkin );
++		}
+ 	}
+ 
+ 	// An ally, and everyone once you are spectating, gets a ring wherever they are:
+@@ -14992,8 +15082,10 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis, const idVec
+ 	}
+ 
+ 
++	const float gunBobScale = idMath::ClampFloat( 0.0f, 1.0f, cl_gunBob.GetFloat() );
++
+ 	// as the player changes direction, the gun will take a small lag
+-	idVec3	gunOfs = GunAcceleratingOffset();
++	idVec3	gunOfs = GunAcceleratingOffset() * gunBobScale;
+ 	origin = viewOrigin + ( gunpos + gunOfs ) * viewAxis;
+ 
+ 	// on odd legs, invert some angles
+@@ -15006,20 +15098,20 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis, const idVec
+ 	}
+ 
+ 	// gun angles from bobbing
+-	angles.roll		= scale * bobfracsin * 0.005f + g_gun_roll.GetFloat();
+-	angles.yaw		= scale * bobfracsin * 0.01f + g_gun_yaw.GetFloat();
+-	angles.pitch	= xyspeed * bobfracsin * 0.005f + g_gun_pitch.GetFloat();
++	angles.roll		= scale * bobfracsin * 0.005f * gunBobScale + g_gun_roll.GetFloat();
++	angles.yaw		= scale * bobfracsin * 0.01f * gunBobScale + g_gun_yaw.GetFloat();
++	angles.pitch	= xyspeed * bobfracsin * 0.005f * gunBobScale + g_gun_pitch.GetFloat();
+ 	
+ 	angles += weapon->GetViewModelAngles();
+ 
+ 	// gun angles from turning
+- 	if ( gameLocal.isMultiplayer ) {
+- 		idAngles offset = GunTurningOffset();
+- 		offset *= g_mpWeaponAngleScale.GetFloat();
+- 		angles += offset;
+- 	} else {
+- 		angles += GunTurningOffset();
+- 	}   
++	if ( gameLocal.isMultiplayer ) {
++		idAngles offset = GunTurningOffset();
++		offset *= g_mpWeaponAngleScale.GetFloat() * gunBobScale;
++		angles += offset;
++	} else {
++		angles += GunTurningOffset() * gunBobScale;
++	}
+ 
+ 	idVec3 gravity = physicsObj.GetGravityNormal();
+ 
+@@ -15033,16 +15125,16 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis, const idVec
+ 	if ( delta < LAND_DEFLECT_TIME ) {
+ // RAVEN BEGIN
+ // abahr: changed to use landChangeFrac
+-		origin -= gravity * ( landChange*landChangeFrac * delta / LAND_DEFLECT_TIME );
++		origin -= gravity * ( landChange * landChangeFrac * gunBobScale * delta / LAND_DEFLECT_TIME );
+ 	} else if ( delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME ) {
+-		origin -= gravity * ( landChange*landChangeFrac * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) / LAND_RETURN_TIME );
++		origin -= gravity * ( landChange * landChangeFrac * gunBobScale * (LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) / LAND_RETURN_TIME );
+ // RAVEN END
+ 	}
+ 
+ 	// speed sensitive idle drift
+ 	if ( !noclip ) {
+ 		scale = xyspeed * 0.5f + 40.0f;
+-		fracsin = scale * idMath::Sin( MS2SEC( gameLocal.time ) ) * 0.01f;
++		fracsin = scale * idMath::Sin( MS2SEC( gameLocal.time ) ) * 0.01f * gunBobScale;
+ 		angles.roll		+= fracsin;
+ 		angles.yaw		+= fracsin;
+ 		angles.pitch	+= fracsin;
+diff --git a/src/game/gamesys/SysCvar.cpp b/src/game/gamesys/SysCvar.cpp
+index 5b13f36..8903439 100644
+--- a/src/game/gamesys/SysCvar.cpp
++++ b/src/game/gamesys/SysCvar.cpp
+@@ -792,6 +792,7 @@ idCVar g_gun_z(						"g_gunZ",					"-1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FL
+ idCVar cl_gun_x(					"cl_gun_x",					"0",			PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "client first-person weapon right offset" );
+ idCVar cl_gun_y(					"cl_gun_y",					"0",			PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "client first-person weapon forward offset" );
+ idCVar cl_gun_z(					"cl_gun_z",					"0",			PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "client first-person weapon up offset" );
++idCVar cl_gunBob(					"cl_gunBob",				"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "scales first-person weapon bob, sway, landing drop, and idle drift (0 = static weapon)", 0.0f, 1.0f );
+ idCVar g_weaponFovEffect(			"g_weaponFovEffect",		"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "Adjusts the position of the weapon model with increased fov" );
+ idCVar g_weaponMuzzleKick(			"g_weaponMuzzleKick",	"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "view weapon kicks back when it fires; 0 holds the view model still" );
+ idCVar g_viewKick(					"g_viewKick",				"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FLOAT, "scales the camera kick and shake when you fire; 0 keeps the view still, aim still follows the crosshair", 0.0f, 1.0f );
+diff --git a/src/game/gamesys/SysCvar.h b/src/game/gamesys/SysCvar.h
+index 1e7aaf6..f796557 100644
+--- a/src/game/gamesys/SysCvar.h
++++ b/src/game/gamesys/SysCvar.h
+@@ -471,6 +471,7 @@ extern idCVar	g_gun_z;
+ extern idCVar	cl_gun_x;
+ extern idCVar	cl_gun_y;
+ extern idCVar	cl_gun_z;
++extern idCVar	cl_gunBob;
+ extern idCVar	g_weaponFovEffect;
+ extern idCVar	g_weaponMuzzleKick;
+ extern idCVar	g_viewKick;
+diff --git a/src/game/mp/match/MatchControlLocalization.cpp b/src/game/mp/match/MatchControlLocalization.cpp
+index 6e36b0e..c1bca01 100644
+--- a/src/game/mp/match/MatchControlLocalization.cpp
++++ b/src/game/mp/match/MatchControlLocalization.cpp
+@@ -74,7 +74,7 @@ static_assert( MP_MATCH_BLOCKER_COUNT == 12,
+ 	"Match readiness blockers require an explicit localization review" );
+ static_assert( MP_RULE_FIELD_COUNT == 34,
+ 	"Match rule fields require an explicit localization review" );
+-static_assert( MP_MATCH_PROFILE_COUNT == 8,
++static_assert( MP_MATCH_PROFILE_COUNT == 9,
+ 	"Match profiles require an explicit localization review" );
+ static_assert( MP_SERIES_PROFILE_COUNT == 3,
+ 	"Match series profiles require an explicit localization review" );
+@@ -581,6 +581,7 @@ const char *MPMatchControlMatchProfileKey( mpMatchProfileId_t profile ) {
+ 		case MP_MATCH_PROFILE_COMPETITIVE_CTF: return "#str_41687";
+ 		case MP_MATCH_PROFILE_COMPETITIVE_DEADZONE: return "#str_41689";
+ 		case MP_MATCH_PROFILE_COMPETITIVE_ROUND: return "#str_41691";
++		case MP_MATCH_PROFILE_COMPETITIVE_Q4MAX_240: return "#str_234260";
+ 		case MP_MATCH_PROFILE_COUNT: return UNKNOWN_KEY;
+ 		default: return UNKNOWN_KEY;
+ 	}
+diff --git a/src/game/mp/match/MatchRules.cpp b/src/game/mp/match/MatchRules.cpp
+index 700372a..106c48d 100644
+--- a/src/game/mp/match/MatchRules.cpp
++++ b/src/game/mp/match/MatchRules.cpp
+@@ -339,6 +339,16 @@ static const mpRuleProfileOverride_t competitiveRoundOverrides[] = {
+ 	{ MP_RULE_TEAM_TIMEOUT_SECONDS, 60 }
+ };
+ 
++static const mpRuleProfileOverride_t competitiveQ4Max240Overrides[] = {
++	{ MP_RULE_MANAGED_MATCH, 0 },
++	{ MP_RULE_WARMUP_ENABLED, 1 },
++	{ MP_RULE_READINESS_POLICY, MP_READY_INDIVIDUAL },
++	{ MP_RULE_READY_THRESHOLD_BASIS_POINTS, 10000 },
++	{ MP_RULE_BOTS_CAN_READY, 1 },
++	{ MP_RULE_MIN_ACTIVE_HUMANS, 1 },
++	{ MP_RULE_FRAG_LIMIT, 0 }
++};
++
+ typedef struct mpRuleProfileDefinition_s {
+ 	mpMatchProfileDescriptor_t			descriptor;
+ 	const mpRuleProfileOverride_t *	overrides;
+@@ -361,7 +371,9 @@ static const mpRuleProfileDefinition_t profileDefinitions[] = {
+ 	{ { MP_MATCH_PROFILE_COMPETITIVE_DEADZONE, "competitive_deadzone", "#str_41689", "#str_41690",
+ 		MP_RULE_GAME_BIT( GAME_DEADZONE ), true }, competitiveDeadZoneOverrides, MP_RULE_ARRAY_COUNT( competitiveDeadZoneOverrides ) },
+ 	{ { MP_MATCH_PROFILE_COMPETITIVE_ROUND, "competitive_round", "#str_41691", "#str_41692",
+-		MP_RULE_MODES_ROUND, true }, competitiveRoundOverrides, MP_RULE_ARRAY_COUNT( competitiveRoundOverrides ) }
++		MP_RULE_MODES_ROUND, true }, competitiveRoundOverrides, MP_RULE_ARRAY_COUNT( competitiveRoundOverrides ) },
++	{ { MP_MATCH_PROFILE_COMPETITIVE_Q4MAX_240, "competitive_q4max_240", "#str_234260", "#str_234261",
++		MP_RULE_MODES_ALL_PUBLIC & ~MP_RULE_MODES_COOP, false }, competitiveQ4Max240Overrides, MP_RULE_ARRAY_COUNT( competitiveQ4Max240Overrides ) }
+ };
+ 
+ static_assert( MP_RULE_ARRAY_COUNT( profileDefinitions ) == MP_MATCH_PROFILE_COUNT,
+diff --git a/src/game/mp/match/MatchRules.h b/src/game/mp/match/MatchRules.h
+index e4c2501..0700d8b 100644
+--- a/src/game/mp/match/MatchRules.h
++++ b/src/game/mp/match/MatchRules.h
+@@ -156,6 +156,7 @@ typedef enum {
+ 	MP_MATCH_PROFILE_COMPETITIVE_CTF,
+ 	MP_MATCH_PROFILE_COMPETITIVE_DEADZONE,
+ 	MP_MATCH_PROFILE_COMPETITIVE_ROUND,
++	MP_MATCH_PROFILE_COMPETITIVE_Q4MAX_240,
+ 	MP_MATCH_PROFILE_COUNT,
+ 	MP_MATCH_PROFILE_CUSTOM = -1
+ } mpMatchProfileId_t;
+diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
+index 8c69b7a..8ed3c0e 100644
+--- a/src/ui/UserInterfaceRetained.cpp
++++ b/src/ui/UserInterfaceRetained.cpp
+@@ -496,6 +496,8 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+ 		{"g_autoSkipCinematics",{1}},{"ui_cinematicShake",{0,0,1,false}},{"g_screenShake",{0,0,1,false}},{"g_enhancedPhysics",{1}},
+ 		{"cl_gunfov",{0,0,179,false}},{"cl_gunfov_adjust",{0,0,1,true,{},{0,1}}},
+ 		{"cl_gun_x",{0,-5,5,false}},{"cl_gun_y",{0,-5,5,false}},{"cl_gun_z",{0,-5,5,false}},{"g_weaponMuzzleKick",{1}},{"g_viewKick",{0,0,1,false}},
++		{"g_gunViewStyle",{0,0,1,true,{},{0,1}}},{"g_weaponFovEffect",{1}},{"cl_gunBob",{0,0,1,false}},
++		{"g_doubleVision",{1}},{"g_classicDynamicLights",{1}},
+ 		{"vr_enable",{0,0,2,true,{},{0,1,2}}},{"vr_separateConfig",{1}},{"vr_aimMode",{0,0,1,true,{},{1,0}}},{"vr_leftHanded",{0,0,1,true,{},{0,1}}},
+ 		{"vr_turnMode",{0,0,1,true,{},{0,1}}},{"vr_snapTurnAngle",{0,30,90,true,{},{30,45,60,90}}},
+ 		{"vr_moveDirection",{0,0,1,true,{},{0,1}}},{"vr_roomScale",{1}},{"vr_aimLaser",{0,0,2,true,{},{0,1,2}}},
+diff --git a/tools/ui/retained_create_server.py b/tools/ui/retained_create_server.py
+index ec386de..4bfb2ef 100644
+--- a/tools/ui/retained_create_server.py
++++ b/tools/ui/retained_create_server.py
+@@ -175,7 +175,7 @@ SETTINGS = (
+     # si_spectatorVote); the tick rate (si_fps), connections per address
+     # (net_serverMaxClientsPerAddress) and the records (g_identity, g_ranking,
+     # g_matchLog).
+-    ("matchtype", "createMatchType", "#str_233801", "choice", 0, 1, None),
++    ("matchtype", "createMatchType", "#str_233801", "choice", 0, 2, None),
+     ("readyshare", "createReadyShare", "#str_233805", "number", 0, 100, "#str_233853"),
+     ("countdown", "createCountdown", "#str_233806", "slider", 4, 30, None),
+     ("roundtime", "createRoundTime", "#str_233807", "choice", 0, 300, None),
+@@ -194,7 +194,7 @@ SETTINGS = (
+     ("votepercent", "createVotePercent", "#str_233829", "choice", 1, 100, None),
+     ("votelimit", "createVoteLimit", "#str_233831", "choice", 0, 10, None),
+     ("spectatorvote", "createSpectatorVote", "#str_233833", "toggle", 0, 1, None),
+-    ("tickrate", "createTickRate", "#str_233834", "choice", 30, 90, None),
++    ("tickrate", "createTickRate", "#str_233834", "choice", 30, 240, None),
+     ("peraddress", "createPerAddress", "#str_233836", "choice", 0, 16, None),
+     ("identity", "createIdentity", "#str_233838", "toggle", 0, 1, None),
+     ("ranking", "createRanking", "#str_233839", "toggle", 0, 1, None),
+@@ -279,7 +279,7 @@ CHOICES = {
+     "maxbrightskin": ("#str_41207", (0, 1, 2, 3)),
+     # The Create Server audit's lists: the values are the CVar's own (seconds,
+     # percent, Hz, players), but the match type's (Session_RetainedCreateValue).
+-    "matchtype": ("#str_233802", (0, 1)),
++    "matchtype": ("#str_233802", (0, 1, 2)),
+     "roundtime": ("#str_233808", (0, 60, 90, 120, 180, 300)),
+     "reviewtime": ("#str_233810", (10, 15, 20, 30, 45, 60)),
+     "timeoutlength": ("#str_233814", (30, 60, 90, 120, 180, 300)),
+@@ -289,7 +289,7 @@ CHOICES = {
+     "aimassist": ("#str_233825", (0, 1, 2, 3)),
+     "votepercent": ("#str_233830", (51, 60, 67, 75, 100)),
+     "votelimit": ("#str_233832", (0, 1, 2, 3, 5)),
+-    "tickrate": ("#str_233835", (30, 40, 60, 90)),
++    "tickrate": ("#str_233835", (30, 40, 60, 90, 240)),
+     "peraddress": ("#str_233837", (0, 1, 2, 4)),
+     # Horde's monster difficulty: Easy, Normal, Hard, Nightmare (si_hordeDifficulty).
+     "hordedifficulty": ("#str_233986", (0, 1, 2, 3)),
+diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
+index 6055c28..3e5c10d 100644
+--- a/tools/ui/retained_game.py
++++ b/tools/ui/retained_game.py
+@@ -102,15 +102,20 @@ SECTIONS = (
+         slider("game_gunz", "#str_229958", "cl_gun_z", -5, 5, 0.1, 1),
+         slider("game_gunfov", "#str_229953", "cl_gunfov", 0, 179, 1),
+         choice("game_gunfovadjust", "#str_229954", "cl_gunfov_adjust", "#str_229955", (0, 1)),
++        toggle("game_weaponfoveffect", "#str_234255", "g_weaponFovEffect"),
++        choice("game_gunviewstyle", "#str_234253", "g_gunViewStyle", "#str_234254", (0, 1)),
+         toggle("game_weaponkick", "#str_229982", "g_weaponMuzzleKick"),
++        slider("game_gunbob", "#str_234256", "cl_gunBob", 0, 1, 0.1, 1),
+     )),
+     ("motion", "#str_232543", (
+         slider("game_viewkick", "#str_231773", "g_viewKick", 0, 1, 0.1, 1),
+         slider("game_screenshake", "#str_231774", "g_screenShake", 0, 1, 0.1, 1),
+         slider("game_cinematicshake", "#str_230157", "ui_cinematicShake", 0, 1, 0.1, 1),
++        toggle("game_doublevision", "#str_234262", "g_doubleVision"),
+     )),
+     ("visibility", "#str_232544", (
+         toggle("game_reducedflashing", "#str_231274", "ui_reducedFlashing"),
++        toggle("game_classicdynamiclights", "#str_234263", "g_classicDynamicLights"),
+         toggle("game_opaquebacking", "#str_231592", "ui_retainedOpaqueBacking"),
+         toggle("game_tooltips", "#str_233000", "ui_tooltips"),
+     )),
+@@ -270,6 +275,7 @@ def dependencies() -> dict:
+ # holds the gun in VR) and stereoscopic 3D, with its heading (the VR tab's
+ # second column: its rows, then the section's heading at that place).
+ DESKTOP_ONLY = ("game_gunposition", "game_gunx", "game_guny", "game_gunz", "game_gunfov", "game_gunfovadjust",
++                "game_weaponfoveffect", "game_gunviewstyle", "game_gunbob",
+                 "game_stereo3d", "game_stereodepth", "game_stereoconvergence", "game_stereoswap")
+ # (its id counts the rows before it in that column: a VR row added moves it)
+ STEREO_HEADING = "game-vr-head-1-9"
+diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
+index daf400a..2757824 100644
+--- a/tools/ui/retained_tooltips.py
++++ b/tools/ui/retained_tooltips.py
+@@ -98,10 +98,15 @@ TOOLTIPS = {
+     "game_gunz": "#str_233040",
+     "game_gunfov": "#str_233041",
+     "game_gunfovadjust": "#str_233042",
++    "game_weaponfoveffect": "#str_234258",
++    "game_gunviewstyle": "#str_234257",
+     "game_weaponkick": "#str_233043",
++    "game_gunbob": "#str_234259",
+     "game_viewkick": "#str_233044",
+     "game_screenshake": "#str_233045",
+     "game_cinematicshake": "#str_233046",
++    "game_doublevision": "#str_234264",
++    "game_classicdynamiclights": "#str_234265",
+     "game_reducedflashing": "#str_233047",
+     "game_opaquebacking": "#str_233048",
+     "game_vr": "#str_233049",

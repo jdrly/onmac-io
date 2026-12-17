@@ -1,0 +1,2658 @@
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index 61edaf6..729beb8 100644
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "DuelOccupancy.h"
+ #include "Q4Policy.h"
+ 
+ enum DuelCue { DUEL_STEP, DUEL_PAD, DUEL_TELEPORT, DUEL_PICKUP, DUEL_FIRE, DUEL_PAIN, DUEL_LAND, DUEL_DRAW };
+@@ -20,6 +21,10 @@ struct DuelNodeMeta {
+ 	int avoidUntil = 0;
+ 	int touched = 0;
+ 	int approachNode = -1;
++	int graphItemIdx = -1;
++	int zoneId = -1;
++	int approachZone = -1;
++	bool lowCeiling = false;
+ 	idVec3 origin = vec3_zero;
+ 	idVec3 approachEntry = vec3_zero;
+ 	idVec3 approachLip = vec3_zero;
+@@ -66,6 +71,8 @@ struct DuelObservation {
+ 
+ struct DuelMemory {
+ 	q4ntum::Memory policy;
++	DuelOccupancy occ;
++	int regime = 0;
+ 	std::vector<DuelNodeMeta> meta;
+ 	std::vector<DuelItemStage> stageCache;
+ 	bool stageCacheBuilt = false;
+@@ -79,6 +86,9 @@ struct DuelMemory {
+ 	int chosenWeapon = -1;
+ 	int targetRow = -1;
+ 	int targetNode = -1;
++	int orbitNode = -1;
++	int orbitTime = 0;
++	idVec3 orbitAnchor = vec3_zero;
+ 	bool repathOnLand = false;
+ 
+ 	bool enemyVisible = false;
+diff --git a/src/game/bots/DuelChainPlanner.h b/src/game/bots/DuelChainPlanner.h
+new file mode 100644
+index 0000000..84079f9
+--- /dev/null
++++ b/src/game/bots/DuelChainPlanner.h
+@@ -0,0 +1,638 @@
++#pragma once
++#include "DuelOccupancy.h"
++
++enum DuelRegime {
++	REGIME_ARM_UP = 0,
++	REGIME_IN_CONTROL = 1,
++	REGIME_OUT_OF_CONTROL = 2,
++	REGIME_SPAWN_CONTROL = 3
++};
++
++static const char *DuelRegimeName( int r ) {
++	static const char *names[4] = { "ARM_UP", "IN_CONTROL", "OUT_OF_CONTROL", "SPAWN_CONTROL" };
++	return names[idMath::ClampInt( 0, 3, r )];
++}
++
++static const char *DuelItemShortName( int kind ) {
++	static const char *names[] = { "MH", "RA", "YA", "RG", "LG", "RL", "H25", "AS", "H5", "H50",
++		"Ammo", "HB", "SG", "GL", "MG", "NG", "Pad", "Tele", "Hold", "Hunt" };
++	return ( kind >= 0 && kind <= q4ntum::Chase ) ? names[kind] : "None";
++}
++
++struct DuelPlannerWeights {
++	DuelOccupancyPriors occ;
++	float horizon = 30.f;
++	float t0 = 5.0f;
++	float wEhpRa = 1.9000f;
++	float wEhpMega = 1.8000f;
++	float wEhpYa = 1.5000f;
++	float wEhpMinor = 0.1500f;
++	float wDenyMajor = 1.7000f;
++	float wDenyCore = 0.9196f;
++	float wCoreUnarmed = 3.5000f;
++	float wCoreExtra = 1.8000f;
++	float wCoreAmmo = 1.3644f;
++	float wCoreTopup = 0.2500f;
++	float wPrefRl = -0.4000f;
++	float wPrefLg = 0.0000f;
++	float wPrefRg = -0.4000f;
++	float wSecondary = 0.2500f;
++	float wAmmoNeed = 0.1000f;
++	float wChain2 = 0.7400f;
++	float wChain3 = 0.1800f;
++	float wHeading = 1.4000f;
++	float wOnTimeMajor = 1.1848f;
++	float wWaitMajor = 0.3500f;
++	float wWaitOther = 0.6000f;
++	float wRiskWeak = 2.5000f;
++	float wRaceWeak = 1.4000f;
++	float wHold = 0.5000f;
++	float wHunt = 0.5000f;
++	float wLocalGrab = 2.0664f;
++	float wHysteresis = 0.4500f;
++};
++
++struct DuelSimState {
++	float hp;
++	float ap;
++	float corePower;
++	uint8_t ownedMask;
++	int rlAmmo, rgAmmo, lgAmmo;
++
++	static float Ehp( float h, float a ) {
++		const float ch = Max( 0.f, h );
++		const float ca = Max( 0.f, a );
++		return Min( ch / 0.34f, ch + ca );
++	}
++
++	float CurrentEhp() const { return Ehp( hp, ap ); }
++
++	float EhpGain( int kind ) const {
++		const int bs = q4ntum::baseHealthGain( kind );
++		const int ov = q4ntum::overhealGain( kind );
++		const int apg = q4ntum::armorGain( kind );
++		if ( !bs && !ov && !apg ) return 0.f;
++		const float nh = Min( 200.f, Max( hp, Min( 100.f, hp + float( bs ) ) ) + float( ov ) );
++		const float na = Min( 200.f, ap + float( apg ) );
++		return Max( 0.f, Ehp( nh, na ) - CurrentEhp() );
++	}
++
++	void Apply( int kind, int ammoGun ) {
++		const int bs = q4ntum::baseHealthGain( kind );
++		const int ov = q4ntum::overhealGain( kind );
++		const int apg = q4ntum::armorGain( kind );
++		if ( bs || ov || apg ) {
++			hp = Min( 200.f, Max( hp, Min( 100.f, hp + float( bs ) ) ) + float( ov ) );
++			ap = Min( 200.f, ap + float( apg ) );
++		}
++		const int g = DuelNodeGun( kind );
++		if ( g >= 0 && g < 8 ) {
++			ownedMask |= uint8_t( 1u << g );
++			if ( g == 5 ) rlAmmo += 5;
++			else if ( g == 6 ) rgAmmo += 5;
++			else if ( g == 7 ) lgAmmo += 50;
++		} else if ( kind == q4ntum::Ammo ) {
++			if ( ammoGun == 5 ) rlAmmo += 5;
++			else if ( ammoGun == 6 ) rgAmmo += 5;
++			else if ( ammoGun == 7 ) lgAmmo += 50;
++		}
++		float fp = 0.f;
++		if ( ownedMask & ( 1u << 5 ) ) fp += float( 8 * rlAmmo );
++		if ( ownedMask & ( 1u << 6 ) ) fp += float( 8 * rgAmmo );
++		if ( ownedMask & ( 1u << 7 ) ) fp += float( lgAmmo );
++		corePower = Min( 100.f, fp );
++	}
++};
++
++struct DuelChainPlanResult {
++	int bestRow = -1;
++	float bestScore = -1e30f;
++	int regime = REGIME_ARM_UP;
++	int stopCount = 0;
++	int stopKind[3] = { -1, -1, -1 };
++	float stopTime[3] = { 0.f, 0.f, 0.f };
++	int numRows = 0;
++	float rowScores[128] = {};
++};
++
++static float DuelChainDiscount( float t, const DuelPlannerWeights &w ) {
++	if ( t >= w.horizon ) return 0.f;
++	return Max( 0.f, w.horizon - t ) / ( Max( 0.f, t ) + w.t0 );
++}
++
++static float DuelTravelSelfToItem( const idVec3 &selfPos, int myZone, int graphItemIdx, int itemZone,
++		int appZone, const idVec3 &itemPos ) {
++	const idVec3 delta = itemPos - selfPos;
++	const float euclid = delta.Length() / 380.f;
++	const float dzUp = Max( 0.f, delta.z - 56.f );
++	if ( myZone >= 0 && myZone == itemZone ) {
++		return Max( 0.05f, euclid + dzUp / 260.f );
++	}
++	if ( myZone >= 0 && myZone < int( duelGraph.zoneToItemSec.size() ) &&
++		 graphItemIdx >= 0 && graphItemIdx < int( duelGraph.zoneToItemSec[myZone].size() ) ) {
++		const float sec = duelGraph.zoneToItemSec[myZone][graphItemIdx];
++		if ( sec >= 0.f ) {
++			return Max( euclid * 0.85f, sec );
++		}
++	}
++	if ( myZone >= 0 && appZone >= 0 && appZone < int( duelGraph.zones.size() ) ) {
++		const float az = duelGraph.zoneTravelSec[myZone][appZone];
++		if ( az >= 0.f ) {
++			return Max( euclid * 0.85f, az + 0.85f );
++		}
++	}
++	return euclid + dzUp / 220.f;
++}
++
++static float DuelTravelItemToItem( int gA, int zA, int appA, const idVec3 &posA,
++		int gB, int zB, int appB, const idVec3 &posB ) {
++	if ( gA >= 0 && gB >= 0 && gA < int( duelGraph.itemTravelSec.size() ) &&
++		 gB < int( duelGraph.itemTravelSec[gA].size() ) ) {
++		const float sec = duelGraph.itemTravelSec[gA][gB];
++		if ( sec >= 0.f ) return sec;
++	}
++	const int nz = int( duelGraph.zones.size() );
++	if ( gA >= 0 && appB >= 0 && gA < int( duelGraph.itemToZoneSec.size() ) &&
++		 appB < int( duelGraph.itemToZoneSec[gA].size() ) ) {
++		const float sec = duelGraph.itemToZoneSec[gA][appB];
++		if ( sec >= 0.f ) return sec + 0.85f;
++	}
++	const int srcZ = ( appA >= 0 && appA < nz && ( zA < 0 || duelGraph.zones[zA].edges.empty() ) ) ? appA : zA;
++	const int dstZ = ( appB >= 0 && appB < nz ) ? appB : zB;
++	if ( srcZ >= 0 && srcZ < nz && dstZ >= 0 && dstZ < nz ) {
++		const float sec = duelGraph.zoneTravelSec[srcZ][dstZ];
++		if ( sec >= 0.f ) {
++			const float bonus = ( srcZ == appA ? 0.90f : 0.f ) + ( dstZ == appB ? 0.85f : 0.f );
++			return sec + bonus;
++		}
++	}
++	return -1.f;
++}
++
++static float DuelItemIntrinsicValue( const DuelSimState &st, int kind, int ammoGun,
++		float enemyHp, float enemyAp, float enemyFp, float enemyReach,
++		int regime, const DuelPlannerWeights &w ) {
++	const float gSelf = st.EhpGain( kind ) * 0.01f;
++	const DuelSimState foeSt = { enemyHp, enemyAp, enemyFp, 0, 0, 0, 0 };
++	const float gEnemy = foeSt.EhpGain( kind ) * 0.01f;
++	const float denyScale = ( regime == REGIME_IN_CONTROL ? 1.35f :
++		regime == REGIME_OUT_OF_CONTROL ? 0.80f :
++		regime == REGIME_ARM_UP ? 0.50f : 0.90f ) * ( 0.40f + 0.60f * enemyReach );
++
++	float val = 0.f;
++	if ( kind == q4ntum::Red ) {
++		const float rScale = regime == REGIME_IN_CONTROL ? 1.35f : 1.10f;
++		val = ( w.wEhpRa * gSelf + w.wDenyMajor * gEnemy * denyScale ) * rScale;
++		if ( gSelf <= 0.01f && gEnemy > 0.25f ) val = w.wDenyMajor * gEnemy * denyScale * 0.90f;
++	} else if ( kind == q4ntum::Mega ) {
++		const float mScale = regime == REGIME_OUT_OF_CONTROL ? 1.30f : ( regime == REGIME_IN_CONTROL ? 1.25f : 1.05f );
++		val = ( w.wEhpMega * gSelf + w.wDenyMajor * gEnemy * denyScale ) * mScale;
++		if ( gSelf <= 0.01f && gEnemy > 0.25f ) val = w.wDenyMajor * gEnemy * denyScale * 0.90f;
++	} else if ( kind == q4ntum::Yellow ) {
++		const float yScale = regime == REGIME_OUT_OF_CONTROL ? 1.20f : 1.0f;
++		val = ( w.wEhpYa * gSelf + w.wDenyMajor * 0.80f * gEnemy * denyScale ) * yScale;
++	} else if ( kind == q4ntum::Bubble || kind == q4ntum::LargeHealth ||
++		 kind == q4ntum::SmallHealth || kind == q4ntum::Shard ) {
++		const float healBoost = ( st.hp <= 45.f && ( kind == q4ntum::Bubble || kind == q4ntum::LargeHealth ) ) ? 1.65f : 1.0f;
++		val = w.wEhpMinor * gSelf * healBoost;
++	} else {
++		const int g = DuelNodeGun( kind );
++		if ( g >= 5 ) {
++			const bool owns = ( st.ownedMask & ( 1u << g ) ) != 0;
++			const int curAmmo = g == 5 ? st.rlAmmo : g == 6 ? st.rgAmmo : st.lgAmmo;
++			const float pref = g == 5 ? w.wPrefRl : g == 7 ? w.wPrefLg : w.wPrefRg;
++			const float denyW = w.wDenyCore * Max( 0.f, 1.f - enemyFp * 0.01f ) * denyScale;
++			if ( !owns ) {
++				const float need = st.corePower <= 0.f
++					? w.wCoreUnarmed * ( regime == REGIME_ARM_UP ? 1.85f : 1.25f )
++					: w.wCoreExtra * ( 0.55f + 0.45f * Max( 0.f, 1.f - st.corePower * 0.01f ) );
++				val = need + pref + denyW;
++			} else if ( curAmmo <= DuelLowAmmoThreshold( g ) ) {
++				val = w.wCoreAmmo + 0.35f * pref + denyW * 0.5f;
++			} else {
++				val = w.wCoreTopup * 0.25f;
++				if ( regime == REGIME_IN_CONTROL && curAmmo < ( g == 7 ? 150 : 18 ) ) {
++					val += denyW * 0.75f;
++				}
++			}
++		} else if ( g >= 1 && g <= 4 ) {
++			const bool owns = ( st.ownedMask & ( 1u << g ) ) != 0;
++			val = w.wSecondary * ( !owns ? 0.15f : 0.09f );
++		} else if ( kind == q4ntum::Ammo && ammoGun >= 5 && ammoGun <= 7 ) {
++			const bool owns = ( st.ownedMask & ( 1u << ammoGun ) ) != 0;
++			const int curAmmo = ammoGun == 5 ? st.rlAmmo : ammoGun == 6 ? st.rgAmmo : st.lgAmmo;
++			if ( owns && curAmmo <= DuelLowAmmoThreshold( ammoGun ) ) {
++				val = w.wAmmoNeed * ( curAmmo <= ( ammoGun == 7 ? 20 : 2 ) ? 1.6f : 1.0f );
++			}
++		}
++	}
++	return val;
++}
++
++static DuelChainPlanResult DuelChainPlan(
++		idPlayer *self,
++		DuelMemory &duel,
++		const DuelObservation &obs,
++		const q4ntum::Sample &s,
++		const bool *routeMask,
++		const int *nodeGraphIdx,
++		const int *nodeZones,
++		const int *nodeAppZones,
++		int nNodes,
++		int myZone,
++		int prevRow,
++		bool airborneLaunch,
++		bool warmup,
++		bool canStage,
++		bool canHunt,
++		float huntEta,
++		bool enemyConfirmedWeak,
++		bool enemyFleeing,
++		const DuelPlannerWeights &w ) {
++	using namespace q4ntum;
++	DuelChainPlanResult res;
++	const Memory &m = duel.policy;
++	res.numRows = Min( 128, m.rows );
++	for ( int r = 0; r < res.numRows; ++r ) res.rowScores[r] = -1e6f;
++
++	DuelSimState st0 = {};
++	st0.hp = float( Max( 0, s.hp ) );
++	st0.ap = float( Max( 0, s.armor ) );
++	st0.rlAmmo = s.owned[5] ? s.ammo[5] : 0;
++	st0.rgAmmo = s.owned[6] ? s.ammo[6] : 0;
++	st0.lgAmmo = s.owned[7] ? s.ammo[7] : 0;
++	for ( int g = 0; g < 8; ++g ) {
++		if ( s.owned[g] && s.ammo[g] > 0 ) st0.ownedMask |= uint8_t( 1u << g );
++	}
++	st0.corePower = Min( 100.f, float( 8 * st0.rlAmmo + 8 * st0.rgAmmo + st0.lgAmmo ) );
++	const bool armedCore = st0.corePower > 0.f;
++	const float myEhp = st0.CurrentEhp();
++	const float estEhp = duel.occ.EstEhp();
++	const float estFp = duel.occ.estFirepower;
++	const float relStrength = ( myEhp * ( 20.f + st0.corePower ) - estEhp * ( 20.f + estFp ) ) / 10000.f;
++
++	const bool postKillWindow = !warmup && duel.postKillTime > 0 &&
++		obs.now - duel.postKillTime >= 1100 && obs.now - duel.postKillTime <= 6500 &&
++		!duel.enemyVisible && !obs.contact;
++	const bool freshSpawnGuard = !warmup && duel.spawnTime > 0 && obs.now - duel.spawnTime <= 5000 && s.armor < 25;
++	int regime = duel.regime;
++	if ( !armedCore || ( s.hp <= 40 && s.armor <= 25 ) ) {
++		regime = REGIME_ARM_UP;
++	} else if ( postKillWindow && myEhp >= 135.f && st0.corePower >= 35.f && duel.postKillBranch == 2 ) {
++		regime = REGIME_SPAWN_CONTROL;
++	} else if ( freshSpawnGuard ) {
++		regime = REGIME_OUT_OF_CONTROL;
++	} else if ( myEhp >= estEhp + 15.f || myEhp >= 165.f ) {
++		regime = REGIME_IN_CONTROL;
++	} else if ( myEhp + 15.f < estEhp ) {
++		regime = REGIME_OUT_OF_CONTROL;
++	} else if ( regime != REGIME_IN_CONTROL && regime != REGIME_OUT_OF_CONTROL ) {
++		regime = REGIME_IN_CONTROL;
++	}
++	duel.regime = regime;
++	res.regime = regime;
++	duel.policy.weak = ( regime == REGIME_ARM_UP || regime == REGIME_OUT_OF_CONTROL );
++
++	const bool freshSpawnUnarmed = !warmup && !armedCore && duel.spawnTime > 0 && obs.now - duel.spawnTime <= 6000;
++	const float weakFactor = Max( 0.f, -relStrength ) +
++		( regime == REGIME_ARM_UP ? 0.65f : 0.f ) +
++		( freshSpawnUnarmed ? 0.62f : ( freshSpawnGuard ? 0.35f : 0.f ) );
++
++	float zoneThreat[32];
++	const int nz = duel.occ.numZones;
++	for ( int z = 0; z < nz; ++z ) {
++		zoneThreat[z] = duel.occ.ZoneThreat( z );
++	}
++
++	struct Cand {
++		int nodeIdx, row, kind, ammoGun, graphIdx, zone, appZone;
++		float eta, rem, t1, wait, reach, enemyFirst, threat, val1, score1;
++		bool stop1Allowed;
++		idVec3 origin;
++	};
++	Cand cands[48];
++	int nCand = 0;
++
++	const float spd2d = std::hypot( s.velocity[0], s.velocity[1] );
++	auto inMajorWindow = [&]( const Node &n, float &remPosOut ) -> bool {
++		remPosOut = 0.f;
++		const bool wasTaken = q4ntum::recent( obs.now, n.take );
++		const bool upSpawn = q4ntum::recent( obs.now, n.spawn ) && n.spawn > ( wasTaken ? n.take : -1 );
++		if ( upSpawn && ( obs.now - n.spawn ) <= 6000 ) {
++			return true;
++		}
++		if ( wasTaken && !upSpawn ) {
++			const float delay = n.delay > 0.f ? n.delay : 15.f;
++			const float remSigned = delay - float( obs.now - n.take ) * 0.001f;
++			if ( remSigned >= -6.0f && remSigned <= 10.0f ) {
++				remPosOut = Max( 0.f, remSigned );
++				return true;
++			}
++		}
++		return false;
++	};
++	bool hasImminentMajor = false;
++	if ( armedCore ) {
++		for ( int i = 0; i < nNodes; ++i ) {
++			const Node &n = m.nodes[i];
++			if ( n.kind > Red || n.row < 0 || n.row >= res.numRows || !routeMask[n.row] ) continue;
++			float remPos = 0.f;
++			if ( !inMajorWindow( n, remPos ) ) continue;
++			const DuelNodeMeta &meta = duel.meta[i];
++			const float etaM = DuelTravelSelfToItem( obs.origin, myZone, nodeGraphIdx[i], nodeZones[i], nodeAppZones[i], meta.origin );
++			if ( remPos <= etaM + 2.5f && Max( etaM, remPos ) <= 9.0f ) {
++				hasImminentMajor = true;
++				break;
++			}
++		}
++	}
++	bool hasFastSafeCore = false;
++	for ( int i = 0; i < nNodes && nCand < 48; ++i ) {
++		const Node &n = m.nodes[i];
++		if ( n.row < 0 || n.row >= res.numRows || !routeMask[n.row] ) continue;
++		const DuelNodeMeta &meta = duel.meta[i];
++		const int gi = nodeGraphIdx[i];
++		const int zi = nodeZones[i];
++		const int appZ = nodeAppZones[i];
++		const float eta = DuelTravelSelfToItem( obs.origin, myZone, gi, zi, appZ, meta.origin );
++		const float rem = DuelNodeRemaining( n, meta, obs.now );
++		const float t1 = Max( eta, rem );
++		const float wait = Max( 0.f, rem - eta );
++		if ( t1 >= w.horizon ) continue;
++		const bool knownTimer = DuelNodeHasKnownTimer( n, obs.now );
++		float dummyRem = 0.f;
++		const bool inMajWin = n.kind <= Yellow && inMajorWindow( n, dummyRem );
++		const bool upSpawn = q4ntum::recent( obs.now, n.spawn ) && n.spawn > ( q4ntum::recent( obs.now, n.take ) ? n.take : -1 );
++		const bool confirmedMajor = knownTimer || inMajWin || upSpawn || meta.observed == 1;
++		bool allowStop1 = true;
++		if ( n.kind <= Yellow ) {
++			const float maxDirectWait = warmup ? 4.0f : ( knownTimer ? 4.5f : 2.0f );
++			allowStop1 = wait <= maxDirectWait;
++		} else {
++			if ( wait > 2.5f ) continue;
++		}
++		const float reach = n.kind <= Rocket ? duel.occ.EnemyReachProb( gi, appZ, 5.0f ) : 0.f;
++		float val1 = DuelItemIntrinsicValue( st0, n.kind, meta.ammoGun,
++			duel.occ.estHp, duel.occ.estArmor, estFp, reach, regime, w );
++		if ( warmup && val1 < 0.25f ) {
++			val1 = n.kind <= Yellow ? 1.5f : ( DuelNodeGun( n.kind ) >= 5 ? 1.2f : 0.25f );
++		}
++		if ( val1 <= 0.01f ) continue;
++		const float threat = ( zi >= 0 && zi < nz ) ? zoneThreat[zi] : 0.f;
++		const float enemyFirst = weakFactor > 0.01f ? duel.occ.EnemyFirstProb( gi, appZ, eta ) : 0.f;
++		const int g = DuelNodeGun( n.kind );
++		if ( !armedCore && g >= 5 && t1 <= 8.5f ) {
++			hasFastSafeCore = true;
++		}
++		const float disc1 = DuelChainDiscount( t1, w );
++		const float riskPen = w.wRiskWeak * threat * weakFactor;
++		const float racePen = w.wRaceWeak * enemyFirst * weakFactor * ( rem <= eta ? 1.0f : 0.35f );
++		const float waitPen = ( n.kind <= Yellow ? w.wWaitMajor : w.wWaitOther ) * wait;
++		const float onTimeBonus = ( armedCore && n.kind <= Yellow && rem <= eta + 1.0f && confirmedMajor )
++			? w.wOnTimeMajor : 0.f;
++		const float lgScale = !armedCore
++			? ( ( n.kind >= Rail && n.kind <= Rocket ) ? 1.0f : 0.f )
++			: ( n.kind <= Rocket
++				? 1.0f
++				: ( ( n.kind >= Hyper && n.kind <= Nail ) ? ( hasImminentMajor ? 0.50f : 1.0f ) : 0.f ) );
++		float headingBonus = 0.f;
++		if ( lgScale > 0.f && spd2d > 40.f ) {
++			const float dx = meta.origin.x - obs.origin.x;
++			const float dy = meta.origin.y - obs.origin.y;
++			const float dist2d = std::hypot( dx, dy );
++			if ( dist2d > 16.f ) {
++				const float cosH = ( s.velocity[0] * dx + s.velocity[1] * dy ) / ( spd2d * dist2d );
++				headingBonus = lgScale * ( w.wHeading * cosH * Min( 1.f, spd2d / 320.f ) ) / ( 1.f + 0.4f * eta );
++			}
++		}
++		const float localGrab = lgScale > 0.f ? ( lgScale * w.wLocalGrab * idMath::Exp( -eta / 2.2f ) ) : 0.f;
++		float sc1 = val1 * disc1 + headingBonus + localGrab + onTimeBonus - waitPen - riskPen - racePen;
++		if ( n.row == prevRow ) {
++			if ( !armedCore && g >= 5 ) {
++				sc1 += 1.8f;
++			} else if ( armedCore && n.kind <= Red ) {
++				sc1 += 1.5f;
++			} else {
++				sc1 += airborneLaunch ? ( 2.2f * w.wHysteresis ) : w.wHysteresis;
++			}
++		}
++		cands[nCand++] = { i, n.row, n.kind, meta.ammoGun, gi, zi, appZ,
++			eta, rem, t1, wait, reach, enemyFirst, threat, val1, sc1, allowStop1, meta.origin };
++	}
++
++	if ( !warmup && regime == REGIME_ARM_UP && !armedCore && hasFastSafeCore ) {
++		for ( int a = 0; a < nCand; ++a ) {
++			if ( ( cands[a].kind <= Red && cands[a].t1 > 1.5f ) || cands[a].kind == Yellow ) {
++				cands[a].score1 -= 14.0f;
++			}
++		}
++	}
++	if ( !warmup && !armedCore ) {
++		for ( int a = 0; a < nCand; ++a ) {
++			if ( cands[a].kind >= Hyper && cands[a].kind <= Nail ) {
++				cands[a].score1 -= 12.0f;
++			}
++		}
++	}
++
++	for ( int a = 0; a < nCand; ++a ) {
++		if ( !cands[a].stop1Allowed ) continue;
++		if ( cands[a].score1 > res.rowScores[cands[a].row] ) {
++			res.rowScores[cands[a].row] = cands[a].score1;
++		}
++	}
++
++	const int maxRoots = 16;
++	const int sortCount = Min( nCand, maxRoots );
++	for ( int i = 0; i < sortCount; ++i ) {
++		int best = i;
++		float sb = cands[i].score1 + ( cands[i].kind <= Yellow ? 3.0f : ( cands[i].kind <= Rocket ? 1.0f : 0.f ) );
++		for ( int j = i + 1; j < nCand; ++j ) {
++			const float sj = cands[j].score1 + ( cands[j].kind <= Yellow ? 3.0f : ( cands[j].kind <= Rocket ? 1.0f : 0.f ) );
++			if ( sj > sb ) {
++				sb = sj;
++				best = j;
++			}
++		}
++		if ( best != i ) {
++			const Cand tmp = cands[i];
++			cands[i] = cands[best];
++			cands[best] = tmp;
++		}
++	}
++	nCand = sortCount;
++
++	float totalScore[16];
++	int bestB[16];
++	int bestC[16];
++	float bestTB[16];
++	float bestTC[16];
++	struct PairEntry {
++		int a, b;
++		float t2, score;
++		DuelSimState st2;
++	};
++	PairEntry topPairs[5];
++	int nPairs = 0;
++
++	for ( int a = 0; a < nCand; ++a ) {
++		totalScore[a] = cands[a].stop1Allowed ? cands[a].score1 : -1e6f;
++		bestB[a] = -1;
++		bestC[a] = -1;
++		bestTB[a] = 0.f;
++		bestTC[a] = 0.f;
++		if ( !cands[a].stop1Allowed || !armedCore ) continue;
++		DuelSimState st1 = st0;
++		st1.Apply( cands[a].kind, cands[a].ammoGun );
++		for ( int b = 0; b < nCand; ++b ) {
++			if ( b == a ) continue;
++			if ( cands[a].kind == cands[b].kind && DuelNodeGun( cands[a].kind ) >= 5 ) continue;
++			const float legAB = DuelTravelItemToItem(
++				cands[a].graphIdx, cands[a].zone, cands[a].appZone, cands[a].origin,
++				cands[b].graphIdx, cands[b].zone, cands[b].appZone, cands[b].origin );
++			if ( legAB < 0.f ) continue;
++			const float arrB = cands[a].t1 + legAB;
++			if ( cands[b].kind <= Red && cands[b].rem > 0.f && cands[b].eta <= cands[b].rem + 0.5f && arrB > cands[b].rem + 0.5f ) continue;
++			const float t2 = Max( arrB, cands[b].rem );
++			const float waitB = Max( 0.f, cands[b].rem - arrB );
++			if ( t2 >= w.horizon || ( cands[b].kind > Yellow && waitB > 2.5f ) ) continue;
++			const float val2 = DuelItemIntrinsicValue( st1, cands[b].kind, cands[b].ammoGun,
++				duel.occ.estHp, duel.occ.estArmor, estFp, cands[b].reach, regime, w );
++			if ( val2 <= 0.01f ) continue;
++			const float disc2 = DuelChainDiscount( t2, w );
++			const float waitPenB = ( cands[b].kind <= Yellow ? w.wWaitMajor : w.wWaitOther ) * waitB * 0.6f;
++			const float riskPenB = w.wRiskWeak * cands[b].threat * weakFactor * 0.45f;
++			const float scAB = cands[a].score1 + w.wChain2 * ( val2 * disc2 - waitPenB - riskPenB );
++			if ( scAB > totalScore[a] ) {
++				totalScore[a] = scAB;
++				bestB[a] = b;
++				bestTB[a] = t2;
++			}
++			if ( nPairs < 5 || scAB > topPairs[nPairs - 1].score ) {
++				DuelSimState st2 = st1;
++				st2.Apply( cands[b].kind, cands[b].ammoGun );
++				int pos = nPairs < 5 ? nPairs++ : 4;
++				topPairs[pos] = { a, b, t2, scAB, st2 };
++				while ( pos > 0 && topPairs[pos].score > topPairs[pos - 1].score ) {
++					const PairEntry tmp = topPairs[pos - 1];
++					topPairs[pos - 1] = topPairs[pos];
++					topPairs[pos] = tmp;
++					--pos;
++				}
++			}
++		}
++	}
++
++	const int limitC = Min( nCand, 10 );
++	for ( int p = 0; p < nPairs; ++p ) {
++		const int a = topPairs[p].a;
++		const int b = topPairs[p].b;
++		for ( int c = 0; c < limitC; ++c ) {
++			if ( c == a || c == b ) continue;
++			if ( ( cands[c].kind == cands[a].kind || cands[c].kind == cands[b].kind ) &&
++				 DuelNodeGun( cands[c].kind ) >= 5 ) continue;
++			const float legBC = DuelTravelItemToItem(
++				cands[b].graphIdx, cands[b].zone, cands[b].appZone, cands[b].origin,
++				cands[c].graphIdx, cands[c].zone, cands[c].appZone, cands[c].origin );
++			if ( legBC < 0.f ) continue;
++			const float arrC = topPairs[p].t2 + legBC;
++			const float t3 = Max( arrC, cands[c].rem );
++			const float waitC = Max( 0.f, cands[c].rem - arrC );
++			if ( t3 >= w.horizon || ( cands[c].kind > Yellow && waitC > 2.5f ) ) continue;
++			const float val3 = DuelItemIntrinsicValue( topPairs[p].st2, cands[c].kind, cands[c].ammoGun,
++				duel.occ.estHp, duel.occ.estArmor, estFp, cands[c].reach, regime, w );
++			if ( val3 <= 0.01f ) continue;
++			const float waitPenC = ( cands[c].kind <= Yellow ? w.wWaitMajor : w.wWaitOther ) * waitC * 0.4f;
++			const float riskPenC = w.wRiskWeak * cands[c].threat * weakFactor * 0.30f;
++			const float scABC = topPairs[p].score + w.wChain3 * ( val3 * DuelChainDiscount( t3, w ) - waitPenC - riskPenC );
++			if ( scABC > totalScore[a] ) {
++				totalScore[a] = scABC;
++				bestB[a] = b;
++				bestC[a] = c;
++				bestTB[a] = topPairs[p].t2;
++				bestTC[a] = t3;
++			}
++		}
++	}
++
++	int bestCandIdx = -1;
++	for ( int a = 0; a < nCand; ++a ) {
++		if ( !cands[a].stop1Allowed ) continue;
++		if ( totalScore[a] > res.rowScores[cands[a].row] ) {
++			res.rowScores[cands[a].row] = totalScore[a];
++		}
++		if ( totalScore[a] > res.bestScore ) {
++			res.bestScore = totalScore[a];
++			res.bestRow = cands[a].row;
++			bestCandIdx = a;
++		}
++	}
++
++	if ( canStage && routeMask[8] && regime != REGIME_ARM_UP ) {
++		float stageScore = w.wHold;
++		if ( bestCandIdx >= 0 && cands[bestCandIdx].kind <= Red && cands[bestCandIdx].wait >= 0.8f ) {
++			stageScore = Max( stageScore, res.bestScore + 0.45f );
++		}
++		res.rowScores[8] = stageScore;
++		if ( stageScore > res.bestScore ) {
++			res.bestScore = stageScore;
++			res.bestRow = 8;
++			bestCandIdx = -1;
++		}
++	}
++
++	if ( canHunt && routeMask[9] ) {
++		float huntScore = -1e6f;
++		const bool freeImmediateMajor = bestCandIdx >= 0 && cands[bestCandIdx].kind <= Red && cands[bestCandIdx].t1 <= 3.8f;
++		if ( regime == REGIME_SPAWN_CONTROL && duel.postKillBranch == 2 ) {
++			const float baseSpawn = freeImmediateMajor ? 8.8f : Max( 12.0f, res.bestScore + 1.5f );
++			huntScore = baseSpawn + duel.inferredSpawnConf * 1.5f + ( duel.spawnPeekUntil > obs.now ? 2.5f : 0.f );
++		} else if ( armedCore && ( regime == REGIME_IN_CONTROL || enemyConfirmedWeak ) ) {
++			const float discH = DuelChainDiscount( huntEta, w );
++			huntScore = w.wHunt * idMath::ClampFloat( 0.f, 1.8f, relStrength ) * discH;
++			if ( enemyConfirmedWeak && myEhp >= estEhp + 35.f && !freeImmediateMajor && huntEta <= 4.5f ) {
++				huntScore = Max( huntScore, res.bestScore * 0.85f ) + 4.8f * Max( 0.40f, discH * 0.25f );
++			}
++			if ( duel.enemyVisible && duel.occ.estHp <= 35.f && !freeImmediateMajor ) {
++				huntScore = Max( huntScore, res.bestScore + 1.2f ) + 3.8f;
++			}
++			if ( enemyFleeing && relStrength > 0.15f ) {
++				huntScore += 1.4f;
++			}
++			if ( prevRow == 9 ) huntScore += w.wHysteresis;
++		} else if ( warmup ) {
++			huntScore = 3.5f * DuelChainDiscount( huntEta, w );
++		}
++		res.rowScores[9] = huntScore;
++		if ( huntScore > res.bestScore ) {
++			res.bestScore = huntScore;
++			res.bestRow = 9;
++			bestCandIdx = -1;
++		}
++	}
++
++	if ( bestCandIdx >= 0 ) {
++		res.stopCount = 1;
++		res.stopKind[0] = cands[bestCandIdx].kind;
++		res.stopTime[0] = cands[bestCandIdx].t1;
++		if ( bestB[bestCandIdx] >= 0 ) {
++			res.stopCount = 2;
++			res.stopKind[1] = cands[bestB[bestCandIdx]].kind;
++			res.stopTime[1] = bestTB[bestCandIdx];
++			if ( bestC[bestCandIdx] >= 0 ) {
++				res.stopCount = 3;
++				res.stopKind[2] = cands[bestC[bestCandIdx]].kind;
++				res.stopTime[2] = bestTC[bestCandIdx];
++			}
++		}
++	} else if ( res.bestRow == 8 ) {
++		res.stopCount = 1;
++		res.stopKind[0] = Hold;
++		res.stopTime[0] = 0.f;
++	} else if ( res.bestRow == 9 ) {
++		res.stopCount = 1;
++		res.stopKind[0] = Chase;
++		res.stopTime[0] = huntEta;
++	}
++	return res;
++}
+diff --git a/src/game/bots/DuelMovement.inc b/src/game/bots/DuelMovement.inc
+index 3692192..579ac36 100644
+--- a/src/game/bots/DuelMovement.inc
++++ b/src/game/bots/DuelMovement.inc
+@@ -750,8 +750,7 @@ bool rvBot::DuelCombatMove( idPlayer *self, usercmd_t &cmd, const idVec3 &routeD
+ 		}
+ 	}
+ 
+-	const float valEdge = ( ownStack - duel.estimate ) +
+-		25.f * idMath::ClampFloat( -1.5f, 1.5f, duel.policy.scores.value );
++	const float valEdge = float( ownStack - duel.estimate );
+ 	const int myGun = DuelEquipped( self );
+ 	const bool armedAny = myGun >= 1;
+ 	const bool pressChase = !warmup && ( DuelShouldPressChase( duel, ownStack, armedAny, now,
+diff --git a/src/game/bots/DuelOccupancy.h b/src/game/bots/DuelOccupancy.h
+new file mode 100644
+index 0000000..f601c4d
+--- /dev/null
++++ b/src/game/bots/DuelOccupancy.h
+@@ -0,0 +1,466 @@
++#pragma once
++#include "DuelZoneGraph.h"
++#include "Q4Policy.h"
++
++struct DuelOccupancyPriors {
++	float diffRate = 0.80f;
++	float attrMajor = 1.00f;
++	float attrYa = 1.20f;
++	float attrCore = 1.20f;
++	float clearFactor = 0.86f;
++	float mixFloor = 0.16f;
++	float sightSelf = 0.80f;
++	float audioSigma = 480.f;
++};
++
++struct DuelOccupancy {
++	float occ[32] = {};
++	int numZones = 0;
++	int lastUpdateMs = 0;
++	int lastSightMs = 0;
++	int lastSightZone = -1;
++	int lastAudioMs = 0;
++	int lastAudioZone = -1;
++	int postFragMs = 0;
++	bool initialized = false;
++
++	float estHp = 125.f;
++	float estArmor = 0.f;
++	float estFirepower = 0.f;
++	bool estOwned[8] = { true, false, false, false, false, false, false, false };
++	int estAmmo[8] = {};
++
++	uint32_t threatMask[32] = {};
++	uint32_t itemReach5Mask[128] = {};
++	int cachedReachItems = 0;
++	int diffDeg[32] = {};
++	int diffDst[32][16] = {};
++	float diffInvT[32][16] = {};
++
++	void RebuildCache() {
++		for ( int z = 0; z < numZones; ++z ) {
++			uint32_t tm = duelGraph.zoneVisMask[z];
++			for ( int src = 0; src < numZones; ++src ) {
++				const float t = duelGraph.zoneTravelSec[src][z];
++				if ( t >= 0.f && t <= 2.2f ) tm |= ( 1u << src );
++			}
++			threatMask[z] = tm;
++
++			int deg = 0;
++			uint32_t seenMask = 0;
++			for ( const auto &e : duelGraph.zones[z].edges ) {
++				if ( e.to < 0 || e.to >= numZones || e.to == z || ( seenMask & ( 1u << e.to ) ) ) continue;
++				seenMask |= 1u << e.to;
++				float tUv = duelGraph.zoneTravelSec[z][e.to];
++				if ( tUv <= 0.f ) tUv = Max( 0.6f, ( duelGraph.zonePos[e.to] - duelGraph.zonePos[z] ).Length() / 380.f );
++				diffDst[z][deg] = e.to;
++				diffInvT[z][deg] = 1.f / Max( 0.5f, tUv );
++				if ( ++deg == 16 ) break;
++			}
++			diffDeg[z] = deg;
++		}
++		cachedReachItems = 0;
++		if ( !duelGraph.zoneToItemSec.empty() ) {
++			cachedReachItems = Min( 128, int( duelGraph.zoneToItemSec[0].size() ) );
++			for ( int gi = 0; gi < cachedReachItems; ++gi ) {
++				uint32_t rm = 0;
++				for ( int z = 0; z < numZones && z < int( duelGraph.zoneToItemSec.size() ); ++z ) {
++					const float sec = duelGraph.zoneToItemSec[z][gi];
++					if ( sec >= 0.f && sec <= 5.0f ) rm |= ( 1u << z );
++				}
++				itemReach5Mask[gi] = rm;
++			}
++		}
++	}
++
++	void Normalize() {
++		if ( numZones <= 0 ) return;
++		float sum = 0.f;
++		for ( int z = 0; z < numZones; ++z ) {
++			if ( occ[z] < 0.f || !std::isfinite( occ[z] ) ) occ[z] = 0.f;
++			sum += occ[z];
++		}
++		if ( sum <= 1e-6f ) {
++			const float u = 1.f / float( numZones );
++			for ( int z = 0; z < numZones; ++z ) occ[z] = u;
++			return;
++		}
++		const float inv = 1.f / sum;
++		for ( int z = 0; z < numZones; ++z ) occ[z] *= inv;
++	}
++
++	void RecomputeFirepower() {
++		float fp = 0.f;
++		if ( estOwned[5] ) fp += float( 8 * estAmmo[5] );
++		if ( estOwned[6] ) fp += float( 8 * estAmmo[6] );
++		if ( estOwned[7] ) fp += float( estAmmo[7] );
++		estFirepower = Min( 100.f, fp );
++	}
++
++	float EstEhp() const {
++		const float h = Max( 0.f, estHp );
++		const float a = Max( 0.f, estArmor );
++		return Min( h / 0.34f, h + a );
++	}
++
++	void Reset( int now ) {
++		numZones = Min( 32, int( duelGraph.zones.size() ) );
++		for ( int z = 0; z < 32; ++z ) occ[z] = 0.f;
++		if ( numZones > 0 ) {
++			const float u = 1.f / float( numZones );
++			for ( int z = 0; z < numZones; ++z ) occ[z] = u;
++		}
++		lastUpdateMs = now;
++		lastSightMs = 0;
++		lastSightZone = -1;
++		lastAudioMs = 0;
++		lastAudioZone = -1;
++		postFragMs = 0;
++		estHp = 125.f;
++		estArmor = 0.f;
++		estFirepower = 0.f;
++		for ( int g = 0; g < 8; ++g ) {
++			estOwned[g] = ( g == 0 );
++			estAmmo[g] = ( g == 0 ) ? 40 : 0;
++		}
++		RebuildCache();
++		initialized = numZones > 0;
++	}
++
++	void EnsureInit( int now ) {
++		const int nz = Min( 32, int( duelGraph.zones.size() ) );
++		if ( !initialized || numZones != nz ) {
++			Reset( now );
++		}
++	}
++
++	int NearestZone( const idVec3 &pos ) const {
++		if ( numZones <= 0 ) return -1;
++		int best = 0;
++		float bestD2 = idMath::INFINITY;
++		for ( int z = 0; z < numZones; ++z ) {
++			const idVec3 d = duelGraph.zonePos[z] - pos;
++			const float d2 = d.x * d.x + d.y * d.y + 4.f * d.z * d.z;
++			if ( d2 < bestD2 ) {
++				bestD2 = d2;
++				best = z;
++			}
++		}
++		return best;
++	}
++
++	void OnSight( int now, int enemyNode, const idVec3 &enemyOrigin, int enemyGun ) {
++		EnsureInit( now );
++		if ( numZones <= 0 ) return;
++		int z = duelGraph.ZoneForNode( enemyNode );
++		if ( z < 0 || z >= numZones ) z = NearestZone( enemyOrigin );
++		const float bg = 0.20f / float( numZones );
++		for ( int i = 0; i < numZones; ++i ) occ[i] = bg;
++		occ[z] += 0.80f;
++		Normalize();
++		lastSightMs = now;
++		lastSightZone = z;
++		if ( enemyGun >= 1 && enemyGun < 8 ) {
++			estOwned[enemyGun] = true;
++			if ( enemyGun == 5 && estAmmo[5] < 6 ) estAmmo[5] = 6;
++			else if ( enemyGun == 6 && estAmmo[6] < 5 ) estAmmo[6] = 5;
++			else if ( enemyGun == 7 && estAmmo[7] < 60 ) estAmmo[7] = 60;
++			RecomputeFirepower();
++		}
++	}
++
++	void OnAudio( int now, const idVec3 &cuePos, int eventKind, int heardGun, float sigma ) {
++		EnsureInit( now );
++		if ( numZones <= 0 ) return;
++		const float invSig = 1.f / Max( 128.f, sigma );
++		int bestZ = -1;
++		float bestLike = -1.f;
++		for ( int z = 0; z < numZones; ++z ) {
++			const float d = ( duelGraph.zones[z].centroid - cuePos ).Length();
++			const float like = idMath::Exp( -d * invSig ) + 0.25f;
++			occ[z] *= like;
++			if ( like > bestLike ) {
++				bestLike = like;
++				bestZ = z;
++			}
++		}
++		Normalize();
++		lastAudioMs = now;
++		lastAudioZone = bestZ;
++		if ( heardGun >= 1 && heardGun < 8 ) {
++			estOwned[heardGun] = true;
++			if ( heardGun == 5 && estAmmo[5] < 5 ) estAmmo[5] = 5;
++			else if ( heardGun == 6 && estAmmo[6] < 4 ) estAmmo[6] = 4;
++			else if ( heardGun == 7 && estAmmo[7] < 50 ) estAmmo[7] = 50;
++			RecomputeFirepower();
++		}
++		if ( eventKind >= 5 && eventKind <= 7 ) {
++			OnPainHeard( eventKind );
++		}
++	}
++
++	void OnPickup( int now, int itemZone, int itemKind, bool ambiguous, uint32_t plausibleZoneMask ) {
++		EnsureInit( now );
++		if ( numZones <= 0 ) return;
++		if ( !ambiguous && itemZone >= 0 && itemZone < numZones ) {
++			for ( int z = 0; z < numZones; ++z ) occ[z] *= 0.45f;
++			occ[itemZone] += 0.55f;
++			Normalize();
++			lastAudioMs = now;
++			lastAudioZone = itemZone;
++			const int apG = q4ntum::armorGain( itemKind );
++			const int ovG = q4ntum::overhealGain( itemKind );
++			const int bsG = q4ntum::baseHealthGain( itemKind );
++			if ( apG > 0 ) estArmor = Min( 200.f, estArmor + float( apG ) );
++			if ( ovG > 0 ) estHp = Min( 200.f, estHp + float( ovG ) );
++			if ( bsG > 0 && estHp < 100.f ) estHp = Min( 100.f, estHp + float( bsG ) );
++			if ( itemKind == q4ntum::Rocket ) {
++				estOwned[5] = true;
++				estAmmo[5] = Min( 30, estAmmo[5] + 5 );
++				RecomputeFirepower();
++			} else if ( itemKind == q4ntum::Rail ) {
++				estOwned[6] = true;
++				estAmmo[6] = Min( 25, estAmmo[6] + 5 );
++				RecomputeFirepower();
++			} else if ( itemKind == q4ntum::Lightning ) {
++				estOwned[7] = true;
++				estAmmo[7] = Min( 200, estAmmo[7] + 50 );
++				RecomputeFirepower();
++			}
++		} else if ( ambiguous && plausibleZoneMask != 0 ) {
++			for ( int z = 0; z < numZones; ++z ) {
++				occ[z] *= ( plausibleZoneMask & ( 1u << z ) ) ? 5.f : 0.25f;
++			}
++			Normalize();
++			lastAudioMs = now;
++		}
++	}
++
++	void OnDamageDealt( int band, bool armorHit ) {
++		const float dmg = 12.f + 25.f * float( band );
++		if ( armorHit ) {
++			const float apDmg = dmg * ( 2.f / 3.f );
++			estArmor = Max( 0.f, estArmor - apDmg );
++			estHp = Max( 1.f, estHp - ( dmg - apDmg ) );
++		} else {
++			estArmor = 0.f;
++			estHp = Max( 1.f, estHp - dmg );
++		}
++	}
++
++	void OnPainHeard( int painKind ) {
++		if ( painKind == 5 ) estHp = Min( estHp, 25.f );
++		else if ( painKind == 6 ) estHp = Min( estHp, 50.f );
++		else if ( painKind == 7 ) estHp = Min( estHp, 75.f );
++	}
++
++	void OnEnemyFrag( int now, const idVec3 &selfPos ) {
++		EnsureInit( now );
++		postFragMs = now;
++		estHp = 125.f;
++		estArmor = 0.f;
++		estFirepower = 0.f;
++		for ( int g = 0; g < 8; ++g ) {
++			estOwned[g] = ( g == 0 );
++			estAmmo[g] = ( g == 0 ) ? 40 : 0;
++		}
++		const int ns = int( duelGraph.spawns.size() );
++		if ( numZones <= 0 || ns <= 0 ) return;
++		int idx[64];
++		float d2[64];
++		const int count = Min( ns, 64 );
++		for ( int i = 0; i < count; ++i ) {
++			idx[i] = i;
++			d2[i] = ( duelGraph.spawns[i].origin - selfPos ).LengthSqr();
++		}
++		for ( int i = 0; i < count; ++i ) {
++			for ( int j = i + 1; j < count; ++j ) {
++				if ( d2[idx[j]] > d2[idx[i]] ) {
++					const int tmp = idx[i];
++					idx[i] = idx[j];
++					idx[j] = tmp;
++				}
++			}
++		}
++		for ( int z = 0; z < numZones; ++z ) occ[z] = 0.f;
++		const int farHalf = Max( 1, count / 2 );
++		const float farW = 0.85f / float( farHalf );
++		const float nearW = count > farHalf ? ( 0.15f / float( count - farHalf ) ) : 0.f;
++		for ( int rank = 0; rank < count; ++rank ) {
++			const int z = duelGraph.spawns[idx[rank]].zone;
++			if ( z >= 0 && z < numZones ) {
++				occ[z] += ( rank < farHalf ) ? farW : nearW;
++			}
++		}
++		Normalize();
++	}
++
++	void OnSpawnPortalZone( int now, int spawnZone ) {
++		EnsureInit( now );
++		if ( spawnZone < 0 || spawnZone >= numZones ) return;
++		for ( int z = 0; z < numZones; ++z ) occ[z] *= 0.12f;
++		occ[spawnZone] += 0.88f;
++		Normalize();
++		lastAudioMs = now;
++		lastAudioZone = spawnZone;
++	}
++
++	template <typename RemFn>
++	void Step( int now, const idVec3 &selfPos, const idVec3 &selfForward, int myZone, bool enemyVisible,
++			const q4ntum::Node *nodes, int nNodes, const int *nodeZones,
++			RemFn remFn, const DuelOccupancyPriors &priors ) {
++		EnsureInit( now );
++		if ( numZones <= 0 ) return;
++		const float dt = lastUpdateMs > 0 ? idMath::ClampFloat( 0.f, 0.5f, ( now - lastUpdateMs ) * 0.001f ) : 0.f;
++		lastUpdateMs = now;
++
++		if ( dt > 0.f ) {
++			if ( estHp > 100.f ) {
++				estHp = Max( 100.f, estHp - dt );
++			} else if ( !enemyVisible && ( lastSightMs <= 0 || now - lastSightMs > 2500 ) ) {
++				estHp = Min( 100.f, estHp + dt * 5.f );
++			}
++			if ( !enemyVisible && ( lastSightMs <= 0 || now - lastSightMs > 6000 ) && estFirepower < 60.f ) {
++				estFirepower = Min( 60.f, estFirepower + dt * 4.f );
++			}
++		}
++		if ( enemyVisible ) return;
++
++		if ( dt > 0.f ) {
++			float attract[32];
++			for ( int z = 0; z < numZones; ++z ) attract[z] = 1.f;
++			const float coreMult = estFirepower < 40.f ? 1.4f : 0.5f;
++			for ( int i = 0; i < nNodes; ++i ) {
++				const int z = nodeZones[i];
++				if ( z < 0 || z >= numZones ) continue;
++				const int k = nodes[i].kind;
++				if ( k > q4ntum::Rocket ) continue;
++				if ( remFn( i ) <= 8.f ) {
++					if ( k <= q4ntum::Red ) attract[z] += priors.attrMajor;
++					else if ( k == q4ntum::Yellow ) attract[z] += priors.attrYa;
++					else attract[z] += priors.attrCore * coreMult;
++				}
++			}
++			float nextOcc[32] = {};
++			const float leaveBase = Min( 0.85f, priors.diffRate * dt );
++			for ( int u = 0; u < numZones; ++u ) {
++				const float pu = occ[u];
++				if ( pu <= 1e-8f ) continue;
++				const int deg = diffDeg[u];
++				if ( deg <= 0 ) {
++					nextOcc[u] += pu;
++					continue;
++				}
++				float wSum = 0.f;
++				float wt[16];
++				for ( int d = 0; d < deg; ++d ) {
++					const float w = attract[diffDst[u][d]] * diffInvT[u][d];
++					wt[d] = w;
++					wSum += w;
++				}
++				if ( wSum <= 1e-8f ) {
++					nextOcc[u] += pu;
++					continue;
++				}
++				nextOcc[u] += pu * ( 1.f - leaveBase );
++				const float scale = ( pu * leaveBase ) / wSum;
++				for ( int d = 0; d < deg; ++d ) {
++					nextOcc[diffDst[u][d]] += wt[d] * scale;
++				}
++			}
++			for ( int z = 0; z < numZones; ++z ) occ[z] = nextOcc[z];
++		}
++
++		if ( myZone >= 0 && myZone < numZones ) {
++			const uint32_t vis = duelGraph.zoneVisMask[myZone];
++			for ( int z = 0; z < numZones; ++z ) {
++				if ( !( vis & ( 1u << z ) ) ) continue;
++				if ( z == myZone ) {
++					occ[z] *= priors.clearFactor * 0.70f;
++				} else {
++					const idVec3 delta = duelGraph.zonePos[z] - selfPos;
++					const float dist = delta.Length();
++					if ( dist > 1.f && dist < 1100.f && ( delta * selfForward ) > 0.55f * dist ) {
++						occ[z] *= priors.clearFactor;
++					}
++				}
++			}
++		}
++		Normalize();
++		if ( dt > 0.f && priors.mixFloor > 0.f ) {
++			const float mix = Min( 0.5f, priors.mixFloor * dt );
++			const float add = mix / float( numZones );
++			for ( int z = 0; z < numZones; ++z ) {
++				occ[z] = occ[z] * ( 1.f - mix ) + add;
++			}
++		}
++	}
++
++	float EnemyReachProb( int graphItemIdx, int appZone, float maxSec ) const {
++		if ( numZones <= 0 ) return 0.5f;
++		if ( graphItemIdx >= 0 && graphItemIdx < cachedReachItems && maxSec == 5.0f && appZone < 0 ) {
++			uint32_t m = itemReach5Mask[graphItemIdx];
++			float prob = 0.f;
++			while ( m ) {
++				const int z = __builtin_ctz( m );
++				m &= m - 1;
++				prob += occ[z];
++			}
++			return prob;
++		}
++		float prob = 0.f;
++		for ( int z = 0; z < numZones; ++z ) {
++			float sec = ( graphItemIdx >= 0 && z < int( duelGraph.zoneToItemSec.size() ) &&
++				graphItemIdx < int( duelGraph.zoneToItemSec[z].size() ) )
++				? duelGraph.zoneToItemSec[z][graphItemIdx] : -1.f;
++			if ( sec < 0.f && appZone >= 0 && appZone < numZones ) {
++				const float az = duelGraph.zoneTravelSec[z][appZone];
++				if ( az >= 0.f ) sec = az + 0.85f;
++			}
++			if ( sec >= 0.f && sec <= maxSec ) prob += occ[z];
++		}
++		return prob;
++	}
++
++	float EnemyFirstProb( int graphItemIdx, int appZone, float myEta ) const {
++		return EnemyReachProb( graphItemIdx, appZone, Max( 0.f, myEta - 0.4f ) );
++	}
++
++	float ZoneThreat( int targetZone ) const {
++		if ( targetZone < 0 || targetZone >= numZones ) return 0.f;
++		uint32_t m = threatMask[targetZone];
++		float sum = 0.f;
++		while ( m ) {
++			const int z = __builtin_ctz( m );
++			m &= m - 1;
++			sum += occ[z];
++		}
++		return Min( 1.f, sum );
++	}
++
++	int TopZone( float &outProb ) const {
++		int best = -1;
++		outProb = -1.f;
++		for ( int z = 0; z < numZones; ++z ) {
++			if ( occ[z] > outProb ) {
++				outProb = occ[z];
++				best = z;
++			}
++		}
++		return best;
++	}
++
++	bool Equals( const DuelOccupancy &other ) const {
++		if ( numZones != other.numZones || postFragMs != other.postFragMs ||
++			 estHp != other.estHp || estArmor != other.estArmor || estFirepower != other.estFirepower ) {
++			return false;
++		}
++		for ( int g = 0; g < 8; ++g ) {
++			if ( estOwned[g] != other.estOwned[g] || estAmmo[g] != other.estAmmo[g] ) return false;
++		}
++		for ( int z = 0; z < numZones; ++z ) {
++			if ( occ[z] != other.occ[z] ) return false;
++		}
++		return true;
++	}
++};
+diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
+index 29d5bfa..4c71e1a 100644
+--- a/src/game/bots/DuelPerception.inc
++++ b/src/game/bots/DuelPerception.inc
+@@ -239,6 +239,7 @@ void rvBotManager::SoundCue( idEntity *from, DuelCue kind, const idSoundShader *
+ 				if ( kind == DUEL_PAIN ) {
+ 					d.policy.pain = d.policy.sound;
+ 					d.policy.hearPain( cue.time, event );
++					d.occ.OnPainHeard( event );
+ 					if ( event == 5 || event == 6 ) {
+ 						d.enemyPainLowTime = cue.time;
+ 						d.unseenHpRecovery = 0.f;
+@@ -408,8 +409,12 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 				idVec3 avgPos = vec3_zero;
+ 				int nMaj = 0;
+ 				bool anyGain = false;
++				uint32_t plausibleZoneMask = 0;
+ 				for ( int i = 0; i < int( duel.meta.size() ); ++i ) {
+ 					if ( !memory.nodes[i].plausible ) continue;
++					if ( duel.meta[i].zoneId >= 0 && duel.meta[i].zoneId < 32 ) {
++						plausibleZoneMask |= ( 1u << duel.meta[i].zoneId );
++					}
+ 					const int k = memory.nodes[i].kind;
+ 					if ( k <= q4ntum::Yellow || k == q4ntum::Bubble || k == q4ntum::LargeHealth ||
+ 						 k == q4ntum::SmallHealth || k == q4ntum::Shard ) {
+@@ -423,6 +428,9 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 					}
+ 				}
+ 				if ( anyGain ) duel.lastEnemyPickupGainTime = now;
++				if ( plausibleZoneMask ) {
++					duel.occ.OnPickup( now, -1, -1, true, plausibleZoneMask );
++				}
+ 				if ( nMaj > 0 && sharedKind >= 0 && sharedKind <= q4ntum::Yellow ) {
+ 					duel.lastEnemyMajorNode = -1;
+ 					duel.lastEnemyMajorTime = now;
+@@ -496,6 +504,7 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 					}
+ 				}
+ 			} else {
++				duel.occ.OnPickup( now, meta.zoneId, node.kind, false, 0 );
+ 				duel.unseenHpRecovery = 0.f;
+ 				duel.unseenRecoveryTime = now;
+ 				duel.estimate = int( memory.stack( now ) );
+@@ -545,6 +554,11 @@ void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
+ 				meta.ammoGun = DuelAmmoGun( e->GetEntityDefName() );
+ 			}
+ 			meta.navNode = navMesh.IsValid() ? navMesh.FindNearestNode( meta.origin ) : -1;
++			meta.graphItemIdx = duelGraph.ItemIndexForEntity( meta.entity );
++			meta.zoneId = meta.graphItemIdx >= 0 ? duelGraph.items[meta.graphItemIdx].zone :
++				duelGraph.ZoneForNode( meta.navNode );
++			meta.lowCeiling = ( DuelNodeGun( kind ) >= 0 ) &&
++				!DuelMapClear( self, meta.origin + idVec3( 0, 0, 16 ), meta.origin + idVec3( 0, 0, 72 ) );
+ 			if ( pickup && gameLocal.mpGame.GetGameState() &&
+ 				 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON ) {
+ 				meta.lastPresent = obs.now;
+@@ -552,8 +566,27 @@ void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
+ 			duel.meta.push_back( meta );
+ 		}
+ 		duel.policy.layout();
++		for ( int i = 0; i < int( duel.meta.size() ); ++i ) {
++			DuelNodeMeta &meta = duel.meta[i];
++			const int gi = meta.graphItemIdx;
++			if ( gi < 0 || gi >= int( duelGraph.itemTravelSec.size() ) ) continue;
++			bool hasIn = false;
++			for ( int r = 0; r < int( duelGraph.itemTravelSec.size() ); ++r ) {
++				if ( r != gi && duelGraph.itemTravelSec[r][gi] > 0.f ) {
++					hasIn = true;
++					break;
++				}
++			}
++			if ( !hasIn && meta.navNode >= 0 ) {
++				idVec3 appE, appL;
++				if ( DuelApproach( obs.origin, meta, appE, appL ) && meta.approachNode >= 0 ) {
++					meta.approachZone = duelGraph.ZoneForNode( meta.approachNode );
++				}
++			}
++		}
+ 		BuildStageCache( self );
+ 		BuildSpawnCache( self );
++		duel.occ.Reset( obs.now );
+ 	}
+ 	for ( int i = 0; i < int( duel.meta.size() ); ++i ) {
+ 		DuelNodeMeta &meta = duel.meta[i];
+@@ -698,6 +731,7 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 		duel.lastSight = enemyLastSeenTime = duel.lastEvidence = obs.now;
+ 		duel.threat = enemyLastSeenOrigin;
+ 		duel.confidence = 1.f;
++		duel.occ.OnSight( obs.now, -1, enemyLastSeenOrigin, duel.enemyWeapon );
+ 	} else {
+ 		duel.enemyChatting = false;
+ 		if ( enemy.GetEntity() != NULL ) {
+@@ -731,6 +765,9 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 		duel.cueTime = cue.time;
+ 		duel.cuePoint = duel.threat;
+ 		obs.heard = true;
++		const int heardGun = ( cue.kind == DUEL_FIRE || cue.kind == DUEL_DRAW ) ? duel.policy.sound.gun : -1;
++		const int painKind = cue.kind == DUEL_PAIN ? duel.policy.pain.kind : 0;
++		duel.occ.OnAudio( cue.time, duel.threat, painKind, heardGun, 380.f );
+ 		if ( duel.postKillTime > 0 && cue.time - duel.postKillTime >= 300 && cue.time - duel.postKillTime <= 5000 ) {
+ 			UpdatePostKillSpawnAudio( self, cue.time, cue.sector, cue.range, false, -1 );
+ 		}
+@@ -751,6 +788,7 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 		duel.lastOwnPickupTime = obs.now;
+ 		DuelClearEnemyLifeNotes( duel );
+ 		DuelClearPostKill( duel );
++		duel.occ.Reset( obs.now );
+ 		duel.lastObsEnemyFireTime = 0;
+ 		duel.chipPeekCooldown = 0;
+ 		for ( int g = 0; g < 8; ++g ) {
+@@ -776,7 +814,21 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 	}
+ 
+ 	const int tick = gameLocal.GetMSec();
+-	if ( obs.now < duel.decision && obs.now + tick >= duel.decision ) ObserveStops( self, obs );
++	if ( obs.now < duel.decision && obs.now + tick >= duel.decision ) {
++		ObserveStops( self, obs );
++		const int nNodes = Min( 128, int( duel.policy.nodes.size() ) );
++		if ( nNodes > 0 ) {
++			int nodeZones[128];
++			for ( int i = 0; i < nNodes; ++i ) nodeZones[i] = duel.meta[i].zoneId;
++			const int myZone = duel.occ.NearestZone( obs.origin );
++			duel.occ.Step( obs.now, obs.origin, self->viewAngles.ToForward(), myZone, duel.enemyVisible,
++				duel.policy.nodes.data(), nNodes, nodeZones,
++				[&]( int idx ) { return DuelNodeRemaining( duel.policy.nodes[idx], duel.meta[idx], obs.now ); },
++				DuelDefaultWeights().occ );
++			const int minEst = ( duel.enemyVisible && duel.lastDealHitTime > 0 && obs.now - duel.lastDealHitTime <= 2000 ) ? 1 : 40;
++			duel.estimate = idMath::ClampInt( minEst, 400, int( duel.occ.estHp + duel.occ.estArmor ) );
++		}
++	}
+ 	if ( obs.now >= duel.decision ) {
+ 		const bool padLaunching = !self->pfl.onGround && self->GetPhysics()->GetLinearVelocity().z > 400.f;
+ 		const float flatSpd = self->GetPhysics()->GetLinearVelocity().ToVec2().Length();
+diff --git a/src/game/bots/DuelTactics.inc b/src/game/bots/DuelTactics.inc
+index 4fddc49..827d934 100644
+--- a/src/game/bots/DuelTactics.inc
++++ b/src/game/bots/DuelTactics.inc
+@@ -244,6 +244,7 @@ void rvBot::BeginPostKillWindow( idPlayer *self, int now ) {
+ 	duel.recentFragUntil = now + 6500;
+ 	duel.postKillSelfPos = self->GetPhysics()->GetOrigin();
+ 	duel.postKillEnemyPos = lastSightPos;
++	duel.occ.OnEnemyFrag( now, duel.postKillSelfPos );
+ 	if ( !duel.spawnCache.empty() ) {
+ 		duel.inferredSpawnIdx = SelectPostKillFarSpawn( duel.postKillSelfPos, 0, duel.inferredSpawnConf );
+ 	}
+@@ -299,6 +300,7 @@ void rvBot::UpdatePostKillSpawnPortalAudio( idPlayer *self, int now, const idVec
+ 		duel.inferredSpawnIdx = bestIdx;
+ 		duel.inferredSpawnConf = 0.94f;
+ 		duel.inferredSpawnAudioTime = now;
++		duel.occ.OnSpawnPortalZone( now, duelGraph.ZoneForNode( duel.spawnCache[bestIdx].navNode ) );
+ 		if ( bestIdx < 32 ) duel.spawnCheckedMask &= ~( 1u << bestIdx );
+ 		if ( changed ) {
+ 			duel.decision = Min( duel.decision, now );
+@@ -399,6 +401,7 @@ void rvBot::UpdatePostKillSpawnAudio( idPlayer *self, int now, int sector, int r
+ 		duel.inferredSpawnIdx = bestIdx;
+ 		duel.inferredSpawnConf = newConf;
+ 		duel.inferredSpawnAudioTime = now;
++		duel.occ.OnSpawnPortalZone( now, duelGraph.ZoneForNode( duel.spawnCache[bestIdx].navNode ) );
+ 		if ( bestIdx < 32 ) duel.spawnCheckedMask &= ~( 1u << bestIdx );
+ 		if ( changed ) {
+ 			duel.decision = Min( duel.decision, now );
+@@ -573,6 +576,28 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 			meta.touched = 0;
+ 		}
+ 	}
++	if ( nodeIdx >= 0 && !obs.contact && !duel.staging &&
++		 DuelNodeRemaining( duel.policy.nodes[nodeIdx], duel.meta[nodeIdx], obs.now ) <= 0.5f ) {
++		if ( nodeIdx != duel.orbitNode || obs.now < duel.orbitTime ||
++			 ( obs.origin - duel.orbitAnchor ).LengthSqr() > Square( 420.f ) ) {
++			duel.orbitNode = nodeIdx;
++			duel.orbitTime = obs.now;
++			duel.orbitAnchor = obs.origin;
++		} else if ( obs.now - duel.orbitTime >= ( duel.regime == 0 ? 4500 : 7000 ) ) {
++			duel.meta[nodeIdx].avoidUntil = obs.now + 8000;
++			row = -1;
++			nodeIdx = -1;
++			duel.chosenRoute = -1;
++			duel.targetRow = -1;
++			duel.targetNode = -1;
++			duel.nextPlan = 0;
++			duel.orbitNode = -1;
++			duel.orbitTime = 0;
++		}
++	} else if ( nodeIdx < 0 || nodeIdx != duel.orbitNode ) {
++		duel.orbitNode = -1;
++		duel.orbitTime = 0;
++	}
+ 	if ( row < 0 && !duel.policy.scores.utility.empty() ) {
+ 		float bestSc = -1e5f;
+ 		for ( int i = 0; i < int( duel.policy.nodes.size() ); ++i ) {
+@@ -653,10 +678,14 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 				}
+ 			}
+ 		} else {
++			float topOccProb = 0.f;
++			const int topOccZone = duel.occ.TopZone( topOccProb );
++			const idVec3 occPt = ( topOccZone >= 0 && topOccZone < int( duelGraph.zones.size() ) )
++				? duelGraph.zonePos[topOccZone]
++				: idVec3( duel.policy.target[0], duel.policy.target[1], duel.policy.target[2] );
+ 			const idVec3 targetPt = duel.enemyVisible ? enemyLastSeenOrigin :
+ 				( duel.lastSight > 0 && obs.now - duel.lastSight <= 4500 ? duel.sight :
+-				( duel.confidence > 0.35f && obs.now - duel.lastEvidence <= 3500 ? duel.threat :
+-				idVec3( duel.policy.target[0], duel.policy.target[1], duel.policy.target[2] ) ) );
++				( duel.confidence > 0.35f && obs.now - duel.lastEvidence <= 3500 ? duel.threat : occPt ) );
+ 			const int exitNode = navMesh.FindNearestNode( targetPt, 384.f );
+ 			if ( exitNode >= 0 ) {
+ 				dest = navMesh.GetNode( exitNode ).origin;
+diff --git a/src/game/bots/DuelZoneGraph.h b/src/game/bots/DuelZoneGraph.h
+index 6c286be..0800581 100644
+--- a/src/game/bots/DuelZoneGraph.h
++++ b/src/game/bots/DuelZoneGraph.h
+@@ -20,8 +20,21 @@ struct DuelZoneGraph {
+ 	std::vector<int> zoneId;
+ 	std::vector<Anchor> items, spawns;
+ 	std::vector<std::vector<float>> itemTravelSec;
++	std::vector<std::vector<float>> zoneToItemSec;
++	std::vector<std::vector<float>> itemToZoneSec;
+ 	float zoneTravelSec[32][32] = {};
+ 	uint32_t zoneVisMask[32] = {};
++	idVec3 zonePos[32] = {};
++
++	int ZoneForNode( int node ) const {
++		return ( node >= 0 && node < int( zoneId.size() ) ) ? zoneId[node] : -1;
++	}
++	int ItemIndexForEntity( int entity ) const {
++		for ( int i = 0; i < int( items.size() ); ++i ) {
++			if ( items[i].entity == entity ) return i;
++		}
++		return -1;
++	}
+ 
+ 	void Build( const rvNavMesh &mesh, const idList<navLink_t> &links );
+ 	void Export( const rvNavMesh &mesh, const char *path, double ms ) const;
+diff --git a/src/game/bots/DuelZoneGraph.inc b/src/game/bots/DuelZoneGraph.inc
+index 507a265..1e78242 100644
+--- a/src/game/bots/DuelZoneGraph.inc
++++ b/src/game/bots/DuelZoneGraph.inc
+@@ -123,7 +123,9 @@ void DuelZoneGraph::Build( const rvNavMesh &mesh, const idList<navLink_t> &links
+ 	}
+ 	for ( auto *list : { &items, &spawns } )
+ 		for ( auto &a : *list ) if ( a.node >= 0 ) a.zone = zoneId[a.node];
+-	itemTravelSec.resize( items.size() );
++	itemTravelSec.assign( items.size(), {} );
++	itemToZoneSec.assign( items.size(), {} );
++	zoneToItemSec.assign( zones.size(), {} );
+ 	std::vector<int> sources;
+ 	for ( auto &a : items ) sources.push_back( a.node );
+ 	for ( auto &z : zones )
+@@ -135,10 +137,15 @@ void DuelZoneGraph::Build( const rvNavMesh &mesh, const idList<navLink_t> &links
+ 			if ( i < items.size() ) {
+ 				itemTravelSec[i].reserve( items.size() );
+ 				for ( auto &a : items ) itemTravelSec[i].push_back( paths.Seconds( a.node ) );
++				itemToZoneSec[i].reserve( zones.size() );
++				for ( auto &z : zones ) itemToZoneSec[i].push_back( paths.Seconds( z.node ) );
+ 			}
+ 			if ( std::find( sources.begin(), sources.begin() + i, sources[i] ) != sources.begin() + i ) continue;
+-			for ( size_t z = 0; z < zones.size(); ++z ) if ( zones[z].node == sources[i] )
++			for ( size_t z = 0; z < zones.size(); ++z ) if ( zones[z].node == sources[i] ) {
+ 				for ( size_t j = 0; j < zones.size(); ++j ) zoneTravelSec[z][j] = paths.Seconds( zones[j].node );
++				zoneToItemSec[z].reserve( items.size() );
++				for ( auto &a : items ) zoneToItemSec[z].push_back( paths.Seconds( a.node ) );
++			}
+ 		}
+ 	};
+ 	std::thread first( solve, 0 ), second( solve, 1 );
+@@ -147,7 +154,8 @@ void DuelZoneGraph::Build( const rvNavMesh &mesh, const idList<navLink_t> &links
+ 	for ( size_t i = 0; i < zones.size(); ++i ) {
+ 		auto &z = zones[i];
+ 		z.centroid /= float( z.size );
+-		z.floorZ = mesh.GetNode(z.node).origin.z;
++		zonePos[i] = mesh.GetNode(z.node).origin;
++		z.floorZ = zonePos[i].z;
+ 		zoneVisMask[i] |= 1u << i;
+ 		for ( size_t j = 0; j < i; ++j ) {
+ 			trace_t hit;
+diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+index 43a1e50..5950ade 100644
+--- a/src/game/bots/LivePolicy.inc
++++ b/src/game/bots/LivePolicy.inc
+@@ -1,17 +1,27 @@
+-#include <memory>
+-#ifdef __APPLE__
+-#include <mach-o/dyld.h>
+-#include <unistd.h>
+-#endif
+-
+ static idCVar bot_duelBrainPath( "bot_duelBrainPath", "", CVAR_GAME | CVAR_NOCHEAT, "local q4ntum v1 file" );
+ static const char *duelGuns[] = { "weapon_machinegun", "weapon_shotgun", "weapon_hyperblaster",
+ 	"weapon_grenadelauncher", "weapon_nailgun", "weapon_rocketlauncher", "weapon_railgun", "weapon_lightninggun" };
+ 
++static int duelWeaponSlots[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
++static int duelWeaponAmmoIdx[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
++static int duelWeaponCacheTime = -1;
++
++static void DuelEnsureWeaponCache( idPlayer *p ) {
++	if ( !p ) return;
++	if ( duelWeaponCacheTime < 0 || gameLocal.time < duelWeaponCacheTime || duelWeaponSlots[0] < 0 ) {
++		for ( int i = 0; i < 8; ++i ) {
++			duelWeaponSlots[i] = p->GetWeaponIndex( duelGuns[i] );
++			duelWeaponAmmoIdx[i] = duelWeaponSlots[i] > 0 ? p->inventory.AmmoIndexForWeaponClass( duelGuns[i] ) : -1;
++		}
++	}
++	duelWeaponCacheTime = gameLocal.time;
++}
++
+ static int DuelGunForSlot( idPlayer *p, int slot ) {
+ 	if ( slot <= 0 ) return -1;
++	DuelEnsureWeaponCache( p );
+ 	for ( int i = 0; i < 8; ++i ) {
+-		if ( p->GetWeaponIndex( duelGuns[i] ) == slot ) return i;
++		if ( duelWeaponSlots[i] == slot ) return i;
+ 	}
+ 	return -1;
+ }
+@@ -22,11 +32,12 @@ static int DuelEquipped( idPlayer *p ) {
+ 
+ static void DuelBuildWeaponMask( idPlayer *self, bool hasFoe, float range, int activeGun,
+ 		bool mask[8], int slots[8], bool hasAmmo[8] ) {
++	DuelEnsureWeaponCache( self );
+ 	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.f;
+ 	int safeNonSplash = 0;
+ 	for ( int g = 0; g < 8; ++g ) {
+-		slots[g] = self->GetWeaponIndex( duelGuns[g] );
+-		const int ammoIdx = slots[g] > 0 ? self->inventory.AmmoIndexForWeaponClass( duelGuns[g] ) : -1;
++		slots[g] = duelWeaponSlots[g];
++		const int ammoIdx = duelWeaponAmmoIdx[g];
+ 		const bool owned = slots[g] > 0 && slots[g] < MAX_WEAPONS && ( self->inventory.weapons & ( 1u << slots[g] ) );
+ 		const int ammo = ammoIdx > 0 && ammoIdx < MAX_AMMO ? self->inventory.ammo[ammoIdx] : 0;
+ 		hasAmmo[g] = owned && ammo > 0;
+@@ -82,35 +93,6 @@ static const char *DuelModeName( int mode ) {
+ 	return names[idMath::ClampInt( 0, 4, mode )];
+ }
+ 
+-static q4ntum::BrainV1 *DuelBrain() {
+-	static std::unique_ptr<q4ntum::BrainV1> model;
+-	static std::string attempted;
+-	const std::string file = "/baseoq4/bots/q4ntum_brain_v1.bin";
+-	std::string path = bot_duelBrainPath.GetString();
+-	const bool custom = !path.empty();
+-	if ( !custom ) path = cvarSystem->GetCVarString( "fs_basepath" ) + file;
+-	if ( attempted == path ) return model.get();
+-	attempted = path;
+-	model.reset();
+-#ifdef __APPLE__
+-	if ( !custom && access( path.c_str(), R_OK ) != 0 ) {
+-		char exe[4096];
+-		uint32_t n = sizeof exe;
+-		if ( !_NSGetExecutablePath( exe, &n ) ) {
+-			const std::string location = exe;
+-			path = location.substr( 0, location.rfind('/') ) + "/../Resources" + file;
+-		}
+-	}
+-#endif
+-	try {
+-		model = std::make_unique<q4ntum::BrainV1>( path, 192, 36, 8, 5 );
+-		gameLocal.Printf( "q4ntum loaded %s\n", path.c_str() );
+-	} catch ( const std::exception &error ) {
+-		gameLocal.Printf( "q4ntum fallback: %s (%s)\n", path.c_str(), error.what() );
+-	}
+-	return model.get();
+-}
+-
+ static q4ntum::Point DuelPoint( const idVec3 &p ) { return { p.x, p.y, p.z }; }
+ 
+ static int DuelKind( const char *name ) {
+@@ -270,6 +252,7 @@ void rvBotManager::HitCue( int client, int band, bool armor ) {
+ 		DuelMemory &d = bots[client].duel;
+ 		const float beforeRaw = d.policy.stack( gameLocal.time );
+ 		d.policy.hit( gameLocal.time, band, armor );
++		d.occ.OnDamageDealt( band, armor );
+ 		const float afterRaw = d.policy.stack( gameLocal.time );
+ 		const float dmg = 12.f + 25.f * band;
+ 		const float hpDmg = armor ? dmg * ( 1.f / 3.f ) : dmg;
+@@ -279,144 +262,17 @@ void rvBotManager::HitCue( int client, int band, bool armor ) {
+ 	}
+ }
+ 
+-#if defined(__linux__) && defined(Q4NTUM_LEAGUE)
+-#include <random>
+-static idCVar bot_duelRollout( "bot_duelRollout", "0", CVAR_GAME | CVAR_FLOAT, "league exploration temperature", 0, 3 );
+-
+-struct DuelRolloutChoice {
+-	int route = -1;
+-	int weapon = -1;
+-	int mode = q4ntum::Contest;
+-};
+-
+-static DuelRolloutChoice DuelRollout( const q4ntum::Sample &s, const q4ntum::Input &input, q4ntum::Prediction &p,
+-		const q4ntum::State &prior, const std::vector<bool> &routeMask, const std::vector<bool> &weaponMask,
+-		const std::vector<bool> &modeMask ) {
+-	static std::mt19937 rng( cvarSystem->GetCVarInteger( "net_port" ) );
+-	static FILE *out = fopen( "rollout.bin", "wb" );
+-	const float temperature = bot_duelRollout.GetFloat();
+-	std::vector<float> row = { float( s.now ), float( input.mask.size() ), temperature };
+-	row.insert( row.end(), prior.begin(), prior.end() );
+-	row.insert( row.end(), input.obs.begin(), input.obs.end() );
+-	row.insert( row.end(), input.goals.begin(), input.goals.end() );
+-	auto sample = [&]( std::vector<float> &logits, const std::vector<bool> &mask ) {
+-		int choice = -1;
+-		float top = -1e30f, maximum = -1e30f;
+-		for ( size_t i = 0; i < logits.size(); ++i ) {
+-			row.push_back( mask[i] );
+-			if ( mask[i] ) maximum = std::max( maximum, logits[i] );
+-		}
+-		float total = 0, weight = 0;
+-		std::extreme_value_distribution<float> noise;
+-		for ( size_t i = 0; i < logits.size(); ++i ) {
+-			if ( !mask[i] ) continue;
+-			float w = ( logits[i] - maximum ) / temperature;
+-			total += std::exp( w );
+-			float noisy = logits[i] + temperature * noise( rng );
+-			if ( noisy > top ) {
+-				top = noisy;
+-				choice = int( i );
+-				weight = w;
+-			}
+-		}
+-		row.push_back( float( choice ) );
+-		row.push_back( choice < 0 ? 0.f : weight - std::log( total ) );
+-		return choice;
+-	};
+-	DuelRolloutChoice chosen;
+-	chosen.route = sample( p.utility, routeMask );
+-	chosen.weapon = sample( p.weapon, weaponMask );
+-	chosen.mode = sample( p.mode, modeMask );
+-	if ( !out || fwrite( row.data(), sizeof( float ), row.size(), out ) != row.size() || fflush( out ) )
+-		gameLocal.Error( "Cannot write league rollout" );
+-	return chosen;
+-}
+-#endif
+-
+-static void DuelFillFallbackScores( idPlayer *self, const DuelMemory &duel, const DuelObservation &obs,
+-		const q4ntum::Sample &s, const q4ntum::Input &input, const std::vector<bool> &routeMask,
+-		const std::vector<bool> &weaponMask, const std::vector<bool> &modeMask, q4ntum::Prediction &p ) {
+-	using namespace q4ntum;
+-	const Memory &m = duel.policy;
+-	p.utility.assign( m.rows, -1e6f );
+-	p.weapon.assign( 8, -1e6f );
+-	p.mode.assign( 5, -1e6f );
+-	const float edge = float( obs.stack - duel.estimate );
+-	p.value = idMath::ClampFloat( -1.5f, 1.5f, edge / 120.f );
+-
+-	const float range = duel.enemyVisible ? ( obs.origin - idVec3( s.target[0], s.target[1], s.target[2] ) ).Length() :
+-		( duel.confidence > 0.f && obs.now - duel.lastEvidence < 1500 ? ( duel.threat - obs.origin ).Length() :
+-		( duel.expectedRange > 0.f ? duel.expectedRange : 500.f ) );
+-
+-	static const float reserve[8] = { 40, 8, 30, 5, 25, 6, 5, 75 };
+-	for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
+-		const Node &n = m.nodes[i];
+-		if ( !routeMask[n.row] ) continue;
+-		const DuelNodeMeta &meta = duel.meta[i];
+-		const float dist = ( meta.origin - obs.origin ).Length();
+-		const float eta = dist / 320.f;
+-		const float rem = DuelNodeRemaining( n, meta, obs.now );
+-		const float wait = Max( 0.f, rem - eta );
+-		float score = -0.75f * eta - 0.65f * wait;
+-		if ( n.kind == Mega ) score += 4.2f + ( s.hp < 100 ? 1.2f : 0.f ) + ( !m.weak && rem > 0.5f && rem <= 9.5f ? 2.5f : 0.f );
+-		else if ( n.kind == Red ) score += 4.0f + ( s.armor < 100 ? 1.0f : 0.f ) + ( !m.weak && rem > 0.5f && rem <= 9.5f ? 2.5f : 0.f );
+-		else if ( n.kind == Yellow ) score += 2.6f + ( s.armor < 100 ? 0.9f : 0.f );
+-		else if ( n.kind == Bubble || n.kind == LargeHealth ) {
+-			const float need = float( Max( 0, 100 - s.hp ) ) / 25.f;
+-			score += ( n.kind == LargeHealth ? 2.6f : 2.2f ) + 0.75f * Min( need, 3.f ) + ( m.weak ? 2.0f : 0.f );
+-		} else if ( n.kind == SmallHealth || n.kind == Shard ) {
+-			score += 0.9f + n.cluster * 0.03f + ( m.weak ? 1.2f : 0.f );
+-		} else if ( DuelNodeGun( n.kind ) >= 0 ) {
+-			const int g = DuelNodeGun( n.kind );
+-			const bool unowned = !s.owned[g];
+-			const float base = g == 7 ? 3.2f : g == 5 ? 3.1f : g == 6 ? 3.0f : g == 2 ? 2.1f : 1.7f;
+-			if ( unowned ) score += base + ( m.weak ? 2.2f : 0.f );
+-			else if ( s.ammo[g] < reserve[g] ) score += base * 0.45f;
+-			else score -= 1.0f;
+-		} else if ( n.kind == Ammo ) {
+-			const int g = meta.ammoGun;
+-			if ( g >= 1 && g < 8 && s.owned[g] && s.ammo[g] <= DuelLowAmmoThreshold( g ) ) {
+-				score += ( g >= 5 ? 2.4f : 1.8f ) + ( s.ammo[g] <= 2 ? 0.9f : 0.f );
+-			} else {
+-				score += 0.3f;
+-			}
+-		}
+-		if ( m.weak && ( n.kind == Bubble || n.kind == LargeHealth || n.kind == SmallHealth || n.kind == Shard || n.kind == Yellow ) ) {
+-			score += 0.8f;
+-		}
+-		p.utility[n.row] = score;
+-	}
+-	if ( routeMask[8] ) p.utility[8] = 4.8f;
+-	if ( routeMask[9] ) {
+-		const float finish = duel.estimate <= 45 ? 3.2f : 0.f;
+-		p.utility[9] = 1.2f + finish + idMath::ClampFloat( -1.5f, 2.2f, edge / 60.f ) - input.goals[9 * 36 + 23] * 1.5f;
+-	}
+-
+-	const float close = idMath::ClampFloat( 0.f, 1.f, 1.f - ( range - 200.f ) / 400.f );
+-	const float far = idMath::ClampFloat( 0.f, 1.f, ( range - 450.f ) / 450.f );
+-	const float mid = 1.f - 0.5f * ( close + far );
+-	const float wScore[8] = {
+-		0.4f + ( duel.estimate <= 35 ? 1.8f : 0.f ),
+-		2.8f * close,
+-		2.0f * mid + 1.4f * close,
+-		1.5f * mid,
+-		1.6f * mid,
+-		3.1f * close + 2.7f * mid + 0.8f * far,
+-		0.6f * close + 2.0f * mid + 3.6f * far,
+-		2.2f * close + 3.5f * mid + 0.3f * far
+-	};
+-	for ( int g = 0; g < 8; ++g ) p.weapon[g] = wScore[g];
++#include "DuelChainPlanner.h"
+ 
+-	if ( modeMask[Contest] ) p.mode[Contest] = 1.4f + ( !m.weak ? 0.6f : 0.f );
+-	if ( modeMask[Push] ) p.mode[Push] = ( duel.estimate <= 45 && obs.contact ? 3.0f : 0.8f + edge / 80.f );
+-	if ( modeMask[Trap] ) p.mode[Trap] = ( !obs.contact && duel.confidence > 0.f && edge > 0.f ? 1.5f : 0.2f );
+-	if ( modeMask[Restack] ) p.mode[Restack] = m.weak ? 3.0f : ( obs.stack < 140 ? 1.4f : 0.1f );
+-	if ( modeMask[Poke] ) p.mode[Poke] = 1.0f;
++static const DuelPlannerWeights &DuelDefaultWeights() {
++	static const DuelPlannerWeights weights{};
++	return weights;
+ }
+ 
+ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &obs ) {
+ 	using namespace q4ntum;
+ 	Memory &m = duel.policy;
++
+ 	Sample s = {};
+ 	s.now = obs.now;
+ 	s.pos = DuelPoint( obs.origin );
+@@ -429,9 +285,10 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 	s.gun = DuelEquipped( self );
+ 	s.crouch = self->IsCrouching();
+ 	s.walk = !s.crouch && !( self->usercmd.buttons & BUTTON_RUN ) && ( self->usercmd.forwardmove || self->usercmd.rightmove );
++	DuelEnsureWeaponCache( self );
+ 	for ( int i = 0; i < 8; ++i ) {
+-		const int slot = self->GetWeaponIndex( duelGuns[i] );
+-		const int ammo = slot > 0 ? self->inventory.AmmoIndexForWeaponClass( duelGuns[i] ) : -1;
++		const int slot = duelWeaponSlots[i];
++		const int ammo = duelWeaponAmmoIdx[i];
+ 		s.owned[i] = slot > 0 && slot < MAX_WEAPONS && ( self->inventory.weapons & ( 1u << slot ) );
+ 		s.ammo[i] = ammo > 0 && ammo < MAX_AMMO ? self->inventory.ammo[ammo] : 0;
+ 	}
+@@ -443,249 +300,101 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 			s.visible = true;
+ 			s.target = DuelPoint( point );
+ 			s.enemyGun = DuelEquipped( visible );
++			m.seen = obs.now;
++			m.target = s.target;
++			m.gun = s.enemyGun;
+ 		}
+ 	}
+ 	if ( m.marginKnown && s.margin > m.lastMargin ) {
+ 		DuelClearEnemyLifeNotes( duel );
++		m.resetEnemy( obs.now );
+ 		if ( duel.postKillTime <= 0 || obs.now - duel.postKillTime > 600 ) {
+ 			BeginPostKillWindow( self, obs.now );
+ 		}
+ 	}
+-	const Input input = m.encode( s );
+-	const int rawEst = int( input.obs[36] * 400.f );
+-	if ( !duel.enemyVisible && rawEst < 100 ) {
+-		const int lastConfirm = Max( duel.lastSight, Max( duel.lastDealHitTime, duel.enemyPainLowTime ) );
+-		if ( lastConfirm > 0 && obs.now - lastConfirm > 2500 && duel.unseenRecoveryTime > 0 && obs.now > duel.unseenRecoveryTime ) {
+-			const float dtSec = idMath::ClampFloat( 0.f, 0.5f, ( obs.now - duel.unseenRecoveryTime ) * 0.001f );
+-			duel.unseenHpRecovery = Min( float( 100 - rawEst ), duel.unseenHpRecovery + dtSec * 20.f );
+-		}
+-	}
+-	duel.unseenRecoveryTime = obs.now;
+-	duel.estimate = rawEst < 100 ? Min( 100, rawEst + int( duel.unseenHpRecovery ) ) : rawEst;
++	m.lastMargin = s.margin;
++	m.marginKnown = true;
++	m.visible = s.visible;
+ 
+ 	const int myNode = navMesh.IsValid() ? navMesh.SnapNode( obs.origin ) : -1;
+-	bool anyMajorReachable = myNode < 0;
+-	if ( !anyMajorReachable ) {
+-		for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
+-			if ( m.nodes[i].kind <= Yellow && navMesh.NodeCanReach( myNode, duel.meta[i].navNode ) ) {
+-				anyMajorReachable = true;
+-				break;
+-			}
+-		}
+-	}
+-	std::vector<bool> routeMask( m.rows, false );
+-	std::vector<bool> weaponMask( 8, false );
+-	std::vector<bool> modeMask( 5, true );
++	int myZone = duelGraph.ZoneForNode( myNode );
++	if ( myZone < 0 ) myZone = duel.occ.NearestZone( obs.origin );
++
++	const int nNodes = Min( 128, int( m.nodes.size() ) );
++	const int nRows = Min( 128, m.rows );
++	int nodeGraphIdx[128];
++	int nodeZones[128];
++	int nodeAppZones[128];
++	for ( int i = 0; i < nNodes; ++i ) {
++		nodeGraphIdx[i] = duel.meta[i].graphItemIdx;
++		nodeZones[i] = duel.meta[i].zoneId;
++		nodeAppZones[i] = duel.meta[i].approachZone;
++	}
++
++	const DuelPlannerWeights &w = DuelDefaultWeights();
++	if ( !duel.occ.initialized || obs.now - duel.occ.lastUpdateMs >= 50 ) {
++		duel.occ.Step( obs.now, obs.origin, self->viewAngles.ToForward(), myZone, duel.enemyVisible,
++			m.nodes.data(), nNodes, nodeZones,
++			[&]( int idx ) { return DuelNodeRemaining( m.nodes[idx], duel.meta[idx], obs.now ); },
++			w.occ );
++	}
++	const int minEst = ( duel.enemyVisible && duel.lastDealHitTime > 0 && obs.now - duel.lastDealHitTime <= 2000 ) ? 1 : 40;
++	duel.estimate = idMath::ClampInt( minEst, 400, int( duel.occ.estHp + duel.occ.estArmor ) );
+ 
+ 	const bool warmup = gameLocal.mpGame.GetGameState() &&
+ 		gameLocal.mpGame.GetGameState()->GetMPGameState() == WARMUP;
+-	const bool armedCore = ( s.owned[5] && s.ammo[5] > 0 ) ||
+-		( s.owned[6] && s.ammo[6] > 0 ) || ( s.owned[7] && s.ammo[7] > 0 );
+-	const bool armedMidRange = armedCore || ( s.owned[2] && s.ammo[2] > 0 ) ||
+-		( s.owned[3] && s.ammo[3] > 0 ) || ( s.owned[4] && s.ammo[4] > 0 );
+-	const bool armedMinor = ( s.owned[1] && s.ammo[1] > 0 ) || armedMidRange;
+-	const bool armedAny = armedCore || armedMinor;
+-	const bool armedForChase = armedMidRange || ( s.owned[1] && s.ammo[1] > 0 && duel.enemyVisible &&
+-		( enemyLastSeenOrigin - obs.origin ).Length() <= 260.f );
+-	const bool naked = !armedAny;
+-	const bool recentEnemyMajor = !warmup && duel.lastEnemyMajorTime > 0 &&
+-		obs.now - duel.lastEnemyMajorTime <= 7500;
+-	const float majorFresh = recentEnemyMajor ?
+-		idMath::ClampFloat( 0.f, 1.f, 1.f - ( obs.now - duel.lastEnemyMajorTime ) / 7500.f ) : 0.f;
+ 	const bool inCombat = obs.contact || duel.enemyVisible ||
+ 		( duel.lastHitTime > 0 && obs.now - duel.lastHitTime < 2500 ) ||
+ 		( duel.lastDealHitTime > 0 && obs.now - duel.lastDealHitTime < 2500 );
++	const bool armedCore = ( s.owned[5] && s.ammo[5] > 0 ) ||
++		( s.owned[6] && s.ammo[6] > 0 ) || ( s.owned[7] && s.ammo[7] > 0 );
++	const bool armedAny = armedCore || ( s.owned[1] && s.ammo[1] > 0 ) ||
++		( s.owned[2] && s.ammo[2] > 0 ) || ( s.owned[3] && s.ammo[3] > 0 ) || ( s.owned[4] && s.ammo[4] > 0 );
+ 
+-	static const int gunReserve[8] = { 40, 8, 30, 5, 25, 6, 5, 75 };
+-	static const int gunDenialCap[8] = { 100, 24, 160, 16, 120, 24, 16, 200 };
+-	float minMajorRem = 90.f;
+-	bool raKnownDownLong = obs.now < duel.enemyRaControlUntil;
+-	bool nearSafeCoreOrMajor = false;
+-	bool freeLiveMegaOrYa = false;
+-	bool closeLiveMegaOrYa = false;
+-	for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
+-		const Node &n = m.nodes[i];
+-		const DuelNodeMeta &meta = duel.meta[i];
+-		if ( meta.navNode < 0 || obs.now < meta.avoidUntil || DuelNodeCheckedEmpty( n, meta, obs.now ) ) continue;
+-		const bool reachable = myNode < 0 || navMesh.NodeCanReach( myNode, meta.navNode ) ||
+-			( meta.approachNode >= 0 && navMesh.NodeCanReach( myNode, meta.approachNode ) );
+-		if ( !reachable ) continue;
+-		const float dist = ( meta.origin - obs.origin ).Length();
+-		const float dzUp = Max( 0.f, meta.origin.z - obs.origin.z - 56.f );
+-		const float eta = n.kind <= Yellow ?
+-			( dist * 1.25f + dzUp * 2.4f ) / 360.f :
+-			( dist + dzUp * 2.2f ) / 320.f;
+-		const float rem = DuelNodeRemaining( n, meta, obs.now );
+-		if ( n.kind <= Yellow ) {
+-			if ( rem < minMajorRem ) minMajorRem = rem;
+-			if ( n.kind == Red && DuelNodeHasKnownTimer( n, obs.now ) && rem > 6.0f ) {
+-				raKnownDownLong = true;
+-			}
+-			const bool enemyNearItem = recentEnemyMajor &&
+-				( meta.origin - duel.lastEnemyMajorPos ).Length() < 360.f;
+-			const bool needForNoChase = ( n.kind == Mega && ( s.hp < 150 || ( s.hp < 190 && eta <= 1.8f ) ) ) ||
+-				( n.kind == Yellow && ( s.armor < 120 || ( s.armor < 185 && eta <= 1.8f ) ) );
+-			if ( needForNoChase && !enemyNearItem && rem <= eta + 0.5f ) {
+-				if ( eta <= 3.5f ) freeLiveMegaOrYa = true;
+-				if ( eta <= 2.5f ) nearSafeCoreOrMajor = true;
+-				if ( eta <= 0.65f && ( ( n.kind == Mega && s.hp < 150 ) || ( n.kind == Yellow && s.armor < 120 ) ) ) {
+-					closeLiveMegaOrYa = true;
+-				}
+-			}
+-		} else {
+-			const int g = DuelNodeGun( n.kind );
+-			if ( g >= 5 && !s.owned[g] && eta <= 2.5f && rem <= eta + 1.5f ) {
+-				const bool enemyNearItem = recentEnemyMajor &&
+-					( meta.origin - duel.lastEnemyMajorPos ).Length() < 360.f;
+-				if ( !enemyNearItem ) nearSafeCoreOrMajor = true;
+-			}
+-		}
+-	}
+-	duel.nearCoreOrMajor = nearSafeCoreOrMajor;
+-
+-	const bool confirmedWeak = DuelEnemyConfirmedWeak( duel, obs.now );
+-	const bool confirmedWeakChase = armedForChase && obs.stack >= 95 && obs.stack >= duel.estimate + 40 && confirmedWeak;
+-	const bool visibleKillFinish = duel.enemyVisible && duel.estimate < 30 &&
+-		( enemyLastSeenOrigin - obs.origin ).Length() <= 640.f;
+-	const bool postRespawnSight = !warmup && duel.postKillTime > 0 &&
+-		obs.now - duel.postKillTime >= 2600 && obs.now - duel.postKillTime <= 7200 &&
+-		duel.lastSight > duel.postKillTime + 2500 && obs.stack >= 125 && armedCore;
+-	const bool majorBlocksChase = !warmup && ( postRespawnSight ? closeLiveMegaOrYa : freeLiveMegaOrYa ) && !visibleKillFinish;
+-	const bool pressChase = !warmup && !majorBlocksChase && DuelShouldPressChase( duel, obs.stack, armedForChase, obs.now,
+-		obs.origin, enemyLastSeenOrigin, enemyLastSeenVelocity );
+-	const bool smartPunish = DuelSmartMGPunish( duel, obs.stack, obs.now, nearSafeCoreOrMajor );
+-	const bool urgentHeal = !warmup && ( s.hp <= 25 || ( s.hp <= 55 && s.armor <= 25 ) );
+-	const bool criticallyWeak = !warmup && ( urgentHeal ||
+-		( obs.stack < 135 && obs.stack + 35 < duel.estimate && !smartPunish ) );
+-	const bool controlOrSweep = !warmup && !m.weak && !naked && !criticallyWeak &&
+-		( ( armedCore && obs.stack >= 125 ) || minMajorRem >= 6.0f );
+-	bool hurtHealthUp = false;
+-	if ( !warmup && ( m.weak || criticallyWeak ) && s.hp < 85 ) {
+-		for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
+-			const Node &n = m.nodes[i];
+-			const DuelNodeMeta &meta = duel.meta[i];
+-			if ( ( n.kind == Bubble || n.kind == LargeHealth ) && meta.navNode >= 0 && obs.now >= meta.avoidUntil &&
+-				 !DuelNodeCheckedEmpty( n, meta, obs.now ) &&
+-				 DuelNodeRemaining( n, meta, obs.now ) <= ( meta.origin - obs.origin ).Length() / 320.f + 2.0f &&
+-				 ( myNode < 0 || navMesh.NodeCanReach( myNode, meta.navNode ) ) ) {
+-				hurtHealthUp = true;
++	bool anyMajorReachable = myNode < 0;
++	if ( !anyMajorReachable ) {
++		for ( int i = 0; i < nNodes; ++i ) {
++			if ( m.nodes[i].kind <= Yellow && navMesh.NodeCanReach( myNode, duel.meta[i].navNode ) ) {
++				anyMajorReachable = true;
+ 				break;
+ 			}
+ 		}
+ 	}
++
++	bool routeMask[128] = {};
+ 	int feasibleRoutes = 0;
+-	bool hasSafeWeapon = false;
+-	for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
++	for ( int i = 0; i < nNodes; ++i ) {
+ 		const Node &n = m.nodes[i];
+ 		DuelNodeMeta &meta = duel.meta[i];
+ 		if ( n.kind == Pad || n.kind == Teleport || meta.navNode < 0 || obs.now < meta.avoidUntil ) continue;
+ 		if ( DuelNodeCheckedEmpty( n, meta, obs.now ) ) continue;
+ 		const float dist = ( meta.origin - obs.origin ).Length();
+-		const float dzUp = Max( 0.f, meta.origin.z - obs.origin.z - 56.f );
+-		const float eta = n.kind <= Yellow ?
+-			( dist * 1.25f + dzUp * 2.4f ) / 360.f :
+-			( dist + dzUp * 2.2f ) / 320.f;
+-		const float rem = DuelNodeRemaining( n, meta, obs.now );
+-		const float wait = Max( 0.f, rem - eta );
+-		const bool knownTimer = DuelNodeHasKnownTimer( n, obs.now );
+-		bool useful = false;
+-		if ( n.kind == Mega || n.kind == Red || n.kind == Yellow ) {
+-			const float maxWait = warmup ? 3.5f : ( ( m.weak || !knownTimer ) ? 1.5f : ( dist <= 380.f ? 0.50f : 3.00f ) );
+-			useful = wait <= maxWait;
+-		} else if ( n.kind == Bubble || n.kind == LargeHealth ) {
+-			useful = s.hp < 100 && rem <= eta + 2.5f;
+-		} else if ( n.kind == SmallHealth ) {
+-			useful = s.hp < 200 && rem <= eta + 2.0f;
+-		} else if ( n.kind == Shard ) {
+-			useful = s.armor < 200 && rem <= eta + 2.0f;
+-		} else if ( DuelNodeGun( n.kind ) >= 0 ) {
+-			const int g = DuelNodeGun( n.kind );
++		const int g = DuelNodeGun( n.kind );
++		if ( g >= 0 ) {
+ 			const bool crawlOnly = myNode >= 0 && ( !anyMajorReachable ||
+ 				( !navMesh.NodeCanReach( myNode, meta.navNode ) &&
+ 				  ( meta.approachNode < 0 || !navMesh.NodeCanReach( myNode, meta.approachNode ) ) ) );
+-			const bool crawlSpot = crawlOnly || !DuelMapClear( self, meta.origin + idVec3( 0, 0, 16 ), meta.origin + idVec3( 0, 0, 72 ) );
+-			const bool lowAmmo = g >= 1 && s.owned[g] && s.ammo[g] <= ( crawlSpot ? 1 : DuelLowAmmoThreshold( g ) );
+-			const bool denyWeapon = controlOrSweep && !crawlSpot && g >= 1 && s.ammo[g] < gunDenialCap[g];
+-			useful = !( crawlSpot && inCombat ) &&
+-				( warmup || !s.owned[g] || lowAmmo || ( !crawlSpot && s.ammo[g] < gunReserve[g] ) || denyWeapon ) &&
+-				rem <= eta + 2.5f;
+-		} else if ( n.kind == Ammo ) {
+-			useful = false;
+-			if ( !hurtHealthUp ) {
+-				const int g = meta.ammoGun;
+-				if ( g >= 1 && g < 8 ) {
+-					if ( s.owned[g] && ( s.ammo[g] <= DuelLowAmmoThreshold( g ) ||
+-						 ( controlOrSweep && s.ammo[g] < gunDenialCap[g] ) ) ) {
+-						useful = rem <= eta + 2.0f;
+-					}
+-				} else {
+-					for ( int k = 1; k < 8; ++k ) {
+-						if ( s.owned[k] && ( s.ammo[k] <= DuelLowAmmoThreshold( k ) ||
+-							 ( controlOrSweep && s.ammo[k] < gunDenialCap[k] ) ) ) {
+-							useful = rem <= eta + 1.5f;
+-							break;
+-						}
+-					}
+-				}
+-			}
++			if ( ( crawlOnly || meta.lowCeiling ) && inCombat ) continue;
+ 		}
+-		if ( !useful ) continue;
+ 		bool reachable = myNode < 0 || navMesh.NodeCanReach( myNode, meta.navNode );
+ 		if ( !reachable && meta.approachNode == -1 ) {
+-			idVec3 appEntry, appLip;
+-			DuelApproach( obs.origin, meta, appEntry, appLip );
++			idVec3 appE, appL;
++			if ( DuelApproach( obs.origin, meta, appE, appL ) && meta.approachNode >= 0 ) {
++				meta.approachZone = duelGraph.ZoneForNode( meta.approachNode );
++				nodeAppZones[i] = meta.approachZone;
++			}
+ 		}
+ 		if ( !reachable ) {
+ 			reachable = ( meta.approachNode >= 0 && navMesh.NodeCanReach( myNode, meta.approachNode ) ) ||
+ 				( !inCombat && dist <= 288.f && navMesh.CrouchLink( obs.origin, navMesh.GetNode( meta.navNode ).origin ) );
+ 		}
+ 		if ( !reachable ) continue;
+-		routeMask[n.row] = true;
+-		++feasibleRoutes;
+-		const int g = DuelNodeGun( n.kind );
+-		if ( g >= 1 && ( !s.owned[g] || s.ammo[g] <= 0 ) && rem <= eta + 1.5f ) {
+-			const bool nearEnemyMajor = recentEnemyMajor &&
+-				( meta.origin - duel.lastEnemyMajorPos ).Length() < 360.f;
+-			if ( !nearEnemyMajor ) hasSafeWeapon = true;
+-		}
+-	}
+-	if ( !warmup && naked && hasSafeWeapon ) {
+-		for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
+-			const Node &n = m.nodes[i];
+-			if ( n.kind > Yellow || !routeMask[n.row] ) continue;
+-			const DuelNodeMeta &meta = duel.meta[i];
+-			const float dist = ( meta.origin - obs.origin ).Length();
+-			const float rem = DuelNodeRemaining( n, meta, obs.now );
+-			const bool enemyNearItem = recentEnemyMajor &&
+-				( meta.origin - duel.lastEnemyMajorPos ).Length() < 420.f;
+-			const bool freeInFront = dist <= 240.f && rem <= 0.5f && !obs.contact && !enemyNearItem;
+-			if ( !freeInFront ) {
+-				routeMask[n.row] = false;
+-				--feasibleRoutes;
+-			}
+-		}
+-	}
+-	const bool failedIntercept = duel.targetRow == 9 && repathFailures && obs.now - pathTime < ( pressChase ? 400 : 1000 );
+-	const bool chaseAllowed = warmup ||
+-		( !majorBlocksChase && (
+-			confirmedWeakChase || pressChase ||
+-			( smartPunish && ( !recentEnemyMajor || ( duel.lastEnemyMajorPos - obs.origin ).Length() > 420.f ) ) ||
+-			( armedForChase && obs.stack >= 95 && !m.weak && !criticallyWeak )
+-		) );
+-	const bool hasFairTarget = input.mask[9] || duel.enemyVisible ||
+-		( duel.lastSight > 0 && obs.now - duel.lastSight <= 4500 ) ||
+-		( duel.confidence > 0.35f && duel.lastEvidence > 0 && obs.now - duel.lastEvidence <= 3500 );
+-	if ( hasFairTarget && !failedIntercept && chaseAllowed && navMesh.IsValid() ) {
+-		const idVec3 chasePt = duel.enemyVisible ? enemyLastSeenOrigin :
+-			( duel.lastSight > 0 && obs.now - duel.lastSight <= 4500 ? duel.sight :
+-			( duel.confidence > 0.35f && obs.now - duel.lastEvidence <= 3500 ? duel.threat :
+-			idVec3( m.target[0], m.target[1], m.target[2] ) ) );
+-		const int chaseNode = navMesh.FindNearestNode( chasePt, 384.f );
+-		if ( chaseNode >= 0 && ( myNode < 0 || navMesh.NodeCanReach( myNode, chaseNode ) ) ) {
+-			routeMask[9] = true;
++		if ( n.row >= 0 && n.row < nRows ) {
++			routeMask[n.row] = true;
+ 			++feasibleRoutes;
+ 		}
+ 	}
++
+ 	if ( !anyMajorReachable && !feasibleRoutes && !inCombat && self->pfl.onGround && !duel.commitUntil && navMesh.IsValid() ) {
+ 		float bestSpan = 289.f;
+ 		idVec3 exitFloor = vec3_zero;
+@@ -694,7 +403,7 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 			const float span = ( pt - obs.origin ).ToVec2().Length();
+ 			if ( span <= 30.f || span >= bestSpan || idMath::Fabs( pt.z - obs.origin.z ) > 48.f ) continue;
+ 			bool reachesMajor = false;
+-			for ( int j = 0; j < int( m.nodes.size() ); ++j ) {
++			for ( int j = 0; j < nNodes; ++j ) {
+ 				if ( m.nodes[j].kind <= Yellow && navMesh.NodeCanReach( n, duel.meta[j].navNode ) ) {
+ 					reachesMajor = true;
+ 					break;
+@@ -712,9 +421,8 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 			duel.entrance = exitFloor;
+ 		}
+ 	}
++
+ 	duel.postKillBranch = 0;
+-	bool postKillMajor55 = false;
+-	bool postKillMajorUrgent40 = false;
+ 	const bool postKillActive = !warmup && duel.postKillTime > 0 &&
+ 		obs.now - duel.postKillTime <= 7200 && !duel.enemyVisible && !obs.contact;
+ 	if ( postKillActive ) {
+@@ -722,28 +430,6 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 			duel.spawnPeekDoneTime = duel.postKillTime;
+ 			duel.spawnPeekApproachUntil = 0;
+ 		}
+-		for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
+-			const Node &n = m.nodes[i];
+-			if ( n.kind > Yellow || !routeMask[n.row] ) continue;
+-			const DuelNodeMeta &meta = duel.meta[i];
+-			if ( DuelNodeCheckedEmpty( n, meta, obs.now ) ) continue;
+-			const float dzUp = Max( 0.f, meta.origin.z - obs.origin.z - 56.f );
+-			const float eta = ( ( meta.origin - obs.origin ).Length() * 1.25f + dzUp * 2.4f ) / 360.f;
+-			const float rem = DuelNodeRemaining( n, meta, obs.now );
+-			const bool knownTimer = DuelNodeHasKnownTimer( n, obs.now );
+-			const bool confirmedAvail = meta.observed == 1 || knownTimer;
+-			if ( !confirmedAvail ) continue;
+-			if ( rem <= eta + 2.5f && rem <= 6.5f ) {
+-				postKillMajor55 = true;
+-			}
+-			const bool needMajor = ( n.kind == Mega && s.hp < 165 ) ||
+-				( n.kind == Red && s.armor < 150 ) ||
+-				( n.kind == Yellow && s.armor < 120 );
+-			const float maxUrgEta = obs.stack < 150 ? 1.00f : 0.55f;
+-			if ( needMajor && rem <= 0.5f && eta <= maxUrgEta ) {
+-				postKillMajorUrgent40 = true;
+-			}
+-		}
+ 		const int pkAge = obs.now - duel.postKillTime;
+ 		const bool audioHeard = duel.inferredSpawnAudioTime >= duel.postKillTime;
+ 		if ( pkAge >= 3200 && pkAge <= 3400 && !audioHeard && !duel.spawnCache.empty() ) {
+@@ -753,32 +439,26 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 		}
+ 		const bool padMasked = duel.inferredSpawnIdx >= 0 && duel.inferredSpawnIdx < 32 &&
+ 			( duel.spawnCheckedMask & ( 1u << duel.inferredSpawnIdx ) ) != 0;
+-		const bool inSpawnWindow = pkAge >= 1350 && pkAge <= 6600;
+-		const bool canBranchB = inSpawnWindow && obs.stack >= 125 && armedCore &&
+-			!postKillMajorUrgent40 && !criticallyWeak && !padMasked &&
+-			duel.inferredSpawnIdx >= 0 && duel.inferredSpawnIdx < int( duel.spawnCache.size() );
+-		if ( canBranchB ) {
++		if ( pkAge >= 1350 && pkAge <= 6600 && obs.stack >= 125 && armedCore && !padMasked &&
++			 duel.inferredSpawnIdx >= 0 && duel.inferredSpawnIdx < int( duel.spawnCache.size() ) ) {
+ 			const auto &pad = duel.spawnCache[duel.inferredSpawnIdx];
+ 			const bool hasRG = s.owned[6] && s.ammo[6] >= 1;
+ 			if ( duel.spawnPeekUntil > obs.now && hasRG ) {
+ 				duel.postKillBranch = 2;
+ 				duel.spawnHuntDest = duel.spawnPeekVantage;
+ 			} else {
+-				int peekPadIdx = duel.inferredSpawnIdx;
+ 				int ovIdx = -1;
+-				bool foundOv = false;
+-				if ( hasRG && duel.spawnPeekDoneTime != duel.postKillTime &&
+-					 audioHeard && pkAge >= 3000 && pkAge <= 3400 ) {
+-					foundOv = FindSpawnOverlook( obs.origin, peekPadIdx, 96.f, ovIdx );
+-				}
++				const bool foundOv = hasRG && duel.spawnPeekDoneTime != duel.postKillTime &&
++					audioHeard && pkAge >= 3000 && pkAge <= 3400 &&
++					FindSpawnOverlook( obs.origin, duel.inferredSpawnIdx, 96.f, ovIdx );
+ 				const bool readyOv = foundOv &&
+-					( duel.spawnCache[peekPadIdx].overlooks[ovIdx].origin - obs.origin ).ToVec2().Length() < 96.f &&
+-					idMath::Fabs( duel.spawnCache[peekPadIdx].overlooks[ovIdx].origin.z - obs.origin.z ) < 48.f &&
+-					DuelMapClear( self, self->GetEyePosition(), duel.spawnCache[peekPadIdx].overlooks[ovIdx].lookPoint );
++					( pad.overlooks[ovIdx].origin - obs.origin ).ToVec2().Length() < 96.f &&
++					idMath::Fabs( pad.overlooks[ovIdx].origin.z - obs.origin.z ) < 48.f &&
++					DuelMapClear( self, self->GetEyePosition(), pad.overlooks[ovIdx].lookPoint );
+ 				if ( readyOv ) {
+-					const auto &ov = duel.spawnCache[peekPadIdx].overlooks[ovIdx];
++					const auto &ov = pad.overlooks[ovIdx];
+ 					duel.postKillBranch = 2;
+-					duel.spawnPeekPad = peekPadIdx;
++					duel.spawnPeekPad = duel.inferredSpawnIdx;
+ 					duel.spawnPeekOverlook = ovIdx;
+ 					duel.spawnHuntDest = ov.origin;
+ 					duel.spawnPeekPoint = ov.lookPoint;
+@@ -793,379 +473,182 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 							duel.spawnPeekPad, duel.spawnPeekOverlook, ( ov.lookPoint - self->GetEyePosition() ).Length() );
+ 					}
+ 				} else {
+-					duel.spawnPeekApproachUntil = 0;
+ 					const bool useExit = pad.nearestWeaponNode >= 0 && pkAge >= 5900;
+ 					const int destNav = useExit ? pad.nearestWeaponNode : pad.navNode;
+ 					const idVec3 destPos = useExit ? pad.nearestWeaponPos : pad.origin;
+-					const bool reachable = myNode < 0 || navMesh.NodeCanReach( myNode, destNav );
+-					const bool audioNarrowed = audioHeard &&
+-						duel.inferredSpawnConf >= 0.55f;
+-					const bool geoClose = ( destPos - obs.origin ).Length() <= 2800.f;
+-					if ( reachable && ( audioNarrowed || geoClose ) ) {
++					if ( myNode < 0 || navMesh.NodeCanReach( myNode, destNav ) ) {
+ 						duel.postKillBranch = 2;
+ 						duel.spawnHuntDest = destPos;
+ 					}
+ 				}
+ 			}
+-		}
+-		if ( duel.postKillBranch == 0 && ( obs.stack < 125 || postKillMajor55 || !armedCore ) ) {
++		} else {
+ 			duel.postKillBranch = 1;
+ 		}
+-		if ( duel.postKillBranch == 1 && routeMask[9] && feasibleRoutes > 1 ) {
+-			routeMask[9] = false;
+-			--feasibleRoutes;
+-		} else if ( duel.postKillBranch == 2 && !routeMask[9] ) {
+-			routeMask[9] = true;
+-			++feasibleRoutes;
+-		}
+ 	}
+ 	if ( duel.postKillBranch != 2 ) {
+ 		duel.spawnPeekUntil = 0;
+ 		duel.spawnPeekApproachUntil = 0;
+ 	}
++
+ 	int stageItemIdx = -1, stagePerchIdx = -1;
+-	if ( !warmup && !m.weak && !naked && !criticallyWeak && !obs.contact &&
+-		 DuelFindStageCandidate( self, obs, -1, stageItemIdx, stagePerchIdx ) ) {
++	bool stageWindowOpen = false;
++	if ( !warmup && armedCore && !obs.contact && !duel.stageCache.empty() ) {
++		for ( int si = 0; si < int( duel.stageCache.size() ); ++si ) {
++			const int ni = duel.stageCache[si].nodeIndex;
++			if ( ni < 0 || ni >= nNodes || m.nodes[ni].kind > Red ) continue;
++			if ( DuelNodeHasKnownTimer( m.nodes[ni], obs.now ) ) {
++				const float rSec = DuelNodeRemaining( m.nodes[ni], duel.meta[ni], obs.now );
++				if ( rSec >= 0.8f && rSec <= 6.0f ) {
++					stageWindowOpen = true;
++					break;
++				}
++			}
++		}
++	}
++	const bool canStage = stageWindowOpen &&
++		DuelFindStageCandidate( self, obs, -1, stageItemIdx, stagePerchIdx );
++	if ( canStage ) {
+ 		routeMask[8] = true;
+ 		++feasibleRoutes;
+ 	}
++
++	const bool enemyConfirmedWeak = DuelEnemyConfirmedWeak( duel, obs.now );
++	float topOccProb = 0.f;
++	const int topOccZone = duel.occ.TopZone( topOccProb );
++	const bool failedIntercept = duel.targetRow == 9 && repathFailures &&
++		obs.now - pathTime < ( enemyConfirmedWeak ? 400 : 1000 );
++	float huntEta = 10.f;
++	bool canHunt = false;
++	if ( !failedIntercept && navMesh.IsValid() ) {
++		idVec3 huntPt = vec3_zero;
++		bool havePt = false;
++		if ( duel.postKillBranch == 2 && duel.spawnHuntDest != vec3_zero ) {
++			huntPt = duel.spawnHuntDest;
++			havePt = true;
++		} else if ( duel.enemyVisible ) {
++			huntPt = enemyLastSeenOrigin;
++			havePt = true;
++		} else if ( duel.lastSight > 0 && obs.now - duel.lastSight <= 4500 ) {
++			huntPt = duel.sight;
++			havePt = true;
++		} else if ( duel.confidence > 0.35f && duel.lastEvidence > 0 && obs.now - duel.lastEvidence <= 3500 ) {
++			huntPt = duel.threat;
++			havePt = true;
++		} else if ( topOccZone >= 0 && topOccZone < int( duelGraph.zones.size() ) && topOccProb >= 0.12f ) {
++			huntPt = duelGraph.zonePos[topOccZone];
++			havePt = true;
++		}
++		if ( havePt ) {
++			const int huntNode = navMesh.FindNearestNode( huntPt, 384.f );
++			if ( huntNode >= 0 && ( myNode < 0 || navMesh.NodeCanReach( myNode, huntNode ) ) ) {
++				canHunt = true;
++				routeMask[9] = true;
++				++feasibleRoutes;
++				const int hz = duelGraph.ZoneForNode( huntNode );
++				if ( myZone >= 0 && hz >= 0 && duelGraph.zoneTravelSec[myZone][hz] >= 0.f ) {
++					huntEta = duelGraph.zoneTravelSec[myZone][hz];
++				} else {
++					huntEta = ( huntPt - obs.origin ).Length() / 380.f;
++				}
++			}
++		}
++	}
++
+ 	if ( !feasibleRoutes ) {
+-		for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
++		for ( int i = 0; i < nNodes; ++i ) {
+ 			const Node &n = m.nodes[i];
+ 			const DuelNodeMeta &meta = duel.meta[i];
+ 			if ( n.kind == Pad || n.kind == Teleport || meta.navNode < 0 ) continue;
+ 			if ( myNode < 0 || navMesh.NodeCanReach( myNode, meta.navNode ) ||
+ 				 ( meta.approachNode >= 0 && navMesh.NodeCanReach( myNode, meta.approachNode ) ) ) {
+-				routeMask[n.row] = true;
+-				++feasibleRoutes;
++				if ( n.row >= 0 && n.row < nRows ) {
++					routeMask[n.row] = true;
++					++feasibleRoutes;
++				}
+ 			}
+ 		}
+ 	}
+ 
+-	const float range = duel.enemyVisible ? ( enemyLastSeenOrigin - obs.origin ).Length() :
+-		( duel.confidence > 0.f && obs.now - duel.lastEvidence < 1500 ? ( duel.threat - obs.origin ).Length() :
+-		( duel.expectedRange > 0.f ? duel.expectedRange : 500.f ) );
+-	const float foeDz = duel.enemyVisible ? ( enemyLastSeenOrigin.z - obs.origin.z ) : 0.f;
+-	const int activeGun = s.gun;
+-	bool wMask[8] = {};
+-	int wSlots[8] = {};
+-	bool wAmmo[8] = {};
+-	DuelBuildWeaponMask( self, duel.enemyVisible, range, activeGun, wMask, wSlots, wAmmo );
+-	for ( int g = 0; g < 8; ++g ) weaponMask[g] = wMask[g];
+-
+-	if ( warmup ) {
+-		modeMask[Restack] = false;
+-	} else if ( ( m.weak || criticallyWeak ) && !smartPunish ) {
+-		modeMask[Push] = false;
+-		modeMask[Trap] = false;
+-	} else if ( !m.weak && !criticallyWeak && armedCore && obs.stack >= 160 && obs.stack >= duel.estimate + 35 ) {
+-		modeMask[Restack] = false;
+-	}
+-	if ( !obs.contact && !q4ntum::recent( obs.now, m.seen, 5000 ) ) {
+-		modeMask[Push] = false;
+-	}
+-
+-	auto *brain = DuelBrain();
+-#if defined(__linux__) && defined(Q4NTUM_LEAGUE)
+-	const bool rollout = brain && bot_duelRollout.GetFloat() > 0 && !name.Icmp( "q4ntum" ) &&
+-		gameLocal.mpGame.GetGameState() && gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON;
+-	State prior;
+-	if ( rollout ) prior = m.state;
+-#endif
+-	if ( brain ) {
+-		m.scores = brain->step( m.state, input.obs, input.goals );
+-		for ( int i = 0; i < m.rows; ++i ) if ( !routeMask[i] ) m.scores.utility[i] = -1e6f;
+-		for ( int k = 0; k < 5; ++k ) if ( !modeMask[k] ) m.scores.mode[k] = -1e6f;
+-	} else {
+-		DuelFillFallbackScores( self, duel, obs, s, input, routeMask, weaponMask, modeMask, m.scores );
+-	}
+-	auto &p = m.scores;
+-
+-#if defined(__linux__) && defined(Q4NTUM_LEAGUE)
+-	if ( rollout ) {
+-		DuelRolloutChoice sampled = DuelRollout( s, input, p, prior, routeMask, weaponMask, modeMask );
+-		duel.chosenRoute = sampled.route;
+-		duel.chosenWeapon = sampled.weapon;
+-		if ( sampled.mode >= 0 ) duel.mode = sampled.mode;
+-		duel.reconsider = s.now + 200;
+-		if ( bot_duelStats.GetBool() ) gameLocal.Printf( "DUEL_STANCE %d %d %s mode=%d weak=%d stack=%d rows=%d\n",
+-			clientNum, s.now, DuelModeName( duel.mode ), duel.mode, m.weak, duel.estimate, m.rows );
+-		return;
+-	}
+-#endif
++	const bool airborneLaunch = !self->pfl.onGround && self->GetPhysics()->GetLinearVelocity().z > 320.f;
++	const bool enemyFleeing = ( duel.enemyVisible || ( duel.lastSight > 0 && obs.now - duel.lastSight <= 1200 ) ) &&
++		DuelEnemyFleeingFrom( obs.origin, enemyLastSeenOrigin, enemyLastSeenVelocity );
++	const DuelChainPlanResult plan = DuelChainPlan(
++		self, duel, obs, s, routeMask, nodeGraphIdx, nodeZones, nodeAppZones, nNodes,
++		myZone, pathCorner < path.Num() ? duel.targetRow : -1, airborneLaunch,
++		warmup, canStage, canHunt, huntEta, enemyConfirmedWeak, enemyFleeing, w );
+ 
+-	{
+-		float uSum = 0.f;
+-		int uCount = 0;
+-		for ( int i = 0; i < m.rows; ++i ) {
+-			if ( routeMask[i] ) {
+-				uSum += p.utility[i];
+-				++uCount;
+-			}
+-		}
+-		if ( uCount > 1 ) {
+-			const float uMean = uSum / float( uCount );
+-			float uVar = 0.f;
+-			for ( int i = 0; i < m.rows; ++i ) {
+-				if ( routeMask[i] ) {
+-					const float d = p.utility[i] - uMean;
+-					uVar += d * d;
+-				}
+-			}
+-			const float uStd = Max( 0.5f, idMath::Sqrt( uVar / float( uCount ) ) );
+-			const float uScale = 1.6f / uStd;
+-			for ( int i = 0; i < m.rows; ++i ) {
+-				if ( routeMask[i] ) {
+-					p.utility[i] = ( p.utility[i] - uMean ) * uScale;
+-				}
++	m.scores.utility.assign( plan.rowScores, plan.rowScores + plan.numRows );
++	duel.chosenRoute = plan.bestRow;
++	if ( duel.chosenRoute < 0 ) {
++		for ( int r = 0; r < nRows; ++r ) {
++			if ( routeMask[r] ) {
++				duel.chosenRoute = r;
++				break;
+ 			}
+ 		}
+ 	}
+ 
+-	std::vector<int> rowToNode( m.rows, -1 );
+-	for ( int ni = 0; ni < int( m.nodes.size() ); ++ni ) {
+-		const int r = m.nodes[ni].row;
+-		if ( r >= 0 && r < m.rows ) rowToNode[r] = ni;
+-	}
+-	const bool outOfControl = !warmup && ( m.weak || criticallyWeak || naked || obs.stack + 25 < duel.estimate );
+-	const bool pickupDrySpell = !warmup && duel.lastOwnPickupTime > 0 && obs.now - duel.lastOwnPickupTime >= 5500;
+-	int bestRoute = -1;
+ #if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
+-	if ( AuditFile() ) audits[clientNum].scores.clear();
+-#endif
+-	float bestRouteScore = -1e30f;
+-	for ( int i = 0; i < m.rows; ++i ) {
+-		if ( !routeMask[i] ) continue;
+-		float sc = p.utility[i];
+-		const int ni = rowToNode[i];
+-		if ( warmup ) {
+-			if ( i == 0 ) sc += 2.2f;
+-			else if ( i == 1 ) sc += 1.5f;
+-			else if ( i == 2 || i == 3 ) sc += 0.9f;
+-			else if ( i == 9 ) sc += 1.4f;
+-		} else if ( ni >= 0 ) {
+-			const Node &n = m.nodes[ni];
+-			const DuelNodeMeta &meta = duel.meta[ni];
+-			const float dist = ( meta.origin - obs.origin ).Length();
+-			const float dzUp = Max( 0.f, meta.origin.z - obs.origin.z - 56.f );
+-			const float eta = ( dist + dzUp * ( n.kind <= Yellow ? 1.15f : 2.5f ) ) / ( n.kind <= Yellow ? 370.f : 320.f );
+-			const bool sameLevel = idMath::Fabs( meta.origin.z - obs.origin.z ) <= 96.f;
+-			const float rem = DuelNodeRemaining( n, meta, obs.now );
+-			const float wait = Max( 0.f, rem - eta );
+-			const int g = DuelNodeGun( n.kind );
+-			const float nDelay = n.delay > 0.f ? n.delay : 15.f;
+-			const bool majorTimedUp = n.kind <= Yellow && q4ntum::recent( obs.now, n.take ) &&
+-				!DuelNodeCheckedEmpty( n, meta, obs.now ) &&
+-				( obs.now - n.take ) <= int( ( nDelay + 8.f ) * 1000.f );
+-			const bool majorConfirmed = n.kind <= Yellow &&
+-				( meta.observed == 1 || DuelNodeHasKnownTimer( n, obs.now ) || majorTimedUp );
+-			const bool majorImmediate = majorConfirmed && wait <= 0.6f;
+-			const bool majorOnTime = wait <= 3.00f;
+-			const float majEtaDiv = 1.f + eta * 0.12f;
+-			if ( n.kind == Red ) {
+-				const bool enemyHoldsRa = obs.now < duel.enemyRaControlUntil &&
+-					( rem > 1.5f || obs.stack < 175 || !armedCore );
+-				if ( majorOnTime && !enemyHoldsRa ) {
+-					const float raVal = ( s.armor >= 160 && s.hp < 130 ) ?
+-						( majorImmediate ? 1.25f : 0.85f ) :
+-						( s.armor >= 160 ? ( majorImmediate ? 1.85f : 1.35f ) : ( majorImmediate ? 2.95f : 2.35f ) );
+-					sc += raVal / majEtaDiv - 0.32f * wait;
+-				} else {
+-					sc -= 1.5f + 0.65f * wait;
+-					if ( obs.now < duel.enemyRaControlUntil ) {
+-						sc -= 1.0f;
+-					}
+-				}
+-			} else if ( n.kind == Mega ) {
+-				if ( majorOnTime ) {
+-					const float baseMega = majorImmediate ? 3.25f : 2.65f;
+-					const float urgency = baseMega + ( s.hp < 100 ? 0.55f : 0.f ) + ( raKnownDownLong ? 0.65f : 0.f );
+-					sc += urgency / majEtaDiv - 0.32f * wait;
+-				} else {
+-					sc -= 1.2f + 0.65f * wait;
+-				}
+-			} else if ( n.kind == Yellow ) {
+-				if ( majorOnTime ) {
+-					const float baseYa = majorImmediate ? 2.85f : 2.25f;
+-					const float urgency = baseYa + ( s.armor < 100 ? 0.50f : 0.f ) + ( raKnownDownLong ? 0.65f : 0.f );
+-					sc += urgency / ( 1.f + eta * 0.14f ) - 0.32f * wait;
+-				} else {
+-					sc -= 1.2f + 0.65f * wait;
+-				}
+-			}
+-			const bool hurtBubble = ( n.kind == Bubble || n.kind == LargeHealth ) && s.hp < 85;
+-			const bool needGun = g >= 1 && ( !s.owned[g] || s.ammo[g] <= 0 );
+-			const bool vitalPickup = ( needGun && g >= 5 && !armedCore ) ||
+-				( needGun && !armedMidRange && g >= 2 ) ||
+-				( needGun && naked ) || hurtBubble ||
+-				( urgentHeal && ( n.kind == SmallHealth || n.kind == Shard ) );
+-			bool nearDownMajor = false;
+-			if ( !naked ) {
+-				for ( int mj = 0; mj < int( m.nodes.size() ); ++mj ) {
+-					if ( m.nodes[mj].kind > Yellow ) continue;
+-					const float mRem = DuelNodeRemaining( m.nodes[mj], duel.meta[mj], obs.now );
+-					if ( mRem > 3.6f ) {
+-						const float avoidRad = mRem > 8.5f ? 460.f : 380.f;
+-						const float dItem = ( meta.origin - duel.meta[mj].origin ).LengthSqr();
+-						if ( !vitalPickup && n.kind > Yellow && dItem < Square( avoidRad ) ) {
+-							sc -= ( mRem > 8.5f ? 3.4f : 2.6f );
+-							nearDownMajor = true;
+-							break;
+-						}
+-						if ( duel.postKillBranch != 2 && mRem > 5.0f && n.kind > Yellow && rem <= 0.5f &&
+-							 ( obs.origin - duel.meta[mj].origin ).LengthSqr() < Square( 360.f ) && dItem >= Square( 460.f ) ) {
+-							sc += ( mRem > 8.5f ? 2.8f : 2.0f ) / ( 1.f + eta * 0.40f );
+-						}
+-					}
+-				}
+-			}
+-			if ( needGun && rem <= eta + 1.5f ) {
+-				const bool isCore = g >= 5;
+-				if ( naked ) {
+-					sc += ( isCore ? 3.4f : 2.6f ) / ( 1.f + eta * ( isCore ? 0.35f : 0.40f ) );
+-				} else if ( !urgentHeal && !armedMidRange && g >= 2 ) {
+-					sc += ( isCore ? 2.6f : 2.0f ) / ( 1.f + eta * 0.38f );
+-				} else if ( !urgentHeal && !armedCore && isCore ) {
+-					sc += 1.6f / ( 1.f + eta * 0.38f );
+-				} else if ( controlOrSweep && !nearDownMajor && duel.postKillBranch != 2 ) {
+-					sc += ( isCore ? 1.65f : 1.55f ) / ( 1.f + eta * 0.45f );
+-				}
+-			} else if ( g >= 1 && s.owned[g] && s.ammo[g] <= DuelLowAmmoThreshold( g ) && rem <= eta + 1.5f ) {
+-				sc += ( g >= 5 ? 0.9f : 0.5f ) / ( 1.f + eta * 0.50f );
+-			} else if ( g >= 1 && s.owned[g] && controlOrSweep && !nearDownMajor && duel.postKillBranch != 2 &&
+-				 s.ammo[g] < gunDenialCap[g] && rem <= eta + 1.0f ) {
+-				sc += ( g >= 5 ? 1.65f : 1.55f ) / ( 1.f + eta * 0.45f );
+-			} else if ( n.kind == Ammo && meta.ammoGun >= 1 && s.owned[meta.ammoGun] && rem <= eta + 1.5f ) {
+-				if ( !urgentHeal && !armedMidRange && meta.ammoGun >= 2 && s.ammo[meta.ammoGun] <= 0 ) {
+-					sc += ( meta.ammoGun >= 5 ? 2.8f : 2.2f ) / ( 1.f + eta * 0.38f );
+-				} else if ( s.ammo[meta.ammoGun] <= DuelLowAmmoThreshold( meta.ammoGun ) ) {
+-					const bool coreAmmo = meta.ammoGun >= 5;
+-					sc += ( coreAmmo ? 1.0f : 0.65f ) / ( 1.f + eta * 0.50f );
+-					if ( coreAmmo && s.ammo[meta.ammoGun] <= 2 ) sc += 0.45f;
+-				} else if ( controlOrSweep && !nearDownMajor && duel.postKillBranch != 2 &&
+-					 s.ammo[meta.ammoGun] < gunDenialCap[meta.ammoGun] ) {
+-					sc += 1.60f / ( 1.f + eta * 0.45f );
+-				}
+-			}
+-			if ( controlOrSweep && !nearDownMajor && duel.postKillBranch != 2 && n.kind > Yellow && rem <= eta + 1.0f ) {
+-				if ( ( n.kind == Bubble || n.kind == LargeHealth ) && s.hp < 100 ) {
+-					sc += 1.70f / ( 1.f + eta * 0.45f );
+-				} else if ( n.kind == SmallHealth || n.kind == Shard ) {
+-					sc += 1.65f / ( 1.f + eta * 0.48f );
+-				}
+-				if ( rem <= 0.5f ) {
+-					if ( eta <= 2.6f && minMajorRem >= 5.0f ) {
+-						sc += 1.45f / ( 1.f + eta * 0.45f );
+-					} else if ( sameLevel && eta <= 1.25f && minMajorRem >= 3.0f ) {
+-						sc += 1.15f / ( 1.f + eta * 0.45f );
+-					} else if ( eta <= 2.4f && minMajorRem >= 3.0f ) {
+-						sc += 0.95f / ( 1.f + eta * 0.48f );
+-					}
+-				}
+-			}
+-			if ( pickupDrySpell && !naked && !urgentHeal && duel.postKillBranch != 2 && !nearDownMajor &&
+-				 rem <= 0.5f && n.kind > Yellow && ( minMajorRem > 2.5f || ( sameLevel && eta <= 1.20f ) ) ) {
+-				sc += 1.65f / ( 1.f + eta * 0.45f );
+-			}
+-			if ( recentEnemyMajor && outOfControl && !confirmedWeakChase ) {
+-				const float dMaj = ( meta.origin - duel.lastEnemyMajorPos ).Length();
+-				if ( dMaj >= 520.f ) {
+-					const float oppScale = majorFresh * idMath::ClampFloat( 0.f, 1.f, ( dMaj - 420.f ) / 600.f );
+-					if ( ( g >= 1 && !s.owned[g] ) || n.kind == Yellow || n.kind == Mega || n.kind == Red ) {
+-						sc += 0.9f * oppScale;
+-					} else if ( n.kind == Bubble || n.kind == LargeHealth || n.kind == SmallHealth || n.kind == Shard ) {
+-						sc += 0.6f * oppScale;
+-					}
+-				} else if ( dMaj < 420.f && ni != duel.lastEnemyMajorNode ) {
+-					sc -= 0.9f * majorFresh;
+-				}
+-			}
+-			const bool safeFromThreat = !( duel.confidence > 0.f && obs.now - duel.lastEvidence < 2000 &&
+-				( meta.origin - duel.threat ).Length() < 340.f );
+-			if ( urgentHeal ) {
+-				if ( n.kind <= Yellow && ( eta > 1.2f || !safeFromThreat || rem > 0.5f ) ) {
+-					sc -= 2.5f;
+-				} else if ( safeFromThreat && rem <= eta + 1.5f ) {
+-					if ( n.kind == LargeHealth ) sc += 4.6f / ( 1.f + eta * 0.35f );
+-					else if ( n.kind == Bubble ) sc += 4.2f / ( 1.f + eta * 0.35f );
+-					else if ( n.kind == Mega ) sc += 2.8f / ( 1.f + eta * 0.25f );
+-					else if ( n.kind == SmallHealth ) sc += 1.8f / ( 1.f + eta * 0.45f );
+-					else if ( n.kind == Yellow || n.kind == Shard ) sc += 1.0f / ( 1.f + eta * 0.45f );
+-				}
+-			} else if ( hurtBubble && s.armor < 50 && safeFromThreat && rem <= eta + 1.5f ) {
+-				sc += ( n.kind == LargeHealth ? 1.4f : 1.1f ) / ( 1.f + eta * 0.40f );
+-			} else if ( criticallyWeak && !naked && safeFromThreat &&
+-				 ( n.kind == Bubble || n.kind == LargeHealth || n.kind == SmallHealth || n.kind == Shard || n.kind == Yellow ) ) {
+-				sc += ( ( n.kind == Bubble || n.kind == LargeHealth || n.kind == Yellow ) ? 0.9f : 0.5f ) / ( 1.f + eta * 0.45f );
+-			}
+-			if ( duel.postKillBranch == 1 ) {
+-				if ( n.kind <= Red && majorOnTime && !DuelNodeCheckedEmpty( n, meta, obs.now ) ) {
+-					sc += ( 1.6f + ( obs.stack < 125 || wait <= 0.6f ? 0.5f : 0.f ) ) / ( 1.f + eta * 0.25f );
+-				} else if ( n.kind == Yellow && majorOnTime && !DuelNodeCheckedEmpty( n, meta, obs.now ) ) {
+-					sc += ( 1.3f + ( s.armor < 75 ? 0.4f : 0.f ) ) / ( 1.f + eta * 0.30f );
+-				} else if ( obs.stack < 125 || !armedCore ) {
+-					if ( obs.stack < 125 && ( n.kind == Bubble || n.kind == LargeHealth ) && s.hp < 100 && rem <= eta + 2.0f ) {
+-						sc += 1.3f / ( 1.f + eta * 0.40f );
+-					} else if ( g >= 1 && !s.owned[g] && rem <= eta + 1.5f ) {
+-						sc += ( g >= 5 ? 1.4f : 0.9f ) / ( 1.f + eta * 0.40f );
+-					} else if ( obs.stack < 125 && n.kind == Ammo && meta.ammoGun >= 5 && s.owned[meta.ammoGun] &&
+-						 s.ammo[meta.ammoGun] <= DuelLowAmmoThreshold( meta.ammoGun ) && rem <= eta + 1.5f ) {
+-						sc += 0.8f / ( 1.f + eta * 0.45f );
+-					}
+-				}
+-			}
+-		} else if ( i == 9 ) {
+-			if ( duel.postKillBranch == 2 ) {
+-				const float base = input.mask[9] ? Max( p.utility[9], 0.5f ) : 0.5f;
+-				sc = base + 5.8f + duel.inferredSpawnConf * 1.2f + ( duel.spawnPeekUntil > obs.now ? 2.2f : 0.f );
+-			} else if ( pressChase ) {
+-				const bool fleeing = DuelEnemyFleeingFrom( obs.origin, enemyLastSeenOrigin, enemyLastSeenVelocity );
+-				if ( postRespawnSight ) {
+-					const float base = input.mask[9] ? Max( p.utility[9], 0.5f ) : 0.5f;
+-					sc = base + 4.8f + ( fleeing ? 0.5f : 0.f );
+-				} else {
+-					const bool freshChaseSight = duel.enemyVisible || obs.contact ||
+-						( duel.lastSight > 0 && obs.now - duel.lastSight <= 2000 );
+-					sc += ( confirmedWeakChase ? 2.4f : ( freshChaseSight ? 2.1f : 0.9f ) ) + ( fleeing ? 0.5f : 0.f );
+-				}
+-			} else if ( confirmedWeakChase && !majorBlocksChase ) {
+-				sc += 2.2f;
+-			} else if ( !duel.enemyVisible && !obs.contact ) {
+-				const bool freshSight = duel.lastSight > 0 && obs.now - duel.lastSight <= 5000;
+-				const bool freshAudio = duel.confidence > 0.35f && duel.lastEvidence > 0 && obs.now - duel.lastEvidence <= 4000;
+-				if ( !freshSight && !freshAudio ) {
+-					sc -= 1.4f;
+-				}
+-			}
+-			if ( duel.postKillBranch != 2 && !postRespawnSight && !duel.enemyVisible && !obs.contact ) {
+-				for ( int mj = 0; mj < int( m.nodes.size() ); ++mj ) {
+-					if ( m.nodes[mj].kind <= Yellow && DuelNodeRemaining( m.nodes[mj], duel.meta[mj], obs.now ) > 4.5f &&
+-						 ( obs.origin - duel.meta[mj].origin ).LengthSqr() < Square( 360.f ) ) {
+-						sc -= 2.8f;
+-						break;
+-					}
+-				}
++	if ( AuditFile() ) {
++		audits[clientNum].scores.clear();
++		for ( int r = 0; r < plan.numRows; ++r ) {
++			if ( routeMask[r] && plan.rowScores[r] > -1e5f ) {
++				audits[clientNum].scores.push_back( { r, plan.rowScores[r], plan.rowScores[r] } );
+ 			}
+ 		}
+-		if ( i == duel.targetRow && pathCorner < path.Num() ) {
+-			sc += ( !self->pfl.onGround && self->GetPhysics()->GetLinearVelocity().z > 320.f ) ? 1.15f : 0.55f;
+-		}
++	}
++#endif
++
++	const bool wantChainTrace = bot_duelStats.GetBool()
+ #if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
+-		if ( AuditFile() ) audits[clientNum].scores.push_back( {i,p.utility[i],sc} );
++		|| AuditFile() != nullptr
+ #endif
+-		if ( sc > bestRouteScore ) {
+-			bestRouteScore = sc;
+-			bestRoute = i;
++		;
++	if ( wantChainTrace && plan.stopCount > 0 ) {
++		char chainBuf[128];
++		if ( plan.stopCount == 1 ) {
++			idStr::snPrintf( chainBuf, sizeof( chainBuf ), "%s(%.1fs)",
++				DuelItemShortName( plan.stopKind[0] ), plan.stopTime[0] );
++		} else if ( plan.stopCount == 2 ) {
++			idStr::snPrintf( chainBuf, sizeof( chainBuf ), "%s(%.1fs)->%s(%.1fs)",
++				DuelItemShortName( plan.stopKind[0] ), plan.stopTime[0],
++				DuelItemShortName( plan.stopKind[1] ), plan.stopTime[1] );
++		} else {
++			idStr::snPrintf( chainBuf, sizeof( chainBuf ), "%s(%.1fs)->%s(%.1fs)->%s(%.1fs)",
++				DuelItemShortName( plan.stopKind[0] ), plan.stopTime[0],
++				DuelItemShortName( plan.stopKind[1] ), plan.stopTime[1],
++				DuelItemShortName( plan.stopKind[2] ), plan.stopTime[2] );
+ 		}
++		gameLocal.Printf( "DUEL_CHAIN %d %d regime=%s plan=%s score=%.2f occTop=%d:%.2f est=%.0f/%.0f/%.0f\n",
++			clientNum, obs.now, DuelRegimeName( plan.regime ), chainBuf, plan.bestScore,
++			topOccZone, Max( 0.f, topOccProb ), duel.occ.estHp, duel.occ.estArmor, duel.occ.estFirepower );
+ 	}
+-	duel.chosenRoute = bestRoute;
+-	if ( duel.postKillBranch > 0 && bot_duelStats.GetBool() ) {
+-		gameLocal.Printf( "DUEL_POSTKILL %d %d %c stack=%d major55=%d row=%d spawn=%d conf=%.2f audio=%d peek=%d\n",
+-			clientNum, obs.now, duel.postKillBranch == 1 ? 'A' : 'B', obs.stack, postKillMajor55 ? 1 : 0,
+-			bestRoute, duel.inferredSpawnIdx, duel.inferredSpawnConf,
+-			duel.inferredSpawnAudioTime >= duel.postKillTime ? 1 : 0,
+-			duel.spawnPeekUntil > obs.now ? 1 : 0 );
+-	}
++
++	const float range = duel.enemyVisible ? ( enemyLastSeenOrigin - obs.origin ).Length() :
++		( duel.confidence > 0.f && obs.now - duel.lastEvidence < 1500 ? ( duel.threat - obs.origin ).Length() :
++		( duel.expectedRange > 0.f ? duel.expectedRange : 500.f ) );
++	const float foeDz = duel.enemyVisible ? ( enemyLastSeenOrigin.z - obs.origin.z ) : 0.f;
++	bool wMask[8] = {};
++	int wSlots[8] = {};
++	bool wAmmo[8] = {};
++	DuelBuildWeaponMask( self, duel.enemyVisible, range, s.gun, wMask, wSlots, wAmmo );
++
++	const float close = idMath::ClampFloat( 0.f, 1.f, 1.f - ( range - 200.f ) / 360.f );
++	const float far = idMath::ClampFloat( 0.f, 1.f, ( range - 440.f ) / 380.f );
++	const float mid = 1.f - 0.5f * ( close + far );
++	const float baseGunScore[8] = {
++		-1.5f + ( duel.estimate <= 30 ? 1.5f : 0.f ),
++		0.6f * close,
++		0.4f * mid + 0.3f * close,
++		0.2f * mid,
++		0.3f * mid,
++		4.2f * close + 3.4f * mid + 1.0f * far + ( foeDz < -48.f ? 0.9f : 0.f ),
++		1.8f * close + 3.0f * mid + 4.8f * far,
++		3.2f * close + 4.5f * mid + 0.5f * far
++	};
++	m.scores.weapon.assign( 8, -1e6f );
++	for ( int g = 0; g < 8; ++g ) m.scores.weapon[g] = baseGunScore[g];
+ 
+ 	bool airborneOpen = false;
+ 	const bool hasPunishGun = wMask[6] || ( wMask[7] && range <= 740.f );
+@@ -1182,9 +665,10 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 	float bestGunScore = -1e30f;
+ 	const float huntDist = duel.postKillBranch == 2 ? ( duel.spawnHuntDest - obs.origin ).Length() : range;
+ 	for ( int g = 0; g < 8; ++g ) {
+-		if ( !weaponMask[g] ) continue;
+-		float sc = p.weapon[g] + DuelOpenSpaceWeaponBias( openSpace, airborneOpen, range, g ) +
++		if ( !wMask[g] ) continue;
++		float sc = m.scores.weapon[g] + DuelOpenSpaceWeaponBias( openSpace, airborneOpen, range, g ) +
+ 			DuelFullArsenalWeaponBias( g, range, hasCoreUsable, armedAny, duel.estimate, foeDz );
++		if ( g == s.gun && g >= 5 ) sc += 0.55f;
+ 		if ( duel.enemyVisible && range > 650.f ) {
+ 			if ( g == 6 ) sc += 4.8f;
+ 			else if ( g == 5 ) sc -= 2.0f;
+@@ -1211,19 +695,16 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 	}
+ 	duel.chosenWeapon = bestGun;
+ 
+-	int bestMode = duel.mode;
+-	float bestModeScore = -1e30f;
+-	for ( int k = 0; k < 5; ++k ) {
+-		if ( !modeMask[k] ) continue;
+-		if ( p.mode[k] > bestModeScore ) {
+-			bestModeScore = p.mode[k];
+-			bestMode = k;
+-		}
+-	}
+-	const bool modeInvalid = duel.mode < 0 || duel.mode >= 5 || !modeMask[duel.mode];
+-	if ( bestMode != duel.mode && ( modeInvalid || ( s.now >= duel.reconsider && p.mode[bestMode] > p.mode[duel.mode] + 0.30f ) ) ) {
+-		duel.mode = bestMode;
+-		duel.reconsider = s.now + 500;
++	int wantMode = Contest;
++	if ( plan.regime == REGIME_ARM_UP ) wantMode = Restack;
++	else if ( plan.regime == REGIME_SPAWN_CONTROL ) wantMode = Push;
++	else if ( plan.regime == REGIME_OUT_OF_CONTROL ) wantMode = obs.contact ? Poke : Restack;
++	else if ( plan.bestRow == 9 ) wantMode = Push;
++	else if ( plan.bestRow == 8 ) wantMode = Trap;
++	else wantMode = Contest;
++	if ( wantMode != duel.mode && ( duel.mode < 0 || duel.mode >= 5 || obs.now >= duel.reconsider ) ) {
++		duel.mode = wantMode;
++		duel.reconsider = obs.now + 500;
+ 	}
+ 	if ( bot_duelStats.GetBool() ) gameLocal.Printf( "DUEL_STANCE %d %d %s mode=%d weak=%d stack=%d rows=%d\n",
+ 		clientNum, s.now, DuelModeName( duel.mode ), duel.mode, m.weak, duel.estimate, m.rows );

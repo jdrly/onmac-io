@@ -1,0 +1,327 @@
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index 66576e4..fec624e 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -3414,6 +3414,9 @@ bool idMultiViewDemo::StartPlayback( const idCmdArgs &args ) {
+ 		Clear();
+ 		return false;
+ 	}
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	if ( botTelemetry.GetBool() && getenv( "Q4M_DEMO_AUDIT" ) && header.usercmdHz == 250 ) Common_SetUserCmdRate( 240, true );
++#endif
+ 	if ( header.usercmdHz != static_cast<unsigned int>( common->GetUserCmdHz() ) ) {
+ 		common->Warning( "MVD simulation rate %u Hz is incompatible with the current %d Hz",
+ 			header.usercmdHz, common->GetUserCmdHz() );
+@@ -4545,7 +4548,7 @@ void idMultiViewDemo::FinishPlayback( const char *reason, bool warning ) {
+ 		common->Warning( "MVD playback stopped: %s", reason ? reason : "stream error" );
+ 	}
+ #if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
+-	if ( retailSource && clientView && botTelemetry.GetBool() ) {
++	if ( ( ( retailSource && clientView ) || getenv( "Q4M_DEMO_AUDIT" ) ) && botTelemetry.GetBool() ) {
+ 		printf( "\nQ5END %d\n", !warning && reason && !idStr::Cmp( reason, "complete" ) );
+ 		cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "quit\n" );
+ 	}
+@@ -4900,7 +4903,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
+ 	// of the match, scaled by demoSpeed, however long the frame took to draw
+ 	// and encode; on the wall clock a slow frame would skip match time.
+ #if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
+-	const bool sampling = retailSource && clientView && botTelemetry.GetBool();
++	const bool sampling = ( ( retailSource && clientView ) || getenv( "Q4M_DEMO_AUDIT" ) ) && botTelemetry.GetBool();
+ 	if ( sampling ) printf( "\nQ5T %d\n", int( playbackGameTime ) - header.startGameTime + 200 );
+ #endif
+ 	int captureFPS = ( timeDemo || exporting ) ? 0 : VideoCapture_FixedDemoFPS();
+diff --git a/src/game/DemoTelemetry.inc b/src/game/DemoTelemetry.inc
+index 944e239..02075c5 100644
+--- a/src/game/DemoTelemetry.inc
++++ b/src/game/DemoTelemetry.inc
+@@ -2,7 +2,7 @@ static const char *guns[] = { "weapon_machinegun", "weapon_shotgun", "weapon_hyp
+ 	"weapon_grenadelauncher", "weapon_nailgun", "weapon_rocketlauncher", "weapon_railgun", "weapon_lightninggun" };
+ 
+ bool DemoSampling() {
+-	return gameLocal.GetDemoState() == DEMO_PLAYING && gameLocal.RetailQ4MaxFormat() &&
++	return gameLocal.GetDemoState() == DEMO_PLAYING && ( gameLocal.RetailQ4MaxFormat() || getenv( "Q4M_DEMO_AUDIT" ) ) &&
+ 		cvarSystem->GetCVarBool( "mvd_botTelemetry" );
+ }
+ 
+@@ -77,6 +77,7 @@ void DemoSound( idEntity *from, const idSoundShader *shader, int flags, int chan
+ }
+ 
+ void DemoItem( idItem *item, int client ) {
++	if ( getenv( "Q4M_DEMO_AUDIT" ) ) printf( "\nAUDIT_EVENT %d %d %d\n", gameLocal.time, item->entityNumber, client );
+ 	idPlayer *p = gameLocal.GetLocalPlayer();
+ 	if ( !p || item->spawnArgs.GetBool( "dropped" ) || p->spectating ) return;
+ 	bool own = client == p->entityNumber;
+@@ -143,3 +144,67 @@ static void DemoSample( idPlayer *p ) {
+ 		p->IsCrouching(), !!(cmd.buttons & BUTTON_ATTACK), common->GetUserCmdHz() );
+ 	printf( " %d\n", state && ( state->GetMPGameState() == GAMEON || state->GetMPGameState() == SUDDENDEATH ) );
+ }
++
++void AuditPlayer( FILE *f, idPlayer *p, idPlayer *other, const usercmd_t &cmd ) {
++	const auto pos = p->GetPhysics()->GetOrigin();
++	const auto v = p->GetPhysics()->GetLinearVelocity();
++	const auto eye = other->GetEyePosition();
++	auto dir = eye - p->GetEyePosition();
++	dir.Normalize();
++	const bool clear = ClearPath( p, eye, other );
++	const auto *physics = static_cast<const idPhysics_Player *>( p->GetPlayerPhysics() );
++	const int gun = Gun( p );
++	fprintf( f, "\"slot\":%d,\"pos\":[%.2f,%.2f,%.2f],\"vel\":[%.2f,%.2f,%.2f],\"speed2d\":%.2f,"
++		"\"hp\":%d,\"ap\":%d,\"weapon\":%d,\"alive\":%d,\"crouch\":%d,\"onGround\":%d,\"crouchSlide\":%d,"
++		"\"rampJump\":%d,\"moving\":%d,\"firing\":%d,\"hasEnemyLOS\":%d,\"sight\":%d,\"stale\":%d,\"owned\":[",
++		p->entityNumber, pos.x,pos.y,pos.z, v.x,v.y,v.z, v.ToVec2().Length(), p->health, p->inventory.armor,
++		gun, p->health > 0, p->IsCrouching(), p->pfl.onGround, p->IsCrouching() && p->pfl.onGround && physics->GetCrouchSlideTime() > 0,
++		v.z > 300 && v.ToVec2().Length() > 320, cmd.forwardmove || cmd.rightmove,
++		p->pfl.attackHeld || p->pfl.weaponFired || (cmd.buttons & BUTTON_ATTACK),
++		clear, clear && dir * p->viewAngles.ToForward() > 0.6f, int( p->fl.networkStale ) );
++	int ammo[8] = {};
++	for ( int i = 0; i < 8; ++i ) {
++		const int slot = p->GetWeaponIndex( guns[i] );
++		const int idx = slot > 0 ? p->inventory.AmmoIndexForWeaponClass( guns[i] ) : -1;
++		if ( idx > 0 && idx < MAX_AMMO ) ammo[i] = p->inventory.ammo[idx];
++		fprintf( f, "%s%d", i ? "," : "", slot > 0 && ( p->inventory.weapons & ( 1 << slot ) ) );
++	}
++	fprintf( f, "],\"ammo\":[%d,%d,%d,%d,%d,%d,%d,%d]", ammo[0],ammo[1],ammo[2],ammo[3],ammo[4],ammo[5],ammo[6],ammo[7] );
++}
++
++static void AuditSnapshot() {
++	static FILE *f = fopen( getenv( "Q4M_DEMO_AUDIT" ), "w" );
++	auto state = gameLocal.mpGame.GetGameState();
++	if ( !f || !state || ( state->GetMPGameState() != GAMEON && state->GetMPGameState() != SUDDENDEATH ) ) return;
++	idPlayer *pair[2] = {};
++	int count = 0;
++	for ( int i = 0; i < gameLocal.numClients; ++i ) {
++		auto p = gameLocal.GetClientByNum( i );
++		if ( p && !p->spectating && count < 2 ) pair[count++] = p;
++	}
++	if ( count != 2 ) return;
++	static int last = -1000;
++	if ( gameLocal.time - last < 90 ) return;
++	static std::vector<int> layout;
++	if ( layout.empty() ) {
++		for ( int i = 0; i < 2; ++i ) printf( "\nAUDIT_NAME %d %s\n", pair[i]->entityNumber, gameLocal.userInfo[pair[i]->entityNumber].GetString("ui_name") );
++		for ( int i = MAX_CLIENTS; i < gameLocal.num_entities; ++i ) {
++			auto e = gameLocal.entities[i];
++			if ( !e || !e->IsType( idItem::GetClassType() ) || e->spawnArgs.GetBool("dropped") ) continue;
++			auto pos = e->spawnArgs.GetVector("origin");
++			printf( "\nAUDIT_ITEM %d %g %g %g %s %g\n", i, pos.x,pos.y,pos.z, e->GetEntityDefName(), e->spawnArgs.GetFloat("respawn") );
++			layout.push_back( i );
++		}
++	}
++	last = gameLocal.time;
++	fprintf( f, "{\"t_ms\":%d,\"local\":%d,\"ready\":\"", last, gameLocal.localClientNum );
++	for ( int id : layout ) {
++		auto e = gameLocal.entities[id];
++		fputc( !e || !e->IsType( idItem::GetClassType() ) ? '?' : static_cast<idItem *>(e)->pickedUp ? '0' : '1', f );
++	}
++	fprintf( f, "\",\"players\":[{" );
++	AuditPlayer( f, pair[0], pair[1], pair[0]->usercmd );
++	fprintf( f, "},{" );
++	AuditPlayer( f, pair[1], pair[0], pair[1]->usercmd );
++	fprintf( f, "}]}\n" );
++}
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 57baf20..7335b60 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -2543,6 +2543,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+ 
+ 	// process entity events
+ 	ClientProcessEntityNetworkEventQueue();
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	if ( DemoSampling() && getenv( "Q4M_DEMO_AUDIT" ) ) AuditSnapshot();
++#endif
+ 
+ 	return true;
+ }
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index 8f0100d..912b8d6 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -13148,6 +13148,9 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
+ 	const int number = item->entityNumber;
+ 	itemTimerSpawnId[number] = gameLocal.spawnIds[number];
+ 	itemPickupAt[number] = gameLocal.time;
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	if ( AuditFile() ) ++pickupSequence;
++#endif
+ 	itemRespawnAt[number] = ( respawnSeconds > 0.0f ) ? gameLocal.time + SEC2MS( respawnSeconds ) : 0;
+ 	itemTimerKnownBy[number] = 0;
+ 
+@@ -13395,6 +13398,10 @@ void rvBotManager::Think( void ) {
+ 			const bool stats = bot_duelStats.GetBool();
+ 			const double start = stats ? idLib::sys->GetClockTicks() : 0;
+ 			bots[i].Think( cmds[i] );
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++			if ( AuditFile() && IsPro( i ) ) AuditAfterThink( AuditFile(), bots[i].GetPlayer(), cmds[i],
++				bots[i].duel, bots[i].goalOrigin, itemRespawnAt, itemPickupAt );
++#endif
+ 			if ( stats ) {
+ 				const double us = ( idLib::sys->GetClockTicks() - start ) * 1e6 / idLib::sys->ClockTicksPerSecond();
+ 				idPlayer *p = bots[i].GetPlayer();
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+index 76d67ec..b041dea 100644
+--- a/src/game/bots/Duel.inc
++++ b/src/game/bots/Duel.inc
+@@ -27,6 +27,12 @@ static bool DuelChatTruceActive( const DuelMemory &duel, int now ) {
+ 		( duel.enemyAttackSeenTime <= 0 || now - duel.enemyAttackSeenTime >= 1500 );
+ }
+ 
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++static const char *DuelModeName( int );
++static int DuelKind( const char * );
++static float DuelNodeRemaining( const q4ntum::Node &, const DuelNodeMeta &, int );
++#include "DuelTrace.inc"
++#endif
+ #include "LivePolicy.inc"
+ #include "DuelPerception.inc"
+ #include "DuelTactics.inc"
+diff --git a/src/game/bots/DuelTrace.inc b/src/game/bots/DuelTrace.inc
+new file mode 100644
+index 0000000..9f6eb8f
+--- /dev/null
++++ b/src/game/bots/DuelTrace.inc
+@@ -0,0 +1,120 @@
++extern void AuditPlayer( FILE *, idPlayer *, idPlayer *, const usercmd_t & );
++
++namespace {
++struct AuditScore {
++	int row;
++	float raw, score;
++};
++
++struct DecisionAudit {
++	std::vector<AuditScore> scores;
++	int next = 0, stall = 0, goal = -1, life = -1, enemyLife = -1, pickup = 0;
++	idVec3 destination = vec3_zero;
++	bool stuck = false;
++};
++
++static FILE *AuditFile() {
++	static const char *path = getenv( "Q4M_BOT_TRACE" );
++	static FILE *file = path && *path ? fopen( path, "w" ) : nullptr;
++	return file;
++}
++
++static DecisionAudit audits[MAX_CLIENTS];
++static unsigned pickupSequence;
++
++static const char *AuditName( int kind ) {
++	static const char *names[] = { "MH","RA","YA","RG","LG","RL","H25","AS","H5","H50","Ammo",
++		"HB","SG","GL","MG","NG","Pad","Teleport","Hold","Chase" };
++	return kind >= 0 && kind <= q4ntum::Chase ? names[kind] : "None";
++}
++
++static int AuditKind( const DuelMemory &d, int row ) {
++	for ( const auto &n : d.policy.nodes ) if ( n.row == row ) return n.kind;
++	return row == 8 ? q4ntum::Hold : row == 9 ? q4ntum::Chase : -1;
++}
++
++static void AuditDecision( FILE *f, DecisionAudit &a, const DuelMemory &d, const idVec3 &goal ) {
++	const int row = d.chosenRoute;
++	const int kind = AuditKind( d, row );
++	const char *reason = d.staging ? "stage" : d.postKillBranch == 2 ? "spawn hunt" :
++		d.postKillBranch == 1 ? "postkill restack" : row < 0 ? "no route" : "policy";
++	std::sort( a.scores.begin(), a.scores.end(), []( const AuditScore &x, const AuditScore &y ) { return x.score > y.score; } );
++	float score = 0;
++	for ( const auto &s : a.scores ) if ( s.row == row ) score = s.score;
++	fprintf( f, ",\"stance\":\"%s\",\"goalKind\":\"%s\",\"goalItem\":\"%s\",\"goalPos\":[%g,%g,%g],"
++		"\"goalScore\":%g,\"goalReason\":\"%s\",\"candidates\":[", DuelModeName( d.mode ),
++		kind >= q4ntum::Hold ? AuditName( kind ) : kind < 0 ? "None" : "item",
++		AuditName( kind ), goal.x,goal.y,goal.z,score,reason );
++	int count = 0;
++	for ( const auto &s : a.scores ) {
++		fprintf( f, "%s{\"name\":\"%s\",\"row\":%d,\"base\":%g,\"adjustment\":%g,\"score\":%g}",
++			count ? "," : "", AuditName( AuditKind( d, s.row ) ), s.row,s.raw,s.score-s.raw,s.score );
++		if ( ++count == 5 ) break;
++	}
++	fprintf( f, "],\"believedMajorNextMs\":{" );
++	bool first = true;
++	for ( size_t i = 0; i < d.policy.nodes.size() && i < d.meta.size(); ++i ) {
++		const auto &n = d.policy.nodes[i];
++		if ( n.kind > q4ntum::Yellow ) continue;
++		fprintf( f, "%s\"%s\":%d", first ? "" : ",", AuditName( n.kind ),
++			int( DuelNodeRemaining( n, d.meta[i], gameLocal.time ) * 1000 ) );
++		first = false;
++	}
++	const auto &sound = d.policy.sound;
++	fprintf( f, "},\"believedEnemyStack\":%d,\"believedEnemyPos\":[%g,%g,%g],\"believedEnemyAgeMs\":%d,"
++		"\"spawnNarrowedIdx\":%d,\"lastSoundCue\":{\"t_ms\":%d,\"kind\":%d,\"sector\":%d,\"range\":%d}",
++		d.estimate,d.threat.x,d.threat.y,d.threat.z,d.lastEvidence ? gameLocal.time-d.lastEvidence : -1,
++		d.inferredSpawnIdx,sound.time,sound.kind,sound.sector,sound.range );
++}
++
++static void AuditAfterThink( FILE *f, idPlayer *p, const usercmd_t &cmd, const DuelMemory &d,
++		const idVec3 &goal, const int *timers, const int *taken ) {
++	auto state = gameLocal.mpGame.GetGameState();
++	if ( !p || p->spectating || !state || ( state->GetMPGameState() != GAMEON && state->GetMPGameState() != SUDDENDEATH ) ) return;
++	idPlayer *other = nullptr;
++	for ( int i = 0; i < gameLocal.numClients; ++i ) {
++		auto q = gameLocal.GetClientByNum( i );
++		if ( q && q != p && !q->spectating ) { other = q; break; }
++	}
++	if ( !other ) return;
++	const int now = gameLocal.time;
++	auto &a = audits[p->entityNumber];
++	if ( now < a.next - 200 ) a = DecisionAudit{};
++	const bool alive = p->health > 0, foe = other->health > 0;
++	if ( alive && ( cmd.forwardmove || cmd.rightmove ) && p->GetPhysics()->GetLinearVelocity().ToVec2().Length() < 40 ) {
++		if ( !a.stall ) a.stall = now;
++	} else a.stall = 0;
++	const int stuck = a.stall ? now - a.stall : 0;
++	const bool changed = d.chosenRoute != a.goal || goal != a.destination;
++	if ( now < a.next && !changed && alive == a.life && foe == a.enemyLife &&
++			a.stuck == ( stuck >= 750 ) && a.pickup == int( pickupSequence ) ) return;
++	if ( now >= a.next ) a.next = now + 200;
++	fprintf( f, "{\"t_ms\":%d,\"stuckMs\":%d,\"goalSwitch\":%d,\"pickup\":%d,\"death\":%d,\"spawn\":%d,\"frag\":%d,",
++		now,stuck,changed,a.pickup != int( pickupSequence ),a.life == 1 && !alive,a.life == 0 && alive,a.enemyLife == 1 && !foe );
++	a.goal = d.chosenRoute;
++	a.destination = goal;
++	a.life = alive;
++	a.enemyLife = foe;
++	a.stuck = stuck >= 750;
++	a.pickup = pickupSequence;
++	AuditPlayer( f,p,other,cmd );
++	AuditDecision( f,a,d,goal );
++	const float dist = ( p->GetPhysics()->GetOrigin() - other->GetPhysics()->GetOrigin() ).Length();
++	fprintf( f, ",\"opponent\":{\"dist\":%g,\"losToBot\":%d,", dist,DuelMapClear( other,other->GetEyePosition(),p->GetEyePosition() ) );
++	AuditPlayer( f,other,p,other->usercmd );
++	fprintf( f, "},\"items\":[" );
++	bool first = true;
++	for ( auto e = gameLocal.spawnedEntities.Next(); e; e = e->spawnNode.Next() ) {
++		if ( !e->IsType( idItem::GetClassType() ) || e->spawnArgs.GetBool("dropped") ) continue;
++		const auto *item = static_cast<const idItem *>( e );
++		const int id = e->entityNumber;
++		const auto v = e->spawnArgs.GetVector("origin");
++		fprintf( f, "%s{\"id\":%d,\"name\":\"%s\",\"pos\":[%g,%g,%g],\"available\":%d,\"respawnRemainingMs\":%d,"
++			"\"takenMs\":%d,\"by\":%d}",first ? "" : ",",id,AuditName( DuelKind( e->GetEntityDefName() ) ),
++			v.x,v.y,v.z,!item->pickedUp,Max( 0,timers[id]-now ),taken[id],item->pickedUpByClientNum );
++		first = false;
++	}
++	fprintf( f, "]}\n" );
++	fflush( f );
++}
++}
+diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+index 8a62933..639c3b5 100644
+--- a/src/game/bots/LivePolicy.inc
++++ b/src/game/bots/LivePolicy.inc
+@@ -746,6 +746,9 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 	}
+ 	const bool outOfControl = !warmup && ( m.weak || criticallyWeak || naked || obs.stack + 25 < duel.estimate );
+ 	int bestRoute = -1;
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	if ( AuditFile() ) audits[clientNum].scores.clear();
++#endif
+ 	float bestRouteScore = -1e30f;
+ 	for ( int i = 0; i < m.rows; ++i ) {
+ 		if ( !routeMask[i] ) continue;
+@@ -823,6 +826,9 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 			}
+ 		}
+ 		if ( i == duel.targetRow && pathCorner < path.Num() ) sc += 0.35f;
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++		if ( AuditFile() ) audits[clientNum].scores.push_back( {i,p.utility[i],sc} );
++#endif
+ 		if ( sc > bestRouteScore ) {
+ 			bestRouteScore = sc;
+ 			bestRoute = i;

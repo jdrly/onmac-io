@@ -10,6 +10,7 @@ games/
   quake/       Quake 1 native Metal port (q1mtl + ezQuake patches + SwiftUI launcher)
   quake2/      Quake II native Metal port (q2mtl + Q2PRO patches + HUD assets + SwiftUI launcher)
   quake3/      Quake III Arena native Metal port (q3mtl + Quake3e patches + Q3VM tests + SwiftUI launcher)
+  quake4/      Quake 4 native Metal 3 port (q4mtl + openQ4 patches + q4proto tests + SwiftUI launcher)
   quake-live/  Quake Live native Metal port (renderermtl + ioquakezero patches + SwiftUI launcher)
 packages/
   shared/      Shared Astro GitHub Releases loader and reusable UI components (@onmac/shared)
@@ -24,7 +25,7 @@ Each game under `games/<game>/` has its own `AGENTS.md`, `README.md`, renderer, 
 
 ## Issue labels (Zeron dispatch lanes)
 
-- Game dev & releases (one dispatcher per game on `jd-ai-server`): `game:quake1`, `game:quake2`, `game:quake3`, `game:quake-live` (with `area:games`). Game dispatchers own engine/port dev and control 1.0.0+ releases.
+- Game dev & releases (one dispatcher per game on `jd-ai-server`): `game:quake1`, `game:quake2`, `game:quake3`, `game:quake4`, `game:quake-live` (with `area:games`). Game dispatchers own engine/port dev and control 1.0.0+ releases.
 - Web & App dev (one dispatcher on `jd-ai-server`): `area:web-app` (sub-labels `area:web` for `sites/**`/`packages/**`, `area:launcher` + `area:shared` for the unified SwiftUI launcher across `games/shared/**` and `games/*/app/**`). Does not cut game releases.
 - Media creation (one dispatcher on MacBook Pro): `area:media` (with `area:social` for `media/**` and `social/**` video production & launch assets).
 - Workflow skip labels: `ready-for-human`, `needs-info`, `needs-triage`, `wontfix`.

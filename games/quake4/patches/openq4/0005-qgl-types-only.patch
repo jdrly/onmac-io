@@ -1,0 +1,154 @@
+diff --git a/meson.build b/meson.build
+index 2874e89..fd0ec61 100644
+--- a/meson.build
++++ b/meson.build
+@@ -2736,9 +2736,9 @@ sdl3_dep = disabler()
+ macos_graphics_bridge_dep = disabler()
+ deps = []
+ if build_engine
+-  if host_system == 'android'
++  if host_system == 'android' or renderer_mtl_only
+     # Shared engine headers still declare desktop GL types, but this client
+-    # loads GLES as a module and must not build/link desktop GLEW or OpenGL.
++    # loads GLES or Metal as a module and must not build/link desktop GLEW or OpenGL.
+     glew_dep = declare_dependency()
+   elif host_system == 'linux' and use_sdl3_backend
+     glew_sp = subproject('glew', default_options: glew_default_options)
+@@ -3025,11 +3025,15 @@ if renderer_module_only_client
+   # the module-only client compiles against GLEW declarations (via qgl.h in
+   # the precompiled header) but links no GL: the renderer-gl module carries
+   # GLEW/opengl32/libGL itself
+-  glew_headers_dep = glew_dep.partial_dependency(
+-    compile_args: true,
+-    includes: true,
+-  )
+-  client_deps = [glew_headers_dep, openal_dep, stb_vorbis_dep, zlibng_dep]
++  if renderer_mtl_only
++    client_deps = [openal_dep, stb_vorbis_dep, zlibng_dep]
++  else
++    glew_headers_dep = glew_dep.partial_dependency(
++      compile_args: true,
++      includes: true,
++    )
++    client_deps = [glew_headers_dep, openal_dep, stb_vorbis_dep, zlibng_dep]
++  endif
+   if host_system == 'windows'
+     client_deps += [
+       cc.find_library('Dbghelp', required: true),
+@@ -3290,8 +3294,13 @@ if build_engine and host_system == 'linux'
+   ]
+ endif
+ 
+-shared_cpp_args = ['-DUSE_OPENAL', '-DGLEW_NO_GLU']
+-shared_c_args = ['-DGLEW_NO_GLU']
++if renderer_mtl_only
++  shared_cpp_args = ['-DUSE_OPENAL', '-DOPENQ4_NO_GL_HEADERS']
++  shared_c_args = ['-DOPENQ4_NO_GL_HEADERS']
++else
++  shared_cpp_args = ['-DUSE_OPENAL', '-DGLEW_NO_GLU']
++  shared_c_args = ['-DGLEW_NO_GLU']
++endif
+ shared_objcpp_args = []
+ shared_objc_args = []
+ engine_link_args = []
+diff --git a/src/renderer/Image_load.cpp b/src/renderer/Image_load.cpp
+index a0a572a..b60dfe8 100644
+--- a/src/renderer/Image_load.cpp
++++ b/src/renderer/Image_load.cpp
+@@ -31,7 +31,20 @@ If you have questions concerning this license or the applicable additional terms
+ #include "tr_local.h"
+ #include "RendererResourceSettings.h"
+ #include "../imagetools/LegacyScopeMask.h"
++#if !defined( OPENQ4_NO_GL_HEADERS )
+ #include "OpenGL/FramebufferSamples.h"
++#else
++#include "DisplayPresentation.h"
++int R_DefaultRenderTargetSamples( void );
++static inline int R_DefaultFramebufferSamples( void ) {
++	if ( R_DefaultFramebufferHandle() != 0 ) {
++		return R_DefaultRenderTargetSamples();
++	}
++	renderDisplayPresentation_t display = {};
++	R_GetDisplayPresentation( &display );
++	return display.available && ( display.parametersValid & RDP_PARAMETER_SAMPLES ) ? display.samples : -1;
++}
++#endif
+ 
+ #include <chrono>
+ 
+diff --git a/src/renderer/RenderSystem_init.cpp b/src/renderer/RenderSystem_init.cpp
+index b8c0151..d967dca 100644
+--- a/src/renderer/RenderSystem_init.cpp
++++ b/src/renderer/RenderSystem_init.cpp
+@@ -34,7 +34,13 @@ If you have questions concerning this license or the applicable additional terms
+ #if !defined( OPENQ4_RENDERER_NONGL_MODULE ) && !defined( OPENQ4_RENDERER_GLES_MODULE )
+ #include "draw_pbr.h"
+ #endif
++#if !defined( OPENQ4_NO_GL_HEADERS )
+ #include "OpenGL/FramebufferSamples.h"
++#else
++bool R_WindowCarriesMultisampling( void );
++int R_DefaultRenderTargetSamples( void );
++bool R_GLMultisampleTexturesAvailable( void );
++#endif
+ #include "LevelShotDepth.h"
+ #include "RendererResourceSettings.h"
+ #include "../imagetools/DXT/DXTCodec.h"
+diff --git a/src/renderer/qgl.h b/src/renderer/qgl.h
+index 0039ee4..4f0a633 100644
+--- a/src/renderer/qgl.h
++++ b/src/renderer/qgl.h
+@@ -7,7 +7,11 @@
+ #ifndef __QGL_H__
+ #define __QGL_H__
+ 
+-#if defined(OPENQ4_RENDERER_GLES_MODULE)
++#if defined(OPENQ4_NO_GL_HEADERS)
++// GL-free builds (renderer_mtl_only) use checked-in ABI-verified types,
++// enums, and q4m_gl* renames instead of external/glew/glew.h.
++#include "Metal/compat/q4m_gltypes.h"
++#elif defined(OPENQ4_RENDERER_GLES_MODULE)
+ // The GLES module resolves GL through the Khronos ES headers plus its own
+ // optional-entry-point table; GLEW's loader is desktop GL only. See
+ // GLES/qgl_gles.h for why the above-ES-3.0 entry points must stay NULL.
+diff --git a/src/sys/macos/macos_compat.mm b/src/sys/macos/macos_compat.mm
+index 23a2041..a4213df 100644
+--- a/src/sys/macos/macos_compat.mm
++++ b/src/sys/macos/macos_compat.mm
+@@ -46,6 +46,8 @@ If you have questions concerning this license or the applicable additional terms
+ #undef INFINITY
+ #undef OPENQ4_APPLE_RESTORED_INFINITY
+ #endif
++#elif defined( OPENQ4_NO_GL_HEADERS )
++#import <Foundation/Foundation.h>
+ #else
+ #import <AppKit/AppKit.h>
+ #import <OpenGL/OpenGL.h>
+@@ -1093,6 +1095,9 @@ int Sys_GetVideoRam( void ) {
+ 		const uint64_t budgetMB = ( availBytes / ( 1024ULL * 1024ULL ) ) / 3ULL;
+ 		return static_cast<int>( Min( budgetMB, static_cast<uint64_t>( idMath::INT_MAX ) ) );
+ 	}
++#elif defined( OPENQ4_NO_GL_HEADERS )
++	const int sysRamMB = Sys_GetSystemRam();
++	return sysRamMB > 0 ? Max( 512, ( sysRamMB * 2 ) / 3 ) : 512;
+ #else
+ 	CGLRendererInfoObj rendererInfo = NULL;
+ 	GLint rendererCount = 0;
+diff --git a/src/sys/macos/macos_misc.mm b/src/sys/macos/macos_misc.mm
+index 119675c..83e7efd 100644
+--- a/src/sys/macos/macos_misc.mm
++++ b/src/sys/macos/macos_misc.mm
+@@ -31,8 +31,13 @@ If you have questions concerning this license or the applicable additional terms
+ #if TARGET_OS_IPHONE
+ #import <UIKit/UIKit.h>
+ #else
++#if defined( OPENQ4_NO_GL_HEADERS )
++#import <AppKit/NSWindow.h>
++#import <AppKit/NSWorkspace.h>
++#else
+ #define GL_GLEXT_LEGACY // AppKit.h include pulls in gl.h already
+ #import <AppKit/AppKit.h>
++#endif
+ #import <spawn.h>
+ #endif
+ #import <Foundation/Foundation.h>

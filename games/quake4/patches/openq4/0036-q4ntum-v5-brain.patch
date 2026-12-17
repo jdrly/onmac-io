@@ -1,0 +1,1916 @@
+diff --git a/content/baseoq4/pak0/botfiles/characters/kestrel.bot b/content/baseoq4/pak0/botfiles/characters/kestrel.bot
+deleted file mode 100644
+index 824ee84..0000000
+--- a/content/baseoq4/pak0/botfiles/characters/kestrel.bot
++++ /dev/null
+@@ -1,42 +0,0 @@
+-character "Kestrel" {
+-	inherit		"hunter"
+-	description	"Pro Duel"
+-
+-	skillBand	3 5
+-
+-	model		"model_player_marine_fatigues"
+-	modelMarine	"model_player_marine_fatigues"
+-	modelStrogg	"model_player_tactical_transfer"
+-
+-	set	combatRange		540
+-	scale	aggression		0.93
+-	add	patience		0.03
+-	add	rangeDiscipline		0.12
+-	scale	strafeChance		1.15
+-	scale	jumpChance		0.75
+-
+-	scale	pursuit			0.95
+-	scale	itemFocus		1.15
+-	scale	retreatHealth		0.70
+-
+-	set	initiative		0.96
+-	scale	reactionMsec		0.86
+-	scale	aimSettleMsec		0.65
+-	scale	holdFireTurnRate	1.28
+-	scale	dodgeReactMsec		0.75
+-	scale	fireConeDeg		1.15
+-	set	targetStickiness	0.82
+-	set	suppressionMsec	450
+-	set	strafeRhythmMsec	380
+-	set	weaponSwitchMsec	300
+-
+-	set	chatiness		0.65
+-	scale	chatDelayScale		0.85
+-
+-	weapon	"weapon_rocketlauncher"	1.30
+-	weapon	"weapon_railgun"	1.60
+-	weapon	"weapon_lightninggun"	1.14
+-	weapon	"weapon_grenadelauncher"	1.80
+-	weapon	"weapon_shotgun"	1.00
+-
+-}
+diff --git a/content/baseoq4/pak0/botfiles/characters/q4ntum.bot b/content/baseoq4/pak0/botfiles/characters/q4ntum.bot
+new file mode 100644
+index 0000000..e186b5b
+--- /dev/null
++++ b/content/baseoq4/pak0/botfiles/characters/q4ntum.bot
+@@ -0,0 +1,42 @@
++character "q4ntum" {
++	inherit		"hunter"
++	description	"Pro Duel"
++
++	skillBand	3 5
++
++	model		"model_player_marine_fatigues"
++	modelMarine	"model_player_marine_fatigues"
++	modelStrogg	"model_player_tactical_transfer"
++
++	set	combatRange		540
++	scale	aggression		0.93
++	add	patience		0.03
++	add	rangeDiscipline		0.12
++	scale	strafeChance		1.15
++	scale	jumpChance		0.75
++
++	scale	pursuit			0.95
++	scale	itemFocus		1.15
++	scale	retreatHealth		0.70
++
++	set	initiative		0.96
++	scale	reactionMsec		0.86
++	scale	aimSettleMsec		0.65
++	scale	holdFireTurnRate	1.28
++	scale	dodgeReactMsec		0.75
++	scale	fireConeDeg		1.15
++	set	targetStickiness	0.82
++	set	suppressionMsec	450
++	set	strafeRhythmMsec	380
++	set	weaponSwitchMsec	300
++
++	set	chatiness		0.65
++	scale	chatDelayScale		0.85
++
++	weapon	"weapon_rocketlauncher"	1.30
++	weapon	"weapon_railgun"	1.60
++	weapon	"weapon_lightninggun"	1.14
++	weapon	"weapon_grenadelauncher"	1.80
++	weapon	"weapon_shotgun"	1.00
++
++}
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index 8e3553a..0d4158a 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Completar com bots"
+ 	"#str_42211"	"Desativado;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Nível · Kestrel"
++	"#str_235400"	"Nível · q4ntum"
+ 	"#str_235401"	"Clube"
+ 	"#str_235402"	"Competitivo"
+ 	"#str_235403"	"Profissional"
+-	"#str_235404"	"Escolha a dificuldade de Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Escolha Kestrel como primeiro bot."
++	"#str_235404"	"Escolha a dificuldade de q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Escolha q4ntum como primeiro bot."
+ 	"#str_42212"	"Habilidade dos bots"
+ 	"#str_42213"	"Treinamento;Novato;Veterano;Pesadelo;Impossível"
+ 	"#str_42220"	"Conjunto de regras"
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index d140ba5..9fe2f36 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Doplnit boty"
+ 	"#str_42211"	"Vypnuto;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Úroveň · Kestrel"
++	"#str_235400"	"Úroveň · q4ntum"
+ 	"#str_235401"	"Klubová"
+ 	"#str_235402"	"Soutěžní"
+ 	"#str_235403"	"Profi"
+-	"#str_235404"	"Vyber úroveň Kestrela."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Prvním botem bude Kestrel."
++	"#str_235404"	"Vyber úroveň q4ntuma."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Prvním botem bude q4ntum."
+ 	"#str_42212"	"Obtížnost botů"
+ 	"#str_42213"	"Výcvik;Nováček;Veterán;Noční můra;Nemožné"
+ 	"#str_42220"	"Sada pravidel"
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index c86f215..0c016a9 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Fill With Bots"
+ 	"#str_42211"	"Off;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Tier · Kestrel"
++	"#str_235400"	"Tier · q4ntum"
+ 	"#str_235401"	"Club"
+ 	"#str_235402"	"Competitive"
+ 	"#str_235403"	"Pro"
+-	"#str_235404"	"Choose Kestrel’s duel skill."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Use Kestrel for the first bot slot."
++	"#str_235404"	"Choose q4ntum’s duel skill."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Use q4ntum for the first bot slot."
+ 	"#str_42212"	"Bot Skill"
+ 	"#str_42213"	"Training;Rookie;Veteran;Nightmare;Impossible"
+ 	"#str_42220"	"Ruleset"
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index b2adad6..6edf71c 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Compléter avec des bots"
+ 	"#str_42211"	"Non;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Niveau · Kestrel"
++	"#str_235400"	"Niveau · q4ntum"
+ 	"#str_235401"	"Club"
+ 	"#str_235402"	"Compétition"
+ 	"#str_235403"	"Pro"
+-	"#str_235404"	"Choisir le niveau de Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Choisir Kestrel comme premier bot."
++	"#str_235404"	"Choisir le niveau de q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Choisir q4ntum comme premier bot."
+ 	"#str_42212"	"Niveau des bots"
+ 	"#str_42213"	"Entraînement;Recrue;Vétéran;Cauchemar;Impossible"
+ 	"#str_42220"	"Jeu de règles"
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index e40b5fa..b99ba0e 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Mit Bots auffüllen"
+ 	"#str_42211"	"Aus;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Stufe · Kestrel"
++	"#str_235400"	"Stufe · q4ntum"
+ 	"#str_235401"	"Verein"
+ 	"#str_235402"	"Wettkampf"
+ 	"#str_235403"	"Profi"
+-	"#str_235404"	"Wähle die Spielstärke von Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Kestrel als ersten Bot einsetzen."
++	"#str_235404"	"Wähle die Spielstärke von q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"q4ntum als ersten Bot einsetzen."
+ 	"#str_42212"	"Bot-Spielstärke"
+ 	"#str_42213"	"Training;Rekrut;Veteran;Albtraum;Unmöglich"
+ 	"#str_42220"	"Regelwerk"
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 23f6cac..a7ea970 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Feltöltés botokkal"
+ 	"#str_42211"	"Ki;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Szint · Kestrel"
++	"#str_235400"	"Szint · q4ntum"
+ 	"#str_235401"	"Klub"
+ 	"#str_235402"	"Verseny"
+ 	"#str_235403"	"Profi"
+-	"#str_235404"	"Válaszd ki Kestrel szintjét."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Az első bot Kestrel lesz."
++	"#str_235404"	"Válaszd ki q4ntum szintjét."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Az első bot q4ntum lesz."
+ 	"#str_42212"	"Botok nehézsége"
+ 	"#str_42213"	"Kiképzés;Újonc;Veterán;Rémálom;Lehetetlen"
+ 	"#str_42220"	"Szabályrendszer"
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index b8055b4..5b908a5 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Riempi con bot"
+ 	"#str_42211"	"Disatt.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Livello · Kestrel"
++	"#str_235400"	"Livello · q4ntum"
+ 	"#str_235401"	"Club"
+ 	"#str_235402"	"Competitivo"
+ 	"#str_235403"	"Pro"
+-	"#str_235404"	"Scegli il livello di Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Usa Kestrel come primo bot."
++	"#str_235404"	"Scegli il livello di q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Usa q4ntum come primo bot."
+ 	"#str_42212"	"Abilità dei bot"
+ 	"#str_42213"	"Allenamento;Recluta;Veterano;Incubo;Impossibile"
+ 	"#str_42220"	"Regolamento"
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index 25d629b..04ec2b8 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -830,13 +830,13 @@
+ 
+ 	"#str_42210"	"Uzupełnij botami"
+ 	"#str_42211"	"Wył.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Poziom · Kestrel"
++	"#str_235400"	"Poziom · q4ntum"
+ 	"#str_235401"	"Klubowy"
+ 	"#str_235402"	"Turniejowy"
+ 	"#str_235403"	"Pro"
+-	"#str_235404"	"Wybierz poziom Kestrela."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Wybierz Kestrel jako pierwszego bota."
++	"#str_235404"	"Wybierz poziom q4ntuma."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Wybierz q4ntum jako pierwszego bota."
+ 	"#str_42212"	"Poziom botów"
+ 	"#str_42213"	"Szkolenie;Żółtodziób;Weteran;Koszmar;Niemożliwe"
+ 	"#str_42220"	"Zestaw zasad"
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index 413e3ea..5f0aff2 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Заполнить ботами"
+ 	"#str_42211"	"Выкл.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Уровень · Kestrel"
++	"#str_235400"	"Уровень · q4ntum"
+ 	"#str_235401"	"Клуб"
+ 	"#str_235402"	"Турнир"
+ 	"#str_235403"	"Профи"
+-	"#str_235404"	"Выберите уровень Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Первым ботом будет Kestrel."
++	"#str_235404"	"Выберите уровень q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Первым ботом будет q4ntum."
+ 	"#str_42212"	"Уровень ботов"
+ 	"#str_42213"	"Обучение;Новичок;Ветеран;Кошмар;Невозможно"
+ 	"#str_42220"	"Набор правил"
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index 74bd549..105f456 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Rellenar con bots"
+ 	"#str_42211"	"Desact.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Nivel · Kestrel"
++	"#str_235400"	"Nivel · q4ntum"
+ 	"#str_235401"	"Club"
+ 	"#str_235402"	"Competitivo"
+ 	"#str_235403"	"Pro"
+-	"#str_235404"	"Elige el nivel de Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Elige a Kestrel como primer bot."
++	"#str_235404"	"Elige el nivel de q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Elige a q4ntum como primer bot."
+ 	"#str_42212"	"Habilidad de bots"
+ 	"#str_42213"	"Entrenamiento;Novato;Veterano;Pesadilla;Imposible"
+ 	"#str_42220"	"Reglamento"
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index 424738c..8d056b8 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Botlarla doldur"
+ 	"#str_42211"	"Kapalı;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Seviye · Kestrel"
++	"#str_235400"	"Seviye · q4ntum"
+ 	"#str_235401"	"Kulüp"
+ 	"#str_235402"	"Rekabetçi"
+ 	"#str_235403"	"Profesyonel"
+-	"#str_235404"	"Kestrel seviyesini seç."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"İlk bot olarak Kestrel kullan."
++	"#str_235404"	"q4ntum seviyesini seç."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"İlk bot olarak q4ntum kullan."
+ 	"#str_42212"	"Bot becerisi"
+ 	"#str_42213"	"Eğitim;Acemi;Kıdemli;Kâbus;İmkânsız"
+ 	"#str_42220"	"Kural seti"
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index d090454..e6b6c5c 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -818,13 +818,13 @@
+ 
+ 	"#str_42210"	"Доповнити ботами"
+ 	"#str_42211"	"Вимк.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
+-	"#str_235400"	"Рівень · Kestrel"
++	"#str_235400"	"Рівень · q4ntum"
+ 	"#str_235401"	"Клуб"
+ 	"#str_235402"	"Турнір"
+ 	"#str_235403"	"Профі"
+-	"#str_235404"	"Виберіть рівень Kestrel."
+-	"#str_235288"	"Kestrel (Pro Duel)"
+-	"#str_235289"	"Першим ботом буде Kestrel."
++	"#str_235404"	"Виберіть рівень q4ntum."
++	"#str_235288"	"q4ntum (Pro Duel)"
++	"#str_235289"	"Першим ботом буде q4ntum."
+ 	"#str_42212"	"Рівень ботів"
+ 	"#str_42213"	"Навчання;Новачок;Ветеран;Кошмар;Неможливий"
+ 	"#str_42220"	"Набір правил"
+diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
+index b073a2a..2b39bb3 100644
+--- a/src/game/Entity.cpp
++++ b/src/game/Entity.cpp
+@@ -2756,12 +2756,17 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
+ 	extern void DemoSound( idEntity *, const idSoundShader *, int, int );
+ 	if ( DemoSampling() ) DemoSound( this, shader, soundShaderFlags, channel );
+ #endif
+-	if ( gameLocal.isServer && channel == SND_CHANNEL_WEAPON && IsType( rvViewWeapon::GetClassType() ) ) {
+-		for ( int i = 0; i < gameLocal.numClients; ++i ) {
+-			idPlayer *p = gameLocal.GetClientByNum( i );
+-			if ( p && p->GetWeaponViewModel() == this && p->lastWeaponFireTime > 0 &&
+-				 gameLocal.time - p->lastWeaponFireTime <= gameLocal.GetMSec() ) {
+-				botManager.SoundCue( p, DUEL_FIRE, shader, soundShaderFlags );
++	if ( gameLocal.isServer && gameLocal.isMultiplayer ) {
++		auto has = [shader]( const char *part ) { return idStr::FindText( shader->GetName(), part, false ) >= 0; };
++		if ( IsType( idPlayer::GetClassType() ) ) {
++			if ( has("pain") ) botManager.SoundCue( this, DUEL_PAIN, shader, soundShaderFlags );
++			else if ( has("land") || has("fall") ) botManager.SoundCue( this, DUEL_LAND, shader, soundShaderFlags );
++		} else if ( channel == SND_CHANNEL_WEAPON && IsType( rvViewWeapon::GetClassType() ) ) {
++			for ( int i = 0; i < gameLocal.numClients; ++i ) {
++				idPlayer *p = gameLocal.GetClientByNum( i );
++				if ( !p || p->GetWeaponViewModel() != this ) continue;
++				if ( has("fire") || has("shot") || has("firing") ) botManager.SoundCue( p, DUEL_FIRE, shader, soundShaderFlags );
++				else if ( has("raise") || has("draw") ) botManager.SoundCue( p, DUEL_DRAW, shader, soundShaderFlags );
+ 			}
+ 		}
+ 	}
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index 034c788..171b166 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -27,10 +27,12 @@
+ enum DuelLink { DUEL_WALK, DUEL_CRAWL, DUEL_GAP, DUEL_ROCKET, DUEL_RUNUP };
+ static const DuelTuning duelTuning;
+ static bool DuelUsing( const idPlayer *self, const char *name );
++static int DuelGun( const char *name );
++static int DuelEquipped( idPlayer *p );
+ static bool DuelClear( idPlayer *self, const idVec3 &from, const idVec3 &to );
+ static float DuelTick() { return MS2SEC( Max( 1, gameLocal.GetMSec() ) ); }
+-static idCVar bot_duelTier( "bot_duelTier", "5", CVAR_GAME | CVAR_INTEGER | CVAR_NOCHEAT | CVAR_ARCHIVE, "Kestrel tier", 3, 5 );
+-static idCVar bot_proDuel( "bot_proDuel", "0", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ARCHIVE, "fill the first bot slot with Kestrel" );
++static idCVar bot_duelTier( "bot_duelTier", "5", CVAR_GAME | CVAR_INTEGER | CVAR_NOCHEAT | CVAR_ARCHIVE, "q4ntum tier", 3, 5 );
++static idCVar bot_proDuel( "bot_proDuel", "0", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ARCHIVE, "fill the first bot slot with q4ntum" );
+ static idCVar bot_duelStats( "bot_duelStats", "0", CVAR_GAME | CVAR_INTEGER | CVAR_NOCHEAT, "1: ticks and stance, 2: include candidate groups", 0, 2 );
+ static idCVar bot_proDuelVariety( "bot_proDuelVariety", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "vary openings and sample close routes" );
+ static idCVar bot_proDuelRanker( "bot_proDuelRanker", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "add Option C residual to route scores" );
+@@ -916,7 +918,7 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
+ 			botCharacterManager.ReleaseCharacter( character );
+ 			character = NULL;
+ 		}
+-		if ( bot_characters.GetBool() || !this->name.Icmp( "Kestrel" ) ) {
++		if ( bot_characters.GetBool() || !this->name.Icmp( "q4ntum" ) ) {
+ 			const rvBotCharacter *requestedCharacter = botCharacterManager.FindCharacter( this->name.c_str() );
+ 
+ 			if ( requestedCharacter && !requestedCharacter->IsInUse() ) {
+@@ -1076,6 +1078,7 @@ void rvBot::OnSpawn( void ) {
+ 		traits.turnSpeed = Min( traits.turnSpeed, duelTuning.slew );
+ 		duel.holdUntil = duel.commitUntil = duel.boostUntil = duel.denyUntil = duel.crouchUntil = 0;
+ 		duel.shortcut = duel.trackingTime = 0;
++		duel.progressTime = duel.escapeUntil = duel.peekUntil = duel.walkUntil = duel.planUntil = 0;
+ 		duel.windup = 0;
+ 		duel.cursor = duel.head;
+ 		duel.target = -1;
+@@ -1284,7 +1287,8 @@ every user info update for a bot is topped up here instead.
+ ================
+ */
+ void rvBot::FillUserInfo( idDict &info ) {
+-	info.Set( "ui_name", name.c_str() );
++	info.Set( "ui_name", ProDuel() ? "^3q4n^7tum" : name.c_str() );
++	info.Set( "ui_clan", ProDuel() ? "^7by on^3mac.io" : "" );
+ 	info.SetBool( "ui_autoJoin", true );
+ 	info.SetBool( "ui_joined", true );
+ 	info.Set( "ui_spectate", "Play" );
+@@ -7208,6 +7212,11 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		 self->pfl.onGround && gameLocal.time >= dodgeEndTime && !traversalStarted &&
+ 		 !airRecovering && !strafeJumpActive && !crouchSlideActive && LiquidAtFeet() == 0 &&
+ 		 !navMesh.IsHazardous( self->GetPhysics()->GetOrigin(), true ) ) {
++		if ( gameLocal.time < duel.peekUntil ) {
++			const idVec3 side = idAngles(0,aimAngles.yaw + ( (gameLocal.time/209)%2 ? 90 : -90 ),0).ToForward();
++			if ( BotMoveDirectionSafe(self,side) && DuelClear( self, self->GetEyePosition()+side*48, duel.ambush ) )
++				ApplyMove(side,cmd);
++		}
+ 		stuckTime = gameLocal.time;
+ 		return;
+ 	}
+@@ -8735,6 +8744,16 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 		aimPoint = duel.denial;
+ 	} else if ( ProDuel() && !foe && duel.holdUntil > gameLocal.time ) {
+ 		aimPoint = duel.ambush;
++		if ( !DuelClear( self, eye, aimPoint ) ) {
++			for ( int i = 0; i < 12; ++i ) {
++				const float offset = (i%2 ? 1 : -1)*((i+1)/2)*30;
++				const idVec3 probe = eye + idAngles(0,aimAngles.yaw+offset,0).ToForward()*192;
++				if ( DuelClear( self, eye, probe ) ) {
++					duel.ambush = aimPoint = probe;
++					break;
++				}
++			}
++		}
+ 	}
+ 	if ( ProDuel() && foe && !DuelClear( self, eye, aimPoint ) ) {
+ 		aimPoint = enemyVisiblePoint;
+@@ -8747,13 +8766,13 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 		}
+ 		duel.trackingTime = gameLocal.time;
+ 		const idVec3 change = duel.trackingVelocity - enemyLastSeenVelocity;
+-		const float lag = duel.trackingVelocity * enemyLastSeenVelocity < 0 ? 0.175f : 0.105f;
++		const float lag = duel.trackingVelocity * enemyLastSeenVelocity < 0 ? 0.118f : 0.078f;
+ 		duel.trackingVelocity -= change * Min( 1.0f, dt / lag );
+-		duel.trackingError += ( change * 0.12f - duel.trackingError ) * Min( 1.0f, dt / 0.075f );
++		duel.trackingError += ( change * (0.082f + .022f*(5-skillLevel)) - duel.trackingError ) * Min( 1.0f, dt / 0.075f );
+ 		idVec3 side = ( aimPoint - eye ).Cross( idVec3( 0, 0, 1 ) );
+ 		side.Normalize();
+ 		const float t = gameLocal.time * 0.001f + tremorPhase[0];
+-		const float drift = 23 * idMath::Sin( 8*t ) + 13 * idMath::Sin( 13*t );
++		const float drift = (1 + .22f*(5-skillLevel)) * (21 * idMath::Sin( 8*t ) + 13 * idMath::Sin( 13*t ));
+ 		aimPoint += side * ( drift + idMath::ClampFloat( -36, 36, side * duel.trackingError ) );
+ 		aimPoint.z += 6 * idMath::Sin( 9*t );
+ 	}
+@@ -9061,26 +9080,10 @@ static bool DuelUsing( const idPlayer *self, const char *name ) {
+ 	return slot >= 0 && slot < MAX_WEAPONS && BotWeaponSlotCache( self ).slotToTableIdx[slot] == BotWeaponTableIndex( name );
+ }
+ 
+-static bool DuelRangedAlternative( const idPlayer *self ) {
+-	static const char *names[] = { "weapon_railgun", "weapon_lightninggun", "weapon_rocketlauncher",
+-		"weapon_hyperblaster", "weapon_machinegun", "weapon_grenadelauncher", "weapon_nailgun" };
+-	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
+-	for ( const char *name : names ) {
+-		const int w = BotWeaponTableIndex( name );
+-		if ( w < 0 ) {
+-			continue;
+-		}
+-		const int slot = slots.tableIdxToSlot[w], ammo = slots.tableIdxToAmmoIdx[w];
+-		if ( slot > 0 && slot < MAX_WEAPONS && ( self->inventory.weapons & ( 1u << slot ) ) &&
+-			 ( ammo <= 0 || ( ammo < MAX_AMMO && self->inventory.ammo[ammo] != 0 ) ) ) {
+-			return true;
+-		}
+-	}
+-	return false;
+-}
+-
+ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 	if ( ProDuel() ) {
++		if ( self->GetCurrentWeapon() != self->GetIdealWeapon() && gameLocal.time-lastWeaponSwitchTime < 1100 &&
++			( !enemy.GetEntity() || ( enemyLastSeenOrigin-self->GetPhysics()->GetOrigin() ).LengthSqr() > Square(180.f) ) ) return;
+ 		const bool boost = duel.shortcut == DUEL_ROCKET && duel.commitUntil > gameLocal.time && !duel.boostUntil;
+ 		const int request = boost ? BotWeaponSlotCache( self ).tableIdxToSlot[BotWeaponTableIndex( "weapon_rocketlauncher" )] :
+ 			duel.denyUntil > gameLocal.time && !enemy.GetEntity() ? duel.denySlot : -1;
+@@ -9091,8 +9094,9 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 			return;
+ 		}
+ 	}
+-	if ( gameLocal.time < nextWeaponTime && !( ProDuel() && enemy.GetEntity() && DuelUsing( self, "weapon_shotgun" ) &&
+-		 ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).LengthSqr() > Square( 320.0f ) && DuelRangedAlternative( self ) ) ) {
++	if ( gameLocal.time < nextWeaponTime && ( !ProDuel() || ( self->weapon && self->weapon->AmmoAvailable() > 0 &&
++		!repathFailures && ( !enemy.GetEntity() || ( duel.estimate > 45 &&
++		( enemyLastSeenOrigin-self->GetPhysics()->GetOrigin() ).LengthSqr() > Square(260.f) && !DuelUsing(self,"weapon_shotgun") ) ) ) ) ) {
+ 		return;
+ 	}
+ 	nextWeaponTime = gameLocal.time + Max( 1, (int)traits.weaponSwitchMsec );
+@@ -9141,7 +9145,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 	// weaponSkill is the chance the range-correct choice gets made at all.  A
+ 	// poor bot takes the first thing it can shoot with, which is exactly what
+ 	// the ordered profile table gives it.
+-	const bool careful = ( DecisionRandom().RandomFloat() < traits.weaponSkill );
++	const bool careful = ProDuel() || ( DecisionRandom().RandomFloat() < traits.weaponSkill );
+ 	const bool instagib = gameLocal.mpGame.IsInstagib();
+ 	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.0f;
+ 	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
+@@ -9251,10 +9255,15 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 		}
+ 
+ 		if ( ProDuel() ) {
+-			if ( range > 320 && !idStr::Icmp( weaponName, "weapon_shotgun" ) && DuelRangedAlternative( self ) ) {
++			if ( range > 320 && !idStr::Icmp( weaponName, "weapon_shotgun" ) ) {
+ 				continue;
+ 			}
+-			const int wait = slot == currentSlot && self->weapon ?
++			const int gun = DuelGun(weaponName);
++			if ( gun == 0 && !foe && currentSlot != slot && self->weapon && self->weapon->AmmoAvailable() > 0 &&
++				!DuelUsing(self,"weapon_shotgun") ) suitability *= .18f;
++			const auto &logits = duel.policy.scores.weapon;
++			if ( gun >= 0 && !logits.empty() ) suitability *= idMath::Exp( .19f*idMath::ClampFloat(-5,5,logits[gun]) );
++			const int wait = slot == currentSlot && self->weapon && foe ?
+ 				Max( 0, self->weapon->GetNextAttackTime() - gameLocal.time ) : int( traits.weaponSwitchMsec );
+ 			suitability /= 1 + 0.001f * wait;
+ 			if ( !idStr::Icmp( weaponName, "weapon_railgun" ) && ( range > 510 || duel.holdUntil > gameLocal.time || duel.retreat || duel.stance == SPLIT ) ) {
+@@ -9273,7 +9282,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 		const float score = suitability * rvBotCharacterManager::WeaponBias( traits, weaponName );
+ 		if ( slot == currentSlot ) {
+ 			currentScore = score;
+-			currentUrgentSwitch = outOfReach || tooCloseSplash || comboFinish ||
++			currentUrgentSwitch = ( ( !ProDuel() || foe ) && ( outOfReach || tooCloseSplash ) ) || comboFinish ||
+ 				( ProDuel() && foe && range < 260 && !idStr::Icmp( weaponName, "weapon_railgun" ) );
+ 		}
+ 
+@@ -9299,10 +9308,17 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 		// Minimum dwell and a score margin stop range-boundary oscillation.  An
+ 		// empty/invalid current weapon (or one out of hard reach / in self-blast
+ 		// range) switches at once.
++		const int gun = ProDuel() ? DuelEquipped(self) : -1;
++		const int dwell = gun >= 0 ? q4ntum::dwell[gun] : 850;
++		if ( ProDuel() && want == currentSlot && gameLocal.time-lastWeaponSwitchTime < 1100 ) return;
++		if ( ProDuel() && repathFailures && !foe && duel.target < 0 && bestScore > currentScore*1.6f )
++			currentUrgentSwitch = true;
+ 		if ( currentScore > 0.0f && !currentUrgentSwitch &&
+-			 ( gameLocal.time - lastWeaponSwitchTime < ( ProDuel() ? duelTuning.dwell : 850 ) || bestScore < currentScore * 1.18f ) ) {
++			 ( gameLocal.time - lastWeaponSwitchTime < dwell || bestScore < currentScore * (ProDuel() ? 1.35f : 1.18f) ) ) {
+ 			return;
+ 		}
++		if ( ProDuel() && bot_duelStats.GetBool() ) gameLocal.Printf( "DUEL_SWAP %d %d %d %d %d\n", clientNum,
++			gameLocal.time, currentSlot, want, currentUrgentSwitch || currentScore <= 0 );
+ 		self->SelectWeapon( want, false );
+ 		lastWeaponSwitchTime = gameLocal.time;
+ 		nextSingleShotTime = 0;
+@@ -9656,9 +9672,6 @@ rvBot::UpdateFire
+ ================
+ */
+ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+-	if ( ProDuel() && duel.shortcut == DUEL_ROCKET && duel.commitUntil > gameLocal.time ) {
+-		return;
+-	}
+ 	if ( ProDuel() && !enemy.GetEntity() && duel.denyUntil > gameLocal.time && self->weapon &&
+ 		 self->GetCurrentWeapon() == duel.denySlot && self->weapon->IsReady() &&
+ 		 gameLocal.time >= self->weapon->GetNextAttackTime() && gameLocal.mpGame.GetGameState() && !gameLocal.mpGame.GetGameState()->WeaponsLocked() ) {
+@@ -9675,7 +9688,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+ 		return;
+ 	}
+ 	if ( ProDuel() && DuelUsing( self, "weapon_shotgun" ) &&
+-		 ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).LengthSqr() > Square( 320.0f ) && DuelRangedAlternative( self ) ) {
++		 ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).LengthSqr() > Square( 320.0f ) ) {
+ 		return;
+ 	}
+ 	idPlayer *foe = enemy.GetEntity();
+@@ -9771,7 +9784,8 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+ 
+ 	// Two gates, and the second one matters as much as the first: a view still
+ 	// swinging hard is not aimed at anything, it is passing over it.
+-	if ( angle > fireCone || turnRate > holdTurnRate ) {
++	const bool chase = ProDuel() && !unseenMsec && enemyLastSeenVelocity * ( enemyLastSeenOrigin-eye ) > 0;
++	if ( angle > fireCone || ( !chase && turnRate > holdTurnRate ) ) {
+ 		onTargetTime	= 0;
+ 		wasFiring		= false;
+ 		return;
+@@ -9783,7 +9797,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+ 	// stopped moving, which is what a rattled player does.
+ 	const bool settled = ( onTargetTime >= settleMsec ) || MistakeActive( BOTMISTAKE_MISTIMEDSHOT );
+ 
+-	if ( !settled ) {
++	if ( !settled && !chase ) {
+ 		wasFiring = false;
+ 		return;
+ 	}
+@@ -9844,13 +9858,17 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+ 	// rounds that are never fired - the window is wall clock, so it drains while
+ 	// the bot is refusing - and leaves the bot owing a pause and a full
+ 	// re-settle for an obstruction that may have lasted half a second.
+-	if ( !BurstAllows( self ) ) {
++	if ( chase && bot_duelStats.GetBool() && self->weapon->IsReady() && self->weapon->CanFireNow() &&
++		gameLocal.time > self->weapon->GetNextAttackTime() )
++		gameLocal.Printf( "DUEL_CHASE %d %d %d\n", clientNum, gameLocal.time, duel.estimate );
++	if ( !chase && !BurstAllows( self ) ) {
+ 		wasFiring = false;
+ 		return;
+ 	}
+ 
+ 	cmd.buttons |= BUTTON_ATTACK;
+ 
++
+ 	if ( singleShot ) {
+ 		const int cadence = Max( gameLocal.GetMSec(), (int)( effectiveFireRate * 1000.0f * 0.85f ) );
+ 		nextSingleShotTime = gameLocal.time + cadence;
+@@ -10171,7 +10189,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+ 
+ 	killStreak++;
+ 	if ( ProDuel() ) {
+-		duel.estimate = 125;
++		duel.policy.changes.clear();
++		duel.policy.pain = {};
++		duel.estimate = 100;
+ 		duel.losses = 0;
+ 		duel.lastFrag = gameLocal.time;
+ 		duel.review = gameLocal.time;
+@@ -10401,6 +10421,11 @@ rvBot::OnMatchStart
+ ================
+ */
+ void rvBot::OnMatchStart( void ) {
++	if ( ProDuel() ) {
++		duel = DuelMemory();
++		if ( bot_duelStats.GetBool() ) gameLocal.Printf( "DUEL_INFO %s %s\n",
++			gameLocal.userInfo[clientNum].GetString("ui_name"), gameLocal.userInfo[clientNum].GetString("ui_clan") );
++	}
+ 	killStreak		= 0;
+ 	revengeTarget	= -1;
+ 	nextBuyTime		= 0;
+@@ -10444,6 +10469,25 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+ 	do { if ( ( value ) > 0 ) { ( value ) = ( value ) > maxInt - deltaMsec ? maxInt : ( value ) + deltaMsec; } } while ( 0 )
+ 
+ 	if ( ProDuel() ) {
++		SHIFT_BOT_TIME( duel.decision );
++		SHIFT_BOT_TIME( duel.reconsider );
++		SHIFT_BOT_TIME( duel.walkUntil );
++		SHIFT_BOT_TIME( duel.peekUntil );
++		SHIFT_BOT_TIME( duel.lastSight );
++		SHIFT_BOT_TIME( duel.progressTime );
++		SHIFT_BOT_TIME( duel.escapeUntil );
++		SHIFT_BOT_TIME( duel.planUntil );
++		SHIFT_BOT_TIME( duel.policy.start );
++		SHIFT_BOT_TIME( duel.policy.seen );
++		SHIFT_BOT_TIME( duel.policy.tone );
++		SHIFT_BOT_TIME( duel.policy.sound.time );
++		SHIFT_BOT_TIME( duel.policy.pain.time );
++		SHIFT_BOT_TIME( duel.policy.pickup.time );
++		for ( auto &event : duel.policy.changes ) SHIFT_BOT_TIME( event.time );
++		for ( auto &node : duel.policy.nodes ) {
++			SHIFT_BOT_TIME( node.take );
++			SHIFT_BOT_TIME( node.spawn );
++		}
+ 		SHIFT_BOT_TIME( duel.sampleTime );
+ 		SHIFT_BOT_TIME( duel.trackingTime );
+ 		SHIFT_BOT_TIME( duel.crouchUntil );
+@@ -10685,6 +10729,14 @@ void rvBot::Think( usercmd_t &cmd ) {
+ 	if ( !duel.keepWindup ) {
+ 		duel.windup = 0;
+ 	}
++	if ( ProDuel() && !enemy.GetEntity() && !cmd.upmove && self->pfl.onGround && !traversalStarted &&
++		!strafeJumpActive && !duel.windup && !duel.commitUntil ) {
++		if ( duel.cueTime && gameLocal.time-duel.cueTime < 250 && gameLocal.time >= duel.walkUntil+800 &&
++			( duel.cuePoint-self->GetPhysics()->GetOrigin() ).LengthSqr() < Square(800.f) ) {
++			duel.walkUntil = gameLocal.time + ( duel.stance == TRAP ? 1200 : 400 );
++		}
++		if ( gameLocal.time < duel.walkUntil ) cmd.buttons &= ~BUTTON_RUN;
++	}
+ 	if ( ProDuel() && cmd.upmove >= 0 ) {
+ 		crouchSlideActive = false;
+ 	}
+@@ -11875,7 +11927,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
+ 		return false;
+ 	}
+ 
+-	if ( skillLevel == -1 && name && !idStr::Icmp( name, "Kestrel" ) ) {
++	if ( skillLevel == -1 && name && !idStr::Icmp( name, "q4ntum" ) ) {
+ 		skillLevel = bot_duelTier.GetInteger();
+ 	}
+ 	if ( skillLevel != -1 && ( skillLevel < 1 || skillLevel > BOT_SKILL_LEVELS ) ) {
+@@ -11887,7 +11939,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
+ 			gameLocal.Printf( "addbot: exact character mode requires a name\n" );
+ 			return false;
+ 		}
+-		if ( !bot_characters.GetBool() && idStr::Icmp( name, "Kestrel" ) ) {
++		if ( !bot_characters.GetBool() && idStr::Icmp( name, "q4ntum" ) ) {
+ 			gameLocal.Printf( "addbot: exact character '%s' requires bot_characters 1\n", name );
+ 			return false;
+ 		}
+@@ -12584,10 +12636,6 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
+ 		sourceEnt = static_cast<idProjectile *>( sourceEnt )->GetOwner();
+ 	}
+ 
+-	if ( sourceEnt && sourceEnt != victim && IsPro( sourceEnt->entityNumber ) ) {
+-		DuelMemory &memory = bots[sourceEnt->entityNumber].duel;
+-		memory.estimate = Max( 1, memory.estimate - damage );
+-	}
+ 	if ( !IsBot( victim->entityNumber ) ) {
+ 		return;
+ 	}
+@@ -12803,7 +12851,7 @@ void rvBotManager::CheckMinPlayers( void ) {
+ 		// tick would repeat that line for the rest of the match, so an autofill
+ 		// that is being refused backs off instead.
+ 		const bool pro = !numBots && bot_proDuel.GetBool();
+-		if ( !( pro ? AddBot( "Kestrel", bot_duelTier.GetInteger(), true ) : AddBot( NULL ) ) ) {
++		if ( !( pro ? AddBot( "q4ntum", bot_duelTier.GetInteger(), true ) : AddBot( NULL ) ) ) {
+ 			nextMinPlayerCheck = gameLocal.time + BOT_MINPLAYERS_BACKOFF_MSEC;
+ 		}
+ 	} else if ( numBots > 0 && ( players > wanted || connected > maxAutoFill ) ) {
+diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
+index e486d9b..831c02e 100644
+--- a/src/game/bots/Bot.h
++++ b/src/game/bots/Bot.h
+@@ -157,9 +157,11 @@ public:
+ private:
+ 	friend class rvBotManager;
+ 	DuelMemory duel;
+-	bool ProDuel() const { return character && !idStr::Icmp( character->GetName(), "Kestrel" ); }
++	bool ProDuel() const { return character && !idStr::Icmp( character->GetName(), "q4ntum" ); }
+ 	bool InView( idPlayer *self, const idVec3 &point ) const;
+ 	void ObserveDuel( idPlayer *self );
++	void Decide( idPlayer *self, idPlayer *visible, const DuelObservation &obs );
++	void Stage( idPlayer *self, const DuelObservation &obs );
+ 	idVec3 DuelLook( idPlayer *self, const idVec3 &eye );
+ 	void ObserveStops( idPlayer *self, const DuelObservation &obs );
+ 	bool DuelMove( idPlayer *self, usercmd_t &cmd );
+@@ -610,6 +612,7 @@ typedef struct botOrder_s {
+ class rvBotManager {
+ public:
+ 	bool IsPro( int client ) const { return IsBot( client ) && bots[client].ProDuel(); }
++	void HitCue( int client, int band, bool armor );
+ 	void SoundCue( idEntity *from, DuelCue kind, const idSoundShader *shader, int flags );
+ 							rvBotManager( void );
+ 
+diff --git a/src/game/bots/BotCharacter.cpp b/src/game/bots/BotCharacter.cpp
+index 2a531c2..391b6d9 100644
+--- a/src/game/bots/BotCharacter.cpp
++++ b/src/game/bots/BotCharacter.cpp
+@@ -1849,7 +1849,7 @@ const rvBotCharacter *rvBotCharacterManager::PickCharacter( int skillLevel, bool
+ 		int				seen	= 0;
+ 
+ 		for ( i = 0; i < characters.Num(); i++ ) {
+-			if ( !idStr::Icmp( characters[i]->GetName(), "Kestrel" ) ) {
++			if ( !idStr::Icmp( characters[i]->GetName(), "q4ntum" ) ) {
+ 				continue;
+ 			}
+ 			const bool available	= !characters[i]->IsInUse();
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index d28cfd3..79d4320 100644
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Q4Policy.h"
+ 
+ // Keep the calibration surface independent of replay files and map identity.
+ struct DuelTuning {
+@@ -8,7 +9,7 @@ struct DuelTuning {
+ 	float rocket = 1.25f, shotgun = 2.0f, finish = 2.4f;
+ };
+ 
+-enum DuelCue { DUEL_STEP, DUEL_PAD, DUEL_TELEPORT, DUEL_PICKUP, DUEL_FIRE };
++enum DuelCue { DUEL_STEP, DUEL_PAD, DUEL_TELEPORT, DUEL_PICKUP, DUEL_FIRE, DUEL_PAIN, DUEL_LAND, DUEL_DRAW };
+ 
+ struct DuelSound {
+ 	int time, sector, range;
+@@ -17,6 +18,8 @@ struct DuelSound {
+ 
+ struct DuelStop {
+ 	int entity, node, value, slot;
++	int landmark = -1;
++	int observed = -1;
+ 	bool armor;
+ 	idVec3 origin;
+ 	int approach = -1;
+@@ -34,6 +37,12 @@ struct DuelObservation {
+ enum DuelStance { CONTROL, TEMPO, TRAP, SPLIT };
+ 
+ struct DuelMemory {
++	q4ntum::Memory policy;
++	int decision = 0, mode = 0, reconsider = 0, walkUntil = 0, peekUntil = 0;
++	int lastSight = 0;
++	int progressTime = 0, escapeUntil = 0, planned = -1, planUntil = 0;
++	idVec3 progress = vec3_zero, escape = vec3_zero;
++	idVec3 sight = vec3_zero;
+ 	float majorRush = 0, loud = 0, high = 0;
+ 	int sampleTime = 0, trackingTime = 0;
+ 	idVec3 trackingVelocity = vec3_zero, trackingError = vec3_zero, ambush = vec3_zero;
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+index 073e036..58ee3f2 100644
+--- a/src/game/bots/Duel.inc
++++ b/src/game/bots/Duel.inc
+@@ -50,30 +50,26 @@ static bool DuelPortal( int area, int goal, int previous, const idVec3 &from, co
+ 	return false;
+ }
+ 
+-#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++
+ bool DemoPath( const idVec3 &ear, const idVec3 &source, float radius, idVec3 &exit, float &distance ) {
+ 	int budget = 32;
+ 	return gameRenderWorld && DuelPortal( gameRenderWorld->PointInArea( ear ),
+ 		gameRenderWorld->PointInArea( source ), -1, ear, source, radius, 6, budget, exit, distance );
+ }
+-#endif
++
++
++static bool DuelHear( const idVec3 &ear, const idVec3 &source, float radius, int &sector, int &range ) {
++	idVec3 exit;
++	float distance;
++	if ( !DemoPath( ear, source, radius, exit, distance ) ) return false;
++	sector = int( ( ( exit - ear ).ToYaw() + 15 ) / 30 ) % 12;
++	range = idMath::ClampInt( 0, 7, int( distance / 192 ) );
++	return true;
++}
+ 
+ void rvBot::Listen( idPlayer *self, const idVec3 &source, DuelCue kind, int flags, float radius ) {
+-	const idVec3 ear = self->GetEyePosition();
+-	idVec3 exit = source;
+-	float distance = ( source - ear ).Length();
+-	if ( distance >= radius || !gameRenderWorld ) {
+-		return;
+-	}
+-	if ( !( flags & SSF_NO_OCCLUSION ) ) {
+-		int budget = 32;
+-		if ( !DuelPortal( gameRenderWorld->PointInArea( ear ), gameRenderWorld->PointInArea( source ),
+-				-1, ear, source, radius, 6, budget, exit, distance ) ) {
+-			return;
+-		}
+-	}
+-	const int sector = int( ( ( exit - ear ).ToYaw() + 15 ) / 30 ) % 12;
+-	const int range = idMath::ClampInt( 0, 7, int( distance / 192 ) );
++	int sector, range;
++	if ( !DuelHear( self->GetEyePosition(), source, radius, sector, range ) ) return;
+ 	// Filter before enqueue so inaudible events cannot evict other evidence.
+ 	for ( unsigned i = duel.head, n = 0; n < DuelMemory::capacity && i; ++n ) {
+ 		const DuelSound &old = duel.sounds[--i % DuelMemory::capacity];
+@@ -90,6 +86,9 @@ void rvBot::Listen( idPlayer *self, const idVec3 &source, DuelCue kind, int flag
+ 	}
+ }
+ 
++static const char *DuelName( DuelStance stance );
++#include "LivePolicy.inc"
++
+ void rvBotManager::SoundCue( idEntity *from, DuelCue kind, const idSoundShader *shader, int flags ) {
+ 	if ( !gameLocal.isServer || !gameLocal.isMultiplayer || !shader || !from || !from->GetPhysics() ||
+ 		 !shader->GetNumSounds() || shader->GetState() == DS_DEFAULTED || shader->GetParms()->volume <= 0 ) {
+@@ -101,27 +100,17 @@ void rvBotManager::SoundCue( idEntity *from, DuelCue kind, const idSoundShader *
+ 	}
+ 	idVec3 origin = from->GetPhysics()->GetOrigin();
+ 	idPlayer *actor = from->IsType( idPlayer::GetClassType() ) ? static_cast<idPlayer *>( from ) : NULL;
+-	if ( kind == DUEL_PAD ) {
+-		idBounds volume;
+-		if ( !from->IsType( rvJumpPad::GetClassType() ) ||
+-			 !static_cast<rvJumpPad *>( from )->GetForceFieldBounds( volume ) ) {
+-			return;
+-		}
+-		origin = volume.GetCenter();
+-		for ( int i = 0; i < gameLocal.numClients; ++i ) {
+-			idPlayer *p = gameLocal.GetClientByNum( i );
+-			if ( p && !p->spectating && p->GetInstance() == from->GetInstance() &&
+-				 volume.IntersectsBounds( p->GetPhysics()->GetAbsBounds() ) ) {
+-				if ( actor ) {
+-					return;
+-				}
+-				actor = p;
+-			}
+-		}
+-		if ( !actor ) {
+-			return;
+-		}
+-	}
++	if ( kind == DUEL_PICKUP || ( kind == DUEL_STEP && actor && !( actor->usercmd.buttons & BUTTON_RUN ) ) ) return;
++	const char *name = shader->GetName();
++	auto has = [name]( const char *part ) { return idStr::FindText( name, part, false ) >= 0; };
++	int event = kind == DUEL_STEP ? 1 : kind == DUEL_PAD ? 2 : kind == DUEL_TELEPORT ? 3 :
++		kind == DUEL_FIRE ? 4 : kind == DUEL_LAND ? 10 : kind == DUEL_DRAW ? 11 :
++		has( "lowhealth" ) ? 5 : has( "huge" ) ? 6 : has( "large" ) ? 7 : has( "medium" ) ? 8 : 9;
++	idBounds pad;
++	if ( kind == DUEL_PAD && ( !from->IsType( rvJumpPad::GetClassType() ) ||
++		!static_cast<rvJumpPad *>( from )->GetForceFieldBounds( pad ) ) ) return;
++	int gun = -1;
++	if ( event == 4 || event == 11 ) for ( int j = 0; j < 8; ++j ) if ( has( duelGuns[j]+7 ) ) gun = j;
+ 	for ( int i = 0; i < gameLocal.numClients; ++i ) {
+ 		if ( !IsPro( i ) ) {
+ 			continue;
+@@ -129,23 +118,77 @@ void rvBotManager::SoundCue( idEntity *from, DuelCue kind, const idSoundShader *
+ 		idPlayer *self = bots[i].GetPlayer();
+ 		if ( self && self->GetInstance() == from->GetInstance() && !self->spectating && self->health > 0 &&
+ 			 ( !actor || bots[i].IsEnemy( self, actor ) ) ) {
++			DuelMemory &d = bots[i].duel;
++			if ( kind == DUEL_PAD && pad.IntersectsBounds( self->GetPhysics()->GetAbsBounds() ) ) {
++				int sector, range;
++				if ( DuelHear( self->GetEyePosition(), origin, shader->GetMaxDistance()*METERS_TO_DOOM, sector, range ) )
++					d.policy.sound = { gameLocal.time, event, gun, sector, range };
++				continue;
++			}
++			const unsigned head = d.head;
+ 			bots[i].Listen( self, origin, kind, flags, shader->GetMaxDistance() * METERS_TO_DOOM );
++			if ( head != d.head ) {
++				const DuelSound &cue = d.sounds[head % DuelMemory::capacity];
++				d.policy.sound = { cue.time, event, gun, cue.sector, cue.range };
++				if ( kind == DUEL_PAIN ) d.policy.pain = d.policy.sound;
++			}
+ 		}
+ 	}
+ }
+ 
+ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 	idPlayer *self = GetPlayer();
+-	if ( !self || self->spectating || self->health <= 0 || self->GetInstance() != item->GetInstance() ) {
++	if ( !self || self->spectating || self->GetInstance() != item->GetInstance() || item->spawnArgs.GetBool("dropped") ) {
+ 		return;
+ 	}
+ 	const idVec3 pos = item->GetPhysics()->GetOrigin();
++	if ( self->health <= 0 ) {
++		idVec3 dir = pos + idVec3(0,0,12) - self->GetEyePosition();
++		dir.Normalize();
++		if ( dir * self->viewAngles.ToForward() <= .87f || !InView( self, pos + idVec3(0,0,12) ) ) return;
++	}
++	auto &memory = duel.policy;
++	const int now = gameLocal.time;
++	int evidence = self == player ? 3 : 2;
++	int number = item->entityNumber;
+ 	if ( self != player && !InView( self, pos + idVec3( 0, 0, 12 ) ) ) {
+-		return;
++		const char *name = item->spawnArgs.GetString( "snd_acquire" );
++		if ( !name[0] || !gameLocal.isNewFrame || item->spawnArgs.GetBool( "globalAcquireSound" ) ) return;
++		const idSoundShader *shader = declManager->FindSound( name, false );
++		if ( !shader || !shader->GetNumSounds() || shader->GetState() == DS_DEFAULTED || shader->GetParms()->volume <= 0 ||
++			( shader->GetParms()->soundShaderFlags & ( SSF_PRIVATE_SOUND | SSF_GLOBAL | SSF_OMNIDIRECTIONAL ) ) ) return;
++		const idVec3 ear = self->GetEyePosition();
++		auto hear = [&]( const idVec3 &source, int &sector, int &range ) {
++			return DuelHear( ear, source, shader->GetMaxDistance()*METERS_TO_DOOM, sector, range );
++		};
++		int sector, range;
++		if ( !hear( pos, sector, range ) ) return;
++		memory.pickup = { now, 0, -1, sector, range };
++		int count = 0;
++		for ( int pass = 0; pass < 2 && !count; ++pass ) {
++			for ( int i = 0; i < duel.stops.Num(); ++i ) {
++				const auto &s = duel.stops[i];
++				auto &node = memory.nodes[s.landmark];
++				idEntity *e = gameLocal.entities[s.entity];
++				int angle, bin;
++				node.plausible = e && !idStr::Icmp( name, e->spawnArgs.GetString( "snd_acquire" ) ) &&
++					( pass || ( hear( e->spawnArgs.GetVector( "origin" ), angle, bin ) && angle == sector && bin == range ) );
++				if ( node.plausible ) {
++					number = s.entity;
++					++count;
++				}
++			}
++			if ( pass ) return;
++		}
++		if ( count != 1 ) return;
++		evidence = 1;
+ 	}
+ 	for ( int i = 0; i < duel.stops.Num(); ++i ) {
+ 		DuelStop &stop = duel.stops[i];
+-		if ( stop.entity == item->entityNumber ) {
++		if ( stop.entity == number ) {
++			auto &node = memory.nodes[stop.landmark];
++			memory.take( node, now, evidence );
++			if ( evidence == 1 ) delay = SEC2MS( node.delay ? node.delay : 15 );
+ 			if ( self == player && bot_duelStats.GetBool() ) {
+ 				gameLocal.Printf( "DUEL_TAKE %d %d %s %d\n", clientNum, gameLocal.time, item->GetEntityDefName(), static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->IsCrouching() );
+ 			}
+@@ -153,14 +196,14 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 				duel.landing = duel.entrance;
+ 				duel.crouchUntil = duel.commitUntil = gameLocal.time + 1800;
+ 			}
++			stop.observed = 0;
++			if ( i == duel.planned ) duel.planUntil = 0;
+ 			stop.touched = 0;
+ 			stop.earliest = gameLocal.time + delay;
+ 			stop.latest = delay ? stop.earliest : stop.earliest + 45000;
+ 			stop.lastPresent = 0;
+ 			duel.nextPlan = 0;
+-			if ( self != player && stop.slot < 0 ) {
+-				duel.estimate = Min( 400, duel.estimate + stop.value );
+-			}
++			if ( self != player ) duel.estimate = int( memory.stack( now ) );
+ 			break;
+ 		}
+ 	}
+@@ -420,13 +463,16 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 	}
+ 	obs.contact = visible != NULL;
+ 	if ( visible ) {
+-		duel.holdUntil = duel.denyUntil = 0;
++		duel.holdUntil = duel.denyUntil = duel.peekUntil = duel.walkUntil = 0;
++		if ( duel.shortcut == DUEL_ROCKET ) duel.shortcut = duel.commitUntil = 0;
+ 	}
+ 	if ( visible != enemy.GetEntity() ) {
+ 		duel.nextPlan = 0;
+ 		if ( visible ) {
+ 			AcquireEnemy( self, visible, true );
+-			enemyFireTime = Max( enemyFireTime, obs.now + duelTuning.reactionFloor );
++			const bool same = duel.lastSight && obs.now - duel.lastSight <= 3000 &&
++				( visible->GetPhysics()->GetOrigin() - duel.sight ).LengthSqr() <= Square(192.f);
++			enemyFireTime = same ? obs.now + 85 + (5-skillLevel)*30 : Max( enemyFireTime, obs.now + duelTuning.reactionFloor );
+ 		} else {
+ 			enemy = NULL;
+ 			aimBeliefValid = false;
+@@ -451,7 +497,8 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 	if ( visible ) {
+ 		enemyLastSeenOrigin = visible->GetPhysics()->GetOrigin();
+ 		enemyLastSeenVelocity = visible->GetPhysics()->GetLinearVelocity();
+-		enemyLastSeenTime = duel.lastEvidence = obs.now;
++		duel.sight = enemyLastSeenOrigin;
++		duel.lastSight = enemyLastSeenTime = duel.lastEvidence = obs.now;
+ 		duel.threat = enemyLastSeenOrigin;
+ 		duel.confidence = 1;
+ 	} else if ( obs.now - duel.lastEvidence > 2400 ) {
+@@ -483,9 +530,36 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 			duel.high += 0.08f * ( float( enemyLastSeenOrigin.z > obs.origin.z + 48 ) - duel.high );
+ 		}
+ 	}
+-	DuelAdapt( duel, obs, clientNum );
++	const int tick = gameLocal.GetMSec();
++	if ( obs.now < duel.decision && obs.now + tick >= duel.decision ) ObserveStops( self, obs );
++	if ( obs.now >= duel.decision ) {
++		if ( obs.contact || !self->pfl.onGround || duel.commitUntil > obs.now || duel.holdUntil > obs.now ||
++			!duel.progressTime || ( obs.origin - duel.progress ).LengthSqr() > Square(72.f) ) {
++			duel.progressTime = obs.now;
++			duel.progress = obs.origin;
++		} else if ( obs.now-duel.progressTime >= 1800 && !traversalStarted ) {
++			if ( duel.target >= 0 ) duel.stops[duel.target].avoidUntil = obs.now+5000;
++			duel.planUntil = duel.progressTime = 0;
++			path.Clear();
++			duel.target = -1;
++			for ( int i = 0; i < 8; ++i ) {
++				idVec3 dir = idAngles(0,aimAngles.yaw + 180 + i*45,0).ToForward();
++				if ( BotMoveDirectionSafe(self,dir) && navMesh.WalkLegAccepted(obs.origin,obs.origin+dir*96,NULL) ) {
++					duel.escape = dir;
++					duel.escapeUntil = obs.now+450;
++					break;
++				}
++			}
++		}
++		if ( !duel.decision || obs.now-duel.decision >= tick ) ObserveStops( self, obs );
++		duel.decision = ( duel.decision && obs.now - duel.decision < 200 ? duel.decision : obs.now ) + 200;
++		Decide( self, visible, obs );
++		duel.nextPlan = 0;
++		if ( !duel.policy.scores.mode.empty() ) return;
++	}
++	if ( duel.policy.scores.mode.empty() ) DuelAdapt( duel, obs, clientNum );
+ 	if ( obs.now >= duel.nextPlan || ( obs.heard && duel.nextPlan - obs.now <= 64 ) ) {
+-		duel.nextPlan = obs.now + duelTuning.planMsec;
++		duel.nextPlan = duel.decision;
+ 		static const char *names[] = { "weapon_railgun", "weapon_rocketlauncher", "weapon_lightninggun", "weapon_shotgun", "weapon_grenadelauncher" };
+ 		static const float reserve[] = { 5, 6, 60, 6, 5 };
+ 		const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
+@@ -497,20 +571,25 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 				obs.ammo[i] = ammo > 0 && ammo < MAX_AMMO ? DuelUnit( self->inventory.ammo[ammo] / reserve[i] ) : 1;
+ 			}
+ 		}
+-		ObserveStops( self, obs );
+ 		PlanDuel( self, obs );
++		Stage( self, obs );
+ 	}
+ }
+ 
+ void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
+-	if ( !duel.stops.Num() ) {
+-		const idList<idItem *> &items = botManager.GetItems();
+-		for ( int i = 0; i < items.Num() && duel.stops.Num() < 32; ++i ) {
+-			const idItem *item = items[i];
+-			const idDict &args = item->spawnArgs;
+-			if ( item->GetInstance() != self->GetInstance() || args.GetBool( "dropped" ) ) {
+-				continue;
+-			}
++	if ( duel.policy.nodes.empty() ) {
++		for ( int i = MAX_CLIENTS; i < gameLocal.num_entities; ++i ) {
++			idEntity *e = gameLocal.entities[i];
++			if ( !e || e->GetInstance() != self->GetInstance() ) continue;
++			const idDict &args = e->spawnArgs;
++			const idVec3 pos = args.GetVector( "origin" );
++			if ( !args.GetString( "name" )[0] || args.GetBool( "dropped" ) || pos == vec3_origin ) continue;
++			const int kind = DuelKind( e->GetEntityDefName() );
++			const bool pickup = e->IsType( idItem::GetClassType() );
++			if ( !pickup && !e->IsType( rvJumpPad::GetClassType() ) && kind != q4ntum::Teleport ) continue;
++			duel.policy.nodes.push_back( { DuelPoint(pos), kind, -1, args.GetFloat("respawn") } );
++			if ( !pickup ) continue;
++			const auto *item = static_cast<idItem *>(e);
+ 			DuelStop stop;
+ 			stop.entity = item->entityNumber;
+ 			stop.origin = item->GetPhysics()->GetOrigin();
+@@ -530,14 +609,12 @@ void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
+ 					}
+ 				}
+ 			}
+-			if ( stop.value < 25 ) {
+-				continue;
+-			}
++			stop.landmark = int(duel.policy.nodes.size())-1;
++			if ( q4ntum::minor(kind) ) stop.value = q4ntum::minor(kind);
+ 			stop.node = navMesh.FindNearestNode( stop.origin );
+-			if ( stop.node >= 0 ) {
+-				duel.stops.Append( stop );
+-			}
++			duel.stops.Append( stop );
+ 		}
++		duel.policy.layout();
+ 	}
+ 	for ( int i = 0; i < duel.stops.Num(); ++i ) {
+ 		DuelStop &stop = duel.stops[i];
+@@ -553,9 +630,14 @@ void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
+ 			continue;
+ 		}
+ 		if ( !item->IsHidden() && !static_cast<idItem *>( item )->pickedUp ) {
++			auto &n = duel.policy.nodes[stop.landmark];
++			if ( stop.observed == 0 ) n.spawn = obs.now;
++			stop.observed = 1;
+ 			stop.lastPresent = obs.now;
+ 			stop.earliest = stop.latest = 0;
+-		} else if ( obs.now >= stop.latest ) {
++		} else {
++			stop.observed = 0;
++			if ( obs.now < stop.latest ) continue;
+ 			// A missed pickup could have happened anywhere since last sight.
+ 			stop.earliest = Max( obs.now, stop.lastPresent + 5000 );
+ 			stop.latest = obs.now + 35000;
+@@ -633,6 +715,10 @@ static bool DuelEndMove( DuelMemory &d ) {
+ 
+ bool rvBot::DuelMove( idPlayer *self, usercmd_t &cmd ) {
+ 	const int now = gameLocal.time;
++	if ( now < duel.escapeUntil && !enemy.GetEntity() && self->pfl.onGround && BotMoveDirectionSafe(self,duel.escape) ) {
++		ApplyMove(duel.escape,cmd);
++		return true;
++	}
+ 	if ( duel.shortcut == DUEL_RUNUP && !duel.commitUntil && self->pfl.onGround &&
+ 		 ( goalOrigin - self->GetPhysics()->GetOrigin() ).LengthSqr() < Square( 48.0f ) ) {
+ 		duel.commitUntil = now + 1900;
+@@ -727,12 +813,13 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 	const bool behind = obs.stack + 15 < duel.estimate;
+ 	outmatched = duel.retreat = ( behind || duel.stance == SPLIT ) && duel.lastHit &&
+ 		obs.now - duel.lastHit < ( duel.stance == SPLIT ? 2400 : 1250 );
++	if ( duel.policy.weak || ( duel.mode == q4ntum::Poke && obs.contact && behind ) ) outmatched = duel.retreat = true;
+ 	const float pressure = obs.remaining > 0 && obs.remaining < 60000 ? 1.5f : 1;
+ 	const float caution = ( obs.margin > 0 ? pressure : 1 ) * ( behind ? 1.6f : 1 );
+ 	const float belief = duel.confidence * Max( 0.0f, 1 - ( obs.now - duel.lastEvidence ) / 2400.0f );
+ 	const float speed = Max( 1.0f, pm_speed.GetFloat() );
+ 	const int count = duel.stops.Num();
+-	float gain[32], travel[32];
++	std::vector<float> gain(count), travel(count);
+ 	const idVec3 eyeHeight( 0, 0, 48 );
+ 	for ( int i = 0; i < count; ++i ) {
+ 		DuelStop &s = duel.stops[i];
+@@ -767,14 +854,22 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 			gain[i] *= equipped ? 0.62f : 0.80f;
+ 			gain[i] += Max( 0.0f, 60 - distance * 0.12f );
+ 		}
+-		if ( obs.now < s.avoidUntil ) {
++		const auto &node = duel.policy.nodes[s.landmark];
++		if ( node.kind == q4ntum::Ammo ) gain[i] = 8;
++		if ( q4ntum::minor(node.kind) ) {
++			const bool useful = node.kind == q4ntum::Shard ? self->inventory.armor < 200 : self->health < 100;
++			gain[i] = useful ? s.value + node.cluster + ( duel.policy.weak ? 85 : 0 ) : 0;
++		}
++		if ( duel.policy.weak && s.slot > 0 && gain[i] ) gain[i] += 110;
++		if ( s.node < 0 || obs.now < s.avoidUntil || ( duel.policy.weak && s.earliest > obs.now+2000 ) ) {
+ 			gain[i] = 0;
+ 		}
+ 		if ( gain[i] && belief && s.armor && behind ) {
+ 			gain[i] += belief * Min( 35.0f, ( duel.threat - s.origin ).Length() / 25 );
+ 		}
+ 	}
+-	DuelCandidate rows[DuelMemory::capacity + 1];
++	std::vector<DuelCandidate> storage(count+1);
++	DuelCandidate *rows = storage.data();
+ 	int n = 0;
+ 	for ( int i = 0; i < count; ++i ) {
+ 		if ( gain[i] <= 0 ) {
+@@ -786,6 +881,7 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 		float score = DuelValue( a, arrival, gain[i], wait ) - 14 * travel[i];
+ 		const float exposure = belief && DuelMapClear( self, duel.threat + eyeHeight, a.origin + eyeHeight ) ? belief : 0;
+ 		score -= exposure * 30 * caution;
++		if ( i == duel.planned && obs.now < duel.planUntil && !duel.policy.weak ) score += 42;
+ 		if ( i == duel.target && pathCorner < path.Num() ) {
+ 			score += a.slot < 0 ? 32 : 18;
+ 		}
+@@ -827,12 +923,30 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 	if ( !n ) {
+ 		return;
+ 	}
++	const auto &utility = duel.policy.scores.utility;
++	if ( !utility.empty() ) {
++		for ( int i = 0; i < n; ++i ) {
++			const int stop = rows[i].first;
++			if ( stop >= 0 ) {
++				const auto &node = duel.policy.nodes[duel.stops[stop].landmark];
++				rows[i].score += 9 * idMath::ClampFloat( -5,5,utility[node.row] );
++				if ( duel.mode == q4ntum::Contest && node.kind <= 1 ) rows[i].score += 24;
++			} else if ( q4ntum::recent( obs.now, duel.policy.seen, 3000 ) ) {
++				rows[i].score += ( duel.mode == q4ntum::Push ? 64 : -32 ) + 8*idMath::ClampFloat(-5,5,utility[9]);
++			}
++		}
++	}
+ 	const int chosen = DuelChoose( rows, n, duel );
+ 	if ( bot_duelStats.GetInteger() >= 2 ) {
+ 		DuelLog( clientNum, obs.now, duel.stance, rows, n, chosen );
+ 	}
+ 	const DuelCandidate &pick = rows[chosen];
+ 	const int first = pick.first, second = pick.second;
++	if ( first >= 0 && duel.policy.nodes[duel.stops[first].landmark].kind <= q4ntum::Yellow &&
++		( !obs.contact || obs.now >= duel.planUntil ) ) {
++		duel.planned = first;
++		duel.planUntil = obs.now+4000;
++	}
+ 	const float bestWait = pick.wait;
+ 	const idVec3 dest = pick.point;
+ 	const bool trap = duel.stance == TRAP && ( pick.f[11] > 0.2f || pick.f[2] * pick.f[4] > 0.5f );
+@@ -863,7 +977,7 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 		}
+ 	}
+ 	const bool armed = obs.ammo[0] || obs.ammo[1];
+-	if ( !obs.contact && armed && !duel.retreat && duel.stance == TRAP && duel.cueTime &&
++	if ( !obs.contact && armed && !duel.retreat && ( duel.stance == TRAP || ( !utility.empty() && utility[8] > utility[9] && duel.mode == q4ntum::Poke ) ) && duel.cueTime &&
+ 		 obs.now - duel.cueTime < 450 && ( duel.cuePoint - obs.origin ).LengthSqr() < Square( 800.0f ) && obs.now >= duel.nextHold && self->pfl.onGround ) {
+ 		const idVec3 eye = self->GetEyePosition();
+ 		idVec3 line = duel.cuePoint + eyeHeight - eye;
+@@ -874,7 +988,7 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 			if ( DuelMapClear( self, eye, point ) && ( !DuelMapClear( self, point, point + side * 96 ) ||
+ 				 !DuelMapClear( self, point, point - side * 96 ) ) ) {
+ 				duel.ambush = point;
+-				duel.holdUntil = obs.now + 1500 + int( Min( 2000.0f, span * 2 ) );
++				duel.holdUntil = obs.now + 1000;
+ 				duel.nextHold = duel.holdUntil + 4600;
+ 				if ( bot_duelStats.GetBool() ) {
+ 					gameLocal.Printf( "DUEL_HOLD %d %d %d\n", clientNum, obs.now, duel.holdUntil );
+@@ -883,11 +997,11 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 			}
+ 		}
+ 	}
+-	if ( !obs.contact && !duel.retreat && ( trap || deny ) && obs.now >= duel.nextHold &&
++	if ( !obs.contact && !duel.retreat && ( trap || deny ) && first >= 0 && duel.policy.nodes[duel.stops[first].landmark].kind > q4ntum::Red && obs.now >= duel.nextHold &&
+ 		 ( dest - obs.origin ).Length() < 384 && obs.origin.z >= dest.z - 24 &&
+ 		 DuelMapClear( self, obs.origin + eyeHeight, dest + eyeHeight ) ) {
+ 		duel.ambush = dest + eyeHeight;
+-		duel.holdUntil = obs.now + ( trap && armed ? 1800 : 320 );
++		duel.holdUntil = obs.now + ( trap && armed ? 1000 : 320 );
+ 		duel.nextHold = obs.now + 3600;
+ 	}
+ 	if ( first >= 0 && self->pfl.onGround && !duel.retreat && !crouchSlideActive && obs.now >= duel.holdUntil ) {
+@@ -961,3 +1075,58 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 		gameLocal.Printf( "DUEL_PLAN %d first=%d second=%d wait=%.2f odds=%.2f\n", obs.now, first, second, bestWait, belief );
+ 	}
+ }
++
++void rvBot::Stage( idPlayer *self, const DuelObservation &obs ) {
++	if ( obs.contact || duel.commitUntil > obs.now || !self->pfl.onGround || duel.policy.weak ) return;
++	const idVec3 eye = self->GetEyePosition();
++	for ( int i = 0; i < duel.stops.Num(); ++i ) {
++		const DuelStop &stop = duel.stops[i];
++		const auto &item = duel.policy.nodes[stop.landmark];
++		if ( item.kind > q4ntum::Red || stop.latest != stop.earliest || stop.node < 0 ) continue;
++		const float distance = ( stop.origin-obs.origin ).Length();
++		const float lead = ( stop.earliest-obs.now )*.001f - distance/320;
++		if ( distance > 240 || lead <= .25f || lead > 12 || idMath::Fabs(stop.origin.z-obs.origin.z) > 80 ||
++			!navMesh.NodeCanReach( navMesh.SnapNode(obs.origin), stop.node ) ||
++			!DuelMapClear(self,eye,stop.origin+idVec3(0,0,36)) ) continue;
++		const bool approach = duel.cueTime && obs.now-duel.cueTime < 450;
++		float best = -idMath::INFINITY;
++		const idVec3 previous = duel.ambush;
++		const idVec3 hint = approach ? duel.cuePoint : duel.threat;
++		for ( int j = 0; j < 12; ++j ) {
++			const idVec3 dir = idAngles(0, j*30, 0).ToForward();
++			const int index = navMesh.FindNearestNode( obs.origin + dir*390, 160 );
++			if ( index < 0 ) continue;
++			const idVec3 point = navMesh.GetNode(index).origin + idVec3(0,0,44);
++			const float span = ( point-eye ).Length();
++			if ( span < 220 || !DuelMapClear( self, eye, point ) ) continue;
++			float score = span + 20*navMesh.EscapeCount(index) + 115*(dir * aimAngles.ToForward());
++			if ( duel.peekUntil > obs.now && ( point-previous ).LengthSqr() < Square(64.f) ) score += 240;
++			if ( approach || duel.confidence ) score -= (point-hint).Length()*.65f;
++			if ( score > best ) {
++				duel.ambush = point;
++				best = score;
++			}
++		}
++		if ( best == -idMath::INFINITY ) {
++			for ( int j = 0; j < 12; ++j ) {
++				const idVec3 point = eye + idAngles(0,j*30,0).ToForward()*160;
++				if ( !DuelMapClear(self,eye,point) ) continue;
++				duel.ambush = point;
++				best = 160;
++				break;
++			}
++			if ( best == -idMath::INFINITY ) continue;
++		}
++		duel.denyUntil = 0;
++		duel.holdUntil = Min( obs.now+1000, stop.earliest-int(distance*3.125f) );
++		if ( approach && obs.now >= duel.nextHold ) {
++			duel.peekUntil = 0;
++			duel.nextHold = obs.now+2500;
++		} else if ( obs.now+1500 >= duel.nextHold ) {
++			duel.peekUntil = duel.holdUntil;
++		}
++		if ( bot_duelStats.GetBool() ) gameLocal.Printf( "DUEL_STAGE %d %d %.2f %d\n", clientNum, obs.now, lead,
++			!DuelMapClear( self, eye, eye + aimAngles.ToForward()*96 ) );
++		return;
++	}
++}
+diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+new file mode 100644
+index 0000000..ed286ba
+--- /dev/null
++++ b/src/game/bots/LivePolicy.inc
+@@ -0,0 +1,127 @@
++#include <memory>
++#ifdef __APPLE__
++#include <mach-o/dyld.h>
++#include <unistd.h>
++#endif
++
++static idCVar bot_duelBrainPath( "bot_duelBrainPath", "", CVAR_GAME | CVAR_NOCHEAT, "local q4ntum v1 file" );
++static const char *duelGuns[] = { "weapon_machinegun", "weapon_shotgun", "weapon_hyperblaster",
++	"weapon_grenadelauncher", "weapon_nailgun", "weapon_rocketlauncher", "weapon_railgun", "weapon_lightninggun" };
++
++static int DuelGun( const char *name ) {
++	for ( int i = 0; i < 8; ++i ) if ( !idStr::Icmp( name, duelGuns[i] ) ) return i;
++	return -1;
++}
++
++static int DuelEquipped( idPlayer *p ) {
++	for ( int i = 0; i < 8; ++i ) {
++		const int slot = p->GetWeaponIndex( duelGuns[i] );
++		if ( slot > 0 && slot == p->GetCurrentWeapon() ) return i;
++	}
++	return -1;
++}
++
++static q4ntum::BrainV1 *DuelBrain() {
++	static std::unique_ptr<q4ntum::BrainV1> model;
++	static std::string attempted;
++	const std::string file = "/baseoq4/bots/q4ntum_brain_v1.bin";
++	std::string path = bot_duelBrainPath.GetString();
++	const bool custom = !path.empty();
++	if ( !custom ) path = cvarSystem->GetCVarString( "fs_basepath" ) + file;
++	if ( attempted == path ) return model.get();
++	attempted = path;
++	model.reset();
++#ifdef __APPLE__
++	if ( !custom && access( path.c_str(), R_OK ) != 0 ) {
++		char exe[4096];
++		uint32_t n = sizeof exe;
++		if ( !_NSGetExecutablePath( exe, &n ) ) {
++			const std::string location = exe;
++			path = location.substr( 0, location.rfind('/') ) + "/../Resources" + file;
++		}
++	}
++#endif
++	try {
++		model = std::make_unique<q4ntum::BrainV1>( path, 192, 36, 8, 5 );
++		gameLocal.Printf( "q4ntum loaded %s\n", path.c_str() );
++	} catch ( const std::exception &error ) {
++		gameLocal.Printf( "q4ntum fallback: %s (%s)\n", path.c_str(), error.what() );
++	}
++	return model.get();
++}
++
++static q4ntum::Point DuelPoint( const idVec3 &p ) { return {p.x,p.y,p.z}; }
++
++static int DuelKind( const char *name ) {
++	static const char *kinds[] = { "item_health_mega", "item_armor_large_mp", "item_armor_small_mp",
++		"weapon_railgun_mp", "weapon_lightninggun_mp", "weapon_rocketlauncher_mp", "item_health_small_mp",
++		"item_armor_shard_mp", "item_health_shard_mp", "item_health_large_mp", "", "weapon_hyperblaster_mp",
++		"weapon_shotgun_mp", "weapon_grenadelauncher_mp", "weapon_machinegun_mp", "weapon_nailgun_mp", "func_jumppad" };
++	for ( int i = 0; i <= q4ntum::Pad; ++i ) if ( !idStr::Icmp( name, kinds[i] ) ) return i;
++	return idStr::FindText( name, "teleport", false ) >= 0 ? q4ntum::Teleport : q4ntum::Ammo;
++}
++
++void rvBotManager::HitCue( int client, int band, bool armor ) {
++	if ( IsPro( client ) && band >= 0 && band < 4 ) bots[client].duel.policy.hit( gameLocal.time, band, armor );
++}
++
++void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &obs ) {
++	using namespace q4ntum;
++	Memory &m = duel.policy;
++	Sample s = {};
++	s.now = obs.now;
++	s.pos = DuelPoint( obs.origin );
++	s.velocity = DuelPoint( self->GetPhysics()->GetLinearVelocity() );
++	s.forward = DuelPoint( self->viewAngles.ToForward() );
++	s.yaw = DEG2RAD( self->viewAngles.yaw );
++	s.hp = self->health;
++	s.armor = self->inventory.armor;
++	s.margin = obs.margin;
++	s.gun = DuelEquipped( self );
++	s.crouch = self->IsCrouching();
++	s.walk = !s.crouch && !( self->usercmd.buttons & BUTTON_RUN ) && ( self->usercmd.forwardmove || self->usercmd.rightmove );
++	for ( int i = 0; i < 8; ++i ) {
++		const int slot = self->GetWeaponIndex( duelGuns[i] );
++		const int ammo = slot > 0 ? self->inventory.AmmoIndexForWeaponClass( duelGuns[i] ) : -1;
++		s.owned[i] = slot > 0 && slot < MAX_WEAPONS && ( self->inventory.weapons & ( 1u << slot ) );
++		s.ammo[i] = ammo > 0 && ammo < MAX_AMMO ? self->inventory.ammo[ammo] : 0;
++	}
++	if ( visible && !visible->IsHidden() && !visible->pfl.dead ) {
++		const idVec3 point = visible->GetRenderEntity()->origin;
++		idVec3 dir = point + idVec3( 0,0,32 ) - self->GetEyePosition();
++		dir.Normalize();
++		if ( dir * self->viewAngles.ToForward() > .87f && DuelClear( self, self->GetEyePosition(), point + idVec3(0,0,32) ) ) {
++			s.visible = true;
++			s.target = DuelPoint( point );
++			s.enemyGun = DuelEquipped( visible );
++		}
++	}
++	const Input input = m.encode( s );
++	duel.estimate = int( input.obs[36]*400 );
++	auto *brain = DuelBrain();
++	if ( !brain ) {
++		m.scores = {};
++		return;
++	}
++	m.scores = brain->step( m.state, input.obs, input.goals );
++	auto &p = m.scores;
++	for ( int i = 0; i < m.rows; ++i ) if ( !input.mask[i] ) p.utility[i] = -1e6f;
++	const int edge = obs.stack - duel.estimate;
++	int mode = int( std::max_element( p.mode.begin(), p.mode.end() ) - p.mode.begin() );
++	const bool danger = m.weak || obs.stack < 55;
++	const bool finish = duel.estimate <= 40 && obs.contact;
++	if ( finish ) mode = Push;
++	else if ( danger ) mode = Restack;
++	else if ( mode == Push && edge < ( duel.mode == Push ? -20 : 25 ) ) mode = Poke;
++	else if ( duel.mode == Push && edge >= -20 && obs.contact && p.mode[mode] < p.mode[Push]+.8f ) mode = Push;
++	if ( mode != duel.mode && ( finish || danger || repathFailures || ( duel.mode == Push && edge < -20 ) ||
++		( s.now >= duel.reconsider && ( p.mode[mode] > p.mode[duel.mode]+.35f || duel.mode == Restack ) ) ) ) {
++		duel.mode = mode;
++		duel.reconsider = s.now+800;
++		duel.nextPlan = 0;
++	}
++	static const DuelStance stance[] = { CONTROL, TEMPO, TRAP, SPLIT, CONTROL };
++	duel.stance = stance[duel.mode];
++	if ( bot_duelStats.GetBool() ) gameLocal.Printf( "DUEL_STANCE %d %d %s mode=%d weak=%d stack=%d rows=%d\n",
++		clientNum, s.now, DuelName( duel.stance ), duel.mode, m.weak, duel.estimate, m.rows );
++}
+diff --git a/src/game/bots/Q4Policy.h b/src/game/bots/Q4Policy.h
+new file mode 100644
+index 0000000..2870acb
+--- /dev/null
++++ b/src/game/bots/Q4Policy.h
+@@ -0,0 +1,234 @@
++#pragma once
++#include "brain_v1.h"
++#include <algorithm>
++#include <cmath>
++
++namespace q4ntum {
++using Point = std::array<float, 3>;
++inline Point delta(Point a, Point b) {
++    for (int i = 0; i < 3; ++i) a[i] -= b[i];
++    return a;
++}
++inline float length(Point v) {
++    return std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
++}
++enum Goal { Mega, Red, Yellow, Rail, Lightning, Rocket, Bubble, Shard, SmallHealth, LargeHealth,
++            Ammo, Hyper, Shotgun, Grenade, Machine, Nail, Pad, Teleport, Hold, Chase };
++enum Mode { Contest, Push, Trap, Restack, Poke };
++constexpr int gain[] = {100,100,50,0,0,0,25,5,5,50,0,0,0,0,0,0,0,0};
++constexpr int dwell[] = {2400,3000,2200,2000,4000,4000,2200,2200};
++
++struct Node {
++    Point pos;
++    int kind, row;
++    float delay, cluster = 0;
++    bool link = false, plausible = false;
++    int take = -1, spawn = -1, evidence = 0;
++};
++struct Sound {
++    int time = -1, kind = 0, gun = -1, sector = 0, range = 0;
++    std::array<float,2> listener{}; bool anchored = false;
++};
++struct Sample {
++    Point pos, velocity, forward, target;
++    float yaw;
++    int now, hp, armor, margin, gun, enemyGun;
++    int owned[8], ammo[8];
++    bool walk, crouch, visible;
++};
++struct Change {
++    int time, amount;
++};
++struct Input {
++    std::vector<float> obs = std::vector<float>(192);
++    std::vector<float> goals;
++    std::vector<bool> mask;
++    explicit Input(int rows) : goals(rows * 36), mask(rows) {}
++};
++inline bool recent(int now, int then, int horizon = 90000) {
++    return then >= 0 && now >= then && now - then <= horizon;
++}
++inline int minor(int kind) {
++    return kind >= Bubble && kind <= LargeHealth ? gain[kind] : 0;
++}
++struct Memory {
++    State state{};
++    Prediction scores{};
++    std::vector<Node> nodes;
++    std::vector<Change> changes;
++    Sound sound, pain, pickup;
++    int tone = -1, bucket = 0, start = -1, seen = -1, gun = -1, rows = 10;
++    bool armorHit = false, visible = false, weak = false;
++    Point target{}, velocity{};
++
++    void layout() {
++        int slots[] = {Mega,Red,Yellow,Yellow,Rail,Lightning,Rocket,Rocket};
++        for (auto &a : nodes) {
++            auto slot = std::find(slots, slots+8, a.kind);
++            a.row = slot == slots+8 ? rows++ : int(slot-slots);
++            if (slot != slots+8) *slot = -1;
++            a.cluster = minor(a.kind);
++            for (const auto &b : nodes) {
++                float distance = length(delta(a.pos,b.pos));
++                if (distance > 0 && distance < 320) {
++                    a.cluster += minor(b.kind);
++                    a.link |= b.kind == Pad || b.kind == Teleport;
++                }
++            }
++        }
++    }
++    void take(Node &n, int now, int source) {
++        n.take = now;
++        n.evidence = source;
++        if (source != 3 && gain[n.kind]) changes.push_back({now,gain[n.kind]});
++    }
++    void hit(int now, int band, bool armor) {
++        tone = now;
++        bucket = band;
++        armorHit = armor;
++        changes.push_back({now,-12-25*band});
++    }
++    float stack(int now) {
++        float total = 100;
++        changes.erase(std::remove_if(changes.begin(), changes.end(), [&](Change e) {
++            return !recent(now,e.time,e.amount > 0 ? 90000 : 15000);
++        }), changes.end());
++        for (auto e : changes)
++            total += e.amount * std::exp((e.time-now) / (e.amount > 0 ? 30000.f : 15000.f));
++        if (recent(now,pain.time,15000) && pain.kind == 5)
++            total -= 65 * std::exp((pain.time-now)/5000.f);
++        return std::clamp(total,1.f,400.f);
++    }
++    Input encode(const Sample &s) {
++        Input input(rows);
++        auto &x = input.obs;
++        const int t = s.now;
++        if (start < 0) start = t;
++        if (s.visible) {
++            if (!visible) x[!recent(t,seen,3000) ? 58 : length(delta(s.target,target)) <= 192 ? 59 : 60] = 1;
++            velocity = {};
++            if (visible && t > seen && t-seen <= 250) {
++                velocity = delta(s.target,target);
++                for (auto &v : velocity) v *= 1000.f/(t-seen);
++            }
++            seen = t;
++            target = s.target;
++            gun = s.enemyGun;
++        }
++        visible = s.visible;
++        bool known = recent(t,seen);
++        for (int i=0; i<3; ++i) {
++            x[i] = s.pos[i]/1000;
++            x[3+i] = s.velocity[i]/600;
++            x[6+i] = s.forward[i];
++            if (known) {
++                x[44+i] = (target[i]-s.pos[i])/1000;
++                x[47+i] = velocity[i]/600;
++            }
++        }
++        int own = std::max(0,s.hp)+s.armor;
++        x[9] = s.hp/200.f;
++        x[10] = s.armor/200.f;
++        x[11] = own/400.f;
++        for (int i=0; i<8; ++i) {
++            x[12+i] = s.owned[i];
++            x[20+i] = s.ammo[i]/100.f;
++            x[28+i] = s.gun == i;
++            x[50+i] = known && gun == i;
++            if (i && s.owned[i] && s.ammo[i]>0) x[188] = 1;
++            if (i>=5 && s.owned[i] && s.ammo[i]>=(i==7 ? 25 : 2)) x[40] = 1;
++        }
++        x[36] = stack(t)/400;
++        x[37] = x[11]-x[36];
++        x[38] = (t-start)/900000.f;
++        x[39] = s.margin/20.f;
++        x[41] = known;
++        x[42] = visible;
++        x[43] = known ? (t-seen)/90000.f : 0;
++        auto bearing = [&](Sound &a,int offset) {
++            if (!a.anchored) {
++                a.listener = {s.pos[0],s.pos[1]};
++                a.anchored = true;
++            }
++            const double angle = a.sector*3.141592653589793/6;
++            float weight = std::exp((a.time-t)/1500.f);
++            x[offset] = weight*std::sin(angle-s.yaw);
++            x[offset+1] = weight*std::cos(angle-s.yaw);
++            x[offset+2] = weight*a.range/8;
++            for (int i=0;i<2;++i) {
++                double d = i ? std::sin(angle) : std::cos(angle);
++                x[offset+3+i] = weight*std::floor((a.listener[i]+d*(a.range+0.5)*192)/512)/4;
++            }
++            return weight;
++        };
++        if (recent(t,sound.time,15000)) {
++            x[61] = x[62+sound.kind] = 1;
++            x[62] = (t-sound.time)/15000.f;
++            if (sound.gun>=0) x[74+sound.gun] = 1;
++            x[87] = bearing(sound,82);
++        }
++        int choices = 0;
++        if (recent(t,pickup.time)) {
++            x[88] = 1;
++            x[89] = (t-pickup.time)/90000.f;
++            bearing(pickup,110);
++            for (auto &n : nodes) choices += n.plausible;
++            x[115] = choices == 1;
++        }
++        if (recent(t,pain.time,15000)) {
++            x[116] = x[118+pain.kind-5] = 1;
++            x[117] = (t-pain.time)/15000.f;
++        }
++        if (recent(t,tone,15000)) {
++            x[123] = x[125+bucket] = 1;
++            x[124] = (t-tone)/15000.f;
++            x[129] = armorHit;
++        }
++        auto row = [&](int index,int kind,Point diff) {
++            input.mask[index] = true;
++            float *g = input.goals.data()+36*index;
++            g[kind] = 1;
++            float distance = length(diff);
++            g[23] = distance/1000;
++            for (int i=0;i<3;++i) {
++                g[20+i] = diff[i]/1000;
++                g[24] += diff[i]*s.forward[i]/std::max(1.f,distance);
++            }
++            return g;
++        };
++        row(8,Hold,{});
++        row(9,Chase,known ? delta(target,s.pos) : Point{});
++        input.mask[9] = known;
++        for (auto &n : nodes) {
++            float *g = row(n.row,n.kind,delta(n.pos,s.pos));
++            bool taken = recent(t,n.take);
++            bool up = recent(t,n.spawn) && n.spawn > (taken ? n.take : 0);
++            float age = taken ? (t-n.take)/1000.f : 0;
++            float delay = n.delay ? n.delay : 15;
++            float remaining = taken && !up ? std::clamp(delay-age,0.f,90.f) : 0;
++            float travel = g[23]*1000/320;
++            g[25] = remaining/90;
++            g[26] = age/90;
++            g[27] = up ? 1 : taken*(n.evidence==1 ? .7f : 1.f)*std::exp(std::min(0.f,delay-age)/30);
++            g[28] = taken ? (n.evidence==3 ? 1 : -1) : 0;
++            g[29] = travel/10;
++            g[30] = (remaining-travel)/90;
++            g[31] = up;
++            if (n.plausible && choices) {
++                g[32] = 1.f/choices;
++                x[90+n.kind] += g[32];
++            }
++            g[33] = n.cluster/100;
++            g[34] = n.pos[2]-s.pos[2]>96;
++            g[35] = n.link;
++            if (n.row<8) std::copy(g+25,g+32,x.begin()+130+7*n.row);
++            if (g[23]<.4f) x[n.kind==Shard ? 187 : 186] += minor(n.kind)/100.f;
++        }
++        weak = x[37]<0 && (!x[188] || own<120);
++        x[189] = weak;
++        x[190] = s.walk;
++        x[191] = s.crouch;
++        return input;
++    }
++};
++}
+diff --git a/src/game/bots/brain_v1.cpp b/src/game/bots/brain_v1.cpp
+new file mode 100644
+index 0000000..242ae71
+--- /dev/null
++++ b/src/game/bots/brain_v1.cpp
+@@ -0,0 +1,129 @@
++#include "brain_v1.h"
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <fstream>
++#include <stdexcept>
++
++namespace q4ntum {
++namespace {
++constexpr int H = 256;
++constexpr int K = 32;
++
++float sigmoid(float x) { return 1.f / (1.f + std::exp(-x)); }
++
++float dot(const float *a, const float *b, size_t n) {
++    float sums[8] = {};
++    size_t i = 0;
++    for (; i + 8 <= n; i += 8)
++        for (int j = 0; j < 8; ++j)
++            sums[j] += a[i + j] * b[i + j];
++    float sum = 0;
++    for (float v : sums)
++        sum += v;
++    for (; i < n; ++i)
++        sum += a[i] * b[i];
++    return sum;
++}
++
++void normalize(const float *observation, float *result, size_t input) {
++    double mean = 0, variance = 0;
++    for (size_t i = 0; i < input; ++i)
++        mean += observation[i];
++    mean /= input;
++    for (size_t i = 0; i < input; ++i)
++        variance += (observation[i] - mean) * (observation[i] - mean);
++    double scale = 1 / std::sqrt(variance / input + 1e-5);
++    for (size_t i = 0; i < input; ++i)
++        result[i] = (observation[i] - mean) * scale;
++}
++
++struct Linear {
++    const float *w;
++    const float *b;
++    size_t in, out;
++
++    void operator()(const float *x, float *result) const {
++        for (size_t i = 0; i < out; ++i)
++            result[i] = dot(x, w + i * in, in) + b[i];
++    }
++};
++
++size_t count(size_t input, size_t goal, size_t weapons, size_t modes) {
++    return 2 * input + H * (input + 1) + 6 * H * (H + 1) + K * (goal + 1) +
++           (H + 1) * (K + weapons + modes + 1);
++}
++}
++
++BrainV1::BrainV1(const std::string &path, size_t input, size_t goal, size_t weapons, size_t modes)
++    : input(input), goal(goal), weapons(weapons), modes(modes) {
++    static_assert(sizeof(float) == 4);
++    std::ifstream file(path, std::ios::binary);
++    uint32_t header[6];
++    if (!file.read(reinterpret_cast<char *>(header), sizeof header) || header[0] != 0x544e3451 ||
++        header[1] != 1 || header[2] != input || header[3] != goal || header[4] != weapons ||
++        header[5] != modes || !input || !goal || !weapons || !modes ||
++        std::max({input, goal, weapons, modes}) > 4096)
++        throw std::runtime_error("incompatible Q4NT v1 header");
++    weights.resize(count(input, goal, weapons, modes));
++    if (!file.read(reinterpret_cast<char *>(weights.data()), weights.size() * sizeof(float)) ||
++        file.peek() != EOF ||
++        !std::all_of(weights.begin(), weights.end(), [](float v) { return std::isfinite(v); }))
++        throw std::runtime_error("invalid Q4NT weights");
++}
++
++Prediction BrainV1::step(State &state, const std::vector<float> &observation,
++                         const std::vector<float> &candidates) const {
++    if (observation.size() != input || candidates.empty() || candidates.size() % goal)
++        throw std::invalid_argument("invalid Q4NT input dimensions");
++    const float *cursor = weights.data();
++    auto take = [&](size_t n) {
++        const float *first = cursor;
++        cursor += n;
++        return first;
++    };
++    auto linear = [&](size_t in, size_t out) { return Linear{take(in * out), take(out), in, out}; };
++    std::vector<float> normalized(input);
++    normalize(observation.data(), normalized.data(), input);
++    const float *gain = take(input);
++    const float *offset = take(input);
++    for (size_t i = 0; i < input; ++i)
++        normalized[i] = normalized[i] * gain[i] + offset[i];
++    State embedding;
++    linear(input, H)(normalized.data(), embedding.data());
++    for (float &x : embedding)
++        x *= sigmoid(x);
++
++    const float *ih = take(3 * H * H);
++    const float *hh = take(3 * H * H);
++    float x[3 * H], h[3 * H];
++    Linear{ih, take(3 * H), H, 3 * H}(embedding.data(), x);
++    Linear{hh, take(3 * H), H, 3 * H}(state.data(), h);
++    for (int i = 0; i < H; ++i) {
++        float r = sigmoid(x[i] + h[i]);
++        float z = sigmoid(x[i + H] + h[i + H]);
++        float n = std::tanh(x[i + 2 * H] + r * h[i + 2 * H]);
++        state[i] = n + z * (state[i] - n);
++        embedding[i] += state[i];
++    }
++    normalize(embedding.data(), embedding.data(), H);
++
++    Prediction result;
++    result.utility.resize(candidates.size() / goal);
++    result.weapon.resize(weapons);
++    result.mode.resize(modes);
++    float query[K], key[K];
++    linear(H, K)(embedding.data(), query);
++    Linear project = linear(goal, K);
++    for (size_t i = 0; i < result.utility.size(); ++i) {
++        project(candidates.data() + i * goal, key);
++        for (float &v : key)
++            v *= sigmoid(v);
++        result.utility[i] = dot(query, key, K);
++    }
++    linear(H, weapons)(embedding.data(), result.weapon.data());
++    linear(H, modes)(embedding.data(), result.mode.data());
++    linear(H, 1)(embedding.data(), &result.value);
++    return result;
++}
++}
+diff --git a/src/game/bots/brain_v1.h b/src/game/bots/brain_v1.h
+new file mode 100644
+index 0000000..ad0cbb2
+--- /dev/null
++++ b/src/game/bots/brain_v1.h
+@@ -0,0 +1,28 @@
++#pragma once
++
++#include <array>
++#include <cstddef>
++#include <string>
++#include <vector>
++
++namespace q4ntum {
++using State = std::array<float, 256>;
++
++struct Prediction {
++    std::vector<float> utility;
++    std::vector<float> weapon;
++    std::vector<float> mode;
++    float value;
++};
++
++class BrainV1 {
++  public:
++    BrainV1(const std::string &path, size_t observation, size_t goal, size_t weapons, size_t modes);
++    Prediction step(State &state, const std::vector<float> &observation,
++                    const std::vector<float> &candidates) const;
++
++  private:
++    size_t input, goal, weapons, modes;
++    std::vector<float> weights;
++};
++}
+diff --git a/src/game/mp/HitFeedback.cpp b/src/game/mp/HitFeedback.cpp
+index 540f886..171ee3e 100644
+--- a/src/game/mp/HitFeedback.cpp
++++ b/src/game/mp/HitFeedback.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include "../Game_local.h"
+ #include "HitFeedback.h"
++#include "../bots/Bot.h"
+ #include "ObjectiveMarkerLayout.h"
+ #include "../gamesys/HudPrimitives.h"
+ 
+@@ -514,6 +515,9 @@ void rvDamageNumbers::ServerSend( idActor *victim, idEntity *attacker, int weapo
+ 	msg.WriteByte( flags );
+ 
+ 	gameLocal.SendUnreliableMessage( msg, attackingPlayer->entityNumber );
++	if ( g_hitFeedback.GetInteger() >= 2 && !( flags & ( HITFLAG_SELF | HITFLAG_TEAM ) ) ) {
++		botManager.HitCue( attackingPlayer->entityNumber, MPHitSoundBucket( damage ), flags & HITFLAG_ARMOR );
++	}
+ 
+ 	// SendUnreliableMessage deliberately skips the local client, so a listen
+ 	// server host has to be staged directly.  Remote spectators following the
+diff --git a/tools/ui/remastered_hud_scoreboard.py b/tools/ui/remastered_hud_scoreboard.py
+index 525f9f6..e041185 100644
+--- a/tools/ui/remastered_hud_scoreboard.py
++++ b/tools/ui/remastered_hud_scoreboard.py
+@@ -301,7 +301,8 @@ def row_node(doc: HudDocument, p: int, r: int, kind) -> dict:
+     doc.bind(f"{ident}-name.text", f"{ident}-name", "text", field("name"))
+     clan = flow_label(f"{ident}-clan", "#str_230007", "lowpixel", ROW_FACE, [1, 1, 1, 1], width=CLAN_W, line=16)
+     doc.bind(f"{ident}-clan.text", f"{ident}-clan", "text", field("clan"))
+-    doc.show(clan["id"], NOT(bot))
++    badge = AND(bot, op("==", field("clan"), ""))
++    doc.show(clan["id"], NOT(badge))
+     # openQ4 bots carry a BOT tag in the header-band construction.
+     tag = ui.group(f"{ident}-bot", {"position": ui.keyword("relative"), "display": ui.keyword("none"), "width": ui.length(CLAN_W),
+                                     "height": ui.length(16), "flex-shrink": ui.number(0)}, [
+@@ -313,7 +314,7 @@ def row_node(doc: HudDocument, p: int, r: int, kind) -> dict:
+         ui.label(f"{ident}-bot-text", "#str_231231", {**ui.absolute(left=0, top=0, width=33, height=16),
+                  **ui.typeface("lowpixel", 10.8, 16, [1, 1, 1, 1]), "text-align": ui.keyword("center"),
+                  "white-space": ui.keyword("nowrap"), "display": ui.keyword("block")})])
+-    doc.show(tag["id"], bot)
++    doc.show(tag["id"], badge)
+     numbers = []
+     for col, shown in (("score", NOT(spectators)), ("kills", AND(NOT(spectators), S("oq4_sb_kills"))),
+                        ("deaths", NOT(spectators)), ("acc", NOT(spectators)), ("time", NOT(spectators))):

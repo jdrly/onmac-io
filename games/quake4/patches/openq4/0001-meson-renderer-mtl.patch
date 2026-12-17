@@ -1,0 +1,351 @@
+diff --git a/meson.build b/meson.build
+index 20d8897..2874e89 100644
+--- a/meson.build
++++ b/meson.build
+@@ -115,7 +115,7 @@ endif
+ fs_mod = import('fs')
+ if host_system == 'darwin'
+   add_languages('objc', 'objcpp', required: true)
+-  macos_deployment_target = '11.0'
++  macos_deployment_target = get_option('renderer_mtl_only') ? '26.0' : '11.0'
+   add_project_arguments(
+     '-mmacosx-version-min=' + macos_deployment_target,
+     language: ['c', 'cpp', 'objc', 'objcpp'],
+@@ -2404,6 +2404,11 @@ endif
+ cc = meson.get_compiler('c')
+ cpp = meson.get_compiler('cpp')
+ 
++build_renderer_mtl = get_option('build_renderer_mtl')
++renderer_mtl_only = build_engine and get_option('renderer_mtl_only')
++q4m_backend = get_option('q4m_backend')
++build_dedicated = get_option('build_dedicated')
++
+ linux_x11_dep = disabler()
+ linux_xext_dep = disabler()
+ linux_xxf86vm_dep = disabler()
+@@ -2411,16 +2416,18 @@ linux_gl_dep = disabler()
+ linux_x11_helpers_enabled = false
+ linux_x11_option = get_option('linux_x11')
+ if build_engine and host_system == 'linux'
+-  if linux_x11_option.disabled()
+-    linux_gl_dep = cc.find_library('OpenGL', required: true)
+-  else
+-    linux_gl_dep = cc.find_library('OpenGL', required: false)
+-    if not linux_gl_dep.found()
+-      linux_gl_dep = cc.find_library('GL', required: true)
++  if not renderer_mtl_only
++    if linux_x11_option.disabled()
++      linux_gl_dep = cc.find_library('OpenGL', required: true)
++    else
++      linux_gl_dep = cc.find_library('OpenGL', required: false)
++      if not linux_gl_dep.found()
++        linux_gl_dep = cc.find_library('GL', required: true)
++      endif
+     endif
+   endif
+   if use_sdl3_backend
+-    if not linux_x11_option.disabled()
++    if not renderer_mtl_only and not linux_x11_option.disabled()
+       linux_x11_dep = dependency('x11', required: linux_x11_option)
+       linux_xext_dep = dependency('xext', required: linux_x11_option)
+       linux_x11_helpers_enabled = linux_x11_dep.found() and linux_xext_dep.found()
+@@ -2452,12 +2459,33 @@ if static_renderer_vk
+   endif
+ endif
+ 
++if renderer_mtl_only
++  if not use_sdl3_backend
++    error('renderer_mtl_only requires platform_backend=sdl3.')
++  endif
++  if not build_renderer_mtl
++    error('renderer_mtl_only requires build_renderer_mtl=true.')
++  endif
++  if get_option('build_renderer_vk') or static_renderer_vk
++    error('renderer_mtl_only cannot be combined with build_renderer_vk or static_renderer_vk.')
++  endif
++  if get_option('build_renderer_gl')
++    error('renderer_mtl_only cannot be combined with build_renderer_gl.')
++  endif
++  if get_option('build_renderer_gles').enabled()
++    error('renderer_mtl_only cannot be combined with build_renderer_gles=enabled.')
++  endif
++  if build_dedicated
++    error('renderer_mtl_only cannot be combined with build_dedicated=true.')
++  endif
++endif
++
+ # Phase B8 F3: on SDL3 Windows/Linux the client executable sheds the
+ # statically linked renderer and always loads the renderer-gl module
+ # ('gl' resolves to the module there). macOS and the legacy backends keep
+ # the static renderer; the dedicated targets keep it everywhere until the
+ # server front-end story changes.
+-renderer_module_only_client = build_engine and use_sdl3_backend and (static_renderer_vk or host_system == 'android' or (get_option('build_renderer_gl') and (host_system == 'windows' or host_system == 'linux')))
++renderer_module_only_client = build_engine and use_sdl3_backend and (static_renderer_vk or renderer_mtl_only or host_system == 'android' or (get_option('build_renderer_gl') and (host_system == 'windows' or host_system == 'linux')))
+ # Phase B7: the Windows SDL3 ded keeps the renderer front-end but links no GL
+ windows_gl_free_ded = build_engine and host_system == 'windows' and use_sdl3_backend
+ 
+@@ -2932,8 +2960,10 @@ if build_engine
+     deps += [
+       dependency('threads', required: true),
+       cc.find_library('dl', required: true),
+-      linux_gl_dep,
+     ]
++    if not renderer_mtl_only
++      deps += [linux_gl_dep]
++    endif
+     if use_sdl3_backend
+       deps += [sdl3_dep]
+       if linux_x11_helpers_enabled
+@@ -2965,7 +2995,10 @@ if build_engine
+           required: true,
+         )
+       endif
+-      macos_framework_modules = ['Cocoa', 'OpenGL', 'ApplicationServices']
++      macos_framework_modules = ['Cocoa', 'ApplicationServices']
++      if not renderer_mtl_only
++        macos_framework_modules += ['OpenGL']
++      endif
+       if not use_sdl3_backend
+         macos_framework_modules += ['Carbon']
+       endif
+@@ -3118,7 +3151,7 @@ if build_engine or get_option('build_native_tests')
+       include_directories: [root_include_dir] + sdl3_openq4_extension_includes,
+       dependencies: [openq4_retained_dep] + text_ingress_headers,
+       cpp_args: ['-DUSE_SDL3'], pic: true, install: false)
+-    native_queue_dep = declare_dependency(link_with: native_queue_library)
++    native_queue_dep = declare_dependency(link_with: native_queue_library, include_directories: sdl3_openq4_extension_includes)
+     client_deps += native_queue_dep
+     if host_system == 'windows'
+       # Exact store/provider collection adapter; creation never enables input.
+@@ -3285,7 +3318,11 @@ if host_system == 'darwin'
+     # One installed executable supports all three sanctioned layouts: direct
+     # runs from .install, the copied app executable, and the loose diagnostic
+     # binary retained beside openQ4.app in release packages.
+-    macos_openal_install_rpath = '@loader_path/Frameworks:@loader_path/../Frameworks:@loader_path/openQ4.app/Contents/Frameworks'
++    if renderer_mtl_only
++      macos_openal_install_rpath = '@loader_path:@executable_path/../Frameworks'
++    else
++      macos_openal_install_rpath = '@loader_path/Frameworks:@loader_path/../Frameworks:@loader_path/openQ4.app/Contents/Frameworks'
++    endif
+   endif
+   macos_compile_hardening_args = []
+   foreach hardening_arg : ['-fstack-protector-strong', '-D_FORTIFY_SOURCE=2']
+@@ -3494,6 +3531,9 @@ client_engine_cpp_args = engine_cpp_args
+ if renderer_module_only_client
+   client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_ONLY']
+ endif
++if renderer_mtl_only
++  client_engine_cpp_args += ['-DOPENQ4_RENDERER_MTL_ONLY']
++endif
+ if static_renderer_vk
+   client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_STATIC']
+ endif
+@@ -3506,6 +3546,13 @@ if is_apple_mobile
+   endif
+ endif
+ engine_objcpp_args = shared_objcpp_args + ['-D__DOOM_DLL__']
++client_engine_objcpp_args = engine_objcpp_args
++if renderer_module_only_client
++  client_engine_objcpp_args += ['-DOPENQ4_RENDERER_MODULE_ONLY']
++endif
++if renderer_mtl_only
++  client_engine_objcpp_args += ['-DOPENQ4_RENDERER_MTL_ONLY']
++endif
+ engine_objc_args = shared_objc_args
+ bse_cpp_args = shared_cpp_args + common_header_cpp_args + linux_cross_dso_sanitizer_cpp_args
+ bse_c_args = shared_c_args
+@@ -3693,6 +3740,7 @@ if build_engine
+     renderer_vk_module_args = engine_cpp_args + [
+       '-DOPENQ4_RENDERER_MODULE',
+       '-DOPENQ4_RENDERER_VK_MODULE',
++      '-DOPENQ4_RENDERER_NONGL_MODULE',
+       '-DOPENQ4_RENDERER_BACKEND_NAME="vulkan"',
+       '-DOPENQ4_RENDERER_BACKEND_DESC="openQ4 native Vulkan renderer module"',
+       '-DVMA_STATIC_VULKAN_FUNCTIONS=0',
+@@ -3856,7 +3904,7 @@ if build_engine
+         link_whole: client_link_whole,
+         cpp_args: client_engine_cpp_args,
+         c_args: engine_c_args,
+-        objcpp_args: engine_objcpp_args,
++        objcpp_args: client_engine_objcpp_args,
+         objc_args: engine_objc_args,
+         cpp_pch: pch_headers,
+         link_args: engine_link_args,
+@@ -3945,6 +3993,7 @@ if build_engine
+   dedicated_objcpp_args = engine_objcpp_args + ['-DID_DEDICATED']
+   dedicated_objc_args = engine_objc_args + ['-DID_DEDICATED']
+ 
++  if build_dedicated
+   if host_system == 'windows'
+     executable(
+       engine_ded_binary_name,
+@@ -3993,6 +4042,7 @@ if build_engine
+       install_dir: install_root_dir,
+     )
+   endif
++  endif
+ endif
+ 
+ game_common_cpp_args = shared_cpp_args + common_header_cpp_args + ['-DGAME_DLL'] + linux_cross_dso_sanitizer_cpp_args
+@@ -4104,7 +4154,7 @@ if build_renderer_gles
+     gles_deps = [angle_gles_lib, cpp.find_library('EGL', dirs: gles_library_dirs, required: true)]
+   endif
+ endif
+-if build_engine and (build_renderer_gl or (build_renderer_vk and not static_renderer_vk) or build_renderer_gles)
++if build_engine and (build_renderer_gl or (build_renderer_vk and not static_renderer_vk) or build_renderer_gles or build_renderer_mtl)
+   # the modules' own idlib copy, compiled with engine flavor so codegen and
+   # interface layout match the renderer sources
+   renderer_idlib_library = static_library(
+@@ -4350,6 +4400,24 @@ if build_renderer_vk and build_engine and not static_renderer_vk
+   endif
+ endif
+ 
++renderer_mtl_binary_name = 'renderer-mtl_' + binary_arch
++if build_renderer_mtl and build_engine
++  renderer_mtl_source_discovery = run_command(
++    py,
++    meson.project_source_root() / 'tools' / 'build' / 'meson_sources.py',
++    '--emit',
++    'renderer_mtl',
++    check: true,
++  )
++  renderer_mtl_source_paths = renderer_mtl_source_discovery.stdout().strip().split('\n')
++  if renderer_mtl_source_paths.length() == 0
++    error('tools/build/meson_sources.py returned no renderer_mtl source files.')
++  endif
++  renderer_mtl_shared_sources = files(renderer_mtl_source_paths)
++  renderer_mtl_export_map = host_system == 'darwin' ? files('tools/build/macos_renderer_module.exp') : files('tools/build/linux_renderer_module.map')
++  subdir('src/renderer/Metal')
++endif
++
+ if build_engine or build_games
+   subdir('content/baseoq4')
+ endif
+@@ -4572,6 +4640,9 @@ summary(
+     'macOS OpenAL provider': macos_openal_provider,
+     'OpenAL override root': openal_root_override == '' ? 'bundled/default' : openal_root_override,
+     'Build engine': build_engine,
++    'Build Metal renderer module': build_renderer_mtl and build_engine,
++    'Metal-only client': renderer_mtl_only,
++    'Metal backend': q4m_backend,
+     'engine client binary': engine_client_binary_name,
+     'engine dedicated binary': engine_ded_binary_name,
+     'Integrated BSE in client': build_engine,
+@@ -4592,7 +4663,7 @@ summary(
+     'OpenAL': openal_dep.found(),
+     'stb_vorbis': stb_vorbis_dep.found(),
+     'Precompiled headers': get_option('use_pch'),
+-    'Dedicated server target': build_engine and host_system != 'android' and not is_apple_mobile,
++    'Dedicated server target': build_engine and build_dedicated and host_system != 'android' and not is_apple_mobile,
+     'GLES renderer module': build_renderer_gles,
+     'OpenXR VR (client)': build_openxr,
+     'Sigma Touch host adapter': build_sigmatouch,
+diff --git a/meson_options.txt b/meson_options.txt
+index 57dfa27..88b15b9 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -12,6 +12,35 @@ option(
+   description: 'Build engine executables (openQ4-client_<arch>/openQ4-ded_<arch>).',
+ )
+ 
++option(
++  'build_dedicated',
++  type: 'boolean',
++  value: true,
++  description: 'Build the dedicated server executable (openQ4-ded_<arch>).',
++)
++
++option(
++  'build_renderer_mtl',
++  type: 'boolean',
++  value: false,
++  description: 'Build the native Metal renderer module (renderer-mtl_<arch>).',
++)
++
++option(
++  'renderer_mtl_only',
++  type: 'boolean',
++  value: false,
++  description: 'Build a Metal-only client with no OpenGL/Vulkan link dependencies or GL/VK renderer modules.',
++)
++
++option(
++  'q4m_backend',
++  type: 'combo',
++  choices: ['metal', 'null'],
++  value: 'null',
++  description: 'Backend implementation compiled into renderer-mtl_<arch> (metal on macOS, null for headless Linux verification).',
++)
++
+ option(
+   'build_games',
+   type: 'boolean',
+diff --git a/tools/build/meson_sources.py b/tools/build/meson_sources.py
+index 45d1145..268da49 100644
+--- a/tools/build/meson_sources.py
++++ b/tools/build/meson_sources.py
+@@ -150,6 +150,28 @@ RENDERER_VK_EXCLUDED_SOURCES = (
+     "src/renderer/RendererUpload.cpp",
+ )
+ 
++RENDERER_MTL_SOURCE_GLOBS = [
++    "renderer/*.cpp",
++]
++
++RENDERER_MTL_EXCLUDED_SOURCES = (
++    "src/renderer/RendererModule.cpp",
++    "src/renderer/draw_arb2.cpp",
++    "src/renderer/draw_common.cpp",
++    "src/renderer/draw_pbr.cpp",
++    "src/renderer/draw_volumetric.cpp",
++    "src/renderer/tr_backend.cpp",
++    "src/renderer/tr_render.cpp",
++    "src/renderer/ModernGLExecutor.cpp",
++    "src/renderer/ModernGLShaderLibrary.cpp",
++    "src/renderer/ModernLightImageAtlas.cpp",
++    "src/renderer/ModernSpecularProbeAtlas.cpp",
++    "src/renderer/RenderGraphResources.cpp",
++    "src/renderer/GLStateCache.cpp",
++    "src/renderer/GLDebugScope.cpp",
++    "src/renderer/RendererUpload.cpp",
++)
++
+ # renderer sources for the renderer-gles dynamic module: the shared front-end
+ # plus renderer/GLES/*, minus the loader and the fixed-function draw paths.
+ #
+@@ -383,7 +405,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
+     )
+     parser.add_argument(
+         "--emit",
+-        choices=("engine", "imagetools", "render_geo", "renderer_gl", "renderer_vk", "renderer_gles"),
++        choices=("engine", "imagetools", "render_geo", "renderer_gl", "renderer_vk", "renderer_gles", "renderer_mtl"),
+         default="engine",
+         help="Emit engine target sources or one of the split library/module source lists.",
+     )
+@@ -421,13 +443,14 @@ def main(argv: list[str]) -> int:
+ 
+     include_game = args.include_game == "true"
+ 
+-    if args.emit in ("imagetools", "render_geo", "renderer_gl", "renderer_vk", "renderer_gles"):
++    if args.emit in ("imagetools", "render_geo", "renderer_gl", "renderer_vk", "renderer_gles", "renderer_mtl"):
+         globs = {
+             "imagetools": IMAGETOOLS_SOURCE_GLOBS,
+             "render_geo": RENDER_GEO_SOURCE_GLOBS,
+             "renderer_gl": RENDERER_GL_SOURCE_GLOBS,
+             "renderer_vk": RENDERER_VK_SOURCE_GLOBS,
+             "renderer_gles": RENDERER_GLES_SOURCE_GLOBS,
++            "renderer_mtl": RENDERER_MTL_SOURCE_GLOBS,
+         }[args.emit]
+         try:
+             for pattern in globs:
+@@ -450,6 +473,10 @@ def main(argv: list[str]) -> int:
+                 return 1
+             for path in RENDERER_VK_EXCLUDED_SOURCES:
+                 remove_source(source_set, ordered_sources, path)
++        if args.emit == "renderer_mtl":
++            for path in RENDERER_MTL_EXCLUDED_SOURCES:
++                remove_source(source_set, ordered_sources, path)
++            ordered_sources.sort()
+         if not ordered_sources:
+             print(f"No {args.emit} source files discovered.", file=sys.stderr)
+             return 1

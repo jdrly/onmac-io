@@ -1,0 +1,1193 @@
+diff --git a/src/framework/DeclManager.cpp b/src/framework/DeclManager.cpp
+index 1194e95..53d8f64 100644
+--- a/src/framework/DeclManager.cpp
++++ b/src/framework/DeclManager.cpp
+@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
+ #include <vector>
+ 
+ static void DeclManager_Fingerprint_f( const idCmdArgs &args );
++static void DeclManager_RetailChecksum_f( const idCmdArgs &args );
+ 
+ /*
+ 
+@@ -215,6 +216,11 @@ public:
+ 	// openQ4 override file defined it first (DeclManager_ShadowedSource)
+ 	idStr						shadowedFileName;
+ 	int							shadowedLine;
++	int							shadowedChecksum;
++	bool						hasShadowedChecksum;
++	int							retailChecksum;
++	bool						hasRetailChecksum;
++	bool						isEffectAlias;
+ };
+ 
+ enum {
+@@ -231,6 +237,8 @@ struct preParsedDecl_t {
+ 	int						definitionLength = 0;
+ 	std::vector<byte>		compressed;
+ 	int						textChecksum = 0;
++	int						retailChecksum = 0;
++	bool					hasRetailChecksum = false;
+ 	int						startMarker = 0;
+ 	int						size = 0;
+ 	int						sourceLine = 0;
+@@ -362,6 +370,7 @@ public:
+ 	virtual const idDecl *		FindType( declType_t type, const char *name, bool makeDefault = true, bool noCaching = false);
+ 	virtual const idDecl *		DeclByIndex( declType_t type, int index, bool forceParse = true );
+ 	bool						ShadowedSource( declType_t type, int index, idStr &fileName, int &line ) const;	// DeclManager_ShadowedSource
++	int							GetRetailChecksum( const char *fsGame, const char *fsGameBase, int *outDeclCount ) const;
+ 
+ 	virtual const idDecl*		FindDeclWithoutParsing( declType_t type, const char *name, bool makeDefault = true );
+ 	virtual void				ReloadFile( const char* filename, bool force );
+@@ -431,6 +440,8 @@ public:
+ 	void						WriteFingerprint( idFile *file );
+ 
+ 	idHashTable<rvDeclGuide *>	guideTable;
++	idHashTable<rvDeclGuide *>	retailInlineGuideTable;
++	bool						EvaluateInlineGuideChecked( idStr &name, idStr &definition, bool useRetailGuides );
+ private:
+ 	void						RegisterEngineDeclFolders( void );
+ 	void						RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType, bool unique, bool norecurse );
+@@ -566,6 +577,10 @@ bool DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, in
+ 	return declManagerLocal.ShadowedSource( type, index, fileName, line );
+ }
+ 
++int DeclManager_GetRetailChecksum( const char *fsGame, const char *fsGameBase, int *outDeclCount ) {
++	return declManagerLocal.GetRetailChecksum( fsGame, fsGameBase, outDeclCount );
++}
++
+ bool idDeclManagerLocal::ShadowedSource( declType_t type, int index, idStr &fileName, int &line ) const {
+ 	const int typeIndex = static_cast<int>( type );
+ 	if ( typeIndex < 0 || typeIndex >= DECL_MAX_TYPES || index < 0 || index >= linearLists[ typeIndex ].Num() ) {
+@@ -597,8 +612,38 @@ static void DeclManager_SetGuide( rvDeclGuide *guide ) {
+ 	declManagerLocal.guideTable.Set( guide->GetName(), storedGuide );
+ }
+ 
++static rvDeclGuide *DeclManager_FindRetailGuide( const char *name ) {
++	rvDeclGuide **guide;
++	if ( declManagerLocal.retailInlineGuideTable.Get( name, &guide ) ) {
++		return *guide;
++	}
++	return DeclManager_FindGuide( name );
++}
++
++static void DeclManager_SetRetailGuide( rvDeclGuide *guide ) {
++	if ( guide == NULL ) {
++		return;
++	}
++	rvDeclGuide **existing = NULL;
++	if ( declManagerLocal.retailInlineGuideTable.Get( guide->GetName(), &existing ) && existing != NULL && *existing != guide ) {
++		delete *existing;
++	}
++	rvDeclGuide *storedGuide = guide;
++	declManagerLocal.retailInlineGuideTable.Set( guide->GetName(), storedGuide );
++}
++
+ static void DeclManager_ClearGuides( void ) {
+ 	declManagerLocal.guideTable.DeleteContents();
++	declManagerLocal.retailInlineGuideTable.DeleteContents();
++}
++
++static bool DeclManager_MentionsInlineGuide( const idStr &definition ) {
++	for ( const char *p = definition.c_str(); *p; p++ ) {
++		if ( ( *p == 'i' || *p == 'I' ) && idStr::Icmpn( p, "inlineGuide", 11 ) == 0 ) {
++			return true;
++		}
++	}
++	return false;
+ }
+ 
+ /*
+@@ -1255,7 +1300,17 @@ int idDeclFile::LoadAndParse( bool unique ) {
+ 		} else {
+ 			src.ParseBracedSectionExact( declDefinition, -1 );
+ 		}
+-		declManagerLocal.EvaluateInlineGuide( name, declDefinition );
++		bool hasRetailInlineGuide = false;
++		int retailInlineChecksum = 0;
++		if ( DeclManager_MentionsInlineGuide( declDefinition ) ) {
++			idStr retailDeclDefinition = declDefinition;
++			declManagerLocal.EvaluateInlineGuideChecked( name, retailDeclDefinition, true );
++			declManagerLocal.EvaluateInlineGuideChecked( name, declDefinition, false );
++			if ( retailDeclDefinition != declDefinition ) {
++				hasRetailInlineGuide = true;
++				retailInlineChecksum = MD5_BlockChecksum( retailDeclDefinition.c_str(), retailDeclDefinition.Length() );
++			}
++		}
+ 		size = src.GetFileOffset() - startMarker;
+ 
+ 		// look it up, possibly getting a newly created default decl
+@@ -1285,6 +1340,10 @@ int idDeclFile::LoadAndParse( bool unique ) {
+ 				if ( DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) && newDecl->shadowedFileName.IsEmpty() ) {
+ 					newDecl->shadowedFileName = fileName;
+ 					newDecl->shadowedLine = sourceLine;
++					newDecl->shadowedChecksum = hasRetailInlineGuide
++						? retailInlineChecksum
++						: MD5_BlockChecksum( declDefinition.c_str(), declDefinition.Length() );
++					newDecl->hasShadowedChecksum = true;
+ 				}
+ 				if ( !shadowedByLayerAbove && !DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) &&
+ 						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, newDecl->sourceFile, this ) ) {
+@@ -1308,11 +1367,14 @@ int idDeclFile::LoadAndParse( bool unique ) {
+ 		}
+ 
+ 		newDecl->SetTextLocal( declDefinition.c_str(), declDefinition.Length() );
++		newDecl->retailChecksum = retailInlineChecksum;
++		newDecl->hasRetailChecksum = hasRetailInlineGuide;
+ 		newDecl->sourceFile = this;
+ 		newDecl->sourceTextOffset = startMarker;
+ 		newDecl->sourceTextLength = size;
+ 		newDecl->sourceLine = sourceLine;
+ 		newDecl->declState = DS_UNPARSED;
++		newDecl->isEffectAlias = false;
+ 
+ 		// if it is currently in use, or the program-image writer needs every material parsed, reparse it immediately
+ 		if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
+@@ -1354,6 +1416,7 @@ int idDeclFile::LoadAndParse( bool unique ) {
+ 				aliasDecl->sourceTextLength = size;
+ 				aliasDecl->sourceLine = sourceLine;
+ 				aliasDecl->declState = DS_UNPARSED;
++				aliasDecl->isEffectAlias = true;
+ 
+ 				if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
+ 					aliasDecl->ParseLocal();
+@@ -1394,18 +1457,7 @@ static bool DeclManager_EvaluateGuideWorker( idLexer *src, idStr &definition ) {
+ 	return guide->Evaluate( src, definition );
+ }
+ 
+-static bool DeclManager_EvaluateInlineGuideWorker( const idStr &name, idStr &definition ) {
+-	bool mentioned = false;
+-	for ( const char *p = definition.c_str(); *p; p++ ) {
+-		if ( ( *p == 'i' || *p == 'I' ) && idStr::Icmpn( p, "inlineGuide", 11 ) == 0 ) {
+-			mentioned = true;
+-			break;
+-		}
+-	}
+-	if ( !mentioned ) {
+-		return true;
+-	}
+-
++static bool DeclManager_EvaluateInlineGuideWorker( const idStr &name, idStr &definition, bool retail ) {
+ 	idStr store = definition;
+ 	idLexer lexer;
+ 	if ( !lexer.LoadMemory( store.c_str(), store.Length(), name.c_str() ) ) {
+@@ -1429,7 +1481,9 @@ static bool DeclManager_EvaluateInlineGuideWorker( const idStr &name, idStr &def
+ 			return false;
+ 		}
+ 
+-		rvDeclGuide *guide = DeclManager_FindGuide( guideName.c_str() );
++		rvDeclGuide *guide = retail
++			? DeclManager_FindRetailGuide( guideName.c_str() )
++			: DeclManager_FindGuide( guideName.c_str() );
+ 		if ( !guide ) {
+ 			return false;
+ 		}
+@@ -1541,7 +1595,17 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool
+ 		} else {
+ 			src.ParseBracedSectionExact( declDefinition, -1 );
+ 		}
+-		if ( !DeclManager_EvaluateInlineGuideWorker( declName, declDefinition ) || src.HadError() ) {
++		idStr retailDefinition;
++		const bool inlineGuide = DeclManager_MentionsInlineGuide( declDefinition );
++		if ( inlineGuide ) {
++			retailDefinition = declDefinition;
++			if ( !DeclManager_EvaluateInlineGuideWorker( declName, retailDefinition, true ) ||
++				 !DeclManager_EvaluateInlineGuideWorker( declName, declDefinition, false ) ) {
++				out.needsSerialFallback = true;
++				return;
++			}
++		}
++		if ( src.HadError() ) {
+ 			out.needsSerialFallback = true;
+ 			return;
+ 		}
+@@ -1556,6 +1620,10 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool
+ 		entry.sourceLine = sourceLine;
+ 		entry.uniqueNameMismatch = uniqueNameMismatch;
+ 		const int rawLen = declDefinition.Length();
++		if ( inlineGuide && retailDefinition != declDefinition ) {
++			entry.hasRetailChecksum = true;
++			entry.retailChecksum = MD5_BlockChecksum( retailDefinition.c_str(), retailDefinition.Length() );
++		}
+ 		entry.definitionLength = rawLen;
+ 		entry.textChecksum = MD5_BlockChecksum( declDefinition.c_str(), rawLen );
+ #ifdef USE_COMPRESSED_DECLS
+@@ -1623,6 +1691,8 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+ 				if ( DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) && newDecl->shadowedFileName.IsEmpty() ) {
+ 					newDecl->shadowedFileName = fileName;
+ 					newDecl->shadowedLine = entry.sourceLine;
++					newDecl->shadowedChecksum = entry.hasRetailChecksum ? entry.retailChecksum : entry.textChecksum;
++					newDecl->hasShadowedChecksum = true;
+ 				}
+ 				if ( !shadowedByLayerAbove && !DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) &&
+ 						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, newDecl->sourceFile, this ) ) {
+@@ -1653,9 +1723,12 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+ 			entry.compressed.empty() ? NULL : entry.compressed.data(),
+ 			static_cast<int>( entry.compressed.size() ) );
+ 		newDecl->sourceFile = this;
++		newDecl->retailChecksum = entry.retailChecksum;
++		newDecl->hasRetailChecksum = entry.hasRetailChecksum;
+ 		newDecl->sourceTextOffset = entry.startMarker;
+ 		newDecl->sourceTextLength = entry.size;
+ 		newDecl->sourceLine = entry.sourceLine;
++		newDecl->isEffectAlias = false;
+ 		newDecl->declState = DS_UNPARSED;
+ 
+ 		if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
+@@ -1701,6 +1774,7 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+ 				aliasDecl->sourceTextOffset = entry.startMarker;
+ 				aliasDecl->sourceTextLength = entry.size;
+ 				aliasDecl->sourceLine = entry.sourceLine;
++				aliasDecl->isEffectAlias = true;
+ 				aliasDecl->declState = DS_UNPARSED;
+ 
+ 				if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
+@@ -1853,7 +1927,17 @@ int idDeclFile::LoadAndParse( idFile *file ) {
+ 		} else {
+ 			src.ParseBracedSectionExact( declDefinition, -1 );
+ 		}
+-		declManagerLocal.EvaluateInlineGuide( name, declDefinition );
++		bool hasRetailInlineGuide = false;
++		int retailInlineChecksum = 0;
++		if ( DeclManager_MentionsInlineGuide( declDefinition ) ) {
++			idStr retailDeclDefinition = declDefinition;
++			declManagerLocal.EvaluateInlineGuideChecked( name, retailDeclDefinition, true );
++			declManagerLocal.EvaluateInlineGuideChecked( name, declDefinition, false );
++			if ( retailDeclDefinition != declDefinition ) {
++				hasRetailInlineGuide = true;
++				retailInlineChecksum = MD5_BlockChecksum( retailDeclDefinition.c_str(), retailDeclDefinition.Length() );
++			}
++		}
+ 		int sourceTextLength = src.GetFileOffset() - startMarker;
+ 
+ 		idDeclLocal *decl = declManagerLocal.FindTypeWithoutParsing( identifiedType, name, false );
+@@ -1863,6 +1947,10 @@ int idDeclFile::LoadAndParse( idFile *file ) {
+ 						decl->sourceFile != this ) {
+ 					decl->shadowedFileName = fileName;
+ 					decl->shadowedLine = sourceLine;
++					decl->shadowedChecksum = hasRetailInlineGuide
++						? retailInlineChecksum
++						: MD5_BlockChecksum( declDefinition.c_str(), declDefinition.Length() );
++					decl->hasShadowedChecksum = true;
+ 				}
+ 				if ( !DeclManager_IsopenQ4OverrideDeclFile( decl->sourceFile ) &&
+ 						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, decl->sourceFile, this ) ) {
+@@ -1892,6 +1980,8 @@ int idDeclFile::LoadAndParse( idFile *file ) {
+ 
+ 		if ( !decl->needsPrecache ) {
+ 			decl->SetTextLocal( declDefinition.c_str(), declDefinition.Length() );
++			decl->retailChecksum = retailInlineChecksum;
++			decl->hasRetailChecksum = hasRetailInlineGuide;
+ 			decl->sourceFile = this;
+ 			decl->sourceTextOffset = startMarker;
+ 			decl->sourceTextLength = sourceTextLength;
+@@ -1999,6 +2089,7 @@ void idDeclManagerLocal::Init( void ) {
+ 
+ 	cmdSystem->AddCommand( "reloadDecls", ReloadDecls_f, CMD_FL_SYSTEM, "reloads decls" );
+ 	cmdSystem->AddCommand( "openq4_declFingerprint", DeclManager_Fingerprint_f, CMD_FL_SYSTEM, "writes every file-defined decl (type, name, file, line, text checksum) to a file under fs_savepath" );
++	cmdSystem->AddCommand( "openq4_retailDeclChecksum", DeclManager_RetailChecksum_f, CMD_FL_SYSTEM, "prints the retail 1.4.2 decl MD5 checksum computed over retail paks in retail order" );
+ 	cmdSystem->AddCommand( "reloadFile", ReloadFile_f, CMD_FL_SYSTEM, "reloads a single decl file" );
+ 	cmdSystem->AddCommand( "resaveDecl", ResaveDecl_f, CMD_FL_SYSTEM, "resaves one decl or every decl of a type" );
+ 	cmdSystem->AddCommand( "touch", TouchDecl_f, CMD_FL_SYSTEM, "touches a decl" );
+@@ -2146,6 +2237,9 @@ void idDeclManagerLocal::ParseGuides(void) {
+ 			if ( token.Icmp( "inlineGuide" ) == 0 ) {
+ 				rvDeclGuide *guide = GetNewGuide( &src, fullPath );
+ 				if ( guide != NULL ) {
++					rvDeclGuide *retailGuide = new rvDeclGuide( *guide );
++					retailGuide->RemoveOuterBracingRetail();
++					DeclManager_SetRetailGuide( retailGuide );
+ 					guide->RemoveOuterBracing();
+ 					DeclManager_SetGuide( guide );
+ 				}
+@@ -2254,6 +2348,18 @@ void rvDeclGuide::RemoveOuterBracing( void ) {
+ 	}
+ }
+ 
++void rvDeclGuide::RemoveOuterBracingRetail( void ) {
++	const int closeBrace = mDefinition.Last( '}' );
++	if ( closeBrace >= 0 ) {
++		mDefinition = mDefinition.Left( Max( 0, closeBrace - 1 ) );
++	}
++
++	const int openBrace = mDefinition.Find( '{' );
++	if ( openBrace >= 0 ) {
++		mDefinition = mDefinition.Mid( openBrace + 1, mDefinition.Length() - openBrace - 1 );
++	}
++}
++
+ /*
+ =========================
+ rvDeclGuide::Evaluate
+@@ -2339,21 +2445,13 @@ bool idDeclManagerLocal::EvaluateGuide( idStr &name, idLexer *src, idStr &defini
+ }
+ 
+ bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
+-	// openQ4: every decl comes through here as its file is read, and without
+-	// this test each body was copied and tokenised from end to end to look for
+-	// a keyword almost none of them has. The loop below matches the keyword as
+-	// a whole token, so a body that does not contain it cannot match.
+-	bool mentioned = false;
+-	for ( const char *p = definition.c_str(); *p; p++ ) {
+-		if ( ( *p == 'i' || *p == 'I' ) && idStr::Icmpn( p, "inlineGuide", 11 ) == 0 ) {
+-			mentioned = true;
+-			break;
+-		}
+-	}
+-	if ( !mentioned ) {
++	if ( !DeclManager_MentionsInlineGuide( definition ) ) {
+ 		return true;
+ 	}
++	return EvaluateInlineGuideChecked( name, definition, false );
++}
+ 
++bool idDeclManagerLocal::EvaluateInlineGuideChecked( idStr &name, idStr &definition, bool useRetailGuides ) {
+ 	idStr store = definition;
+ 	idLexer lexer;
+ 	if ( !lexer.LoadMemory( store.c_str(), store.Length(), name.c_str() ) ) {
+@@ -2377,7 +2475,9 @@ bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
+ 			return false;
+ 		}
+ 
+-		rvDeclGuide *guide = DeclManager_FindGuide( guideName.c_str() );
++		rvDeclGuide *guide = useRetailGuides
++			? DeclManager_FindRetailGuide( guideName.c_str() )
++			: DeclManager_FindGuide( guideName.c_str() );
+ 		if ( !guide ) {
+ 			return false;
+ 		}
+@@ -2510,6 +2610,13 @@ void idDeclManagerLocal::BeginRemount( void ) {
+ 			decl->nextInFile = NULL;
+ 			decl->redefinedInReload = false;
+ 			decl->remountState = DECL_REMOUNT_ORPHAN;
++			decl->shadowedFileName.Clear();
++			decl->shadowedLine = 0;
++			decl->shadowedChecksum = 0;
++			decl->hasShadowedChecksum = false;
++			decl->retailChecksum = 0;
++			decl->hasRetailChecksum = false;
++			decl->isEffectAlias = false;
+ 		}
+ 	}
+ 
+@@ -2637,6 +2744,14 @@ void idDeclManagerLocal::SetModeSwitchReuse( bool active ) {
+ 	}
+ }
+ 
++static void DeclManager_RetailChecksum_f( const idCmdArgs &args ) {
++	const char *fsGame = args.Argc() > 1 ? args.Argv( 1 ) : NULL;
++	const char *fsGameBase = args.Argc() > 2 ? args.Argv( 2 ) : NULL;
++	int declCount = 0;
++	const int retailChecksum = DeclManager_GetRetailChecksum( fsGame, fsGameBase, &declCount );
++	common->Printf( "retailDeclChecksum: 0x%08x (%d decls)\n", static_cast<unsigned int>( retailChecksum ), declCount );
++}
++
+ void DeclManager_ReleaseModuleDecls( void ) {
+ 	declManagerLocal.ReleaseModuleDecls();
+ }
+@@ -3455,6 +3570,130 @@ int idDeclManagerLocal::GetChecksum( void ) const {
+ 	return MD5_BlockChecksum( checksumData, total * 2 * sizeof( int ) );
+ }
+ 
++int idDeclManagerLocal::GetRetailChecksum( const char *fsGame, const char *fsGameBase, int *outDeclCount ) const {
++	if ( outDeclCount != NULL ) {
++		*outDeclCount = 0;
++	}
++	const char *activeGame = ( fsGame != NULL ) ? fsGame : ( cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game" ) : "" );
++	const char *activeGameBase = ( fsGameBase != NULL ) ? fsGameBase : ( cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game_base" ) : "" );
++
++	idHashTable<int> fileLoadOrder;
++	for ( int i = 0; i < loadedFiles.Num(); i++ ) {
++		if ( loadedFiles[i] == NULL || !loadedFiles[i]->layerGameDir.IsEmpty() ) {
++			continue;
++		}
++		int *existing = NULL;
++		if ( !fileLoadOrder.Get( loadedFiles[i]->fileName.c_str(), &existing ) ) {
++			fileLoadOrder.Set( loadedFiles[i]->fileName.c_str(), i );
++		}
++	}
++
++	idHashTable<int> stockFiles;
++	auto isStockFile = [&]( const char *fileName ) -> bool {
++		if ( fileName == NULL || fileName[0] == '\0' ) {
++			return false;
++		}
++		int *known = NULL;
++		if ( stockFiles.Get( fileName, &known ) && known != NULL ) {
++			return *known != 0;
++		}
++		int packChecksum = 0;
++		int stock = 0;
++		idStr gameDir;
++		if ( FS_FilePack( fileName, packChecksum, gameDir ) ) {
++			if ( gameDir.Icmp( BASE_GAMEDIR ) == 0 ) {
++				stock = 1;
++			} else if ( gameDir.Icmp( OPENQ4_GAMEDIR ) != 0 ) {
++				if ( ( activeGame[0] != '\0' && idStr::Icmp( activeGame, OPENQ4_GAMEDIR ) != 0 && gameDir.Icmp( activeGame ) == 0 ) ||
++					 ( activeGameBase[0] != '\0' && idStr::Icmp( activeGameBase, OPENQ4_GAMEDIR ) != 0 && gameDir.Icmp( activeGameBase ) == 0 ) ) {
++					stock = 1;
++				}
++			}
++		}
++		stockFiles.Set( fileName, stock );
++		return stock != 0;
++	};
++
++	struct retailEntry_t {
++		int fileOrder;
++		int line;
++		int index;
++		int checksum;
++	};
++
++	int totalCapacity = 0;
++	for ( int i = 0; i < DECL_MAX_TYPES; i++ ) {
++		totalCapacity += linearLists[i].Num();
++	}
++	const int checksumCapacity = totalCapacity > 0 ? totalCapacity * 2 : 2;
++	OPENQ4_ALLOC16_SCRATCH( int, checksumData, checksumCapacity );
++
++	int total = 0;
++	for ( int type = 0; type < DECL_MAX_TYPES; type++ ) {
++		const declType_t declType = static_cast<declType_t>( type );
++		if ( declType == DECL_PDA || declType == DECL_VIDEO || declType == DECL_AUDIO || declType == DECL_EMAIL ) {
++			continue;
++		}
++
++		const int num = linearLists[type].Num();
++		std::vector<retailEntry_t> entries;
++		entries.reserve( Max( 0, num ) );
++
++		for ( int j = 0; j < num; j++ ) {
++			const idDeclLocal *decl = linearLists[type][j];
++			if ( decl == NULL || decl->sourceFile == NULL || decl->sourceFile == &implicitDecls ) {
++				continue;
++			}
++			if ( decl->isEffectAlias || !decl->sourceFile->layerGameDir.IsEmpty() ) {
++				continue;
++			}
++			const char *fileName = decl->sourceFile->fileName.c_str();
++			if ( fileName[0] == '\0' ) {
++				continue;
++			}
++
++			retailEntry_t entry;
++			entry.index = j;
++			if ( isStockFile( fileName ) ) {
++				int *order = NULL;
++				entry.fileOrder = ( fileLoadOrder.Get( fileName, &order ) && order != NULL ) ? *order : loadedFiles.Num();
++				entry.line = decl->sourceLine;
++				entry.checksum = decl->hasRetailChecksum ? decl->retailChecksum : decl->checksum;
++			} else if ( !decl->shadowedFileName.IsEmpty() && decl->hasShadowedChecksum && isStockFile( decl->shadowedFileName.c_str() ) ) {
++				int *order = NULL;
++				entry.fileOrder = ( fileLoadOrder.Get( decl->shadowedFileName.c_str(), &order ) && order != NULL ) ? *order : loadedFiles.Num();
++				entry.line = decl->shadowedLine;
++				entry.checksum = decl->shadowedChecksum;
++			} else {
++				continue;
++			}
++			entries.push_back( entry );
++		}
++
++		std::stable_sort( entries.begin(), entries.end(), []( const retailEntry_t &a, const retailEntry_t &b ) {
++			if ( a.fileOrder != b.fileOrder ) {
++				return a.fileOrder < b.fileOrder;
++			}
++			if ( a.line != b.line ) {
++				return a.line < b.line;
++			}
++			return a.index < b.index;
++		} );
++
++		for ( size_t e = 0; e < entries.size(); e++ ) {
++			checksumData[total * 2 + 0] = total;
++			checksumData[total * 2 + 1] = entries[e].checksum;
++			total++;
++		}
++	}
++
++	if ( outDeclCount != NULL ) {
++		*outDeclCount = total;
++	}
++	LittleRevBytes( checksumData, sizeof( int ), total * 2 );
++	return MD5_BlockChecksum( checksumData, total * 2 * sizeof( int ) );
++}
++
+ /*
+ ===================
+ idDeclManagerLocal::GetNumDeclTypes
+@@ -4605,6 +4844,11 @@ idDeclLocal::idDeclLocal( void ) {
+ 	remountLive = false;
+ 	remountRemoved = false;
+ 	shadowedLine = 0;
++	shadowedChecksum = 0;
++	hasShadowedChecksum = false;
++	retailChecksum = 0;
++	hasRetailChecksum = false;
++	isEffectAlias = false;
+ }
+ 
+ /*
+@@ -4761,6 +5005,8 @@ void idDeclLocal::SetTextLocal( const char *text, const int length ) {
+ 	Mem_Free( textSource );
+ 
+ 	checksum = MD5_BlockChecksum( text, length );
++	retailChecksum = 0;
++	hasRetailChecksum = false;
+ 
+ #ifdef GET_HUFFMAN_FREQUENCIES
+ 	for( int i = 0; i < length; i++ ) {
+@@ -4790,6 +5036,8 @@ void idDeclLocal::SetTextLocalPrecomputed( const char *text, const int length, i
+ 	Mem_Free( textSource );
+ 
+ 	checksum = precomputedChecksum;
++	retailChecksum = 0;
++	hasRetailChecksum = false;
+ 
+ #ifdef GET_HUFFMAN_FREQUENCIES
+ 	for ( int i = 0; i < length; i++ ) {
+@@ -5094,6 +5342,8 @@ void idDeclLocal::ParseLocal( bool noCaching ) {
+ 		// checksum here would make the network checksum depend on process role and
+ 		// startup order rather than installed content.
+ 		const int packedStubChecksum = checksum;
++		const int packedRetailChecksum = retailChecksum;
++		const bool packedHasRetailChecksum = hasRetailChecksum;
+ 		idLexer stubLexer;
+ 		stubLexer.LoadMemory( parseText, parseTextLength, GetFileName(), GetLineNum() );
+ 		stubLexer.SetFlags( DECL_LEXER_FLAGS );
+@@ -5145,6 +5395,8 @@ void idDeclLocal::ParseLocal( bool noCaching ) {
+ 
+ 					SetTextLocal( definition.c_str(), definition.Length() );
+ 					checksum = packedStubChecksum;
++					retailChecksum = packedRetailChecksum;
++					hasRetailChecksum = packedHasRetailChecksum;
+ 					expandedStubText = definition;
+ 					parseTextLength = expandedStubText.Length();
+ 					parseText = const_cast<char *>( expandedStubText.c_str() );
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index 17612af..ad899d9 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -1388,6 +1388,7 @@ typedef struct {
+ 	bool				addon_search;				// is in the search list
+ 	addonInfo_t			*addon_info;
+ 	pureStatus_t		pureStatus;
++	bool				pureStatusRetail285;
+ 	bool				isNew;						// for downloaded paks
+ 	fileInPack_t		*hashTable[FILE_HASH_SIZE];
+ 	fileInPack_t		*buildBuffer;
+@@ -1574,6 +1575,10 @@ public:
+ 	bool					IsShippedPack( const pack_t *pak ) const;
+ 	void					ListLoadedPacks( idStrList &entries ) const;	// FS_ListLoadedPacks
+ 	bool					FilePack( const char *relativePath, int &checksum, idStr &gameDir );	// FS_FilePack
++	bool					PackContainsWindowsGameDLL( const pack_t *pak ) const;
++	bool					ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
++	fsPureReply_t			SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
++	void					GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
+ 	virtual idFile *		GetNewFileMemory( void );
+ 	virtual idFile *		GetNewFilePermanent( void );
+ 	virtual idFile *		OpenFileReadFlags( const char *relativePath, int searchFlags, pack_t **foundInPak = NULL, bool allowCopyFiles = true, const char* gamedir = NULL );
+@@ -1668,6 +1673,7 @@ private:
+ 	int						restartGamePakChecksum;
+ 	int						gameDLLChecksum;		// the checksum of the last loaded game DLL
+ 	int						gamePakChecksum;		// the checksum of the pak holding the loaded game DLL
++	int						retailGamePakChecksum;
+ 	gameModuleOrigin_t		gameModuleOrigin;		// trusted root and active-mod provenance
+ 	bool					isFileLoadingAllowed;
+ 	idStr					currentAssetLog;
+@@ -1827,6 +1833,7 @@ idFileSystemLocal::idFileSystemLocal( void ) {
+ 	restartGamePakChecksum = 0;
+ 	gameDLLChecksum = 0;
+ 	gamePakChecksum = 0;
++	retailGamePakChecksum = 0;
+ 	gameModuleOrigin = GAME_MODULE_ORIGIN_NONE;
+ 	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
+ 	isFileLoadingAllowed = false;
+@@ -3693,6 +3700,7 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
+ 	pack->addon_search = false;
+ 	pack->addon_info = NULL;
+ 	pack->pureStatus = PURE_UNKNOWN;
++	pack->pureStatusRetail285 = false;
+ 	pack->isNew = false;
+ 
+ 	pack->length = fileLength;
+@@ -6686,6 +6694,18 @@ bool FS_FilePack( const char *relativePath, int &checksum, idStr &gameDir ) {
+ 	return fileSystemLocal.FilePack( relativePath, checksum, gameDir );
+ }
+ 
++fsPureReply_t FS_SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum ) {
++	return fileSystemLocal.SetRetailPureServerChecksums( pureChecksums, gamePakChecksums, matchedGamePakChecksum, missingChecksums, missingGamePakChecksum );
++}
++
++void FS_GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum ) {
++	fileSystemLocal.GetRetailPureChecksums( checksums, gamePakChecksum );
++}
++
++bool FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum ) {
++	return fileSystemLocal.ResolveRetailOS0GamePakChecksum( gamePakChecksums, matchedGamePakChecksum );
++}
++
+ void FS_RaiseDeferredContentPackFailure( void ) {
+ 	fs_openQ4PackProblemsMayRaise = true;
+ 	if ( fs_openQ4PackProblems.Num() == 0 ) {
+@@ -7522,9 +7542,241 @@ void idFileSystemLocal::ClearPureChecksums( void ) {
+ 	serverPaks.Clear();
+ 	cachedContentKeyValid = false;
+ 	pureImageCacheEvictionPending = false;
++	retailGamePakChecksum = 0;
+ 	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
+ }
+ 
++static bool FS_IsRetail285PureMode( void ) {
++	return cvarSystem != NULL && cvarSystem->IsInitialized() && cvarSystem->GetCVarBool( "net_clientRetail285" );
++}
++
++bool idFileSystemLocal::PackContainsWindowsGameDLL( const pack_t *pak ) const {
++	if ( pak == NULL ) {
++		return false;
++	}
++	const int dllHash = HashFileName( "gamex86.dll" );
++	for ( const fileInPack_t *pakFile = pak->hashTable[ dllHash ]; pakFile != NULL; pakFile = pakFile->next ) {
++		if ( pakFile->size > 0 && FilenameCompare( pakFile->name, "gamex86.dll" ) == 0 ) {
++			return true;
++		}
++	}
++	return false;
++}
++
++static bool FS_ComputeDiskWindowsGamePakChecksum( const char *zipfile, int &outChecksum ) {
++	outChecksum = 0;
++	if ( zipfile == NULL || zipfile[0] == '\0' ) {
++		return false;
++	}
++	unzFile uf = unzOpen( zipfile );
++	if ( uf == NULL ) {
++		return false;
++	}
++	unz_global_info gi;
++	if ( unzGetGlobalInfo( uf, &gi ) != UNZ_OK || gi.number_entry == 0 ||
++		 gi.number_entry > static_cast<uint64_t>( idMath::INT_MAX / 4 ) ) {
++		unzClose( uf );
++		return false;
++	}
++	const int numEntries = static_cast<int>( gi.number_entry );
++	int *headerLongs = static_cast<int *>( Mem_ClearedAlloc( static_cast<size_t>( numEntries ) * sizeof( int ) ) );
++	int numHeaderLongs = 0;
++	bool hasWinGameDll = false;
++	bool ok = ( unzGoToFirstFile( uf ) == UNZ_OK );
++	char filenameInZip[ MAX_ZIPPED_FILE_NAME ];
++	unz_file_info fileInfo;
++	for ( int i = 0; ok && i < numEntries; i++ ) {
++		if ( unzGetCurrentFileInfo( uf, &fileInfo, filenameInZip, sizeof( filenameInZip ), NULL, 0, NULL, 0 ) != UNZ_OK ) {
++			ok = false;
++			break;
++		}
++		if ( fileInfo.size_filename >= sizeof( filenameInZip ) ||
++			 fileInfo.uncompressed_size > static_cast<uint64_t>( idMath::INT_MAX ) ) {
++			ok = false;
++			break;
++		}
++		if ( fileInfo.uncompressed_size > 0 ) {
++			headerLongs[ numHeaderLongs++ ] = LittleLong( fileInfo.crc );
++			idStr entryName( filenameInZip );
++			entryName.BackSlashesToSlashes();
++			if ( entryName.Icmp( "gamex86.dll" ) == 0 ) {
++				hasWinGameDll = true;
++			}
++		}
++		if ( i + 1 < numEntries && unzGoToNextFile( uf ) != UNZ_OK ) {
++			ok = false;
++			break;
++		}
++	}
++	unzClose( uf );
++	if ( ok && hasWinGameDll && numHeaderLongs > 0 ) {
++		outChecksum = LittleLong( MD4_BlockChecksum( headerLongs, 4 * numHeaderLongs ) );
++	}
++	Mem_Free( headerLongs );
++	return ok && hasWinGameDll && numHeaderLongs > 0 && outChecksum != 0;
++}
++
++bool idFileSystemLocal::ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum ) {
++	if ( matchedGamePakChecksum != NULL ) {
++		*matchedGamePakChecksum = 0;
++	}
++	if ( gamePakChecksums == NULL ) {
++		return false;
++	}
++	if ( gamePakChecksums[ 0 ] == 0 ) {
++		return true;
++	}
++
++	idList<int> localWinGamePaks;
++	auto recordLocalGamePak = [&]( int checksum ) {
++		if ( checksum != 0 && localWinGamePaks.FindIndex( checksum ) < 0 ) {
++			localWinGamePaks.Append( checksum );
++		}
++	};
++
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		if ( search->pack != NULL && !IsGameDirPack( search->pack, OPENQ4_GAMEDIR ) && PackContainsWindowsGameDLL( search->pack ) ) {
++			recordLocalGamePak( search->pack->checksum );
++		}
++	}
++	for ( searchpath_t *search = addonPaks; search != NULL; search = search->next ) {
++		if ( search->pack != NULL && !IsGameDirPack( search->pack, OPENQ4_GAMEDIR ) && PackContainsWindowsGameDLL( search->pack ) ) {
++			recordLocalGamePak( search->pack->checksum );
++		}
++	}
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		if ( search->dir == NULL || search->dir->gamedir.Icmp( OPENQ4_GAMEDIR ) == 0 ) {
++			continue;
++		}
++		idStr dirPath = BuildOSPath( search->dir->path, search->dir->gamedir, "" );
++		dirPath.StripTrailing( '/' );
++		dirPath.StripTrailing( '\\' );
++		idStrList pakFiles;
++		ListOSFiles( dirPath, ".pk4", pakFiles );
++		for ( int i = 0; i < pakFiles.Num(); i++ ) {
++			if ( !FS_IsIgnoredOfficialGameBinaryPk4( pakFiles[ i ] ) ) {
++				continue;
++			}
++			const char *fullPath = BuildOSPath( search->dir->path, search->dir->gamedir, pakFiles[ i ] );
++			int diskChecksum = 0;
++			if ( FS_ComputeDiskWindowsGamePakChecksum( fullPath, diskChecksum ) ) {
++				recordLocalGamePak( diskChecksum );
++			}
++		}
++	}
++
++	for ( int k = 0; k < MAX_PURE_PAKS && gamePakChecksums[ k ] != 0; k++ ) {
++		if ( localWinGamePaks.FindIndex( gamePakChecksums[ k ] ) >= 0 ) {
++			if ( matchedGamePakChecksum != NULL ) {
++				*matchedGamePakChecksum = gamePakChecksums[ k ];
++			}
++			return true;
++		}
++	}
++	return false;
++}
++
++fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum ) {
++	cachedContentKeyValid = false;
++	if ( pureChecksums == NULL || gamePakChecksums == NULL || matchedGamePakChecksum == NULL ||
++		 missingChecksums == NULL || missingGamePakChecksum == NULL ) {
++		return PURE_NODLL;
++	}
++
++	int imissing = 0;
++	missingChecksums[ 0 ] = 0;
++	*missingGamePakChecksum = 0;
++	*matchedGamePakChecksum = 0;
++
++	int resolvedGamePak = 0;
++	if ( !ResolveRetailOS0GamePakChecksum( gamePakChecksums, &resolvedGamePak ) ) {
++		*missingGamePakChecksum = gamePakChecksums[ 0 ];
++		return PURE_NODLL;
++	}
++
++	if ( pureChecksums[ 0 ] == 0 ) {
++		ClearPureChecksums();
++		retailGamePakChecksum = resolvedGamePak;
++		*matchedGamePakChecksum = resolvedGamePak;
++		return PURE_OK;
++	}
++
++	if ( !serverPaks.Num() ) {
++		UpdatePureServerChecksums();
++	}
++
++	bool success = true;
++	bool canPrepend = true;
++	int i = 0;
++	int j = 0;
++	while ( i < MAX_PURE_PAKS && pureChecksums[ i ] != 0 ) {
++		if ( j < serverPaks.Num() && serverPaks[ j ]->checksum == pureChecksums[ i ] ) {
++			canPrepend = false;
++			i++;
++			j++;
++		} else {
++			pack_t *pack = GetPackForChecksum( pureChecksums[ i ], true );
++			if ( pack != NULL && IsGameDirPack( pack, OPENQ4_GAMEDIR ) ) {
++				pack = NULL;
++			}
++			if ( pack != NULL && pack->addon && !pack->addon_search ) {
++				success = false;
++			}
++			if ( pack != NULL && pack->isNew ) {
++				success = false;
++			}
++			if ( pack != NULL ) {
++				if ( canPrepend ) {
++					serverPaks.Insert( pack, j );
++					i++;
++					j++;
++				} else {
++					success = false;
++					i++;
++				}
++			} else {
++				success = false;
++				if ( imissing < MAX_PURE_PAKS - 1 ) {
++					missingChecksums[ imissing++ ] = pureChecksums[ i ];
++					missingChecksums[ imissing ] = 0;
++				}
++				i++;
++			}
++		}
++	}
++	while ( j < serverPaks.Num() ) {
++		success = false;
++		j++;
++	}
++
++	if ( imissing > 0 ) {
++		return PURE_MISSING;
++	}
++	if ( loadedFileFromDir ) {
++		success = false;
++	}
++	if ( success && loadedImageCacheFromDir && serverPaks.Num() ) {
++		pureImageCacheEvictionPending = true;
++	}
++	retailGamePakChecksum = resolvedGamePak;
++	*matchedGamePakChecksum = resolvedGamePak;
++	return success ? PURE_OK : PURE_RESTART;
++}
++
++void idFileSystemLocal::GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *_gamePakChecksum ) {
++	int outIndex = 0;
++	for ( int i = 0; i < serverPaks.Num() && outIndex < MAX_PURE_PAKS - 1; i++ ) {
++		if ( IsGameDirPack( serverPaks[ i ], OPENQ4_GAMEDIR ) ) {
++			continue;
++		}
++		checksums[ outIndex++ ] = serverPaks[ i ]->checksum;
++	}
++	checksums[ outIndex ] = 0;
++	if ( _gamePakChecksum != NULL ) {
++		*_gamePakChecksum = retailGamePakChecksum;
++	}
++}
++
+ /*
+ =====================
+ idFileSystemLocal::SetPureServerChecksums
+@@ -8069,6 +8321,7 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+ 	pureImageCacheEvictionPending = false;
+ 	gameDLLChecksum = 0;
+ 	gamePakChecksum = 0;
++	retailGamePakChecksum = 0;
+ 	gameModuleOrigin = GAME_MODULE_ORIGIN_NONE;
+ 	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
+ 
+@@ -8277,9 +8530,16 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+ 	idStr			name;
+ 	const officialPk4Info_t *officialInfo;
+ 
+-	if ( pak->pureStatus != PURE_UNKNOWN ) {
++	const bool retail285 = FS_IsRetail285PureMode();
++	if ( pak->pureStatus != PURE_UNKNOWN && pak->pureStatusRetail285 == retail285 ) {
+ 		return pak->pureStatus;
+ 	}
++	pak->pureStatusRetail285 = retail285;
++
++	if ( retail285 && IsGameDirPack( pak, OPENQ4_GAMEDIR ) ) {
++		pak->pureStatus = PURE_NEVER;
++		return PURE_NEVER;
++	}
+ 
+ 	// Keep openQ4's canonical runtime pack in the pure list no matter its content mix.
+ 	pak->pakFilename.ExtractFileName( name );
+@@ -8294,10 +8554,12 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+ 	}
+ 
+ 	// Keep the stock Quake 4 base media in the pure list no matter their contents.
+-	officialInfo = FindOfficialPk4Info( name.c_str() );
+-	if ( officialInfo && officialInfo->pureBase ) {
+-		pak->pureStatus = PURE_ALWAYS;
+-		return PURE_ALWAYS;
++	if ( !retail285 ) {
++		officialInfo = FindOfficialPk4Info( name.c_str() );
++		if ( officialInfo && officialInfo->pureBase ) {
++			pak->pureStatus = PURE_ALWAYS;
++			return PURE_ALWAYS;
++		}
+ 	}
+ 
+ 	// check content for PURE_NEVER
+diff --git a/src/framework/FileSystem.h b/src/framework/FileSystem.h
+index 9c04029..dfb19b6 100644
+--- a/src/framework/FileSystem.h
++++ b/src/framework/FileSystem.h
+@@ -543,6 +543,9 @@ bool						FS_FilePack( const char *relativePath, int &checksum, idStr &gameDir )
+ // Verify a downloaded pk4's checksum before mounting it on searchPaths so a
+ // mismatched download is closed and unmounted immediately and can be deleted.
+ int							FS_AddVerifiedZipFile( const char *path, int expectedChecksum );
++fsPureReply_t				FS_SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
++void						FS_GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
++bool						FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
+ 
+ /*
+ ================================================
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index d36e3da..475e254 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -45,7 +45,6 @@ If you have questions concerning this license or the applicable additional terms
+ 
+ static const int ASYNC_CLIENT_MAX_NETWORK_TIME = idMath::INT_MAX - 65536;
+ static const int ASYNC_CLIENT_MAX_PREDICTION_MSEC = 60000;
+-static const int RETAIL_285_DECL_CHECKSUM_PLACEHOLDER = 991314264;
+ static const int RETAIL_285_MIN_FRAME_MSEC = 4;
+ static const int RETAIL_285_MAX_FRAME_MSEC = 34;
+ static const int RETAIL_285_MAX_KEY_FILE_BYTES = 4096;
+@@ -726,8 +725,12 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 	}
+ 
+ 	// calculate a checksum on some of the essential data used
+-	clientDataChecksum = declManager->GetChecksum();
+-	common->DPrintf( "Client decl checksum: 0x%08x\n", static_cast<unsigned int>( clientDataChecksum ) );
++	if ( retail285Mode ) {
++		UpdateRetailClientDataChecksum( cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) );
++	} else {
++		clientDataChecksum = declManager->GetChecksum();
++		common->DPrintf( "Client decl checksum: 0x%08x\n", static_cast<unsigned int>( clientDataChecksum ) );
++	}
+ 
+ 	// start challenging the server
+ 	clientState = CS_CHALLENGING;
+@@ -2428,6 +2431,7 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 	}
+ 
+ 	if ( retail285Mode ) {
++		UpdateRetailClientDataChecksum( serverGame, serverGameBase );
+ 		common->Printf( "received retail 2.85 challenge response from %s (fs_game='%s', serverId=%d)\n",
+ 			Sys_NetAdrToString( from ), serverGame, serverId );
+ 	} else {
+@@ -2729,6 +2733,7 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
+ 		AsyncClient_SetRetail285CVar( true );
+ 		connectProtocolKnown = true;
+ 		if ( newlyEntered ) {
++			UpdateRetailClientDataChecksum( cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) );
+ 			common->Printf( "server %s uses retail protocol %d.%d - entering retail285 mode\n",
+ 				Sys_NetAdrToString( from ), protocol >> 16, protocol & 0xffff );
+ 		}
+@@ -3037,9 +3042,18 @@ bool idAsyncClient::SendRetailGameAuth( void ) {
+ 	return true;
+ }
+ 
+-bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakCount, int &gamePakCount ) const {
++void idAsyncClient::UpdateRetailClientDataChecksum( const char *fsGame, const char *fsGameBase ) {
++	int declCount = 0;
++	clientDataChecksum = DeclManager_GetRetailChecksum( fsGame, fsGameBase, &declCount );
++	common->DPrintf( "Retail 2.85 client decl checksum: 0x%08x (%d decls)\n",
++		static_cast<unsigned int>( clientDataChecksum ), declCount );
++}
++
++bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int outChecksums[ MAX_PURE_PAKS ], idStr outPaths[ MAX_PURE_PAKS ], int &pakCount, int outGamePaks[ MAX_PURE_PAKS ], int &gamePakCount ) const {
+ 	pakCount = 0;
+ 	gamePakCount = 0;
++	outChecksums[ 0 ] = 0;
++	outGamePaks[ 0 ] = 0;
+ 	char pathBuf[ MAX_STRING_CHARS ];
+ 	while ( true ) {
+ 		if ( msg.GetRemainingReadBits() < 32 ) {
+@@ -3053,11 +3067,19 @@ bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakC
+ 		if ( msg.IsReadOverflowed() || pathBuf[ 0 ] == '\0' ) {
+ 			return false;
+ 		}
+-		pakCount++;
+-		if ( pakCount >= MAX_PURE_PAKS ) {
++		for ( int j = 0; j < pakCount; j++ ) {
++			if ( outChecksums[ j ] == cksum ) {
++				return false;
++			}
++		}
++		if ( pakCount >= MAX_PURE_PAKS - 1 ) {
+ 			return false;
+ 		}
++		outChecksums[ pakCount ] = cksum;
++		outPaths[ pakCount ] = pathBuf;
++		pakCount++;
+ 	}
++	outChecksums[ pakCount ] = 0;
+ 	while ( true ) {
+ 		if ( msg.GetRemainingReadBits() < 32 ) {
+ 			return false;
+@@ -3066,14 +3088,92 @@ bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakC
+ 		if ( gp == 0 ) {
+ 			break;
+ 		}
+-		gamePakCount++;
+-		if ( gamePakCount >= MAX_PURE_PAKS ) {
++		if ( gamePakCount >= MAX_PURE_PAKS - 1 ) {
+ 			return false;
+ 		}
++		outGamePaks[ gamePakCount++ ] = gp;
+ 	}
++	outGamePaks[ gamePakCount ] = 0;
+ 	return !msg.IsReadOverflowed();
+ }
+ 
++bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, const idBitMsg &msg, int &matchedGamePakChecksum ) {
++	int inChecksums[ MAX_PURE_PAKS ];
++	idStr inPaths[ MAX_PURE_PAKS ];
++	int inGamePaks[ MAX_PURE_PAKS ];
++	int missingChecksums[ MAX_PURE_PAKS ];
++	int missingGamePakChecksum = 0;
++	int pakCount = 0;
++	int gamePakCount = 0;
++	matchedGamePakChecksum = 0;
++
++	if ( !ParseRetailPureServerMessage( msg, inChecksums, inPaths, pakCount, inGamePaks, gamePakCount ) ) {
++		common->Warning( "received malformed retail 2.85 pureServer from %s", Sys_NetAdrToString( from ) );
++		ClearPendingPackets();
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++		return false;
++	}
++
++	common->Printf( "received retail 2.85 pureServer from %s (%d paks, %d game paks)\n",
++		Sys_NetAdrToString( from ), pakCount, gamePakCount );
++
++	fsPureReply_t reply = FS_SetRetailPureServerChecksums(
++		inChecksums, inGamePaks, &matchedGamePakChecksum, missingChecksums, &missingGamePakChecksum );
++	if ( reply == PURE_OK && fileSystem->TakePureImageCacheEviction() ) {
++		if ( renderSystem == NULL || !renderSystem->ReloadGeneratedCacheImages() ) {
++			common->Printf( "Cached images could not be reloaded for the retail 2.85 pure server; restarting\n" );
++			reply = PURE_RESTART;
++		}
++	}
++
++	switch ( reply ) {
++		case PURE_OK:
++			return true;
++		case PURE_RESTART: {
++			common->Printf( "retail 2.85 pureServer requires pure restart (%d paks, gamePak=0x%08x); reloading engine...\n",
++				pakCount, static_cast<unsigned int>( matchedGamePakChecksum ) );
++			pendingRetail285Reconnect = true;
++			pendingRetail285Address = serverAddress;
++			AsyncClient_SetRetail285CVar( true );
++			struct retailReloadGuard_t {
++				bool &flag;
++				explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++				~retailReloadGuard_t() { flag = false; }
++			} reloadGuard( retail285Reloading );
++			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++			clientState = CS_PURERESTART;
++			fileSystem->SetRestartChecksums( inChecksums, matchedGamePakChecksum );
++			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
++			return false;
++		}
++		case PURE_MISSING: {
++			idStr missingList;
++			for ( int i = 0; i < MAX_PURE_PAKS && missingChecksums[ i ] != 0; i++ ) {
++				const char *pathLabel = "";
++				for ( int m = 0; m < pakCount; m++ ) {
++					if ( inChecksums[ m ] == missingChecksums[ i ] ) {
++						pathLabel = inPaths[ m ].c_str();
++						break;
++					}
++				}
++				missingList += va( "%s%s(0x%08x)", i ? ", " : "", pathLabel, static_cast<unsigned int>( missingChecksums[ i ] ) );
++			}
++			common->Printf( "retail 2.85 pureServer %s requires missing paks: %s\n",
++				Sys_NetAdrToString( from ), missingList.c_str() );
++			ClearPendingPackets();
++			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++			return false;
++		}
++		case PURE_NODLL:
++		default:
++			common->Printf( "retail 2.85 pureServer %s requires OS-0 Windows game pak 0x%08x (not found on disk)\n",
++				Sys_NetAdrToString( from ), static_cast<unsigned int>( missingGamePakChecksum ) );
++			ClearPendingPackets();
++			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++			return false;
++	}
++}
++
+ /*
+ ==================
+ idAsyncClient::ProcessVersionMessage
+@@ -3254,16 +3354,29 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
+ 	}
+ 
+ 	if ( retail285Mode ) {
+-		int pakCount = 0;
+-		int gamePakCount = 0;
+-		if ( ParseRetailPureServerMessage( msg, pakCount, gamePakCount ) ) {
+-			common->Printf( "received retail 2.85 pureServer from %s (%d paks, %d game paks); retail pure negotiation pending S1.3\n",
+-				Sys_NetAdrToString( from ), pakCount, gamePakCount );
+-		} else {
+-			common->Warning( "received malformed retail 2.85 pureServer from %s", Sys_NetAdrToString( from ) );
++		if ( !AsyncClient_SameEndpoint( from, serverAddress ) ) {
++			common->DPrintf( "ignoring retail 2.85 pureServer from unexpected address %s\n", Sys_NetAdrToString( from ) );
++			return;
+ 		}
+-		ClearPendingPackets();
+-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++		int matchedGamePak = 0;
++		if ( !ValidateRetailPureServerChecksums( from, msg, matchedGamePak ) ) {
++			return;
++		}
++		FS_GetRetailPureChecksums( inChecksums, &gamePakChecksum );
++		outMsg.Init( msgBuf, sizeof( msgBuf ) );
++		outMsg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++		outMsg.WriteString( "pureClient" );
++		outMsg.WriteLong( serverChallenge );
++		outMsg.WriteShort( clientId );
++		int sentPaks = 0;
++		while ( sentPaks < MAX_PURE_PAKS - 1 && inChecksums[ sentPaks ] != 0 ) {
++			outMsg.WriteLong( inChecksums[ sentPaks++ ] );
++		}
++		outMsg.WriteLong( 0 );
++		outMsg.WriteLong( gamePakChecksum );
++		clientPort.SendPacket( from, outMsg.GetData(), outMsg.GetSize() );
++		common->Printf( "sent retail 2.85 pureClient to %s (%d paks, gamePak=0x%08x)\n",
++			Sys_NetAdrToString( from ), sentPaks, static_cast<unsigned int>( gamePakChecksum ) );
+ 		return;
+ 	}
+ 
+@@ -3543,7 +3656,7 @@ void idAsyncClient::SetupConnection( void ) {
+ 			msg.WriteString( "connect" );
+ 			msg.WriteLong( ASYNC_PROTOCOL_RETAIL_VERSION );
+ 			msg.WriteShort( 0 );
+-			msg.WriteLong( RETAIL_285_DECL_CHECKSUM_PLACEHOLDER );
++			msg.WriteLong( clientDataChecksum );
+ 			msg.WriteLong( serverChallenge );
+ 			msg.WriteShort( clientId );
+ 			msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index 53a261b..86b942a 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -258,7 +258,9 @@ private:
+ 	void				ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessAuthRequiredMessage( const netadr_t from );
+ 	bool				SendRetailGameAuth( void );
+-	bool				ParseRetailPureServerMessage( const idBitMsg &msg, int &pakCount, int &gamePakCount ) const;
++	void				UpdateRetailClientDataChecksum( const char *fsGame, const char *fsGameBase );
++	bool				ParseRetailPureServerMessage( const idBitMsg &msg, int outChecksums[ MAX_PURE_PAKS ], idStr outPaths[ MAX_PURE_PAKS ], int &pakCount, int outGamePaks[ MAX_PURE_PAKS ], int &gamePakCount ) const;
++	bool				ValidateRetailPureServerChecksums( const netadr_t from, const idBitMsg &msg, int &matchedGamePakChecksum );
+ 	void				ProcessVersionMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
+diff --git a/src/framework/declManager.h b/src/framework/declManager.h
+index 5495508..e124c6a 100644
+--- a/src/framework/declManager.h
++++ b/src/framework/declManager.h
+@@ -149,6 +149,7 @@ public:
+ 
+ 	void		SetParm( int index, const char *value );
+ 	void		RemoveOuterBracing( void );
++	void		RemoveOuterBracingRetail( void );
+ 	void		Parse( idLexer *src );
+ 	bool		Evaluate( idLexer *src, idStr &definition );
+ };
+@@ -488,6 +489,7 @@ extern idDeclManager *		declManager;
+ // Engine only, openQ4 MP-22: where a later file defined again a decl an openQ4
+ // override file defined first; false when none did.
+ bool							DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, int &line );
++int							DeclManager_GetRetailChecksum( const char *fsGame = NULL, const char *fsGameBase = NULL, int *outDeclCount = NULL );
+ 
+ // Engine only: a campaign remount (idCommonLocal::RemountCampaign) changes the
+ // search path under a running engine. ReleaseModuleDecls frees the decls the

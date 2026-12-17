@@ -1,0 +1,30 @@
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index 0df0acf..36e2d10 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -3632,6 +3632,9 @@ bool idMultiViewDemo::ApplyPlaybackNetworkState( const record_t &networkState, c
+ 
+ 	cvarSystem->SetCVarsFromDictByFlags( sessLocal.mapSpawnData.syncedCVars, CVAR_NETWORKSYNC );
+ 	sessLocal.ExecuteMapChange();
++	if ( retailSource && header.usercmdHz != 60 ) {
++		Common_SetUserCmdRate( header.usercmdHz, true );
++	}
+ 	game->SetDemoState( DEMO_PLAYING, !clientView, false );
+ 	for ( int i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
+ 		game->SetUserInfo( i, sessLocal.mapSpawnData.userInfo[i], true );
+diff --git a/src/framework/async/RetailNetDemo.cpp b/src/framework/async/RetailNetDemo.cpp
+index bd4fe24..d0f6000 100644
+--- a/src/framework/async/RetailNetDemo.cpp
++++ b/src/framework/async/RetailNetDemo.cpp
+@@ -917,9 +917,10 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 	// header names the first one it will write.
+ 	int lastSnapshotSequence = demo.serverDemo ? 0 : demo.snapshotSequence;
+ 	const bool q4max = !demo.fsGame.Icmp( "q4max" );
++	const int64 residual = int64( demo.gameTimeResidual ) + ( q4max ? demo.clientPrediction : 0 );
+ 	int clientOffset = 0;
+ 	auto clientStamp = [&]( int packetTime ) {
+-		const int64 elapsed = Max( int64( 0 ), int64( packetTime ) - demo.clientTime + Max( 0, demo.gameTimeResidual ) );
++		const int64 elapsed = Max( int64( 0 ), int64( packetTime ) - demo.clientTime + Max( int64( 0 ), residual ) );
+ 		const int64 ticks = elapsed / msec;
+ 		if ( ticks > idMath::INT_MAX / msec - demo.gameFrame - clientOffset || ticks * msec > idMath::INT_MAX - demo.gameTime ) {
+ 			return false;

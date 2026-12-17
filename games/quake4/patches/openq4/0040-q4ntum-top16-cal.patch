@@ -1,0 +1,494 @@
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index 71965f2..1bbbe8a 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -1080,6 +1080,10 @@ void rvBot::OnSpawn( void ) {
+ 		duel.commitUntil = duel.boostUntil = duel.denyUntil = duel.crouchUntil = 0;
+ 		duel.shortcut = 0;
+ 		duel.progressTime = duel.escapeUntil = 0;
++		duel.ledgeEscapeUntil = duel.ledgeCheckTime = duel.megaEscCheckUntil = 0;
++		duel.ledgeEscapeDir.Zero();
++		duel.cornerStallSince = 0;
++		duel.lastDealHitTime = 0;
+ 		duel.windup = 0;
+ 		duel.cursor = duel.head;
+ 		duel.targetRow = -1;
+@@ -7919,6 +7923,67 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 	// A strong knock's slide is not the planned departure: on q4dm8 a rocket
+ 	// slid a bot approaching its pad off the platform's far edge unbraked.
+ 	const bool knockSliding = knockbackTime && gameLocal.time - knockbackTime <= BOT_AIR_RECOVER_SLIDE_MSEC;
++	if ( ProDuel() && hasMoveDir && self->pfl.onGround && !holdForPad && !committedTravel &&
++		 corner.travelType == NAVTRAVEL_WALK && !duel.enemyVisible && !knockSliding ) {
++		const idBounds &pBox = self->GetPhysics()->GetBounds();
++		idBounds chestBox = pBox;
++		chestBox[0].z = Min( pBox[0].z + 34.0f, pBox[1].z - 12.0f );
++		chestBox[1].z = Max( chestBox[0].z + 2.0f, pBox[1].z - 4.0f );
++		trace_t hullTr;
++		BotRouteTrace( self, hullTr, origin, origin + moveDir * 36.0f, &chestBox );
++		const float fwdSpd = self->GetPhysics()->GetLinearVelocity().ToVec2() * moveDir.ToVec2();
++		const bool stalled = fwdSpd < 65.0f;
++		if ( stalled ) {
++			if ( !duel.cornerStallSince ) duel.cornerStallSince = gameLocal.time;
++		} else {
++			duel.cornerStallSince = 0;
++		}
++		const bool cornerBlocked = ( hullTr.fraction < 0.78f && idMath::Fabs( hullTr.c.normal.z ) < 0.35f ) ||
++			( duel.cornerStallSince > 0 && gameLocal.time - duel.cornerStallSince >= 180 );
++		if ( cornerBlocked ) {
++			idVec3 wallTan = vec3_zero;
++			bool hasTan = false;
++			if ( hullTr.fraction < 1.0f && idMath::Fabs( hullTr.c.normal.z ) < 0.35f ) {
++				wallTan = moveDir - hullTr.c.normal * ( moveDir * hullTr.c.normal );
++				wallTan.z = 0.0f;
++				hasTan = wallTan.Normalize() > 0.0f;
++			}
++			const idVec3 side = moveDir.Cross( idVec3( 0.0f, 0.0f, 1.0f ) );
++			idVec3 cands[5];
++			int candCount = 0;
++			if ( hasTan ) cands[candCount++] = wallTan;
++			idVec3 d1 = moveDir + side * 0.75f;
++			if ( d1.Normalize() > 0.0f ) cands[candCount++] = d1;
++			idVec3 d2 = moveDir - side * 0.75f;
++			if ( d2.Normalize() > 0.0f ) cands[candCount++] = d2;
++			cands[candCount++] = side;
++			cands[candCount++] = -side;
++			float bestScore = -1e30f;
++			idVec3 bestDir = moveDir;
++			bool foundBypass = false;
++			for ( int ci = 0; ci < candCount; ++ci ) {
++				trace_t cTr;
++				BotRouteTrace( self, cTr, origin, origin + cands[ci] * 48.0f, &chestBox );
++				if ( cTr.fraction <= Min( hullTr.fraction, 0.78f ) + 0.12f ) continue;
++				trace_t cFloor;
++				BotRouteTrace( self, cFloor, cTr.endpos + idVec3( 0.0f, 0.0f, 12.0f ),
++					cTr.endpos - idVec3( 0.0f, 0.0f, 88.0f ), NULL );
++				if ( cFloor.fraction >= 1.0f || cFloor.c.normal.z < 0.7f ) continue;
++				if ( navMesh.IsValid() && navMesh.IsHazardous( cFloor.endpos, true ) ) continue;
++				const float sc = cTr.fraction * 100.0f + ( cands[ci] * routeDir ) * 35.0f;
++				if ( sc > bestScore ) {
++					bestScore = sc;
++					bestDir = cands[ci];
++					foundBypass = true;
++				}
++			}
++			if ( foundBypass ) {
++				moveDir = bestDir;
++			}
++		}
++	} else if ( ProDuel() ) {
++		duel.cornerStallSince = 0;
++	}
+ 	bool edgeBraked = false;
+ 	if ( hasMoveDir && self->pfl.onGround && !waterJumping && ( !leavesOnPurpose || knockSliding ) ) {
+ 		// A deliberate drop crosses a partly supported lip. Do not let the
+@@ -10377,12 +10442,17 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+ 		SHIFT_BOT_TIME( duel.reconsider );
+ 		SHIFT_BOT_TIME( duel.lastSight );
+ 		SHIFT_BOT_TIME( duel.lastHitTime );
++		SHIFT_BOT_TIME( duel.lastDealHitTime );
+ 		SHIFT_BOT_TIME( duel.enemyChatSeenTime );
+ 		SHIFT_BOT_TIME( duel.enemyAttackSeenTime );
+ 		SHIFT_BOT_TIME( duel.lastComboNextAttack );
+ 		SHIFT_BOT_TIME( duel.openSpaceUntil );
+ 		SHIFT_BOT_TIME( duel.progressTime );
+ 		SHIFT_BOT_TIME( duel.escapeUntil );
++		SHIFT_BOT_TIME( duel.ledgeEscapeUntil );
++		SHIFT_BOT_TIME( duel.ledgeCheckTime );
++		SHIFT_BOT_TIME( duel.megaEscCheckUntil );
++		SHIFT_BOT_TIME( duel.cornerStallSince );
+ 		SHIFT_BOT_TIME( duel.policy.start );
+ 		SHIFT_BOT_TIME( duel.policy.seen );
+ 		SHIFT_BOT_TIME( duel.policy.tone );
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index 6430ea2..183a092 100644
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -72,9 +72,13 @@ struct DuelMemory {
+ 	idVec3 sight = vec3_zero;
+ 	idVec3 lastHitDir = vec3_zero;
+ 	int lastHitTime = 0;
++	int lastDealHitTime = 0;
+ 
+ 	int progressTime = 0, escapeUntil = 0;
+ 	idVec3 progress = vec3_zero, escape = vec3_zero;
++	int ledgeEscapeUntil = 0, ledgeCheckTime = 0, megaEscCheckUntil = 0;
++	idVec3 ledgeEscapeDir = vec3_zero;
++	int cornerStallSince = 0;
+ 
+ 	int crouchUntil = 0, boostUntil = 0, boostCooldown = 0;
+ 	int shortcut = 0, commitUntil = 0;
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+index 6207f9e..9ee23a8 100644
+--- a/src/game/bots/Duel.inc
++++ b/src/game/bots/Duel.inc
+@@ -17,6 +17,7 @@ static bool DuelMapClear( idPlayer *self, const idVec3 &from, const idVec3 &to )
+ }
+ 
+ static bool DuelApproach( const idVec3 &origin, DuelNodeMeta &meta, idVec3 &entry, idVec3 &lip );
++static bool DuelFindExposedLedgeDrop( idPlayer *self, const idVec3 &origin, const idVec3 &threatPos, bool hasThreat, idVec3 &outDir );
+ 
+ static bool DuelChatTruceActive( const DuelMemory &duel, int now ) {
+ 	const bool chatting = duel.enemyVisible ? duel.enemyChatting :
+diff --git a/src/game/bots/DuelCombat.inc b/src/game/bots/DuelCombat.inc
+index d44d9bf..d524fa0 100644
+--- a/src/game/bots/DuelCombat.inc
++++ b/src/game/bots/DuelCombat.inc
+@@ -17,35 +17,31 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 	idPlayer *foe = enemy.GetEntity();
+ 	aimPointValid = false;
+ 
+-	const float perceiveTau = skillLevel >= 5 ? 0.145f : skillLevel == 4 ? 0.185f : 0.230f;
+-	const float beliefTau = skillLevel >= 5 ? 0.145f : skillLevel == 4 ? 0.185f : 0.230f;
+-	const float anticipation = skillLevel >= 5 ? 0.30f : skillLevel == 4 ? 0.24f : 0.18f;
+-	const float peakTurn = skillLevel >= 5 ? 1250.f : skillLevel == 4 ? 950.f : 720.f;
+-	const float combatWn = skillLevel >= 5 ? 26.f : skillLevel == 4 ? 21.f : 16.f;
++	const float perceiveTau = skillLevel >= 5 ? 0.112f : skillLevel == 4 ? 0.155f : 0.200f;
++	const float beliefTau = skillLevel >= 5 ? 0.112f : skillLevel == 4 ? 0.155f : 0.200f;
++	const float anticipation = skillLevel >= 5 ? 0.40f : skillLevel == 4 ? 0.28f : 0.20f;
++	const float peakTurn = skillLevel >= 5 ? 1300.f : skillLevel == 4 ? 980.f : 740.f;
++	const float combatWn = skillLevel >= 5 ? 29.f : skillLevel == 4 ? 22.f : 17.f;
+ 	const float combatDamp = skillLevel >= 5 ? 0.92f : skillLevel == 4 ? 0.88f : 0.82f;
+-	const float trackErrGain = skillLevel >= 5 ? 0.028f : skillLevel == 4 ? 0.036f : 0.046f;
+-	const float tremorDeg = skillLevel >= 5 ? 0.90f : skillLevel == 4 ? 1.30f : 1.75f;
++	const float trackErrGain = skillLevel >= 5 ? 0.023f : skillLevel == 4 ? 0.032f : 0.042f;
++	const float tremorDeg = skillLevel >= 5 ? 0.80f : skillLevel == 4 ? 1.18f : 1.65f;
+ 
+ 	if ( foe ) {
+ 		const bool foeVisible = duel.enemyVisible && ( now == enemyLastSeenTime );
++		const botWeaponProjCache_t &aimProj = WeaponProjData( self );
++		const bool heavySplash = aimProj.splashRadius >= 100.f && aimProj.detonateOnWorld;
+ 		if ( foeVisible ) {
+ 			const idBounds &bounds = foe->GetPhysics()->GetAbsBounds();
+ 			idVec3 truePos = enemyVisiblePoint;
+-			if ( aimAtFeet ) {
+-				const float projSpeed = ProjectileSpeed( self );
+-				idVec3 predictedFootOrigin = foe->GetPhysics()->GetOrigin();
+-				const bool hasLeadProbe = projSpeed > 1.0f && aimBeliefValid &&
+-					( aimPerceivedVelocity.x * aimPerceivedVelocity.x + aimPerceivedVelocity.y * aimPerceivedVelocity.y ) > Square( 48.0f );
+-				if ( hasLeadProbe ) {
+-					const float approxFlight = Min( 0.65f, ( predictedFootOrigin - eye ).Length() / projSpeed );
+-					predictedFootOrigin.x += aimPerceivedVelocity.x * ( approxFlight * aimLeadRoll );
+-					predictedFootOrigin.y += aimPerceivedVelocity.y * ( approxFlight * aimLeadRoll );
+-				}
++			bool aimedFeet = false;
++			if ( aimAtFeet && heavySplash && foe->pfl.onGround ) {
+ 				idVec3 feet;
+-				if ( FeetAimPoint( self, foe, eye, feet, hasLeadProbe ? &predictedFootOrigin : NULL ) ) {
++				if ( FeetAimPoint( self, foe, eye, feet, NULL ) ) {
+ 					truePos = feet;
++					aimedFeet = true;
+ 				}
+-			} else {
++			}
++			if ( !aimedFeet ) {
+ 				truePos.z = idMath::ClampFloat( bounds[0].z + 8.f, bounds[1].z - 4.f, truePos.z );
+ 			}
+ 			if ( !aimBeliefValid ) {
+@@ -82,6 +78,7 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 			const idVec3 pushVel = self->GetPhysics()->GetPushedLinearVelocity();
+ 			const idVec3 gravity = ProjectileGravity( self );
+ 			const idVec3 relVel = foeVel - pushVel;
++			const bool groundedSplash = foeVisible && heavySplash && foe->pfl.onGround;
+ 			const bool airborneLead = foeVisible && !foe->pfl.onGround;
+ 			const float targetGravityZ = airborneLead ? gameLocal.GetCurrentGravity( foe ).z : 0.f;
+ 			float minAirZ = -idMath::INFINITY;
+@@ -93,16 +90,39 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 			idVec3 lead = vec3_zero;
+ 			idVec3 gravityComp = vec3_zero;
+ 			float flight = ( aimBelief - eye ).Length() / speed;
++			const float groundScale = skillLevel >= 5 ? 0.60f : skillLevel == 4 ? 0.65f : 0.72f;
++			const float groundDamp = skillLevel >= 5 ? 1.15f : skillLevel == 4 ? 0.90f : 0.60f;
++			const float groundCap = skillLevel >= 5 ? 86.f : skillLevel == 4 ? 105.f : 130.f;
+ 			for ( int i = 0; i < 2; ++i ) {
+-				const float leadTime = flight * aimLeadRoll;
+-				lead = relVel * leadTime;
+-				if ( airborneLead && targetGravityZ < -1.f ) {
+-					lead.z += 0.5f * targetGravityZ * leadTime * leadTime;
+-					if ( aimBelief.z + lead.z < minAirZ ) lead.z = minAirZ - aimBelief.z;
++				if ( groundedSplash ) {
++					const float damp = 1.f / ( 1.f + groundDamp * flight );
++					const float leadTime = flight * aimLeadRoll * groundScale * damp;
++					lead = relVel * leadTime;
++					lead.z = 0.f;
++					const float lxy = lead.ToVec2().Length();
++					if ( lxy > groundCap ) {
++						const float sc = groundCap / lxy;
++						lead.x *= sc;
++						lead.y *= sc;
++					}
++				} else {
++					const float leadTime = flight * aimLeadRoll;
++					lead = relVel * leadTime;
++					if ( airborneLead && targetGravityZ < -1.f ) {
++						lead.z += 0.5f * targetGravityZ * leadTime * leadTime;
++						if ( aimBelief.z + lead.z < minAirZ ) lead.z = minAirZ - aimBelief.z;
++					}
+ 				}
+ 				BotSolveBallisticArc( eye, aimBelief + lead, speed, gravity, flight, gravityComp );
+ 			}
+ 			aimPoint = aimBelief + lead + gravityComp;
++			if ( groundedSplash && aimAtFeet ) {
++				const idVec3 leadedOrigin( aimPoint.x, aimPoint.y, foe->GetPhysics()->GetOrigin().z );
++				idVec3 feet;
++				if ( FeetAimPoint( self, foe, eye, feet, &leadedOrigin ) ) {
++					aimPoint = feet;
++				}
++			}
+ 			aimPoint = BotApplyDirOffsetInverse( eye, aimPoint, WeaponDirOffset( self ) );
+ 		}
+ 		if ( foeVisible && !DuelClear( self, eye, aimPoint ) && ProjectileGravity( self ).LengthSqr() <= 1.f ) {
+@@ -246,11 +266,14 @@ void rvBot::DuelUpdateWeapon( idPlayer *self ) {
+ 	}
+ 
+ 	const bool curMasked = ( curGun >= 0 && mask[curGun] );
+-	const bool slowGun = ( curGun == 6 || curGun == 5 || curGun == 1 );
++	const bool hasFastFinisher = ( mask[7] && range <= 740.f ) || ( mask[1] && range <= 280.f );
++	const bool slowGun = ( curGun == 6 && ( hasFastFinisher || ( mask[0] && duel.estimate <= 30 ) ) ) ||
++		( curGun == 5 && hasFastFinisher ) ||
++		( curGun == 1 && ( mask[7] || ( mask[0] && duel.estimate <= 30 ) ) );
+ 	const int nextAtk = self->weapon ? self->weapon->GetNextAttackTime() : 0;
+ 	const bool comboFinish = foe && duel.enemyVisible && !instagib && slowGun &&
+ 		currentSlot == idealSlot && nextAtk - now > 500 &&
+-		nextAtk != duel.lastComboNextAttack && duel.estimate <= 45;
++		nextAtk != duel.lastComboNextAttack && duel.estimate <= 40;
+ 
+ 	bool airborneOpen = false;
+ 	const bool hasPunishGun = mask[6] || ( mask[7] && range <= 740.f );
+@@ -299,8 +322,17 @@ void rvBot::DuelUpdateWeapon( idPlayer *self ) {
+ 
+ 	const bool curEmpty = !self->weapon || self->weapon->AmmoAvailable() <= 0;
+ 	const bool urgentCloseRG = foe && range < 250.f && curGun == 6 && wantGun != 6;
++	const bool openSpacePunish = openSpace && ( curGun == 5 || curGun == 3 ) && ( wantGun == 6 || wantGun == 7 );
+ 	const bool urgent = curEmpty || !curMasked || comboFinish || urgentCloseRG;
++	const bool coreUpgradeFromMG = curGun == 0 &&
++		( wantGun == 5 || wantGun == 6 || wantGun == 7 ) && duel.estimate > 40;
++	const bool activelyFighting = curMasked && !curEmpty &&
++		( ( foe && duel.enemyVisible && wasFiring ) ||
++		  ( duel.lastDealHitTime > 0 && now - duel.lastDealHitTime < 500 ) );
+ 
++	if ( !urgent && !openSpacePunish && !coreUpgradeFromMG && activelyFighting ) {
++		return;
++	}
+ 	if ( !urgent && curGun >= 0 ) {
+ 		const int commitMs = foe ? 900 : 1100;
+ 		if ( now - lastWeaponSwitchTime < commitMs ) {
+@@ -437,19 +469,22 @@ void rvBot::DuelUpdateFire( idPlayer *self, usercmd_t &cmd ) {
+ 	}
+ 
+ 	const float angle = RAD2DEG( idMath::ACos( idMath::ClampFloat( -1.f, 1.f, dir * forward ) ) );
+-	const bool precision = DuelUsing( self, "weapon_railgun" ) || DuelUsing( self, "weapon_shotgun" );
++	const bool rail = DuelUsing( self, "weapon_railgun" );
++	const bool sg = DuelUsing( self, "weapon_shotgun" );
++	const bool precision = rail || sg;
+ 	const bool beam = DuelUsing( self, "weapon_lightninggun" );
+-	const float fireCone = precision ?
+-		( skillLevel >= 5 ? 2.5f : skillLevel == 4 ? 4.2f : 6.5f ) :
+-		beam ? ( wasFiring ? 22.0f : 10.0f ) :
+-		( skillLevel >= 5 ? 6.5f : skillLevel == 4 ? 9.0f : 12.0f );
++	const float fireCone = rail ?
++		( skillLevel >= 5 ? 1.55f : skillLevel == 4 ? 2.4f : 4.2f ) :
++		sg ? ( skillLevel >= 5 ? 2.5f : skillLevel == 4 ? 4.0f : 6.0f ) :
++		beam ? ( wasFiring ? 20.0f : 9.0f ) :
++		( skillLevel >= 5 ? 5.5f : skillLevel == 4 ? 7.5f : 10.0f );
+ 	if ( angle > fireCone ) {
+ 		onTargetTime = 0;
+ 		wasFiring = false;
+ 		return;
+ 	}
+ 	onTargetTime += gameLocal.GetMSec();
+-	const int settleMs = precision ? ( skillLevel >= 5 ? 16 : skillLevel == 4 ? 36 : 64 ) : 0;
++	const int settleMs = precision ? ( skillLevel >= 5 ? 14 : skillLevel == 4 ? 30 : 54 ) : 0;
+ 	if ( onTargetTime < settleMs ) {
+ 		wasFiring = false;
+ 		return;
+diff --git a/src/game/bots/DuelMovement.inc b/src/game/bots/DuelMovement.inc
+index 4cc7603..b589e5c 100644
+--- a/src/game/bots/DuelMovement.inc
++++ b/src/game/bots/DuelMovement.inc
+@@ -103,8 +103,101 @@ idVec3 rvBot::DuelLook( idPlayer *self, const idVec3 &eye ) {
+ 	return DuelOpenLookPoint( self, eye, ahead + idVec3( -ahead.y, ahead.x, 0.f ) * turn );
+ }
+ 
++static bool DuelFindExposedLedgeDrop( idPlayer *self, const idVec3 &origin, const idVec3 &threatPos,
++		bool hasThreat, idVec3 &outDir ) {
++	if ( !self || !self->pfl.onGround ) return false;
++	int safeWalkDirs = 0;
++	for ( int i = 0; i < 8; ++i ) {
++		const idVec3 d = idAngles( 0.f, i * 45.f, 0.f ).ToForward();
++		if ( BotMoveDirectionSafe( self, d ) ) {
++			if ( ++safeWalkDirs > 2 ) return false;
++		}
++	}
++	const idBounds &box = self->GetPhysics()->GetBounds();
++	const float maxFall = BotMaxSafeFallDelta( self );
++	const float gravity = gameLocal.GetGravity().Length();
++	const float maxDropZ = ( maxFall < 1e20f && gravity > 1.f )
++		? Min( 512.f, maxFall / ( 0.0002f * gravity ) )
++		: 512.f;
++	if ( maxDropZ < 64.f ) return false;
++	idVec3 toThreat = threatPos - origin;
++	toThreat.z = 0.f;
++	const bool threatValid = hasThreat && toThreat.Normalize() > 0.f;
++	const idVec3 perpThreat = threatValid ? idVec3( -toThreat.y, toThreat.x, 0.f ) : vec3_zero;
++	float bestScore = -1e30f;
++	idVec3 bestDir = vec3_zero;
++	int dropDirs = 0;
++	for ( int i = 0; i < 12; ++i ) {
++		const idVec3 dir = idAngles( 0.f, i * 30.f, 0.f ).ToForward();
++		trace_t sweep;
++		BotRouteTrace( self, sweep, origin, origin + dir * 56.f, &box );
++		if ( sweep.fraction < 0.92f ) continue;
++		trace_t floor;
++		const idVec3 fStart = sweep.endpos + idVec3( 0.f, 0.f, 12.f );
++		const idVec3 fEnd = sweep.endpos - idVec3( 0.f, 0.f, maxDropZ );
++		BotRouteTrace( self, floor, fStart, fEnd, NULL );
++		if ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) continue;
++		const float dropZ = origin.z - floor.endpos.z;
++		if ( dropZ < 64.f || dropZ > maxDropZ ) continue;
++		if ( navMesh.IsValid() && navMesh.IsHazardous( floor.endpos, true ) ) continue;
++		++dropDirs;
++		float sc = 100.f;
++		if ( navMesh.IsValid() ) {
++			const int landNode = navMesh.FindNearestNode( floor.endpos, 96.f );
++			if ( landNode >= 0 && navMesh.EscapeCount( landNode ) >= 3 ) sc += 60.f;
++			idBounds swept( origin );
++			swept.AddPoint( sweep.endpos );
++			swept[0] += box[0];
++			swept[1] += box[1];
++			if ( navMesh.TransportAt( swept ) >= 0 ) sc -= 50.f;
++		}
++		if ( threatValid ) {
++			if ( !DuelMapClear( self, floor.endpos + idVec3( 0.f, 0.f, 40.f ), threatPos + idVec3( 0.f, 0.f, 48.f ) ) ) {
++				sc += 140.f;
++			}
++			sc -= 45.f * ( dir * toThreat );
++			sc += 25.f * idMath::Fabs( dir * perpThreat );
++		}
++		if ( sc > bestScore ) {
++			bestScore = sc;
++			bestDir = dir;
++		}
++	}
++	if ( dropDirs < 3 || bestScore <= -1e20f ) return false;
++	outDir = bestDir;
++	return true;
++}
++
+ bool rvBot::DuelMove( idPlayer *self, usercmd_t &cmd ) {
+ 	const int now = gameLocal.time;
++	if ( now < duel.ledgeEscapeUntil ) {
++		if ( !self->pfl.onGround ) {
++			duel.ledgeEscapeUntil = 0;
++			duel.nextPlan = 0;
++		} else if ( duel.ledgeEscapeDir.LengthSqr() > 0.5f ) {
++			ApplyMove( duel.ledgeEscapeDir, cmd );
++			stuckTime = now;
++			return true;
++		}
++	} else if ( self->pfl.onGround && !duel.commitUntil &&
++		 ( now < duel.megaEscCheckUntil ||
++		   ( now >= duel.ledgeCheckTime &&
++			 ( duel.enemyVisible || ( duel.lastHitTime > 0 && now - duel.lastHitTime < 900 ) ) ) ) ) {
++		duel.ledgeCheckTime = now + 120;
++		duel.megaEscCheckUntil = 0;
++		idVec3 dropDir;
++		const idVec3 origin = self->GetPhysics()->GetOrigin();
++		const bool hasThreat = duel.enemyVisible || ( duel.confidence > 0.f && now - duel.lastEvidence < 1500 );
++		const idVec3 threatPos = duel.enemyVisible ? enemyLastSeenOrigin : duel.threat;
++		if ( DuelFindExposedLedgeDrop( self, origin, threatPos, hasThreat, dropDir ) ) {
++			duel.ledgeEscapeDir = dropDir;
++			duel.ledgeEscapeUntil = now + 750;
++			duel.staging = false;
++			ApplyMove( dropDir, cmd );
++			stuckTime = now;
++			return true;
++		}
++	}
+ 	if ( now < duel.escapeUntil && !duel.enemyVisible && self->pfl.onGround &&
+ 		 !navMesh.IsHazardous( self->GetPhysics()->GetOrigin() + duel.escape * 48.f, true ) ) {
+ 		ApplyMove( duel.escape, cmd );
+diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
+index 93132ee..201e4c2 100644
+--- a/src/game/bots/DuelPerception.inc
++++ b/src/game/bots/DuelPerception.inc
+@@ -211,6 +211,24 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 					duel.targetNode = -1;
+ 					duel.targetRow = -1;
+ 				}
++				if ( node.kind <= q4ntum::Yellow &&
++					 ( node.kind == q4ntum::Mega || duel.enemyVisible || ( duel.lastHitTime > 0 && now - duel.lastHitTime < 1500 ) ) ) {
++					if ( !self->pfl.onGround ) {
++						duel.megaEscCheckUntil = now + 700;
++					} else {
++						idVec3 dropDir;
++						const bool hasThreat = duel.enemyVisible || ( duel.confidence > 0.f && now - duel.lastEvidence < 1500 );
++						const idVec3 threatPos = duel.enemyVisible ? enemyLastSeenOrigin : duel.threat;
++						if ( DuelFindExposedLedgeDrop( self, self->GetPhysics()->GetOrigin(), threatPos, hasThreat, dropDir ) ) {
++							duel.ledgeEscapeDir = dropDir;
++							duel.ledgeEscapeUntil = now + 750;
++							duel.commitUntil = 0;
++							duel.shortcut = 0;
++							duel.staging = false;
++							path.Clear();
++						}
++					}
++				}
+ 			} else {
+ 				duel.estimate = int( memory.stack( now ) );
+ 			}
+@@ -329,8 +347,8 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 			aimLeadRoll = 1.f + DecisionRandom().CRandomFloat() * ( skillLevel >= 5 ? 0.04f : skillLevel == 4 ? 0.09f : 0.16f );
+ 			aimAtFeet = true;
+ 			const int baseReact = same ?
+-				( skillLevel >= 5 ? 55 : skillLevel == 4 ? 85 : 120 ) :
+-				( skillLevel >= 5 ? 95 : skillLevel == 4 ? 145 : 200 );
++				( skillLevel >= 5 ? 50 : skillLevel == 4 ? 80 : 115 ) :
++				( skillLevel >= 5 ? 85 : skillLevel == 4 ? 130 : 180 );
+ 			const int spread = same ? 16 : 30;
+ 			enemyFireTime = obs.now + baseReact + DecisionRandom().RandomInt( spread );
+ 		} else if ( !wasVisible ) {
+diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+index 92fd52c..3ffe916 100644
+--- a/src/game/bots/LivePolicy.inc
++++ b/src/game/bots/LivePolicy.inc
+@@ -157,7 +157,10 @@ static float DuelNodeRemaining( const q4ntum::Node &n, const DuelNodeMeta &meta,
+ }
+ 
+ void rvBotManager::HitCue( int client, int band, bool armor ) {
+-	if ( IsPro( client ) && band >= 0 && band < 4 ) bots[client].duel.policy.hit( gameLocal.time, band, armor );
++	if ( IsPro( client ) && band >= 0 && band < 4 ) {
++		bots[client].duel.policy.hit( gameLocal.time, band, armor );
++		bots[client].duel.lastDealHitTime = gameLocal.time;
++	}
+ }
+ 
+ #if defined(__linux__) && defined(Q4NTUM_LEAGUE)
+@@ -390,8 +393,10 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 		routeMask[n.row] = true;
+ 		++feasibleRoutes;
+ 	}
++	const bool hasCoreGun = ( s.owned[5] && s.ammo[5] > 0 ) ||
++		( s.owned[6] && s.ammo[6] > 0 ) || ( s.owned[7] && s.ammo[7] > 0 );
+ 	const bool failedIntercept = duel.targetRow == 9 && repathFailures && obs.now - pathTime < 1000;
+-	if ( input.mask[9] && !failedIntercept && ( warmup || !m.weak || duel.estimate <= 45 ) && navMesh.IsValid() ) {
++	if ( input.mask[9] && !failedIntercept && ( warmup || ( hasCoreGun && !m.weak ) || duel.estimate <= 35 ) && navMesh.IsValid() ) {
+ 		const idVec3 chasePt( m.target[0], m.target[1], m.target[2] );
+ 		const int chaseNode = navMesh.FindNearestNode( chasePt, 384.f );
+ 		if ( chaseNode >= 0 && ( myNode < 0 || navMesh.NodeCanReach( myNode, chaseNode ) ) ) {
+@@ -477,6 +482,16 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
+ 			else if ( i == 1 ) sc += 1.5f;
+ 			else if ( i == 2 || i == 3 ) sc += 0.9f;
+ 			else if ( i == 9 ) sc += 1.4f;
++		} else if ( !hasCoreGun && i >= 4 && i <= 7 ) {
++			for ( int ni = 0; ni < int( m.nodes.size() ); ++ni ) {
++				if ( m.nodes[ni].row == i ) {
++					const float eta = ( duel.meta[ni].origin - obs.origin ).Length() / 320.f;
++					if ( DuelNodeRemaining( m.nodes[ni], duel.meta[ni], obs.now ) <= eta + 1.5f ) {
++						sc += 1.6f / ( 1.f + eta * 0.4f );
++					}
++					break;
++				}
++			}
+ 		}
+ 		if ( i == duel.targetRow && pathCorner < path.Num() ) sc += 0.35f;
+ 		if ( sc > bestRouteScore ) {

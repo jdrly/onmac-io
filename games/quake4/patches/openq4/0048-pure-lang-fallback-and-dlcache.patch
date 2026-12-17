@@ -1,0 +1,956 @@
+diff --git a/src/framework/Common.cpp b/src/framework/Common.cpp
+index 6a04b7e..e5cb895 100644
+--- a/src/framework/Common.cpp
++++ b/src/framework/Common.cpp
+@@ -6664,6 +6664,66 @@ static void Common_LoadLanguageFileLayers( idLangDict &dict, const char *fileNam
+ 	dict.Load( fileName, false );
+ }
+ 
++static void Common_LoadShippedBaseOQ4LangFallback( idLangDict &dict, const char *fileName ) {
++	idFile *f = FS_OpenShippedBaseOQ4LangFile( fileName );
++	if ( f == NULL ) {
++		return;
++	}
++	const int len = f->Length();
++	idList<char> copy;
++	int readLen = 0;
++	if ( len > 0 ) {
++		copy.SetNum( len + 1 );
++		readLen = f->Read( copy.Ptr(), len );
++		copy[ readLen > 0 ? readLen : 0 ] = '\0';
++	}
++	fileSystem->CloseFile( f );
++	if ( readLen <= 0 ) {
++		return;
++	}
++
++	const char *parseText = copy.Ptr();
++	int parseLength = static_cast<int>( strlen( parseText ) );
++	if ( parseLength >= 3 && static_cast<unsigned char>( parseText[0] ) == 0xEF &&
++		 static_cast<unsigned char>( parseText[1] ) == 0xBB && static_cast<unsigned char>( parseText[2] ) == 0xBF ) {
++		parseText += 3;
++		parseLength -= 3;
++	}
++	idStr transcoded;
++	if ( LangDict_ConvertCodePageToUtf8( parseText, parseLength, LangDict_GetActiveCodePage(), transcoded ) ) {
++		parseText = transcoded.c_str();
++		parseLength = transcoded.Length();
++	}
++
++	idLexer src( LEXFL_NOFATALERRORS | LEXFL_NOSTRINGCONCAT | LEXFL_ALLOWMULTICHARLITERALS | LEXFL_ALLOWBACKSLASHSTRINGCONCAT );
++	src.LoadMemory( parseText, parseLength, fileName );
++	if ( !src.IsLoaded() ) {
++		return;
++	}
++	idToken tok, tok2;
++	if ( !src.ExpectTokenString( "{" ) ) {
++		return;
++	}
++	int added = 0;
++	while ( src.ReadToken( &tok ) ) {
++		if ( tok == "}" ) {
++			break;
++		}
++		if ( src.ReadToken( &tok2 ) ) {
++			if ( tok2 == "}" ) {
++				break;
++			}
++			if ( !tok.CmpPrefix( STRTABLE_ID ) ) {
++				dict.AddKeyVal( tok.c_str(), tok2.c_str() );
++				added++;
++			}
++		}
++	}
++	if ( added > 0 ) {
++		common->DPrintf( "%i fallback strings read from shipped %s\n", added, fileName );
++	}
++}
++
+ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLanguageSelect ) {
+ 	idStr fileName;
+ 	languageDict.Clear();
+@@ -6740,7 +6800,19 @@ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLa
+ 	// codepages. Polish selects Windows-1250; everything else Windows-1252.
+ 	LangDict_SetActiveCodePage( LangDict_CodePageForLanguage( langName.c_str() ) );
+ 
++	idStrList compatFallbackLangFiles;
++	if ( FS_HasActivePureCompatPaks() ) {
++		FS_ListShippedBaseOQ4LangFiles( compatFallbackLangFiles );
++	}
++
+ 	if ( idStr::Icmp( langName.c_str(), "english" ) != 0 ) {
++		if ( compatFallbackLangFiles.Num() > 0 ) {
++			idStrList fallbackEnglish = compatFallbackLangFiles;
++			FilterLangList( &fallbackEnglish, "english" );
++			for ( int i = 0; i < fallbackEnglish.Num(); i++ ) {
++				Common_LoadShippedBaseOQ4LangFallback( languageDict, fallbackEnglish[i] );
++			}
++		}
+ 		idStrList englishLangList = langList;
+ 		FilterLangList( &englishLangList, "english" );
+ 		for ( int i = 0; i < englishLangList.Num(); i++ ) {
+@@ -6748,6 +6820,14 @@ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLa
+ 		}
+ 	}
+ 
++	if ( compatFallbackLangFiles.Num() > 0 ) {
++		idStrList fallbackCurrent = compatFallbackLangFiles;
++		FilterLangList( &fallbackCurrent, langName );
++		for ( int i = 0; i < fallbackCurrent.Num(); i++ ) {
++			Common_LoadShippedBaseOQ4LangFallback( languageDict, fallbackCurrent[i] );
++		}
++	}
++
+ 	for( int i = 0; i < currentLangList.Num(); i++ ) {
+ 		Common_LoadLanguageFileLayers( languageDict, currentLangList[i] );
+ 	}
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index 009454d..b262d62 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -1397,6 +1397,9 @@ typedef struct {
+ 	bool				pureStatusOpenQ4242;
+ 	bool				pureCompat;
+ 	bool				pureCompatActive;
++	bool				dlCache;
++	bool				dlCacheActive;
++	idStr				dlCacheGameDir;
+ 	bool				isNew;						// for downloaded paks
+ 	fileInPack_t		*hashTable[FILE_HASH_SIZE];
+ 	fileInPack_t		*buildBuffer;
+@@ -1588,6 +1591,9 @@ public:
+ 	fsPureReply_t			SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
+ 	void					GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
+ 	bool					HasActivePureCompatPaks( void ) const { return activePureCompatMounted; }
++	bool					HasActiveDlCachePaks( void ) const { return activeDlCacheMounted; }
++	int						ListShippedBaseOQ4LangFiles( idStrList &outFiles ) const;
++	idFile *				OpenShippedBaseOQ4LangFile( const char *relativePath );
+ 	virtual idFile *		GetNewFileMemory( void );
+ 	virtual idFile *		GetNewFilePermanent( void );
+ 	virtual idFile *		OpenFileReadFlags( const char *relativePath, int searchFlags, pack_t **foundInPak = NULL, bool allowCopyFiles = true, const char* gamedir = NULL );
+@@ -1612,10 +1618,11 @@ public:
+ 	virtual idFile *		MakeTemporaryFile( void );
+ 	virtual int				AddZipFile( const char *path );
+ 	int						AddZipFileVerified( const char *path, int expectedChecksum );
++	int						AddDlCacheZipFileVerified( const char *osPath, const char *gameDir, int expectedChecksum );
+ 	bool					IsProtectedDownloadPakChecksum( int checksum ) const;
+ 	bool					PakExistsInAnySearchRoot( const char *relativePath );
+-	bool					OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError );
+-	bool					VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError );
++	bool					OpenStagedDownloadFile( const char *relativePath, int expectedChecksum, bool allowDlCache, idFile **outFile, idStr &outTempOSPath, bool &outUseDlCache, idStr &outError );
++	bool					VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, bool useDlCache, int &outActualChecksum, idStr &outError );
+ 	bool					HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] ) const;
+ 	virtual findFile_t		FindFile( const char *path, bool scheduleAddons );
+ 	virtual int				GetNumMaps();
+@@ -1648,6 +1655,8 @@ private:
+ 	searchpath_t			*addonPaks;			// not loaded up, but we saw them
+ 	searchpath_t			*pureCompatPaks;
+ 	bool					activePureCompatMounted;
++	searchpath_t			*dlCachePaks;
++	bool					activeDlCacheMounted;
+ 
+ 	idDict					mapDict;			// for GetMapDecl
+ 
+@@ -1748,6 +1757,8 @@ private:
+ 	pack_t *				LoadZipFile( const char *zipfile );
+ 	void					AddGameDirectory( const char *path, const char *dir );
+ 	void					LoadPureCompatPaks( void );
++	void					LoadDlCachePaks( void );
++	bool					IsSaveRootShadowedPack( const pack_t *pak ) const;
+ 	void					SetupGameDirectories( const char *gameName );
+ 	bool					IsGameDirPack( const pack_t *pak, const char *gameDir ) const;
+ 	bool					IsBaseGamePack( const pack_t *pak ) const;
+@@ -1836,6 +1847,8 @@ idFileSystemLocal::idFileSystemLocal( void ) {
+ 	addonPaks = NULL;
+ 	pureCompatPaks = NULL;
+ 	activePureCompatMounted = false;
++	dlCachePaks = NULL;
++	activeDlCacheMounted = false;
+ 	fileSystemMainThread = std::this_thread::get_id();
+ 	readCount.store( 0, std::memory_order_relaxed );
+ 	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
+@@ -3724,6 +3737,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
+ 	pack->pureStatusOpenQ4242 = false;
+ 	pack->pureCompat = false;
+ 	pack->pureCompatActive = false;
++	pack->dlCache = false;
++	pack->dlCacheActive = false;
++	pack->dlCacheGameDir.Clear();
+ 	pack->isNew = false;
+ 
+ 	pack->length = fileLength;
+@@ -4067,11 +4083,81 @@ bool FS_PakExistsInAnySearchRoot( const char *relativePath ) {
+ 	return fileSystemLocal.PakExistsInAnySearchRoot( relativePath );
+ }
+ 
+-bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError ) {
++static idStr FS_BuildDlCachePakName( const idStr &fileName, int expectedChecksum ) {
++	idStr stem = fileName;
++	if ( stem.Length() > 4 ) {
++		stem.CapLength( stem.Length() - 4 );
++	}
++	if ( stem.Length() > 180 ) {
++		stem.CapLength( 180 );
++	}
++	return va( "%s_%08x.pk4", stem.c_str(), static_cast<unsigned int>( expectedChecksum ) );
++}
++
++#ifndef WIN32
++static bool FS_EnsureSafeDirectory( const idStr &dirNoSlash, const char *label, idFileSystemLocal *fs, idStr &outError ) {
++	struct stat st;
++	if ( lstat( dirNoSlash.c_str(), &st ) == 0 ) {
++		if ( !S_ISDIR( st.st_mode ) ) {
++			outError = va( "refusing non-directory or symlink target '%s'", dirNoSlash.c_str() );
++			return false;
++		}
++		return true;
++	}
++	if ( errno != ENOENT ) {
++		outError = va( "could not inspect %s '%s'", label, dirNoSlash.c_str() );
++		return false;
++	}
++	idStr dirWithSlash = dirNoSlash;
++	dirWithSlash.Append( PATHSEPERATOR_CHAR );
++	fs->CreateOSPath( dirWithSlash.c_str() );
++	if ( lstat( dirNoSlash.c_str(), &st ) != 0 || !S_ISDIR( st.st_mode ) ) {
++		outError = va( "could not create %s '%s'", label, dirNoSlash.c_str() );
++		return false;
++	}
++	return true;
++}
++#endif
++
++int idFileSystemLocal::AddDlCacheZipFileVerified( const char *osPath, const char *gameDir, int expectedChecksum ) {
++	if ( osPath == NULL || osPath[ 0 ] == '\0' || gameDir == NULL || gameDir[ 0 ] == '\0' || expectedChecksum == 0 ) {
++		return 0;
++	}
++	if ( !idStr::Icmp( gameDir, OPENQ4_GAMEDIR ) || !idStr::Icmp( gameDir, "q4xbase" ) ) {
++		return 0;
++	}
++	pack_t *pak = LoadZipFile( osPath );
++	if ( pak == NULL ) {
++		return 0;
++	}
++	const int actualChecksum = pak->checksum;
++	const bool invalid = ( actualChecksum == 0 || actualChecksum != expectedChecksum ||
++		IsProtectedDownloadPakChecksum( actualChecksum ) ||
++		PackContainsWindowsGameDLL( pak ) || FS_PackContainsExecutableBinary( pak ) );
++	if ( invalid ) {
++		FreePack( pak );
++		return 0;
++	}
++	pak->dlCache = true;
++	pak->dlCacheActive = false;
++	pak->dlCacheGameDir = gameDir;
++	pak->isNew = true;
++	searchpath_t *sp = new searchpath_t;
++	sp->dir = NULL;
++	sp->pack = pak;
++	sp->next = dlCachePaks;
++	dlCachePaks = sp;
++	cachedContentKeyValid = false;
++	common->Printf( "Staged downloaded dlcache pk4 %s with checksum 0x%x\n", osPath, pak->checksum );
++	return actualChecksum;
++}
++
++bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, int expectedChecksum, bool allowDlCache, idFile **outFile, idStr &outTempOSPath, bool &outUseDlCache, idStr &outError ) {
+ 	if ( outFile != NULL ) {
+ 		*outFile = NULL;
+ 	}
+ 	outTempOSPath.Clear();
++	outUseDlCache = false;
+ 	outError.Clear();
+ 	if ( outFile == NULL ) {
+ 		outError = "invalid staged file output";
+@@ -4083,10 +4169,18 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+ 		outError = va( "refusing unsafe or protected download path '%s'", relativePath ? relativePath : "" );
+ 		return false;
+ 	}
+-	if ( PakExistsInAnySearchRoot( relativePath ) ) {
+-		outError = va( "refusing to overwrite or shadow existing pak '%s'", relativePath );
++	if ( expectedChecksum != 0 && IsProtectedDownloadPakChecksum( expectedChecksum ) ) {
++		outError = va( "refusing protected download checksum for '%s'", relativePath );
+ 		return false;
+ 	}
++	const bool collides = PakExistsInAnySearchRoot( relativePath );
++	if ( collides ) {
++		if ( !allowDlCache || expectedChecksum == 0 ) {
++			outError = va( "refusing to overwrite or shadow existing pak '%s'", relativePath );
++			return false;
++		}
++		outUseDlCache = true;
++	}
+ 	const char *saveRoot = fs_savepath.GetString();
+ 	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
+ 		saveRoot = fs_homepath.GetString();
+@@ -4106,46 +4200,31 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+ 	dirNoSlash.StripTrailing( '/' );
+ 	dirNoSlash.StripTrailing( '\\' );
+ #ifndef WIN32
++	if ( !FS_EnsureSafeDirectory( saveRootNoSlash, "safe download root", this, outError ) ) {
++		return false;
++	}
++	if ( !FS_EnsureSafeDirectory( dirNoSlash, "safe download directory", this, outError ) ) {
++		return false;
++	}
+ 	struct stat rootStat;
+-	if ( lstat( saveRootNoSlash.c_str(), &rootStat ) == 0 ) {
+-		if ( !S_ISDIR( rootStat.st_mode ) ) {
+-			outError = va( "refusing non-directory or symlink target '%s'", saveRootNoSlash.c_str() );
+-			return false;
+-		}
+-	} else {
+-		if ( errno != ENOENT ) {
+-			outError = va( "could not inspect safe download root '%s'", saveRootNoSlash.c_str() );
+-			return false;
+-		}
+-		idStr rootWithSlash = saveRootNoSlash;
+-		rootWithSlash.Append( PATHSEPERATOR_CHAR );
+-		CreateOSPath( rootWithSlash.c_str() );
+-		if ( lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ) {
+-			outError = va( "could not create safe download root '%s'", saveRootNoSlash.c_str() );
+-			return false;
+-		}
++	if ( lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ) {
++		outError = va( "refusing non-directory or symlink target '%s'", saveRootNoSlash.c_str() );
++		return false;
+ 	}
+-	struct stat dirStat;
+-	if ( lstat( dirNoSlash.c_str(), &dirStat ) == 0 ) {
+-		if ( !S_ISDIR( dirStat.st_mode ) ) {
+-			outError = va( "refusing non-directory or symlink target '%s'", dirNoSlash.c_str() );
+-			return false;
+-		}
+-	} else {
+-		if ( errno != ENOENT ) {
+-			outError = va( "could not inspect safe download directory '%s'", dirNoSlash.c_str() );
+-			return false;
+-		}
+-		idStr dirWithSlash = dirNoSlash;
+-		dirWithSlash.Append( PATHSEPERATOR_CHAR );
+-		CreateOSPath( dirWithSlash.c_str() );
+-		if ( lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ||
+-			 lstat( dirNoSlash.c_str(), &dirStat ) != 0 || !S_ISDIR( dirStat.st_mode ) ) {
+-			outError = va( "could not create safe download directory '%s'", dirNoSlash.c_str() );
++	idStr targetDirNoSlash = dirNoSlash;
++	idStr finalName = fileName;
++	if ( outUseDlCache ) {
++		targetDirNoSlash = dirNoSlash;
++		targetDirNoSlash.Append( PATHSEPERATOR_CHAR );
++		targetDirNoSlash.Append( "dlcache" );
++		if ( !FS_EnsureSafeDirectory( targetDirNoSlash, "safe dlcache directory", this, outError ) ) {
+ 			return false;
+ 		}
++		finalName = FS_BuildDlCachePakName( fileName, expectedChecksum );
+ 	}
+-	idStr finalPath = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), fileName.c_str() );
++	idStr finalPath = targetDirNoSlash;
++	finalPath.Append( PATHSEPERATOR_CHAR );
++	finalPath.Append( finalName );
+ 	struct stat finalStat;
+ 	if ( lstat( finalPath.c_str(), &finalStat ) == 0 ) {
+ 		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
+@@ -4160,7 +4239,9 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+ 			return false;
+ 		}
+ 		idStr tempName = va( ".q4dl-%016llx.tmp", static_cast<unsigned long long>( token ) );
+-		tempPath = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), tempName.c_str() );
++		tempPath = targetDirNoSlash;
++		tempPath.Append( PATHSEPERATOR_CHAR );
++		tempPath.Append( tempName );
+ 		fd = open( tempPath.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600 );
+ 		if ( fd >= 0 ) {
+ 			break;
+@@ -4197,11 +4278,11 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+ #endif
+ }
+ 
+-bool FS_OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError ) {
+-	return fileSystemLocal.OpenStagedDownloadFile( relativePath, outFile, outTempOSPath, outError );
++bool FS_OpenStagedDownloadFile( const char *relativePath, int expectedChecksum, bool allowDlCache, idFile **outFile, idStr &outTempOSPath, bool &outUseDlCache, idStr &outError ) {
++	return fileSystemLocal.OpenStagedDownloadFile( relativePath, expectedChecksum, allowDlCache, outFile, outTempOSPath, outUseDlCache, outError );
+ }
+ 
+-bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError ) {
++bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, bool useDlCache, int &outActualChecksum, idStr &outError ) {
+ 	outActualChecksum = 0;
+ 	outError.Clear();
+ 	if ( tempOSPath == NULL || tempOSPath[ 0 ] == '\0' || expectedChecksum == 0 ) {
+@@ -4248,7 +4329,7 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+ 			relativePath, static_cast<unsigned int>( outActualChecksum ), static_cast<unsigned int>( expectedChecksum ) );
+ 		return false;
+ 	}
+-	if ( PakExistsInAnySearchRoot( relativePath ) ) {
++	if ( !useDlCache && PakExistsInAnySearchRoot( relativePath ) ) {
+ 		outError = va( "refusing to overwrite or shadow existing pak '%s'", relativePath );
+ 		return false;
+ 	}
+@@ -4276,7 +4357,22 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+ 		outError = va( "target directory '%s' is not a real directory", dirNoSlash.c_str() );
+ 		return false;
+ 	}
+-	idStr finalPath = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), fileName.c_str() );
++	idStr targetDirNoSlash = dirNoSlash;
++	idStr finalName = fileName;
++	if ( useDlCache ) {
++		targetDirNoSlash = dirNoSlash;
++		targetDirNoSlash.Append( PATHSEPERATOR_CHAR );
++		targetDirNoSlash.Append( "dlcache" );
++		struct stat cacheDirStat;
++		if ( lstat( targetDirNoSlash.c_str(), &cacheDirStat ) != 0 || !S_ISDIR( cacheDirStat.st_mode ) ) {
++			outError = va( "target dlcache directory '%s' is not a real directory", targetDirNoSlash.c_str() );
++			return false;
++		}
++		finalName = FS_BuildDlCachePakName( fileName, expectedChecksum );
++	}
++	idStr finalPath = targetDirNoSlash;
++	finalPath.Append( PATHSEPERATOR_CHAR );
++	finalPath.Append( finalName );
+ 	struct stat finalStat;
+ 	if ( lstat( finalPath.c_str(), &finalStat ) == 0 ) {
+ 		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
+@@ -4302,7 +4398,9 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+ 	}
+ 	ClearDirCache();
+ 	ForgetOSListingFor( finalPath.c_str() );
+-	const int mountedChecksum = AddZipFileVerified( relativePath, expectedChecksum );
++	const int mountedChecksum = useDlCache
++		? AddDlCacheZipFileVerified( finalPath.c_str(), gameDir.c_str(), expectedChecksum )
++		: AddZipFileVerified( relativePath, expectedChecksum );
+ 	if ( mountedChecksum == 0 || mountedChecksum != expectedChecksum ) {
+ 		RemoveExplicitFile( finalPath.c_str() );
+ 		outError = va( "failed to mount verified pak '%s' (got 0x%08x, expected 0x%08x)",
+@@ -4316,8 +4414,8 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+ #endif
+ }
+ 
+-bool FS_VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError ) {
+-	return fileSystemLocal.VerifyAndCommitDownloadedPak( tempOSPath, relativePath, expectedChecksum, expectedSize, maxBytes, outActualChecksum, outError );
++bool FS_VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, bool useDlCache, int &outActualChecksum, idStr &outError ) {
++	return fileSystemLocal.VerifyAndCommitDownloadedPak( tempOSPath, relativePath, expectedChecksum, expectedSize, maxBytes, useDlCache, outActualChecksum, outError );
+ }
+ 
+ #ifndef WIN32
+@@ -4339,6 +4437,34 @@ static bool FS_IsStagedDownloadTempName( const char *name ) {
+ 	return true;
+ }
+ 
++static int FS_SweepStaleStagedDownloadsInDir( const idStr &dirPath ) {
++	struct stat dirStat;
++	if ( lstat( dirPath.c_str(), &dirStat ) != 0 || !S_ISDIR( dirStat.st_mode ) ) {
++		return 0;
++	}
++	DIR *dir = opendir( dirPath.c_str() );
++	if ( dir == NULL ) {
++		return 0;
++	}
++	int removed = 0;
++	while ( struct dirent *fent = readdir( dir ) ) {
++		if ( !FS_IsStagedDownloadTempName( fent->d_name ) ) {
++			continue;
++		}
++		idStr filePath = dirPath;
++		filePath.Append( PATHSEPERATOR_CHAR );
++		filePath.Append( fent->d_name );
++		struct stat fileStat;
++		if ( lstat( filePath.c_str(), &fileStat ) == 0 && S_ISREG( fileStat.st_mode ) ) {
++			if ( unlink( filePath.c_str() ) == 0 ) {
++				removed++;
++			}
++		}
++	}
++	closedir( dir );
++	return removed;
++}
++
+ static void FS_SweepStaleStagedDownloads( const char *saveRoot ) {
+ 	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
+ 		return;
+@@ -4365,29 +4491,11 @@ static void FS_SweepStaleStagedDownloads( const char *saveRoot ) {
+ 		idStr subPath = rootNoSlash;
+ 		subPath.Append( PATHSEPERATOR_CHAR );
+ 		subPath.Append( ent->d_name );
+-		struct stat subStat;
+-		if ( lstat( subPath.c_str(), &subStat ) != 0 || !S_ISDIR( subStat.st_mode ) ) {
+-			continue;
+-		}
+-		DIR *subDir = opendir( subPath.c_str() );
+-		if ( subDir == NULL ) {
+-			continue;
+-		}
+-		while ( struct dirent *fent = readdir( subDir ) ) {
+-			if ( !FS_IsStagedDownloadTempName( fent->d_name ) ) {
+-				continue;
+-			}
+-			idStr filePath = subPath;
+-			filePath.Append( PATHSEPERATOR_CHAR );
+-			filePath.Append( fent->d_name );
+-			struct stat fileStat;
+-			if ( lstat( filePath.c_str(), &fileStat ) == 0 && S_ISREG( fileStat.st_mode ) ) {
+-				if ( unlink( filePath.c_str() ) == 0 ) {
+-					removed++;
+-				}
+-			}
+-		}
+-		closedir( subDir );
++		removed += FS_SweepStaleStagedDownloadsInDir( subPath );
++		idStr dlCachePath = subPath;
++		dlCachePath.Append( PATHSEPERATOR_CHAR );
++		dlCachePath.Append( "dlcache" );
++		removed += FS_SweepStaleStagedDownloadsInDir( dlCachePath );
+ 	}
+ 	closedir( rootDir );
+ 	if ( removed > 0 ) {
+@@ -6727,6 +6835,9 @@ bool idFileSystemLocal::IsGameDirPack( const pack_t *pak, const char *gameDir )
+ 	if ( !pak || !gameDir || !gameDir[ 0 ] ) {
+ 		return false;
+ 	}
++	if ( pak->dlCache ) {
++		return !pak->dlCacheGameDir.Icmp( gameDir );
++	}
+ 
+ 	path = pak->pakFilename;
+ 	path.BackSlashesToSlashes();
+@@ -7278,6 +7389,94 @@ bool FS_HasActivePureCompatPaks( void ) {
+ 	return fileSystemLocal.HasActivePureCompatPaks();
+ }
+ 
++bool FS_HasActiveDlCachePaks( void ) {
++	return fileSystemLocal.HasActiveDlCachePaks();
++}
++
++bool idFileSystemLocal::IsSaveRootShadowedPack( const pack_t *pak ) const {
++	if ( pak == NULL ) {
++		return true;
++	}
++	idStr saveRoot = fs_savepath.GetString();
++	idStr baseRoot = fs_basepath.GetString();
++	idStr cdRoot = fs_cdpath.GetString();
++	saveRoot.BackSlashesToSlashes();
++	saveRoot.StripTrailing( '/' );
++	baseRoot.BackSlashesToSlashes();
++	baseRoot.StripTrailing( '/' );
++	cdRoot.BackSlashesToSlashes();
++	cdRoot.StripTrailing( '/' );
++	if ( saveRoot.IsEmpty() || saveRoot.Icmp( baseRoot ) == 0 || saveRoot.Icmp( cdRoot ) == 0 ) {
++		return false;
++	}
++	idStr pakPath = pak->pakFilename;
++	pakPath.BackSlashesToSlashes();
++	idStr savePrefix = saveRoot;
++	savePrefix += "/";
++	return pakPath.Icmpn( savePrefix.c_str(), savePrefix.Length() ) == 0;
++}
++
++static bool FS_IsSafeLangRelativePath( const char *relativePath ) {
++	if ( relativePath == NULL || relativePath[ 0 ] == '\0' ) {
++		return false;
++	}
++	if ( strstr( relativePath, ".." ) != NULL || strstr( relativePath, "::" ) != NULL ) {
++		return false;
++	}
++	const int len = idStr::Length( relativePath );
++	return len > 13 && idStr::Icmpn( relativePath, "strings/", 8 ) == 0 &&
++		idStr::Icmp( relativePath + len - 5, ".lang" ) == 0;
++}
++
++int idFileSystemLocal::ListShippedBaseOQ4LangFiles( idStrList &outFiles ) const {
++	outFiles.Clear();
++	idHashIndex hashIndex;
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		pack_t *pak = search->pack;
++		if ( pak == NULL || pak->pureCompat || pak->dlCache ||
++			 FindOpenQ4PackTableEntry( pak ) == NULL || IsSaveRootShadowedPack( pak ) ) {
++			continue;
++		}
++		for ( int i = 0; i < pak->numfiles; i++ ) {
++			idStr name = pak->buildBuffer[ i ].name;
++			name.BackSlashesToSlashes();
++			if ( FS_IsSafeLangRelativePath( name.c_str() ) ) {
++				AddUnique( name.c_str(), outFiles, hashIndex );
++			}
++		}
++	}
++	outFiles.Sort();
++	return outFiles.Num();
++}
++
++idFile *idFileSystemLocal::OpenShippedBaseOQ4LangFile( const char *relativePath ) {
++	if ( !FS_IsSafeLangRelativePath( relativePath ) ) {
++		return NULL;
++	}
++	const int hash = HashFileName( relativePath );
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		pack_t *pak = search->pack;
++		if ( pak == NULL || pak->pureCompat || pak->dlCache ||
++			 FindOpenQ4PackTableEntry( pak ) == NULL || IsSaveRootShadowedPack( pak ) ) {
++			continue;
++		}
++		for ( fileInPack_t *pakFile = pak->hashTable[ hash ]; pakFile != NULL; pakFile = pakFile->next ) {
++			if ( !FilenameCompare( pakFile->name, relativePath ) ) {
++				return ReadFileFromZip( pak, pakFile, relativePath );
++			}
++		}
++	}
++	return NULL;
++}
++
++int FS_ListShippedBaseOQ4LangFiles( idStrList &outFiles ) {
++	return fileSystemLocal.ListShippedBaseOQ4LangFiles( outFiles );
++}
++
++idFile *FS_OpenShippedBaseOQ4LangFile( const char *relativePath ) {
++	return fileSystemLocal.OpenShippedBaseOQ4LangFile( relativePath );
++}
++
+ void FS_RaiseDeferredContentPackFailure( void ) {
+ 	fs_openQ4PackProblemsMayRaise = true;
+ 	if ( fs_openQ4PackProblems.Num() == 0 ) {
+@@ -7817,6 +8016,7 @@ void idFileSystemLocal::Startup( void ) {
+ 	addonChecksums.Clear();	// just in case
+ 
+ 	LoadPureCompatPaks();
++	LoadDlCachePaks();
+ 
+ 	if ( restartChecksums.Num() ) {
+ 		searchpath_t **compatLink = &pureCompatPaks;
+@@ -7834,6 +8034,21 @@ void idFileSystemLocal::Startup( void ) {
+ 			}
+ 			compatLink = &( compatSp->next );
+ 		}
++		searchpath_t **dlCacheLink = &dlCachePaks;
++		while ( *dlCacheLink ) {
++			searchpath_t *dlCacheSp = *dlCacheLink;
++			if ( dlCacheSp->pack && restartChecksums.FindIndex( dlCacheSp->pack->checksum ) != -1 ) {
++				*dlCacheLink = dlCacheSp->next;
++				dlCacheSp->pack->dlCacheActive = true;
++				activeDlCacheMounted = true;
++				dlCacheSp->next = searchPaths;
++				searchPaths = dlCacheSp;
++				common->Printf( "Mounted dlcache pk4 %s with checksum 0x%x for pure server\n",
++					dlCacheSp->pack->pakFilename.c_str(), dlCacheSp->pack->checksum );
++				continue;
++			}
++			dlCacheLink = &( dlCacheSp->next );
++		}
+ 		search = &searchPaths;
+ 		while ( *search ) {
+ 			if ( !( *search )->pack ) {
+@@ -8056,6 +8271,11 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
+ 				return search->pack;
+ 			}
+ 		}
++		for ( search = dlCachePaks; search; search = search->next ) {
++			if ( search->pack && search->pack->checksum == checksum ) {
++				return search->pack;
++			}
++		}
+ 	}
+ 	return NULL;
+ }
+@@ -8209,6 +8429,100 @@ void idFileSystemLocal::LoadPureCompatPaks( void ) {
+ 	}
+ }
+ 
++void idFileSystemLocal::LoadDlCachePaks( void ) {
++#ifndef WIN32
++	const char *saveRoot = fs_savepath.GetString();
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		saveRoot = fs_homepath.GetString();
++	}
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		return;
++	}
++	idStr saveRootNoSlash = saveRoot;
++	saveRootNoSlash.StripTrailing( '/' );
++	saveRootNoSlash.StripTrailing( '\\' );
++	if ( saveRootNoSlash.IsEmpty() ) {
++		return;
++	}
++	struct stat rootStat;
++	if ( lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ) {
++		return;
++	}
++
++	idStrList seenGameDirs;
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		if ( search->dir == NULL ) {
++			continue;
++		}
++		const idStr &gameDir = search->dir->gamedir;
++		if ( gameDir.IsEmpty() || !gameDir.Icmp( OPENQ4_GAMEDIR ) || !gameDir.Icmp( "q4xbase" ) ) {
++			continue;
++		}
++		bool seen = false;
++		for ( int i = 0; i < seenGameDirs.Num(); i++ ) {
++			if ( seenGameDirs[ i ].Icmp( gameDir.c_str() ) == 0 ) {
++				seen = true;
++				break;
++			}
++		}
++		if ( seen ) {
++			continue;
++		}
++		seenGameDirs.Append( gameDir );
++
++		idStr gameDirNoSlash = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), "" );
++		gameDirNoSlash.StripTrailing( '/' );
++		gameDirNoSlash.StripTrailing( '\\' );
++		struct stat gameDirStat;
++		if ( lstat( gameDirNoSlash.c_str(), &gameDirStat ) != 0 || !S_ISDIR( gameDirStat.st_mode ) ) {
++			continue;
++		}
++		idStr cacheDir = gameDirNoSlash;
++		cacheDir.Append( PATHSEPERATOR_CHAR );
++		cacheDir.Append( "dlcache" );
++		struct stat cacheDirStat;
++		if ( lstat( cacheDir.c_str(), &cacheDirStat ) != 0 || !S_ISDIR( cacheDirStat.st_mode ) ) {
++			continue;
++		}
++
++		idStrList pakFiles;
++		ListOSFiles( cacheDir.c_str(), ".pk4", pakFiles );
++		pakFiles.Sort();
++		for ( int i = 0; i < pakFiles.Num(); i++ ) {
++			idStr fullPath = cacheDir;
++			fullPath.Append( PATHSEPERATOR_CHAR );
++			fullPath.Append( pakFiles[ i ] );
++			struct stat pakStat;
++			if ( lstat( fullPath.c_str(), &pakStat ) != 0 || !S_ISREG( pakStat.st_mode ) ) {
++				continue;
++			}
++			pack_t *pak = LoadZipFile( fullPath.c_str() );
++			if ( pak == NULL ) {
++				continue;
++			}
++			if ( pak->checksum == 0 ||
++				 IsProtectedDownloadPakChecksum( pak->checksum ) ||
++				 PackContainsWindowsGameDLL( pak ) ||
++				 FS_PackContainsExecutableBinary( pak ) ||
++				 GetPackForChecksum( pak->checksum, true ) != NULL ) {
++				FreePack( pak );
++				continue;
++			}
++			pak->dlCache = true;
++			pak->dlCacheActive = false;
++			pak->dlCacheGameDir = gameDir;
++			searchpath_t *sp = new searchpath_t;
++			sp->dir = NULL;
++			sp->pack = pak;
++			sp->next = dlCachePaks;
++			dlCachePaks = sp;
++			common->Printf( "Staged dormant dlcache pk4 %s with checksum 0x%x\n",
++				fullPath.c_str(), pak->checksum );
++		}
++	}
++#endif
++}
++
+ static bool FS_IsRetail285UIProtected( void ) {
+ 	if ( FS_IsRetail285PureMode() ) {
+ 		return true;
+@@ -8458,6 +8772,9 @@ fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChe
+ 			if ( pack != NULL && pack->addon && !pack->addon_search ) {
+ 				success = false;
+ 			}
++			if ( pack != NULL && pack->dlCache && !pack->dlCacheActive ) {
++				success = false;
++			}
+ 			if ( pack != NULL && pack->isNew ) {
+ 				success = false;
+ 			}
+@@ -8583,6 +8900,12 @@ fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums
+ 				}
+ 				success = false;
+ 			}
++			if ( pack && pack->dlCache && !pack->dlCacheActive ) {
++				if ( fs_debug.GetBool() ) {
++					common->Printf( "pak %s checksumed 0x%x is a dormant dlcache pak. Restart required.\n", pack->pakFilename.c_str(), pack->checksum );
++				}
++				success = false;
++			}
+ 			if ( pack && pack->isNew ) {
+ 				// that's a downloaded pack, we will need to restart
+ 				if ( fs_debug.GetBool() ) {
+@@ -8752,6 +9075,10 @@ bool idFileSystemLocal::FilePack( const char *relativePath, int &checksum, idStr
+ 		gameDir = OPENQ4_GAMEDIR;
+ 		return true;
+ 	}
++	if ( pak->dlCache ) {
++		gameDir = pak->dlCacheGameDir;
++		return true;
++	}
+ 	idStr directory = pak->pakFilename;
+ 	directory.BackSlashesToSlashes();
+ 	directory.StripFilename();
+@@ -9089,9 +9416,9 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+ 	osListingCache.Clear();
+ 	ClearDirCache();
+ 
+-	// free everything - loop through searchPaths, addonPaks and pureCompatPaks
+-	searchpath_t *lists[ 3 ] = { searchPaths, addonPaks, pureCompatPaks };
+-	for ( int listIndex = 0; listIndex < 3; listIndex++ ) {
++	// free everything - loop through searchPaths, addonPaks, pureCompatPaks and dlCachePaks
++	searchpath_t *lists[ 4 ] = { searchPaths, addonPaks, pureCompatPaks, dlCachePaks };
++	for ( int listIndex = 0; listIndex < 4; listIndex++ ) {
+ 		for ( sp = lists[ listIndex ]; sp; sp = next ) {
+ 			next = sp->next;
+ 
+@@ -9110,6 +9437,8 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+ 	addonPaks = NULL;
+ 	pureCompatPaks = NULL;
+ 	activePureCompatMounted = false;
++	dlCachePaks = NULL;
++	activeDlCacheMounted = false;
+ 	cachedContentKeyValid = false;
+ 
+ 	cmdSystem->RemoveCommand( "path" );
+@@ -9307,7 +9636,7 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+ 		return PURE_NEVER;
+ 	}
+ 
+-	if ( pak->pureCompat ) {
++	if ( pak->pureCompat || pak->dlCache ) {
+ 		pak->pureStatus = PURE_ALWAYS;
+ 		return PURE_ALWAYS;
+ 	}
+diff --git a/src/framework/FileSystem.h b/src/framework/FileSystem.h
+index c56d0fb..608428e 100644
+--- a/src/framework/FileSystem.h
++++ b/src/framework/FileSystem.h
+@@ -547,14 +547,17 @@ int							FS_GetDownloadMaxBytes( void );
+ bool						FS_IsProtectedDownloadPakPath( const char *relativePath );
+ bool						FS_IsProtectedDownloadPakChecksum( int checksum );
+ bool						FS_PakExistsInAnySearchRoot( const char *relativePath );
+-bool						FS_OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError );
+-bool						FS_VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError );
++bool						FS_OpenStagedDownloadFile( const char *relativePath, int expectedChecksum, bool allowDlCache, idFile **outFile, idStr &outTempOSPath, bool &outUseDlCache, idStr &outError );
++bool						FS_VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, bool useDlCache, int &outActualChecksum, idStr &outError );
+ void						FS_RemoveStagedDownloadFile( const char *tempOSPath );
+ bool						FS_HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] );
+ fsPureReply_t				FS_SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
+ void						FS_GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
+ bool						FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
+ bool						FS_HasActivePureCompatPaks( void );
++bool						FS_HasActiveDlCachePaks( void );
++int							FS_ListShippedBaseOQ4LangFiles( idStrList &outFiles );
++idFile *					FS_OpenShippedBaseOQ4LangFile( const char *relativePath );
+ 
+ /*
+ ================================================
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index fff543a..daa7588 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -858,6 +858,15 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 		} reloadGuard( openQ4242Reloading );
+ 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
+ 	}
++	if ( !resumeRetail285 && !resumePureCompat && !retail285Reloading && !openQ4242Reloading && FS_HasActiveDlCachePaks() ) {
++		common->Printf( "Restoring normal search paths before connecting to %s\n", Sys_NetAdrToString( adr ) );
++		struct dlCacheGuard_t {
++			bool &flag;
++			explicit dlCacheGuard_t( bool &f ) : flag( f ) { flag = true; }
++			~dlCacheGuard_t() { flag = false; }
++		} reloadGuard( retail285Reloading );
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
++	}
+ 
+ 	if ( !InitPort() ) {
+ 		return;
+@@ -1125,7 +1134,8 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+ 		return false;
+ 	}
+ 	const bool needsPureCompatRestore = FS_HasActivePureCompatPaks();
+-	if ( !retail285AutoSwitchedMod && !needsPureCompatRestore ) {
++	const bool needsDlCacheRestore = FS_HasActiveDlCachePaks();
++	if ( !retail285AutoSwitchedMod && !needsPureCompatRestore && !needsDlCacheRestore ) {
+ 		return false;
+ 	}
+ 	const char *curGame = cvarSystem->GetCVarString( "fs_game" );
+@@ -1134,7 +1144,7 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+ 		( curGame != NULL && curGame[ 0 ] != '\0' && idStr::Icmp( curGame, OPENQ4_GAMEDIR ) != 0 ) ||
+ 		( curBase != NULL && curBase[ 0 ] != '\0' ) );
+ 	retail285AutoSwitchedMod = false;
+-	if ( !needsModRestore && !needsPureCompatRestore ) {
++	if ( !needsModRestore && !needsPureCompatRestore && !needsDlCacheRestore ) {
+ 		return false;
+ 	}
+ 	if ( needsModRestore ) {
+@@ -1146,6 +1156,9 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+ 	if ( needsPureCompatRestore ) {
+ 		common->Printf( "Restoring default baseoq4 packs after pure-compat disconnect\n" );
+ 	}
++	if ( needsDlCacheRestore ) {
++		common->Printf( "Restoring normal search paths after dlcache disconnect\n" );
++	}
+ 	AsyncClient_SetRetail285CVar( false );
+ 	AsyncClient_SetOpenQ4242CVar( false );
+ 	struct restoreReloadGuard_t {
+@@ -3596,7 +3609,7 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+ 			pendingOpenQ4242Reconnect = true;
+ 			pendingOpenQ4242Address = serverAddress;
+ 		}
+-		if ( FS_HasActivePureCompatPaks() ) {
++		if ( FS_HasActivePureCompatPaks() || FS_HasActiveDlCachePaks() ) {
+ 			pendingPureCompatReconnect = true;
+ 			pendingPureCompatAddress = serverAddress;
+ 		}
+@@ -4683,7 +4696,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 	}
+ 
+ 	if ( clientState == CS_DISCONNECTED ) {
+-		if ( !active && FS_HasActivePureCompatPaks() ) {
++		if ( !active && ( FS_HasActivePureCompatPaks() || FS_HasActiveDlCachePaks() ) ) {
+ 			RestoreRetail285ModOnMenuReturn();
+ 		}
+ 		usercmdGen->GetDirectUsercmd();
+@@ -4879,8 +4892,9 @@ void idAsyncClient::HandleDownloads( void ) {
+ 
+ 				idFile *stagedFile = NULL;
+ 				idStr tempOSPath;
++				bool useDlCache = false;
+ 				idStr stageError;
+-				if ( !FS_OpenStagedDownloadFile( dlList[ 0 ].filename.c_str(), &stagedFile, tempOSPath, stageError ) ) {
++				if ( !FS_OpenStagedDownloadFile( dlList[ 0 ].filename.c_str(), dlList[ 0 ].checksum, wasRetailDl, &stagedFile, tempOSPath, useDlCache, stageError ) ) {
+ 					common->Warning( "refused staged download for '%s': %s", dlList[ 0 ].filename.c_str(), stageError.c_str() );
+ 					if ( wasRetailDl ) {
+ 						AbortRetailDownload( "Download Failed", stageError.c_str() );
+@@ -4938,6 +4952,7 @@ void idAsyncClient::HandleDownloads( void ) {
+ 							dlList[ 0 ].checksum,
+ 							dlList[ 0 ].size,
+ 							FS_GetDownloadMaxBytes(),
++							useDlCache,
+ 							actualChecksum,
+ 							verifyError ) ) {
+ 						FS_RemoveStagedDownloadFile( tempOSPath.c_str() );
+@@ -5090,14 +5105,17 @@ void idAsyncClient::StartRetailDownloadNegotiation(
+ 		}
+ 		if ( !AsyncClient_IsAllowedRetailDownloadPath( path, fsGame, fsGameBase ) ||
+ 			 FS_IsProtectedDownloadPakPath( path ) ||
+-			 FS_IsProtectedDownloadPakChecksum( cksum ) ||
+-			 FS_PakExistsInAnySearchRoot( path ) ) {
+-			common->Warning( "retail 2.85 refusing auto-download for unsafe, protected, or existing pak '%s' (0x%08x)",
++			 FS_IsProtectedDownloadPakChecksum( cksum ) ) {
++			common->Warning( "retail 2.85 refusing auto-download for unsafe or protected pak '%s' (0x%08x)",
+ 				path, static_cast<unsigned int>( cksum ) );
+ 			AbortRetailDownload( "Missing Required Files",
+-				va( "%s\nRefused unsafe, protected, or existing pak '%s'.", missingSummary.c_str(), path ) );
++				va( "%s\nRefused unsafe or protected pak '%s'.", missingSummary.c_str(), path ) );
+ 			return;
+ 		}
++		if ( FS_PakExistsInAnySearchRoot( path ) ) {
++			common->Printf( "retail 2.85 pak '%s' (0x%08x) collides with an existing local file; will cache in dlcache\n",
++				path, static_cast<unsigned int>( cksum ) );
++		}
+ 		for ( int j = 0; j < i; j++ ) {
+ 			if ( retailDlPendingPaths[ j ].Icmp( path ) == 0 ) {
+ 				common->Warning( "retail 2.85 server listed duplicate missing pak path '%s'", path );
+@@ -5301,7 +5319,6 @@ void idAsyncClient::ProcessRetailDownloadInfoMessage( const netadr_t from, const
+ 			if ( !AsyncClient_IsAllowedRetailDownloadPath( fileBuf, fsGame, fsGameBase ) ||
+ 				 FS_IsProtectedDownloadPakPath( fileBuf ) ||
+ 				 FS_IsProtectedDownloadPakChecksum( expectedChecksum ) ||
+-				 FS_PakExistsInAnySearchRoot( fileBuf ) ||
+ 				 idStr::Icmp( fileBuf, expectedPath.c_str() ) != 0 ) {
+ 				common->Warning( "retail 2.85 server %s sent unsafe or mismatched download path '%s' (expected '%s')",
+ 					Sys_NetAdrToString( from ), fileBuf, expectedPath.c_str() );

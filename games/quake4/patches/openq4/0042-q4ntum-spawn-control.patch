@@ -1,0 +1,901 @@
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -1087,6 +1087,7 @@
+ 		duel.windup = 0;
+ 		duel.nextCircle = 0;
+ 		duel.chipPeekUntil = 0;
++		DuelClearPostKill( duel );
+ 		duel.lastStack = 0;
+ 		duel.cursor = duel.head;
+ 		duel.targetRow = -1;
+@@ -10198,6 +10199,9 @@
+ 	if ( ProDuel() ) {
+ 		duel.policy.resetEnemy( gameLocal.time );
+ 		DuelClearEnemyLifeNotes( duel );
++		if ( self ) {
++			BeginPostKillWindow( self, gameLocal.time );
++		}
+ 		duel.estimate = 100;
+ 		duel.lastFrag = gameLocal.time;
+ 		duel.enemyVisible = false;
+@@ -10313,6 +10317,8 @@
+ 		duel.lastHitTime = gameLocal.time;
+ 		duel.lastHitDir = dir;
+ 		duel.chipPeekUntil = 0;
++		duel.spawnPeekUntil = 0;
++		duel.spawnPeekApproachUntil = 0;
+ 		if ( ( duel.enemyVisible || ( duel.lastSight > 0 && gameLocal.time - duel.lastSight < 1200 ) ) &&
+ 			 duel.enemyWeapon >= 0 && duel.enemyWeapon < 8 ) {
+ 			duel.enemyWeaponHits[duel.enemyWeapon] += 1.f;
+@@ -10533,6 +10539,11 @@
+ 		SHIFT_BOT_TIME( duel.chipPeekUntil );
+ 		SHIFT_BOT_TIME( duel.chipPeekCooldown );
+ 		SHIFT_BOT_TIME( duel.spawnTime );
++		SHIFT_BOT_TIME( duel.postKillTime );
++		SHIFT_BOT_TIME( duel.inferredSpawnAudioTime );
++		SHIFT_BOT_TIME( duel.spawnPeekUntil );
++		SHIFT_BOT_TIME( duel.spawnPeekDoneTime );
++		SHIFT_BOT_TIME( duel.spawnPeekApproachUntil );
+ 		SHIFT_BOT_TIME( duel.crouchUntil );
+ 		SHIFT_BOT_TIME( duel.boostUntil );
+ 		SHIFT_BOT_TIME( duel.boostCooldown );
+diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
+--- a/src/game/bots/Bot.h
++++ b/src/game/bots/Bot.h
+@@ -166,6 +166,11 @@
+ 	void ObserveDuel( idPlayer *self );
+ 	void Decide( idPlayer *self, idPlayer *visible, const DuelObservation &obs );
+ 	void BuildStageCache( idPlayer *self );
++	void BuildSpawnCache( idPlayer *self );
++	void BeginPostKillWindow( idPlayer *self, int now );
++	void UpdatePostKillSpawnAudio( idPlayer *self, int now, int sector, int range, bool isPickup, int uniqueNodeIdx );
++	int SelectPostKillFarSpawn( const idVec3 &origin, unsigned skipMask, float &outConf ) const;
++	bool FindSpawnOverlook( const idVec3 &origin, int padIdx, float maxTravel, int &outOverlookIdx ) const;
+ 	bool DuelFindStageCandidate( idPlayer *self, const DuelObservation &obs, int onlyNode, int &outStageIdx, int &outPerchIdx ) const;
+ 	void UpdateChokeZone( idPlayer *self, const DuelObservation &obs );
+ 	void UpdateChipPeek( idPlayer *self, const DuelObservation &obs );
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -41,6 +41,23 @@
+ 	DuelStagePerch perches[4] = {};
+ };
+ 
++struct DuelSpawnOverlook {
++	int navNode = -1;
++	idVec3 origin = vec3_zero;
++	idVec3 lookPoint = vec3_zero;
++	float dz = 0.f;
++	float score = 0.f;
++};
++
++struct DuelSpawnPad {
++	idVec3 origin = vec3_zero;
++	int navNode = -1;
++	int nearestWeaponNode = -1;
++	idVec3 nearestWeaponPos = vec3_zero;
++	int overlookCount = 0;
++	DuelSpawnOverlook overlooks[3] = {};
++};
++
+ struct DuelObservation {
+ 	int now, stack, margin, remaining;
+ 	idVec3 origin;
+@@ -52,6 +69,8 @@
+ 	std::vector<DuelNodeMeta> meta;
+ 	std::vector<DuelItemStage> stageCache;
+ 	bool stageCacheBuilt = false;
++	std::vector<DuelSpawnPad> spawnCache;
++	bool spawnCacheBuilt = false;
+ 
+ 	int decision = 0;
+ 	int mode = q4ntum::Contest;
+@@ -89,6 +108,22 @@
+ 	idVec3 chipPeekPoint = vec3_zero;
+ 	idVec3 chipPeekVantage = vec3_zero;
+ 	int spawnTime = 0;
++	int postKillTime = 0;
++	idVec3 postKillSelfPos = vec3_zero;
++	idVec3 postKillEnemyPos = vec3_zero;
++	int inferredSpawnIdx = -1;
++	float inferredSpawnConf = 0.f;
++	int inferredSpawnAudioTime = 0;
++	int spawnPeekUntil = 0;
++	int spawnPeekDoneTime = 0;
++	int spawnPeekApproachUntil = 0;
++	int spawnPeekPad = -1;
++	int spawnPeekOverlook = -1;
++	idVec3 spawnPeekPoint = vec3_zero;
++	idVec3 spawnPeekVantage = vec3_zero;
++	idVec3 spawnHuntDest = vec3_zero;
++	int postKillBranch = 0;
++	unsigned spawnCheckedMask = 0;
+ 
+ 	int progressTime = 0, escapeUntil = 0;
+ 	idVec3 progress = vec3_zero, escape = vec3_zero;
+@@ -148,3 +183,20 @@
+ 	d.lastDealHitTime = 0;
+ 	d.chipPeekUntil = 0;
+ }
++
++inline void DuelClearPostKill( DuelMemory &d ) {
++	d.postKillTime = 0;
++	d.inferredSpawnIdx = -1;
++	d.inferredSpawnConf = 0.f;
++	d.inferredSpawnAudioTime = 0;
++	d.spawnPeekUntil = 0;
++	d.spawnPeekDoneTime = 0;
++	d.spawnPeekApproachUntil = 0;
++	d.spawnPeekPad = -1;
++	d.spawnPeekOverlook = -1;
++	d.spawnPeekPoint.Zero();
++	d.spawnPeekVantage.Zero();
++	d.spawnHuntDest.Zero();
++	d.postKillBranch = 0;
++	d.spawnCheckedMask = 0;
++}
+diff --git a/src/game/bots/DuelCombat.inc b/src/game/bots/DuelCombat.inc
+--- a/src/game/bots/DuelCombat.inc
++++ b/src/game/bots/DuelCombat.inc
+@@ -228,6 +228,15 @@
+ 	const bool boost = duel.shortcut == DUEL_ROCKET && duel.commitUntil > now && !duel.boostUntil;
+ 	int forcedSlot = boost ? self->GetWeaponIndex( "weapon_rocketlauncher" ) :
+ 		( !foe && duel.denyUntil > now ? duel.denySlot : -1 );
++	if ( forcedSlot <= 0 && !foe &&
++		 ( duel.spawnPeekUntil > now || ( duel.postKillBranch == 2 && duel.spawnPeekApproachUntil > now ) ) ) {
++		const int rgSlot = self->GetWeaponIndex( "weapon_railgun" );
++		const int rgAmmo = rgSlot > 0 ? self->inventory.AmmoIndexForWeaponClass( "weapon_railgun" ) : -1;
++		if ( rgSlot > 0 && rgSlot < MAX_WEAPONS && ( self->inventory.weapons & ( 1u << rgSlot ) ) &&
++			 rgAmmo > 0 && rgAmmo < MAX_AMMO && self->inventory.ammo[rgAmmo] >= 1 ) {
++			forcedSlot = rgSlot;
++		}
++	}
+ 	if ( forcedSlot <= 0 && !foe && duel.chipPeekUntil > now ) {
+ 		const float peekDist = ( duel.chipPeekPoint - self->GetPhysics()->GetOrigin() ).Length();
+ 		auto pickPoke = [&]( const char *gunName, int minAmmo ) {
+diff --git a/src/game/bots/DuelMovement.inc b/src/game/bots/DuelMovement.inc
+--- a/src/game/bots/DuelMovement.inc
++++ b/src/game/bots/DuelMovement.inc
+@@ -33,6 +33,11 @@
+ 	if ( gameLocal.time < duel.escapeUntil && duel.escape.LengthSqr() > 0.5f ) {
+ 		return DuelOpenLookPoint( self, eye, duel.escape );
+ 	}
++	if ( gameLocal.time < duel.spawnPeekUntil && duel.spawnPeekPoint.LengthSqr() > 0.f &&
++		 DuelMapClear( self, eye, duel.spawnPeekPoint ) ) {
++		duel.expectedRange = ( duel.spawnPeekPoint - eye ).Length();
++		return duel.spawnPeekPoint;
++	}
+ 	if ( gameLocal.time < duel.chipPeekUntil && duel.chipPeekPoint.LengthSqr() > 0.f &&
+ 		 DuelMapClear( self, eye, duel.chipPeekPoint ) ) {
+ 		duel.expectedRange = ( duel.chipPeekPoint - eye ).Length();
+@@ -209,11 +214,43 @@
+ 			duel.ledgeEscapeUntil = now + 750;
+ 			duel.staging = false;
+ 			duel.chipPeekUntil = 0;
++			duel.spawnPeekUntil = 0;
++			duel.spawnPeekApproachUntil = 0;
+ 			ApplyMove( dropDir, cmd );
+ 			stuckTime = now;
+ 			return true;
+ 		}
+ 	}
++	if ( now < duel.spawnPeekUntil && !duel.enemyVisible && now >= duel.projEvadeUntil && self->pfl.onGround &&
++		 !traversalStarted && !airRecovering && LiquidAtFeet() == 0 && !duel.commitUntil ) {
++		const idVec3 origin = self->GetPhysics()->GetOrigin();
++		const idVec3 toVantage = duel.spawnPeekVantage - origin;
++		if ( toVantage.ToVec2().Length() < 144.f && idMath::Fabs( toVantage.z ) < 64.f ) {
++			ResetStrafeJump();
++			crouchSlideActive = false;
++			if ( now >= duel.stageJiggleUntil ) {
++				duel.stageJiggleSide = -duel.stageJiggleSide;
++				duel.stageJiggleUntil = now + 170 + DecisionRandom().RandomInt( 130 );
++			}
++			idVec3 side = idAngles( 0, aimAngles.yaw + 90.f * duel.stageJiggleSide, 0 ).ToForward();
++			idVec3 pull = toVantage;
++			pull.z = 0.f;
++			const float d = pull.Normalize();
++			idVec3 step = d > 44.f ? ( side * 0.40f + pull * 0.90f ) : side;
++			step.Normalize();
++			if ( !BotMoveDirectionSafe( self, step ) ) {
++				duel.stageJiggleSide = -duel.stageJiggleSide;
++				step = d > 44.f ? ( -side * 0.40f + pull * 0.90f ) : -side;
++				step.Normalize();
++			}
++			if ( BotMoveDirectionSafe( self, step ) ) {
++				ApplyMove( step, cmd );
++			}
++			stuckTime = now;
++			return true;
++		}
++		duel.spawnPeekUntil = 0;
++	}
+ 	if ( now < duel.chipPeekUntil && !duel.enemyVisible && now >= duel.projEvadeUntil && self->pfl.onGround &&
+ 		 !traversalStarted && !airRecovering && LiquidAtFeet() == 0 && !duel.commitUntil ) {
+ 		const idVec3 origin = self->GetPhysics()->GetOrigin();
+diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
+--- a/src/game/bots/DuelPerception.inc
++++ b/src/game/bots/DuelPerception.inc
+@@ -146,6 +146,9 @@
+ 	const int now = gameLocal.time;
+ 	int evidence = self == player ? 3 : 2;
+ 	int number = item->entityNumber;
++	bool heardAudio = false;
++	int heardSector = 0;
++	int heardRange = 0;
+ 	if ( self != player && !InView( self, pos + idVec3( 0, 0, 12 ) ) ) {
+ 		const char *name = item->spawnArgs.GetString( "snd_acquire" );
+ 		if ( !name[0] || !gameLocal.isNewFrame || item->spawnArgs.GetBool( "globalAcquireSound" ) ) return;
+@@ -158,6 +161,9 @@
+ 		};
+ 		int sector, range;
+ 		if ( !hear( pos, sector, range ) ) return;
++		heardAudio = true;
++		heardSector = sector;
++		heardRange = range;
+ 		memory.pickup = { now, 0, -1, sector, range };
+ 		int count = 0;
+ 		for ( int pass = 0; pass < 2 && !count; ++pass ) {
+@@ -186,6 +192,7 @@
+ 						}
+ 					}
+ 				}
++				UpdatePostKillSpawnAudio( self, now, heardSector, heardRange, true, -1 );
+ 				return;
+ 			}
+ 		}
+@@ -220,6 +227,7 @@
+ 					duel.decision = Min( duel.decision, now );
+ 				}
+ 			}
++			UpdatePostKillSpawnAudio( self, now, heardSector, heardRange, true, -1 );
+ 			return;
+ 		}
+ 		evidence = 1;
+@@ -280,6 +288,9 @@
+ 					 node.kind == q4ntum::SmallHealth || node.kind == q4ntum::Shard ) {
+ 					duel.lastEnemyPickupGainTime = now;
+ 				}
++				if ( heardAudio ) {
++					UpdatePostKillSpawnAudio( self, now, heardSector, heardRange, true, i );
++				}
+ 			}
+ 			break;
+ 		}
+@@ -313,6 +324,7 @@
+ 		}
+ 		duel.policy.layout();
+ 		BuildStageCache( self );
++		BuildSpawnCache( self );
+ 	}
+ 	for ( int i = 0; i < int( duel.meta.size() ); ++i ) {
+ 		DuelNodeMeta &meta = duel.meta[i];
+@@ -400,6 +412,7 @@
+ 		duel.denyUntil = 0;
+ 		duel.staging = false;
+ 		duel.chipPeekUntil = 0;
++		DuelClearPostKill( duel );
+ 		if ( duel.shortcut == DUEL_ROCKET ) duel.shortcut = duel.commitUntil = 0;
+ 		const idVec3 newOrigin = visible->GetPhysics()->GetOrigin();
+ 		const idVec3 newVel = visible->GetPhysics()->GetLinearVelocity();
+@@ -467,6 +480,9 @@
+ 		if ( obs.now - duel.lastEvidence > 2400 ) {
+ 			duel.confidence = 0.f;
+ 		}
++		if ( duel.postKillTime > 0 && obs.now - duel.postKillTime > 6500 ) {
++			DuelClearPostKill( duel );
++		}
+ 	}
+ 	while ( duel.cursor != duel.head ) {
+ 		const DuelSound &cue = duel.sounds[duel.cursor++ % DuelMemory::capacity];
+@@ -483,10 +499,15 @@
+ 		duel.cueTime = cue.time;
+ 		duel.cuePoint = duel.threat;
+ 		obs.heard = true;
++		if ( duel.postKillTime > 0 && cue.time - duel.postKillTime >= 300 && cue.time - duel.postKillTime <= 5000 ) {
++			UpdatePostKillSpawnAudio( self, cue.time, cue.sector, cue.range, false, -1 );
++		}
+ 	}
+ 	if ( obs.stack < duel.lastStack - 1 ) {
+ 		duel.lastHitTime = obs.now;
+ 		duel.chipPeekUntil = 0;
++		duel.spawnPeekUntil = 0;
++		duel.spawnPeekApproachUntil = 0;
+ 		duel.nextPlan = 0;
+ 	}
+ 	duel.lastStack = obs.stack;
+@@ -494,6 +515,7 @@
+ 	if ( live && !duel.live ) {
+ 		duel.lastDeath = duel.lastFrag = 0;
+ 		DuelClearEnemyLifeNotes( duel );
++		DuelClearPostKill( duel );
+ 		duel.lastObsEnemyFireTime = 0;
+ 		duel.chipPeekCooldown = 0;
+ 		for ( int g = 0; g < 8; ++g ) {
+@@ -523,6 +545,7 @@
+ 	if ( obs.now >= duel.decision ) {
+ 		const bool padLaunching = !self->pfl.onGround && self->GetPhysics()->GetLinearVelocity().z > 400.f;
+ 		if ( obs.contact || padLaunching || duel.commitUntil > obs.now || duel.staging ||
++			duel.spawnPeekUntil > obs.now || duel.chipPeekUntil > obs.now ||
+ 			!duel.progressTime || ( obs.origin - duel.progress ).LengthSqr() > Square( 72.f ) ) {
+ 			duel.progressTime = obs.now;
+ 			duel.progress = obs.origin;
+diff --git a/src/game/bots/DuelTactics.inc b/src/game/bots/DuelTactics.inc
+--- a/src/game/bots/DuelTactics.inc
++++ b/src/game/bots/DuelTactics.inc
+@@ -84,6 +84,281 @@
+ 	}
+ }
+ 
++void rvBot::BuildSpawnCache( idPlayer *self ) {
++	duel.spawnCache.clear();
++	duel.spawnCacheBuilt = true;
++	if ( !self || !navMesh.IsValid() ) return;
++	const int inst = self->GetInstance();
++	std::vector<idVec3> rawSpots;
++	idEntity *spot = gameLocal.FindEntityUsingDef( NULL, "info_player_deathmatch" );
++	while ( spot ) {
++		if ( spot->GetInstance() == inst ) {
++			idVec3 pos = spot->spawnArgs.GetVector( "origin" );
++			if ( pos == vec3_origin && spot->GetPhysics() ) pos = spot->GetPhysics()->GetOrigin();
++			if ( pos != vec3_origin ) rawSpots.push_back( pos );
++		}
++		spot = gameLocal.FindEntityUsingDef( spot, "info_player_deathmatch" );
++	}
++	if ( rawSpots.empty() ) {
++		const idList<idPlayerStart *> &spots = gameLocal.GetSpawnSpots();
++		for ( int i = 0; i < spots.Num(); ++i ) {
++			if ( !spots[i] || spots[i]->GetInstance() != inst ) continue;
++			idVec3 pos = spots[i]->spawnArgs.GetVector( "origin" );
++			if ( pos == vec3_origin && spots[i]->GetPhysics() ) pos = spots[i]->GetPhysics()->GetOrigin();
++			if ( pos != vec3_origin ) rawSpots.push_back( pos );
++		}
++	}
++	for ( const idVec3 &pos : rawSpots ) {
++		bool dup = false;
++		for ( const auto &ex : duel.spawnCache ) {
++			if ( ( ex.origin - pos ).LengthSqr() < Square( 48.f ) ) {
++				dup = true;
++				break;
++			}
++		}
++		if ( dup ) continue;
++		const int nav = navMesh.FindNearestNode( pos, 192.f );
++		if ( nav < 0 ) continue;
++		DuelSpawnPad pad;
++		pad.origin = pos;
++		pad.navNode = nav;
++		pad.nearestWeaponNode = nav;
++		pad.nearestWeaponPos = navMesh.GetNode( nav ).origin;
++		float bestWepCost = 1400.f;
++		for ( int i = 0; i < int( duel.policy.nodes.size() ); ++i ) {
++			const int g = DuelNodeGun( duel.policy.nodes[i].kind );
++			const int wNav = duel.meta[i].navNode;
++			if ( g < 1 || wNav < 0 || !navMesh.NodeCanReach( nav, wNav ) ) continue;
++			const float rawCost = navMesh.PathCost( nav, wNav, 1400.f );
++			if ( rawCost >= 1400.f ) continue;
++			const float weighted = rawCost * ( g >= 5 ? 0.85f : 1.0f );
++			if ( weighted < bestWepCost ) {
++				bestWepCost = weighted;
++				pad.nearestWeaponNode = wNav;
++				pad.nearestWeaponPos = duel.meta[i].origin;
++			}
++		}
++		const idVec3 padEye = pad.origin + idVec3( 0, 0, 44.f );
++		const idVec3 wepEye = pad.nearestWeaponPos + idVec3( 0, 0, 44.f );
++		std::vector<DuelSpawnOverlook> scored;
++		for ( int n = 0; n < navMesh.NumNodes(); ++n ) {
++			const navNode_t &nv = navMesh.GetNode( n );
++			if ( nv.flags & ( NAVNODE_HAZARD | NAVNODE_TRANSPORT ) ) continue;
++			const idVec3 d = nv.origin - pad.origin;
++			const float horiz = d.ToVec2().Length();
++			if ( horiz < 220.f || horiz > 1350.f || d.z < -128.f || d.z > 420.f ) continue;
++			const int esc = navMesh.EscapeCount( n );
++			if ( esc < 3 ) continue;
++			if ( !navMesh.NodeCanReach( n, pad.navNode ) && !navMesh.NodeCanReach( n, pad.nearestWeaponNode ) ) continue;
++			const idVec3 eye = nv.origin + idVec3( 0, 0, 52.f );
++			const bool seesPad = DuelMapClear( self, eye, padEye );
++			const bool seesWep = DuelMapClear( self, eye, wepEye );
++			if ( !seesPad && !seesWep ) continue;
++			const float elev = d.z >= 48.f ? ( 110.f + Min( 90.f, d.z * 0.45f ) ) : ( d.z >= 0.f ? d.z * 0.8f : d.z * 0.4f );
++			const float rough = elev + esc * 10.f - idMath::Fabs( horiz - 580.f ) * 0.10f;
++			DuelSpawnOverlook ov;
++			ov.navNode = n;
++			ov.origin = nv.origin;
++			ov.lookPoint = seesPad ? padEye : wepEye;
++			ov.dz = d.z;
++			ov.score = rough + ( seesPad ? 60.f : 0.f ) + ( seesWep ? 45.f : 0.f );
++			scored.push_back( ov );
++		}
++		std::sort( scored.begin(), scored.end(), []( const DuelSpawnOverlook &a, const DuelSpawnOverlook &b ) {
++			return a.score > b.score;
++		} );
++		const int pathLimit = Min( int( scored.size() ), 24 );
++		for ( int c = 0; c < pathLimit && pad.overlookCount < 3; ++c ) {
++			const auto &ov = scored[c];
++			bool farEnough = true;
++			for ( int k = 0; k < pad.overlookCount; ++k ) {
++				if ( ( ov.origin - pad.overlooks[k].origin ).LengthSqr() < Square( 220.f ) ) {
++					farEnough = false;
++					break;
++				}
++			}
++			if ( !farEnough ) continue;
++			const float costPad = navMesh.NodeCanReach( ov.navNode, pad.navNode )
++				? navMesh.PathCost( ov.navNode, pad.navNode, 1650.f ) : 1650.f;
++			const float costWep = navMesh.NodeCanReach( ov.navNode, pad.nearestWeaponNode )
++				? navMesh.PathCost( ov.navNode, pad.nearestWeaponNode, 1650.f ) : 1650.f;
++			if ( Min( costPad, costWep ) >= 1650.f ) continue;
++			pad.overlooks[pad.overlookCount++] = ov;
++		}
++		duel.spawnCache.push_back( pad );
++	}
++	if ( bot_duelStats.GetBool() ) {
++		int totalOv = 0;
++		for ( const auto &p : duel.spawnCache ) totalOv += p.overlookCount;
++		gameLocal.Printf( "DUEL_SPAWNCACHE %d pads=%d overlooks=%d\n", clientNum, int( duel.spawnCache.size() ), totalOv );
++	}
++}
++
++int rvBot::SelectPostKillFarSpawn( const idVec3 &origin, unsigned skipMask, float &outConf ) const {
++	outConf = 0.f;
++	const int n = int( duel.spawnCache.size() );
++	if ( n <= 0 || !navMesh.IsValid() ) return -1;
++	const int myNode = navMesh.SnapNode( origin );
++	std::vector<std::pair<float, int>> ranked;
++	ranked.reserve( n );
++	for ( int i = 0; i < n; ++i ) {
++		const idVec3 &p = duel.spawnCache[i].origin;
++		const float dSelf = ( p - duel.postKillSelfPos ).LengthSqr();
++		const float dEnemy = ( p - duel.postKillEnemyPos ).LengthSqr();
++		ranked.push_back( { dSelf + 0.10f * dEnemy, i } );
++	}
++	std::sort( ranked.begin(), ranked.end(), []( const std::pair<float, int> &a, const std::pair<float, int> &b ) {
++		return a.first > b.first;
++	} );
++	const int farCount = Min( n, Max( 2, Min( 3, Max( 2, n / 2 ) ) ) );
++	int bestIdx = -1;
++	float bestScore = -1e30f;
++	for ( int r = 0; r < farCount; ++r ) {
++		const int idx = ranked[r].second;
++		if ( idx < 32 && ( skipMask & ( 1u << idx ) ) ) continue;
++		const auto &pad = duel.spawnCache[idx];
++		const int goalNav = pad.nearestWeaponNode >= 0 ? pad.nearestWeaponNode : pad.navNode;
++		if ( myNode >= 0 && !navMesh.NodeCanReach( myNode, goalNav ) ) continue;
++		const float eta = ( pad.nearestWeaponPos - origin ).Length() / 320.f;
++		const float sc = ( 1.0f - 0.14f * r ) - eta * 0.18f;
++		if ( sc > bestScore ) {
++			bestScore = sc;
++			bestIdx = idx;
++		}
++	}
++	if ( bestIdx >= 0 ) {
++		outConf = 0.45f;
++	}
++	return bestIdx;
++}
++
++void rvBot::BeginPostKillWindow( idPlayer *self, int now ) {
++	if ( !self ) return;
++	const bool live = gameLocal.mpGame.GetGameState() &&
++		gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON;
++	if ( !live ) return;
++	const idVec3 lastSightPos = ( duel.lastSight > 0 && now - duel.lastSight <= 2500 )
++		? duel.sight : self->GetPhysics()->GetOrigin();
++	DuelClearPostKill( duel );
++	duel.postKillTime = now;
++	duel.postKillSelfPos = self->GetPhysics()->GetOrigin();
++	duel.postKillEnemyPos = lastSightPos;
++	if ( !duel.spawnCache.empty() ) {
++		duel.inferredSpawnIdx = SelectPostKillFarSpawn( duel.postKillSelfPos, 0, duel.inferredSpawnConf );
++	}
++	duel.decision = Min( duel.decision, now );
++	duel.nextPlan = 0;
++}
++
++void rvBot::UpdatePostKillSpawnAudio( idPlayer *self, int now, int sector, int range, bool isPickup, int uniqueNodeIdx ) {
++	if ( !self || duel.postKillTime <= 0 || duel.enemyVisible || duel.spawnCache.empty() ) return;
++	const int dt = now - duel.postKillTime;
++	if ( dt < 300 || dt > 5000 ) return;
++	const int n = int( duel.spawnCache.size() );
++	const idVec3 ear = self->GetEyePosition();
++	const idVec3 cueDir = idAngles( 0, sector * 30.f, 0 ).ToForward();
++	const float cueDist = 96.f + 192.f * range;
++	const bool hasItemPos = uniqueNodeIdx >= 0 && uniqueNodeIdx < int( duel.meta.size() );
++	const idVec3 itemPos = hasItemPos ? duel.meta[uniqueNodeIdx].origin : vec3_zero;
++
++	std::vector<std::pair<float, int>> ranked;
++	ranked.reserve( n );
++	for ( int i = 0; i < n; ++i ) {
++		const float dSelf = ( duel.spawnCache[i].origin - duel.postKillSelfPos ).LengthSqr();
++		ranked.push_back( { dSelf, i } );
++	}
++	std::sort( ranked.begin(), ranked.end(), []( const std::pair<float, int> &a, const std::pair<float, int> &b ) {
++		return a.first > b.first;
++	} );
++	std::vector<int> farRank( n, n );
++	for ( int r = 0; r < n; ++r ) {
++		farRank[ranked[r].second] = r;
++	}
++	const int farHalf = Max( 1, n / 2 );
++	const float exitWeight = idMath::ClampFloat( 0.f, 1.f, ( dt - 1200.f ) / 2800.f );
++
++	int bestIdx = -1;
++	float bestScore = -1e30f;
++	for ( int i = 0; i < n; ++i ) {
++		const auto &pad = duel.spawnCache[i];
++		const idVec3 midPos = pad.origin * ( 1.f - exitWeight ) + pad.nearestWeaponPos * exitWeight;
++		const idVec3 tests[3] = { pad.origin, pad.nearestWeaponPos, midPos };
++		float acousticBest = -1e30f;
++		for ( int t = 0; t < 3; ++t ) {
++			float sc = 0.f;
++			int pSec = 0, pRng = 0;
++			if ( DuelHear( ear, tests[t], 2400.f, pSec, pRng ) ) {
++				const int ds = Min( abs( pSec - sector ), 12 - abs( pSec - sector ) );
++				const int dr = abs( pRng - range );
++				if ( ds == 0 && dr == 0 ) sc += 3.2f;
++				else if ( ds <= 1 && dr <= 1 ) sc += 2.3f - ds * 0.45f - dr * 0.45f;
++				else if ( ds <= 2 && dr <= 2 ) sc += 1.0f - ds * 0.25f - dr * 0.25f;
++			}
++			idVec3 delta = tests[t] - ear;
++			const float dist = delta.Length();
++			idVec3 flat( delta.x, delta.y, 0.f );
++			if ( flat.Normalize() > 0.f ) {
++				const float align = flat * cueDir;
++				const float dErr = idMath::Fabs( dist - cueDist );
++				if ( align > 0.65f && dErr < 480.f ) {
++					sc += ( align - 0.50f ) * 2.2f + ( 1.f - dErr / 480.f ) * 0.9f;
++				}
++			}
++			if ( t == 0 ) sc += ( 1.f - exitWeight ) * 0.35f;
++			else if ( t == 1 ) sc += exitWeight * 0.40f;
++			if ( sc > acousticBest ) acousticBest = sc;
++		}
++		float total = acousticBest + ( farRank[i] < farHalf ? 1.15f : -0.35f );
++		if ( hasItemPos ) {
++			const float dWep = ( itemPos - pad.nearestWeaponPos ).Length();
++			const float dPad = ( itemPos - pad.origin ).Length();
++			if ( dWep <= 128.f ) total += 3.2f;
++			else if ( dPad <= 600.f ) total += 2.2f * ( 1.f - dPad / 600.f );
++		}
++		if ( total > bestScore ) {
++			bestScore = total;
++			bestIdx = i;
++		}
++	}
++	if ( bestIdx >= 0 && bestScore >= 2.0f ) {
++		const bool changed = bestIdx != duel.inferredSpawnIdx || duel.inferredSpawnAudioTime < duel.postKillTime;
++		if ( bestIdx != duel.spawnPeekPad ) {
++			duel.spawnPeekUntil = 0;
++			duel.spawnPeekApproachUntil = 0;
++		}
++		duel.inferredSpawnIdx = bestIdx;
++		duel.inferredSpawnConf = idMath::ClampFloat( 0.65f, 0.95f,
++			0.55f + bestScore * 0.07f + ( isPickup ? 0.08f : 0.f ) );
++		duel.inferredSpawnAudioTime = now;
++		if ( bestIdx < 32 ) duel.spawnCheckedMask &= ~( 1u << bestIdx );
++		if ( changed ) {
++			duel.decision = Min( duel.decision, now );
++			duel.nextPlan = 0;
++		}
++	}
++}
++
++bool rvBot::FindSpawnOverlook( const idVec3 &origin, int padIdx, float maxTravel, int &outOverlookIdx ) const {
++	outOverlookIdx = -1;
++	if ( !navMesh.IsValid() || padIdx < 0 || padIdx >= int( duel.spawnCache.size() ) ) return false;
++	const auto &pad = duel.spawnCache[padIdx];
++	if ( pad.overlookCount <= 0 ) return false;
++	const int myNode = navMesh.SnapNode( origin );
++	float bestSc = -1e30f;
++	for ( int k = 0; k < pad.overlookCount; ++k ) {
++		const auto &ov = pad.overlooks[k];
++		const float dist = ( ov.origin - origin ).Length();
++		if ( dist > maxTravel ) continue;
++		if ( myNode >= 0 && !navMesh.NodeCanReach( myNode, ov.navNode ) ) continue;
++		const float sc = ov.score - dist * 0.25f;
++		if ( sc > bestSc ) {
++			bestSc = sc;
++			outOverlookIdx = k;
++		}
++	}
++	return outOverlookIdx >= 0;
++}
++
+ bool rvBot::DuelFindStageCandidate( idPlayer *self, const DuelObservation &obs, int onlyNode,
+ 		int &outStageIdx, int &outPerchIdx ) const {
+ 	outStageIdx = -1;
+@@ -263,11 +538,58 @@
+ 				idMath::Fabs( dest.z - obs.origin.z ) < 48.f;
+ 		}
+ 	} else if ( row == 9 ) {
+-		const idVec3 targetPt( duel.policy.target[0], duel.policy.target[1], duel.policy.target[2] );
+-		const int exitNode = navMesh.FindNearestNode( targetPt, 384.f );
+-		if ( exitNode >= 0 ) {
+-			dest = navMesh.GetNode( exitNode ).origin;
++		if ( !warmup && duel.postKillBranch == 2 && duel.postKillTime > 0 && duel.spawnHuntDest != vec3_zero ) {
++			dest = duel.spawnHuntDest;
+ 			validDest = true;
++			const bool atDest = ( dest - obs.origin ).ToVec2().Length() < 96.f &&
++				idMath::Fabs( dest.z - obs.origin.z ) < 48.f;
++			if ( duel.spawnPeekApproachUntil > obs.now && atDest &&
++				 duel.spawnPeekPad >= 0 && duel.spawnPeekPad < int( duel.spawnCache.size() ) &&
++				 duel.spawnPeekOverlook >= 0 && duel.spawnPeekOverlook < duel.spawnCache[duel.spawnPeekPad].overlookCount ) {
++				const auto &ov = duel.spawnCache[duel.spawnPeekPad].overlooks[duel.spawnPeekOverlook];
++				if ( duel.spawnPeekDoneTime != duel.postKillTime &&
++					 DuelMapClear( self, self->GetEyePosition(), ov.lookPoint ) ) {
++					ResetStrafeJump();
++					crouchSlideActive = false;
++					duel.spawnPeekUntil = obs.now + 1400 + DecisionRandom().RandomInt( 350 );
++					duel.spawnPeekDoneTime = duel.postKillTime;
++					duel.spawnPeekApproachUntil = 0;
++					duel.spawnPeekPoint = ov.lookPoint;
++					duel.spawnPeekVantage = ov.origin;
++					if ( bot_duelStats.GetBool() ) {
++						gameLocal.Printf( "DUEL_SPAWNPEEK %d %d pad=%d ov=%d dist=%.0f\n", clientNum, obs.now,
++							duel.spawnPeekPad, duel.spawnPeekOverlook, ( ov.lookPoint - self->GetEyePosition() ).Length() );
++					}
++				}
++			} else if ( duel.spawnPeekUntil <= obs.now && duel.spawnPeekApproachUntil <= obs.now &&
++				 ( dest - obs.origin ).ToVec2().Length() < 160.f && idMath::Fabs( dest.z - obs.origin.z ) < 72.f ) {
++				if ( duel.inferredSpawnIdx >= 0 && duel.inferredSpawnIdx < 32 ) {
++					duel.spawnCheckedMask |= ( 1u << duel.inferredSpawnIdx );
++				}
++				if ( obs.now - duel.postKillTime < 4200 ) {
++					float nextConf = 0.f;
++					const int nextPad = SelectPostKillFarSpawn( obs.origin, duel.spawnCheckedMask, nextConf );
++					if ( nextPad >= 0 ) {
++						duel.inferredSpawnIdx = nextPad;
++						duel.inferredSpawnConf = nextConf;
++						duel.decision = obs.now;
++						duel.nextPlan = 0;
++					} else {
++						DuelClearPostKill( duel );
++						duel.decision = obs.now;
++					}
++				} else {
++					DuelClearPostKill( duel );
++					duel.decision = obs.now;
++				}
++			}
++		} else {
++			const idVec3 targetPt( duel.policy.target[0], duel.policy.target[1], duel.policy.target[2] );
++			const int exitNode = navMesh.FindNearestNode( targetPt, 384.f );
++			if ( exitNode >= 0 ) {
++				dest = navMesh.GetNode( exitNode ).origin;
++				validDest = true;
++			}
+ 		}
+ 	} else if ( nodeIdx >= 0 ) {
+ 		const auto &node = duel.policy.nodes[nodeIdx];
+@@ -388,6 +710,26 @@
+ 			return;
+ 		}
+ 		if ( nodeIdx >= 0 ) duel.meta[nodeIdx].avoidUntil = obs.now + 5000;
++		else if ( row == 9 && duel.postKillBranch == 2 && duel.inferredSpawnIdx >= 0 ) {
++			if ( duel.spawnPeekApproachUntil > obs.now ) {
++				duel.spawnPeekDoneTime = duel.postKillTime;
++				duel.spawnPeekApproachUntil = 0;
++			}
++			duel.spawnPeekUntil = 0;
++			if ( duel.inferredSpawnIdx < 32 ) {
++				duel.spawnCheckedMask |= ( 1u << duel.inferredSpawnIdx );
++			}
++			float nextConf = 0.f;
++			const int nextPad = SelectPostKillFarSpawn( obs.origin, duel.spawnCheckedMask, nextConf );
++			if ( nextPad >= 0 ) {
++				duel.inferredSpawnIdx = nextPad;
++				duel.inferredSpawnConf = nextConf;
++			} else {
++				DuelClearPostKill( duel );
++			}
++			duel.decision = obs.now;
++			duel.nextPlan = 0;
++		}
+ 	}
+ }
+ 
+diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+--- a/src/game/bots/LivePolicy.inc
++++ b/src/game/bots/LivePolicy.inc
+@@ -417,6 +417,9 @@
+ 	}
+ 	if ( m.marginKnown && s.margin > m.lastMargin ) {
+ 		DuelClearEnemyLifeNotes( duel );
++		if ( duel.postKillTime <= 0 || obs.now - duel.postKillTime > 600 ) {
++			BeginPostKillWindow( self, obs.now );
++		}
+ 	}
+ 	const Input input = m.encode( s );
+ 	duel.estimate = int( input.obs[36] * 400.f );
+@@ -549,6 +552,123 @@
+ 			++feasibleRoutes;
+ 		}
+ 	}
++	duel.postKillBranch = 0;
++	bool postKillMajor55 = false;
++	bool postKillMajorUrgent45 = false;
++	const bool postKillActive = !warmup && duel.postKillTime > 0 &&
++		obs.now - duel.postKillTime <= 6500 && !duel.enemyVisible && !obs.contact;
++	if ( postKillActive ) {
++		if ( duel.spawnPeekApproachUntil > 0 && obs.now >= duel.spawnPeekApproachUntil ) {
++			duel.spawnPeekDoneTime = duel.postKillTime;
++			duel.spawnPeekApproachUntil = 0;
++		}
++		for ( int i = 0; i < int( m.nodes.size() ); ++i ) {
++			const Node &n = m.nodes[i];
++			if ( n.kind > Yellow || !routeMask[n.row] ) continue;
++			const DuelNodeMeta &meta = duel.meta[i];
++			if ( DuelNodeCheckedEmpty( n, meta, obs.now ) ) continue;
++			const float eta = ( meta.origin - obs.origin ).Length() / 320.f;
++			const float rem = DuelNodeRemaining( n, meta, obs.now );
++			const bool knownTimer = DuelNodeHasKnownTimer( n, obs.now );
++			const bool confirmedAvail = meta.observed == 1 || knownTimer;
++			const bool maybeUpNear = meta.missingAt == 0 && eta <= 3.0f;
++			if ( !confirmedAvail && !maybeUpNear ) continue;
++			if ( rem <= 5.5f && rem <= eta + 3.0f ) {
++				postKillMajor55 = true;
++			}
++			if ( rem < 4.5f ) {
++				if ( n.kind <= Red && eta <= 4.2f ) {
++					postKillMajorUrgent45 = true;
++				} else if ( n.kind == Yellow && eta <= 2.6f && s.armor < 135 ) {
++					postKillMajorUrgent45 = true;
++				}
++			}
++		}
++		const bool padMasked = duel.inferredSpawnIdx >= 0 && duel.inferredSpawnIdx < 32 &&
++			( duel.spawnCheckedMask & ( 1u << duel.inferredSpawnIdx ) ) != 0;
++		const bool canBranchB = obs.stack >= 135 && armedCore && !postKillMajorUrgent45 &&
++			!m.weak && !criticallyWeak && !padMasked &&
++			duel.inferredSpawnIdx >= 0 && duel.inferredSpawnIdx < int( duel.spawnCache.size() );
++		if ( canBranchB ) {
++			const auto &pad = duel.spawnCache[duel.inferredSpawnIdx];
++			const bool hasRG = s.owned[6] && s.ammo[6] >= 1;
++			if ( duel.spawnPeekUntil > obs.now && hasRG ) {
++				duel.postKillBranch = 2;
++				duel.spawnHuntDest = duel.spawnPeekVantage;
++			} else {
++				int peekPadIdx = duel.inferredSpawnIdx;
++				int ovIdx = -1;
++				bool foundOv = false;
++				if ( hasRG && duel.spawnPeekDoneTime != duel.postKillTime && obs.now - duel.postKillTime <= 4500 ) {
++					foundOv = FindSpawnOverlook( obs.origin, peekPadIdx, 350.f, ovIdx );
++					if ( !foundOv && duel.inferredSpawnAudioTime < duel.postKillTime ) {
++						const unsigned skip = peekPadIdx >= 0 && peekPadIdx < 32
++							? ( duel.spawnCheckedMask | ( 1u << peekPadIdx ) ) : duel.spawnCheckedMask;
++						float altConf = 0.f;
++						const int altPad = SelectPostKillFarSpawn( obs.origin, skip, altConf );
++						if ( altPad >= 0 && FindSpawnOverlook( obs.origin, altPad, 350.f, ovIdx ) ) {
++							peekPadIdx = altPad;
++							duel.inferredSpawnIdx = altPad;
++							duel.inferredSpawnConf = altConf;
++							foundOv = true;
++						}
++					}
++				}
++				if ( foundOv ) {
++					const auto &ov = duel.spawnCache[peekPadIdx].overlooks[ovIdx];
++					duel.postKillBranch = 2;
++					duel.spawnPeekPad = peekPadIdx;
++					duel.spawnPeekOverlook = ovIdx;
++					duel.spawnHuntDest = ov.origin;
++					duel.spawnPeekPoint = ov.lookPoint;
++					duel.spawnPeekVantage = ov.origin;
++					const bool atOv = ( ov.origin - obs.origin ).ToVec2().Length() < 96.f &&
++						idMath::Fabs( ov.origin.z - obs.origin.z ) < 48.f;
++					if ( atOv && DuelMapClear( self, self->GetEyePosition(), ov.lookPoint ) ) {
++						ResetStrafeJump();
++						crouchSlideActive = false;
++						duel.spawnPeekUntil = obs.now + 1400 + DecisionRandom().RandomInt( 350 );
++						duel.spawnPeekDoneTime = duel.postKillTime;
++						duel.spawnPeekApproachUntil = 0;
++						if ( bot_duelStats.GetBool() ) {
++							gameLocal.Printf( "DUEL_SPAWNPEEK %d %d pad=%d ov=%d dist=%.0f\n", clientNum, obs.now,
++								duel.spawnPeekPad, duel.spawnPeekOverlook, ( ov.lookPoint - self->GetEyePosition() ).Length() );
++						}
++					} else if ( duel.spawnPeekApproachUntil <= 0 ) {
++						duel.spawnPeekApproachUntil = obs.now + 1300;
++					}
++				} else {
++					duel.spawnPeekApproachUntil = 0;
++					const bool useExit = pad.nearestWeaponNode >= 0 &&
++						( obs.now - duel.postKillTime >= 1100 || duel.inferredSpawnAudioTime >= duel.postKillTime );
++					const int destNav = useExit ? pad.nearestWeaponNode : pad.navNode;
++					const idVec3 destPos = useExit ? pad.nearestWeaponPos : pad.origin;
++					const bool reachable = myNode < 0 || navMesh.NodeCanReach( myNode, destNav );
++					const bool audioNarrowed = duel.inferredSpawnAudioTime >= duel.postKillTime &&
++						duel.inferredSpawnConf >= 0.60f;
++					const bool geoClose = ( destPos - obs.origin ).Length() <= 1350.f;
++					if ( reachable && ( audioNarrowed || geoClose ) ) {
++						duel.postKillBranch = 2;
++						duel.spawnHuntDest = destPos;
++					}
++				}
++			}
++		}
++		if ( duel.postKillBranch == 0 && ( obs.stack < 135 || postKillMajor55 || !armedCore ) ) {
++			duel.postKillBranch = 1;
++		}
++		if ( duel.postKillBranch == 1 && routeMask[9] && feasibleRoutes > 1 ) {
++			routeMask[9] = false;
++			--feasibleRoutes;
++		} else if ( duel.postKillBranch == 2 && !routeMask[9] ) {
++			routeMask[9] = true;
++			++feasibleRoutes;
++		}
++	}
++	if ( duel.postKillBranch != 2 ) {
++		duel.spawnPeekUntil = 0;
++		duel.spawnPeekApproachUntil = 0;
++	}
+ 	int stageItemIdx = -1, stagePerchIdx = -1;
+ 	if ( !warmup && !m.weak && !naked && !criticallyWeak && !obs.contact &&
+ 		 DuelFindStageCandidate( self, obs, -1, stageItemIdx, stagePerchIdx ) ) {
+@@ -678,8 +798,29 @@
+ 					sc += ( ( n.kind == Bubble || n.kind == LargeHealth || n.kind == Yellow ) ? 1.3f : 0.8f ) / ( 1.f + eta * 0.45f );
+ 				}
+ 			}
+-		} else if ( i == 9 && confirmedWeak ) {
+-			sc += 2.5f;
++			if ( duel.postKillBranch == 1 ) {
++				if ( n.kind <= Red && rem <= 5.5f && !DuelNodeCheckedEmpty( n, meta, obs.now ) ) {
++					sc += ( 3.2f + ( obs.stack < 135 || rem <= 1.5f ? 0.9f : 0.f ) ) / ( 1.f + eta * 0.28f );
++				} else if ( n.kind == Yellow && rem <= 5.5f && !DuelNodeCheckedEmpty( n, meta, obs.now ) ) {
++					sc += ( 2.2f + ( s.armor < 75 ? 0.8f : 0.f ) ) / ( 1.f + eta * 0.35f );
++				} else if ( obs.stack < 135 || !armedCore ) {
++					if ( obs.stack < 135 && ( n.kind == Bubble || n.kind == LargeHealth ) && s.hp < 100 && rem <= eta + 2.0f ) {
++						sc += 2.0f / ( 1.f + eta * 0.40f );
++					} else if ( g >= 1 && !s.owned[g] && rem <= eta + 1.5f ) {
++						sc += ( g >= 5 ? 2.2f : 1.4f ) / ( 1.f + eta * 0.40f );
++					} else if ( obs.stack < 135 && n.kind == Ammo && meta.ammoGun >= 5 && s.owned[meta.ammoGun] &&
++						 s.ammo[meta.ammoGun] <= DuelLowAmmoThreshold( meta.ammoGun ) && rem <= eta + 1.5f ) {
++						sc += 1.5f / ( 1.f + eta * 0.45f );
++					}
++				}
++			}
++		} else if ( i == 9 ) {
++			if ( duel.postKillBranch == 2 ) {
++				const float base = input.mask[9] ? Max( p.utility[9], 1.5f ) : 1.5f;
++				sc = base + 3.5f + duel.inferredSpawnConf * 2.0f + ( duel.spawnPeekUntil > obs.now ? 5.0f : 0.f );
++			} else if ( confirmedWeak ) {
++				sc += 2.5f;
++			}
+ 		}
+ 		if ( i == duel.targetRow && pathCorner < path.Num() ) sc += 0.35f;
+ 		if ( sc > bestRouteScore ) {
+@@ -688,6 +829,13 @@
+ 		}
+ 	}
+ 	duel.chosenRoute = bestRoute;
++	if ( duel.postKillBranch > 0 && bot_duelStats.GetBool() ) {
++		gameLocal.Printf( "DUEL_POSTKILL %d %d %c stack=%d major55=%d row=%d spawn=%d conf=%.2f audio=%d peek=%d\n",
++			clientNum, obs.now, duel.postKillBranch == 1 ? 'A' : 'B', obs.stack, postKillMajor55 ? 1 : 0,
++			bestRoute, duel.inferredSpawnIdx, duel.inferredSpawnConf,
++			duel.inferredSpawnAudioTime >= duel.postKillTime ? 1 : 0,
++			duel.spawnPeekUntil > obs.now ? 1 : 0 );
++	}
+ 
+ 	bool airborneOpen = false;
+ 	const bool hasPunishGun = wMask[6] || ( wMask[7] && range <= 740.f );
+@@ -702,10 +850,20 @@
+ 	const bool hasCoreUsable = wMask[5] || wMask[6] || wMask[7];
+ 	int bestGun = -1;
+ 	float bestGunScore = -1e30f;
++	const float huntDist = duel.postKillBranch == 2 ? ( duel.spawnHuntDest - obs.origin ).Length() : range;
+ 	for ( int g = 0; g < 8; ++g ) {
+ 		if ( !weaponMask[g] ) continue;
+ 		float sc = p.weapon[g] + DuelOpenSpaceWeaponBias( openSpace, airborneOpen, range, g ) +
+ 			DuelFullArsenalWeaponBias( g, range, hasCoreUsable, armedAny, duel.estimate, foeDz );
++		if ( duel.postKillBranch == 2 && !duel.enemyVisible ) {
++			if ( duel.spawnPeekUntil > obs.now || duel.spawnPeekApproachUntil > obs.now ) {
++				if ( g == 6 ) sc += 4.0f;
++			} else {
++				if ( g == 5 && s.ammo[5] >= 3 ) sc += 1.1f;
++				else if ( g == 6 && huntDist >= 520.f && s.ammo[6] >= 1 ) sc += 0.9f;
++				else if ( g == 7 && huntDist <= 560.f && s.ammo[7] >= 35 ) sc += 0.7f;
++			}
++		}
+ 		if ( sc > bestGunScore ) {
+ 			bestGunScore = sc;
+ 			bestGun = g;

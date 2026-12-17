@@ -1,0 +1,816 @@
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index 3e6318a..44b897c 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Balanço e inclinação"
++	"#str_234267"	"Ocultar cadáveres"
++	"#str_234268"	"Move a câmera ao andar, desviar e aterrissar. A arma se move separadamente."
++	"#str_234269"	"Oculta corpos só neste cliente. Aliados congelados continuam visíveis."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index 2ba25bb..74d05bf 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Pohupování a náklon kamery"
++	"#str_234267"	"Skrýt těla hráčů"
++	"#str_234268"	"Pohyb kamery při chůzi, úkrocích a dopadu. Pohyb zbraně se nastavuje zvlášť."
++	"#str_234269"	"Skryje těla pouze u vás. Zmrazení spoluhráči zůstanou viditelní."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index 14382ae..b2f3e9c 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Camera bob and tilt"
++	"#str_234267"	"Hide player corpses"
++	"#str_234268"	"Allow camera movement from walking, strafing and landing. Weapon bob is independent."
++	"#str_234269"	"Hide dead players on this client. Frozen teammates remain visible."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index edec192..d1620aa 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -2757,5 +2757,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Balancement et inclinaison"
++	"#str_234267"	"Masquer les corps"
++	"#str_234268"	"Anime la caméra lors des déplacements et des réceptions, indépendamment de l’arme."
++	"#str_234269"	"Masque les corps localement. Les alliés gelés restent visibles."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index 29c1bfd..ecfe67c 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Kamerawippen und Neigung"
++	"#str_234267"	"Spielerleichen ausblenden"
++	"#str_234268"	"Bewegt die Kamera beim Gehen, Ausweichen und Landen. Die Waffe bewegt sich unabhängig."
++	"#str_234269"	"Blendet Leichen nur lokal aus. Eingefrorene Mitspieler bleiben sichtbar."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 15470ff..901744d 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Kamera ringása és dőlése"
++	"#str_234267"	"Holttestek elrejtése"
++	"#str_234268"	"Kameramozgás járáskor, oldalazáskor és földet éréskor. A fegyver külön mozog."
++	"#str_234269"	"Csak helyben rejti el a testeket. A fagyott csapattársak láthatók maradnak."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index 6d1d4e1..15d8277 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -2757,5 +2757,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Oscillazione e inclinazione"
++	"#str_234267"	"Nascondi cadaveri"
++	"#str_234268"	"Muove la visuale durante gli spostamenti e gli atterraggi, indipendentemente dall’arma."
++	"#str_234269"	"Nasconde i corpi solo localmente. Gli alleati congelati restano visibili."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index 33b9d07..1dd7cb0 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -2807,5 +2807,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Kołysanie i przechyły"
++	"#str_234267"	"Ukryj zwłoki graczy"
++	"#str_234268"	"Ruch kamery podczas chodzenia, uników i lądowania. Broń porusza się niezależnie."
++	"#str_234269"	"Ukrywa zwłoki tylko lokalnie. Zamrożeni sojusznicy pozostają widoczni."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index d5b7358..36e4175 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Качание и наклон камеры"
++	"#str_234267"	"Скрыть тела игроков"
++	"#str_234268"	"Движение камеры при ходьбе, уклонении и приземлении. Оружие движется отдельно."
++	"#str_234269"	"Скрывает тела только у вас. Замороженные союзники остаются видимыми."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index 7cc402f..c76be38 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Balanceo e inclinación"
++	"#str_234267"	"Ocultar cadáveres"
++	"#str_234268"	"Mueve la cámara al caminar, esquivar y aterrizar. El arma se mueve por separado."
++	"#str_234269"	"Oculta los cuerpos solo aquí. Los aliados congelados siguen visibles."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index cf9002a..8049fc3 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Kamera salınımı ve eğimi"
++	"#str_234267"	"Cesetleri gizle"
++	"#str_234268"	"Yürürken, yana giderken ve yere inerken kamera hareket eder. Silah bağımsızdır."
++	"#str_234269"	"Cesetleri yalnızca burada gizler. Donmuş takım arkadaşları görünür kalır."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index ca9a747..1e510a6 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -2743,5 +2743,9 @@
+ 	"#str_234262"	"Double Vision"
+ 	"#str_234263"	"Classic Dynamic Lights"
+ 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_234266"	"Хитання й нахил камери"
++	"#str_234267"	"Сховати тіла гравців"
++	"#str_234268"	"Рух камери під час ходьби, ухилення та приземлення. Зброя рухається окремо."
++	"#str_234269"	"Приховує тіла лише у вас. Заморожені союзники залишаються видимими."
+ 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+ }
+diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
+index a3884c2..4ffcb8c 100644
+--- a/src/framework/Session.cpp
++++ b/src/framework/Session.cpp
+@@ -12075,6 +12075,9 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
+ 		{ "cl_player_brightskin_team_color",  "0.05 1 0.22", 0 },
+ 		{ "g_gunViewStyle",			"0",	CVAR_INTEGER | CVAR_NOCHEAT },
+ 		{ "g_weaponFovEffect",		"0",	CVAR_BOOL },
++		{ "cl_viewBob", "0", CVAR_BOOL | CVAR_NOCHEAT },
++		{ "cl_hideCorpses", "0", CVAR_BOOL | CVAR_NOCHEAT },
++		{ "g_viewKick", "0", CVAR_FLOAT },
+ 		{ "cl_gunBob",				"1",	CVAR_FLOAT | CVAR_NOCHEAT },
+ 		{ "g_doubleVision",			"1",	CVAR_BOOL },
+ 		{ "g_classicDynamicLights",	"1",	CVAR_BOOL }
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index 9b0e9cd..ea11fdb 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -10787,6 +10787,8 @@ static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setti
+ 				cvarSystem->SetCVarInteger( "si_fps", 240, CVAR_ARCHIVE );
+ 				cvarSystem->SetCVarInteger( "si_itemTimers", 1, CVAR_ARCHIVE );
+ 				cvarSystem->SetCVarBool( "g_doubleVision", false, CVAR_ARCHIVE );
++				cvarSystem->SetCVarBool( "g_classicDynamicLights", false, CVAR_ARCHIVE );
++				cvarSystem->SetCVarBool( "cl_viewBob", false, CVAR_ARCHIVE );
+ 			}
+ 			return;
+ 		}
+diff --git a/src/game/ClassicLights.cpp b/src/game/ClassicLights.cpp
+index 9d29f02..b46abdc 100644
+--- a/src/game/ClassicLights.cpp
++++ b/src/game/ClassicLights.cpp
+@@ -67,6 +67,7 @@ typedef struct classicFlash_s {
+ 	idEntityPtr<idEntity>	suppressed[ MAX_CLASSIC_FLASH_SUPPRESS ];
+ } classicFlash_t;
+ 
++idEntityPtr<idEntity> classicBoltLeaders[MAX_INSTANCES][8];
+ static classicFlash_t	classicFlashes[ MAX_CLASSIC_FLASHES ];
+ static bool				classicFlashesInitialized = false;
+ 
+@@ -552,6 +553,7 @@ static void G_RaiseClassicFlash( const idVec3 &origin, const idVec3 &color, floa
+ 	}
+ 
+ 	memset( &flash->light, 0, sizeof( flash->light ) );
++	flash->light.combatSource = explosion ? 3 : 4;
+ 	flash->light.shader			= shader;
+ 	flash->light.pointLight		= true;
+ 	flash->light.origin			= origin;
+@@ -654,6 +656,16 @@ void G_ClassicExplosionFlash( const idDict &spawnArgs, const idVec3 &origin, flo
+ 		return;
+ 	}
+ 
++	// Reuse the live burst across rapid hits, beyond the generic 50 ms
++	// detonation/FX deduplication window. Do not mask an unrelated blast.
++	if ( gameLocal.isMultiplayer && classicFlashesInitialized &&
++			idStr::FindText( spawnArgs.GetString( "classname" ), "hyperblaster", false ) >= 0 ) {
++		for ( const classicFlash_t &flash : classicFlashes ) {
++			if ( flash.explosion && !flash.generic && flash.endTime > gameLocal.time &&
++					flash.color == profile.burstColor &&
++					( flash.light.origin - origin ).LengthSqr() <= Square( CLASSIC_FLASH_MERGE_DIST ) ) return;
++		}
++	}
+ 	G_RaiseClassicFlash( origin, profile.burstColor, radius * G_ClassicLightScale(), profile.burstTime,
+ 		true, false, 0, G_DynamicLightShadowsEnabled() );
+ }
+@@ -841,6 +853,9 @@ G_FreeClassicLights
+ ================
+ */
+ void G_FreeClassicLights( void ) {
++	for ( auto &instance : classicBoltLeaders ) {
++		for ( auto &leader : instance ) leader = NULL;
++	}
+ 	if ( !classicFlashesInitialized ) {
+ 		return;
+ 	}
+diff --git a/src/game/CombatProfile.h b/src/game/CombatProfile.h
+new file mode 100644
+index 0000000..d16ea25
+--- /dev/null
++++ b/src/game/CombatProfile.h
+@@ -0,0 +1,21 @@
++#pragma once
++
++// Simulation can run zero or several times per rendered frame. Report each
++// invocation separately, including early exits during prediction catch-up.
++class CombatProfileScope {
++	const char *stage;
++	double start;
++public:
++	explicit CombatProfileScope( const char *name ) : stage( name ) {
++		static const bool enabled = getenv( "Q4M_PROFILE" ) != NULL;
++		start = enabled ? idLib::sys->GetClockTicks() : 0.0;
++	}
++	~CombatProfileScope() {
++		if ( !start ) return;
++		const double elapsed = idLib::sys->GetClockTicks() - start;
++		renderPresentationState_t state = {};
++		if ( renderSystem ) renderSystem->GetPresentationState( state );
++		fprintf( stderr, "q4mp game frame=%d stage=%s time=%d ms=%.3f\n", state.frameNumber,
++			stage, gameLocal.GetTime(), elapsed * 1000.0 / idLib::sys->ClockTicksPerSecond() );
++	}
++};
+diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
+index c4f2634..c4c8c9d 100644
+--- a/src/game/Entity.cpp
++++ b/src/game/Entity.cpp
+@@ -1298,7 +1298,7 @@ void idEntity::ThinkMatchPaused( int deltaMsec ) {
+ 	// definition: adding/presenting a new definition here could invoke subclass
+ 	// callbacks or wake dormant gameplay while the simulation is frozen.
+ 	if ( modelDefHandle != -1 && renderEntity.hModel != NULL && !IsHidden() ) {
+-		gameRenderWorld->UpdateEntityDef( modelDefHandle, &renderEntity );
++		idPlayer::UpdateEntityDefForView( this, modelDefHandle, renderEntity );
+ 	}
+ }
+ 
+@@ -2009,11 +2009,7 @@ void idEntity::Present( void ) {
+ 	}
+ 
+ 	// add to refresh list
+-	if ( modelDefHandle == -1 ) {
+-		modelDefHandle = gameRenderWorld->AddEntityDef( &renderEntity );
+-	} else {
+-		gameRenderWorld->UpdateEntityDef( modelDefHandle, &renderEntity );
+-	}	
++	idPlayer::UpdateEntityDefForView( this, modelDefHandle, renderEntity );
+ }
+ 
+ /*
+@@ -2279,7 +2275,7 @@ void idEntity::UpdatePresentationPose( void ) {
+ 
+ 	presentationPoseHeld = true;
+ 	if ( modelDefHandle != -1 && renderEntity.hModel && !IsHidden() ) {
+-		gameRenderWorld->UpdateEntityDef( modelDefHandle, &presentationRenderEntity );
++		idPlayer::UpdateEntityDefForView( this, modelDefHandle, presentationRenderEntity );
+ 		presentationPosePushed = true;
+ 	}
+ 	if ( !clientEntities.IsListEmpty() ) {
+@@ -2307,7 +2303,7 @@ void idEntity::RestoreAuthoritativePresentationPose( void ) {
+ 	presentationPosePushed = false;
+ 
+ 	if ( modelDefHandle != -1 && renderEntity.hModel && !IsHidden() ) {
+-		gameRenderWorld->UpdateEntityDef( modelDefHandle, &renderEntity );
++		idPlayer::UpdateEntityDefForView( this, modelDefHandle, renderEntity );
+ 	}
+ 	UpdatePresentationClientEntities( gameLocal.time );
+ }
+@@ -7382,7 +7378,7 @@ void idAnimatedEntity::Restore( idRestoreGame *savefile ) {
+ 		animator.GetJoints( &renderEntity.numJoints, &renderEntity.joints );
+ 		animator.GetBounds( gameLocal.time, renderEntity.bounds );
+ 		if ( modelDefHandle != -1 ) {
+-			gameRenderWorld->UpdateEntityDef( modelDefHandle, &renderEntity );
++			idPlayer::UpdateEntityDefForView( this, modelDefHandle, renderEntity );
+ 		}
+ 	}
+ }
+diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
+index f1e4843..218cb91 100644
+--- a/src/game/Game_local.cpp
++++ b/src/game/Game_local.cpp
+@@ -2,6 +2,7 @@
+ #pragma hdrstop
+ 
+ #include "Game_local.h"
++#include "CombatProfile.h"
+ #include "physics/PhysicsTelemetry.h"
+ 
+ #include "../idlib/NumericString.h"
+@@ -5289,6 +5290,7 @@ idGameLocal::RunFrame
+ */
+ // RAVEN BEGIN
+ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds, int activeEditors, bool lastCatchupFrame, int serverGameFrame ) {
++	CombatProfileScope timer( "RunFrame" );
+ 	// openQ4: a skipped cinematic fast-forwards up to g_cinematicSkipFrameMsec of
+ 	// wall time in this call and continues in the next one, so the frames between
+ 	// present (the softened last picture, see Draw) instead of freezing on the
+@@ -6304,6 +6306,7 @@ makes rendering and sound system calls
+ ================
+ */
+ bool idGameLocal::Draw( int clientNum, bool menuPaused ) {
++	CombatProfileScope timer( "Draw" );
+ 
+ //	DisplayClipProfile( );
+ //	ClearClipProfile( );
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 963db35..4de4efa 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -2,6 +2,7 @@
+ #pragma hdrstop
+ 
+ #include "Game_local.h"
++#include "CombatProfile.h"
+ #include "physics/PhysicsTelemetry.h"
+ // RAVEN BEGIN
+ // bdube: client entities
+@@ -3749,6 +3750,7 @@ server demos: clientNum == MAX_CLIENTS
+ ================
+ */
+ gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clientCmds, bool lastPredictFrame, ClientStats_t *cs ) {
++	CombatProfileScope timer( "ClientPrediction" );
+ 	// openQ4: predicted client frames run corpse and debris physics too (PHYS-01 telemetry)
+ 	OpenQ4Physics::GetTelemetry().FrameTick( framenum + 1 );
+ 	idEntity		*ent;
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index ef7a641..00c1a0a 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -5253,6 +5253,33 @@ static void Player_ApplyQ4MaxPMSkin( renderEntity_t *renderEnt, const char *skin
+ 	renderEnt->shaderParms[ SHADERPARM_DIVERSITY ] = 1.0f;
+ }
+ 
++bool idPlayer::SuppressCorpse( const idEntity *part ) {
++	if ( !gameLocal.isMultiplayer || !cl_hideCorpses.GetBool() ) return false;
++	for ( ; part; part = part->GetBindMaster() ) {
++		if ( !part->IsType( idPlayer::GetClassType() ) ) continue;
++		const idPlayer *player = static_cast<const idPlayer *>( part );
++		return player->health <= 0 && !player->spectating && !player->gibDeath &&
++			!( player->gibSkin && player->renderEntity.customSkin == player->gibSkin ) &&
++			!MPGameTypeHasAny( gameLocal.gameType, GTF_FREEZE );
++	}
++	return false;
++}
++
++// Only the submitted copy is filtered. Combat models keep their handles,
++// and the next ordinary submission restores the current view and shadow flags.
++void idPlayer::UpdateEntityDefForView( const idEntity *part, int &handle, renderEntity_t &model ) {
++	renderEntity_t filtered;
++	renderEntity_t *submission = &model;
++	if ( SuppressCorpse( part ) ) {
++		filtered = model;
++		filtered.allowSurfaceInViewID = -2147483647;
++		filtered.noShadow = true;
++		submission = &filtered;
++	}
++	if ( handle == -1 ) handle = gameRenderWorld->AddEntityDef( submission );
++	else gameRenderWorld->UpdateEntityDef( handle, submission );
++}
++
+ /*
+ ================
+ idPlayer::UpdateMultiplayerVisibilityEffects
+@@ -5264,7 +5291,25 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 		weaponRenderEnt = weaponWorldModel->GetRenderEntity();
+ 	}
+ 
+-	const bool bodyOverrideSkin = ( powerUpSkin != NULL || influenceSkin != NULL || renderEntity.customSkin == gibSkin );
++	const bool suppress = SuppressCorpse( this );
++	if ( corpseSuppressed != suppress ) {
++		corpseSuppressed = suppress;
++		BecomeActive( TH_UPDATEVISUALS );
++		// Sleeping attachments need a refresh even without an animation tick.
++		for ( idEntity *part = this; part; part = part->GetNextTeamEntity() ) {
++			if ( part != this && !part->IsBoundTo( this ) ) continue;
++			int handle = part->GetModelDefHandle();
++			if ( handle != -1 ) UpdateEntityDefForView( part, handle, *part->GetRenderEntity() );
++			for ( rvClientEntity *child = part->clientEntities.Next(); child; child = child->bindNode.Next() ) {
++				if ( child->IsType( rvClientModel::GetClassType() ) ) {
++					rvClientModel *model = static_cast<rvClientModel *>( child );
++					int childHandle = model->GetModelDefHandle();
++					if ( childHandle != -1 ) UpdateEntityDefForView( part, childHandle, *model->GetRenderEntity() );
++				}
++			}
++		}
++	}
++	const bool bodyOverrideSkin = ( powerUpSkin != NULL || influenceSkin != NULL || ( gibSkin && renderEntity.customSkin == gibSkin ) );
+ 	const bool headOverrideSkin = ( powerUpSkin != NULL || influenceSkin != NULL );
+ 	Player_ClearQ4MaxPMSkin( &renderEntity, skin, bodyOverrideSkin );
+ 	Player_ClearQ4MaxPMSkin( headRenderEnt, headSkin, headOverrideSkin );
+@@ -5287,8 +5332,12 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 		Player_ReportVisibilityEffects( entityNumber, PVR_SPECTATING, "skipped: spectating, so there is no body to mark" );
+ 		return;
+ 	}
+-	if ( health <= 0 ) {
+-		Player_ReportVisibilityEffects( entityNumber, PVR_DEAD, "skipped: dead" );
++	const bool corpse = health <= 0;
++	// The separate additive pass has no burn coverage. Hand pixels back
++	// to the original death material as soon as its dissolve starts.
++	if ( corpse && ( suppress || gibDeath || bodyOverrideSkin || ( doingDeathSkin && !corpseSinkStartTime ) ||
++			renderEntity.shaderParms[ SHADERPARM_TIME_OF_DEATH ] != 0.0f ) ) {
++		Player_ReportVisibilityEffects( entityNumber, PVR_DEAD, "skipped: suppressed or dissolving" );
+ 		return;
+ 	}
+ 
+@@ -5312,7 +5361,7 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 		Player_ReportVisibilityEffects( entityNumber, PVR_IS_VIEWER, "skipped: this is the viewer" );
+ 		return;
+ 	}
+-	const bool viewerDead = ( !spectatorView && reference->health <= 0 );
++	const bool viewerDead = corpse || ( reference && !spectatorView && reference->health <= 0 );
+ 	// Instances partition a match into separate games. A spectator belongs to one
+ 	// even while flying free, so the test falls back to its own.
+ 	const idPlayer *instanceOwner = ( reference != NULL ) ? reference : localViewer;
+@@ -5362,6 +5411,15 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+ 		}
+ 	}
+ 
++	if ( corpse ) {
++		renderEntity.brightSkinColor = brightSkinColor;
++		if ( headRenderEnt ) headRenderEnt->brightSkinColor = brightSkinColor;
++		Player_ReportVisibilityEffects( entityNumber, PVR_APPLIED | ( headRenderEnt ? PVR_APPLIED_HEAD : 0 )
++			| ( teamColor ? PVR_APPLIED_TEAM_COLOR : 0 ) | ( spectatorView ? PVR_APPLIED_SPECTATING : 0 ),
++			"applied corpse brightskin" );
++		return;
++	}
++
+ 	// An ally, and everyone once you are spectating, gets a ring wherever they are:
+ 	// both are cases where knowing where people stand is the whole point, and
+ 	// neither leaks anything the viewer is not entitled to. An opponent seen by a
+@@ -17654,8 +17712,23 @@ game time leave the endpoints intact and only advance the sampling fraction.
+ ===============
+ */
+ void idPlayer::UpdatePresentationViewState( void ) {
+-	const idVec3 simViewOrigin = firstPersonViewOrigin;
+-	const idMat3 simViewAxis = firstPersonViewAxis;
++	idVec3 simViewOrigin = firstPersonViewOrigin;
++	idMat3 simViewAxis = firstPersonViewAxis;
++	// Keep simulation, prediction and the weapon's aim on the original view.
++	const bool steady = !cl_viewBob.GetBool() && gameLocal.GetLocalPlayer() == this &&
++		health > 0 && !spectating && !IsInVehicle() && !pm_thirdPerson.GetBool() &&
++		!pm_thirdPersonDeath.GetBool() && !gameLocal.inCinematic && !privateCameraView &&
++		!gameLocal.GetCamera() && !( vrSystem && vrSystem->IsActive() );
++	if ( steady ) {
++		simViewOrigin = GetEyePosition();
++		simViewAxis = viewAngles.ToMat3() * physicsObj.GetGravityAxis();
++		simViewOrigin += physicsObj.GetGravityNormal() * g_viewNodalZ.GetFloat();
++		simViewOrigin += simViewAxis[0] * g_viewNodalX.GetFloat() + simViewAxis[2] * g_viewNodalZ.GetFloat();
++	}
++	if ( steady != steadyPresentation ) {
++		steadyPresentation = steady;
++		presentationViewTime = -1;
++	}
+ 	const float simFov = CalcFov( true );
+ 	const idAngles simLookAngles = viewAngles;
+ 	const idAngles simCmdAngles( SHORT2ANGLE( usercmd.angles[0] ), SHORT2ANGLE( usercmd.angles[1] ), SHORT2ANGLE( usercmd.angles[2] ) );
+@@ -21635,7 +21708,9 @@ void idPlayer::SetupHead( const char* headModel, idVec3 headOffset ) {
+ 			headEnt->GetRenderEntity()->noSelfShadow = true;
+ 
+ 			// Spawn might have parsed a skin from the spawnargs, save it for future use here.
+-			headSkin = headEnt->GetRenderEntity()->customSkin;
++			if ( !Player_IsQ4MaxPMSkinDecl( headEnt->GetRenderEntity()->customSkin ) ) {
++				headSkin = headEnt->GetRenderEntity()->customSkin;
++			}
+ 		} else {
+ 			headSkin = NULL;
+ 		}
+diff --git a/src/game/Player.h b/src/game/Player.h
+index b3288c1..726fa5a 100644
+--- a/src/game/Player.h
++++ b/src/game/Player.h
+@@ -308,7 +308,11 @@ struct vrWristStatus_t;
+ struct vrInteractBrackets_t;
+ 
+ class idPlayer : public idActor {
++	bool steadyPresentation = false;
++	bool corpseSuppressed = false;
+ public:
++	static bool SuppressCorpse( const idEntity *part );
++	static void UpdateEntityDefForView( const idEntity *part, int &handle, renderEntity_t &model );
+ 
+  	enum {
+  		EVENT_IMPULSE = idEntity::EVENT_MAXEVENTS,
+diff --git a/src/game/Projectile.cpp b/src/game/Projectile.cpp
+index 78a54f5..c6ebe68 100644
+--- a/src/game/Projectile.cpp
++++ b/src/game/Projectile.cpp
+@@ -324,6 +324,7 @@ void idProjectile::Create( idEntity* _owner, const idVec3 &start, const idVec3 &
+ 	memset( &renderLight, 0, sizeof( renderLight ) );
+ 	shaderName = spawnArgs.GetString( "mtr_light_shader" );
+ 	if ( *shaderName ) {
++		renderLight.combatSource = 1;
+ 		renderLight.shader = declManager->FindMaterial( shaderName, false );
+ 		renderLight.pointLight = true;
+ 		renderLight.lightRadius[0] =
+@@ -345,7 +346,9 @@ void idProjectile::Create( idEntity* _owner, const idVec3 &start, const idVec3 &
+ 	// With no authored light, the classic layer decides whether this is a
+ 	// bright projectile and gives it an asset-matched dlight to carry.
+ 	else {
+-		G_ClassicProjectileLight( spawnArgs, renderLight );
++		if ( G_ClassicProjectileLight( spawnArgs, renderLight ) ) {
++			renderLight.combatSource = 2;
++		}
+ 	}
+ // openQ4 END
+ 
+@@ -815,6 +818,38 @@ void idProjectile::Think( void ) {
+ 		} else {
+ 			renderLight.origin = GetPhysics()->GetOrigin() + GetPhysics()->GetAxis() * lightOffset;
+ 		}
++		// Keep one live light per overlapping cluster of classic bolts. Never
++		// throttle authored lights or the actual projectile/trail. Weak handles
++		// allow the next bolt to take over as soon as the leader detonates.
++		if ( gameLocal.isMultiplayer && renderLight.combatSource == 2 &&
++				idStr::FindText( spawnArgs.GetString( "classname" ), "hyperblaster", false ) >= 0 ) {
++			extern idEntityPtr<idEntity> classicBoltLeaders[MAX_INSTANCES][8];
++			auto &leaders = classicBoltLeaders[idMath::ClampInt( 0, MAX_INSTANCES - 1, GetInstance() )];
++			int available = -1;
++			for ( int i = 0; i < 8; ++i ) {
++				// Spawn IDs can repeat after a map change.
++				idEntity *entity = leaders[i].GetEntity();
++				idProjectile *other = entity && entity->IsType( idProjectile::GetClassType() ) ?
++					static_cast<idProjectile *>( entity ) : NULL;
++				if ( other == this ) {
++					available = i;
++					break;
++				}
++				if ( !other || other->GetInstance() != GetInstance() || other->lightDefHandle == -1 ||
++						other->renderLight.combatSource != 2 ) {
++					if ( available < 0 ) available = i;
++				} else if ( ( other->renderLight.origin - renderLight.origin ).LengthSqr() <
++						Square( renderLight.lightRadius.x * 2.0f ) ) {
++					available = -1;
++					break;
++				}
++			}
++			if ( available < 0 || !g_classicDynamicLights.GetBool() ) {
++				FreeLightDef();
++				return;
++			}
++			leaders[available] = this;
++		}
+ 		renderLight.axis = GetPhysics()->GetAxis();
+ 		if ( ( lightDefHandle != -1 ) ) {
+ 			if ( lightEndTime > 0 && gameLocal.time <= lightEndTime + gameLocal.GetMSec() ) {
+diff --git a/src/game/client/ClientModel.cpp b/src/game/client/ClientModel.cpp
+index aecf597..39cb08b 100644
+--- a/src/game/client/ClientModel.cpp
++++ b/src/game/client/ClientModel.cpp
+@@ -129,11 +129,7 @@ void rvClientModel::PresentPresentation( int presentationTime ) {
+ 	}
+ 
+ 	// add to refresh list
+-	if ( entityDefHandle == -1 ) {
+-		entityDefHandle = gameRenderWorld->AddEntityDef( submittedRenderEntity );
+-	} else {
+-		gameRenderWorld->UpdateEntityDef( entityDefHandle, submittedRenderEntity );
+-	}
++	idPlayer::UpdateEntityDefForView( bindMaster.GetEntity(), entityDefHandle, *submittedRenderEntity );
+ 	if ( hasPresentationJoints ) {
+ 		animator->ClearPresentationFrame();
+ 	}
+diff --git a/src/game/gamesys/RetainedViewEffects.inl b/src/game/gamesys/RetainedViewEffects.inl
+index 65c93eb..62bcbd3 100644
+--- a/src/game/gamesys/RetainedViewEffects.inl
++++ b/src/game/gamesys/RetainedViewEffects.inl
+@@ -238,7 +238,10 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
+ 		death = dead ? idMath::ClampFloat( 0, 1, ( now - deathFxStart ) / 1800.0f ) : 0;
+ 		death = death * death * ( 3 - 2 * death );
+ 		const float elapsed = dead ? ( now - deathFxStart ) / 1000.0f : 0;
+-		if ( dead ) {
++		if ( dead && gameLocal.isMultiplayer && !cvarSystem->GetCVarBool( "g_doubleVision" ) && !vrActive ) {
++			// The existing fallback vignette alone carries the death fade.
++			deathFallback = 1.0f;
++		} else if ( dead ) {
+ 			deathStrogg = player->IsStrogg() ? 1.0f : 0.0f;
+ 			deathFallback = softFocusAvailable ? 0.0f : 1.0f;
+ 			deathFocusX = deathFocusScreenX;
+diff --git a/src/game/gamesys/SysCvar.cpp b/src/game/gamesys/SysCvar.cpp
+index 8903439..a387aac 100644
+--- a/src/game/gamesys/SysCvar.cpp
++++ b/src/game/gamesys/SysCvar.cpp
+@@ -792,10 +792,12 @@ idCVar g_gun_z(						"g_gunZ",					"-1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FL
+ idCVar cl_gun_x(					"cl_gun_x",					"0",			PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "client first-person weapon right offset" );
+ idCVar cl_gun_y(					"cl_gun_y",					"0",			PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "client first-person weapon forward offset" );
+ idCVar cl_gun_z(					"cl_gun_z",					"0",			PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "client first-person weapon up offset" );
++idCVar cl_viewBob( "cl_viewBob", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "Include movement bob and tilt in the local camera" );
++idCVar cl_hideCorpses( "cl_hideCorpses", "0", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "Hide dead multiplayer bodies locally" );
+ idCVar cl_gunBob(					"cl_gunBob",				"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "scales first-person weapon bob, sway, landing drop, and idle drift (0 = static weapon)", 0.0f, 1.0f );
+ idCVar g_weaponFovEffect(			"g_weaponFovEffect",		"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "Adjusts the position of the weapon model with increased fov" );
+ idCVar g_weaponMuzzleKick(			"g_weaponMuzzleKick",	"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_BOOL, "view weapon kicks back when it fires; 0 holds the view model still" );
+-idCVar g_viewKick(					"g_viewKick",				"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FLOAT, "scales the camera kick and shake when you fire; 0 keeps the view still, aim still follows the crosshair", 0.0f, 1.0f );
++idCVar g_viewKick(					"g_viewKick",				"0",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FLOAT, "scales the camera kick and shake when you fire; 0 keeps the view still, aim still follows the crosshair", 0.0f, 1.0f );
+ idCVar g_screenShake(				"g_screenShake",			"1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FLOAT, "scales single-player screen shake from explosions, machinery and vehicles; 0 turns it off", 0.0f, 1.0f );
+ 
+ idCVar g_viewNodalX(				"g_viewNodalX",				"0",			CVAR_GAME | CVAR_FLOAT, "" );
+diff --git a/src/game/gamesys/SysCvar.h b/src/game/gamesys/SysCvar.h
+index f796557..c43ba57 100644
+--- a/src/game/gamesys/SysCvar.h
++++ b/src/game/gamesys/SysCvar.h
+@@ -471,6 +471,8 @@ extern idCVar	g_gun_z;
+ extern idCVar	cl_gun_x;
+ extern idCVar	cl_gun_y;
+ extern idCVar	cl_gun_z;
++extern idCVar	cl_viewBob;
++extern idCVar	cl_hideCorpses;
+ extern idCVar	cl_gunBob;
+ extern idCVar	g_weaponFovEffect;
+ extern idCVar	g_weaponMuzzleKick;
+diff --git a/src/renderer/RenderWorld.h b/src/renderer/RenderWorld.h
+index 8e32564..22c4a0a 100644
+--- a/src/renderer/RenderWorld.h
++++ b/src/renderer/RenderWorld.h
+@@ -290,6 +290,7 @@ typedef struct renderLight_s {
+ 	bool					pointLight;			// otherwise a projection light (should probably invert the sense of this, because points are way more common)
+ 	bool					parallel;			// lightCenter gives the direction to the light at infinity
+ 	bool					globalLight;		// Whether this is a global light or not.
++	unsigned char           combatSource; // 0 other, 1 authored bolt, 2 classic bolt, 3 impact, 4 muzzle
+ 	idVec3					lightRadius;		// xyz radius for point lights
+ 	idVec3					lightCenter;		// offset the lighting direction for shading and
+ 												// shadows, relative to origin
+diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
+index be7e9b0..c0a3b3f 100644
+--- a/src/ui/UserInterfaceRetained.cpp
++++ b/src/ui/UserInterfaceRetained.cpp
+@@ -497,7 +497,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+ 		{"cl_gunfov",{0,0,179,false}},{"cl_gunfov_adjust",{0,0,1,true,{},{0,1}}},
+ 		{"cl_gun_x",{0,-5,5,false}},{"cl_gun_y",{0,-5,5,false}},{"cl_gun_z",{0,-5,5,false}},{"g_weaponMuzzleKick",{1}},{"g_viewKick",{0,0,1,false}},
+ 		{"g_gunViewStyle",{0,0,1,true,{},{0,1}}},{"g_weaponFovEffect",{1}},{"cl_gunBob",{0,0,1,false}},
+-		{"g_doubleVision",{1}},{"g_classicDynamicLights",{1}},
++		{"cl_viewBob",{1}},{"cl_hideCorpses",{1}},{"g_doubleVision",{1}},{"g_classicDynamicLights",{1}},
+ 		{"vr_enable",{0,0,2,true,{},{0,1,2}}},{"vr_separateConfig",{1}},{"vr_aimMode",{0,0,1,true,{},{1,0}}},{"vr_leftHanded",{0,0,1,true,{},{0,1}}},
+ 		{"vr_turnMode",{0,0,1,true,{},{0,1}}},{"vr_snapTurnAngle",{0,30,90,true,{},{30,45,60,90}}},
+ 		{"vr_moveDirection",{0,0,1,true,{},{0,1}}},{"vr_roomScale",{1}},{"vr_aimLaser",{0,0,2,true,{},{0,1,2}}},
+diff --git a/src/ui/retained/Runtime.cpp b/src/ui/retained/Runtime.cpp
+index fff7045..b2797df 100644
+--- a/src/ui/retained/Runtime.cpp
++++ b/src/ui/retained/Runtime.cpp
+@@ -1208,7 +1208,7 @@ public:
+ 		// intermediate target: opacity distributes over those disjoint pixels.
+ 		// Overlapping glyphs, arbitrary meshes and masked groups keep composition.
+ 		if (layer.pending && !destination && maskFilters.empty() && layer.draws.size()==1 &&
+-			layer.draws[0].texture && DisjointQuads(layer.draws[0])) {
++			!layer.draws[0].linearMask && DisjointQuads(layer.draws[0])) {
+ 			const auto& draw=layer.draws[0]; auto vertices=draw.Vertices();
+ 			// A leaf's source belongs to its own single opacity filter. Never
+ 			// attach it to a parent composite or a compound filter operation.
+@@ -1231,13 +1231,8 @@ public:
+ 		// mask copies and composites for a small stationary HUD gauge.
+ 		std::vector<std::pair<std::uint64_t,std::uint64_t>> cacheKey;
+ 		const bool cacheText=opacitySource && textOpacity && maskFilters.empty();
+-		// A compound plate needs isolated alpha at the overlap. Large single
+-		// gradient meshes (the nailgun acquisition glow) also benefit: the solid
+-		// coverage atlas cannot represent their varying colour, and an opacity
+-		// change must not resubmit tens of thousands of unchanged vertices.
+-		// Small single meshes still prefer direct drawing/the coverage atlas.
+-		const bool cachePlate=maskFilters.empty() && (layer.draws.size()>1 ||
+-			(layer.draws.size()==1 && layer.draws.front().Vertices().size()>=1024));
++		// A small vector that failed direct opacity also requires isolation.
++		const bool cachePlate=maskFilters.empty() && !layer.draws.empty();
+ 		bool cacheable=host.CanCacheLayers() && layer.pending && !destination && (!maskFilters.empty() || cacheText || cachePlate) && LayerCacheLimit()>0;
+ 		const auto appendKey=[&](const std::vector<RecordedDraw>& draws) {
+ 			cacheKey.emplace_back(0,draws.size());
+@@ -1267,6 +1262,9 @@ public:
+ 			statistics.maskApplications+=maskFilters.size();
+ 			return;
+ 		}
++		static const bool profile = std::getenv("Q4M_PROFILE") != nullptr;
++		if (profile && cacheable) std::fprintf(stderr,"q4mp miss frame=%llu draws=%zu masks=%zu\n",
++			(unsigned long long)host.RenderFrame(),layer.draws.size(),maskFilters.size());
+ 		if (!destination && layer.pending && maskFilters.size()==1 &&
+ 			CompositeCachedSource(layer,*maskFilters[0],opacity,clip)) return;
+ 		// Do not churn a full cache with another plate or a changing mask.
+@@ -1666,6 +1664,9 @@ private:
+ 					? host.BeginLayerRegion(id, targetX, targetY, targetW, targetH)
+ 					: host.BeginLayer(id, targetW, targetH);
+ 				if (started) {
++					static const bool profile = std::getenv("Q4M_PROFILE") != nullptr;
++					if (profile) std::fprintf(stderr,"q4mp slot frame=%llu id=%u size=%dx%d resize=%d reuse=%d\n",
++						(unsigned long long)frame,id,targetW,targetH,int(!matches),int(!freshFrame));
+ 					slot = {this,targetW,targetH,frame};
+ 					statistics.peakLayerTargets = std::max<std::uint64_t>(statistics.peakLayerTargets,
+ 						std::count_if(pool->slots.begin(),pool->slots.end(),[this](const auto& value) { return value.owner == this; }));
+@@ -5084,7 +5085,8 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
+ 	auto& statistics = impl->Stats();
+ 	const auto residentCount = statistics.residentGeometryCount, residentBytes = statistics.residentGeometryBytes;
+ 	statistics = {};
+-	statistics.timingsEnabled=impl->host.CollectTimings();
++	static const bool profile = std::getenv("Q4M_PROFILE") != nullptr;
++	statistics.timingsEnabled=profile || impl->host.CollectTimings();
+ 	statistics.residentGeometryCount = residentCount; statistics.residentGeometryBytes = residentBytes;
+ 	const auto start = statistics.Now();
+ 	if(!Layout(viewport,seconds))return false;
+@@ -5153,6 +5155,10 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
+ 	statistics.updateMilliseconds = std::chrono::duration<double,std::milli>(updated-start).count();
+ 	statistics.renderMilliseconds = std::chrono::duration<double,std::milli>(end-updated).count();
+ 	statistics.frameMilliseconds = std::chrono::duration<double,std::milli>(end-start).count();
++	if (profile) std::fprintf(stderr,"q4mp ui frame=%llu doc=%s ms=%.3f replay=%d materialized=%llu hits=%llu elided=%llu\n",
++		(unsigned long long)impl->host.RenderFrame(),impl->sourcePath.c_str(),statistics.frameMilliseconds,
++		int(replayed),(unsigned long long)statistics.layerPushes,(unsigned long long)statistics.layerCacheHits,
++		(unsigned long long)statistics.layerElisions);
+ 	return impl->backend->renderer.Succeeded();
+ }
+ bool Runtime::GetBounds(const std::string& id, Bounds& bounds) const {
+diff --git a/tools/tests/retained_view_effects.py b/tools/tests/retained_view_effects.py
+index bc7c7d7..c904b03 100644
+--- a/tools/tests/retained_view_effects.py
++++ b/tools/tests/retained_view_effects.py
+@@ -218,6 +218,7 @@ int main(){
+  }
+  // MP death focuses DoF onto the killer's depth, projects their screen UV, and
+  // suppresses redundant 2D defocus while hardware DoF is active.
++ cv.values["g_doubleVision"]=true;
+  gameLocal.isMultiplayer=true;p.health=0;p.killerFocus=true;p.killerPoint={200,-40,20};
+  v.DrawRetainedViewEffects();
+  gameLocal.time+=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
+@@ -228,6 +229,8 @@ int main(){
+  assert(!v.deathSceneFocus && v.value("death_defocus")==1 && v.value("death_focus_x")>.55f);
+  renderer.available=true;p.killerFocus=false;
+  gameLocal.time+=500;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();assert(v.value("death_focus")>0);
++ cv.values["g_doubleVision"]=false;v.DrawRetainedViewEffects();
++ assert(v.value("death_fallback")==1 && v.value("death_visor")==0 && v.value("death_tunnel")==0);
+  gameLocal.time=1;v.DrawRetainedViewEffects();assert(v.deathFxStart==1);
+  gameLocal.isMultiplayer=false;p.health=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
+  idCamera camera;gameLocal.camera=&camera;
+diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
+index 3e5c10d..d2150bc 100644
+--- a/tools/ui/retained_game.py
++++ b/tools/ui/retained_game.py
+@@ -108,6 +108,7 @@ SECTIONS = (
+         slider("game_gunbob", "#str_234256", "cl_gunBob", 0, 1, 0.1, 1),
+     )),
+     ("motion", "#str_232543", (
++        toggle("game_viewbob", "#str_234266", "cl_viewBob"),
+         slider("game_viewkick", "#str_231773", "g_viewKick", 0, 1, 0.1, 1),
+         slider("game_screenshake", "#str_231774", "g_screenShake", 0, 1, 0.1, 1),
+         slider("game_cinematicshake", "#str_230157", "ui_cinematicShake", 0, 1, 0.1, 1),
+@@ -275,7 +276,7 @@ def dependencies() -> dict:
+ # holds the gun in VR) and stereoscopic 3D, with its heading (the VR tab's
+ # second column: its rows, then the section's heading at that place).
+ DESKTOP_ONLY = ("game_gunposition", "game_gunx", "game_guny", "game_gunz", "game_gunfov", "game_gunfovadjust",
+-                "game_weaponfoveffect", "game_gunviewstyle", "game_gunbob",
++                "game_weaponfoveffect", "game_gunviewstyle", "game_gunbob", "game_viewbob",
+                 "game_stereo3d", "game_stereodepth", "game_stereoconvergence", "game_stereoswap")
+ # (its id counts the rows before it in that column: a VR row added moves it)
+ STEREO_HEADING = "game-vr-head-1-9"
+diff --git a/tools/ui/retained_mp_preferences.py b/tools/ui/retained_mp_preferences.py
+index 5d420a1..ec739ed 100644
+--- a/tools/ui/retained_mp_preferences.py
++++ b/tools/ui/retained_mp_preferences.py
+@@ -63,6 +63,7 @@ SECTIONS = (
+     ("combat", "#str_234005", (
+         ("weapon_order", "mpprefs_weaponorder", WEAPON_ORDER_LABEL, "weaponOrderShow", None),
+         toggle("mpprefs_autojoin", "#str_234015", "ui_autoJoin"),
++        toggle("mpprefs_hidecorpses", "#str_234267", "cl_hideCorpses"),
+         toggle("mpprefs_deathcamera", "#str_234016", "g_deathCamera"),
+         slider("mpprefs_playerlean", "#str_234017", "g_playerLean", 0, 1, 0.1, 1),
+         toggle("mpprefs_predictswitch", "#str_234018", "net_clientPredictWeaponSwitch"),
+diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
+index c1f372c..90ec8c6 100644
+--- a/tools/ui/retained_tooltips.py
++++ b/tools/ui/retained_tooltips.py
+@@ -101,6 +101,8 @@ TOOLTIPS = {
+     "game_weaponfoveffect": "#str_234258",
+     "game_gunviewstyle": "#str_234257",
+     "game_weaponkick": "#str_233043",
++    "game_viewbob": "#str_234268",
++    "mpprefs_hidecorpses": "#str_234269",
+     "game_gunbob": "#str_234259",
+     "game_viewkick": "#str_233044",
+     "game_screenshake": "#str_233045",

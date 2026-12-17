@@ -10,6 +10,7 @@ games/
   quake/       Quake native Metal port (ezQuake + q1mtl + SwiftUI launcher)
   quake2/      Quake II native Metal port (Q2PRO + q2mtl + HUD assets + SwiftUI launcher)
   quake3/      Quake III Arena native Metal port (Quake3e + q3mtl + Q3VM tests + SwiftUI launcher)
+  quake4/      Quake 4 native Metal 3 port (openQ4 + q4mtl + q4proto tests + SwiftUI launcher)
   quake-live/  Quake Live native Metal port (ioquakezero + renderermtl + SwiftUI launcher)
 packages/
   shared/      Shared GitHub Releases loader and reusable Astro/React components (@onmac/shared)
@@ -50,6 +51,7 @@ Required GitHub Actions secrets in `jdrly/onmac-io`:
 Different parts of this monorepo use different licenses. See [`LICENSING.md`](LICENSING.md) for the full component table, third-party bundled notices, and trademark disclaimers:
 
 - **Game ports (`games/quake/`, `games/quake2/`, `games/quake3/`, `games/quake-live/`) and `games/shared/scripts/`:** GNU General Public License, version 2 or later (`GPL-2.0-or-later`).
+- **Quake 4 port (`games/quake4/`):** GNU General Public License, version 3 or later (`GPL-3.0-or-later`, matching upstream `openQ4` with DOOM 3 Additional Terms; game module under Quake 4 SDK EULA).
 - **Shared app launcher (`games/shared/applauncher/`):** GNU Lesser General Public License, version 2.1 or later ([`games/shared/applauncher/LICENSE`](games/shared/applauncher/LICENSE)).
 - **Shared SwiftUI launcher kit (`games/shared/kit/`):** MIT License ([`games/shared/kit/LICENSE`](games/shared/kit/LICENSE)), excluding bundled third-party font software under SIL OFL 1.1.
 - **Website and shared package code (`sites/*/src/`, `packages/shared/`, `scripts/`):** MIT License ([`sites/LICENSE`](sites/LICENSE), [`packages/shared/LICENSE`](packages/shared/LICENSE)), excluding non-code brand/artwork assets and bundled third-party fonts.

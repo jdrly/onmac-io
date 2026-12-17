@@ -1,0 +1,99 @@
+== get r_useSMP
+1
+exit 0
+config: 3750380933 198; kept: 
+== get sensitivity
+3.5
+exit 0
+config: 3750380933 198; kept: 
+== get SENSITIVITY
+3.5
+exit 0
+config: 3750380933 198; kept: 
+== get si_map
+mp/q4dm1
+exit 0
+config: 3750380933 198; kept: 
+== get name
+J\xe1n \\ x
+exit 0
+config: 3750380933 198; kept: 
+== get ui_name
+a b
+exit 0
+config: 3750380933 198; kept: 
+== get empty
+
+exit 0
+config: 3750380933 198; kept: 
+== get missing
+exit 1
+config: 3750380933 198; kept: 
+== get bind
+exit 1
+config: 3750380933 198; kept: 
+== get from no file
+exit 1
+config: 3750380933 198; kept: 
+== record
+r_useSMP: the config has "1", this start sets "0" (put back when the game has gone)
+R_ForceAmbient: the config has "0.3", this start sets "0.5" (put back when the game has gone)
+si_map: the config has "mp/q4dm1", this start sets "mp/q4dm7" (put back when the game has gone)
+sensitivity: the config has "3.5", this start sets "2" (put back when the game has gone)
+empty: the config has "", this start sets "x" (put back when the game has gone)
+exit 0
+config: 3750380933 198; kept: 
+== putback
+r_useSMP: "1" again (the start of WHEN had set "0")
+si_map: "mp/q4dm1" again (the start of WHEN had set "mp/q4dm7")
+sensitivity: "3.5" again (the start of WHEN had set "2")
+empty: "" again (the start of WHEN had set "x")
+exit 0
+config: 2029862795 198; kept: Quake4Config.cfg.as-the-game-left-it 
+== putback again (no state)
+exit 0
+config: 2029862795 198; kept: Quake4Config.cfg.as-the-game-left-it 
+== set replaces
+exit 0
+config: 3008452565 196; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-r_forceAmbient 
+== set the same again
+exit 0
+config: 3008452565 196; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-r_forceAmbient 
+== set adds
+exit 0
+config: 2600599020 212; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-r_forceAmbient 
+== set keeps case of the line
+exit 0
+config: 4254931560 213; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-SENSITIVITY Quake4Config.cfg.before-r_forceAmbient 
+== set refuses a quote
+exit 2
+config: 4254931560 213; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-SENSITIVITY Quake4Config.cfg.before-r_forceAmbient 
+== set refuses a name
+exit 2
+config: 4254931560 213; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-SENSITIVITY Quake4Config.cfg.before-r_forceAmbient 
+== set without a config
+exit 1
+config: 4254931560 213; kept: Quake4Config.cfg.as-the-game-left-it Quake4Config.cfg.before-SENSITIVITY Quake4Config.cfg.before-r_forceAmbient 
+== record LF
+b: the config has "2", this start sets "7" (put back when the game has gone)
+a: the config has "1", this start sets "5" (put back when the game has gone)
+exit 0
+config: 4208331711 21; kept: 
+== putback LF, no final newline
+b: "2" again (the start of WHEN had set "7")
+a: "1" again (the start of WHEN had set "5")
+exit 0
+config: 4208331711 21; kept: Quake4Config.cfg.as-the-game-left-it 
+== set adds to a file without a final newline
+exit 0
+config: 1893617384 33; kept: Quake4Config.cfg.as-the-game-left-it 
+== record on an empty config
+exit 0
+config: 4294967295 0; kept: 
+== set on an empty config
+exit 0
+config: 2916902276 12; kept: 
+== putback of a note the Python one wrote
+x: "old" again (the start of WHEN had set "new")
+exit 0
+config: 1295652830 29; kept: Quake4Config.cfg.as-the-game-left-it 

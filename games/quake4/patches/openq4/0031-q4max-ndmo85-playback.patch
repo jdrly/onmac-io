@@ -1,0 +1,174 @@
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index 8d9065a..d0b5523 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -6235,6 +6235,20 @@ static bool MVD_RetailContentMissing( const openq4_retail::retailNetDemo_t &demo
+ 		missing = map;
+ 		return true;
+ 	}
++	if ( !demo.fsGame.Icmp( "q4max" ) ) {
++		static const char prefix[] = "q4max/zz-q4max-media-";
++		for ( int i = 0; i < demo.pakNames.Num(); ++i ) {
++			if ( demo.pakNames[i].Icmpn( prefix, sizeof( prefix ) - 1 ) ) continue;
++			int checksum;
++			idStr gameDir;
++			if ( !FS_FilePack( "def/player.def", checksum, gameDir ) || gameDir.Icmp( demo.fsGame ) ||
++				 checksum != demo.pakChecksums[i] ) {
++				missing = va( "%s (%08x), mount Q4Max with +set net_clientRetail285 1 +set fs_game q4max", demo.pakNames[i].c_str(),
++					static_cast<unsigned int>( demo.pakChecksums[i] ) );
++				return true;
++			}
++		}
++	}
+ 	if ( count ) common->Warning( "Playing without recorded server paks: %s", missing.c_str() );
+ 	return false;
+ }
+@@ -6396,8 +6410,17 @@ bool idMultiViewDemo::BuildRetailStream( openq4_retail::retailNetDemo_t &demo, i
+ 	mapState.WriteUnsignedInt( MAX_ASYNC_CLIENTS );
+ 	serverInfo.WriteToFileHandle( &mapState );
+ 	synced.WriteToFileHandle( &mapState );
++	auto writeUserInfo = [&]( int client, const idDict &info, idFile *target ) {
++		if ( !server && client == demo.clientNum && !demo.fsGame.Icmp( "q4max" ) && !info.FindKey( "ui_showGun" ) ) {
++			idDict viewInfo = info;
++			viewInfo.SetBool( "ui_showGun", cvarSystem->GetCVarBool( "ui_showGun" ) );
++			viewInfo.WriteToFileHandle( target );
++		} else {
++			info.WriteToFileHandle( target );
++		}
++	};
+ 	for ( int i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
+-		demo.userInfo[i].WriteToFileHandle( &mapState );
++		writeUserInfo( i, demo.userInfo[i], &mapState );
+ 	}
+ 	if ( !WriteRecord( MVD_RECORD_MAP_STATE, 1, MVD_RECORD_FLAG_REQUIRED, mapState.GetDataPtr(), mapState.Length(), false ) ) {
+ 		return finish( false );
+@@ -6525,7 +6548,7 @@ bool idMultiViewDemo::BuildRetailStream( openq4_retail::retailNetDemo_t &demo, i
+ 				}
+ 				type = MVD_RECORD_USERINFO;
+ 				payload.WriteUnsignedChar( static_cast<unsigned char>( event.client ) );
+-				event.info.WriteToFileHandle( &payload );
++				writeUserInfo( event.client, event.info, &payload );
+ 				break;
+ 			case openq4_retail::RETAIL_EVENT_USERCMD: {
+ 				if ( server ) {
+diff --git a/src/framework/async/RetailNetDemo.cpp b/src/framework/async/RetailNetDemo.cpp
+index ecdbad4..728d204 100644
+--- a/src/framework/async/RetailNetDemo.cpp
++++ b/src/framework/async/RetailNetDemo.cpp
+@@ -466,6 +466,9 @@ bool ParseContainer( const byte *data, int length, retailNetDemo_t &demo, idStr
+ 
+ 	// the recorder's own commands, appended by idDemo::Stop, up to -1
+ 	demo.usercmds.clear();
++	demo.hasNextMapCommands = false;
++	int nextMapFrame = 0;
++	const int fps = demo.serverInfo.GetInt( "si_fps", "60" );
+ 	bool ended = false;
+ 	while ( !ended ) {
+ 		retailUsercmd_t cmd;
+@@ -476,6 +479,19 @@ bool ParseContainer( const byte *data, int length, retailNetDemo_t &demo, idStr
+ 			if ( demo.serverDemo ) {
+ 				return Fail( error, "a server demo holds player commands" );
+ 			}
++			if ( !demo.usercmds.empty() && cmd.gameFrame == 0 && cmd.gameTime == 0 &&
++				 demo.usercmds.back().gameFrame > NETDEMO_USERCMD_BACKUP &&
++				 !demo.fsGame.Icmp( "q4max" ) && fps >= 30 && fps <= 250 ) {
++				demo.hasNextMapCommands = true;
++			}
++			if ( demo.hasNextMapCommands ) {
++				if ( nextMapFrame >= NETDEMO_MAX_PACKETS - static_cast<int>( demo.usercmds.size() ) ||
++					 cmd.gameFrame != nextMapFrame || cmd.gameTime != nextMapFrame * ( 1000 / fps ) ) {
++					return Fail( error, "invalid commands after the demo's map change" );
++				}
++				++nextMapFrame;
++				continue;
++			}
+ 			if ( !demo.usercmds.empty() && cmd.gameFrame <= demo.usercmds.back().gameFrame ) {
+ 				if ( cmd.gameFrame >= 0 &&
+ 					 demo.usercmds.back().gameFrame - cmd.gameFrame <= NETDEMO_USERCMD_BACKUP ) {
+@@ -667,7 +683,7 @@ from one of the server's or recording's paks left out. Implicit decls (made on f
+ rather than read) are never sent, by either game, and are left out too.
+ ==================
+ */
+-void BuildDeclRemapForGame( const char *fsGame, const char *fsGameBase ) {
++static void BuildDeclTables( const char *fsGame, const char *fsGameBase, const idList<int> *recordedPaks ) {
+ 	declRemap_t &remap = DeclRemap();
+ 	remap.tables.clear();
+ 	remap.reverseTables.clear();
+@@ -691,7 +707,9 @@ void BuildDeclRemapForGame( const char *fsGame, const char *fsGameBase ) {
+ 		int checksum = 0;
+ 		int stock = 0;
+ 		idStr gameDir;
+-		if ( FS_FilePack( fileName, checksum, gameDir ) ) {
++		if ( FS_FilePack( fileName, checksum, gameDir ) &&
++			 ( recordedPaks == NULL || !idStr::CheckExtension( fileName, ".def" ) || recordedPaks->FindIndex( checksum ) >= 0 ||
++			   ( !gameDir.Icmp( BASE_GAMEDIR ) && checksum != 0 && FS_IsProtectedDownloadPakChecksum( checksum ) ) ) ) {
+ 			if ( gameDir.Icmp( BASE_GAMEDIR ) == 0 ) {
+ 				stock = 1;
+ 			} else if ( gameDir.Icmp( OPENQ4_GAMEDIR ) != 0 ) {
+@@ -804,8 +822,13 @@ void BuildDeclRemapForGame( const char *fsGame, const char *fsGameBase ) {
+ 	remap.active = true;
+ }
+ 
++void BuildDeclRemapForGame( const char *fsGame, const char *fsGameBase ) {
++	BuildDeclTables( fsGame, fsGameBase, NULL );
++}
++
+ void BuildDeclRemap( const retailNetDemo_t &demo ) {
+-	BuildDeclRemapForGame( demo.fsGame.c_str(), demo.fsGameBase.c_str() );
++	const bool q4max = !demo.fsGame.Icmp( "q4max" ) && demo.pakChecksums.Num() > 0;
++	BuildDeclTables( demo.fsGame.c_str(), demo.fsGameBase.c_str(), q4max ? &demo.pakChecksums : NULL );
+ }
+ 
+ void ClearDeclRemap() {
+@@ -871,6 +894,7 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 	demo.reliableCount = 0;
+ 	demo.droppedPackets = 0;
+ 	demo.endReason.Clear();
++	bool changedMap = false;
+ 	if ( msec <= 0 ) {
+ 		return Fail( error, "invalid simulation tic" );
+ 	}
+@@ -1127,6 +1151,7 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 		const int gameInitId = out.ReadLong();
+ 		const int unreliableId = out.ReadByte();
+ 		if ( unreliableId == RETAIL_UNRELIABLE_GAMEINIT ) {
++			changedMap = true;
+ 			demo.endReason = "the server changed map";
+ 			break;
+ 		}
+@@ -1165,6 +1190,9 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 	if ( !demo.serverDemo ) {
+ 		flushUsercmds( stampFrame );
+ 	}
++	if ( demo.hasNextMapCommands && !changedMap ) {
++		return Fail( error, "the demo's command stream restarted without a map change" );
++	}
+ 	if ( demo.snapshotCount == 0 ) {
+ 		return Fail( error, "the demo holds no snapshot of the game" );
+ 	}
+diff --git a/src/framework/async/RetailNetDemo.h b/src/framework/async/RetailNetDemo.h
+index 6f753a9..6ccb188 100644
+--- a/src/framework/async/RetailNetDemo.h
++++ b/src/framework/async/RetailNetDemo.h
+@@ -165,6 +165,7 @@ struct retailNetDemo_t {
+ 	idList<int>			playerSlots;
+ 
+ 	std::vector<retailPacket_t> packets;
++	bool				hasNextMapCommands;
+ 	std::vector<retailUsercmd_t> usercmds;			// the recorder's own commands, client demos only
+ 
+ 	// filled in by Decode
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 4de4efa..0f212b2 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -2458,6 +2458,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+ 		spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
+ 		entityDefNumber = NetworkDeclIndex( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
+ 		if ( deltaMsg.IsReadOverflowed() || spawnId != spawnIds[ ent->entityNumber ] || entityDefNumber != ent->entityDefNumber ) {
++			if ( demoState == DEMO_PLAYING && RetailQ4MaxFormat() && entityDefNumber >= 0 && !deltaMsg.IsReadOverflowed() ) {
++				continue;
++			}
+ 			common->Warning( "ClientReadSnapshot: mismatched baseline for %d", ent->entityNumber );
+ 			entityStateAllocator.Free( clientEntityStates[clientNum][ent->entityNumber] );
+ 			clientEntityStates[clientNum][ent->entityNumber] = NULL;

@@ -1,0 +1,818 @@
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index 40e6d9d..bcf5f38 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"ACERTOS"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Modo da barra de armas"
++	"#str_600013"	"Desligado;Ao trocar;Sempre"
++	"#str_600014"	"Posição da barra de armas"
++	"#str_600015"	"Acima do status;Esquerda;Direita"
++	"#str_600016"	"Sempre mostra armas e tiros disponíveis no multijogador. No modo solo, os dois modos ativos mostram as armas ao trocar."
++	"#str_600017"	"Coloque a barra fixa acima do status ou na lateral."
+ }
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index 651631b..761e75f 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"ZÁSAHY"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Režim lišty zbraní"
++	"#str_600013"	"Vypnuto;Při změně;Vždy"
++	"#str_600014"	"Poloha lišty zbraní"
++	"#str_600015"	"Nad stavem;Vlevo;Vpravo"
++	"#str_600016"	"Vždy zobrazí zbraně a počet výstřelů ve hře více hráčů. Ve hře jednoho hráče oba režimy ukážou zbraně při změně."
++	"#str_600017"	"Umístění stálé lišty zbraní nad stavový panel nebo na stranu."
+ }
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index 348e9b1..0d730cf 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"HITS"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Weapon Strip Mode"
++	"#str_600013"	"Off;On switch;Always"
++	"#str_600014"	"Weapon Strip Position"
++	"#str_600015"	"Above Status;Left Side;Right Side"
++	"#str_600016"	"Always shows weapons and remaining shots in multiplayer. In single player both enabled modes show weapons on switch."
++	"#str_600017"	"Place the persistent multiplayer strip above the status bar or along either side."
+ }
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index c6001cd..de03127 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -2766,4 +2766,10 @@
+ 	"#str_600009"	"TOUCHES"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Mode de la barre d’armes"
++	"#str_600013"	"Non;Au changement;Toujours"
++	"#str_600014"	"Position de la barre d’armes"
++	"#str_600015"	"Au-dessus;À gauche;À droite"
++	"#str_600016"	"Toujours affiche les armes et les tirs restants en multijoueur. En solo, les deux modes actifs affichent les armes au changement."
++	"#str_600017"	"Place la barre permanente au-dessus du statut ou sur le côté."
+ }
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index 9b13a15..dba8750 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"TREFFER"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Waffenleistenmodus"
++	"#str_600013"	"Aus;Bei Wechsel;Immer"
++	"#str_600014"	"Position der Waffenleiste"
++	"#str_600015"	"Über Status;Links;Rechts"
++	"#str_600016"	"Immer zeigt Waffen und verbleibende Schüsse im Mehrspieler an. Im Einzelspieler zeigen beide aktiven Modi die Waffen beim Wechsel."
++	"#str_600017"	"Platziert die dauerhafte Waffenleiste über der Statusleiste oder seitlich."
+ }
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 876c5a4..a14d95f 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"TALÁLATOK"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Fegyversáv módja"
++	"#str_600013"	"Ki;Váltáskor;Mindig"
++	"#str_600014"	"Fegyversáv helye"
++	"#str_600015"	"Állapot felett;Balra;Jobbra"
++	"#str_600016"	"A Mindig többjátékos módban mutatja a fegyvereket és a lövések számát. Egyjátékos módban mindkét aktív mód váltáskor mutatja a fegyvereket."
++	"#str_600017"	"Az állandó fegyversáv az állapotsáv fölé vagy oldalra kerül."
+ }
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index b198de6..91262e6 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -2766,4 +2766,10 @@
+ 	"#str_600009"	"COLPI"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Modalità barra armi"
++	"#str_600013"	"No;Al cambio;Sempre"
++	"#str_600014"	"Posizione barra armi"
++	"#str_600015"	"Sopra lo stato;Sinistra;Destra"
++	"#str_600016"	"Sempre mostra armi e colpi rimasti in multigiocatore. In singolo entrambe le modalità attive mostrano le armi al cambio."
++	"#str_600017"	"Colloca la barra fissa sopra lo stato o di lato."
+ }
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index 6098849..bcf9eb7 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -2816,4 +2816,10 @@
+ 	"#str_600009"	"TRAFIENIA"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Tryb paska broni"
++	"#str_600013"	"Wył.;Przy zmianie;Zawsze"
++	"#str_600014"	"Pozycja paska broni"
++	"#str_600015"	"Nad stanem;Z lewej;Z prawej"
++	"#str_600016"	"Zawsze pokazuje broń i liczbę strzałów w grze wieloosobowej. W grze solo oba aktywne tryby pokazują broń przy zmianie."
++	"#str_600017"	"Umieść stały pasek broni nad paskiem stanu lub z boku."
+ }
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index 40e5611..9d0bec9 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"ПОПАДАНИЯ"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Режим панели оружия"
++	"#str_600013"	"Выкл.;При смене;Всегда"
++	"#str_600014"	"Положение панели оружия"
++	"#str_600015"	"Над статусом;Слева;Справа"
++	"#str_600016"	"Всегда показывает оружие и остаток выстрелов в сетевой игре. В одиночной игре оба активных режима показывают оружие при смене."
++	"#str_600017"	"Разместить постоянную панель над статусом или сбоку."
+ }
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index 90078ef..e1f1cf7 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"IMPACTOS"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Modo de barra de armas"
++	"#str_600013"	"No;Al cambiar;Siempre"
++	"#str_600014"	"Posición de barra de armas"
++	"#str_600015"	"Sobre el estado;Izquierda;Derecha"
++	"#str_600016"	"Siempre muestra armas y disparos restantes en multijugador. En solitario, ambos modos activos muestran las armas al cambiar."
++	"#str_600017"	"Coloca la barra fija sobre el estado o a un lado."
+ }
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index 4bffeee..b586891 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"İSABET"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Silah çubuğu modu"
++	"#str_600013"	"Kapalı;Değişimde;Her zaman"
++	"#str_600014"	"Silah çubuğu konumu"
++	"#str_600015"	"Durum üstü;Sol;Sağ"
++	"#str_600016"	"Her zaman çok oyunculu oyunda silahları ve kalan atışları gösterir. Tek oyunculu oyunda iki etkin mod da değişimde gösterir."
++	"#str_600017"	"Sabit çubuğu durum çubuğunun üstüne veya yana yerleştirir."
+ }
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index 2bf48a8..c34b765 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -2752,4 +2752,10 @@
+ 	"#str_600009"	"ВЛУЧАННЯ"
+ 	"#str_600010"	"ACC %"
+ 	"#str_600011"	"VS"
++	"#str_600012"	"Режим панелі зброї"
++	"#str_600013"	"Вимк.;При зміні;Завжди"
++	"#str_600014"	"Позиція панелі зброї"
++	"#str_600015"	"Над станом;Ліворуч;Праворуч"
++	"#str_600016"	"Завжди показує зброю й решту пострілів у мережевій грі. В одиночній грі обидва активні режими показують зброю при зміні."
++	"#str_600017"	"Розміщення постійної панелі над станом або збоку."
+ }
+diff --git a/src/framework/DeclEntityDef.cpp b/src/framework/DeclEntityDef.cpp
+index af5494c..95e9b77 100644
+--- a/src/framework/DeclEntityDef.cpp
++++ b/src/framework/DeclEntityDef.cpp
+@@ -105,6 +105,7 @@ idDeclEntityDef::FreeData
+ ================
+ */
+ void idDeclEntityDef::FreeData( void ) {
++	++revision;
+ 	dict.Clear();
+ }
+ 
+diff --git a/src/framework/declEntityDef.h b/src/framework/declEntityDef.h
+index 7a138fd..4152feb 100644
+--- a/src/framework/declEntityDef.h
++++ b/src/framework/declEntityDef.h
+@@ -27,6 +27,7 @@ class idDeclEntityDef : public idDecl {
+ public:
+ 							idDeclEntityDef();
+ 	idDict					dict;
++	unsigned int			revision = 0; // Parsed data can change in place on reloadDecls.
+ 
+ 	virtual size_t			Size( void ) const override;
+ 	virtual const char *	DefaultDefinition() const override;
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index 00c1a0a..a5fa685 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -7,6 +7,7 @@
+ #pragma hdrstop
+ 
+ #include "Game_local.h"
++#include "../idlib/NumericString.h"
+ #include "gamesys/HudPrimitives.h"
+ #include "VRWristDisplay.h"
+ 
+@@ -2089,6 +2090,7 @@ idPlayer::Init
+ ==============
+ */
+ void idPlayer::Init( void ) {
++	hudInventory.target = NULL;
+ 	ResetWeaponWheel( true );
+ 	ResetQuickChat();
+ 	const char			*value;
+@@ -4783,6 +4785,115 @@ void idPlayer::UpdateHudAmmo( idUserInterface *_hud ) {
+ 	_hud->SetStateBool( "player_ammo_empty", ( ammoamount == 0 ) );
+ }
+ 
++// Bind the local inventory once per spawn, GUI replacement or declaration reload.
++// Use the ammo_types dictionary directly. The weapon helpers raise a fatal
++// error for unknown definitions and unknown ammo names.
++void idPlayer::CacheHudInventory( idUserInterface *target ) {
++	hudInventory.target = target;
++	const idDeclEntityDef *types = gameLocal.FindEntityDef( "ammo_types", false );
++	hudInventory.ammoTypes = types;
++	hudInventory.revision = types ? types->revision : 0;
++	hudInventory.count = hudInventory.current = -2;
++	for ( int i = 0; i < MAX_WEAPONS; ++i ) {
++		hudInventorySlot_t &slot = hudInventory.slots[i];
++		idStr::snPrintf( slot.indexKey, sizeof(slot.indexKey), "oq4_inv_%d_index", i );
++		idStr::snPrintf( slot.iconKey, sizeof(slot.iconKey), "oq4_inv_%d_icon", i );
++		idStr::snPrintf( slot.textKey, sizeof(slot.textKey), "oq4_inv_%d_text", i );
++		slot.index = -2;
++		slot.shots = -4;
++		slot.pool = -1;
++		slot.required = 0;
++		slot.icon[0] = 0;
++		slot.cycle = spawnArgs.GetBool( va( "weapon%d_cycle", i ) );
++		const char *name = spawnArgs.GetString( va( "def_weapon%d", i ) );
++		const idDeclEntityDef *def = slot.cycle && *name ? gameLocal.FindEntityDef( name, false ) : NULL;
++		slot.definition = def;
++		slot.revision = def ? def->revision : 0;
++		if ( !def || def->GetState() != DS_PARSED ) {
++			continue;
++		}
++		idStr icon = def->dict.GetString( "inv_icon" );
++		icon.BackSlashesToSlashes();
++		icon.StripPath();
++		icon.StripFileExtension();
++		icon.ToLower();
++		icon.StripTrailing( "_colored" );
++		idStr::Copynz( slot.icon, icon.c_str(), sizeof(slot.icon) );
++
++		const char *ammo = def->dict.GetString( "ammoType" );
++		if ( !*ammo ) {
++			slot.pool = 0;
++		} else if ( types && types->GetState() == DS_PARSED ) {
++			int pool;
++			if ( idNumericString::ParseUnsignedBounded( types->dict.GetString( ammo ), MAX_AMMOTYPES - 1, pool ) &&
++				 ( !pool || idNumericString::ParseUnsignedBounded( def->dict.GetString( "ammoRequired" ), idMath::INT_MAX, slot.required ) ) ) {
++				slot.pool = pool;
++			}
++		}
++	}
++}
++
++void idPlayer::UpdateHudInventory( idUserInterface *target, bool live ) {
++	const bool enabled = live && cvarSystem->GetCVarBool( "ui_hudWeaponStripPersistent" ) &&
++		cvarSystem->GetCVarBool( "ui_hudWeaponStrip" ) && cvarSystem->GetCVarBool( "ui_retained" );
++	const int layout = enabled ? cvarSystem->GetCVarInteger( "ui_hudLayout" ) : 0;
++	if ( layout != 1 && layout != 3 ) {
++		if ( target->GetStateBool( "oq4_inv_valid" ) ) {
++			target->SetStateBool( "oq4_inv_valid", false );
++		}
++		hudInventory.target = NULL;
++		return;
++	}
++	bool seed = hudInventory.target != target || !target->GetStateBool( "oq4_inv_valid" );
++	if ( !seed ) {
++		seed = hudInventory.ammoTypes && hudInventory.revision != hudInventory.ammoTypes->revision;
++		for ( const auto &slot : hudInventory.slots ) {
++			if ( slot.definition && slot.revision != slot.definition->revision ) {
++				seed = true;
++				break;
++			}
++		}
++	}
++	if ( seed ) {
++		CacheHudInventory( target );
++	}
++
++	// Negative sentinels distinguish unknown, non-consuming and infinite.
++	int count = 0, current = -1;
++	for ( int i = 0; i < MAX_WEAPONS; ++i ) {
++		hudInventorySlot_t &slot = hudInventory.slots[i];
++		const bool owned = slot.cycle && ( inventory.weapons & ( 1 << i ) );
++		const int index = owned ? count++ : -1;
++		if ( owned && currentWeapon == i ) {
++			current = i;
++		}
++		if ( slot.index != index ) {
++			if ( seed || ( slot.index < 0 ) != ( index < 0 ) ) {
++				target->SetStateString( slot.iconKey, owned ? slot.icon : "" );
++			}
++			target->SetStateInt( slot.indexKey, index );
++			slot.index = index;
++		}
++		const int shots = !owned || slot.pool < 0 ? -3 : !slot.pool || !slot.required ? -2 :
++			inventory.HasAmmo( slot.pool, slot.required );
++		if ( slot.shots != shots ) {
++			target->SetStateString( slot.textKey, shots == -3 ? "" : shots == -2 ? "-" : shots == -1 ? "∞" : va( "%d", shots ) );
++			slot.shots = shots;
++		}
++	}
++	if ( hudInventory.count != count ) {
++		target->SetStateInt( "oq4_inv_count", count );
++		hudInventory.count = count;
++	}
++	if ( hudInventory.current != current ) {
++		target->SetStateInt( "oq4_inv_current", current );
++		hudInventory.current = current;
++	}
++	if ( seed ) {
++		target->SetStateBool( "oq4_inv_valid", true );
++	}
++}
++
+ /*
+ ===============
+ idPlayer::UpdateHudStats
+@@ -5716,6 +5827,13 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
+ 	const bool arenaPresentation = gameLocal.isMultiplayer &&
+ 		gameLocal.mpGame.ArenaCampaignPresentationActive();
+ 
++	// A followed player draws with the local GUI. Keep the publication cache
++	// with its owner so returning to play always reseeds that same GUI.
++	if ( gameLocal.isMultiplayer && p ) {
++		p->UpdateHudInventory( _hud, this == p && !spectating && health > 0 && !arenaPresentation &&
++			!( vrSystem && vrSystem->IsActive() ) );
++	}
++
+ 	// don't draw main hud in spectator (only mphud)
+ 	if ( !spectating && !arenaPresentation && !gameDebug.IsHudActive( DBGHUD_ANY ) ) {
+ 		// weapon targeting crosshair; a third-person, chase or death camera is
+diff --git a/src/game/Player.h b/src/game/Player.h
+index 726fa5a..85424d0 100644
+--- a/src/game/Player.h
++++ b/src/game/Player.h
+@@ -1062,6 +1062,22 @@ public:
+ #ifdef _XENON
+ 	void					ResetHUDWeaponSwitch( void );
+ #endif
++	struct hudInventorySlot_t {
++		const idDeclEntityDef *definition;
++		unsigned int revision;
++		bool cycle;
++		int pool, required, index, shots;
++		char icon[64], indexKey[32], iconKey[32], textKey[32];
++	};
++	struct {
++		idUserInterface *target;
++		const idDeclEntityDef *ammoTypes;
++		unsigned int revision;
++		int count, current;
++		hudInventorySlot_t slots[MAX_WEAPONS];
++	} hudInventory{};
++	void					CacheHudInventory( idUserInterface *target );
++	void					UpdateHudInventory( idUserInterface *target, bool live );
+ 	void					UpdateHudStats( idUserInterface *hud );
+  	void					UpdateHudAmmo( idUserInterface *hud );
+  	void					UpdateHudPowerUps( idUserInterface *hud );
+diff --git a/src/ui/RetainedHud.cpp b/src/ui/RetainedHud.cpp
+index 4095bb1..002477f 100644
+--- a/src/ui/RetainedHud.cpp
++++ b/src/ui/RetainedHud.cpp
+@@ -272,6 +272,10 @@ idCVar ui_hudDamageDirection("ui_hudDamageDirection","1",CVAR_GUI|CVAR_BOOL|CVAR
+ 	"Remastered HUD: show the damage direction indicator");
+ idCVar ui_hudPickups("ui_hudPickups","1",CVAR_GUI|CVAR_BOOL|CVAR_ARCHIVE,"Remastered HUD: show pickup messages");
+ idCVar ui_hudWeaponStrip("ui_hudWeaponStrip","1",CVAR_GUI|CVAR_BOOL|CVAR_ARCHIVE,"Remastered HUD: show the weapon strip on a weapon change");
++idCVar ui_hudWeaponStripPersistent("ui_hudWeaponStripPersistent","0",CVAR_GUI|CVAR_BOOL|CVAR_ARCHIVE,
++	"Keep the Remastered weapon strip visible in multiplayer");
++idCVar ui_hudWeaponStripPosition("ui_hudWeaponStripPosition","0",CVAR_GUI|CVAR_INTEGER|CVAR_ARCHIVE,
++	"Persistent multiplayer strip position (0 above status, 1 left, 2 right)",0,2);
+ // The accessibility baseline's reduced flashing (section 13.10): every HUD
+ // layout caps the damage direction indicator and the vehicle hit glow at 0.40,
+ // and the game dims its full-screen white flashes and drops the death
+diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
+index c0a3b3f..2227586 100644
+--- a/src/ui/UserInterfaceRetained.cpp
++++ b/src/ui/UserInterfaceRetained.cpp
+@@ -485,6 +485,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+ 		{"hud_hitMarker",{1}},{"hud_crosshairAnimated",{1}},{"ui_hudLayout",{0,0,3,true,{},{0,1,2,3}}},{"ui_hudScale",{0,0.5,2,false}},
+ 		{"ui_hudWidth",{0,0,2,true,{},{0,1,2}}},{"ui_hudSafeInset",{0,0,10,false}},{"g_objectivesToggle",{1}},
+ 		{"ui_hudOpacity",{0,0.25,1,false}},{"ui_hudDamageDirection",{1}},{"ui_hudPickups",{1}},{"ui_hudWeaponStrip",{1}},
++		{"weaponStripMode",{0,0,2,true,{},{0,1,2}}},{"ui_hudWeaponStripPosition",{0,0,2,true,{},{0,1,2}}},
+ 		{"ui_reducedFlashing",{1}},{"ui_retainedOpaqueBacking",{1}},{"ui_tooltips",{1}},
+ 		// ACCESSIBILITY's SUBTITLES section (AUD-07), once the AUDIO page's.
+ 		{"ui_subtitles",{1}},{"ui_subtitleScale",{0,1,2,false}},{"ui_subtitleBackground",{0,0,1,false}},
+@@ -2261,7 +2262,14 @@ bool idUserInterfaceRetained::DispatchApplicationActions(const char* command, bo
+ 			const auto& value = invocation.arguments.at("value");
+ 			const auto* setting = FindPlayerSetting(cvar);
+ 			bool accepted = setting && PlayerSettingValue(cvar,value);
+-			if (accepted && std::holds_alternative<bool>(value)) {
++			if (accepted && cvar == "weaponStripMode") {
++				// One choice edits both archived settings. Old configs and SP still use the master.
++				const int mode = static_cast<int>(std::get<double>(value));
++				cvarSystem->SetCVarBool("ui_hudWeaponStrip",mode != 0);
++				cvarSystem->SetCVarBool("ui_hudWeaponStripPersistent",mode == 2);
++				accepted = cvarSystem->GetCVarBool("ui_hudWeaponStrip") == (mode != 0) &&
++					cvarSystem->GetCVarBool("ui_hudWeaponStripPersistent") == (mode == 2);
++			} else if (accepted && std::holds_alternative<bool>(value)) {
+ 				cvarSystem->SetCVarBool(cvar.c_str(),std::get<bool>(value));
+ 				accepted = cvarSystem->GetCVarBool(cvar.c_str()) == std::get<bool>(value);
+ 			} else if (accepted && std::holds_alternative<std::string>(value)) {
+diff --git a/tools/tests/native/UiRemasteredHudChecks.inl b/tools/tests/native/UiRemasteredHudChecks.inl
+index 6fb750c..f823a52 100644
+--- a/tools/tests/native/UiRemasteredHudChecks.inl
++++ b/tools/tests/native/UiRemasteredHudChecks.inl
+@@ -170,6 +170,7 @@ static void CheckRemasteredHudSafeArea(ScreenHost& host, const char* path) {
+ 		return result;
+ 	};
+ 	for (const auto& shape : {SafeShape{1080,2400,0,96,0,48},SafeShape{2400,1080,96,0,24,40}}) {
++		++host.frame;
+ 		const Viewport plain = RemasteredViewport(shape.width,shape.height);
+ 		Check(both(RemasteredLayout(plain),now += .1),"the HUD takes a view without insets");
+ 		for (const auto& event : raised) Check(run(event,now += .001),"a HUD event runs for the safe-area probe");
+@@ -250,6 +251,7 @@ static void CheckRemasteredHudSafeArea(ScreenHost& host, const char* path) {
+ 	}
+ 	std::printf("%s: %zu edge-placed nodes, %zu readouts, %zu full-screen layers, %zu events raised\n",name.c_str(),placed.size(),readouts.size(),
+ 		fills.size(),raised.size());
++	++host.frame;
+ 	Check(host.errors == 0,"no HUD safe-area diagnostics");
+ 	host.cvars = savedCVars;
+ }
+@@ -561,6 +563,7 @@ static void CheckRemasteredHud(ScreenHost& host, const char* path, const std::st
+ 
+ 	// 21:9 (2520x1080): side screens capped at 21:9; the transmission display
+ 	// takes the trailing edge, the status bar stays centred.
++	++host.frame;
+ 	Check(runtime.SetState(RemasteredLayout(2520,1080),error,.4),error.c_str());
+ 	Check(runtime.RunEvent("radioChatterUp",.4,effects,error),"radio up");
+ 	runtime.Frame(RemasteredViewport(2520,1080),.5);
+@@ -573,6 +576,7 @@ static void CheckRemasteredHud(ScreenHost& host, const char* path, const std::st
+ 	Check(runtime.GetBounds("ammo-gauge",ammo) && Near(ammo.x,(2520-960*px)/2+first*1.5f*px,1.5f),"the status bar stays centred at 21:9");
+ 
+ 	// 32:9 (3840x1080): edge groups stop at the 21:9 edges.
++	++host.frame;
+ 	Check(runtime.SetState(RemasteredLayout(3840,1080),error,.6),error.c_str());
+ 	runtime.Frame(RemasteredViewport(3840,1080),.7);
+ 	const float cap = 720*64/27.f*px;
+@@ -580,6 +584,7 @@ static void CheckRemasteredHud(ScreenHost& host, const char* path, const std::st
+ 		"the trailing groups stop at the 21:9 edge on 32:9");
+ 
+ 	// 9:16 portrait (720x1280): the center screen spans the width.
++	++host.frame;
+ 	Check(runtime.SetState(RemasteredLayout(720,1280),error,.8),error.c_str());
+ 	runtime.Frame(RemasteredViewport(720,1280),.9);
+ 	Check(runtime.GetBounds("ammo-gauge",ammo) && ammo.x > 0 && ammo.x+ammo.width < 720,"the status bar fits the portrait width");
+@@ -588,6 +593,7 @@ static void CheckRemasteredHud(ScreenHost& host, const char* path, const std::st
+ 		"gauges ride the portrait bottom edge");
+ 
+ 	// HUD scale grows each group about its anchor: the bottom edge holds.
++	++host.frame;
+ 	Check(runtime.SetState(RemasteredLayout(1280,720,1.5f),error,1.0),error.c_str());
+ 	runtime.Frame(RemasteredViewport(1280,720),1.05);
+ 	Bounds scaled;
+@@ -853,6 +859,40 @@ static void CheckRemasteredHud(ScreenHost& host, const char* path, const std::st
+ 		runtime.Frame(RemasteredViewport(1280,720),10.88);
+ 		Check(!Shown(runtime,"pu-regen"),"regeneration slot hides cleanly");
+ 	}
++	if (id == "openq4.hud.remastered.marine") {
++		host.cvars["ui_hudWeaponStripPersistent"] = true;
++		RemasteredLayoutPreference(host,1);
++		Check(runtime.SetState({{"mp",true},{"oq4_inv_valid",true},{"oq4_inv_count",2.0},{"oq4_inv_current",2.0},
++			{"oq4_inv_2_index",0.0},{"oq4_inv_2_icon",std::string("item_rocket")},{"oq4_inv_2_text",std::string("0")},
++			{"oq4_inv_15_index",1.0},{"oq4_inv_15_text",std::string("1022")}},error,50),error.c_str());
++		const auto view = RemasteredViewport(1280,720);
++		runtime.Frame(view,50);
++		const auto pushes = runtime.Statistics().layerPushes;
++		const auto composites = runtime.Statistics().layerComposites;
++		Check(runtime.RunEvent("weaponChange",50.1,effects,error),"switch with persistent inventory");
++		runtime.Frame(view,50.2);
++		Check(Shown(runtime,"inventory") && !Shown(runtime,"strip") && Shown(runtime,"inv2-row") &&
++			Shown(runtime,"inv2-dim") && Shown(runtime,"inv2-item_rocket") && Shown(runtime,"inv15-number"),
++			"an empty equipped weapon retains its outline beside a numbered mod slot");
++		Bounds first, last;
++		Check(runtime.GetBounds("inv2",first) && runtime.GetBounds("inv15",last) && Near(last.x-first.x,44,1),
++			"owned slots pack densely above status");
++		Check(runtime.SetState({{"oq4_inv_15_text",std::string("∞")}},error,51),error.c_str());
++		for (int edge : {1,2}) {
++			host.cvars["ui_hudWeaponStripPosition"] = double(edge);
++			runtime.Frame(view,51+edge);
++			Check(Shown(runtime,"inv15-infinity") && !Shown(runtime,"inv15-shots"),"infinity uses the atlas glyph");
++			Check(runtime.GetBounds("inv2",first) && runtime.GetBounds("inv15",last) &&
++				Near(last.y-first.y,30,1) && Near(first.x,edge == 1 ? 8 : 1204,1),"side rail inside the safe edge");
++		}
++		Check(runtime.SetState({{"oq4_inv_valid",false}},error,54),error.c_str());
++		runtime.Frame(view,54);
++		Check(pushes == runtime.Statistics().layerPushes && composites == runtime.Statistics().layerComposites,
++			"the inventory adds no composition layers");
++		Check(!Shown(runtime,"inventory"),"a followed player cannot inherit the local strip");
++		host.cvars["ui_hudWeaponStripPersistent"] = false;
++		host.cvars["ui_hudWeaponStripPosition"] = 0.0;
++	}
+ 	Check(host.errors == 0,"no runtime diagnostics across the HUD exercise");
+ 	runtime.Shutdown();
+ 	CheckWeaponStripMotion(host,source,strogg);
+diff --git a/tools/tests/native/UiRetainedScreensTest.cpp b/tools/tests/native/UiRetainedScreensTest.cpp
+index b8daf74..81178d5 100644
+--- a/tools/tests/native/UiRetainedScreensTest.cpp
++++ b/tools/tests/native/UiRetainedScreensTest.cpp
+@@ -57,6 +57,7 @@ struct ScreenHost final : Host {
+ 		{"cl_player_brightskin_enemy_color",std::string("1 0.05 0.02")},{"cl_player_brightskin_team_color",std::string("1 0.05 0.02")},
+ 		// The HUD settings (section 13.9) at their defaults.
+ 		{"ui_hudOpacity",1.0},{"ui_hudDamageDirection",true},{"ui_hudPickups",true},{"ui_hudWeaponStrip",true},
++		{"ui_hudWeaponStripPersistent",false},{"ui_hudWeaponStripPosition",0.0},
+ 		{"ui_reducedFlashing",false},
+ 		// Menu tooltips (TooltipSpec), on by default.
+ 		{"ui_tooltips",true},
+@@ -346,7 +347,7 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
+ 	"in_touchscreen","in_joystickLowBatteryRumbleThreshold","in_joystickLowBatteryRumbleScale","in_promptStyle","in_swapConfirmBack",
+ 	"in_touchControls","in_touchLayoutPreset","in_touchControlsScale","in_touchLookSensitivity",
+ 	"g_crosshairCustom","g_crosshairSize","g_crosshairColor","hud_hitMarker","hud_crosshairAnimated","ui_hudLayout","ui_hudScale","ui_hudWidth",
+-	"ui_hudSafeInset","g_objectivesToggle","ui_hudOpacity","ui_hudDamageDirection","ui_hudPickups","ui_hudWeaponStrip",
++	"ui_hudSafeInset","g_objectivesToggle","ui_hudOpacity","ui_hudDamageDirection","ui_hudPickups","ui_hudWeaponStrip","weaponStripMode","ui_hudWeaponStripPosition",
+ 	"ui_reducedFlashing","ui_retainedOpaqueBacking","ui_tooltips",
+ 	// openQ4: ACCESSIBILITY's SUBTITLES section
+ 	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
+@@ -4334,6 +4335,7 @@ static void CheckTextScaleCase(ScreenHost& host, const TextScaleCase& c, const T
+ 	const auto view = [&](int width, int height, float text) {
+ 		Viewport result; result.canvasHeight = document.Model().canvasHeight; result.canvasMinWidth = document.Model().canvasMinWidth;
+ 		result.width = width; result.height = height; result.textScale = text;
++		++host.frame;
+ 		runtime.Frame(result,time += .01); runtime.Frame(result,time += 1);
+ 		return result;
+ 	};
+@@ -4445,6 +4447,7 @@ static void CheckPageTextScale(ScreenHost& host, const char* path, const char* n
+ 	const auto view = [&](int width, int height, float text) {
+ 		Viewport result; result.canvasHeight = document.Model().canvasHeight; result.canvasMinWidth = document.Model().canvasMinWidth;
+ 		result.width = width; result.height = height; result.textScale = text;
++		++host.frame;
+ 		runtime.Frame(result,time += .01); runtime.Frame(result,time += 1);
+ 		return result;
+ 	};
+@@ -4853,6 +4856,7 @@ static void CheckSettingsTextScale(ScreenHost& host, Runtime& runtime, const Doc
+ 	double time = at;
+ 	for (const float text : {1.5f,2.f}) for (const auto& [width,height] : {std::pair{1280,720},std::pair{960,720},std::pair{540,960}}) {
+ 		view = SettingsViewport(document,width,height); view.textScale = text;
++		++host.frame;
+ 		runtime.Frame(view,time += .01);
+ 		const float ratio = view.DpRatio(); const bool tall = width < .76f*height;
+ 		const Bounds screen{0,0,float(width),float(height)};
+diff --git a/tools/ui/build_remastered_hud.py b/tools/ui/build_remastered_hud.py
+index 88f179b..66fca5a 100644
+--- a/tools/ui/build_remastered_hud.py
++++ b/tools/ui/build_remastered_hud.py
+@@ -20,7 +20,7 @@ import build_retained_screens as ui
+ from remastered_hud_base import (AND, NOT, S, HudDocument, anchor, beyond_minimal, gameplay_root, join_events, layout_state,
+                                  op, sel, status_scale, u)
+ from remastered_hud_groups import (boss_bar, dev_readouts, hit_indicator, interactive_brackets, missile_chevron, notices,
+-                                   pickup_lines, powerups, transmission, weapon_strip)
++                                   inventory_strip, pickup_lines, powerups, transmission, weapon_strip)
+ from remastered_hud_lint import lint
+ from remastered_hud_mp import mp_document
+ from remastered_hud_status import air_gauge, full, status_bar
+@@ -93,6 +93,9 @@ def on_foot_document(*, strogg: bool, awakening: bool) -> dict:
+     ride = ride_gauge(doc, strogg=strogg)
+     strip = weapon_strip(doc, strogg=strogg, awakening=awakening)
+     pickups = pickup_lines(doc, strogg=strogg)
++    inventory = [] if strogg or awakening else [inventory_strip(doc)]
++    if inventory:
++        pickups["properties"]["transform"] = ui.transform()
+     radio = transmission(doc, strogg=strogg, emblem="squad_falcon" if awakening else "radio_rhino")
+     hit = hit_indicator(doc)
+     brackets = interactive_brackets(doc)
+@@ -116,6 +119,7 @@ def on_foot_document(*, strogg: bool, awakening: bool) -> dict:
+     root = gameplay_root(doc, "hud-root", [
+         center_box("hud-world", [brackets]),
+         anchor(doc, "bc", gauges + [ride, beyond_minimal(doc, "bc-full", [pickups, strip])], scale=status_scale(S("mp"))),
++        *inventory,
+         anchor(doc, "tr", [beyond_minimal(doc, "tr-full", [radio]), speed, *ship]),
+         anchor(doc, "tc", [beyond_minimal(doc, "tc-full", [boss, missile_text, exit_notice]), saved]),
+         anchor(doc, "cc", [beyond_minimal(doc, "cc-full", [hit, missile])]),
+diff --git a/tools/ui/remastered_hud_groups.py b/tools/ui/remastered_hud_groups.py
+index 181679a..3a97b6c 100644
+--- a/tools/ui/remastered_hud_groups.py
++++ b/tools/ui/remastered_hud_groups.py
+@@ -13,7 +13,7 @@ import build_retained_screens as ui
+ import hud_svg
+ from remastered_hud_base import (
+     AND, BOUND_TEXT, NOT, OR, S, U, HudDocument, box, fitted_plate_path, frac_point, num, op, play, cancel, pts_path, rgb, rounded_rect, sel,
+-    set_state, shadowed, stroke, svg_path, text_box, tr, transform_value, u, vec, when)
++    set_state, shadowed, status_scale, stroke, svg_path, text_box, tr, transform_value, u, vec, when)
+ from remastered_hud_status import WEAPON_GLYPHS, MP_ROSTER, full
+ 
+ PICKUP_TIMES = (3000, 250)        # hold, fade (atlas pickup lines)
+@@ -75,6 +75,98 @@ def balanced(name: str, items: list) -> dict:
+     return items[0]
+ 
+ 
++def inventory_strip(doc: HudDocument) -> dict:
++    """A separate anchor for the live MP inventory. Its local origin is the
++    centre of the row or rail, independent of the status bar's children."""
++    doc.cvar("hud.invAlways", "ui_hudWeaponStripPersistent")
++    doc.cvar("hud.invPosition", "ui_hudWeaponStripPosition", "number", 0)
++    doc.boolean("oq4_inv_valid")
++    doc.number("oq4_inv_current", -1)
++    doc.number("oq4_inv_count")
++    count = S("oq4_inv_count")
++    position = S("hud.invPosition")
++    side = op("!=", position, 0)
++    visible = AND(S("mp"), S("hud.strip"), S("hud.invAlways"), S("oq4_inv_valid"), op(">", count, 0),
++                  NOT(S("oq4.hidden")), NOT(S("oq4.ride")), op("!=", S("hud.layout"), 2))
++    span = op("-", S("hud.width"), op("*", 2, op("max", S("hud.left"), S("hud.right"))))
++    height = op("-", op("-", S("hud.height"), S("hud.top")), S("hud.bottom"))
++    status = status_scale(S("mp"))
++    row_width = op("-", op("*", count, 44), 4)
++    rail_height = op("-", op("*", count, 30), 4)
++    scale = op("min", sel(side, S("hud.scale"), status),
++               op("/", sel(side, height, span), op("max", 1, sel(side, rail_height, row_width))))
++    edge = op("+", 8, op("*", 34, scale))
++    rail_x = sel(op("==", position, 1), op("+", S("hud.left"), edge),
++                 op("-", op("-", S("hud.width"), S("hud.right")), edge))
++    # Marine gauges start at y=420 on the stock 480 u canvas.
++    status_top = op("-", op("-", S("hud.height"), S("hud.bottom")), op("*", u(60), status))
++    row_y = op("-", op("-", status_top, 8), op("*", 18, scale))
++    doc.bind("inventory.x", "inventory", "left", sel(side, rail_x, op("*", S("hud.width"), 0.5)))
++    doc.bind("inventory.y", "inventory", "top", sel(side, op("+", S("hud.top"), op("*", height, 0.5)), row_y))
++    doc.bind("inventory.scale", "inventory", "transform", [0, 0, scale, scale, 0])
++    doc.show("inventory", visible)
++    # The pickup lane lives inside the scaled status anchor. Its bottom
++    # originally extends 5 u into the gauge bounds.
++    lift = op("+", u(5), op("/", op("+", 16, op("*", 36, scale)), status))
++    doc.bind("pickups.lift", "pickups", "transform", [0, sel(AND(visible, NOT(side)), op("-", 0, lift), 0), 1, 1, 0])
++
++    cells = []
++    for i in range(16):
++        sid = f"inv{i}"
++        key = f"oq4_inv_{i}_"
++        doc.number(key + "index", -1)
++        doc.string(key + "icon")
++        doc.string(key + "text")
++        index = S(key + "index")
++        icon = S(key + "icon")
++        shots = S(key + "text")
++        active = op("==", S("oq4_inv_current"), i)
++        doc.show(sid, op(">=", index, 0))
++        doc.bind(sid + ".x", sid, "left", sel(side, -34, op("-", op("*", index, 44), op("*", row_width, 0.5))))
++        doc.bind(sid + ".y", sid, "top", sel(side, op("-", op("*", index, 30), op("*", rail_height, 0.5)), -18))
++        doc.bind(sid + ".w", sid, "width", sel(side, 68, 40))
++        doc.bind(sid + ".h", sid, "height", sel(side, 26, 36))
++
++        glyphs = []
++        matches = []
++        for glyph in WEAPON_GLYPHS:
++            match = op("==", icon, glyph)
++            matches.append(match)
++            h = min(15, 26 / hud_svg.Drawing(glyph, "icons").aspect)
++            drawing = vec_icon(sid + "-" + glyph, glyph, [*MP_ITEM_COLOURS[glyph], 1], 14, (16 - h) / 2, h)
++            doc.show(drawing["id"], match)
++            glyphs.append(drawing)
++        fallback = text_box(sid + "-number", BOUND_TEXT, face="chain", size=12, colour=rgb("#B8D7E8"),
++                            center=14, width=28, baseline=13, extra={"display": ui.keyword("block")})
++        doc.bind(sid + ".number", fallback["id"], "text", op("numberText", i))
++        doc.show(fallback["id"], NOT(balanced("||", matches)))
++        # Dim with flat paint over the icon only, without an opacity layer.
++        dim = full(sid + "-dim", **{"background-color": ui.colour([0, 0, 0, 0.57])})
++        doc.show(dim["id"], op("==", shots, "0"))
++        symbol = box(sid + "-symbol", 6, 3, 28, 16, [*glyphs, fallback, dim])
++        doc.bind(sid + ".ix", symbol["id"], "left", sel(side, 2, 6))
++        doc.bind(sid + ".iy", symbol["id"], "top", sel(side, 5, 3))
++        label = text_box(sid + "-shots", BOUND_TEXT, face="chain", size=12, colour=rgb("#FFFFFF"),
++                         center=18, width=36, baseline=10, extra={"display": ui.keyword("block")})
++        infinite = op("==", shots, "∞")
++        mark = vec_icon(sid + "-infinity", "icon_infinity", rgb("#FFFFFF"), 18, -1, 14)
++        doc.show(mark["id"], infinite)
++        doc.show(label["id"], NOT(infinite))
++        doc.bind(sid + ".text", label["id"], "text", sel(infinite, "", shots))
++        readout = box(sid + "-readout", 2, 19, 36, 12, [label, mark])
++        doc.bind(sid + ".tx", readout["id"], "left", sel(side, 29, 2))
++        doc.bind(sid + ".ty", readout["id"], "top", sel(side, 7, 19))
++        children = [symbol, readout]
++        for suffix, w, h, condition in (("rail", 68, 26, side), ("row", 40, 36, NOT(side))):
++            ring = vec(sid + "-" + suffix, [
++                pts_path("rim", [(1, 1), (w-1, 1), (w-1, h-1), (1, h-1)], stroke=stroke(rgb("#FFF4BD"), 1.5)),
++                pts_path("line", [(5, h-4), (w-5, h-4), (w-5, h-1), (5, h-1)], fill=ui.solid(rgb("#FFB442")))])
++            doc.show(ring["id"], AND(active, condition))
++            children.append(ring)
++        cells.append(box(sid, 0, 0, 40, 36, children, **{"background-color": ui.colour([0.025, 0.045, 0.065, 0.83])}))
++    return box("inventory", 0, 0, 0, 0, cells, transform=ui.transform())
++
++
+ def weapon_strip(doc: HudDocument, *, strogg: bool = False, awakening: bool = False, y: float = 350.0) -> dict:
+     """The strip (14.5): owned weapons in slot order with no gaps, 24.4 u
+     plates on a 30 u pitch sheared about their own centres, upright 18 u
+@@ -233,7 +325,13 @@ def weapon_strip(doc: HudDocument, *, strogg: bool = False, awakening: bool = Fa
+     strip = box("strip", 0, u(y - top), u(640), u(48), children,
+                 opacity=num(0), transform=closed)
+     # The weapon strip setting (13.9) keeps it hidden.
+-    doc.show("strip", AND(S("oq4.strip"), S("hud.strip")))
++    timed = S("hud.strip")
++    if not strogg and not awakening:
++        timed = AND(timed, NOT(AND(mp, S("hud.invAlways"))))
++    doc.show("strip", AND(S("oq4.strip"), timed))
++
++    def timed_event(condition):
++        return condition if strogg or awakening else AND(timed, condition)
+ 
+     # Opening and closing start from wherever the strip is (no authored
+     # first key), so a change during the close turns it back smoothly.
+@@ -334,16 +432,16 @@ def weapon_strip(doc: HudDocument, *, strogg: bool = False, awakening: bool = Fa
+         return [*([when(NOT(S("oq4.strip")), tune_in)] if tune_in else []),
+                 set_state(**{"oq4.strip": True, "oq4.stripPos": S("oq4.stripTo"), "oq4.stripCount": S("weaponcount")}),
+                 play(opening), play(hold)]
+-    doc.on("weaponChange", when(AND(op(">=", S("player_lastweapon"), 0), NOT(S("oq4.hidden"))), [
++    doc.on("weaponChange", when(timed_event(AND(op(">=", S("player_lastweapon"), 0), NOT(S("oq4.hidden")))), [
+         set_state(**{"oq4.stripTo": selected_pos}),
+         # The ring travels only along a strip already on screen and unchanged.
+         when(AND(S("oq4.strip"), op("==", S("weaponcount"), S("oq4.stripCount"))), glides + landing),
+         *show_steps()],
+         [set_state(**{"oq4.strip": False})]))
+-    doc.on("weaponRefused", when(AND(op(">", S("weaponcount"), 0), NOT(S("oq4.hidden"))), [
++    doc.on("weaponRefused", when(timed_event(AND(op(">", S("weaponcount"), 0), NOT(S("oq4.hidden")))), [
+         set_state(**{"oq4.stripTo": selected_pos, "oq4.stripRefuse": True}),
+         play(shake_tl), play(flash_tl), *throbs, *show_steps()]))
+-    doc.on("weaponFire", when(S("oq4.strip"), [cancel(hold, "hold"), play(closing_fast)]))
++    doc.on("weaponFire", when(timed_event(S("oq4.strip")), [cancel(hold, "hold"), play(closing_fast)]))
+     doc.on("hideHud", cancel(hold, "hold"), play(closing))
+     doc.on("stripClose", play(closing))
+     doc.on("stripDone", set_state(**{"oq4.strip": False}))
+diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
+index 0791836..1bda839 100644
+--- a/tools/ui/retained_game.py
++++ b/tools/ui/retained_game.py
+@@ -79,7 +79,8 @@ SECTIONS = (
+         toggle("game_objectives", "#str_231247", "g_objectivesToggle"),
+         toggle("game_damagedirection", "#str_231271", "ui_hudDamageDirection"),
+         toggle("game_pickups", "#str_231272", "ui_hudPickups"),
+-        toggle("game_weaponstrip", "#str_231273", "ui_hudWeaponStrip"),
++        choice("game_weaponstrip", "#str_600012", "weaponStripMode", "#str_600013", (0, 1, 2)),
++        choice("game_stripposition", "#str_600014", "ui_hudWeaponStripPosition", "#str_600015", (0, 1, 2)),
+     )),
+     ("crosshair", "#str_231543", (
+         choice("game_customcrosshair", "#str_200307", "g_crosshairCustom", "#str_200296", ("0", "1")),
+@@ -202,7 +203,7 @@ def dependencies() -> dict:
+     shown = _cvar("ui_showGun")
+     return {
+         **{ident: remastered for ident in ("game_hudscale", "game_hudwidth", "game_hudinset", "game_hudopacity")},
+-        **{ident: trimmed for ident in ("game_damagedirection", "game_pickups", "game_weaponstrip")},
++        **{ident: trimmed for ident in ("game_damagedirection", "game_pickups", "game_weaponstrip", "game_stripposition")},
+         "game_gunfov": shown,
+         "game_gunfovadjust": _all(shown, {"op": ">", "args": [_cvar("cl_gunfov"), 0]}),
+         "game_videoaudio": {"op": "!=", "args": [_cvar("com_videoFormat"), "gif"]},
+diff --git a/tools/ui/retained_mp_preferences.py b/tools/ui/retained_mp_preferences.py
+index ec739ed..51b6270 100644
+--- a/tools/ui/retained_mp_preferences.py
++++ b/tools/ui/retained_mp_preferences.py
+@@ -109,6 +109,8 @@ SECTIONS = (
+         choice("mpprefs_localclock", "#str_232615", "hud_localClock", "#str_232616", (0, 1, 2)),
+         toggle("mpprefs_showspeed", "#str_234033", "hud_showSpeed"),
+         toggle("mpprefs_showinput", "#str_234034", "hud_showInput"),
++        choice("mpprefs_weaponstrip", "#str_600012", "weaponStripMode", "#str_600013", (0, 1, 2)),
++        choice("mpprefs_stripposition", "#str_600014", "ui_hudWeaponStripPosition", "#str_600015", (0, 1, 2)),
+     )),
+     ("radar", "#str_234010", (
+         choice("mpprefs_horderadar", "#str_234035", "hud_hordeRadar", "#str_234036", (0, 1, 2, 3)),
+diff --git a/tools/ui/retained_settings_rows.py b/tools/ui/retained_settings_rows.py
+index 79d45a0..71b9511 100644
+--- a/tools/ui/retained_settings_rows.py
++++ b/tools/ui/retained_settings_rows.py
+@@ -313,7 +313,13 @@ def cvar_row(doc: Document, row: tuple, value_x: float) -> dict:
+     if kind == "choice":
+         key, values = extra
+         kind_of = "string" if isinstance(values[0], str) else "number"
+-        return setting_row(doc, ident, label_key, "choice", value_x, value=cvar_state(doc, cvar, kind_of),
++        if cvar == "weaponStripMode":
++            master = cvar_state(doc, "ui_hudWeaponStrip", "boolean")
++            persistent = cvar_state(doc, "ui_hudWeaponStripPersistent", "boolean")
++            shown = {"op": "select", "args": [master, {"op": "select", "args": [persistent, 2, 1]}, 0]}
++        else:
++            shown = cvar_state(doc, cvar, kind_of)
++        return setting_row(doc, ident, label_key, "choice", value_x, value=shown,
+                            action=setting_action(doc, cvar, kind_of),
+                            entries=[((key, index), value) for index, value in enumerate(values)])
+     raise SystemExit(f"{ident}: a {kind} row names no CVar")
+diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
+index 29d1f39..62a27db 100644
+--- a/tools/ui/retained_tooltips.py
++++ b/tools/ui/retained_tooltips.py
+@@ -84,7 +84,8 @@ TOOLTIPS = {
+     "game_objectives": "#str_233026",
+     "game_damagedirection": "#str_233027",
+     "game_pickups": "#str_233028",
+-    "game_weaponstrip": "#str_233029",
++    "game_weaponstrip": "#str_600016",
++    "game_stripposition": "#str_600017",
+     "game_customcrosshair": "#str_233030",
+     "game_crosshair": "#str_233031",
+     "game_crosshairsize": "#str_233032",
+@@ -385,6 +386,8 @@ TOOLTIPS = {
+     "mpprefs_localclock": "#str_234087",
+     "mpprefs_showspeed": "#str_234088",
+     "mpprefs_showinput": "#str_234089",
++    "mpprefs_weaponstrip": "#str_600016",
++    "mpprefs_stripposition": "#str_600017",
+     "mpprefs_horderadar": "#str_234090",
+     "mpprefs_radarscale": "#str_234091",
+     "mpprefs_radarrange": "#str_234092",
