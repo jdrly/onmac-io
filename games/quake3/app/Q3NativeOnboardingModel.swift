@@ -1434,7 +1434,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       if ok {
         configNotice = "Applied"
       } else {
-        configProblem = Backend.reason(in: result.output) ?? "Pro defaults could not be applied."
+        configProblem = Backend.reason(in: result.output) ?? "Starter Config could not be applied."
       }
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))

@@ -1,6 +1,17 @@
 # Artwork in this repository that is not under its licence
 
-The engine and renderer code here are under GPLv3 with DOOM 3 Additional Terms, the game module is under the Quake 4 SDK EULA, `../../shared/applauncher/` is under LGPL 2.1 or later, and `../../shared/kit/` is under MIT. The files below are under none of those licences. They are Quake 4 artwork, the property of id Software LLC (Bethesda Softworks publishes the game), and are included only for the launcher header and reference. Nothing here grants any right to them. Quake 4 is a trademark of id Software LLC.
+The engine and renderer code here are under GPLv3 with DOOM 3 Additional Terms, the game module is under the Quake 4 SDK EULA, `../../shared/applauncher/` is under LGPL 2.1 or later, and `../../shared/kit/` is under MIT. The files below are under none of those licences. They are Quake 4 artwork, the property of id Software LLC (Bethesda Softworks publishes the game), and are included only for the launcher and reference. Nothing here grants any right to them. Quake 4 is a trademark of id Software LLC.
+
+## Launcher artwork
+
+| File | Dimensions | Origin & SHA-256 |
+|---|---|---|
+| `docs/design-assets/q4-background.jpg` | 1478x672 JPEG | Full-bleed Kane painting from `docs/designs/quake-4-art-studies/01-kane-strogg-medical-facilities.jpg`, SHA-256 `a058ee8760dab982bec2ba47d2f685d2dba2b261003065c51290c39d3bcc3e2b` |
+| `docs/design-assets/q4-logo.png` | 1206x444 PNG | Transparent wordmark from `docs/designs/preview/public/art/q4-title.png`, SHA-256 `85847af6335da783a298741bfaa6c68baf50d115c6bc3d8d8105cc5436dcd01e` |
+
+Only this pair ships in `Quake 4 Native.app/Contents/Resources/Art/`.
+
+## Steam reference artwork
 
 | File | What it is | Where it came from |
 |---|---|---|

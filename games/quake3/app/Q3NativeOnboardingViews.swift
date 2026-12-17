@@ -201,7 +201,7 @@ struct Q3NativeOnboardingWindow: View {
       return "Imported config"
     }
     if model.proDefaultsApplied {
-      return "Pro Defaults"
+      return "Starter Config"
     }
     return "Default config"
   }
@@ -1003,7 +1003,7 @@ struct Q3NativeOnboardingWindow: View {
           rows: [
             LauncherSettingsRow(
               id: "pro-defaults",
-              title: "Pro Defaults",
+              title: "Starter Config",
               subtitle: "FOV 110, crisp visuals, bright-green enemy models for mods and standard online netcode settings.",
               kind: .action(
                 labels: LauncherActionLabels(idle: "Apply", busy: "Applying...", applied: "Applied"),

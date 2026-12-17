@@ -58,7 +58,7 @@ The first time you open it, the launcher asks where to get Quake Live's game fil
 Before launching, the launcher checks whether native macOS Steam is running and offers Open Steam
 or Continue offline (or Get Steam if Steam is not installed). From Settings in the launcher you can
 pick an FPS cap, toggle Performance HUD, enable Skip launcher on startup (hold Option when opening
-Quake Live to show the launcher again), import an existing config (backing up your current config
+Quake Live to show the launcher again), import a config or apply Starter Config (both back up your settings
 first), or turn on Debug logging and Collect logs under Recovery for bug reports. The launcher also
 provides Patch notes, Community links, and Legal info drawers. The game launches fullscreen at your
 display's native pixels with macOS Game Mode enabled.
@@ -72,7 +72,7 @@ launcher at the next start, never during a match.
 | Folder | What |
 |---|---|
 | `~/Library/Application Support/Quakes on Mac/games/quakelive/home` | Your configs (`qzconfig.cfg`, `repconfig.cfg`), screenshots, demos, and downloaded Workshop maps. |
-| `~/Library/Application Support/Quakes on Mac/games/quakelive/backups` | Dated copies of your config files and `ui` folder made before importing a config. |
+| `~/Library/Application Support/Quakes on Mac/games/quakelive/backups` | Dated copies of your config files and `ui` folder made before an import or Starter Config. |
 | `~/Library/Application Support/Quakes on Mac/games/quakelive/data` | The imported `pak00.pk3`, `bin.pk3`, and `web.pak` files. |
 | `~/Library/Logs/Quakes on Mac` | Engine and renderer logs. |
 

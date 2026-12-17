@@ -383,7 +383,8 @@ final class QLNativeOnboardingModel: ObservableObject {
   @Published private(set) var collectingLogs = false
   @Published var prefsProblem: String?
   @Published var configProblem: String?
-  @Published private(set) var importingConfig = false
+  enum ConfigAction { case importing, applyingStarter }
+  @Published private(set) var configAction: ConfigAction?
   @Published private(set) var using = false
   @Published private(set) var autoCloned = false
   @Published private(set) var looked: [String: String]?
@@ -523,7 +524,7 @@ final class QLNativeOnboardingModel: ObservableObject {
     self.openingSteam = openingSteam
     self.using = using
     self.autoCloned = autoCloned
-    self.importingConfig = importingConfig
+    self.configAction = importingConfig ? .importing : nil
     self.collectingLogs = collectingLogs
     self.problem = problem
     self.configProblem = configProblem
@@ -944,11 +945,11 @@ final class QLNativeOnboardingModel: ObservableObject {
       completion(false)
       return
     }
-    importConfig(from: sourceDir, completion: completion)
+    updateConfig(importing: sourceDir, completion: completion)
   }
 
   func chooseConfigFolder() {
-    guard !preview, !importingConfig, !fetching, playing == nil else { return }
+    guard !preview, configAction == nil, !fetching, playing == nil else { return }
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
@@ -956,27 +957,33 @@ final class QLNativeOnboardingModel: ObservableObject {
     panel.message = "Choose a Quake Live config folder."
     panel.prompt = "Import"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    importConfig(from: url.path)
+    updateConfig(importing: url.path)
   }
 
-  func importConfig(from sourceDir: String, completion: @escaping (Bool) -> Void = { _ in }) {
-    guard !preview, !importingConfig, !fetching, playing == nil, let script else {
+  func applyStarterConfig(completion: @escaping (Bool) -> Void) {
+    updateConfig(importing: nil, completion: completion)
+  }
+
+  private func updateConfig(importing sourceDir: String?, completion: @escaping (Bool) -> Void = { _ in }) {
+    guard !preview, configAction == nil, !fetching, playing == nil, let script else {
       completion(false)
       return
     }
     configProblem = nil
-    importingConfig = true
+    configAction = sourceDir == nil ? .applyingStarter : .importing
+    let arguments = sourceDir.map { ["import-config", $0] } ?? ["apply-defaults"]
     let env = ProcessInfo.processInfo.environment
     Task {
-      let result = await Backend.run(script: script, arguments: ["import-config", sourceDir], environment: env)
-      importingConfig = false
+      let result = await Backend.run(script: script, arguments: arguments, environment: env)
       let ok = (result.code == 0)
       if !ok {
-        configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
+        let fallback = sourceDir == nil ? "Starter Config could not be applied." : "Config could not be imported."
+        configProblem = Backend.reason(in: result.output) ?? fallback
       }
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      configAction = nil
       completion(ok)
     }
   }
@@ -1172,7 +1179,7 @@ final class QLNativeOnboardingModel: ObservableObject {
   }
 
   func play() {
-    guard playing == nil, !fetching, !importingConfig, canPlaySelected else { return }
+    guard playing == nil, !fetching, configAction == nil, canPlaySelected else { return }
     problem = nil
     if playsAtOnce {
       launchOrPromptSteam()
