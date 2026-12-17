@@ -108,10 +108,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ccache zsh cmake ninja-build meson pkg-config zip rsync
-          zsh scripts/q4-metal.zsh fetch
-          zsh scripts/q4-metal.zsh deps
-          zsh scripts/test-q4-native-bundle.zsh
+          sudo apt-get install -y -qq zsh zip rsync
+      - name: Fetch pinned sources for the bundle sandbox
+        shell: zsh {0}
+        run: |
+          source scripts/q4-metal.zsh fetch
+          fetch_tarball "$SDL3_URL" "$Q4M_DEPS_TARBALLS/SDL3-${SDL3_VER}.tar.gz" "$SDL3_SHA256"
+          fetch_tarball "$OPENAL_URL" "$Q4M_DEPS_TARBALLS/openal-soft-${OPENAL_VER}.tar.gz" "$OPENAL_SHA256"
+      - run: zsh scripts/test-q4-native-bundle.zsh
 
   linux:
     needs: scope
