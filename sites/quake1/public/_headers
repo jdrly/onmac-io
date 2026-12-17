@@ -9,3 +9,7 @@
 
 /art/*
   Cache-Control: public, max-age=31536000, immutable
+
+/appcast.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
