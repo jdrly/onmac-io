@@ -226,6 +226,7 @@ case "\${1:-}" in
     print -r -- "detected_config_dir=$box/qln-old-cfg/baseq3"
     print -r -- "detected_config_label=CrossOver (Steam)"
     print -r -- "detected_config_count=3"
+    [[ "\$imported" != starter ]] || imported=""
     print -r -- "imported_config_from=\$imported"
     print -r -- "pref_metal_hud=\$hud"
     print -r -- "pref_fps=\$fps"
@@ -272,6 +273,8 @@ case "\${1:-}" in
       print -r -- "folder_message=No pak00.pk3 in that folder."
       print -r -- "folder_binpk3=0"
     fi ;;
+  apply-defaults)
+    print starter >"$box/qln-imported-cfg" ;;
   import-config)
     src=\${2:-$box/qln-old-cfg/baseq3}
     print -r -- "\$src" >"$box/qln-imported-cfg"
@@ -336,6 +339,7 @@ ok "ql-native collect-logs: passed QLN_SCREEN_LIMIT to script" eval '[[ "$(cat "
 
 qln_reset
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" qln_drive config-import >"$box/out15" 2>&1 || code=$?
+ok "ql-native config-import: Starter Config applied once" eval '[[ "$(grep -cx apply-defaults "$box/qln-calls")" == 1 ]]'
 ok "ql-native config-import: explicit import succeeds (exit 0)" test "$code" = 0
 ok "ql-native config-import: import-config called once with detected dir" eval '[[ "$(grep -c "^import-config $box/qln-old-cfg/baseq3$" "$box/qln-calls")" == 1 ]]'
 

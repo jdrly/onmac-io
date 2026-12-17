@@ -178,7 +178,7 @@ case "\${1:-}" in
     print -r -- "[q3-native] imported 2 config file(s) from \$src" ;;
   apply-defaults)
     print -r -- 1 >"$box/q3-defaults-applied"
-    print -r -- "[q3-native] applied pro defaults to $box/q3-home/baseq3/q3config.cfg" ;;
+    print -r -- "[q3-native] applied Starter Config to $box/q3-home/baseq3/q3config.cfg" ;;
   sync-config)
     print -r -- 1 >"$box/q3-synced"
     print -r -- "[q3-native] synced config to 1 mod(s): cpma" ;;
@@ -279,7 +279,7 @@ ok "launch-options: HUD and debug env unset, Q3N_LAUNCH_ARGS=+set com_maxfps 0" 
 
 q3_reset
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" q3_drive config-import >"$box/out6" 2>&1 || code=$?
-ok "config-import: explicit import, Pro Defaults, Sync to Mods, Open Folder, and Open Mods Folder succeed" test "$code" = 0
+ok "config-import: explicit import, Starter Config, Sync to Mods, Open Folder, and Open Mods Folder succeed" test "$code" = 0
 ok "config-import: import-config, apply-defaults, and sync-config each called once" eval '
   [[ "$(grep -c "^import-config $box/q3-old-cfg/baseq3$" "$box/q3-calls")" == 1 &&
      "$(grep -c "^apply-defaults$" "$box/q3-calls")" == 1 &&

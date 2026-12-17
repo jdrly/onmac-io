@@ -458,9 +458,9 @@ seta custom_user_cvar "keepme"
 CFG
 rm -f "$q3home/baseq3/q3config.cfg.bak"
 is "before apply-defaults: pro_defaults_applied is empty" "$(value pro_defaults_applied)" ""
-ok "apply-defaults updates baseq3/q3config.cfg with pro defaults, crisp graphics, backs up .bak, and preserves player model/binds/sensitivity/name (zero perl/python)" eval '
+ok "apply-defaults updates baseq3/q3config.cfg with Starter Config, crisp graphics, backs up .bak, and preserves player model/binds/sensitivity/name (zero perl/python)" eval '
   out=$(PATH="$box/no-runtimes:$PATH" q apply-defaults) &&
-  has "$out" "applied pro defaults" &&
+  has "$out" "applied Starter Config" &&
   [[ -f "$q3home/baseq3/q3config.cfg.bak" ]] &&
   grep -qF '\''seta cg_enemyModel "keel/pm"'\'' "$q3home/baseq3/q3config.cfg.bak" &&
   grep -qF '\''bind w "+forward"'\'' "$q3home/baseq3/q3config.cfg" &&

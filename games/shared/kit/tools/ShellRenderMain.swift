@@ -5,6 +5,22 @@ import SwiftUI
 enum ShellRenderMain {
   @MainActor
   static func main() {
+    func menuWidth(_ groups: [[String]]) -> CGFloat {
+      let sections = groups.enumerated().map { index, labels in
+        let options = labels.map { LauncherMenuOption(id: $0, label: $0) }
+        let row = LauncherSettingsRow(
+          id: "menu", title: "Menu",
+          kind: .menu(options: options, selectionID: labels[0], onSelect: { _ in })
+        )
+        return LauncherSettingsSection(id: String(index), title: "", rows: [row])
+      }
+      return LauncherSettingsTab(id: "test", title: "", symbolName: "", sections: sections).menuWidth
+    }
+    precondition(menuWidth([["154", "231", "308", "Uncapped"]]) == 122)
+    let mods = menuWidth([["OSP"], ["CPMA", "CPMA 1.53 (16.9 MB)"]])
+    precondition(mods > 122 && mods < 214)
+    precondition(menuWidth([["OSP"], [String(repeating: "W", count: 40)]]) == 214)
+
     let arguments = CommandLine.arguments
     var folderPath = "."
     var profileFilter = "q1"

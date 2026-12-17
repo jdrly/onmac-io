@@ -136,6 +136,25 @@ struct LauncherSettingsTab: Identifiable {
     self.sections = sections
   }
 
+  @MainActor
+  var menuWidth: CGFloat {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+    let attributes: [NSAttributedString.Key: Any] = [.font: font]
+    let paddingAndChevron: CGFloat = 2 * 12 + 10 + 12
+    var width: CGFloat = 122
+    for section in sections {
+      for row in section.rows {
+        guard case .menu(let options, _, _, _) = row.kind else { continue }
+        for option in options {
+          let labelWidth = (option.label as NSString).size(withAttributes: attributes).width
+          width = max(width, ceil(labelWidth + paddingAndChevron))
+          if width >= 214 { return 214 }
+        }
+      }
+    }
+    return width
+  }
+
   var allActionMeasurements: [LauncherButtonMeasurement] {
     sections.flatMap { section in
       section.rows.flatMap(\.actionMeasurements)
@@ -191,6 +210,7 @@ struct LauncherSettingsDrawerView: View {
       },
       bodyContent: {
         if let activeTab {
+          let menuWidth = activeTab.menuWidth
           let buttonWidth = LauncherButtonWidthMeasurer.uniformWidth(
             for: activeTab.allActionMeasurements,
             minimum: activeTab.minimumButtonWidth
@@ -201,7 +221,7 @@ struct LauncherSettingsDrawerView: View {
                 LauncherDrawerSectionHeader(title: section.title)
                 LauncherDrawerCard {
                   ForEach(section.rows) { row in
-                    LauncherSettingsRowView(row: row, actionButtonWidth: buttonWidth)
+                    LauncherSettingsRowView(row: row, actionButtonWidth: buttonWidth, menuWidth: menuWidth)
                   }
                 }
               }
@@ -281,6 +301,7 @@ private struct LauncherSettingsTabBar: View {
 private struct LauncherSettingsRowView: View {
   let row: LauncherSettingsRow
   let actionButtonWidth: CGFloat
+  let menuWidth: CGFloat
 
   @Environment(\.launcherPalette) private var palette
   @Environment(\.colorSchemeContrast) private var contrast
@@ -333,6 +354,7 @@ private struct LauncherSettingsRowView: View {
 
     case .menu(let options, let selectionID, let enabled, let onSelect):
       LauncherSettingsMenuControl(
+        width: menuWidth,
         id: row.id,
         title: row.title,
         options: options,
@@ -418,6 +440,7 @@ struct LauncherMenuAnchor: PreferenceKey {
 }
 
 private struct LauncherSettingsMenuControl: View {
+  let width: CGFloat
   let id: String
   let title: String
   let options: [LauncherMenuOption]
@@ -455,8 +478,7 @@ private struct LauncherSettingsMenuControl: View {
       }
       .font(.system(size: 14, weight: .medium))
       .padding(.horizontal, 12)
-      .frame(minWidth: 122, maxWidth: 214, minHeight: 32, maxHeight: 32)
-      .fixedSize(horizontal: true, vertical: false)
+      .frame(width: width, height: 32)
       .background(shape.fill(open ? palette.toggleOn.opacity(0.45) : Color.black.opacity(hovering ? 0.42 : 0.32)))
       .overlay(shape.strokeBorder(open ? palette.accent : border, lineWidth: 1))
       .contentShape(shape)

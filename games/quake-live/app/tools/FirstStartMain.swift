@@ -919,6 +919,14 @@ enum FirstStartDrive {
       check("explicit importDetectedConfig succeeds", importDone && importOK && model.configProblem == nil)
       check("status reflects imported config after explicit import",
             model.homeConfigPresent && model.importedConfigFrom != nil)
+      var starterOK: Bool?
+      model.applyStarterConfig { starterOK = $0 }
+      check("Starter Config blocks simultaneous imports", model.configAction == .applyingStarter)
+      model.importDetectedConfig { ok in check("concurrent import refused", !ok) }
+      _ = wait(15, until: { starterOK != nil })
+      check("Starter Config clears imported status and releases controls",
+            starterOK == true && model.configAction == nil && model.configProblem == nil &&
+            model.homeConfigPresent && model.importedConfigFrom == nil)
       print(failures == 0 ? "ql-native config-import: all hold" : "ql-native config-import: \(failures) FAILED")
       exit(failures == 0 ? 0 : 5)
     }

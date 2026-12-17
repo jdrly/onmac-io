@@ -2,6 +2,7 @@
 
 GAME=quake4-native
 REPO=jdrly/onmac-io
+TAG_PREFIX=quake4-v
 APP_NAME="Quake 4 Native"
 BUNDLE_ID=cz.jandrly.quake4native
 APP_VERSION=1.0.0

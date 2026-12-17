@@ -3595,14 +3595,14 @@ DEFAULTS
           }
         }
       }
-    ' "$tmp_defaults" "$cfg" >"$tmp_out" || { rm -f "$tmp_defaults" "$tmp_out"; die "Could not apply pro defaults."; }
+    ' "$tmp_defaults" "$cfg" >"$tmp_out" || { rm -f "$tmp_defaults" "$tmp_out"; die "Could not apply Starter Config."; }
   else
     awk '{ print "seta " $1 " \"" $2 "\"" }' "$tmp_defaults" >"$tmp_out" || { rm -f "$tmp_defaults" "$tmp_out"; die "Could not save the updated config."; }
   fi
   rm -f "$tmp_defaults"
   mv -f "$tmp_out" "$cfg" || { rm -f "$tmp_out"; die "Could not save the updated config."; }
   kv_set "$Q3N_CONFIG_CONF" pro_defaults 1
-  say "applied pro defaults to $cfg"
+  say "applied Starter Config to $cfg"
 }
 
 cmd_sync_config() {
@@ -3610,7 +3610,7 @@ cmd_sync_config() {
   local busy=$(busy_now)
   [[ -z "$busy" ]] || die "Another operation is still running. Wait for it to finish first."
   local src_cfg="$Q3N_HOME/baseq3/q3config.cfg"
-  [[ -f "$src_cfg" ]] || die "No player config exists yet. Launch the game or apply Pro Defaults first."
+  [[ -f "$src_cfg" ]] || die "No player config exists yet. Launch the game or apply Starter Config first."
 
   local d=$(data_dir)
   local -a MODS_IDS=() targets=() synced=()
