@@ -281,14 +281,14 @@ If upgrading a checkout that previously ran the earlier `glmt` `ql-native` track
 - To keep a `glmt` reference bundle for `parity` or `scripts/ql-ab.zsh`, move `work/ql-native/QuakeLive.app` aside (or build tag `ql-native-glmt-working` into a separate `QL_WORK`) before running `scripts/ql-native.zsh build`, which replaces `work/ql-native/QuakeLive.app` and removes legacy `libglmt.*` / `opengl1*` binaries from it.
 - Run `scripts/ql-native.zsh use depot` once so `work/ql-native/data/current/baseq3/bin.pk3` is present for `sv_pure 1` public servers.
 
-In a scratch clone from `origin` (leaves the main checkout untouched; run steps 2 to 5 in this same terminal from `/tmp/onmac-qln-live/games/quake-live`):
+In a scratch clone from `origin` (leaves the main checkout untouched; run steps 2 to 5 in this same terminal from `/tmp/onmac-qln-live/games/quake-live`, or point `QL_WORK` at your main checkout's `games/quake-live/work` to reuse an existing data store):
 
 ```zsh
 rm -rf /tmp/onmac-qln-live
 git clone https://github.com/jdrly/onmac-io /tmp/onmac-qln-live
 cd /tmp/onmac-qln-live/games/quake-live
-export QL_WORK=/tmp/onmac-qln-live/games/quake-live/work
 scripts/ql-native.zsh build
+scripts/ql-native.zsh use depot
 ```
 
 ### 2. 4K 250 fps 5-minute check + `flipread.py` + Game Mode + Retina + input hygiene
@@ -399,24 +399,14 @@ Mount `$DMG`, copy `Quake Live Native.app` to `/Applications` (or a scratch fold
 
 ### 5. Create draft release and tag `quakelive-v1.0.0` (only after explicit approval)
 
-Do not run this step until explicitly approved to cut the release.
+Do not run this step until explicitly approved to cut the release. Always use the shared release script's `--draft` mode so all release guards (clean `origin/main` commit, no duplicate tag or release, verified notarized DMG, and EdDSA-signed `appcast.xml`) run before anything is uploaded:
 
 ```zsh
 QUAKE_ON_MAC_PUBLISH=1 ../shared/scripts/release-native.zsh quakelive-native --draft
 ```
 
-Or create the draft release directly at the verified `origin/main` commit:
-
-```zsh
-HEAD_SHA=$(git rev-parse HEAD)
-gh release create quakelive-v1.0.0 \
-  --repo jdrly/onmac-io \
-  --draft \
-  --target "$HEAD_SHA" \
-  --title "Quake Live Native 1.0.0" \
-  --notes-file release/release-notes/1.0.0.md \
-  "$OUT/Quake-Live-Native-1.0.0.dmg" \
-  "$OUT/appcast.xml"
-```
-
 Inspect the draft release on GitHub (`quakelive-v1.0.0`, `Quake-Live-Native-1.0.0.dmg`, `appcast.xml`, and `release/release-notes/1.0.0.md`) before publishing. Publishing `quakelive-v1.0.0` triggers the site rebuild for `quakelive`, `quake`, and `hub`.
+
+### 6. Web feed follow-up (`https://quakelive.onmac.io/appcast.xml`)
+
+`SUFeedURL` is baked into `1.0.0` as `https://quakelive.onmac.io/appcast.xml`, while step 5 uploads `appcast.xml` to the GitHub release. Publishing `appcast.xml` at `https://quakelive.onmac.io/appcast.xml` (and enabling `quakelive` in `sites/quake/` / `.github/workflows/deploy.yml` on Cloudflare Pages) is owned by the web lane (`area:web-app`) and must be live before `1.0.1` so Sparkle update checks resolve to the signed feed.
