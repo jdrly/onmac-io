@@ -9,7 +9,7 @@ linked [SDL3](https://github.com/libsdl-org/SDL) (Metal only), and native arm64 
 for macOS Hardened Runtime (`MAP_JIT` with only `com.apple.security.cs.allow-jit`). There is no
 OpenGL, no Vulkan or MoltenVK, no Wine, and no Rosetta.
 
-![Quake III Arena on q3dm17 at 3840x2160 with 4x MSAA on Apple silicon](release/quake3-native/images/quake3.jpg)
+![Quake III Arena on q3dm17 at 3840x2160 with 4x MSAA on Apple silicon](release/images/quake3.jpg)
 
 > Quake III Native is an unofficial fan project. id Software and Bethesda don't make,
 > endorse, or support it. It contains no game data. You bring your own copy of Quake III Arena
@@ -43,13 +43,15 @@ preview now shows the full model at 4K.
 ## Install and play
 
 Download `Quake-III-Native-1.0.0.dmg` from the
-[latest release](https://github.com/jdrly/quake3-on-mac/releases/latest), open it, and drag Quake
-III Native to Applications. The release app is signed with Developer ID and notarized by
-Apple.
+[Quake III Native 1.0.0 release](https://github.com/jdrly/onmac-io/releases/tag/quake3-v1.0.0)
+(or browse all releases on [jdrly/onmac-io](https://github.com/jdrly/onmac-io/releases)), open it,
+and drag Quake III Native to Applications. The release app is signed with my Developer ID and
+notarized by Apple.
 
-The first time you open it, a setup window asks where to get Quake III Arena's game files.
+The first time you open it, the unified SwiftUI launcher asks where to get Quake III Arena's game
+files.
 
-<img src="release/quake3-native/images/window.png" width="760" alt="Quake III Native setup with both games ready on Steam, CPMA Mappack selected and the 125 fps cap enabled">
+<img src="release/images/window.png" width="760" alt="Quake III Native launcher window with Quake III Arena and Team Arena ready, mod controls, and the 125 fps cap enabled">
 
 - **Download via macOS Steam.** Copies `download_depot 2200 2201` (and optionally
   `download_depot 2350 2351` for Team Arena) and opens the Steam console (`steam://open/console`).
@@ -62,30 +64,31 @@ The first time you open it, a setup window asks where to get Quake III Arena's g
 - **Choose a folder or file.** Point the window at any Quake III Arena folder, its `baseq3`
   folder, or `pak0.pk3` directly.
 
-From the setup window you can:
+From the launcher and its Settings drawer you can:
 
 - **Install and pick Game / Mod.** Download popular mods (`CPMA 1.53` with a compact 4K starter
   SuperHUD, `CPMA Mappack`, `OSP 1.03a`, `DeFRaG 1.91.27`) directly into your Mods folder with one
   click, or click **Open Mods Folder** to drop in custom mods. When Team Arena or any installed mod
   (`cpma`, `osp`, `defrag`, `threewave`, `excessiveplus`, `freeze`, or custom mod folders with
   valid `.pk3` files) is found, pick it from the **Game / Mod** menu.
-- **Import Config, Pro Defaults, and Sync to Mods.** Never silently copies configs from old
-  installs. Click **Import Config** to import `q3config.cfg` and `autoexec.cfg` (stale OpenGL
+- **Import config, Pro Defaults, and Sync to Mods.** Never silently copies configs from old
+  installs. Click **Import config** to import `q3config.cfg` and `autoexec.cfg` (stale OpenGL
   renderer cvars are stripped automatically and `q3key` is never copied), **Pro Defaults** to apply
   competitive online defaults while preserving your binds and sensitivity, or **Sync to Mods** to
   copy your binds and core settings from `baseq3` into installed mods while preserving mod-specific
   HUD settings.
-- **Configure launch options.** Pick an FPS cap (`125 (classic)` or `Uncapped`), toggle
-  Metal Performance HUD (`Shift+F9` / `Shift+F10`), enable Skip launcher on startup (hold Option
-  while opening to show the launcher again), toggle Debug logging, or run **Collect Logs** to
-  create a redacted diagnostic zip.
+- **Configure launch options.** Pick an FPS cap (`125 (classic)` or `Uncapped`), toggle the
+  Performance HUD (`Shift+F9` / `Shift+F10`), enable Skip launcher on startup (hold Option while
+  opening to show the launcher again), toggle Debug logging, or run **Collect logs** to create a
+  redacted diagnostic zip.
 
 Normal installs copy only `pak0.pk3` through `pak8.pk3` into `baseq3/`, keeping `sv_pure 1`
 Protocol 68 and Protocol 71 servers (VQ3, CPMA, OSP, DeFRaG, Team Arena) clean. Apple's system
 `/usr/lib/libcurl.4.dylib` is linked for HTTP `.pk3` auto-downloads (`cl_allowDownload 1`).
 
-The app checks for updates with [Sparkle](https://sparkle-project.org) at most once a day in the
-background and offers them in the setup window at the next start, never during a match.
+The app checks for updates with [Sparkle](https://sparkle-project.org) against
+`https://quake3.onmac.io/appcast.xml` at most once a day in the background and offers them in the
+launcher at the next start, never during a match.
 
 ### Where everything is
 
@@ -106,8 +109,8 @@ command line tools, [Homebrew](https://brew.sh) with [CMake](https://cmake.org) 
 [Ninja](https://ninja-build.org), and about 3 GB of free space for the build tree.
 
 ```sh
-git clone https://github.com/jdrly/quake3-on-mac
-cd quake3-on-mac
+git clone https://github.com/jdrly/onmac-io
+cd onmac-io/games/quake3
 scripts/q3-native.zsh fetch        # fetches pinned Quake3e, ioq3, and SDL3, applies patches/quake3e
 scripts/q3-native.zsh build        # compiles static SDL3, quake3e.aarch64, and q3mtl.metallib
 scripts/q3-native.zsh bundle       # builds FirstStart, compiles AppIcon.icon, signs Quake3Native.app
@@ -195,8 +198,8 @@ Metal 3
 | `patches/quake3e/` | Five patches on pinned `Quake3e` for arm64 `MAP_JIT`, `q3mtl` build wiring, static SDL3 platform port, macOS platform polish, and authentic Metal/Protocol 68 defaults. See [`patches/quake3e/README.md`](patches/quake3e/README.md). |
 | `scripts/q3-native.zsh`, `scripts/q3-native-fixture.py` | Fetch, build, bundle, synthetic fixture generator, data/mod pipeline, launch, collect-logs, and off-screen test commands. |
 | `scripts/test-q3-native-*.zsh`, `scripts/test-q3-vm.zsh`, `scripts/check-q3mtl-*.zsh` | Source, bundle, QVM JIT, shader manifest, and shim sync verification scripts. |
-| `scripts/release-native.zsh`, `scripts/release/` | Release build, Hardened Runtime signing (`allow-jit` only on `quake3e.aarch64`), notarization, DMG packaging, and Sparkle appcast generation. |
-| `../shared/kit/`, `app/` | Shared SwiftUI launcher kit and Quake III Arena setup window (`Q3NativeOnboardingModel.swift`, `Q3NativeOnboardingViews.swift`) with handover tests. |
+| `../shared/scripts/release-native.zsh`, `scripts/release/` | Release build, Hardened Runtime signing (`allow-jit` only on `quake3e.aarch64`), notarization, DMG packaging, and Sparkle appcast generation. |
+| `../shared/kit/`, `app/` | Shared SwiftUI launcher kit and Quake III Arena launcher (`Q3NativeOnboardingModel.swift`, `Q3NativeOnboardingViews.swift`) with handover tests. |
 | `../shared/applauncher/` | Bundle C launcher (`applauncher.c`), handover header (`applauncher_handover.h`), and flip-trace reader (`flipread.py`). |
 | `release/` | Release notes, screenshots, and Liquid Glass macOS app icon (`AppIcon.icon`). |
 
@@ -214,8 +217,9 @@ The shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License
 ([`games/shared/kit/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)).
 
 Artwork in this repository is not under these code licences. [`ART.md`](ART.md) documents each
-asset and its provenance. Third-party licences for components bundled inside the app (Quake3e,
-SDL3, Sparkle, Barlow Condensed, and applauncher) are included in `Contents/Resources/Licenses`.
+asset and its provenance. Licences for components bundled inside the app (Quake3e, SDL3, Sparkle,
+Barlow Condensed, applauncher, and the shared launcher kit) are included in
+`Contents/Resources/Licenses`.
 See [`LICENSING.md`](https://github.com/jdrly/onmac-io/blob/main/LICENSING.md) for full monorepo
 licensing details.
 

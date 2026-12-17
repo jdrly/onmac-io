@@ -1,6 +1,6 @@
 # Artwork in this repository that is not under its licence
 
-The code here is under the GPL (Quake3e and `q3mtl` under GPL-2.0) and the LGPL (`applauncher` under LGPL-2.1). The artwork described below is under neither. Quake III Arena and Quake III: Team Arena are trademarks of id Software LLC (Bethesda Softworks publishes the games). Nothing in this repository grants any right to id Software's trademarks or artwork.
+The code in `games/quake3/` is under the GPL ([`LICENSE`](LICENSE)), `applauncher` in `../shared/applauncher/` is under the LGPL ([`games/shared/applauncher/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/applauncher/LICENSE)), and the shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License ([`games/shared/kit/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)). The artwork described below is under none of these code licences. Quake III Arena and Quake III: Team Arena are trademarks of id Software LLC (Bethesda Softworks publishes the games). Nothing in this repository grants any right to id Software's trademarks or artwork.
 
 ## Launcher artwork (bundled in `Quake III Native.app`)
 
