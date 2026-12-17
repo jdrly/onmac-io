@@ -1,4 +1,4 @@
-# Quake III Arena Native
+# Quake III Native
 
 [Quake III Arena](https://store.steampowered.com/app/2200/Quake_III_Arena/) (and optional
 [Quake III: Team Arena](https://store.steampowered.com/app/2350/Quake_III_Team_Arena/)) running
@@ -11,7 +11,7 @@ OpenGL, no Vulkan or MoltenVK, no Wine, and no Rosetta.
 
 ![Quake III Arena on q3dm17 at 3840x2160 with 4x MSAA on Apple silicon](release/quake3-native/images/quake3.jpg)
 
-> Quake III Arena Native is an unofficial fan project. id Software and Bethesda don't make,
+> Quake III Native is an unofficial fan project. id Software and Bethesda don't make,
 > endorse, or support it. It contains no game data. You bring your own copy of Quake III Arena
 > (and optional Team Arena) from Steam or an existing install. Quake III Arena is a trademark of
 > id Software LLC, Steam of Valve Corporation, and Mac of Apple Inc.
@@ -42,14 +42,14 @@ preview now shows the full model at 4K.
 
 ## Install and play
 
-Download `Quake-III-Arena-Native-1.0.0.dmg` from the
+Download `Quake-III-Native-1.0.0.dmg` from the
 [latest release](https://github.com/jdrly/quake3-on-mac/releases/latest), open it, and drag Quake
-III Arena Native to Applications. The release app is signed with Developer ID and notarized by
+III Native to Applications. The release app is signed with Developer ID and notarized by
 Apple.
 
 The first time you open it, a setup window asks where to get Quake III Arena's game files.
 
-<img src="release/quake3-native/images/window.png" width="760" alt="Quake III Arena Native setup with both games ready on Steam, CPMA Mappack selected and the 125 fps cap enabled">
+<img src="release/quake3-native/images/window.png" width="760" alt="Quake III Native setup with both games ready on Steam, CPMA Mappack selected and the 125 fps cap enabled">
 
 - **Download via macOS Steam.** Copies `download_depot 2200 2201` (and optionally
   `download_depot 2350 2351` for Team Arena) and opens the Steam console (`steam://open/console`).
@@ -95,7 +95,7 @@ background and offers them in the setup window at the next start, never during a
 | `~/Library/Application Support/Quakes on Mac/games/quake3/data` | The imported retail `baseq3/pak0.pk3` through `pak8.pk3` and optional `missionpack/pak0.pk3` (plus optional `pak1.pk3` through `pak3.pk3` if present). |
 | `~/Library/Logs/Quakes on Mac` | Engine and renderer logs. |
 
-To remove the app, delete `Quake III Arena Native.app` from Applications and
+To remove the app, delete `Quake III Native.app` from Applications and
 `~/Library/Application Support/Quakes on Mac/games/quake3`. Your configs and mods in
 `~/Library/Application Support/Quake3` stay unless you delete that folder too.
 

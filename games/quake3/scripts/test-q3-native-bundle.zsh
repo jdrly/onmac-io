@@ -19,7 +19,7 @@ export HOME="$box/user home"
 mkdir -p "$HOME"
 export QL_WORK="$box/work dir"
 export Q3N_BUNDLE_ID=cz.jandrly.quakeonmac.quake3.test
-export Q3N_BUNDLE_NAME="Quake III Arena Native test"
+export Q3N_BUNDLE_NAME="Quake III Native test"
 
 case "$(uname -m)" in
   arm64|aarch64) arch=aarch64 ;;
@@ -877,13 +877,13 @@ ok "pack bundle-conf omits FirstStart, scripts, and Sparkle" eval '
      ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/scripts" ]] &&
   ! grep -q "SUFeedURL" "$pk/Contents/Info.plist"'
 
-A="$box/the app/Quake III Arena Native.app"
+A="$box/the app/Quake III Native.app"
 ac="$A/Contents"
 appq() { env -u Q3N_BUNDLE_ID -u Q3N_BUNDLE_NAME Q3N_BUNDLE=app Q3N_FIRSTSTART="$fs" "$@" "$here/q3-native.zsh" bundle-conf; }
 ok "standalone app bundle with Sparkle feed succeeds" appq Q3N_APP="$A" Q3N_APP_VERSION=0.2.0 \
   Q3N_FEED_URL=https://example.invalid/releases/latest/download/appcast.xml \
   Q3N_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA==
-is "app CFBundleName and CFBundleIdentifier" "$(pl CFBundleName "$ac/Info.plist")|$(pl CFBundleIdentifier "$ac/Info.plist")" "Quake III Arena Native|cz.jandrly.quake3onmac"
+is "app CFBundleName, CFBundleDisplayName, and CFBundleIdentifier" "$(pl CFBundleName "$ac/Info.plist")|$(pl CFBundleDisplayName "$ac/Info.plist")|$(pl CFBundleIdentifier "$ac/Info.plist")" "Quake III Native|Quake III Native|cz.jandrly.quake3onmac"
 is "app version and LSMinimumSystemVersion" "$(pl CFBundleShortVersionString "$ac/Info.plist") $(pl LSMinimumSystemVersion "$ac/Info.plist")" "0.2.0 26.5"
 ok "app Sparkle Info.plist and launcher.conf directives are properly configured" eval '
   grep -q "<key>SUFeedURL</key><string>https://example.invalid/releases/latest/download/appcast.xml</string>" "$ac/Info.plist" &&
@@ -1057,7 +1057,7 @@ cl_home="$cl_box/home"
 cl_work="$cl_box/work"
 cl_diag="$cl_box/diag"
 cl_dest="$cl_box/desktop out"
-cl_app="$cl_box/Quake III Arena Native.app"
+cl_app="$cl_box/Quake III Native.app"
 mkdir -p "$cl_logs" "$cl_home/baseq3" "$cl_home/cpma" "$cl_work/data" "$cl_diag" "$cl_app/Contents/Resources" "$cl_app/Contents/MacOS"
 print -r -- "Quake3e 93a40f91, SDL3 fa2c02bb, q3mtl test123" >"$cl_app/Contents/Resources/VERSION"
 cat >"$cl_app/Contents/Info.plist" <<'PLIST'
@@ -1132,9 +1132,11 @@ EOF
 
 printf '{"procPath":"%s","bug_type":"309"}\n' "$fake_mac_esc" >"$cl_diag/quake3e.aarch64-2026-12-10-001000.ips"
 cat >"$cl_diag/FirstStart_2026-12-10_alices-studio.spin" <<'SPIN'
-Path: /Applications/Quake III Arena Native.app/Contents/MacOS/FirstStart
+Path: /Applications/Quake III Native.app/Contents/MacOS/FirstStart
 Host: alices-studio.local
 SPIN
+print -r -- '{"procPath":"/Applications/Quake III Native.app/Contents/MacOS/launch"}' >"$cl_diag/Quake III Native_2026-12-10.ips"
+print -r -- '{"procPath":"/Applications/Quake III Arena Native.app/Contents/MacOS/FirstStart"}' >"$cl_diag/Quake III Arena Native_2026-12-10.ips"
 print -r -- '{"procPath":"/Applications/Quake Live Native.app/Contents/MacOS/FirstStart"}' >"$cl_diag/FirstStart-other-app.ips"
 print -r -- '{"procPath":"/Applications/Safari.app/Contents/MacOS/Safari"}' >"$cl_diag/Safari-2026-12-10.ips"
 print -r -- 'bearer eyJ1234567890' >"$cl_diag/quake3e.aarch64-leaked.ips"
@@ -1156,13 +1158,13 @@ cl_zip=$(PATH="$box/no-runtimes:$PATH" Q3N_WORK="$cl_work" Q3N_HOME="$cl_home" Q
   Q3N_SCREEN_LIMIT="120 8.3 16.7" Q3N_COLLECT_UNIFIED_LOG="$cl_unified" \
   "$here/q3-native.zsh" collect-logs "$cl_dest")
 ok "collect-logs writes zip to dest_dir and prints path (zero perl/python)" eval '
-  [[ -f "$cl_zip" && "${cl_zip:h}" == "$cl_dest" && "${cl_zip:t}" == Quake-III-Arena-Native-logs-*.zip ]]'
+  [[ -f "$cl_zip" && "${cl_zip:h}" == "$cl_dest" && "${cl_zip:t}" == Quake-III-Native-logs-*.zip ]]'
 ok "collect-logs invoked zero perl or python" test ! -e "$box/runtime.calls"
 
 cl_unz="$cl_box/unzipped"
 mkdir -p "$cl_unz"
 unzip -q "$cl_zip" -d "$cl_unz"
-cl_root=("$cl_unz"/Quake-III-Arena-Native-logs-*(N/[1]))
+cl_root=("$cl_unz"/Quake-III-Native-logs-*(N/[1]))
 cl_dir="$cl_root[1]"
 ok "collect-logs zip contains expected logs, metadata, reports, left-out.txt, and NO q3key file" eval '
   [[ -f "$cl_dir/logs/q3-native.log" && -f "$cl_dir/logs/q3-native.log.1" &&
@@ -1187,12 +1189,14 @@ ok "game-graphics-settings.txt keeps allowlisted Q3 cvars and omits cl_cdkey, bi
   ! grep -qiE "bind|callout|cl_cdkey|$fake_q3key|CfgPassword|CfgRcon|203\.0\.113|$fake_user|r_badpath|r_badip" "$cl_dir/game-graphics-settings.txt"'
 
 ok "gpu-errors.txt counts other apps without naming them" eval '
-  grep -qF "IOGPUMetalError: 1 in Quake III Arena Native, 1 in other apps" "$cl_dir/gpu-errors.txt" &&
+  grep -qF "IOGPUMetalError: 1 in Quake III Native, 1 in other apps" "$cl_dir/gpu-errors.txt" &&
   ! grep -qF "SecretOtherApp" "$cl_dir/gpu-errors.txt"'
 
 ok "crash-reports collects only Q3 Native reports, redacts hostname in filename, and excludes foreign/leaked reports" eval '
   [[ -f "$cl_dir/crash-reports/quake3e.aarch64-2026-12-10-001000.ips" &&
      -f "$cl_dir/crash-reports/FirstStart_2026-12-10_HOST.spin" &&
+     -f "$cl_dir/crash-reports/Quake III Native_2026-12-10.ips" &&
+     -f "$cl_dir/crash-reports/Quake III Arena Native_2026-12-10.ips" &&
      ! -e "$cl_dir/crash-reports/FirstStart-other-app.ips" &&
      ! -e "$cl_dir/crash-reports/Safari-2026-12-10.ips" &&
      ! -e "$cl_dir/crash-reports/quake3e.aarch64-leaked.ips" ]] &&
@@ -1237,7 +1241,7 @@ cl_big_zip=$(Q3N_WORK="$cl_work" Q3N_HOME="$cl_home" QOM_LOGS="$cl_big_logs" \
 cl_big_unz="$cl_box/big-unz"
 mkdir -p "$cl_big_unz"
 unzip -q "$cl_big_zip" -d "$cl_big_unz"
-cl_big_dir=("$cl_big_unz"/Quake-III-Arena-Native-logs-*(N/[1]))
+cl_big_dir=("$cl_big_unz"/Quake-III-Native-logs-*(N/[1]))
 ok "collect-logs trims >5MB q3-native.log while preserving header and tail" eval '
   grep -qF "BIG_HEADER_SENTINEL" "$cl_big_dir[1]/logs/q3-native.log" &&
   grep -qF "trimmed to header + last 5 MB" "$cl_big_dir[1]/logs/q3-native.log" &&

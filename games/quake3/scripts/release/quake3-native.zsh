@@ -1,6 +1,6 @@
 GAME=quake3-native
 REPO=jdrly/quake3-on-mac
-APP_NAME="Quake III Arena Native"
+APP_NAME="Quake III Native"
 BUNDLE_ID=cz.jandrly.quake3onmac
 APP_VERSION=1.0.0
 FEED_URL=https://github.com/$REPO/releases/latest/download/appcast.xml

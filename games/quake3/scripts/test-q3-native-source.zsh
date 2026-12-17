@@ -418,7 +418,7 @@ for needle in (
     'Cvar_Get( "com_maxfpsUnfocused", "0"',
     "#include <stdlib.h>",
     "NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical",
-    '@"Quake III Arena Native gameplay"',
+    '@"Quake III Native gameplay"',
     "beginActivityWithOptions:",
     "endActivity:",
     "atexit( Q3_EndLatencyActivity )",
@@ -857,6 +857,8 @@ script_src = (root / "scripts/q3-native.zsh").read_text(encoding="utf-8")
 assert not re.search(r"docs/design-assets/q3-|docs/designs", script_src), "q3-native.zsh must not depend on docs/design*"
 
 rel_src = (root / "scripts/release/quake3-native.zsh").read_text(encoding="utf-8")
+assert 'APP_NAME="Quake III Native"' in rel_src
+assert "BUNDLE_ID=cz.jandrly.quake3onmac" in rel_src
 assert "Resources/Art/q3-background.jpg" in rel_src
 assert "Resources/Art/q3-logo.png" in rel_src
 

@@ -746,7 +746,7 @@ index 0000000..3a2bdf9
 +	if ( s_latencyActivity == nil ) {
 +		s_latencyActivity = [[NSProcessInfo processInfo]
 +			beginActivityWithOptions:( NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical )
-+			                  reason:@"Quake III Arena Native gameplay"];
++			                  reason:@"Quake III Native gameplay"];
 +	}
 +}
 +

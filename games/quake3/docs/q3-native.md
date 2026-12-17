@@ -1,4 +1,4 @@
-# Quake III Arena Native (`Quake3e` + `q3mtl`)
+# Quake III Native (`Quake3e` + `q3mtl`)
 
 Native Apple Silicon Quake III Arena (and optional Team Arena) built on pinned [`ec-/Quake3e`](https://github.com/ec-/Quake3e) with an isolated Metal 3 renderer (`q3mtl/`), statically linked SDL3, and zero Wine, Rosetta, OpenGL, Mesa/Zink, Vulkan, or MoltenVK dependencies.
 
@@ -66,7 +66,7 @@ Slice #5 ports `code/sdl/sdl_glimp.c`, `code/sdl/sdl_input.c`, and `code/sdl/sdl
 
 - `scripts/q3-native.zsh bundle` (and `bundle-conf` / `bundle-window`) assembles `Quake3Native.app` with `applauncher` (compiled read-only from `glmt/host/applauncher.c`) as `CFBundleExecutable` for `LSSupportsGameMode`, the single static `quake3e.aarch64` Mach-O, `q3mtl.metallib`, `Info.plist`, `PkgInfo`, `launcher.conf`, optional `FirstStart` + `first-start.conf` + Sparkle hooks, and bundled licenses.
 - On macOS arm64, `bundle` signs `quake3e.aarch64` with `scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only), signs `launch` (`applauncher`), `FirstStart`, and the outer `.app` bundle with zero entitlements, and runs `codesign --verify --deep --strict`.
-- `collect-logs [dest_dir]` builds a redacted `Quake-III-Arena-Native-logs-*.zip` archive (zero `perl`/`python`), stripping home paths, usernames, hostnames, player names, chat, Steam IDs, IPv4/IPv6, emails, passwords, tokens, and `q3key`/`cl_cdkey`/`cl_guid` CD keys, and runs an automated fail-closed leak check on every file before archiving.
+- `collect-logs [dest_dir]` builds a redacted `Quake-III-Native-logs-*.zip` archive (zero `perl`/`python`), stripping home paths, usernames, hostnames, player names, chat, Steam IDs, IPv4/IPv6, emails, passwords, tokens, and `q3key`/`cl_cdkey`/`cl_guid` CD keys, and runs an automated fail-closed leak check on every file before archiving.
 
 ## Onboarding Launcher (`app/games/q3native/`, Slice #9)
 
@@ -84,7 +84,7 @@ Slice #5 ports `code/sdl/sdl_glimp.c`, `code/sdl/sdl_input.c`, and `code/sdl/sdl
 ## Release Assets, Signing, and CI (Slice #10)
 
 - `release/quake3-native/` holds the public v1.0.0 release files: `AppIcon.icon/` (3-layer vector Liquid Glass icon with `spikes.svg`, `crescent.svg`, and `medallion.svg` in `icon.json`, compiled by `xcrun actool` into `Assets.car` + `AppIcon.icns`), GNU GPL v2 `LICENSE`, `ART.md`, public `README.md`, and `release-notes/1.0.0.md`. The public README embeds the Apple Silicon gameplay and setup screenshots in `release/quake3-native/images/`. The export requires both files.
-- `scripts/release/quake3-native.zsh` wires Quake III Arena Native into `scripts/release-native.zsh` and `scripts/release/sparkle.zsh` (`--sign-only`, `--no-notarize`, full notarization + stapling, and Sparkle `appcast.xml` generation) with `ENTITLEMENTS_APP=0` so `Contents/MacOS/quake3e.aarch64` is signed with `--options runtime --entitlements scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only) while `applauncher` (`Contents/MacOS/launch`) and `FirstStart` are signed with `--options runtime` and zero entitlements, verified by `release_verify_signed`.
+- `scripts/release/quake3-native.zsh` wires Quake III Native into `scripts/release-native.zsh` and `scripts/release/sparkle.zsh` (`--sign-only`, `--no-notarize`, full notarization + stapling, and Sparkle `appcast.xml` generation) with `ENTITLEMENTS_APP=0` so `Contents/MacOS/quake3e.aarch64` is signed with `--options runtime --entitlements scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only) while `applauncher` (`Contents/MacOS/launch`) and `FirstStart` are signed with `--options runtime` and zero entitlements, verified by `release_verify_signed`.
 - `scripts/export-public.zsh <dir> quake3-native` exports the standalone GPL v2 public repository tree and `scripts/test-release.zsh quake3-native` validates the export, entitlements, icon, docs, workflow, and signing hooks without affecting `quakelive-native`.
 - `.github/workflows/q3-native.yml` runs zero-secret CI across `ubuntu-latest` (Linux x86_64 null backend, fixture, JIT, bundle, and release audits), `ubuntu-24.04-arm` (aarch64 QVM JIT parity and speedup), and `macos-26` (arm64 Metal build, `mtlshadercheck` 75/75, Hardened Runtime `MAP_JIT`, offscreen `shot`/`feature-check`/`restart-test`/`defaults-check`, `FirstStart`, `actool` + signed bundle audit, and `test-release.zsh quake3-native`).
 

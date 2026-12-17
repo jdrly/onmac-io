@@ -2,7 +2,7 @@
 
 The code here is under the GPL (Quake3e and `q3mtl` under GPL-2.0) and the LGPL (`applauncher` under LGPL-2.1). The artwork described below is under neither. Quake III Arena and Quake III: Team Arena are trademarks of id Software LLC (Bethesda Softworks publishes the games). Nothing in this repository grants any right to id Software's trademarks or artwork.
 
-## Launcher artwork (bundled in `Quake III Arena Native.app`)
+## Launcher artwork (bundled in `Quake III Native.app`)
 
 | File | Dimensions | Origin & SHA-256 |
 |---|---|---|
@@ -28,7 +28,7 @@ Both files are official artwork of id Software LLC and Bethesda Softworks and ar
 
 ## Screenshots
 
-Both screenshots come from Quake III Arena Native 1.0.0 on Apple silicon. They show id Software's artwork and are outside the code licence.
+Both screenshots come from Quake III Native 1.0.0 on Apple silicon. They show id Software's artwork and are outside the code licence.
 
 | File | Dimensions | Capture | SHA-256 |
 |---|---|---|---|
@@ -37,4 +37,4 @@ Both screenshots come from Quake III Arena Native 1.0.0 on Apple silicon. They s
 
 The game's data is not in this repository and not in the app. You bring your own copy of Quake III Arena (and optional Quake III: Team Arena) from Steam or an existing install.
 
-Quake III Arena Native is unofficial. It is not made, endorsed, or supported by id Software or Bethesda.
+Quake III Native is unofficial. It is not made, endorsed, or supported by id Software or Bethesda.
