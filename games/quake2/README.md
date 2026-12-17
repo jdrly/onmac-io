@@ -13,8 +13,8 @@ The app contains no game data.
 
 ## Install and play
 
-Look for `Quake-II-Native-1.0.0.dmg` on the
-[releases page](https://github.com/jdrly/quake2-on-mac/releases). Drag **Quake II Native**
+Download `Quake-II-Native-1.0.0.dmg` from [quake2.onmac.io](https://quake2.onmac.io) or the
+[releases page](https://github.com/jdrly/onmac-io/releases). Drag **Quake II Native**
 to Applications and open it. Choose how to get the game files.
 
 - **macOS Steam** requires a copy of Quake II in your library. The launcher copies
@@ -30,7 +30,7 @@ to Applications and open it. Choose how to get the game files.
 Click **Play**. Fullscreen uses the display's native resolution, including 4K. The app requests
 macOS Game Mode and targets Direct scanout. Check the Metal Performance HUD for the actual
 presentation mode. The display, window coverage and macOS determine whether Direct is active.
-Choose a frame limit of 250 (default), 125 or uncapped. Hold Option while opening the app to
+Choose a frame cap of 240 (default), 125 or Uncapped. Hold Option while opening the app to
 bring back the launcher if you skipped it.
 
 ## Multiplayer
@@ -42,7 +42,7 @@ Use `addbot` and `removebots` in the console during a match. Bots run only in lo
 In the **Server Browser**, choose **browse q2servers.com**. The browser and HTTP downloads
 use Apple's system libcurl. Servers that offer downloads can supply missing maps and models.
 
-A fresh profile starts with **Pro Defaults**, including bright-green opponent models,
+A fresh profile starts with the **Starter** preset, including bright-green opponent models,
 4x MSAA, raw mouse input, 110 FOV and HTTP downloads. Use `gl_brightskin 0` for standard
 skins. Applying the preset again backs up your config and replaces movement, zoom and
 weapon binds. Use **Import Config** to bring over your own settings.
