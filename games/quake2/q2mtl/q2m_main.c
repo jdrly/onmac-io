@@ -1214,6 +1214,17 @@ void GL_DeleteQueries(void)
     g_next_query_slot = 0;
 }
 
+static void q2m_initial_size(const void *layer, int cfg_w, int cfg_h, int *out_w, int *out_h)
+{
+    if (layer) {
+        *out_w = 0;
+        *out_h = 0;
+    } else {
+        *out_w = cfg_w > 0 ? cfg_w : 640;
+        *out_h = cfg_h > 0 ? cfg_h : 480;
+    }
+}
+
 bool R_Init(bool total)
 {
     Com_DPrintf("R_Init( %i )\n", total);
@@ -1236,9 +1247,10 @@ bool R_Init(bool total)
     cvar_t *ms = Cvar_Get("gl_multisamples", "0", CVAR_REFRESH);
     int samples = sanitize_samples(ms->integer);
 
-    int init_w = r_config.width > 0 ? r_config.width : 640;
-    int init_h = r_config.height > 0 ? r_config.height : 480;
     void *layer = vid->get_metal_layer ? vid->get_metal_layer() : NULL;
+    int init_w = 0;
+    int init_h = 0;
+    q2m_initial_size(layer, r_config.width, r_config.height, &init_w, &init_h);
 
     if (!q2m_device_init(layer, init_w, init_h, samples)) {
         Com_SetLastError("q2m_device_init failed");

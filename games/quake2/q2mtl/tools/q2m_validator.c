@@ -10,6 +10,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include "q2m_cmd.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,8 @@ the Free Software Foundation; either version 2 of the License, or
 #define RF_IR_VISIBLE (1u << 15)
 #define RDF_IRGOGGLES (1u << 2)
 #include "ir.h"
+#include "init_size.h"
+#include "layer_geom.h"
 
 static struct { int integer; } bloom, warp, fog, *gl_bloom = &bloom, *gl_waterwarp = &warp, *gl_fog = &fog;
 #include "tiers.h"
@@ -104,9 +107,48 @@ static void md5(uint32_t bytes, uint32_t weights, uint32_t jointnums, const char
     expect(reason);
 }
 
+static void test_layer_geometry(void)
+{
+    int dummy_layer = 1;
+    int w = -1, h = -1;
+    uint32_t lw = 0, lh = 0;
+    double scale = 0.0;
+
+    q2m_initial_size(&dummy_layer, 0, 0, &w, &h);
+    assert(w == 0 && h == 0);
+    q2m_initial_size(&dummy_layer, 1920, 1080, &w, &h);
+    assert(w == 0 && h == 0);
+    q2m_initial_size(NULL, 0, 0, &w, &h);
+    assert(w == 640 && h == 480);
+    q2m_initial_size(NULL, 1280, 720, &w, &h);
+    assert(w == 1280 && h == 720);
+
+    assert(q2m_resolve_layer_size(2560.0, 1440.0, 1280.0, 720.0, 2.0, &lw, &lh));
+    assert(lw == 2560u && lh == 1440u);
+    assert(q2m_resolve_layer_size(0.0, 0.0, 1280.0, 720.0, 2.0, &lw, &lh));
+    assert(lw == 2560u && lh == 1440u);
+    assert(q2m_resolve_layer_size(0.0, 0.0, 1280.0, 720.0, 0.0, &lw, &lh));
+    assert(lw == 1280u && lh == 720u);
+    assert(!q2m_resolve_layer_size(0.0, 0.0, 0.0, 0.0, 2.0, &lw, &lh));
+    assert(!q2m_resolve_layer_size(NAN, 1440.0, 0.0, 0.0, 2.0, &lw, &lh));
+    assert(!q2m_resolve_layer_size(32768.0, 1440.0, 0.0, 0.0, 2.0, &lw, &lh));
+
+    assert(!q2m_layer_needs_sync(2560u, 1440u, 2560.0, 1440.0, 720.0, 2.0, &scale));
+    assert(fabs(scale - 2.0) < 0.001);
+    assert(q2m_layer_needs_sync(2560u, 1440u, 640.0, 480.0, 720.0, 480.0 / 720.0, &scale));
+    assert(fabs(scale - 2.0) < 0.001);
+    assert(q2m_layer_needs_sync(2560u, 1440u, 2560.0, 1440.0, 720.0, 1.0, &scale));
+    assert(fabs(scale - 2.0) < 0.001);
+    assert(q2m_layer_needs_sync(1280u, 720u, 1280.0, 720.0, 0.0, 0.0, &scale));
+    assert(fabs(scale - 1.0) < 0.001);
+    assert(!q2m_layer_needs_sync(1280u, 720u, 1280.0, 720.0, 0.0, 2.0, &scale));
+    assert(fabs(scale - 2.0) < 0.001);
+}
+
 int main(void)
 {
     test_post_tiers();
+    test_layer_geometry();
     assert(brightskin_for_view(true, 0, 0));
     assert(brightskin_for_view(true, RF_IR_VISIBLE, 0));
     assert(brightskin_for_view(true, 0, RDF_IRGOGGLES));

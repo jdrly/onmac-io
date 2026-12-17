@@ -153,8 +153,8 @@ bool q2m_device_init(void *ca_metal_layer, int width, int height, int samples)
     memset(&g_null, 0, sizeof(g_null));
 
     g_null.initialized    = true;
-    g_null.width          = width;
-    g_null.height         = height;
+    g_null.width          = width > 0 ? width : 640;
+    g_null.height         = height > 0 ? height : 480;
     g_null.samples        = samples > 0 ? samples : 1;
     const char *ig_env = getenv("Q2M_INPLACE_GAMMA");
     g_null.inplace_gamma_enabled = (!ig_env || !*ig_env || strcmp(ig_env, "0") != 0);
