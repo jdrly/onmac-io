@@ -71,7 +71,7 @@ The halo around the last dot uses 30% white opacity.
 The 27 health, armor, ammo, weapon and powerup icons are original vector
 drawings. The generator draws polygons, lines and rounded rectangles at
 four times the output resolution and downsamples them to 128×128 RGBA.
-Barlow Condensed Bold supplies the weapon tags and the quad numeral.
+Barlow Condensed Bold supplies the quad numeral.
 The 512×384 translucent inventory frame uses a rounded rectangle and two
 teal strokes. No retail artwork or game files are inputs to the generator.
 

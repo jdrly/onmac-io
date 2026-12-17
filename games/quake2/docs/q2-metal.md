@@ -686,7 +686,7 @@ Pass criteria: Metal HUD **Direct** at 240 fps, Game Mode active, `dropped=0`, `
 cd /tmp/qom-q2m-live
 QL_WORK=~/Development/personal/ql-on-mac/work Q2M_FPS=125 Q2M_STATS=125 \
   Q2M_FLIP_TRACE=~/Development/personal/ql-on-mac/work/logs/q2m-flip-125.trace \
-  scripts/q2-metal.zsh play
+  scripts/q2-metal.zsh debug
 python3 glmt/tools/flipread.py ~/Development/personal/ql-on-mac/work/logs/q2m-flip-125.trace
 ```
 
@@ -697,7 +697,7 @@ Pass criteria: steady 125 fps, `dropped=0`.
 ```zsh
 [[ -d /tmp/qom-q2m-live/.git ]] || git clone --branch quake/q2-metal "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-q2m-live
 cd /tmp/qom-q2m-live
-QL_WORK=~/Development/personal/ql-on-mac/work Q2M_FPS=240 Q2M_STATS=2500 scripts/q2-metal.zsh play
+QL_WORK=~/Development/personal/ql-on-mac/work Q2M_FPS=240 Q2M_STATS=2500 scripts/q2-metal.zsh debug
 grep 'q2m: stats ' ~/Development/personal/ql-on-mac/work/logs/q2-metal.log | awk '{for(i=1;i<=NF;i++) if($i~/^alloc=/) print $i}'
 ```
 
@@ -743,7 +743,7 @@ sets `scr_weaponbar 1` (left). Default sets `0` (off). Choose `2` for the
 right edge or `3` for bottom center. The setting is saved in `config.cfg`.
 The teal stripe marks the active weapon. Red digits warn of low or empty
 ammo. The blaster needs no ammo. Hand grenades have their own row alongside
-the ten weapon badges.
+the ten weapon silhouettes.
 
 Local single player and bot games send inventory changes automatically.
 Online, the active base-game weapon and ammo follow the gun model and player

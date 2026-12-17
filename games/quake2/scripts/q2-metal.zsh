@@ -2643,7 +2643,6 @@ launcher_conf() {
     print -r -- "env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1"
     print -r -- "env Q2M_PRESENT=async"
     print -r -- "env Q2M_ONE_ON_ITS_WAY=1"
-    print -r -- "env Q2M_STATS=1000"
     print -r -- "env Q2M_FPS=$Q2M_FPS"
     print -r -- "env Q2M_WORK=$BUNDLE_WORK"
     print -r -- "env QL_WORK=$BUNDLE_ROOT"
@@ -3025,7 +3024,7 @@ launch_bundle() {
 }
 
 run_play() {
-  export Q2M_STATS="${Q2M_STATS:-1000}"
+  unset Q2M_STATS Q2M_FLIP_TRACE Q2M_LAUNCH_ARGS
   video_args
   launch_bundle "${A[@]}" "$@"
   say "Q2PROMetal starting (data=$DATA, fps=$Q2M_FPS, log=$Q2M_LOG_DIR/q2-metal.log)"
@@ -3033,6 +3032,7 @@ run_play() {
 
 run_debug() {
   export Q2M_STATS="${Q2M_STATS:-250}"
+  export Q2M_FLIP_TRACE="${Q2M_FLIP_TRACE:-$Q2M_LOG_DIR/q2-flip-trace.log}"
   export MTL_HUD_ENABLED="${MTL_HUD_ENABLED:-1}"
   video_args
   launch_bundle "${A[@]}" +set developer 1 "$@"
