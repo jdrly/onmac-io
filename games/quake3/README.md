@@ -144,7 +144,7 @@ Set these environment variables in front of `scripts/q3-native.zsh launch`:
 | `Q3M_ONE_ON_ITS_WAY` | `1` | Keeps at most one composited frame in flight when macOS leaves direct scanout. |
 | `Q3M_STATS` | unset | Prints frame, GPU, submit, and Metal memory stats every `N` frames. |
 | `Q3M_DEBUG` | unset | Enables verbose renderer and QVM JIT logging. |
-| `Q3M_FLIP_TRACE` | unset | Writes a flip trace readable by `glmt/tools/flipread.py`. |
+| `Q3M_FLIP_TRACE` | unset | Writes a flip trace readable by `../shared/applauncher/flipread.py`. |
 
 ## How it works
 
@@ -172,7 +172,7 @@ Metal 3
   supported, and the presenter thread hands completed frames to `CAMetalLayer` through an
   `MTLBlitCommandEncoder` copy.
 - **Game Mode and macOS platform polish:** The bundle's executable (`Contents/MacOS/launch`) is a
-  small C launcher (`glmt/host/applauncher.c`) so macOS enables Game Mode automatically.
+  small C launcher (`../shared/applauncher/applauncher.c`) so macOS enables Game Mode automatically.
   Persistent Fullscreen Space restore across `vid_restart`, gameplay key-repeat suppression with
   `Shift+F7..F12` Metal HUD passthrough, and `ApplePressAndHoldEnabled = NO` are built in.
 - **Widescreen Hor+ FOV:** `r_fovAspectAdjust 1` (default on) expands horizontal FOV on 16:9 and
@@ -196,22 +196,27 @@ Metal 3
 | `scripts/q3-native.zsh`, `scripts/q3-native-fixture.py` | Fetch, build, bundle, synthetic fixture generator, data/mod pipeline, launch, collect-logs, and off-screen test commands. |
 | `scripts/test-q3-native-*.zsh`, `scripts/test-q3-vm.zsh`, `scripts/check-q3mtl-*.zsh` | Source, bundle, QVM JIT, shader manifest, and shim sync verification scripts. |
 | `scripts/release-native.zsh`, `scripts/release/` | Release build, Hardened Runtime signing (`allow-jit` only on `quake3e.aarch64`), notarization, DMG packaging, and Sparkle appcast generation. |
-| `app/kit/`, `app/games/q3native/` | SwiftUI first-start setup window (`Q3NativeOnboardingModel.swift`, `Q3NativeOnboardingViews.swift`) and handover tests. |
-| `glmt/host/`, `glmt/tools/flipread.py` | Bundle C launcher (`applauncher.c`), handover header, and flip-trace reader from [jdrly/glmt](https://github.com/jdrly/glmt). |
-| `release/quake3-native/` | Release notes, screenshots, and Liquid Glass macOS app icon (`AppIcon.icon`). |
+| `../shared/kit/`, `app/` | Shared SwiftUI launcher kit and Quake III Arena setup window (`Q3NativeOnboardingModel.swift`, `Q3NativeOnboardingViews.swift`) with handover tests. |
+| `../shared/applauncher/` | Bundle C launcher (`applauncher.c`), handover header (`applauncher_handover.h`), and flip-trace reader (`flipread.py`). |
+| `release/` | Release notes, screenshots, and Liquid Glass macOS app icon (`AppIcon.icon`). |
 
 ## Licence
 
-The code in this repository is under the GNU General Public License, version 2 or later
+The game port code in `games/quake3/` is under the GNU General Public License, version 2 or later
 ([`LICENSE`](LICENSE)), matching [Quake3e](https://github.com/ec-/Quake3e) and id Software's
 [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) source.
 
-`glmt/host/applauncher.c`, `glmt/host/applauncher_handover.h`, and `glmt/tools/flipread.py` are
-under the GNU Lesser General Public License, version 2.1 or later ([`glmt/LICENSE`](glmt/LICENSE)).
+`../shared/applauncher/applauncher.c`, `../shared/applauncher/applauncher_handover.h`, and
+`../shared/applauncher/flipread.py` are under the GNU Lesser General Public License, version 2.1 or
+later ([`../shared/applauncher/LICENSE`](../shared/applauncher/LICENSE)).
 
-Artwork in this repository is not under either licence. [`ART.md`](ART.md) documents each asset
-and its provenance. Third-party licences for components bundled inside the app (Quake3e, SDL3,
-Sparkle, Barlow Condensed, and applauncher) are included in `Contents/Resources/Licenses`.
+The shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License
+([`../shared/kit/LICENSE`](../shared/kit/LICENSE)).
+
+Artwork in this repository is not under these code licences. [`ART.md`](ART.md) documents each
+asset and its provenance. Third-party licences for components bundled inside the app (Quake3e,
+SDL3, Sparkle, Barlow Condensed, and applauncher) are included in `Contents/Resources/Licenses`.
+See [`../../LICENSING.md`](../../LICENSING.md) for full monorepo licensing details.
 
 ## Thanks
 

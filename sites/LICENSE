@@ -1,0 +1,46 @@
+MIT License
+
+Copyright (c) 2026 Jan Drlý
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Scope and Exclusions (All Rights Reserved):
+
+This MIT License applies strictly to website source code, templates, styles,
+and configuration files under `sites/` (such as `sites/*/src/`, Astro/TypeScript
+files, CSS, and build config) as well as root repository helper scripts under
+`scripts/`.
+
+This license does NOT apply to brand identity, artwork, photography, videos,
+or media assets. In particular, the following are All Rights Reserved
+(Copyright (c) 2026 Jan Drlý) and are explicitly excluded from this MIT License:
+
+- The `onmac.io` brand and the `o.` mark
+- Artwork under `sites/*/public/art/`
+- Open Graph images (`sites/*/public/og.png`)
+- Favicons and app icons (`sites/*/public/favicon*`, `sites/*/public/icon-*`,
+  `sites/*/public/apple-touch-icon.png`)
+
+Quake game and character artwork remains unofficial fan art or third-party
+material outside this license. Quake, Quake II, Quake III Arena, Quake 4, and
+Quake Live are trademarks of id Software LLC / ZeniMax Media Inc.
+
+See `LICENSING.md` at the repository root for full monorepo licensing details.
