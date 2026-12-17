@@ -160,6 +160,7 @@ jobs:
         run: pnpm --filter "@onmac/${{ matrix.site }}" build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ONMAC_STRICT_RELEASES: '1'
 
       - name: Deploy ${{ matrix.site }} to Cloudflare Pages
         env:

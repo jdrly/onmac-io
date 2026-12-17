@@ -1,11 +1,15 @@
 export {
   clearReleaseCache,
+  fetchRepoReleases,
+  filterPublishedReleases,
   formatDate,
   formatMonth,
   hasDirectDmg,
+  isGitHubApiUrl,
   isHttpsUrl,
   latestDmgUrl,
   loadGitHubReleases,
+  parseNextLink,
   parseReleaseNotes,
   sortReleasesDesc,
   stripTags,
@@ -15,6 +19,20 @@ export {
   type ParsedRelease,
   type ReleaseItem,
 } from './releases.ts';
+export {
+  APPCAST_CACHE_CONTROL,
+  APPCAST_CONTENT_TYPE,
+  APPCAST_FILENAME,
+  loadLatestAppcast,
+  selectLatestAppcastAsset,
+  sparkleAppcast,
+  validateSparkleAppcast,
+  writeStaticAppcast,
+  type AppcastResult,
+  type LoadAppcastOptions,
+  type SelectedAppcastAsset,
+  type SparkleAppcastIntegration,
+} from './appcast.ts';
 export {
   AUTHOR_EMAIL,
   AUTHOR_NAME,

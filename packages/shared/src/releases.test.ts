@@ -6,6 +6,7 @@ import {
   isHttpsUrl,
   latestDmgUrl,
   loadGitHubReleases,
+  parseNextLink,
   parseReleaseNotes,
   sortReleasesDesc,
   stripTags,
@@ -242,6 +243,96 @@ describe('loadGitHubReleases', () => {
           token: '',
         }),
       /Invalid GitHub repository format/,
+    );
+  });
+
+  it('paginates across GitHub Link rel=next headers and ignores off-origin links', async () => {
+    assert.equal(
+      parseNextLink(
+        '<https://api.github.com/repositories/42/releases?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/42/releases?per_page=100&page=3>; rel="last"',
+      ),
+      'https://api.github.com/repositories/42/releases?per_page=100&page=2',
+    );
+    assert.equal(
+      parseNextLink('<https://evil.example/releases?page=2>; rel="next"'),
+      null,
+    );
+
+    const requestedUrls: string[] = [];
+    const page1: GitHubRelease[] = [
+      {
+        tag_name: 'quake1-v1.0.0',
+        html_url: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v1.0.0',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-18T10:00:00Z',
+        body_html: '<p>Q1 release.</p>',
+        assets: [],
+      },
+    ];
+    const page2: GitHubRelease[] = [
+      {
+        tag_name: 'quake2-v1.0.0',
+        html_url: 'https://github.com/jdrly/onmac-io/releases/tag/quake2-v1.0.0',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-17T10:00:00Z',
+        body_html: '<p>Q2 release.</p>',
+        assets: [],
+      },
+    ];
+
+    globalThis.fetch = (async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (requestedUrls.length === 1) {
+        return new Response(JSON.stringify(page1), {
+          status: 200,
+          headers: {
+            link: '<https://api.github.com/repositories/42/releases?per_page=100&page=2>; rel="next"',
+          },
+        });
+      }
+      return new Response(JSON.stringify(page2), {
+        status: 200,
+        headers: {
+          link: '<https://evil.example/releases?page=3>; rel="next"',
+        },
+      });
+    }) as typeof fetch;
+
+    const q2 = await loadGitHubReleases({
+      repo: 'jdrly/onmac-io',
+      name: 'Quake II on Mac',
+      tagPrefix: 'quake2-v',
+      token: 'ghs_test_token',
+    });
+
+    assert.deepEqual(requestedUrls, [
+      'https://api.github.com/repos/jdrly/onmac-io/releases?per_page=100',
+      'https://api.github.com/repositories/42/releases?per_page=100&page=2',
+    ]);
+    assert.equal(q2.length, 1);
+    assert.equal(q2[0].version, '1.0.0');
+  });
+
+  it('refuses redirected releases responses outside api.github.com', async () => {
+    globalThis.fetch = (async () => {
+      const res = new Response('[]', { status: 200 });
+      Object.defineProperty(res, 'redirected', { value: true });
+      Object.defineProperty(res, 'url', { value: 'http://evil.example/releases' });
+      return res;
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        loadGitHubReleases({
+          repo: 'jdrly/onmac-io',
+          name: 'Quake II on Mac',
+          tagPrefix: 'quake2-v',
+          token: 'ghs_test_token',
+        }),
+      /Refusing redirected GitHub releases response/,
     );
   });
 });

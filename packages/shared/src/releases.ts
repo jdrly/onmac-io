@@ -1,4 +1,5 @@
 export interface GitHubReleaseAsset {
+  url?: string;
   name: string;
   browser_download_url: string;
 }
@@ -81,6 +82,8 @@ export interface LoadReleasesOptions {
 }
 
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GITHUB_API_ORIGIN = 'https://api.github.com';
+const MAX_RELEASE_PAGES = 20;
 const releaseCache = new Map<string, Promise<GitHubRelease[]>>();
 
 export function clearReleaseCache(): void {
@@ -95,6 +98,36 @@ export function isHttpsUrl(url: string): boolean {
   }
 }
 
+export function isGitHubApiUrl(url: string): boolean {
+  try {
+    return new URL(url).origin === GITHUB_API_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+export function parseNextLink(linkHeader: string | null): string | null {
+  if (!linkHeader) return null;
+  for (const part of linkHeader.split(',')) {
+    const match = part.match(/^\s*<([^>]+)>\s*;\s*(.+)$/);
+    if (!match) continue;
+    const params = match[2].split(';').map((p) => p.trim());
+    if (params.some((p) => /^rel\s*=\s*"?next"?$/i.test(p))) {
+      return isGitHubApiUrl(match[1]) ? match[1] : null;
+    }
+  }
+  return null;
+}
+
+export function filterPublishedReleases(
+  releases: ReadonlyArray<GitHubRelease>,
+  tagPrefix?: string,
+): GitHubRelease[] {
+  return releases.filter(
+    (r) => !r.draft && !r.prerelease && (!tagPrefix || r.tag_name.startsWith(tagPrefix)),
+  );
+}
+
 export function hasDirectDmg(release: Pick<ReleaseItem, 'dmgUrl' | 'url'>): boolean {
   return Boolean(release.dmgUrl && release.dmgUrl !== release.url && isHttpsUrl(release.dmgUrl));
 }
@@ -103,7 +136,7 @@ export function latestDmgUrl(releases: ReadonlyArray<Pick<ReleaseItem, 'dmgUrl' 
   return releases.find((r) => hasDirectDmg(r))?.dmgUrl;
 }
 
-async function fetchRepoReleases(
+export async function fetchRepoReleases(
   repo: string,
   token?: string,
   strictRateLimit = false,
@@ -120,37 +153,54 @@ async function fetchRepoReleases(
     const headers: Record<string, string> = { Accept: 'application/vnd.github.html+json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    let res: Response;
-    try {
-      res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
-        headers,
-      });
-    } catch (error) {
-      if (!token) return [];
-      throw error;
-    }
+    const collected: GitHubRelease[] = [];
+    const seenUrls = new Set<string>();
+    let nextUrl: string | null = `${GITHUB_API_ORIGIN}/repos/${repo}/releases?per_page=100`;
 
-    if (res.status === 404) return [];
-    if (res.status === 403 || res.status === 429) {
-      if (token) {
-        const remaining = res.headers.get('x-ratelimit-remaining');
-        const retryAfter = res.headers.get('retry-after');
-        const details = [
-          remaining !== null ? `x-ratelimit-remaining=${remaining}` : '',
-          retryAfter ? `retry-after=${retryAfter}` : '',
-        ]
-          .filter(Boolean)
-          .join(', ');
-        const suffix = details ? ` (${details})` : '';
-        const message = `GitHub releases request for ${repo} returned HTTP ${res.status}${suffix} with GITHUB_TOKEN set; build would fall back to empty releases ("Coming soon")`;
-        if (strictRateLimit) throw new Error(message);
-        console.warn(`[onmac/shared] ${message}`);
+    for (let page = 0; page < MAX_RELEASE_PAGES && nextUrl; page += 1) {
+      if (seenUrls.has(nextUrl)) break;
+      seenUrls.add(nextUrl);
+
+      let res: Response;
+      try {
+        res = await fetch(nextUrl, { headers });
+      } catch (error) {
+        if (!token) return collected;
+        throw error;
       }
-      return [];
-    }
-    if (!res.ok) throw new Error(`GitHub releases of ${repo}: ${res.status} ${res.statusText}`);
 
-    return (await res.json()) as GitHubRelease[];
+      if (res.redirected && !isGitHubApiUrl(res.url)) {
+        throw new Error(`Refusing redirected GitHub releases response for ${repo}: ${res.url}`);
+      }
+      if (res.status === 404) return collected;
+      if (res.status === 403 || res.status === 429) {
+        if (token) {
+          const remaining = res.headers.get('x-ratelimit-remaining');
+          const retryAfter = res.headers.get('retry-after');
+          const details = [
+            remaining !== null ? `x-ratelimit-remaining=${remaining}` : '',
+            retryAfter ? `retry-after=${retryAfter}` : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+          const suffix = details ? ` (${details})` : '';
+          const message = `GitHub releases request for ${repo} returned HTTP ${res.status}${suffix} with GITHUB_TOKEN set; build would fall back to empty releases ("Coming soon")`;
+          if (strictRateLimit) throw new Error(message);
+          console.warn(`[onmac/shared] ${message}`);
+        }
+        return collected;
+      }
+      if (!res.ok) throw new Error(`GitHub releases of ${repo}: ${res.status} ${res.statusText}`);
+
+      const pageItems = (await res.json()) as unknown;
+      if (!Array.isArray(pageItems)) {
+        throw new Error(`Unexpected GitHub releases payload for ${repo}`);
+      }
+      collected.push(...(pageItems as GitHubRelease[]));
+      nextUrl = parseNextLink(res.headers.get('link'));
+    }
+
+    return collected;
   })();
 
   releaseCache.set(cacheKey, request);
@@ -177,9 +227,7 @@ export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<
 
   const releases = await fetchRepoReleases(repo, token, strictRateLimit);
 
-  return releases
-    .filter((r) => !r.draft && !r.prerelease)
-    .filter((r) => (!tagPrefix ? true : r.tag_name.startsWith(tagPrefix)))
+  return filterPublishedReleases(releases, tagPrefix)
     .filter((r) => isHttpsUrl(r.html_url))
     .map((r) => {
       const version = tagPrefix
