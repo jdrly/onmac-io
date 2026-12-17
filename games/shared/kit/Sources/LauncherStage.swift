@@ -881,32 +881,26 @@ private struct LauncherInlinePillView: View {
   @State private var hovered = false
 
   var body: some View {
-    let tapAction: (@MainActor () -> Void)? = pill.kind == .patchNotes
-      ? {
+    if pill.kind == .patchNotes {
+      Button {
         pill.action?()
         onOpenPatchNotes()
+      } label: {
+        pillContent
       }
-      : pill.action
-
-    if let tapAction {
-      if pill.kind == .patchNotes {
-        Button(action: tapAction) {
-          pillContent
-        }
-        .buttonStyle(.plain)
-        .disabled(!pill.enabled)
-        .opacity(pill.enabled ? 1 : 0.45)
-        .onHover { hovered = $0 }
-        .focused(focus, equals: .stagePatchNotes)
-      } else {
-        Button(action: tapAction) {
-          pillContent
-        }
-        .buttonStyle(.plain)
-        .disabled(!pill.enabled)
-        .opacity(pill.enabled ? 1 : 0.45)
-        .onHover { hovered = $0 }
+      .buttonStyle(.plain)
+      .disabled(!pill.enabled)
+      .opacity(pill.enabled ? 1 : 0.45)
+      .onHover { hovered = $0 }
+      .focused(focus, equals: .stagePatchNotes)
+    } else if let action = pill.action {
+      Button(action: action) {
+        pillContent
       }
+      .buttonStyle(.plain)
+      .disabled(!pill.enabled)
+      .opacity(pill.enabled ? 1 : 0.45)
+      .onHover { hovered = $0 }
     } else {
       pillContent
     }
