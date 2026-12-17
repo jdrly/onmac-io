@@ -17,18 +17,49 @@ if (canvas && ctx && scene && image) {
     wobble: 1 + (i % 6),
   }));
 
+  const glowSprite = document.createElement('canvas');
+  glowSprite.width = glowSprite.height = 128;
+  const glowCtx = glowSprite.getContext('2d');
+  if (glowCtx) {
+    const g = glowCtx.createRadialGradient(64, 68.8, 0, 64, 64, 52.8);
+    g.addColorStop(0, '#e1fb42');
+    g.addColorStop(0.58, '#b4e63377');
+    g.addColorStop(1, '#93d92e00');
+    glowCtx.fillStyle = g;
+    glowCtx.fillRect(0, 0, 128, 128);
+  }
+
+  const stripSprite = document.createElement('canvas');
+  stripSprite.width = 4;
+  stripSprite.height = 26;
+  const stripCtx = stripSprite.getContext('2d');
+  if (stripCtx) {
+    const s = stripCtx.createLinearGradient(0, 0, 0, 26);
+    s.addColorStop(0, '#ceff4300');
+    s.addColorStop(0.87, '#eaff5377');
+    s.addColorStop(1, '#eaff5300');
+    stripCtx.fillStyle = s;
+    stripCtx.fillRect(0, 0, 4, 26);
+  }
+
   let visible = false;
   let handle = 0;
   let last = 0;
   let t = 0;
+  let cw = 0;
+  let ch = 0;
   let left = 0;
   let top = 0;
   let scale = 1;
 
   const fit = () => {
-    const density = Math.min(window.devicePixelRatio, 1.5, 2304 / Math.max(1, scene.clientWidth));
-    canvas.width = Math.round(scene.clientWidth * density);
-    canvas.height = Math.round(scene.clientHeight * density);
+    const density = Math.min(window.devicePixelRatio || 1, 1);
+    cw = Math.round(scene.clientWidth * density);
+    ch = Math.round(scene.clientHeight * density);
+    if (cw <= 0 || ch <= 0) return;
+
+    canvas.width = cw;
+    canvas.height = ch;
     const [x, y] = getComputedStyle(image)
       .objectPosition.split(' ')
       .map((s) => parseFloat(s) / 100);
@@ -42,22 +73,15 @@ if (canvas && ctx && scene && image) {
     if (now - last < 33) return;
     t += Math.min(0.08, (now - last) / 1000);
     last = now;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, cw, ch);
     ctx.save();
     ctx.setTransform(scale, 0, 0, scale, left, top);
     for (const { x, y, rx, ry, angle } of cylinders) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
-      ctx.scale(rx, ry);
-      const glow = ctx.createRadialGradient(0, 0.15, 0, 0, 0, 1.65);
-      glow.addColorStop(0, '#e1fb42');
-      glow.addColorStop(0.58, '#b4e63377');
-      glow.addColorStop(1, '#93d92e00');
       ctx.globalAlpha = 0.32 + 0.14 * Math.sin(t * 1.6 + x);
-      ctx.fillStyle = glow;
-      ctx.fillRect(-2, -2, 4, 4);
-      ctx.scale(1 / rx, 1 / ry);
+      ctx.drawImage(glowSprite, -2 * rx, -2 * ry, 4 * rx, 4 * ry);
       ctx.beginPath();
       ctx.roundRect(-rx, -ry, 2 * rx, 2 * ry, 12);
       ctx.clip();
@@ -72,16 +96,11 @@ if (canvas && ctx && scene && image) {
         ctx.arc(bx, by, b.r, Math.PI * 0.87, Math.PI * 1.9);
         ctx.stroke();
       }
-      const sweep = (((t / 7 + x / 240) % 1) * 4) - 1.3;
+      const sweep = ((t / 7 + x / 240) % 1) * 4 - 1.3;
       if (sweep < 1.3) {
         const h = ry * sweep;
-        const strip = ctx.createLinearGradient(0, h - 22, 0, h + 4);
-        strip.addColorStop(0, '#ceff4300');
-        strip.addColorStop(0.87, '#eaff5377');
-        strip.addColorStop(1, '#eaff5300');
-        ctx.fillStyle = strip;
         ctx.globalAlpha = 0.68;
-        ctx.fillRect(-rx, h - 22, 2 * rx, 26);
+        ctx.drawImage(stripSprite, -rx, h - 22, 2 * rx, 26);
       }
       ctx.restore();
     }
@@ -94,7 +113,7 @@ if (canvas && ctx && scene && image) {
       last = performance.now();
       handle = window.requestAnimationFrame(draw);
     } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, cw, ch);
     }
   };
 

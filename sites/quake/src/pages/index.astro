@@ -20,6 +20,7 @@ import GameplayGallery from '@onmac/shared/components/GameplayGallery.tsx';
 import MobileDock from '@onmac/shared/components/MobileDock.tsx';
 import BrandHead from '@onmac/shared/components/BrandHead.astro';
 import StructuredData from '@onmac/shared/components/StructuredData.astro';
+import barlowBoldUrl from '@onmac/shared/assets/BarlowCondensed-Bold.woff2?url';
 import { modes, questions, siteDescription, siteTitle } from '../data.ts';
 
 const entries = await getCollection('releases');
@@ -61,7 +62,7 @@ const captures = [
     poster: '/art/q2-fact2.webp',
     alt: 'Quake II on Apple silicon',
     ariaLabel: 'Open Quake II gameplay showcase',
-    meta: '4K · Metal 3',
+    meta: '4K · Native',
     video: clipPath('quake2'),
   },
   {
@@ -79,7 +80,7 @@ const captures = [
     poster: '/art/q4-day.webp',
     alt: 'Quake 4 on Apple silicon',
     ariaLabel: 'Open Quake 4 gameplay showcase',
-    meta: '4K · Metal 3',
+    meta: '4K · Native',
     video: clipPath('quake4'),
   },
   {
@@ -117,7 +118,7 @@ const sections: [string, string][] = [
     <AgentMeta siteUrl={QUAKE_HUB_URL} robots={robots} />
     <BrandHead
       themeColor="#0b0b0c"
-      imageAlt="Quake on Mac: five native Metal ports for Apple silicon, from Quake to Quake Live."
+      imageAlt="Quake on Mac: five native ports for Apple silicon, from Quake to Quake Live."
     />
     <StructuredData
       siteName="Quake on Mac"
@@ -130,6 +131,7 @@ const sections: [string, string][] = [
         { name: 'Quake on Mac', url: `${QUAKE_HUB_URL}/` },
       ]}
     />
+    <link rel="preload" href={barlowBoldUrl} as="font" type="font/woff2" crossorigin />
     <style is:inline>
       :root {
         --forge: url('/art/forge.webp');
@@ -186,8 +188,8 @@ const sections: [string, string][] = [
         <div class="scene" aria-hidden="true">
           <img
             class="poster-art"
-            src="/art/five-worlds-4k.webp"
-            srcset="/art/five-worlds-1600.webp 1600w, /art/five-worlds-4k.webp 4588w"
+            src="/art/five-worlds-1920.webp"
+            srcset="/art/five-worlds-768.webp 768w, /art/five-worlds-1280.webp 1280w, /art/five-worlds-1600.webp 1600w, /art/five-worlds-1920.webp 1920w, /art/five-worlds-2560.webp 2560w"
             sizes="100vw"
             fetchpriority="high"
             alt=""
@@ -199,7 +201,7 @@ const sections: [string, string][] = [
             <img src="/art/quake.webp" alt="Quake" />
             <img src="/art/on-mac.webp" alt="on Mac" />
           </h1>
-          <p>From Quake to Quake Live. Play natively on Apple silicon with Metal rendering.</p>
+          <p>From Quake to Quake Live. Play natively on Apple silicon.</p>
           <div class="actions">
             <a href="#games" class="btn hot">
               Explore games <svg aria-hidden="true"><use href="#down" /></svg>
@@ -359,6 +361,7 @@ const sections: [string, string][] = [
     </footer>
 
     <script>
+      import '@onmac/shared/scripts/smooth-scroll';
       import '../scripts/hero.ts';
     </script>
   </body>

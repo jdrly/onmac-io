@@ -2,7 +2,7 @@ import type { QuakeId } from '@onmac/shared';
 
 export const siteTitle = 'Quake on Mac - Native Apple silicon ports';
 export const siteDescription =
-  'From Quake to Quake Live. Play natively on Apple silicon with Metal rendering.';
+  'From Quake to Quake Live. Play natively on Apple silicon.';
 
 export const modes: Record<QuakeId, string> = {
   quake1: 'Campaign + Multiplayer',
@@ -23,7 +23,7 @@ export const questions: [string, string][] = [
   ],
   [
     'Do I need Wine or Rosetta?',
-    'No. The ports run natively on Apple silicon and use Metal for graphics.',
+    'No. The ports run natively on Apple silicon.',
   ],
 ];
 

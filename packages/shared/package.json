@@ -16,6 +16,9 @@
     "./structured-data": "./src/structured-data.ts",
     "./styles/landing.css": "./src/styles/landing.css",
     "./styles/game-landing.css": "./src/styles/game-landing.css",
+    "./styles/lenis.css": "./src/styles/lenis.css",
+    "./scripts/smooth-scroll": "./src/scripts/smooth-scroll.ts",
+    "./assets/BarlowCondensed-Bold.woff2": "./src/assets/BarlowCondensed-Bold.woff2",
     "./components/AgentMeta.astro": "./src/components/AgentMeta.astro",
     "./components/BrandHead.astro": "./src/components/BrandHead.astro",
     "./components/GameLanding.astro": "./src/components/GameLanding.astro",
@@ -27,6 +30,7 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
+    "lenis": "^1.3.30",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
