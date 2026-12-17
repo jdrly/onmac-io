@@ -517,11 +517,11 @@ ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.0 release metadat
   [[ "$ENTITLEMENTS" == "scripts/release/quakelive-native.entitlements.plist" ]]
   [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/ioquakelive.arm64" ]]
   [[ "$NOTES" == "release/release-notes/1.0.0.md" && -s "$NOTES" ]]
-  [[ "$(head -1 "$NOTES")" == *"$APP_VERSION"* ]]
+  [[ "$(head -n 1 "$NOTES")" == *"$APP_VERSION"* ]]
   for fn in release_build release_commit release_macho release_check release_sign_extra; do
     (( $+functions[$fn] ))
   done
-  [[ "${(j:,:)${(@o)LICENSES}}" == "BarlowCondensed-OFL.txt,SDL3-zlib.txt,Sparkle-LICENSE.txt,applauncher-LGPL-2.1.txt,ioquakezero-GPL-2.0.txt,launcher-kit-MIT.txt" ]]
+  [[ "$(print -rl -- "${LICENSES[@]}" | LC_ALL=C sort | tr "\n" ",")" == "BarlowCondensed-OFL.txt,SDL3-zlib.txt,Sparkle-LICENSE.txt,applauncher-LGPL-2.1.txt,ioquakezero-GPL-2.0.txt,launcher-kit-MIT.txt," ]]
   for p in "${PUBLIC_PATHS[@]}" "${PUBLIC_NEED[@]}" "${PUBLIC_ART[@]}"; do
     [[ -e "$p" ]] || { print -u2 -r -- "missing release path: $p"; exit 1; }
   done
