@@ -889,6 +889,32 @@ enum Q2NativeDrive {
     check("launchArguments appends developer 1 when debug logging is enabled",
           Q2NativeOnboardingModel.launchArguments(frameCap: .uncapped, debugLogging: true) == "+set r_maxfps 0 +set developer 1")
 
+    let tmpMarkerDir = FileManager.default.temporaryDirectory
+      .appendingPathComponent("q2n-update-marker-\(ProcessInfo.processInfo.processIdentifier)")
+    try? FileManager.default.removeItem(at: tmpMarkerDir)
+    try? FileManager.default.createDirectory(at: tmpMarkerDir, withIntermediateDirectories: true)
+    let updateMarker = tmpMarkerDir.appendingPathComponent("quake2-native.available")
+    try? "1.0.1\n".write(to: updateMarker, atomically: true, encoding: .utf8)
+    let prevMarker = ProcessInfo.processInfo.environment["QOM_UPDATE_AVAILABLE"]
+    setenv("QOM_UPDATE_AVAILABLE", updateMarker.path, 1)
+    Q2NativeUpdates.state.offerDismissed = false
+    check("Q2NativeUpdates reads pending marker without deleting it and exposes offer",
+          Q2NativeUpdates.availableVersion == "1.0.1" &&
+            Q2NativeUpdates.hasPendingOffer &&
+            FileManager.default.fileExists(atPath: updateMarker.path))
+    Q2NativeUpdates.dismissOffer()
+    check("Q2NativeUpdates.dismissOffer hides offer while preserving marker file",
+          !Q2NativeUpdates.hasPendingOffer &&
+            Q2NativeUpdates.availableVersion == "1.0.1" &&
+            FileManager.default.fileExists(atPath: updateMarker.path))
+    Q2NativeUpdates.state.offerDismissed = false
+    if let prevMarker {
+      setenv("QOM_UPDATE_AVAILABLE", prevMarker, 1)
+    } else {
+      unsetenv("QOM_UPDATE_AVAILABLE")
+    }
+    try? FileManager.default.removeItem(at: tmpMarkerDir)
+
     let env = ProcessInfo.processInfo.environment
     if failures == 0, env["FIRSTSTART_SKIP_EXEC"] == "1" {
       let optionHeld = env["FIRSTSTART_OPTION_HELD"] == "1"

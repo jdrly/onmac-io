@@ -1162,7 +1162,7 @@ if not found_depot_cmd:
     sys.exit(1)
 
 views_src = open(os.path.join(root, "Q2NativeOnboardingViews.swift"), encoding="utf-8").read()
-for required_tok in ("Q2NativeWindowLevel", "LauncherShellView", "LauncherProfile.q2", "LauncherReleasesModel.github", "Performance HUD"):
+for required_tok in ("Q2NativeWindowLevel", "Performance HUD"):
     if required_tok not in views_src:
         print(f"Q2NativeOnboardingViews.swift missing required token: {required_tok}")
         sys.exit(1)

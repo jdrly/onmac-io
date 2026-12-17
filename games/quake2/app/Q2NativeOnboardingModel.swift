@@ -864,7 +864,6 @@ final class Q2NativeOnboardingModel: ObservableObject {
   var detectedConfigLabel: String? { nonEmpty(status["detected_config_label"]) }
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
-  var gameDataDir: String? { nonEmpty(status["data"]) }
   var hasScript: Bool { script != nil || preview }
 
   func start() {
@@ -1174,10 +1173,10 @@ final class Q2NativeOnboardingModel: ObservableObject {
   func chooseConfigFolder() {
     guard !preview, !isConfigBusy, !fetching, playing == nil else { return }
     let panel = NSOpenPanel()
-    panel.canChooseFiles = true
+    panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = false
-    panel.message = "Choose a Quake II config folder or .cfg file."
+    panel.message = "Choose a folder containing Quake II .cfg files."
     panel.prompt = "Import"
     guard panel.runModal() == .OK, let url = panel.url else { return }
     importConfig(from: url.path)
@@ -1297,15 +1296,6 @@ final class Q2NativeOnboardingModel: ObservableObject {
     guard playing == nil, !fetching else { return }
     choice = source
     problem = nil
-  }
-
-  func select(_ source: Source) {
-    guard playing == nil, !fetching else { return }
-    choice = source
-    problem = nil
-    if source == .folder && folder == nil {
-      chooseFolder()
-    }
   }
 
   func chooseFolder() {
