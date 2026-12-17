@@ -1,13 +1,66 @@
 @import "tailwindcss";
+@source "../../../../packages/shared/src/components";
+@import "@onmac/shared/styles/landing.css";
+@import "@onmac/shared/styles/game-landing.css";
 
-:root {
-  --c-bg: #0b0a09;
-  --c-surface: #151311;
-  --c-fg: #f4f1ec;
-  --c-fg-2: #b9b1a5;
-  --c-fg-3: #837a6f;
-  --c-accent: #d98a2b;
-  --c-accent-soft: color-mix(in srgb, var(--c-accent) 16%, transparent);
-  --c-line: rgba(244, 241, 236, 0.1);
-  --c-line-strong: rgba(244, 241, 236, 0.22);
+.stroggos {
+  --bg:#0a100e;--panel:#101a17;--accent:#80c8ae;--ink:#e9f1ee;
+  --soft:#abc1ba;--rule:#39534a88;--flare:#9fddc5;
+  background:linear-gradient(#08100ecc,#08100ecc),var(--bg) var(--ground) repeat;
+}
+.stroggos :is(.brand,.dock-toggle) img {filter:none}
+.stroggos nav {background-color:#0c1714cb}
+.stroggos .scene {background-color:var(--bg)}
+.stroggos .scene::after {
+  background:linear-gradient(90deg,#050c0ac9,#050c0a99 24%,#050c0a65 40%,transparent 60%);
+}
+.stroggos .scene canvas.debris {object-fit:fill;pointer-events:none;mix-blend-mode:screen}
+.stroggos h1 {width:min(42vw,704px)}
+.stroggos h1 img {filter:drop-shadow(0 3px 14px #0006)}
+.stroggos .hero p {color:#d9e5e0}
+.stroggos .btn,.stroggos .sources button {color:var(--ink);--heat:var(--accent)}
+.stroggos .hot,.stroggos .sources button[aria-pressed=true] {
+  --heat:var(--accent);color:#041612;text-shadow:0 1px 0 #b8ffdf55;
+}
+.stroggos .hero .hot::before {filter:drop-shadow(0 0 11px #60a68f48)}
+.stroggos .btn:is(:hover,:focus-visible)::before,
+.stroggos .discord-invite:is(:hover,:focus-visible) .btn::before {
+  filter:brightness(1.19) drop-shadow(0 0 9px #60a68f88);
+}
+.stroggos a.btn:not(.hot):is(:hover,:focus-visible) {color:var(--accent)}
+.stroggos .spark {background:#d1ffea;box-shadow:0 0 3px #8ddbb9,0 0 7px #48a580}
+.stroggos .mode::before {background:linear-gradient(transparent 28%,#080f0cdd 74%,#080f0c)}
+.stroggos :is(.mode,.discord-invite,.community-sites) p {color:#d3ded9}
+.stroggos .requirements,.stroggos .release-log .record {background-color:var(--panel)}
+.stroggos .requirements h3,.stroggos .notes {border-color:var(--rule)}
+.stroggos .install-steps li::after {filter:hue-rotate(133deg) saturate(.44) brightness(1.35)}
+.stroggos :is(.notes,.install-steps p,.record p,.requirements ul) {color:#d7e2de}
+.stroggos .discord-invite {background-color:#0b1411;z-index:0}
+.stroggos .discord-invite img {
+  left:auto;width:61%;object-position:center 11%;mask-image:linear-gradient(90deg,transparent,#000 46%);
+}
+.stroggos .discord-invite::before {background:linear-gradient(90deg,#0b1411 29%,transparent 67%)}
+.stroggos .discord-invite p {max-width:45%}
+.stroggos .poster svg {background-color:#101a17ee}
+.stroggos .record .version {text-wrap:balance}
+@media(min-width:768px) and (max-width:1060px) {
+  .stroggos .scene {--framing:65% top}
+  .stroggos h1 {width:45vw}
+  .stroggos #setup h2 {font-size:clamp(28px,3.8vw,36px)}
+  .stroggos .source-heading .sources button {min-width:0;padding:0 23px}
+}
+@media(max-width:767px) {
+  .stroggos .scene img {object-position:89% center}
+  .stroggos .scene::after {background:none}
+  .stroggos h1 {width:min(76vw,370px)}
+  .stroggos .hero p {font-size:clamp(14px,4vw,16px)}
+  .stroggos .dock-toggle[aria-expanded=true] + #dock-links {
+    background:linear-gradient(145deg,#192a24fa,#101a17fc 72%);
+  }
+  .stroggos .discord-invite p {max-width:54%}
+  .stroggos .discord-invite img {object-position:center top}
+  .stroggos .version {font-size:clamp(19px,6.1vw,25px)}
+  .stroggos .record summary {gap:10px}
+  .stroggos .record summary::after {top:22px}
+  .stroggos .sources button:nth-child(n) {font-size:clamp(12px,3.7vw,16px)}
 }

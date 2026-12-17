@@ -1,13 +1,64 @@
 @import "tailwindcss";
+@source "../../../../packages/shared/src/components";
+@import "@onmac/shared/styles/landing.css";
+@import "@onmac/shared/styles/game-landing.css";
 
-:root {
-  --c-bg: #0b0a09;
-  --c-surface: #151311;
-  --c-fg: #f4f1ec;
-  --c-fg-2: #b9b1a5;
-  --c-fg-3: #837a6f;
-  --c-accent: #78b833;
-  --c-accent-soft: color-mix(in srgb, var(--c-accent) 16%, transparent);
-  --c-line: rgba(244, 241, 236, 0.1);
-  --c-line-strong: rgba(244, 241, 236, 0.22);
+.marine {
+  --bg:#0b1009;--panel:#131b11;--accent:#b8e13a;--ink:#eef3e6;
+  --soft:#b5c2a8;--rule:#4b5d4188;--flare:#c5eb47;
+  background:linear-gradient(#0b1009cb,#0b1009cb),var(--bg) var(--ground) repeat;
+}
+.marine :is(.brand,.dock-toggle) img {filter:none;object-fit:contain}
+.marine nav {background-color:#121a0fcb}
+.marine .scene {background-color:var(--bg)}
+.marine .scene::after {
+  background:linear-gradient(90deg,#020603d6,#020603aa 24%,#02060373 40%,transparent 60%);
+}
+.marine .scene canvas.tanks {object-fit:fill;pointer-events:none;mix-blend-mode:screen}
+.marine .hero h1 {margin:5px 0 20px -4px;width:min(42vw,715px)}
+.marine h1 img {filter:drop-shadow(0 3px 14px #0006)}
+.marine .hero p {color:#e3eada;text-shadow:0 1px 5px #000}
+.marine .btn,.marine .sources button {--heat:var(--accent);color:var(--ink)}
+.marine .hot,.marine .sources button[aria-pressed=true] {
+  --heat:var(--accent);color:var(--bg);text-shadow:0 1px 1px #effcb940;
+}
+.marine .hero .hot::before {filter:drop-shadow(0 0 11px #b7e23a35)}
+.marine .btn:is(:hover,:focus-visible)::before,
+.marine .discord-invite:is(:hover,:focus-visible) .btn::before {
+  filter:brightness(1.13) drop-shadow(0 0 9px #b7e23a88);
+}
+.marine a.btn:not(.hot):is(:hover,:focus-visible) {color:var(--accent)}
+.marine .spark {background:#f4ffd8;box-shadow:0 0 3px #dafa78,0 0 7px #b8e13a}
+.marine .mode p {max-width:45ch}
+.marine .mode::before {background:linear-gradient(transparent 27%,#080e07d9 74%,#080e07)}
+.marine :is(.mode,.discord-invite,.community-sites) p {color:#e6ede1}
+.marine .requirements,.marine .release-log .record {background-color:var(--panel)}
+.marine .requirements h3,.marine .notes {border-color:var(--rule)}
+.marine .install-steps li::after {filter:hue-rotate(60deg) brightness(1.18)}
+.marine :is(.notes,.install-steps p,.record p,.requirements ul) {color:#dee8d6}
+.marine .sources button:nth-child(n) {min-width:164px}
+.marine .discord-invite {background-color:#080d06;z-index:0}
+.marine .discord-invite::before {background:linear-gradient(90deg,#080d06fa,#080d06da 34%,transparent 74%)}
+.marine .discord-invite img {object-position:67% 9%}
+.marine .discord-invite p {max-width:45%}
+.marine .poster svg {background-color:#131b11ee}
+@media(min-width:768px) and (max-width:1060px) {
+  .marine .scene {--framing:68% top}
+  .marine .hero h1 {width:44vw}
+  .marine .source-heading .sources button {min-width:126px;padding:0 22px}
+  .marine .mode:first-child img {object-position:61% center}
+  .marine .discord-invite p {max-width:60%}
+}
+@media(max-width:767px) {
+  .marine .scene img {object-position:74.5% center}
+  .marine .scene::after {background:none}
+  .marine .hero h1 {margin:10px 0 11px -2px;width:min(76vw,370px)}
+  .marine .dock-toggle[aria-expanded=true] + #dock-links {
+    background:linear-gradient(145deg,#1d271afa,#131b11fc 72%);
+  }
+  .marine .mode:first-child img {object-position:44% center}
+  .marine .discord-invite p {max-width:48%}
+  .marine .sources {grid-template-columns:repeat(2,1fr)}
+  .marine .sources button:nth-child(n) {min-width:0}
+  .marine .version {font-size:clamp(20px,6.4vw,25px)}
 }

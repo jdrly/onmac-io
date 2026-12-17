@@ -79,6 +79,67 @@ export interface LoadReleasesOptions {
   token?: string;
 }
 
+const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const releaseCache = new Map<string, Promise<GitHubRelease[]>>();
+
+export function clearReleaseCache(): void {
+  releaseCache.clear();
+}
+
+export function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function hasDirectDmg(release: Pick<ReleaseItem, 'dmgUrl' | 'url'>): boolean {
+  return Boolean(release.dmgUrl && release.dmgUrl !== release.url && isHttpsUrl(release.dmgUrl));
+}
+
+export function latestDmgUrl(releases: ReadonlyArray<Pick<ReleaseItem, 'dmgUrl' | 'url'>>): string | undefined {
+  return releases.find((r) => hasDirectDmg(r))?.dmgUrl;
+}
+
+async function fetchRepoReleases(repo: string, token?: string): Promise<GitHubRelease[]> {
+  if (!REPO_PATTERN.test(repo)) {
+    throw new Error(`Invalid GitHub repository format: ${repo}`);
+  }
+
+  const cacheKey = `${repo}\0${token ?? ''}`;
+  const cached = releaseCache.get(cacheKey);
+  if (cached) return cached;
+
+  const request = (async (): Promise<GitHubRelease[]> => {
+    const headers: Record<string, string> = { Accept: 'application/vnd.github.html+json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let res: Response;
+    try {
+      res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
+        headers,
+      });
+    } catch (error) {
+      if (!token) return [];
+      throw error;
+    }
+
+    if (res.status === 404 || res.status === 403 || res.status === 429) return [];
+    if (!res.ok) throw new Error(`GitHub releases of ${repo}: ${res.status} ${res.statusText}`);
+
+    return (await res.json()) as GitHubRelease[];
+  })();
+
+  releaseCache.set(cacheKey, request);
+  try {
+    return await request;
+  } catch (error) {
+    releaseCache.delete(cacheKey);
+    throw error;
+  }
+}
+
 export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<ParsedRelease[]> {
   const {
     repo,
@@ -90,26 +151,19 @@ export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<
     token = process.env.GITHUB_TOKEN,
   } = options;
 
-  const headers: Record<string, string> = { Accept: 'application/vnd.github.html+json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
-    headers,
-  });
-  // Private or not-yet-created repo: render "Coming soon" rather than failing the build.
-  if (res.status === 404 || res.status === 403) return [];
-  if (!res.ok) throw new Error(`GitHub releases of ${repo}: ${res.status} ${res.statusText}`);
-
-  const releases = (await res.json()) as GitHubRelease[];
+  const releases = await fetchRepoReleases(repo, token);
 
   return releases
     .filter((r) => !r.draft && !r.prerelease)
     .filter((r) => (!tagPrefix ? true : r.tag_name.startsWith(tagPrefix)))
+    .filter((r) => isHttpsUrl(r.html_url))
     .map((r) => {
       const version = tagPrefix
         ? r.tag_name.slice(tagPrefix.length).replace(/^v/, '')
         : r.tag_name.replace(/^v/, '');
-      const dmg = r.assets.find((a) => a.name.endsWith(assetSuffix));
+      const dmg = r.assets.find(
+        (a) => a.name.endsWith(assetSuffix) && isHttpsUrl(a.browser_download_url),
+      );
       const id = app ? `${app}-${version}` : version;
       return {
         id,

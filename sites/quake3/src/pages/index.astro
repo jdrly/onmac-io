@@ -1,14 +1,122 @@
 ---
 import '../styles/global.css';
+import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
-import { QUAKE_GAMES, sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
-import QuakeGameShell from '@onmac/shared/components/QuakeGameShell.astro';
+import { sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
+import GameLanding from '@onmac/shared/components/GameLanding.astro';
 
-const game = QUAKE_GAMES.quake3;
 const entries = await getCollection('releases');
 const releases: ReleaseItem[] = sortReleasesDesc(
   entries.map((e) => ({ id: e.id, ...e.data })),
 );
+const video = existsSync(new URL('../../public/clips/quake3.mp4', import.meta.url))
+  ? '/clips/quake3.mp4'
+  : '';
+
+const launch = {
+  version: '1.0.0',
+  changes: [
+    {
+      heading: 'Launcher',
+      notes: [
+        'Import Quake III Arena from Steam or a local folder.',
+        'Install CPMA, OSP and DeFRaG from the launcher.',
+      ],
+    },
+    {
+      heading: 'Metal renderer',
+      notes: [
+        'Run Quake3e natively on Apple silicon with Metal 3.',
+        'Track frame times with the Metal Performance HUD.',
+      ],
+    },
+  ],
+};
+
+const questions: [string, string][] = [
+  [
+    'Do I need to own Quake III Arena?',
+    'Yes. The app is free. Download the game from your Steam library or import your existing Quake III Arena files.',
+  ],
+  [
+    'Can I play Team Arena?',
+    'Yes. If you own the expansion, add Team Arena in the launcher, then select it under Game / Mod and click Play.',
+  ],
+  [
+    'Which mod should I try first?',
+    'Try CPMA for fast duels, OSP for classic competitive play or DeFRaG to race the clock on movement courses. You can install all three from the launcher.',
+  ],
+];
+
+const modes: [string, string, string, string][] = [
+  [
+    '/art/q3-xaero.webp',
+    'Single player',
+    'Tournament',
+    'Battle your way through the bot roster, then face Xaero in the final duel.',
+  ],
+  [
+    '/art/q3-keeps.webp',
+    'Online play',
+    'Multiplayer',
+    'Go head to head in a duel, join a free-for-all or steal the enemy flag in Capture the Flag.',
+  ],
+];
+
+const resources: [string, string, string, string][] = [
+  ['PlayMorePromode', 'Get the CPMA mod and learn the rules.', 'https://www.playmorepromode.com/', 'trophy'],
+  ['LvL World', 'Browse community maps and reviews.', 'https://lvlworld.com/', 'map'],
+  ['QuakeHub', 'Find a live server and see who’s playing.', 'https://quakehub.net/quake-3-servers', 'radio'],
+];
 ---
 
-<QuakeGameShell game={game} releases={releases} />
+<GameLanding
+  id="quake3"
+  {releases}
+  {video}
+  {questions}
+  {resources}
+  {launch}
+  {modes}
+  intro="Quake III Arena, native on Apple silicon"
+  offer="Face the bots or join a match online."
+  art={{
+    title: '/art/q3-title.webp',
+    hero: '/art/q3-temple.webp',
+    invite: '/art/q3-campgrounds.webp',
+    poster: '/art/q3-yard.webp',
+    mark: '/art/q3-mark.svg',
+  }}
+  discord={{
+    name: 'CPMA',
+    url: 'https://discord.com/servers/114018075937865732',
+    text: 'Meet CPMA players and find a practice partner.',
+  }}
+>
+  <Fragment slot="materials">
+    <style is:inline>
+      :root {
+        --forge: url('/art/q3-sun.webp');
+        --iron: url('/art/q3-iron.webp');
+        --rail: url('/art/q3-rail.webp');
+        --dock: url('/art/q3-dock.webp');
+        --monitor: url('/art/q3-video.webp');
+        --monitor-key: url('/art/q3-key.webp');
+        --surround: url('/art/q3-frame.webp');
+        --record: url('/art/q3-record.webp');
+        --small-record: url('/art/q3-record-small.webp');
+        --requirements: url('/art/q3-requirements.webp');
+        --requirements-compact: url('/art/q3-compact.webp');
+        --sky: url('/art/q3-temple.webp');
+      }
+    </style>
+  </Fragment>
+  <Fragment slot="atmosphere">
+    <canvas class="furnace"></canvas>
+  </Fragment>
+  <Fragment slot="motion">
+    <script>
+      import '../scripts/arena.ts';
+    </script>
+  </Fragment>
+</GameLanding>

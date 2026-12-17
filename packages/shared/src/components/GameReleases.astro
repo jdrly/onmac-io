@@ -1,0 +1,95 @@
+---
+import { hasDirectDmg, type ReleaseItem } from '../releases.ts';
+
+interface Props {
+  title: string;
+  repo: string;
+  releases: ReleaseItem[];
+  launch: {
+    version: string;
+    changes: { heading: string; notes: string[] }[];
+  };
+}
+
+const { title, repo, releases, launch } = Astro.props;
+const formatReleaseDate = (date: Date) =>
+  new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+
+const normalizeHeadings = (html: string) =>
+  html.replace(/<(\/?)h[12]\b/gi, '<$1h3');
+---
+
+<section class="wrap release-log" id="releases" aria-labelledby="release-heading">
+  <div class="section-title">
+    <h2 id="release-heading">Releases</h2>
+    <a class="release-history" href={`${repo}/releases`}>
+      GitHub releases <svg aria-hidden="true"><use href="#out" /></svg>
+    </a>
+  </div>
+  {
+    releases.length === 0 && (
+      <details class="record" open>
+        <summary>
+          <span class="version">
+            {title} {launch.version}
+          </span>
+          <span class="status">Coming soon</span>
+        </summary>
+        <div class="notes preview-notes">
+          {launch.changes.map(({ heading, notes }) => (
+            <div>
+              <h3>{heading}</h3>
+              <ul>
+                {notes.map((note) => (
+                  <li>{note}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div class="record-actions">
+          <a class="btn hot" href={`${repo}/releases`}>
+            GitHub releases <svg class="stroke-icon" aria-hidden="true"><use href="#out" /></svg>
+          </a>
+        </div>
+      </details>
+    )
+  }
+  {
+    releases.map((release, i) => (
+      <details class="record" id={release.id} open={i === 0}>
+        <summary>
+          <span class="version">
+            {title} {release.version}
+          </span>
+          {i === 0 && <span class="status">Latest</span>}
+          <time datetime={release.publishedAt.toISOString()}>
+            {formatReleaseDate(release.publishedAt)}
+          </time>
+        </summary>
+        {release.summary && <p>{release.summary}</p>}
+        {release.bodyHtml && (
+          <div class="notes" set:html={normalizeHeadings(release.bodyHtml)} />
+        )}
+        <div class="record-actions">
+          {hasDirectDmg(release) && (
+            <a class="btn hot" href={release.dmgUrl}>
+              <svg aria-hidden="true">
+                <use href="#install-icon" />
+              </svg>
+              Download
+            </a>
+          )}
+          <a href={release.url}>
+            View on GitHub <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+        </div>
+      </details>
+    ))
+  }
+</section>

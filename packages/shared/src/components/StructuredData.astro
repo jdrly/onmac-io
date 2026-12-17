@@ -38,7 +38,10 @@ const graph: Record<string, unknown>[] = [
     url: game.url,
     description: `${game.tagline} ${game.description}`,
     applicationCategory: 'GameApplication',
-    operatingSystem: 'macOS 15 or later, Apple Silicon',
+    operatingSystem:
+      game.id === 'quake4'
+        ? 'macOS 15 or later, Apple Silicon'
+        : 'macOS 26.5 or later, Apple Silicon',
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     author,

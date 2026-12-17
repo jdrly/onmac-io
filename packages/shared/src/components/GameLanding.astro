@@ -1,0 +1,322 @@
+---
+import {
+  ONMAC_HUB_URL,
+  QUAKE_GAMES,
+  QUAKE_HUB_URL,
+  SUPPORT_DISCORD_URL,
+  type QuakeFaqItem,
+  type QuakeId,
+} from '../quake-catalog.ts';
+import { latestDmgUrl, type ReleaseItem } from '../releases.ts';
+import GameReleases from './GameReleases.astro';
+import GameplayGallery from './GameplayGallery.tsx';
+import MobileDock from './MobileDock.tsx';
+import QuakeInstall from './QuakeInstall.tsx';
+import StructuredData from './StructuredData.astro';
+
+interface Props {
+  id: QuakeId;
+  releases: ReleaseItem[];
+  intro: string;
+  offer: string;
+  video?: string;
+  modes: [string, string, string, string][];
+  resources: [string, string, string, string][];
+  questions: [string, string][];
+  launch: { version: string; changes: { heading: string; notes: string[] }[] };
+  discord: { name: string; url: string; text: string };
+  art: { title: string; hero: string; invite: string; poster: string; mark: string };
+}
+
+const {
+  id,
+  releases,
+  intro,
+  offer,
+  video = '',
+  modes,
+  resources,
+  questions,
+  launch,
+  discord,
+  art,
+} = Astro.props;
+
+const game = QUAKE_GAMES[id];
+const repo = `https://github.com/${game.repo}`;
+const otherGames = `${QUAKE_HUB_URL}/#games`;
+const latest = releases[0];
+const dmg = latestDmgUrl(releases);
+const pageTitle = `${game.title} (${game.year}) on Mac - Native Metal for Apple silicon`;
+const ogImage = new URL(art.hero, game.url).href;
+
+const structuredFaq: QuakeFaqItem[] = [
+  ...questions.map(([q, a]) => ({ q, a: [a] })),
+  {
+    q: 'Where can I get help?',
+    a: [
+      `We provide most support on Discord (${SUPPORT_DISCORD_URL}). You can also open a GitHub issue at ${repo}/issues.`,
+    ],
+  },
+];
+
+const sections: [string, string][] = [
+  ['modes', 'Modes'],
+  ['install', 'Install'],
+  ['community', 'Community'],
+  ['gameplay', 'Gameplay'],
+  ['releases', 'Releases'],
+  ['faq', 'FAQ'],
+];
+---
+
+<!doctype html>
+<html lang="en" id="top">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={game.description} />
+    <link rel="canonical" href={`${game.url}/`} />
+    <link rel="icon" href={art.mark} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={`${game.url}/`} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={game.tagline} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <StructuredData
+      siteName={game.name}
+      siteDescription={game.description}
+      siteUrl={game.url}
+      apps={[{ game, latest }]}
+      faq={structuredFaq}
+    />
+    <slot name="materials" />
+  </head>
+  <body
+    class:list={[
+      'slipgate',
+      {
+        stroggos: id === 'quake2',
+        arena: id === 'quake3',
+        marine: id === 'quake4',
+        live: id === 'quakelive',
+      },
+    ]}
+  >
+    <svg class="hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="stats" viewBox="0 0 24 24">
+        <path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V4m5 12V8" />
+      </symbol>
+      <symbol id="github" viewBox="0 0 24 24">
+        <path d="M9 22v-4c0-1 .1-1.6 1-2-4-.5-7-2-7-7 0-1.5.6-2.8 1.7-4-.4-1-.4-2 0-3 1.3 0 2.6.7 3.6 1.4 2.4-.7 5-.7 7.4 0C17 2.5 18 2 19.3 2c.4 1 .4 2 0 3C20.4 6.2 21 7.5 21 9c0 5-3 6.5-7 7 1 .5 1 1.3 1 2v4M9 20c-5 1-4-3-7-3" />
+      </symbol>
+      <symbol id="out" viewBox="0 0 24 24">
+        <path d="M5 19 19 5M6 5h13v13" />
+      </symbol>
+      <symbol id="radio" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="2" />
+        <path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
+      </symbol>
+      <symbol id="map" viewBox="0 0 24 24">
+        <path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15" />
+      </symbol>
+      <symbol id="trophy" viewBox="0 0 24 24">
+        <path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2v2q0 4 4 4m12-6h4v2q0 4-4 4M12 15v2q0 4-5 4h10q-5 0-5-4" />
+      </symbol>
+      <symbol id="install-icon" viewBox="0 0 24 24">
+        <path d="M9 1H15V10H21L12 18L3 10H9ZM2 16H5V20H19V16H22V23H2Z" />
+      </symbol>
+      <symbol id="enter" viewBox="0 0 24 24">
+        <path d="M2 3H9L16 12L9 21H2L9 12ZM11 3H17L24 12L17 21H11L18 12Z" />
+      </symbol>
+      <symbol id="save" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none" d="M5 2 22 12 5 22Z" />
+      </symbol>
+    </svg>
+
+    <header>
+      <MobileDock
+        client:load
+        title={game.title}
+        mark={art.mark}
+        repo={repo}
+        discord={SUPPORT_DISCORD_URL}
+        games={otherGames}
+        sections={sections}
+      />
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="scene" aria-hidden="true">
+          <img src={art.hero} fetchpriority="high" alt="" />
+          <slot name="atmosphere" />
+        </div>
+        <div class="wrap">
+          <div class="origin">
+            {game.year} <i /> {id === 'quake4' ? 'Raven Software' : 'id Software'}
+          </div>
+          <h1>
+            <img src={art.title} alt={game.title} />
+          </h1>
+          <p>
+            {intro}
+            <span class="metal"> with Metal</span>.<br /> {offer}
+          </p>
+          <div class="actions">
+            {
+              dmg ? (
+                <>
+                  <a class="btn hot" href={dmg} data-download={game.id}>
+                    <svg aria-hidden="true">
+                      <use href="#install-icon" />
+                    </svg>
+                    Download
+                  </a>
+                  <a href="#releases" class="btn">
+                    Patch notes
+                  </a>
+                </>
+              ) : (
+                <>
+                  <a class="btn hot" href="#releases" data-download={game.id}>
+                    Coming soon
+                  </a>
+                  <a href="#install" class="btn">
+                    Install guide
+                  </a>
+                </>
+              )
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap" id="modes">
+        <h2>Game modes</h2>
+        <div class="modes">
+          {
+            modes.map(([image, type, title, description]) => (
+              <div class="mode">
+                <img src={image} loading="lazy" alt="" />
+                <span>{type}</span>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </div>
+            ))
+          }
+        </div>
+      </section>
+
+      <QuakeInstall client:visible game={id} />
+
+      <section class="wrap" id="community" aria-labelledby="community-title">
+        <h2 id="community-title">Join the community</h2>
+        <div class="community-links">
+          <a class="discord-invite" href={discord.url}>
+            <img src={art.invite} alt="" loading="lazy" />
+            <h3>{discord.name}</h3>
+            <p>{discord.text}</p>
+            <span class="btn hot">
+              Join Discord <svg aria-hidden="true"><use href="#out" /></svg>
+            </span>
+          </a>
+          <div class="community-sites">
+            {
+              resources.map(([name, description, url, icon]) => (
+                <a href={url}>
+                  <svg aria-hidden="true">
+                    <use href={`#${icon}`} />
+                  </svg>
+                  <div>
+                    <h3>{name}</h3>
+                    <p>{description}</p>
+                  </div>
+                  <svg aria-hidden="true">
+                    <use href="#out" />
+                  </svg>
+                </a>
+              ))
+            }
+          </div>
+        </div>
+      </section>
+
+      <GameplayGallery
+        client:visible
+        variant="game"
+        heading="Gameplay showcase"
+        captures={[
+          {
+            title: game.title,
+            poster: art.poster,
+            video,
+            alt: `${game.title}${video ? ' gameplay · Metal HUD' : ' · Gameplay showcase'}`,
+            ariaLabel: video
+              ? `Play ${game.title} gameplay with the Metal HUD`
+              : `Expand ${game.title} showcase artwork`,
+          },
+        ]}
+      />
+
+      <GameReleases title={game.title} repo={repo} releases={releases} launch={launch} />
+
+      <section id="faq" class="wrap grid">
+        <h2>FAQ</h2>
+        <div>
+          {
+            questions.map(([question, answer], i) => (
+              <details open={i === 0}>
+                <summary>{question}</summary>
+                <p>{answer}</p>
+              </details>
+            ))
+          }
+          <details open>
+            <summary>Where can I get help?</summary>
+            <p>
+              We provide most support on <a href={SUPPORT_DISCORD_URL}>Discord</a>.{' '}
+              <span>
+                You can also open a <a href={`${repo}/issues`}>GitHub issue</a>.
+              </span>
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap flex">
+        <a class="brand" href="#top">
+          <img src={art.mark} alt="" width="28" height="38" />
+          Quake on Mac
+        </a>
+        <p>Unofficial fan port. {game.title} is a trademark of id Software.</p>
+        <div class="footer-links flex flex-wrap gap-6">
+          <a class="other-games" href={otherGames}>
+            Other Quake games <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+          <a href={`${ONMAC_HUB_URL}/`}>
+            onmac.io <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+          <a href={SUPPORT_DISCORD_URL}>
+            Discord <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+          <a href={repo}>
+            GitHub <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <slot name="motion" />
+  </body>
+</html>
