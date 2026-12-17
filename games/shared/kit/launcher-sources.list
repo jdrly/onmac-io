@@ -6,3 +6,4 @@ LauncherSettings.swift
 LauncherCommunity.swift
 LauncherLegal.swift
 LauncherReleases.swift
+LauncherReleaseClient.swift
