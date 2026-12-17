@@ -2456,7 +2456,9 @@ put_firststart() {
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "first-start window failed to copy from $from"
   chmod +x "$bin/FirstStart"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
-  for f in "$from"/Resources/Art/q2-*(N.); do cp -f "$f" "$res/Art/"; done
+  for f in q2-background.jpg q2-logo.png; do
+    [[ ! -f "$from/Resources/Art/$f" ]] || cp -f "$from/Resources/Art/$f" "$res/Art/$f"
+  done
   cp -p "$here/q2-metal.zsh" "$res/scripts/q2-metal.zsh" || die "scripts/q2-metal.zsh failed to copy into the bundle"
   for f in common.zsh platform.zsh; do
     local ssrc="$here/$f"; [[ -f "$ssrc" ]] || ssrc="$SHARED/scripts/$f"
@@ -2681,8 +2683,10 @@ launcher_stamp() (
       "$Q2PRO_COMMIT" "$SDL2_SHA256" "$OPENAL_SHA256" "$MACOSX_DEPLOYMENT_TARGET" "${Q2N_SWIFT6:-1}" \
       "${Q2M_FEED_URL:-}" "${Q2M_ED_PUBLIC_KEY:-}" "$functions[write_bundle]" "$functions[put_icon]" "$functions[put_licenses]"
     launcher_conf 1
-    shasum -a 256 app/**/*(.) ../shared/kit/Sources/{Backend,Controls,Rows,Theme,Tokens,Window}.swift \
-      assets/q2-hud/fonts/*OFL.txt ../shared/kit/Resources/Fonts/*(.) docs/design-assets/q2-*(N.) ../shared/applauncher/applauncher*(.) ../shared/applauncher/LICENSE(N) \
+    shasum -a 256 app/*.swift(.) app/build.zsh(.) \
+      app/Resources/Art/q2-background.jpg(N.) app/Resources/Art/q2-logo.png(N.) \
+      ../shared/kit/launcher-sources.list ../shared/kit/Sources/*.swift \
+      assets/q2-hud/fonts/*OFL.txt ../shared/kit/Resources/Fonts/*(.) ../shared/applauncher/applauncher*(.) ../shared/applauncher/LICENSE(N) \
       release/AppIcon.icon/**/*(N.) ../shared/scripts/{common,platform,sparkle}.zsh
   } | sha256_of -
 )
@@ -5489,8 +5493,8 @@ verify_auto() {
       patches/q2pro-metal/*) scopes+=(source renderer) ;;
       scripts/test-q2-metal-validator.zsh) scopes+=(validator) ;;
       scripts/(test-q2-metal-source|check-q2m-*).zsh) scopes+=(source) ;;
-      app/*|app/kit/*) scopes+=(launcher) ;;
-      ../shared/applauncher/applauncher*|docs/design-assets/q2-*) scopes+=(launcher bundle) ;;
+      app/Resources/Art/*|../shared/applauncher/applauncher*) scopes+=(launcher bundle) ;;
+      app/*|../shared/kit/*) scopes+=(launcher) ;;
       scripts/(test-q2-metal-bundle|common|platform).zsh) scopes+=(bundle) ;;
       assets/q2-hud/*|scripts/gen-q2-hud.py) scopes+=(bundle release) ;;
       scripts/(release*|test-release.zsh|export-public.zsh)|release/*) scopes+=(bundle release) ;;

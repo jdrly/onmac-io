@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Sparkle
 
 final class Q2NativeUpdateEvents: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
@@ -6,6 +7,10 @@ final class Q2NativeUpdateEvents: NSObject, SPUUpdaterDelegate, @unchecked Senda
   var notFound: @Sendable () -> Void = {}
   var finished: @Sendable (Error?) -> Void = { _ in }
   private var answered = false
+
+  func reset() {
+    answered = false
+  }
 
   func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool { false }
 
@@ -35,7 +40,16 @@ final class Q2NativeUpdateEvents: NSObject, SPUUpdaterDelegate, @unchecked Senda
 }
 
 @MainActor
+final class Q2NativeUpdateState: ObservableObject {
+  @Published fileprivate(set) var discoveredVersion: String?
+  @Published fileprivate(set) var checking = false
+  @Published var offerDismissed = false
+}
+
+@MainActor
 enum Q2NativeUpdates {
+  static let state = Q2NativeUpdateState()
+
   static var hasFeed: Bool {
     let info = Bundle.main
     let feed = info.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? ""
@@ -48,8 +62,26 @@ enum Q2NativeUpdates {
     return URL(fileURLWithPath: path)
   }
 
+  private static func readMarkerVersion() -> String? {
+    guard let marker, let raw = try? String(contentsOf: marker, encoding: .utf8) else { return nil }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  static var availableVersion: String? {
+    readMarkerVersion() ?? state.discoveredVersion
+  }
+
   static var broughtForAnUpdate: Bool {
     !(ProcessInfo.processInfo.environment["APPLAUNCHER_WINDOW_IF"] ?? "").isEmpty
+  }
+
+  static var hasPendingOffer: Bool {
+    !state.offerDismissed && (availableVersion != nil || broughtForAnUpdate)
+  }
+
+  static func dismissOffer() {
+    state.offerDismissed = true
   }
 
   private nonisolated static func end(_ code: Int32, _ line: String) -> Never {
@@ -99,6 +131,7 @@ enum Q2NativeUpdates {
   private static var kept: [Any] = []
   private static var controller: SPUStandardUpdaterController?
   private static let events = Q2NativeUpdateEvents()
+  private static var silentProbeActive = false
 
   private static func started() -> SPUStandardUpdaterController? {
     guard hasFeed else { return nil }
@@ -109,11 +142,50 @@ enum Q2NativeUpdates {
   }
 
   static func windowOpened() {
-    guard broughtForAnUpdate, controller == nil, let controller = started() else { return }
-    controller.updater.checkForUpdatesInBackground()
+    if let version = readMarkerVersion() {
+      state.discoveredVersion = version
+    }
+    guard broughtForAnUpdate, availableVersion == nil, !silentProbeActive, let controller = started() else {
+      return
+    }
+    silentProbeActive = true
+    state.checking = true
+    events.reset()
+    events.found = { version in
+      Task { @MainActor in
+        guard Q2NativeUpdates.silentProbeActive else { return }
+        Q2NativeUpdates.silentProbeActive = false
+        Q2NativeUpdates.state.checking = false
+        Q2NativeUpdates.state.discoveredVersion = version
+      }
+    }
+    events.notFound = {
+      Task { @MainActor in
+        guard Q2NativeUpdates.silentProbeActive else { return }
+        Q2NativeUpdates.silentProbeActive = false
+        Q2NativeUpdates.state.checking = false
+        if Q2NativeUpdates.readMarkerVersion() == nil {
+          Q2NativeUpdates.state.discoveredVersion = nil
+          Q2NativeUpdates.state.offerDismissed = true
+        }
+      }
+    }
+    events.finished = { _ in
+      Task { @MainActor in
+        guard Q2NativeUpdates.silentProbeActive else { return }
+        Q2NativeUpdates.silentProbeActive = false
+        Q2NativeUpdates.state.checking = false
+      }
+    }
+    controller.updater.checkForUpdateInformation()
   }
 
   static func checkNow() {
+    silentProbeActive = false
+    state.checking = false
+    events.found = { _ in }
+    events.notFound = {}
+    events.finished = { _ in }
     started()?.checkForUpdates(nil)
   }
 }
