@@ -439,7 +439,7 @@ private struct LauncherSettingsMenuControl: View {
           .accessibilityHidden(true)
       }
       .padding(.horizontal, 12)
-      .frame(minWidth: 112, height: 32)
+      .frame(minWidth: 112, minHeight: 32, maxHeight: 32)
       .background(
         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(
           Color(.sRGB, red: 0, green: 0, blue: 0, opacity: hovered && enabled ? 0.36 : 0.28)
