@@ -695,8 +695,7 @@ is "after import-config: status reports imported_config_from" "$(QLN_STEAM_QL_DI
 
 starter="$qln/home/baseq3"
 print 'set CG_FOV 95' >>"$starter/qzconfig.cfg"
-print 'cg_fov 85' >"$starter/autoexec.cfg"
-print 'bind x "+attack"' >>"$starter/autoexec.cfg"
+printf '%s\n' 'cg_forceEnemySkin sport' 'cg_fov 85' 'bind x "+attack"' >"$starter/autoexec.cfg"
 print 'seta com_maxfps "125"' >>"$starter/repconfig.cfg"
 for f in qzconfig.cfg autoexec.cfg repconfig.cfg; do cp "$starter/$f" "$box/$f"; done
 ok "Starter Config refuses a failed backup without changing settings" eval '
@@ -713,7 +712,7 @@ ok "Starter Config backs up all three files and preserves binds and sensitivity 
   [[ $(grep -ic cg_fov "$starter/qzconfig.cfg") == 1 ]] &&
   grep -qxF "seta sensitivity \"2.75\"" "$starter/qzconfig.cfg" &&
   grep -qxF "bind x \"+attack\"" "$starter/autoexec.cfg" &&
-  ! grep -qi cg_fov "$starter/autoexec.cfg" &&
+  ! grep -Ei "cg_fov|cg_forceEnemySkin" "$starter/autoexec.cfg" &&
   ! grep -qi com_maxfps "$starter/repconfig.cfg" &&
   [[ -z "$(value imported_config_from)" ]]'
 rm "$box/no-runtimes/date"
@@ -724,7 +723,9 @@ ok "Starter Config works on a clean home without perl or python" eval '
   grep -qxF "seta cg_fov \"110\"" "$starter/qzconfig.cfg" &&
   grep -qxF "seta com_maxfps \"250\"" "$starter/qzconfig.cfg" &&
   grep -qxF "seta in_mouse \"2\"" "$starter/qzconfig.cfg" &&
-  grep -qxF "seta cg_forceEnemyModel \"keel/bright\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "seta cg_forceEnemyModel \"keel\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "seta cg_forceEnemySkin \"bright\"" "$starter/qzconfig.cfg" &&
+  [[ $(grep -Ec "^seta cg_enemy(Head|Upper|Lower)Color \"0x00FF00FF\"$" "$starter/qzconfig.cfg") == 3 ]] &&
   grep -qxF "seta cg_hitBeep \"2\"" "$starter/qzconfig.cfg"'
 
 is "prefs defaults in status" "$(q status | sed -n 's/^pref_//p' | tr '\n' '|')" "metal_hud=0|fps=config|skip_launcher=0|debug_logging=0|"

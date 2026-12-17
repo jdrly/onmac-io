@@ -598,22 +598,21 @@ seta r_textureMode "GL_LINEAR_MIPMAP_LINEAR"
 seta r_ext_max_anisotropy "16"
 seta r_ext_multisample "4"
 seta r_enableBloom "0"
-seta cg_forceEnemyModel "keel/bright"
-seta cg_enemyUpperColor "0x00FF00"
-seta cg_enemyLowerColor "0x00FF00"
-seta cg_enemyHeadColor "0x00FF00"
+seta cg_forceEnemyModel "keel"
+seta cg_forceEnemySkin "bright"
+seta cg_fullbright "0"
+seta cg_enemyUpperColor "0x00FF00FF"
+seta cg_enemyLowerColor "0x00FF00FF"
+seta cg_enemyHeadColor "0x00FF00FF"
 seta cg_hitBeep "2"
-seta cg_drawTimer "1"
 seta cg_drawFPS "0"
 seta cg_drawGun "0"
 seta cg_drawRewards "0"
 DEFAULTS
     for file in qzconfig.cfg repconfig.cfg autoexec.cfg; do
       src="$dst/$file"
-      if [[ ! -f "$src" ]]; then
-        [[ "$file" == qzconfig.cfg ]] || continue
-        src=/dev/null
-      fi
+      [[ -f "$src" || "$file" == qzconfig.cfg ]] || continue
+      [[ -f "$src" ]] || src=/dev/null
       LC_ALL=C awk -v file="$file" '
         NR == FNR { keys[tolower($2)] = 1; defaults[++n] = $0; next }
         {
