@@ -36,7 +36,7 @@ pause a Steam transfer. The older PlatformGame backend is a different contract.
 | --- | --- | --- |
 | Launch, import cancellation, diagnostics, manual update checks | Existing per-game operations | Existing controls |
 | Playing, Focus Game, End session, held update | Supervised child, verified PID and deferred presentation | QA only |
-| Pause and resume | Needs verified resumable bytes | QA only, omit for Steam and imports |
+| Pause and resume | Range transfer with pinned SHA-256 | QA only, omit for Steam and imports |
 | Repair, Start fresh | Needs bounded replacement and reset with backup | QA only |
 | Rollback, general migration, removal | No common signed version history, migration plan or ownership manifest | Omit, retain existing previews and specialized backend flows |
 
@@ -61,3 +61,16 @@ Route update presentation through offerUpdate with a weak capture. The
 latest offer replaces earlier ones until exit. Adapters still own Sparkle
 installation policy. Verify activation, Game Mode and bundle signing before
 switching any shipping game from exec. Run `zsh test-session.zsh` here.
+
+## Pinned downloads
+
+Use a private launcher-owned scratch directory as cwd, with one writer per
+digest. Run `zsh -f transfer.zsh fetch SHA256 URL` for trusted HTTPS assets
+with a known lowercase SHA-256 and Range support (loopback HTTP for tests).
+The process becomes curl. Pause by terminating that task and waiting for it.
+Resume with the same command. A server ignoring Range fails the resume.
+On successful transfer run `verify SHA256` through the same script. Only the
+verified file named by digest can be consumed. A pause at EOF can also be
+verified directly. On cancellation, changed content or unsupported resume,
+wait for the task to stop then run `discard SHA256` to drop the partial.
+No existing game script adopts this automatically. Run `python3 tests/transfer.py`.
