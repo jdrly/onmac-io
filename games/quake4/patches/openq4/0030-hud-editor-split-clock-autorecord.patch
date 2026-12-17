@@ -1,0 +1,626 @@
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index 7123e9d..3f514c8 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Coletas"
+ 	"#str_600023"	"Poderes"
+-	"#str_600024"	"Posição / Tempo"
++	"#str_600024"	"Posição"
++	"#str_600074"	"Tempo"
+ 	"#str_600025"	"Placar"
+ 	"#str_600026"	"Eliminações"
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index de4a223..946d9d7 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Sebrané věci"
+ 	"#str_600023"	"Bonusy"
+-	"#str_600024"	"Pořadí / Čas"
++	"#str_600024"	"Pořadí"
++	"#str_600074"	"Čas"
+ 	"#str_600025"	"Skóre"
+ 	"#str_600026"	"Zabití"
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index a6287b7..d8dbcc4 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Pickups"
+ 	"#str_600023"	"Powerups"
+-	"#str_600024"	"Standing / Clock"
++	"#str_600024"	"Standing"
++	"#str_600074"	"Clock"
+ 	"#str_600025"	"Match bar"
+ 	"#str_600026"	"Kill feed"
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index 214cbd7..c4612da 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -2781,5 +2781,6 @@
+ 	"#str_600022"	"Ramassages"
+ 	"#str_600023"	"Bonus"
+-	"#str_600024"	"Rang / Temps"
++	"#str_600024"	"Rang"
++	"#str_600074"	"Temps"
+ 	"#str_600025"	"Score"
+ 	"#str_600026"	"Éliminations"
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index c163fec..e868b0a 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Aufnahmen"
+ 	"#str_600023"	"Powerups"
+-	"#str_600024"	"Rang / Zeit"
++	"#str_600024"	"Rang"
++	"#str_600074"	"Zeit"
+ 	"#str_600025"	"Spielstand"
+ 	"#str_600026"	"Abschüsse"
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 4732383..e822e7c 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Felvételek"
+ 	"#str_600023"	"Erősítők"
+-	"#str_600024"	"Helyezés / Idő"
++	"#str_600024"	"Helyezés"
++	"#str_600074"	"Idő"
+ 	"#str_600025"	"Eredmény"
+ 	"#str_600026"	"Ölések"
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index 810984b..bd318a4 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -2781,5 +2781,6 @@
+ 	"#str_600022"	"Raccolte"
+ 	"#str_600023"	"Potenziamenti"
+-	"#str_600024"	"Posizione / Ora"
++	"#str_600024"	"Posizione"
++	"#str_600074"	"Ora"
+ 	"#str_600025"	"Punteggio"
+ 	"#str_600026"	"Uccisioni"
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index 7d1d426..fa0e3a7 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -2831,5 +2831,6 @@
+ 	"#str_600022"	"Przedmioty"
+ 	"#str_600023"	"Wzmocnienia"
+-	"#str_600024"	"Pozycja / Czas"
++	"#str_600024"	"Pozycja"
++	"#str_600074"	"Czas"
+ 	"#str_600025"	"Wynik"
+ 	"#str_600026"	"Zabójstwa"
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index c9a732e..f14856a 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Подбор"
+ 	"#str_600023"	"Усиления"
+-	"#str_600024"	"Место / Время"
++	"#str_600024"	"Место"
++	"#str_600074"	"Время"
+ 	"#str_600025"	"Счёт"
+ 	"#str_600026"	"Убийства"
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index 2c239d8..a09ce02 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Recogidas"
+ 	"#str_600023"	"Potenciadores"
+-	"#str_600024"	"Puesto / Reloj"
++	"#str_600024"	"Puesto"
++	"#str_600074"	"Reloj"
+ 	"#str_600025"	"Marcador"
+ 	"#str_600026"	"Bajas"
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index 1680bb9..d032443 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Alınanlar"
+ 	"#str_600023"	"Güçler"
+-	"#str_600024"	"Sıra / Saat"
++	"#str_600024"	"Sıra"
++	"#str_600074"	"Saat"
+ 	"#str_600025"	"Skor"
+ 	"#str_600026"	"Öldürmeler"
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index ded83ee..bf8824f 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -2767,5 +2767,6 @@
+ 	"#str_600022"	"Знахідки"
+ 	"#str_600023"	"Підсилення"
+-	"#str_600024"	"Місце / Час"
++	"#str_600024"	"Місце"
++	"#str_600074"	"Час"
+ 	"#str_600025"	"Рахунок"
+ 	"#str_600026"	"Убивства"
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index 15ec35d..e631c34 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -10247,5 +10247,5 @@ void idSessionLocal::PublishRetainedMpPreferences( idUserInterface *gui ) {
+ 
+ 	const int autoMask = Session_AutoActionMask( cvarSystem->GetCVarString( "ui_autoAction" ) );
+-	gui->SetStateBool( "mpprefs.autoDemo", ( autoMask & ( 1 << 0 ) ) != 0 );
++	gui->SetStateBool( "mpprefs.autoDemo", ( autoMask & 1 ) != 0 || cvarSystem->GetCVarBool( "mvd_autoRecord" ) );
+ 	gui->SetStateBool( "mpprefs.autoScreenshot", ( autoMask & ( 1 << 1 ) ) != 0 );
+ 	gui->SetStateBool( "mpprefs.autoStats", ( autoMask & ( 1 << 2 ) ) != 0 );
+@@ -10299,5 +10299,8 @@ void idSessionLocal::HandleRetainedMpPreferencesRequest( idUserInterface *gui, c
+ 		case 1: cvarSystem->SetCVarFloat( "s_mpAmbientVolume", idMath::ClampInt( 0, 100, value ) / 100.0f ); break;
+ 		case 2: cvarSystem->SetCVarFloat( "s_voiceVolume", idMath::ClampInt( 0, 100, value ) / 100.0f ); break;
+-		case 3: Session_AutoActionSetWord( 0, value != 0 ); break;
++		case 3:
++			cvarSystem->SetCVarBool( "mvd_autoRecord", value != 0 );
++			if ( !value ) Session_AutoActionSetWord( 0, false );
++			break;
+ 		case 4: Session_AutoActionSetWord( 1, value != 0 ); break;
+ 		case 5: Session_AutoActionSetWord( 2, value != 0 ); break;
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index 0be6037..8d9065a 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -192,4 +192,7 @@ idCVar mvd_maxDurationMinutes(
+ 	0, 1440 );
+ 
++idCVar mvd_autoRecord( "mvd_autoRecord", "1", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT,
++	"Record multiplayer matches automatically" );
++
+ idCVar mvd_libraryQuotaMB(
+ 	"mvd_libraryQuotaMB", "0",
+@@ -6221,4 +6224,20 @@ void idMultiViewDemo::AutoTrack_f( const idCmdArgs &args ) {
+ }
+ 
++static bool MVD_RetailContentMissing( const openq4_retail::retailNetDemo_t &demo, idStr &missing ) {
++	const int count = openq4_retail::MissingPaks( demo, missing );
++	if ( mvd_enforceContent.GetBool() ) return count > 0;
++	idStr map = demo.serverInfo.GetString( "si_map" );
++	map.BackSlashesToSlashes();
++	if ( !map.Icmpn( "maps/", 5 ) ) map = map.Right( map.Length() - 5 );
++	map.SetFileExtension( ".map" );
++	map = idStr( "maps/" ) + map;
++	if ( fileSystem->ReadFile( map, NULL, NULL ) <= 0 ) {
++		missing = map;
++		return true;
++	}
++	if ( count ) common->Warning( "Playing without recorded server paks: %s", missing.c_str() );
++	return false;
++}
++
+ /*
+ ==================
+@@ -6269,5 +6288,5 @@ bool idMultiViewDemo::OpenRetailNetDemo() {
+ 	}
+ 	idStr missing;
+-	if ( openq4_retail::MissingPaks( demo, missing ) > 0 ) {
++	if ( MVD_RetailContentMissing( demo, missing ) ) {
+ 		if ( switchedRate ) {
+ 			Common_SetUserCmdRate( 60, false );
+@@ -6612,7 +6631,7 @@ bool idMultiViewDemo::QueryRetailFileInfo( const char *name, mvdFileInfo_t &info
+ 	const int fps = demo.serverInfo.GetInt( "si_fps", "60" );
+ 	idStr missing;
+-	if ( fps != common->GetUserCmdHz() ) {
++	if ( mvd_enforceContent.GetBool() ? fps != common->GetUserCmdHz() : ( fps < 30 || fps > 250 ) ) {
+ 		info.error = va( "recorded at %d game frames a second", fps );
+-	} else if ( openq4_retail::MissingPaks( demo, missing ) > 0 ) {
++	} else if ( MVD_RetailContentMissing( demo, missing ) ) {
+ 		info.error = va( "needs paks this installation does not have: %s", missing.c_str() );
+ 	} else if ( !game->IsDemoProtocolCompatible( ASYNC_PROTOCOL_MINOR, demo.protocolMinor ) ) {
+diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
+index 09fe4ca..db5e878 100644
+--- a/src/game/MultiplayerGame.cpp
++++ b/src/game/MultiplayerGame.cpp
+@@ -11533,4 +11533,6 @@ idMultiplayerGame::Clear
+ */
+ void idMultiplayerGame::Clear() {
++	autoRecordLive = false;
++	autoRecordPath.Clear();
+ 	ResetVoiceState();
+ 	ResetReviewAdvance();
+@@ -16432,4 +16434,5 @@ void idMultiplayerGame::CommonRun( void ) {
+ 	// openQ4 MP-22: the result's screenshot, stats and the end of an autoaction demo
+ 	AutoActionFrame();
++	UpdateAutoRecording( player );
+ 	// ...and a server that keeps a match log appends the same events to it
+ 	matchLog.Update();
+diff --git a/src/game/MultiplayerGame.h b/src/game/MultiplayerGame.h
+index b9e98df..6da259b 100644
+--- a/src/game/MultiplayerGame.h
++++ b/src/game/MultiplayerGame.h
+@@ -1310,4 +1310,7 @@ public:
+ 	void			AutoActionMatchEnded( bool local );
+ 	void			AutoActionFrame( void );
++	void			UpdateAutoRecording( idPlayer *player );
++	bool			autoRecordLive = false;
++	idStr			autoRecordPath;
+ 	static void		IdentityReset_f( const idCmdArgs &args );
+ 	static void		Identity_f( const idCmdArgs &args );
+diff --git a/src/game/mp/AutoActionHost.cpp b/src/game/mp/AutoActionHost.cpp
+index 7c680a3..71603df 100644
+--- a/src/game/mp/AutoActionHost.cpp
++++ b/src/game/mp/AutoActionHost.cpp
+@@ -26,5 +26,5 @@ MPAutoActionBasename
+ ================
+ */
+-static idStr MPAutoActionBasename( bool local ) {
++static idStr MPAutoActionBasename( bool local, bool recording = false ) {
+ 	const time_t now = ::time( NULL );
+ 	struct tm parts;
+@@ -40,4 +40,13 @@ static idStr MPAutoActionBasename( bool local ) {
+ 	}
+ 	char name[ MP_MATCH_BASENAME_MAX + 1 ];
++	if ( recording ) {
++		idStr map = gameLocal.serverInfo.GetString( "si_map" );
++		map.StripPath();
++		map.StripFileExtension();
++		map.Replace( ".", "_" );
++		MPBuildMatchBasename( name, sizeof( name ), parts.tm_year + 1900, parts.tm_mon + 1, parts.tm_mday,
++			parts.tm_hour, parts.tm_min, parts.tm_sec, map.c_str(), NULL, MPGameTypeName( gameLocal.gameType ) );
++		return name;
++	}
+ 	MPBuildMatchBasename( name, sizeof( name ), parts.tm_year + 1900, parts.tm_mon + 1, parts.tm_mday,
+ 		parts.tm_hour, parts.tm_min, parts.tm_sec, MPGameTypeName( gameLocal.gameType ),
+@@ -62,5 +71,6 @@ int idMultiplayerGame::AutoActionActions( bool local ) const {
+ 		int actions = MPAutoActionWords( ui_autoAction.GetString() );
+ 		// a host whose server records the match records it once
+-		if ( gameLocal.isServer && ( MPAutoActionWords( si_autoAction.GetString() ) & MP_AUTOACTION_DEMO ) != 0 ) {
++		if ( gameLocal.RetailLiveConnection() ||
++				( gameLocal.isServer && ( MPAutoActionWords( si_autoAction.GetString() ) & MP_AUTOACTION_DEMO ) != 0 ) ) {
+ 			actions &= ~MP_AUTOACTION_DEMO;
+ 		}
+@@ -236,2 +246,31 @@ void idMultiplayerGame::WriteAutoActionStats( const char *name ) {
+ 	gameLocal.Printf( "autoaction: wrote %s\n", path.c_str() );
+ }
++
++void idMultiplayerGame::UpdateAutoRecording( idPlayer *player ) {
++	const mpGameState_t phase = gameState ? gameState->GetMPGameState() : INACTIVE;
++	const bool live = phase == GAMEON || phase == SUDDENDEATH;
++	if ( live == autoRecordLive ) return;
++	char path[ SERVER_MVD_RESULT_QPATH_BYTES + 1 ];
++	if ( !live ) {
++		autoRecordLive = false;
++		if ( !autoRecordPath.IsEmpty() && networkSystem->ServerCopyMVDRecordingQPath( path, sizeof( path ) ) &&
++				autoRecordPath == path ) {
++			networkSystem->ServerStopMVDRecording( "match ended" );
++		}
++		autoRecordPath.Clear();
++		return;
++	}
++	if ( !player ) return;
++	autoRecordLive = true;
++	if ( phase != GAMEON || player->IsBot() || gameLocal.RetailLiveConnection() ||
++			( MPAutoActionWords( ui_autoAction.GetString() ) & MP_AUTOACTION_DEMO ) != 0 || gameLocal.GetDemoState() == DEMO_PLAYING ||
++			gameLocal.IsServerDemoPlaying() || networkSystem->ServerIsMVDRecording() ||
++			cvarSystem->GetCVarBool( "net_serverDedicated" ) || !cvarSystem->GetCVarBool( "mvd_autoRecord" ) ) return;
++	const char *ci = getenv( "CI" );
++	const char *offscreen = getenv( "Q4M_OFFSCREEN" );
++	const char *test = getenv( "Q4M_TEST_AUTORECORD" );
++	if ( ( ( ci && !strcmp( ci, "1" ) ) || ( offscreen && *offscreen && strcmp( offscreen, "0" ) ) ) &&
++			!( test && !strcmp( test, "1" ) ) ) return;
++	if ( networkSystem->ServerStartMVDRecording( MPAutoActionBasename( false, true ).c_str() ) &&
++			networkSystem->ServerCopyMVDRecordingQPath( path, sizeof( path ) ) ) autoRecordPath = path;
++}
+diff --git a/src/ui/HudEditor.inl b/src/ui/HudEditor.inl
+index 2ad453a..643ecb9 100644
+--- a/src/ui/HudEditor.inl
++++ b/src/ui/HudEditor.inl
+@@ -35,5 +35,5 @@ struct Variables {
+ 	{"ui_hud" name "FontScale","100",Flags,"Text size in percent",75,150} }
+ Variables vars[]={GROUP("Status"),GROUP("Inventory"),GROUP("Pickups"),GROUP("Powerups"),
+-	GROUP("Standing"),GROUP("Match"),GROUP("Feed")};
++	GROUP("Standing"),GROUP("Clock"),GROUP("Match"),GROUP("Feed")};
+ #undef GROUP
+ idCVar grid("ui_hudEditorGrid","0",Flags,"Show grid in HUD editor",0,1);
+@@ -41,5 +41,5 @@ idCVar gridSize("ui_hudEditorGridSize","16",Flags,"HUD editor grid spacing in dp
+ idCVar snap("ui_hudEditorSnap","1",Flags,"Snap to grid and HUD guides",0,1);
+ idCVar mode("ui_hudInventoryMode","-1",Flags,"-1 stock, 0 above status, 1 horizontal, 2 vertical",-1,2);
+-const char* names[]={"status","inventory","pickups","powerups","standing","match","feed"};
++const char* names[]={"status","inventory","pickups","powerups","standing","clock","match","feed"};
+ 
+ Profile Read() {
+@@ -111,8 +111,23 @@ struct Editor {
+ 	Canvas canvas;
+ 	Placement resolved[Count];
+-	static constexpr int buttonCapacity=50;
++	static constexpr int frameCapacity=4*(Count+1)+2,buttonCapacity=56;
+ 	Button buttons[buttonCapacity];
+ 	int buttonCount=0;
+ 	int liveSlots=11,liveType=1;
++	bool previewSelected=false;
++	void SelectGroup(int id) {
++		selected=id;
++		previewSelected=id>=Pickups;
++	}
++	Profile Layer(bool sample) const {
++		Profile p=VisibleProfile(draft);
++		if (!samples && previewSelected) {
++			if (sample && selected==Pickups && p.items[Pickups].anchor<0)
++				canvas.Place(p.items[Pickups],7,resolved[Pickups].box);
++			for (int i=0;i<Count;++i)
++				if ((i==selected)!=sample) p.items[i].enabled=0;
++		}
++		return p;
++	}
+ 	bool sampleDraw=false,writeFailed=false;
+ 	~Editor() {
+@@ -142,5 +157,5 @@ struct Editor {
+ 			ui_hudWidth.GetInteger(),cvarSystem->GetCVarFloat("ui_hudSafeInset"),cvarSystem->GetCVarFloat("ui_hudScale"));
+ 		if (memcmp(&view,&canvas.view,sizeof(view))) EndDrag(true);
+-		canvas={view,samples?11:liveSlots,samples?(draft.layout==3?3:1):liveType};
++		canvas={view,samples?11:liveSlots,samples?1:liveType};
+ 		const bool correct=cvarSystem->GetCVarBool("ui_aspectCorrection");
+ 		const float sx=view.width/640,sy=view.height/480;
+@@ -153,7 +168,7 @@ struct Editor {
+ 		if (!draft.snap || idKeyInput::IsDown(K_ALT) || idKeyInput::IsDown(K_RIGHT_ALT)) return pos;
+ 		float distance=4.01f,result=draft.SnapToGrid(pos,y?canvas.view.height:canvas.view.width);
+-		for (int i=-1;i<Count;++i) {
++		for (int i=-2;i<Count;++i) {
+ 			if (i==selected || (i>=0 && !draft.items[i].enabled)) continue;
+-			const Rect b=i<0?canvas.Safe():resolved[i].box;
++			const Rect b=i==-2?Rect{0,0,canvas.view.width,canvas.view.height}:i<0?canvas.Safe():resolved[i].box;
+ 			for (float t:{0.f,.5f,1.f}) for (float f:{0.f,.5f,1.f}) {
+ 				const float line=y?b.y+t*b.h:b.x+t*b.w;
+@@ -169,7 +184,5 @@ struct Editor {
+ 			if (canvas.Mode(draft)==Above) draft.orientation=Horizontal;
+ 		}
+-		const auto safe=canvas.Safe();
+-		b.x=std::clamp(b.x,safe.x,(std::max)(safe.x,safe.x+safe.w-b.w));
+-		b.y=std::clamp(b.y,safe.y,(std::max)(safe.y,safe.y+safe.h-b.h));
++		canvas.Constrain(b);
+ 		canvas.Place(draft.items[selected],anchor,b);
+ 	}
+@@ -179,5 +192,5 @@ struct Editor {
+ };
+ std::unique_ptr<Editor> editor;
+-constexpr int defaults[]={7,7,7,8,0,1,2};
++constexpr int defaults[]={7,7,7,8,0,0,1,2};
+ int CurrentAnchor(const Item& item,int i) { return item.anchor<0?defaults[i]:item.anchor; }
+ void Editor::Command(Action action,int param,int arrow,bool repeat) {
+@@ -203,7 +216,7 @@ void Editor::Command(Action action,int param,int arrow,bool repeat) {
+ 		Close(); return;
+ 	}
+-	case Select: selected=param; return;
++	case Select: SelectGroup(param); return;
+ 	case Collapse: collapsed=!collapsed; return;
+-	case Sample: samples=!samples; return;
++	case Sample: previewSelected=false; samples=!samples; return;
+ 	case Undo: if (cursor) draft=history[--cursor]; return;
+ 	case Redo: if (cursor<last) draft=history[++cursor]; return;
+@@ -274,16 +287,21 @@ void Editor::Preview(int time) {
+ 	const float values[]={v.width,v.height,v.left,v.right,v.top,v.bottom,v.scale,v.centerScale};
+ 	const char* keys[]={"width","height","left","right","top","bottom","scale","centerScale"};
+-	mp->SetStateInt("gametype",canvas.gameType);
+-	mp->SetStateBool("oq4_team_game",canvas.gameType==3);
++	mp->SetStateInt("gametype",canvas.gameType==2 && selected==Standing?1:canvas.gameType);
++	mp->SetStateBool("placement-sample",true);
++	mp->SetStateBool("oq4_team_game",!samples && (selected==Standing || selected==Clock) && canvas.gameType>=3 && canvas.gameType!=9);
+ 	for (auto* gui:{marine,mp}) {
+ 		for (int i=0;i<8;++i) gui->SetStateFloat(va("hud.%s",keys[i]),values[i]);
+-		sampleCache[gui==mp].Publish(gui,gui==mp,canvas,VisibleProfile(draft),true);
++		sampleCache[gui==mp].Publish(gui,gui==mp,canvas,Layer(true),true);
+ 		gui->StateChanged(time,false); gui->Redraw(time);
+ 	}
+ }
+ const char* Label(int n) { return common->GetLocalizedString(va("#str_%d",600000+n)); }
++const char* GroupLabel(int i) {
++	constexpr int labels[Count]={20,21,22,23,24,74,25,26};
++	return Label(labels[i]);
++}
+ void Editor::Paint(int time) {
+ 	Update();
+-	if (samples) { sampleDraw=true; Preview(time); sampleDraw=false; }
++	if (samples || previewSelected) { sampleDraw=true; Preview(time); sampleDraw=false; }
+ 	if (draft.grid) {
+ 		const auto& v=canvas.view;
+@@ -328,10 +346,10 @@ void Editor::Paint(int time) {
+ 	if (guideX>=0) panel(line++,{guideX,safe.y,1,safe.h},4);
+ 	if (guideY>=0) panel(line++,{safe.x,guideY,safe.w,1},4);
+-	while (line<36) chrome->SetStateInt(va("panel%d.width",line++),0);
++	while (line<frameCapacity) chrome->SetStateInt(va("panel%d.width",line++),0);
+ 	buttonCount=0;
+ 	auto button=[&](float x,float y,float w,const char* label,Action action=None,int param=0,int tone=1) {
+ 		if (buttonCount>=buttonCapacity) return;
+ 		Rect b{x,y,w,24};
+-		panel(36+buttonCount,b,action!=None && b.Contains(mx,my)?2:tone,label);
++		panel(frameCapacity+buttonCount,b,action!=None && b.Contains(mx,my)?2:tone,label);
+ 		buttons[buttonCount++]={b,action,param};
+ 	};
+@@ -340,5 +358,5 @@ void Editor::Paint(int time) {
+ 	button(x,y,122,Label(live?31:32),None,0,live?5:0);
+ 	button(x+124,y,98,Label(collapsed?33:34),Collapse);
+-	if (live) button(x+224,y,106,Label(samples?60:59),Sample);
++	if (live) button(x+224,y,106,Label(59),Sample,0,samples?2:1);
+ 	button(x+338,y,64,Label(35),Undo,0,cursor?1:0);
+ 	button(x+404,y,64,Label(36),Redo,0,cursor<last?1:0);
+@@ -355,9 +373,9 @@ void Editor::Paint(int time) {
+ 	if (!collapsed) {
+ 		for (int i=0;i<4;++i) button(x+158*i,y+52,156,Label(27+i),Preset,i);
+-		for (int i=0;i<Count;++i) button(x,y+90+i*26,159,va("%s  %s",draft.items[i].enabled?"+":"-",Label(20+i)),Select,i,i==selected?2:0);
++		for (int i=0;i<Count;++i) button(x,y+90+i*26,159,va("%s  %s",draft.items[i].enabled?"+":"-",GroupLabel(i)),Select,i,i==selected?2:0);
+ 		const auto& item=draft.items[selected];
+ 		const float right=x+414;
+ 		const float top=y+90;
+-		button(right,top,214,va("%s   %s",Label(20+selected),overlap?Label(61):""),None,0,overlap?5:0);
++		button(right,top,214,va("%s   %s",GroupLabel(selected),overlap?Label(61):""),None,0,overlap?5:0);
+ 		button(right,top+26,214,va("%s   /   %s",Label(48),Label(49+CurrentAnchor(item,selected))),Anchor);
+ 		auto field=[&](int row,Action a,const char* key,int value,int step) {
+@@ -385,7 +403,7 @@ void Editor::Paint(int time) {
+ 		idStr hint=Label(writeFailed?63:58);
+ 		hint.Replace("{step}",va("%d",draft.gridSize));
+-		button(x,y+430,628,hint.c_str(),None,0,writeFailed?5:0);
++		button(x,(samples || previewSelected)?y-26:y+430,628,hint.c_str(),None,0,writeFailed?5:0);
+ 	}
+-	for (int i=36+buttonCount;i<36+buttonCapacity;++i) chrome->SetStateInt(va("panel%d.width",i),0);
++	for (int i=frameCapacity+buttonCount;i<frameCapacity+buttonCapacity;++i) chrome->SetStateInt(va("panel%d.width",i),0);
+ 	chrome->StateChanged(time,false); chrome->Redraw(time);
+ 	parent->DrawCursor();
+@@ -436,4 +454,7 @@ void Open(idUserInterface* parent,bool live) {
+ 	mp->SetStateString("oq4_feed0_victim","Rhino"); mp->SetStateInt("oq4_feed0_weapon",3);
+ 	mp->SetStateInt("oq4_state",3);
++	mp->SetStateBool("oq4_row1_you",true);
++	mp->SetStateString("oq4_mb0_name","Kane"); mp->SetStateString("oq4_mb1_name","Rhino");
++	mp->SetStateInt("oq4_mb0_score",12); mp->SetStateInt("oq4_mb1_score",9);
+ 	mp->SetStateString("player1_name","Kane"); mp->SetStateString("player1_score","12");
+ 	mp->SetStateString("player2_name","Rhino"); mp->SetStateString("player2_score","9");
+@@ -501,5 +522,5 @@ void Event(const sysEvent_t& ev) {
+ 		const Rect b=e.resolved[id].box;
+ 		if (e.draft.items[id].enabled && b.Contains(e.mx,e.my)) {
+-			e.selected=id; e.before=e.draft; e.drag=true;
++			e.SelectGroup(id); e.before=e.draft; e.drag=true;
+ 			e.grabX=e.mx-b.x; e.grabY=e.my-b.y;
+ 			return;
+diff --git a/src/ui/RetainedHud.cpp b/src/ui/RetainedHud.cpp
+index f9a08cb..abbd232 100644
+--- a/src/ui/RetainedHud.cpp
++++ b/src/ui/RetainedHud.cpp
+@@ -707,5 +707,5 @@ bool idRemasteredHud::Draw(const idUserInterfaceLocal& legacy,int time) {
+ 				if (e->samples) return true;
+ 			}
+-			impl->placement.Publish(impl->gui,impl->chat,{view,slots,type},active?(e?VisibleProfile(e->draft):Read()):Profile{},e!=nullptr);
++			impl->placement.Publish(impl->gui,impl->chat,{view,slots,type},active?(e?e->Layer(false):Read()):Profile{},e!=nullptr);
+ 			impl->placement.valid=active;
+ 		}
+diff --git a/src/ui/retained/HudPlacement.h b/src/ui/retained/HudPlacement.h
+index b53c827..2b9df08 100644
+--- a/src/ui/retained/HudPlacement.h
++++ b/src/ui/retained/HudPlacement.h
+@@ -4,5 +4,5 @@
+ namespace HudPlacement {
+ using openq4::ui::HudLayout;
+-enum Group { Status, Inventory, Pickups, Powerups, Standing, Match, Feed, Count };
++enum Group { Status, Inventory, Pickups, Powerups, Standing, Clock, Match, Feed, Count };
+ enum Orientation { Above, Horizontal, Vertical };
+ struct Item {
+@@ -47,4 +47,8 @@ struct Canvas {
+ 		return (y?safe.y:safe.x)+edge*.5f*((y?safe.h:safe.w)-extent);
+ 	}
++	void Constrain(Rect& b) const {
++		b.x=std::clamp(b.x,8-b.w,view.width-8);
++		b.y=std::clamp(b.y,8-b.h,view.height-8);
++	}
+ 	void Place(Item& item,int anchor,Rect box) const {
+ 		item.anchor=anchor;
+@@ -63,7 +67,11 @@ struct Canvas {
+ 			(view.width-2*view.right<1266*view.scale?57.f:0.f) : (gameType==2?69.f:0.f);
+ 		// Bounds in the authored 960x720 canvas, not the transparent parent.
++		const bool team=gameType!=1 && gameType!=9 && gameType!=2;
++		const auto& clock=p.items[Clock];
++		const float timerY=gameType==8?160.5f:team?135.f:123.f;
+ 		const Rect local[]={{135,630,690,90},rail?Rect{-34,2-15.f*count,68,30.f*count-4}:
+ 			Rect{2-22.f*count,-18,44.f*count-4,36},{180,565,600,74},{830,310,130,310},
+-			{0,0,320,198},{150,0,660,78},{628,drop,332,120}};
++			team?Rect{9,54,225,timerY-64.5f}:Rect{9,54,225,58.5f},
++			{9,timerY,18+(clock.hideIcons?0:25.5f)+.60f*clock.fontScale,24},{150,0,660,78},{628,drop,332,120}};
+ 		for (int i=0;i<Count;++i) {
+ 			const auto& g=p.items[i];
+@@ -93,8 +101,5 @@ struct Canvas {
+ 				b.y=Anchor(g.anchor,true,b.h)+g.dy;
+ 			}
+-			if (custom) {
+-				b.x=std::clamp(b.x,safe.x,(std::max)(safe.x,safe.x+safe.w-b.w));
+-				b.y=std::clamp(b.y,safe.y,(std::max)(safe.y,safe.y+safe.h-b.h));
+-			}
++			if (custom) Constrain(b);
+ 			out[i]={b,b.x-r.x*s,b.y-r.y*s,s,custom};
+ 		}
+diff --git a/tools/tests/native/UiRemasteredHudChecks.inl b/tools/tests/native/UiRemasteredHudChecks.inl
+index dd448ce..204dec3 100644
+--- a/tools/tests/native/UiRemasteredHudChecks.inl
++++ b/tools/tests/native/UiRemasteredHudChecks.inl
+@@ -18,11 +18,15 @@ static void CheckHudPlacement() {
+ 	Check(Near(r[Inventory].box.y+r[Inventory].box.h+8,r[Status].box.y),"dock uses hidden status envelope");
+ 	Check(Near(r[Pickups].box.y+r[Pickups].box.h+8,r[Inventory].box.y),"pickups clear the scaled dock");
+-	auto safe=c.Safe();
++	Check(r[Standing].box.y+r[Standing].box.h<r[Clock].box.y,"timer clears standings");
++	const Rect standing=r[Standing].box;
++	p.items[Clock]={0,-100,-50};
++	c.Resolve(p,r);
++	Check(r[Clock].box.x<0 && r[Clock].box.y<0 && Near(r[Standing].box.x,standing.x) &&
++		Near(r[Standing].box.y,standing.y),"timer can tuck independently");
+ 	p.orientation=Vertical;
+ 	for (int anchor=0;anchor<9;++anchor) {
+ 		for (auto& i:p.items) i={anchor,8192,-8192,150};
+ 		c.Resolve(p,r);
+-		for (auto& g:r) Check(g.box.x>=safe.x-.01f && g.box.y>=safe.y-.01f &&
+-			g.box.x+g.box.w<=safe.x+safe.w+.01f && g.box.y+g.box.h<=safe.y+safe.h+.01f,"fit before clamp");
++		for (auto& g:r) Check(Near(g.box.x,c.view.width-8) && Near(g.box.y+g.box.h,8),"tucked groups retain a handle");
+ 		auto b=r[Inventory].box;
+ 		c.Place(p.items[Inventory],(anchor+1)%9,b);
+diff --git a/tools/ui/hud_editor.py b/tools/ui/hud_editor.py
+index 6d463b9..e4a0f14 100644
+--- a/tools/ui/hud_editor.py
++++ b/tools/ui/hud_editor.py
+@@ -13,4 +13,5 @@ PLATES = {
+     "powerups": r"pu-.+-disc",
+     "standing": r".+-(?:plate|band|block)",
++    "clock": r".+-plate",
+     "match": r".+-(?:plate|deadp|band|block[01]|strip-p|lip|rest)",
+     "feed": r"feed\d+-(?:plate|band|glint)",
+@@ -21,5 +22,6 @@ ICONS = {
+     "pickups": r"pickup\d+-icons",
+     "powerups": r"pu-.+-emblem",
+-    "standing": r".+-(?:logo|marker|watch|inf|flag|neutral|bars)|neutral-free",
++    "standing": r".+-(?:logo|marker|flag|neutral|bars)|neutral-free",
++    "clock": r".+-(?:watch|inf|bars)",
+     "match": r".+-(?:logo[01]|marker|skull|inf|bars)|mbf\d+-\d(?:base|taken|dropped)",
+     "feed": r"feed\d+-(?:marker|mark|q|tag)",
+@@ -110,8 +112,8 @@ def editor_document():
+     doc = HudDocument("openq4.hud.editor")
+     nodes = []
+-    for i in range(36 + 50):
++    for i in range(38 + 56):
+         ident = f"panel{i}"
+         labels = []
+-        if i >= 36:
++        if i >= 38:
+             label = text_box(ident + "-text", BOUND_TEXT, face="lowpixel", size=12, x=7, baseline=17,
+                              width=628, colour=[0.92, 0.97, 1, 1])
+diff --git a/tools/ui/remastered_hud_competitive.py b/tools/ui/remastered_hud_competitive.py
+index a53b22a..f6c4d2f 100644
+--- a/tools/ui/remastered_hud_competitive.py
++++ b/tools/ui/remastered_hud_competitive.py
+@@ -454,5 +454,5 @@ def match_bar(doc: HudDocument) -> dict:
+              [roster_places(doc, 0), roster_places(doc, 1), net_quality(doc)])
+     group = full("matchbar", nodes, display=ui.keyword("none"))
+-    doc.show("matchbar", scoreline_shown())
++    doc.show("matchbar", OR(S(doc.boolean("placement-sample")), scoreline_shown()))
+     return group
+ 
+diff --git a/tools/ui/remastered_hud_groups.py b/tools/ui/remastered_hud_groups.py
+index 452b706..78d718e 100644
+--- a/tools/ui/remastered_hud_groups.py
++++ b/tools/ui/remastered_hud_groups.py
+@@ -162,5 +162,4 @@ def inventory_strip(doc: HudDocument) -> dict:
+         for suffix, w, h, condition in (("rail", 68, 26, side), ("row", 40, 36, NOT(side))):
+             ring = vec(sid + "-" + suffix, [
+-                pts_path("rim", [(1, 1), (w-1, 1), (w-1, h-1), (1, h-1)], stroke=stroke(rgb("#FFF4BD"), 1.5)),
+                 pts_path("line", [(5, h-4), (w-5, h-4), (w-5, h-1), (5, h-1)], fill=ui.solid(rgb("#FFB442")))])
+             doc.show(ring["id"], AND(active, condition))
+diff --git a/tools/ui/remastered_hud_mp.py b/tools/ui/remastered_hud_mp.py
+index 086e632..c479799 100644
+--- a/tools/ui/remastered_hud_mp.py
++++ b/tools/ui/remastered_hud_mp.py
+@@ -2228,6 +2228,8 @@ def mp_document() -> dict:
+     # Tourney strip for the scoreline; deathmatch keeps the standing and the
+     # timer.
+-    remastered_top = full("tl-rem", [stand, teams, clock])
+-    doc.show("tl-rem", NOT(scoreline_shown()))
++    remastered_top = full("tl-rem", [stand, teams])
++    clock_top = full("clock-rem", [clock])
++    doc.show("clock-rem", OR(S("placement-sample"), NOT(scoreline_shown())))
++    doc.show("tl-rem", OR(S("placement-sample"), NOT(scoreline_shown())))
+     strip_slot = full("tc-strip", [strip, bar])
+     doc.show("tc-strip", NOT(competitive()))
+@@ -2243,4 +2245,5 @@ def mp_document() -> dict:
+         chrome("tags-shot", [beyond_minimal(doc, "tags-full", [tags])]),
+         anchored(doc, "standing", [chrome("tl-shot", [beyond_minimal(doc, "tl-full", [remastered_top])])], "tl"),
++        anchored(doc, "clock", [chrome("clock-shot", [beyond_minimal(doc, "clock-full", [clock_top])])], "tl"),
+         anchor(doc, "tc", [beyond_minimal(doc, "tc-full", [chrome("strip-shot", [strip_slot]), column,
+                                                             chrome("banners-shot", [banners])])]),

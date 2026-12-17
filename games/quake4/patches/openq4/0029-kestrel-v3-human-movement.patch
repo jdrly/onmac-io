@@ -1,0 +1,825 @@
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index edd7e5f..9a6e719 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -148,7 +148,7 @@ static const float	BOT_SCAN_HALF_ANGLE		= 55.0f;	// degrees either side of its f
+ static const float	BOT_SCAN_PERIOD_SEC		= 7.0f;		// one sweep out and back
+ static const float	BOT_COMBAT_STEER_DOT	= 0.85f;	// combat owns the feet once it bends the route past ~30 degrees
+ 
+-static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir );
++static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir, int *retry = NULL );
+ static bool BotBrakeForTransport( idPlayer *self, idVec3 &moveDir, int plannedEntityNum );
+ 
+ // The aim point is biased up the target's own bounding box rather than by a
+@@ -1071,6 +1071,7 @@ void rvBot::OnSpawn( void ) {
+ 	ResolveTraits();
+ 	if ( ProDuel() ) {
+ 		traits.turnSpeed = Min( traits.turnSpeed, duelTuning.slew );
++		duel.windup = 0;
+ 		duel.cursor = duel.head;
+ 		duel.target = -1;
+ 		duel.confidence = 0;
+@@ -4995,6 +4996,7 @@ void rvBot::TryDodgeJump( idPlayer *self, const idVec3 &direction, usercmd_t &cm
+ }
+ 
+ void rvBot::ResetStrafeJump( void ) {
++	duel.windup = 0;
+ 	strafeJumpActive = false;
+ 	strafeJumpAirborne = false;
+ 	strafeJumpStartTime = 0;
+@@ -5103,9 +5105,12 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 
+ 	// Require running speed (or an already-chained hop) before launching, and
+ 	// cap speed smoothly by bot skill so lower-skill bots move naturally.
+-	const float speedCap = runSpeed * ( 1.0f + 0.35f * ( effectiveSkill - 2.0f ) );
++	const bool pro = ProDuel();
++	const float speedCap = runSpeed * ( 1.0f + ( pro ? 0.45f : 0.35f ) * ( effectiveSkill - 2.0f ) );
+ 	const bool chaining = ( flatSpeed > runSpeed * 1.03f );
+-	if ( flatSpeed < runSpeed * ( ProDuel() ? 0.76f : 0.85f ) || flatSpeed >= speedCap || flatVel * routeDir < 0.88f ) {
++	const int elapsed = pro && duel.windup ? gameLocal.time - duel.windup : 0;
++	const float minAlign = elapsed ? 0.50f : pro ? 0.80f : 0.88f;
++	if ( flatSpeed < runSpeed * ( pro ? 0.91f : 0.85f ) || flatSpeed >= speedCap || flatVel * routeDir < minAlign ) {
+ 		return false;
+ 	}
+ 
+@@ -5125,18 +5130,26 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 			runwayFrom = path[i].origin;
+ 			continue;
+ 		}
+-		if ( ( seg / segLen ) * routeDir < 0.90f || dz > 32.0f || dz < -64.0f ) {
++		if ( ( seg / segLen ) * routeDir < ( pro ? 0.70f : 0.90f ) ||
++			 ( !pro && ( dz > 32.0f || dz < -64.0f ) ) ) {
+ 			break;
+ 		}
+-		clearRunway += segLen;
++		clearRunway += pro ? seg * routeDir : segLen;
+ 		runwayFrom = path[i].origin;
+ 		if ( clearRunway >= 768.0f ) {
+ 			break;
+ 		}
+ 	}
+-	const float requiredRunway = ProDuel() ? Max( duelTuning.runway, flatSpeed * 0.65f + 32 ) :
++	if ( pro && path[path.Num() - 1].travelType == NAVTRAVEL_WALK &&
++		 ( runwayFrom - path[path.Num() - 1].origin ).LengthSqr() < 1 ) {
++		clearRunway += 108;
++	}
++	const float requiredRunway = pro ? 49.0f :
+ 		chaining ? BOT_STRAFE_CHAIN_RUNWAY : BOT_STRAFE_MIN_RUNWAY;
+ 	if ( clearRunway < requiredRunway ) {
++		if ( pro ) {
++			strafeJumpCheckTime = gameLocal.time + 48;
++		}
+ 		return false;
+ 	}
+ 
+@@ -5156,6 +5169,51 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
+ 	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
+ 		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
++	const bool facing = pro && !enemy.GetEntity() && !( duel.confidence && gameLocal.time - duel.lastEvidence < 900 ) &&
++		idAngles( 0, aimAngles.yaw, 0 ).ToForward() * routeDir > 0.72f;
++	if ( facing && !elapsed && gameLocal.time >= duel.nextCircle && flatSpeed < runSpeed * 1.09f &&
++		 duel.exitHop <= gameLocal.time && clearRunway >= runSpeed * 0.85f ) {
++		idVec3 predicted = origin;
++		idVec3 speed = flatVel * flatSpeed;
++		for ( int t = 0; t < 172; t += gameLocal.GetMSec() ) {
++			speed *= 1 - 6 * dt;
++			const float side = t < 80 ? primarySide : -primarySide;
++			const idVec3 wish = NavStrafeJumpWish( speed, routeDir, side, runSpeed, dt, 15 );
++			speed += wish * idMath::ClampFloat( 0, 15 * dt * runSpeed, runSpeed - speed * wish );
++			predicted += speed * dt;
++		}
++		const float remaining = clearRunway - ( predicted - origin ) * routeDir;
++		if ( navMesh.LandingContinuationClear( origin, predicted ) && !navMesh.IsHazardous( predicted, true ) &&
++			 navMesh.TransportAtFloor( predicted ) < 0 &&
++			 navMesh.StrafeJumpClear( predicted, speed, routeDir, primarySide, runSpeed, gravity, maxFall, remaining, 0, dt ) ) {
++			duel.windup = gameLocal.time;
++			duel.nextCircle = gameLocal.time + 500;
++			duel.bend = primarySide;
++			duel.launchDir = routeDir;
++		}
++	}
++	if ( pro && duel.windup && elapsed < 172 ) {
++		if ( !facing || routeDir * duel.launchDir <= 0.75f ) {
++			return false;
++		}
++		const float side = elapsed < 80 ? duel.bend : -duel.bend;
++		const idVec3 wish = NavStrafeJumpWish( velocity * ( 1 - 6 * dt ), routeDir, side, runSpeed, dt, 15 );
++		const idVec3 ahead = origin + flatVel * 32 + wish * 12;
++		if ( navMesh.LandingContinuationClear( origin, ahead ) && !navMesh.IsHazardous( ahead, true ) &&
++			 navMesh.TransportAtFloor( ahead ) < 0 ) {
++			usercmd_t sweep = cmd;
++			ApplyMove( wish, sweep );
++			if ( sweep.forwardmove > 0 ) {
++				cmd = sweep;
++				return true;
++			}
++		}
++		return false;
++	}
++	if ( pro && flatVel * routeDir < 0.80f ) {
++		return false;
++	}
++
+ 	float chosenSide = 0.0f;
+ 	for ( int attempt = 0; attempt < 2; attempt++ ) {
+ 		const float side = ( attempt == 0 ) ? primarySide : -primarySide;
+@@ -5168,7 +5226,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 	if ( chosenSide == 0.0f ) {
+ 		// Narrow corridor, low ceiling, or obstacle ahead: back off before
+ 		// paying for another two-sided hull sweep simulation.
+-		strafeJumpCheckTime = gameLocal.time + ( ProDuel() ? 240 : 160 );
++		strafeJumpCheckTime = gameLocal.time + ( ProDuel() ? 144 : 160 );
+ 		return false;
+ 	}
+ 
+@@ -5213,11 +5271,14 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 	const float flatSpeed = flatVel.Normalize();
+ 	const float runSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
+ 	const float align = flatVel * moveDir;
++	const bool pro = ProDuel();
++	const idVec3 steer = pro && align < 0.86f ?
++		NavStrafeJumpWish( velocity, moveDir, flatVel.Cross( moveDir ).z, runSpeed, DuelTick(), 15 ) : moveDir;
+ 
+ 	// Blend the current velocity with the target corner direction so the runout
+ 	// probe follows the curved slide trajectory instead of rejecting good
+ 	// corners when straight velocity still points toward the outside wall.
+-	idVec3 slideDir = flatVel + moveDir;
++	idVec3 slideDir = flatVel + ( pro ? steer : moveDir );
+ 	if ( slideDir.Normalize() <= 0.0f ) {
+ 		slideDir = flatVel;
+ 	}
+@@ -5229,9 +5290,9 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 	}
+ 	if ( crouchSlideActive ) {
+ 		const bool linedUp = ProDuel() ? align >= 0.985f &&
+-			crouchSlideEndTime - gameLocal.time <= duelTuning.slideMax - duelTuning.slideMin : align >= 0.94f;
++			gameLocal.time - duel.slideStart >= duelTuning.slideMin : align >= 0.94f;
+ 		if ( gameLocal.time >= crouchSlideEndTime || flatSpeed < runSpeed * 0.95f ||
+-			 linedUp || align < -0.15f ) {
++			 linedUp || align < ( pro ? -0.51f : -0.15f ) ) {
+ 			if ( ProDuel() && align >= 0.90f ) {
+ 				duel.exitHop = gameLocal.time + 80;
+ 				strafeJumpCheckTime = 0;
+@@ -5245,17 +5306,16 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 			crouchSlideActive = false;
+ 			return false;
+ 		}
+-		ApplyMove( moveDir, cmd );
++		ApplyMove( steer, cmd );
+ 		cmd.upmove = -127;
+ 		return true;
+ 	}
+ 
+-	const bool pro = ProDuel();
+ 	const bool landing = pro && strafeJumpStartTime && gameLocal.time - strafeJumpStartTime < BOT_STRAFE_FLIGHT_MSEC &&
+ 		flatSpeed > runSpeed * 1.06f;
+ 	if ( physics->GetCrouchSlideTime() < ( pro ? duelTuning.slideMin : 150 ) ||
+-		 flatSpeed <= runSpeed * ( pro ? 0.99f : 1.12f ) ||
+-		 align < ( pro && pm_slidevelocity.GetInteger() != 1 ? 0.35f : 0.0f ) ||
++		 flatSpeed <= ( pro ? 335.0f : runSpeed * 1.12f ) ||
++		 align < ( pro ? -0.51f : 0.0f ) ||
+ 		 ( !landing && align > ( pro ? 0.97f : 0.85f ) ) ) {
+ 		return false;
+ 	}
+@@ -5269,9 +5329,10 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 	}
+ 
+ 	crouchSlideActive = true;
++	duel.slideStart = gameLocal.time;
+ 	crouchSlideEndTime = gameLocal.time + ( pro ?
+ 		Min( duelTuning.slideMax, physics->GetCrouchSlideTime() - gameLocal.GetMSec() ) : BOT_CROUCH_SLIDE_MAX_MSEC );
+-	ApplyMove( moveDir, cmd );
++	ApplyMove( steer, cmd );
+ 	cmd.upmove = -127;
+ 	if ( bot_debug.GetInteger() >= 2 ) {
+ 		gameLocal.Printf( "bot %s: crouch slide at %s speed %.0f align %.2f slideTime %d\n",
+@@ -5791,6 +5852,12 @@ void rvBot::UpdateStrafeRhythm( void ) {
+ 		return;
+ 	}
+ 
++	if ( ProDuel() ) {
++		const bool arc = DecisionRandom().RandomInt( 4 ) == 0;
++		strafeFlipTime = gameLocal.time + ( arc ? 390 : 145 ) + DecisionRandom().RandomInt( 175 );
++		strafeSide = -strafeSide;
++		return;
++	}
+ 	const int rhythm = Max( 1, (int)traits.strafeRhythmMsec );
+ 	const int variance = Max( 1, (int)traits.strafeRhythmVarianceMsec );
+ 
+@@ -5883,7 +5950,7 @@ static bool BotDeadlyDropAt( idPlayer *self, const idVec3 &point ) {
+ 
+ // Recovery has no route to vouch for its direction. It must use the same
+ // momentum lookahead as ordinary WALK steering, including when wandering.
+-static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
++static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir, int *retry ) {
+ 	if ( !self->pfl.onGround ) {
+ 		return false;
+ 	}
+@@ -5898,7 +5965,7 @@ static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
+ 	// line (CTF6's base walkways). Creep sideways only along continuously
+ 	// supported ground; fast drift and friction-free knocks still brake first.
+ 	const idVec3 flat( velocity.x, velocity.y, 0.0f );
+-	if ( flat.LengthSqr() <= Square( BOT_RECOVER_EDGE_SPEED ) && navMesh.IsValid() &&
++	if ( ( !retry || gameLocal.time >= *retry ) && flat.LengthSqr() <= Square( BOT_RECOVER_EDGE_SPEED ) && navMesh.IsValid() &&
+ 		static_cast<idPhysics_Player *>( self->GetPlayerPhysics() )->GetKnockBack() <= 0 ) {
+ 		idVec3 wish = moveDir;
+ 		wish.z = 0.0f;
+@@ -5916,6 +5983,9 @@ static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
+ 				return true;
+ 			}
+ 		}
++		if ( retry && magnitude > 0.0f ) {
++			*retry = gameLocal.time + 80;
++		}
+ 	}
+ 	moveDir.Set( -velocity.x, -velocity.y, 0.0f );
+ 	const float speed = moveDir.Normalize();
+@@ -7808,7 +7878,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		// walking guard cancel it when the live drop trajectory is still safe;
+ 		// the graph's old takeoff is insufficient after a sideways displacement.
+ 		idVec3 edgeMove = moveDir;
+-		if ( BotBrakeAtEdge( self, edgeMove ) ) {
++		if ( BotBrakeAtEdge( self, edgeMove, ProDuel() ? &duel.retryInward : NULL ) ) {
+ 			if ( corner.travelType != NAVTRAVEL_DROP || knockSliding ) {
+ 				moveDir = edgeMove;
+ 				edgeBraked = true;
+@@ -7908,7 +7978,28 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 				gameLocal.time - combatSteeringTime > ( ProDuel() ? 120 : 300 ) &&
+ 				( moveDir - routeDir ).LengthSqr() <= 0.02f ) {
+ 		if ( ( ProDuel() && duel.exitHop > gameLocal.time ) || !TryCrouchSlide( self, moveDir, cmd ) ) {
+-			TryStrafeJump( self, routeDir, cmd );
++			if ( TryStrafeJump( self, routeDir, cmd ) ) {
++				duel.keepWindup = ProDuel() && !strafeJumpActive;
++			} else if ( ProDuel() && self->pfl.onGround && !duel.windup && !enemy.GetEntity() &&
++						gameLocal.time < strafeJumpCheckTime && !physics->IsCrouching() &&
++						!physics->GetKnockBack() && navMesh.IsValid() && !LiquidAtFeet() ) {
++				idVec3 tangent = self->GetPhysics()->GetLinearVelocity();
++				tangent.z = 0;
++				const float speed = tangent.Normalize();
++				if ( speed > 290 && speed < 440 && tangent * routeDir > 0.83f &&
++					 idAngles( 0, aimAngles.yaw, 0 ).ToForward() * routeDir > 0.80f ) {
++					const idVec3 left( -tangent.y, tangent.x, 0 );
++					const float error = left * routeDir;
++					if ( !duel.bend || error * duel.bend < -0.36f ) {
++						duel.bend = error < 0 ? -1 : 1;
++					}
++					const idVec3 wish = tangent * 0.819152f + left * ( duel.bend * 0.573576f );
++					const idVec3 ahead = origin + tangent * 32 + wish * 16;
++					if ( navMesh.StrafeRunClear( origin, ahead ) ) {
++						ApplyMove( wish, cmd );
++					}
++				}
++			}
+ 		}
+ 	} else {
+ 		crouchSlideActive = false;
+@@ -8602,7 +8693,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 		}
+ 		aimPointValid = true;
+ 	} else {
+-		aimPoint = IdleAimPoint( self, eye );
++		aimPoint = ProDuel() ? DuelLook( self, eye ) : IdleAimPoint( self, eye );
+ 		if ( ProDuel() && duel.confidence && gameLocal.time - duel.lastEvidence < 900 ) {
+ 			const idVec3 exit = duel.threat + idVec3( 0, 0, 44 );
+ 			if ( DuelClear( self, eye, exit ) ) {
+@@ -8681,7 +8772,8 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 	// Damped second order slew.  turnAccel over turnSpeed is the natural
+ 	// frequency, which keeps the two knobs consistent: raising the cap without
+ 	// raising the acceleration makes a bot that is quick but sloppy.
+-	float wn = traits.turnAccel / Max( traits.turnSpeed, 1.0f );
++	const bool flowing = ProDuel() && !trackingTarget;
++	float wn = flowing ? 26.0f : traits.turnAccel / Max( traits.turnSpeed, 1.0f );
+ 
+ 	// See BOT_TURN_STABLE_WN: content can ask for a frequency this explicit
+ 	// integrator cannot represent, and the failure mode is a spinning view.
+@@ -8698,9 +8790,10 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 
+ 	for ( int i = 0; i < 2; i++ ) {
+ 		const float err		= idMath::AngleDelta( desired[i], aimAngles[i] );
+-		const float accel	= wn * wn * err - 2.0f * traits.turnDamping * wn * ( aimRate[i] - pursuitRate[i] );
++		const float accel	= wn * wn * err - 2.0f * ( flowing ? 1.0f : traits.turnDamping ) * wn * ( aimRate[i] - pursuitRate[i] );
+ 
+-		aimRate[i]		= idMath::ClampFloat( -traits.turnSpeed, traits.turnSpeed, aimRate[i] + accel * dt );
++		const float change = ProDuel() ? idMath::ClampFloat( -11500, 11500, accel ) : accel;
++		aimRate[i]		= idMath::ClampFloat( -traits.turnSpeed, traits.turnSpeed, aimRate[i] + change * dt );
+ 		aimAngles[i]	= idMath::AngleNormalize180( aimAngles[i] + aimRate[i] * dt );
+ 	}
+ 
+@@ -8941,6 +9034,13 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 	// keeps the rail, a rusher the shotgun, and a baseline bot the rocket
+ 	// launcher or the lightning gun, which is what a player carries.
+ 	float		range	= traits.combatRange;
++	if ( ProDuel() && !foe ) {
++		if ( duel.confidence && gameLocal.time - duel.lastEvidence < 1350 ) {
++			range = ( duel.threat - self->GetPhysics()->GetOrigin() ).Length();
++		} else if ( duel.expectedRange > 0 ) {
++			range = duel.expectedRange;
++		}
++	}
+ 
+ 	if ( foe ) {
+ 		range = ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).Length();
+@@ -10236,6 +10336,10 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+ 		SHIFT_BOT_TIME( duel.nextHold );
+ 		SHIFT_BOT_TIME( duel.cueTime );
+ 		SHIFT_BOT_TIME( duel.exitHop );
++		SHIFT_BOT_TIME( duel.windup );
++		SHIFT_BOT_TIME( duel.nextCircle );
++		SHIFT_BOT_TIME( duel.retryInward );
++		SHIFT_BOT_TIME( duel.slideStart );
+ 		SHIFT_BOT_TIME( duel.lastEvidence );
+ 		SHIFT_BOT_TIME( duel.lastHit );
+ 		for ( DuelSound &sound : duel.sounds ) {
+@@ -10451,7 +10555,11 @@ void rvBot::Think( usercmd_t &cmd ) {
+ 	// Movement is resolved against the view angles in this same command.  Aim
+ 	// first so a sharp turn cannot rotate the world-space route input away from
+ 	// a narrow takeoff or landing during the frame it matters most.
++	duel.keepWindup = false;
+ 	UpdateMovement( self, cmd );
++	if ( !duel.keepWindup ) {
++		duel.windup = 0;
++	}
+ 	if ( ProDuel() && cmd.upmove >= 0 ) {
+ 		crouchSlideActive = false;
+ 	}
+@@ -13057,11 +13165,13 @@ void rvBotManager::Think( void ) {
+ 				idPlayer *p = bots[i].GetPlayer();
+ 				if ( p && !p->spectating && p->health > 0 && gameLocal.mpGame.GetGameState() &&
+ 					 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON ) {
+-					gameLocal.Printf( "DUEL_TICK %d %d %d %d %.3f %d %d %d %d %d %d %.1f %.2f\n", i, gameLocal.time,
++					gameLocal.Printf( "DUEL_TICK %d %d %d %d %.3f %d %d %d %d %d %d %.1f %.2f %d %d %d %.3f %.3f %d\n", i, gameLocal.time,
+ 						gameLocal.GetMSec(), gameLocal.mpGame.GetScore( p ), us, bots[i].strafeJumpActive,
+ 						bots[i].crouchSlideActive, cmds[i].upmove, bots[i].duel.head,
+ 						static_cast<const idPhysics_Player *>( p->GetPlayerPhysics() )->GetCrouchSlideTime(),
+-						p->pfl.onGround, p->GetPhysics()->GetLinearVelocity().z, p->GetPhysics()->GetLinearVelocity().ToVec2().Length() );
++						p->pfl.onGround, p->GetPhysics()->GetLinearVelocity().z, p->GetPhysics()->GetLinearVelocity().ToVec2().Length(),
++						bots[i].duel.windup, cmds[i].forwardmove, cmds[i].rightmove, bots[i].aimAngles.yaw,
++						bots[i].aimAngles.pitch, bots[i].enemy.GetEntity() != NULL );
+ 				}
+ 			}
+ 		}
+diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
+index 3662f81..524acbc 100644
+--- a/src/game/bots/Bot.h
++++ b/src/game/bots/Bot.h
+@@ -160,6 +160,7 @@ private:
+ 	bool ProDuel() const { return character && !idStr::Icmp( character->GetName(), "Kestrel" ); }
+ 	bool InView( idPlayer *self, const idVec3 &point ) const;
+ 	void ObserveDuel( idPlayer *self );
++	idVec3 DuelLook( idPlayer *self, const idVec3 &eye );
+ 	void ObserveStops( idPlayer *self, const DuelObservation &obs );
+ 	void PlanDuel( idPlayer *self, const DuelObservation &obs );
+ 	void WitnessPickup( idItem *item, idPlayer *player, int delay );
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index f023742..d05bd46 100644
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -4,7 +4,7 @@
+ struct DuelTuning {
+ 	int reactionFloor = 115, planMsec = 152, slideMin = 72, slideMax = 374;
+ 	int burst = 154, dwell = 759;
+-	float slew = 532.8f, runway = 164, rail = 1.35f, lightning = 1.24f;
++	float slew = 532.8f, rail = 1.35f, lightning = 1.24f;
+ 	float rocket = 1.25f, shotgun = 1.32f, finish = 2.4f;
+ };
+ 
+@@ -31,6 +31,10 @@ struct DuelObservation {
+ enum DuelStance { CONTROL, TEMPO, TRAP, SPLIT };
+ 
+ struct DuelMemory {
++	bool keepWindup = false;
++	int windup = 0, nextCircle = 0, retryInward = 0, slideStart = 0;
++	float bend = 0, expectedRange = 0;
++	idVec3 launchDir = vec3_zero;
+ 	DuelStance stance = CONTROL;
+ 	unsigned seed = 0;
+ 	int review = 0, losses = 0, lastDeath = 0, lastFrag = 0;
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+index af29a92..ec27e99 100644
+--- a/src/game/bots/Duel.inc
++++ b/src/game/bots/Duel.inc
+@@ -277,6 +277,74 @@ static void DuelLog( int client, int now, DuelStance stance, const DuelCandidate
+ 	}
+ }
+ 
++static bool DuelMapClear( idPlayer *self, const idVec3 &from, const idVec3 &to ) {
++	const idClip *world = gameLocal.GetEntityClipWorld( self );
++	trace_t trace;
++	collisionModelManager->Translation( &trace, from, to, NULL, mat3_identity, MASK_SOLID | MASK_OPAQUE,
++		world->GetWorldCollisionModel(), vec3_origin, mat3_identity );
++	return trace.fraction >= 1.0f;
++}
++
++idVec3 rvBot::DuelLook( idPlayer *self, const idVec3 &eye ) {
++	duel.expectedRange = 0;
++	if ( pathCorner < 0 || pathCorner >= path.Num() || airRecovering || probeAirActive ) {
++		return IdleAimPoint( self, eye );
++	}
++	const idVec3 origin = self->GetPhysics()->GetOrigin();
++	const idVec3 corner = path[pathCorner].origin;
++	idVec3 ahead = corner - origin;
++	const float distance = ahead.ToVec2().Length();
++	const float blend = DuelUnit( 1 - distance / 320 );
++	const bool pad = path[pathCorner].travelType == NAVTRAVEL_JUMPPAD;
++	if ( pathCorner + 1 < path.Num() && path[pathCorner + 1].travelType != NAVTRAVEL_TELEPORT &&
++		 ( pad || path[pathCorner].travelType == NAVTRAVEL_WALK ) ) {
++		idVec3 leg = path[pathCorner + 1].origin - corner;
++		const float span = leg.Normalize();
++		if ( blend > 0 && ( pad || leg.z > 0.15f || leg * ahead < 0.87f * distance ) ) {
++			duel.expectedRange = distance + span;
++		}
++		ahead += leg * ( Min( span, pad ? 256.0f : 176.0f ) * blend );
++	}
++	const float horizontal = ahead.ToVec2().Length();
++	if ( horizontal < 12 ) {
++		return IdleAimPoint( self, eye );
++	}
++	ahead.z = idMath::ClampFloat( -0.48f, 0.60f, ahead.z / Max( horizontal, 120.0f ) );
++	ahead.x /= horizontal;
++	ahead.y /= horizontal;
++	float turn = 0;
++	if ( distance > 96 && !pad && !strafeJumpActive && !duel.windup && !crouchSlideActive ) {
++		const idVec3 forward( ahead.x, ahead.y, 0 );
++		const idVec3 left( -ahead.y, ahead.x, 0 );
++		const idVec3 nearEdge = eye + forward * 64;
++		const idVec3 farEdge = eye + forward * 144;
++		for ( int side = -1; side <= 1; side += 2 ) {
++			if ( !DuelMapClear( self, nearEdge, nearEdge + left * ( side * 72 ) ) &&
++				 DuelMapClear( self, eye, farEdge ) && DuelMapClear( self, farEdge, farEdge + left * ( side * 176 ) ) ) {
++				turn = side * 0.42f;
++				duel.expectedRange = 224;
++				break;
++			}
++		}
++	}
++	if ( duel.windup ) {
++		const float t = DuelUnit( ( gameLocal.time - duel.windup ) / 172.0f );
++		ahead.x = duel.launchDir.x;
++		ahead.y = duel.launchDir.y;
++		turn = duel.bend * 0.55f * idMath::Sin( idMath::PI * ( t + 0.15f ) );
++	} else if ( strafeJumpActive ) {
++		const float t = ( gameLocal.time - strafeJumpStartTime ) / 440.0f;
++		turn = strafeJumpSide * 0.38f * idMath::Sin( idMath::PI * t );
++	} else if ( crouchSlideActive ) {
++		idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
++		velocity.z = 0;
++		velocity.Normalize();
++		const float t = DuelUnit( ( gameLocal.time - duel.slideStart ) / 240.0f );
++		ahead += velocity * ( 0.75f * ( 1 - t ) );
++	}
++	return eye + ( ahead + idVec3( -ahead.y, ahead.x, 0 ) * turn ) * 256;
++}
++
+ void rvBot::ObserveDuel( idPlayer *self ) {
+ 	DuelObservation obs = {};
+ 	obs.now = gameLocal.time;
+@@ -425,14 +493,6 @@ static float DuelValue( const DuelStop &stop, int arrival, float gain, float &wa
+ 	return gain * expected - wait * 24;
+ }
+ 
+-static bool DuelMapClear( idPlayer *self, const idVec3 &from, const idVec3 &to ) {
+-	const idClip *world = gameLocal.GetEntityClipWorld( self );
+-	trace_t trace;
+-	collisionModelManager->Translation( &trace, from, to, NULL, mat3_identity, MASK_SOLID | MASK_OPAQUE,
+-		world->GetWorldCollisionModel(), vec3_origin, mat3_identity );
+-	return trace.fraction >= 1.0f;
+-}
+-
+ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 	if ( !navMesh.IsValid() || traversalStarted || airRecovering || strafeJumpActive ) {
+ 		return;
+diff --git a/src/game/bots/DuelRankerWeights.inc b/src/game/bots/DuelRankerWeights.inc
+index 76f6169..772196f 100644
+--- a/src/game/bots/DuelRankerWeights.inc
++++ b/src/game/bots/DuelRankerWeights.inc
+@@ -1,26 +1,186 @@
+-static constexpr OptionCModel DuelBaseline() {
+-	OptionCModel m = { 1, "baseline-v1", true, {} };
+-	for ( int i = 0; i < 16; ++i ) {
+-		m.weights[i * 16 + i] = 1;
+-		m.weights[544 + i * 32 + i] = 1;
+-	}
+-	m.weights[2 * 16 + 3] = 1;
+-	m.weights[2 * 16 + 4] = 1;
+-	m.weights[512 + 2] = -2;
+-	m.weights[5 * 16 + 7] = 1;
+-	m.weights[5 * 16 + 14] = 0.5f;
+-	m.weights[512 + 5] = -1;
+-	m.weights[11 * 16 + 15] = 0.5f;
+-	m.weights[512 + 11] = -0.5f;
+-	float *out = m.weights + 1072;
+-	out[0] = -6;
+-	out[2] = 8;
+-	out[5] = 6;
+-	out[9] = 3;
+-	out[10] = -5;
+-	out[11] = 4;
+-	out[12] = -10;
+-	out[13] = 4;
+-	return m;
+-}
+-static const OptionCModel duelModel = DuelBaseline();
++static const OptionCModel duelModel = {
++  1, "7fffe450ef4e7e22dd4e9c1f80e837f0208be029ae7b6a225efc61290c6bb103", true, {
++    -2.60517836e-01f, -1.97689116e-01f, 4.95202750e-01f, 1.39870942e-02f, -4.07589018e-01f, 2.19775420e-02f,
++    -2.81713784e-01f, -2.04841390e-01f, 4.76742648e-02f, 8.02265331e-02f, 2.04496771e-01f, 2.21040636e-01f,
++    8.81776512e-02f, -1.95371985e-01f, 2.28203893e-01f, -5.90558648e-01f, 3.61542761e-01f, 1.25501886e-01f,
++    3.23804736e-01f, 9.27706435e-02f, -2.40804374e-01f, 2.02737987e-01f, 9.04625803e-02f, -3.07587385e-01f,
++    -2.61971494e-03f, 2.26913989e-01f, -3.81640345e-01f, 4.01365191e-01f, 8.17905590e-02f, -1.28058968e-02f,
++    2.49767646e-01f, -1.82149097e-01f, 1.34839639e-01f, -1.88356832e-01f, 4.68685701e-02f, -1.38979003e-01f,
++    -3.24986994e-01f, 2.38133118e-01f, 3.33214879e-01f, 5.09008646e-01f, -1.29986003e-01f, 1.01367556e-01f,
++    5.90483963e-01f, 3.61473352e-01f, 3.14163640e-02f, -2.12673634e-01f, -4.61699486e-01f, -8.03761035e-02f,
++    -1.58510253e-01f, 4.72599454e-02f, -4.71497238e-01f, -3.55480462e-01f, -2.62463570e-01f, 3.06947399e-02f,
++    1.66849270e-01f, 1.22629672e-01f, -1.95303604e-01f, 2.57129699e-01f, -2.97722906e-01f, 1.16691902e-01f,
++    -1.24551550e-01f, -9.53930547e-04f, 3.47449541e-01f, -4.87062335e-02f, 1.86369896e-01f, -4.51103598e-02f,
++    -1.64843142e-01f, -1.48514897e-01f, -2.94406742e-01f, 2.15582266e-01f, 2.84497261e-01f, -7.51677454e-01f,
++    1.09211080e-01f, 7.63486996e-02f, -6.49671257e-01f, 5.40602319e-02f, -7.59487227e-02f, 1.99149013e-01f,
++    2.58122146e-01f, -9.40314159e-02f, -9.69898794e-03f, 2.03334197e-01f, -5.35131991e-01f, 3.53205837e-02f,
++    2.67589986e-01f, 3.34215850e-01f, 1.08916372e-01f, 3.16490978e-02f, 3.19741108e-02f, 2.21880693e-02f,
++    3.09303671e-01f, 1.30633578e-01f, 1.81888878e-01f, 9.99296755e-02f, 1.49978980e-01f, 6.80393912e-03f,
++    -1.68170914e-01f, 5.41513503e-01f, -3.04718345e-01f, 1.76773071e-01f, 9.03958231e-02f, -2.05187082e-01f,
++    -6.98764473e-02f, -1.83668062e-01f, 1.87064797e-01f, 2.67112423e-02f, 9.22697559e-02f, -1.87329754e-01f,
++    1.28814057e-01f, 2.83781379e-01f, 2.79009402e-01f, -4.55899872e-02f, 3.37610915e-02f, 1.18377738e-01f,
++    -3.37624580e-01f, -1.22919664e-01f, 1.69292063e-01f, -4.68814606e-03f, -2.09752873e-01f, -2.92194426e-01f,
++    3.79973501e-02f, -1.05599210e-01f, 4.24063385e-01f, -4.66072150e-02f, 9.46246982e-02f, -1.02538288e-01f,
++    5.72549067e-02f, 4.57706243e-01f, -7.84598589e-02f, 4.94845323e-02f, -1.95000708e-01f, -1.57103762e-02f,
++    1.57971114e-01f, 4.72775161e-01f, 9.53505635e-02f, 1.50895059e-01f, -3.02576683e-02f, -2.69145131e-01f,
++    1.92922994e-01f, 2.10411742e-01f, 8.80214572e-02f, -6.31028861e-02f, 1.62980422e-01f, -8.72787014e-02f,
++    2.04366237e-01f, 8.54494944e-02f, 3.33146721e-01f, 4.16384459e-01f, -3.65319997e-02f, 2.27178141e-01f,
++    -6.99925125e-02f, -3.53130490e-01f, 4.70429510e-02f, -2.39693388e-01f, -2.74458021e-01f, -3.13631803e-01f,
++    3.01002823e-02f, 3.07444245e-01f, -2.95424551e-01f, 9.63092595e-02f, 2.03082897e-02f, -6.40231892e-02f,
++    1.38896093e-01f, -3.00978571e-01f, 1.13715651e-02f, -5.53296395e-02f, -1.30825415e-01f, 1.29390925e-01f,
++    -4.91388924e-02f, -5.25819540e-01f, -8.03427696e-02f, 9.82958198e-01f, 3.70952161e-03f, 1.10629667e-02f,
++    3.82602401e-02f, -4.19304855e-02f, 3.81479878e-03f, -5.46301669e-03f, 1.07366346e-01f, -1.60650074e-01f,
++    -1.23779662e-01f, 8.21641922e-01f, -3.47797051e-02f, -1.56796187e-01f, 5.90529554e-02f, -1.23867989e-01f,
++    -9.59142521e-02f, -6.31821513e-01f, -3.84204350e-02f, 7.63183162e-02f, 6.16914153e-01f, -2.05445215e-02f,
++    1.53933048e-01f, -2.36822274e-02f, 1.57768466e-02f, 3.16864885e-02f, -1.71846543e-02f, 1.28898934e-01f,
++    1.07120305e-01f, -3.31926788e-03f, -3.36270197e-03f, -2.05742672e-01f, -2.43979599e-02f, 2.88988382e-01f,
++    4.54486459e-02f, 1.23261198e-01f, 1.51761115e-01f, 3.91866043e-02f, -3.72748561e-02f, 7.63735324e-02f,
++    1.13147698e-01f, 1.10246412e-01f, 6.95996135e-02f, 3.77404243e-02f, -9.32437479e-02f, -4.99575138e-02f,
++    4.86467294e-02f, 7.65382499e-02f, -1.11573651e-01f, -2.78729834e-02f, -9.27713513e-02f, 2.51152739e-02f,
++    6.67502210e-02f, 1.65880814e-01f, 1.67542636e-01f, -2.60034472e-01f, 5.69534190e-02f, 4.07582551e-01f,
++    2.03342557e-01f, -2.50859499e-01f, -2.35297218e-01f, -4.57038552e-01f, 1.26940846e-01f, 8.93696621e-02f,
++    -1.40076399e-01f, 1.56771600e-01f, -9.05149803e-02f, 2.90696412e-01f, -3.49741638e-01f, -2.62633532e-01f,
++    -5.45360222e-02f, 6.66059852e-02f, 1.42687708e-01f, -1.82582483e-01f, -1.02370687e-01f, 3.49213451e-01f,
++    -4.14443225e-01f, -5.63842416e-01f, 1.26550645e-02f, -3.97335226e-03f, 7.23915398e-01f, -6.52132109e-02f,
++    -8.38014334e-02f, -2.18624305e-02f, -2.78802842e-01f, -7.30938688e-02f, -2.97016222e-02f, 2.87523642e-02f,
++    2.49487191e-01f, -4.07359265e-02f, 4.16736752e-01f, -1.21395094e-02f, -1.30557269e-01f, -3.72556448e-01f,
++    7.89677259e-03f, 1.69270396e-01f, -4.51624244e-01f, 2.49395773e-01f, -2.10129112e-01f, 2.39654541e-01f,
++    -1.25152156e-01f, 2.38696542e-02f, 3.61164510e-02f, -7.35963285e-02f, 3.19187641e-01f, -1.41662180e-01f,
++    9.68012139e-02f, -1.19136967e-01f, -6.65150210e-02f, -5.93444347e-01f, 3.18950489e-02f, 3.82790625e-01f,
++    5.01785696e-01f, -6.20639026e-01f, 5.68954647e-02f, -2.72530884e-01f, 1.36573762e-02f, -5.65989539e-02f,
++    5.52968644e-02f, -1.30370542e-01f, 1.73356682e-01f, 3.18231806e-02f, 1.41257063e-01f, 2.41443634e-01f,
++    3.97185624e-01f, -4.74381119e-01f, 6.72974586e-02f, -4.85886395e-01f, -2.32902750e-01f, -9.09694433e-01f,
++    -6.72197267e-02f, 4.21982668e-02f, 1.94699615e-01f, 2.66671419e-01f, 5.33245616e-02f, 5.62964519e-03f,
++    8.94045949e-01f, 4.95524406e-01f, -1.12125409e+00f, 2.75457382e-01f, -9.45738479e-02f, 2.36909181e-01f,
++    -2.80614141e-02f, -3.12008224e-02f, -9.25579891e-02f, -9.93980691e-02f, 2.90407687e-02f, 2.06907373e-02f,
++    -9.13606584e-02f, -1.19960248e-01f, -9.41973180e-02f, -1.80156231e-01f, -1.98170125e-01f, 2.50816435e-01f,
++    1.03740722e-01f, 2.33845022e-02f, -4.01312381e-01f, -3.84371489e-01f, 4.91155088e-02f, -1.75775051e-01f,
++    6.54304624e-01f, 4.49885488e-01f, 6.29560947e-02f, -3.39974999e-01f, 1.24339778e-02f, -2.09029056e-02f,
++    5.14669344e-02f, -3.98351327e-02f, 1.21486790e-01f, 8.62737522e-02f, 1.63844123e-01f, 1.04333535e-01f,
++    -1.17431164e-01f, -3.71967703e-01f, -4.66721617e-02f, 1.16084434e-01f, -5.96484840e-01f, 1.30728588e-01f,
++    -1.01736031e-01f, 2.13681266e-01f, 3.17872986e-02f, 7.59936944e-02f, 2.35473439e-01f, 4.60731611e-02f,
++    5.30399442e-01f, 2.25961596e-01f, 1.87032431e-01f, -1.98049173e-01f, 4.60848838e-01f, 3.05311605e-02f,
++    1.82473641e-02f, -1.19287305e-01f, -1.39205620e-01f, 2.23302543e-02f, -2.57442504e-01f, -4.83738594e-02f,
++    3.96347076e-01f, 2.45067969e-01f, 3.79641242e-02f, 1.97844714e-01f, -2.67802715e-01f, 3.77855711e-02f,
++    5.31734787e-02f, -2.07117155e-01f, -2.67102420e-01f, -3.53580415e-01f, -3.07313185e-02f, -3.30426916e-02f,
++    5.02567291e-01f, 1.38632596e-01f, 1.50173604e-01f, 3.26711945e-02f, 3.21179062e-01f, 2.08598077e-02f,
++    2.44190380e-01f, -1.90038636e-01f, 3.50774497e-01f, 3.76303971e-01f, 2.98135459e-01f, -1.50289983e-01f,
++    6.83204159e-02f, -4.12034720e-01f, 3.41686271e-02f, 2.32772052e-01f, -1.39057398e-01f, 1.90730169e-01f,
++    -3.62297982e-01f, 2.26397410e-01f, -1.80456996e-01f, -3.67828161e-02f, 1.95758045e-02f, 1.04819782e-01f,
++    2.36414835e-01f, 1.60954818e-01f, -6.69828057e-02f, -7.05978945e-02f, -8.33210126e-02f, -1.20118283e-01f,
++    1.25346735e-01f, 5.93650118e-02f, 1.23089053e-01f, -5.39836138e-02f, -1.00578465e-01f, -9.19229537e-03f,
++    -1.68853655e-01f, -9.55266580e-02f, 1.13018332e-02f, -7.32288137e-02f, 2.28364170e-01f, 4.00383621e-01f,
++    8.90894681e-02f, 1.69216931e-01f, -1.59349889e-01f, -4.63532984e-01f, -8.67008120e-02f, 1.15819916e-01f,
++    -6.88393354e-01f, 1.97362080e-01f, 6.28550649e-02f, -1.35978475e-01f, 2.98197836e-01f, 2.40054637e-01f,
++    -4.05892432e-02f, 1.20956071e-01f, 4.63700801e-01f, 2.32670426e-01f, 7.98107460e-02f, 1.13635957e-01f,
++    -2.75707453e-01f, 2.99170554e-01f, 7.12681040e-02f, 4.45982754e-01f, -4.56644408e-02f, 6.07793629e-01f,
++    -1.51128873e-01f, 3.44108678e-02f, 2.35666245e-01f, -2.69611478e-01f, -1.09621331e-04f, 1.73818422e-04f,
++    -4.26427374e-04f, -1.83495140e-05f, -3.44223139e-04f, -8.33398701e-08f, -2.88564745e-08f, -1.41635264e-05f,
++    8.89430430e-06f, -3.65721608e-05f, -4.89641207e-05f, 1.40068878e-04f, -4.35020249e-12f, -3.30146868e-05f,
++    5.17226836e-05f, -1.33719539e-06f, -5.93215153e-02f, -1.38248101e-01f, -2.59953141e-01f, -2.26966798e-01f,
++    -1.23332806e-01f, -3.37045193e-01f, 1.17417976e-01f, -5.83225012e-01f, 1.12745069e-01f, 3.63101177e-02f,
++    -4.86252308e-01f, 2.06910610e-01f, 1.13874581e-02f, 3.39378417e-01f, -1.03126928e-01f, 9.47937667e-02f,
++    7.82509521e-02f, -1.04277864e-01f, 5.18686287e-02f, -1.08670309e-01f, 6.80488592e-05f, -1.24689870e-01f,
++    7.30896816e-02f, 8.67230967e-02f, -1.03956588e-01f, -5.18846214e-02f, 1.66227460e-01f, -8.85658860e-02f,
++    1.94396704e-01f, 4.11923617e-01f, 4.11171705e-01f, -1.26175225e-01f, -6.53705746e-02f, 2.54483342e-01f,
++    -1.67377710e-01f, -2.85783857e-01f, -7.00684860e-02f, 6.08045578e-01f, 1.25656873e-01f, 3.39558542e-01f,
++    -2.72800233e-02f, 1.23441316e-01f, -4.41567540e-01f, -4.62233201e-02f, 1.60027474e-01f, -1.27091810e-01f,
++    -7.10830808e-01f, 1.13042727e-01f, -1.31513327e-01f, 5.93263805e-02f, -1.79285645e-01f, 1.09520033e-01f,
++    2.20172808e-01f, 2.65555948e-01f, 3.04635823e-01f, 9.52342302e-02f, 1.79500818e-01f, 1.20146558e-01f,
++    -1.69562697e-01f, 1.04303658e-01f, 1.42994419e-01f, -1.07963495e-01f, 1.05728395e-01f, 1.15451500e-01f,
++    -1.79375652e-02f, 2.45746627e-01f, 3.55488621e-02f, -2.26182148e-01f, -1.87539950e-01f, 1.79883093e-02f,
++    1.56029359e-01f, 1.58543736e-01f, 5.07906154e-02f, -3.57388821e-03f, 1.78541858e-02f, -2.73387372e-01f,
++    -1.36953557e-03f, 3.99731487e-01f, 3.13234120e-03f, -1.37085333e-01f, 3.50496136e-02f, -1.41452059e-01f,
++    -1.14549831e-01f, -3.92236635e-02f, -1.86435878e-02f, 7.35895261e-02f, 6.70419335e-02f, 1.44789264e-01f,
++    2.22148839e-02f, -1.22306287e-01f, -6.50083870e-02f, 1.65188927e-02f, -1.59467712e-01f, -6.85501937e-03f,
++    -3.32145728e-02f, 2.45724499e-01f, -1.04380451e-01f, 1.47259548e-01f, -7.98403770e-02f, 7.05330148e-02f,
++    2.63448596e-01f, -5.09737879e-02f, -1.17360912e-01f, 3.34744781e-01f, -1.53596746e-02f, 2.95534935e-02f,
++    2.35543866e-02f, -1.10172085e-01f, 1.61999478e-22f, -2.71811932e-02f, -7.52410144e-02f, -8.96893069e-02f,
++    2.28660017e-01f, -1.12966113e-01f, -9.89139546e-03f, -1.30799159e-01f, -2.08065912e-01f, 3.49915296e-01f,
++    2.21905753e-01f, 6.88965544e-02f, 2.63282806e-01f, 1.68333165e-02f, 2.77441531e-01f, -1.73427939e-01f,
++    1.77959323e-01f, 4.69963346e-03f, -9.60332621e-03f, 4.59229767e-01f, -1.16327807e-01f, 2.03737557e-01f,
++    -3.82349670e-01f, 3.51107448e-01f, 2.58779556e-01f, -2.25002095e-01f, 1.18072368e-01f, -7.82571137e-02f,
++    -1.64768964e-01f, 6.67002499e-02f, -1.87881574e-01f, -1.78407818e-01f, -2.18447399e-22f, -2.00820774e-01f,
++    1.13743789e-01f, 2.16069072e-01f, 2.36497745e-01f, -4.05863710e-02f, -9.97230932e-02f, -1.36967227e-01f,
++    -1.33569062e-01f, 2.21456930e-01f, 9.07097831e-02f, 2.36518398e-01f, 2.73949802e-01f, -2.48782292e-01f,
++    4.37412739e-01f, -1.74847484e-01f, 1.91849485e-01f, -1.37761772e-01f, -2.36569375e-01f, 3.00510287e-01f,
++    -2.07258597e-01f, 1.50380835e-01f, -4.83322963e-02f, 4.37200993e-01f, 2.83239931e-01f, -2.78476804e-01f,
++    -8.21944848e-02f, 4.99116361e-01f, -9.78971180e-03f, -2.17657328e-01f, -5.16238436e-02f, -1.74298570e-01f,
++    2.45918273e-18f, -1.37606755e-01f, 9.59068164e-02f, 1.92371190e-01f, 1.47872016e-01f, -7.87015557e-02f,
++    -1.00603446e-01f, -9.88356397e-02f, -1.31209716e-01f, 2.28945687e-01f, 1.38460025e-01f, 1.11299664e-01f,
++    1.14478387e-01f, -7.85212964e-02f, 2.24432379e-01f, -1.19215503e-01f, 4.04152609e-02f, -2.10220609e-02f,
++    -1.19334064e-01f, 2.29832664e-01f, -3.88170108e-02f, 1.62466183e-01f, -1.96319163e-01f, 2.56041974e-01f,
++    1.79979578e-01f, -4.49774787e-02f, -4.74908054e-02f, 1.09502859e-01f, 7.93247893e-02f, 3.35215754e-03f,
++    -1.16111994e-01f, -1.18234463e-01f, -1.33088395e-22f, -1.39057770e-01f, 6.48265257e-02f, 1.69720367e-01f,
++    -3.26934785e-01f, 4.26935345e-01f, 3.66479635e-01f, 3.26071650e-01f, 5.97324014e-01f, 2.33649481e-02f,
++    -2.61370391e-01f, -5.62051423e-02f, -2.23994434e-01f, 5.14006674e-01f, -3.13474655e-01f, 5.35641909e-01f,
++    3.41858119e-01f, 8.96461755e-02f, 3.64360452e-01f, -1.64809152e-01f, 4.03112978e-01f, -2.18293056e-01f,
++    4.57476497e-01f, -4.75000739e-01f, -3.78732890e-01f, 3.83014977e-01f, 5.42247891e-01f, -2.16728568e-01f,
++    2.83989012e-01f, 1.15900040e-01f, 4.19022620e-01f, 4.05260861e-01f, -1.26717365e-04f, 3.00658703e-01f,
++    -5.83122447e-02f, -3.40809017e-01f, 3.13612878e-01f, 1.00381084e-01f, 2.43522320e-02f, -1.30025610e-01f,
++    -7.26677105e-02f, -1.59164697e-01f, -9.71216634e-02f, 3.48470867e-01f, 1.87835753e-01f, 1.43229052e-01f,
++    5.75763941e-01f, -2.43048280e-01f, -4.80270125e-02f, -8.62448812e-02f, 5.52018769e-02f, 4.13465977e-01f,
++    -1.80628166e-01f, 4.09796864e-01f, -2.47822702e-01f, 6.00682735e-01f, 2.42816091e-01f, -7.33782426e-02f,
++    -6.86830208e-02f, 1.87798142e-01f, -3.27730834e-01f, 2.95223236e-01f, -8.93810242e-02f, -4.45321389e-02f,
++    -8.46045521e-22f, -2.90388286e-01f, 1.81393921e-01f, 3.89905840e-01f, -1.41893197e-02f, -2.91649923e-02f,
++    2.99969703e-01f, -1.16891284e-02f, -2.89557707e-02f, 8.04630853e-03f, -4.48219180e-02f, 2.24028062e-03f,
++    1.75372168e-01f, -6.08618520e-02f, 7.50040486e-02f, -3.05533469e-01f, 3.18421535e-02f, 2.43603438e-02f,
++    -1.92070663e-01f, -4.17875908e-02f, -2.51658410e-02f, -6.82294555e-03f, -1.32476032e-01f, 1.83651093e-02f,
++    -8.12173006e-04f, -4.11167555e-02f, -2.72333264e-01f, -8.81741792e-02f, -1.19352400e-01f, -4.64044884e-02f,
++    2.49807071e-02f, -6.53679296e-02f, 6.70150435e-27f, 2.75928546e-02f, -6.13663532e-02f, 2.78023899e-01f,
++    -2.01370403e-01f, 3.11820120e-01f, 2.36787170e-01f, 1.77757412e-01f, 2.77461737e-01f, -8.27503949e-02f,
++    -5.33565655e-02f, -7.81589225e-02f, 1.27079651e-01f, 2.67883509e-01f, -1.77958488e-01f, 2.45007604e-01f,
++    2.28634328e-02f, 1.06426977e-01f, 1.94414645e-01f, -1.72733366e-01f, 2.29430661e-01f, -2.27874100e-01f,
++    2.97409445e-01f, -3.41198087e-01f, -1.95156932e-01f, 1.13132663e-01f, 1.36537731e-01f, -5.91303632e-02f,
++    2.62199700e-01f, 1.57628022e-02f, 2.44927227e-01f, 2.61781156e-01f, 2.06114057e-22f, 2.45938078e-01f,
++    -9.41148028e-02f, -2.40532875e-01f, 2.88652688e-01f, 3.38957496e-02f, -9.15793628e-02f, -2.24897489e-01f,
++    -1.93982050e-01f, 2.74483889e-01f, 1.82714745e-01f, 2.44849175e-01f, 1.83479756e-01f, -1.14003465e-01f,
++    3.81229073e-01f, -2.07061931e-01f, 2.33343288e-01f, 2.76961140e-02f, -7.27613568e-02f, 3.54602098e-01f,
++    -3.15229505e-01f, 3.02354664e-01f, -2.40728885e-01f, 4.89219874e-01f, 3.35982561e-01f, -1.56562701e-01f,
++    -4.13687900e-02f, 8.74260366e-02f, -1.75360143e-01f, -1.03716172e-01f, -1.12645917e-01f, -1.59936711e-01f,
++    -3.25346493e-21f, -1.40546113e-01f, 1.23728991e-01f, 3.81304055e-01f, -3.20875466e-01f, 3.83991063e-01f,
++    4.25812662e-01f, 3.45342726e-01f, 3.92074347e-01f, -1.31702796e-01f, -2.25021496e-01f, -3.45528424e-01f,
++    1.79202452e-01f, 5.83745502e-02f, -2.96567887e-01f, 1.84201434e-01f, 1.95904002e-01f, 3.13650221e-02f,
++    2.62851596e-01f, -1.59982726e-01f, 1.17218932e-02f, -3.05808783e-01f, 4.13538009e-01f, -4.89744931e-01f,
++    -2.05771714e-01f, 5.22114374e-02f, 3.10554385e-01f, 5.17921112e-02f, 4.57353473e-01f, 1.77925274e-01f,
++    2.86377281e-01f, 2.92973876e-01f, -3.63583996e-17f, 3.83467227e-01f, 5.68091311e-03f, -4.20568734e-01f,
++    1.71981901e-01f, 8.72546509e-02f, -1.69454310e-02f, -1.25788733e-01f, -8.13239291e-02f, -9.00422633e-02f,
++    -1.18467375e-04f, 1.17121026e-01f, 4.05316986e-02f, -7.60082062e-03f, 3.59874636e-01f, -3.30025434e-01f,
++    1.69761479e-01f, -7.76055381e-02f, -1.21647447e-01f, -1.31691266e-02f, -9.19284448e-02f, -1.30237743e-01f,
++    -8.40452686e-02f, 3.60959023e-01f, 8.19293559e-02f, 9.53043438e-03f, 5.16623557e-02f, -3.32890600e-02f,
++    -8.59102309e-02f, -5.32332063e-02f, -6.95652738e-02f, 8.62763375e-02f, -3.70043695e-22f, -1.34195462e-01f,
++    2.08285823e-01f, 4.02174145e-01f, -1.54005662e-01f, 2.11230814e-01f, 3.35236788e-01f, 1.47653982e-01f,
++    1.42648533e-01f, -2.02687398e-01f, 3.62303853e-02f, -5.07300831e-02f, -9.45600644e-02f, 2.05011040e-01f,
++    -1.37240499e-01f, 1.82466775e-01f, 5.26742823e-02f, 8.71781912e-03f, 3.26628476e-01f, 1.77722834e-02f,
++    2.55177796e-01f, -1.43374428e-01f, 2.97557950e-01f, -2.98274904e-01f, 4.00955416e-02f, 7.45012611e-02f,
++    2.62183189e-01f, -1.16042517e-01f, 2.55762219e-01f, 8.16800743e-02f, 1.72873750e-01f, 3.28242451e-01f,
++    -2.87441359e-17f, 2.36983895e-01f, -8.60390142e-02f, -1.90760642e-01f, -3.74982893e-01f, 1.31455168e-01f,
++    4.06071216e-01f, 3.47009659e-01f, 4.72227424e-01f, 7.73979947e-02f, -3.53815615e-01f, -1.26385570e-01f,
++    7.94906393e-02f, 3.27633470e-01f, -3.82251889e-01f, 4.84734446e-01f, 1.02413967e-01f, 6.05294481e-02f,
++    2.12875664e-01f, -2.58116305e-01f, 1.51687801e-01f, -2.63584822e-01f, 3.72505337e-01f, -6.29634202e-01f,
++    -3.23839158e-01f, 1.07918054e-01f, 2.87421972e-01f, -3.17589240e-03f, 2.06296787e-01f, 1.24932947e-02f,
++    3.30490708e-01f, 4.29711044e-01f, 2.59911796e-22f, 3.86753380e-01f, -1.16771296e-01f, -2.80229062e-01f,
++    1.81845769e-01f, -6.64142892e-02f, -1.12529196e-01f, -1.14287816e-01f, -1.75580889e-01f, 1.79719076e-01f,
++    2.04628915e-01f, 9.11981314e-02f, 1.44934982e-01f, -7.59135112e-02f, 2.70785302e-01f, -1.98891401e-01f,
++    1.19907938e-01f, -1.63172223e-02f, -1.21767037e-01f, 1.98027983e-01f, -6.77668229e-02f, 1.91159964e-01f,
++    -2.40938336e-01f, 3.07952493e-01f, 2.07210079e-01f, -3.63056064e-02f, -5.31985201e-02f, 2.19858110e-01f,
++    1.92767903e-02f, -3.75097618e-02f, -1.61687523e-01f, -1.31683066e-01f, 3.80060215e-23f, -1.77427724e-01f,
++    6.93687797e-02f, 1.86029091e-01f, 3.93888235e-01f, -1.23340487e-01f, -1.71062678e-01f, -1.71187267e-01f,
++    -1.12851135e-01f, 1.33473963e-01f, 3.67183566e-01f, 2.15054438e-01f, 3.58996898e-01f, 8.70372429e-02f,
++    4.67577279e-01f, -2.31415823e-01f, 1.94362044e-01f, -7.47821629e-02f, -1.19329482e-01f, 2.70980239e-01f,
++    8.97512119e-03f, 1.64163768e-01f, -4.91261423e-01f, 4.99967098e-01f, 3.79837543e-01f, -9.46106091e-02f,
++    -1.28419429e-01f, -4.00215238e-02f, 2.93014869e-02f, -6.98629245e-02f, -1.98156893e-01f, -1.60577878e-01f,
++    -5.95142415e-22f, -3.70417446e-01f, 4.37105410e-02f, 5.07728219e-01f, 2.42049217e-01f, -8.32553729e-02f,
++    -5.63641369e-01f, -1.17777489e-01f, -9.83264521e-02f, 3.24307770e-01f, 4.26852614e-01f, 3.15738350e-01f,
++    6.90946653e-02f, -1.20151378e-01f, 1.74421847e-01f, -1.98701605e-01f, -3.55001912e-02f, -5.18933609e-02f,
++    -5.62983155e-02f, 1.98992401e-01f, 1.53412418e-02f, 2.90737718e-01f, -3.20639789e-01f, 3.57428581e-01f,
++    2.54224122e-01f, -1.33623168e-01f, 1.27564698e-01f, 4.34764177e-02f, 2.47247532e-01f, 3.30572911e-02f,
++    -2.41433635e-01f, -5.89493923e-02f, -6.40894848e-09f, -1.08567655e-01f, 3.38508695e-01f, -2.21009657e-01f,
++    -3.64498943e-02f, 2.53507048e-01f, 1.24450505e-01f, 1.70265287e-01f, 4.76010889e-02f, 1.44675940e-01f,
++    -8.15907679e-03f, -1.51680047e-02f, 2.37756491e-01f, -8.59502796e-03f, -4.85425722e-03f, -9.64521524e-03f,
++    -8.25703517e-02f, 2.23628312e-01f, 2.48643622e-01f, 1.25635400e-01f, -4.15777147e-01f, -7.11203933e-01f,
++    -7.08085239e-01f, -4.87509668e-01f, 9.58235562e-01f, -1.01770627e+00f, -6.90456092e-01f, 6.37044489e-01f,
++    -8.55063319e-01f, 1.15338504e+00f, -7.34055638e-01f, 6.60039485e-01f, 1.17448020e+00f, -6.17784619e-01f,
++    -1.17474246e+00f, -7.42168188e-01f, -3.30637842e-01f,
++  }
++};
+diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
+index 0e1300b..510fe52 100644
+--- a/src/game/bots/NavMesh.cpp
++++ b/src/game/bots/NavMesh.cpp
+@@ -1507,6 +1507,14 @@ bool rvNavMesh::KnockSlideLandingSafe( const idVec3 &origin, const idVec3 &veloc
+ 	return false;
+ }
+ 
++bool rvNavMesh::StrafeRunClear( const idVec3 &origin, const idVec3 &ahead ) const {
++	idVec3 floor;
++	const float lift = NAV_GROUND_OFFSET;
++	return SampleFloor( ahead + idVec3( 0, 0, lift ), pm_stepsize.GetFloat() + lift, floor ) &&
++		   !IsHazardous( floor, true ) && TransportAtFloor( floor ) < 0 &&
++		   NavLandingSupported( floor ) && WalkableLine( origin, floor );
++}
++
+ bool rvNavMesh::LandingContinuationClear( const idVec3 &origin, const idVec3 &next ) const {
+ 	const float step = pm_stepsize.GetFloat();
+ 	const idVec3 points[2] = { origin, next };
+@@ -2820,20 +2828,23 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 		idPhysics_Player::AdjustVertically( ground.c.normal, velocity, 0 ) : velocity;
+ 	speed.z = Max( 0.0f, speed.z ) + jumpImpulse;
+ 
+-	const float flightSeconds = 2.0f * speed.z / gravity + 0.12f;
++	const float flightSeconds = 2.0f * speed.z / gravity + ( pro ? 0.26f : 0.12f );
+ 	const int steps = Min( idMath::Ftoi( 1.536f / dt + 0.5f ), (int)idMath::Ceil( flightSeconds / dt ) );
+ 	const float horizSpeed = Max( effectiveWish, idVec3( speed.x, speed.y, 0.0f ).Length() );
+ 	const float reach = ( horizSpeed + 128.0f ) * flightSeconds + 32.0f;
+ 
+ 	idBounds flight;
+ 	flight.Clear();
+-	flight.AddPoint( origin - idVec3( reach, reach, pm_stepsize.GetFloat() * 2.0f + NAV_SMOOTH_MAX_DIP ) );
++	flight.AddPoint( origin - idVec3( reach, reach, pm_stepsize.GetFloat() * ( pro ? 5 : 2 ) + NAV_SMOOTH_MAX_DIP ) );
+ 	flight.AddPoint( origin + idVec3( reach, reach,
+ 		speed.z * speed.z / ( 2.0f * gravity ) + GetAgentBounds()[1].z + NAV_SMOOTH_MAX_DIP ) );
+ 	const bool nearTransport = TransportAt( flight ) >= 0;
+ 	const idVec3 gravityVec( 0.0f, 0.0f, -gravity );
+ 
+ 	idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
++	const int maxAscentSteps = 192;
++	idVec3 ascent[maxAscentSteps];
++	int rising = 0;
+ 	for ( int step = 0; step < steps; step++ ) {
+ 		const int elapsed = step * idMath::Ftoi( dt * 1000 + 0.5f );
+ 		const float scale = pro ? ( elapsed < DUEL_PULSE_MSEC ? DuelLaunchSpeed( 1 ) : 1 ) : ( step ? 1 : 0.75f );
+@@ -2846,19 +2857,40 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 		}
+ 		const idVec3 next = position + speed * dt -
+ 			idVec3( 0.0f, 0.0f, 0.5f * gravity * dt * dt );
++		if ( pro && ( position - origin ) * dir > maxAheadDist + 1.0f &&
++			 speed * dir > NAV_PAD_AIR_ACCELERATE * effectiveWish * ( steps - step ) * dt + 1.0f ) {
++			return false;
++		}
+ 		if ( nearTransport && LineEntersTransport( position, next ) ) {
+ 			return false;
+ 		}
+ 		if ( gameLocal.LiquidContentsAtPoint( next + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET ), NULL ) & MASK_WATER ) {
+ 			return false;
+ 		}
++		if ( pro && speed.z >= 0.0f && rising < maxAscentSteps ) {
++			ascent[rising++] = next;
++			position = next;
++			speed.z -= gravity * dt;
++			continue;
++		}
+ 		trace_t trace;
+ 		if ( !NavAgentTranslation( trace, position, next ) ) {
+ 			if ( speed.z >= 0.0f || trace.fraction <= 0.0f || trace.c.normal.z < NAV_WALKABLE_NORMAL_Z ) {
+ 				return false;	// wall or ceiling hit spoils strafe momentum
+ 			}
+ 			if ( trace.endpos.z < origin.z - pm_stepsize.GetFloat() * 2.0f ) {
+-				return false;	// never strafe-jump off a drop ledge
++				if ( !pro || trace.endpos.z < origin.z - pm_stepsize.GetFloat() * 5 ) {
++					return false;
++				}
++				idVec3 floor = origin;
++				for ( int i = 1; i <= 12; ++i ) {
++					idVec3 sample = origin + ( trace.endpos - origin ) * ( i / 12.0f );
++					sample.z = floor.z + NAV_GROUND_OFFSET;
++					if ( !SampleFloor( sample, pm_stepsize.GetFloat() + NAV_GROUND_OFFSET, floor ) ||
++						 IsHazardous( floor, true ) || TransportAtFloor( floor ) >= 0 ) {
++						return false;
++					}
++				}
+ 			}
+ 			if ( maxImpactDelta < NAV_UNREACHED &&
+ 				 NavLandingImpactDelta( trace, speed, gravityVec ) > maxImpactDelta ) {
+@@ -2877,8 +2909,16 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 				 ( delta - dir * ahead ).LengthSqr() > Square( NAV_STRAFE_CORRIDOR_WIDTH ) ) {
+ 				return false;
+ 			}
++			idVec3 previous = lifted;
++			for ( int i = 0; i < rising; ++i ) {
++				trace_t clearance;
++				if ( !NavAgentTranslation( clearance, previous, ascent[i] ) ) {
++					return false;
++				}
++				previous = ascent[i];
++			}
+ 			const idVec3 flatEnd( speed.x, speed.y, 0.0f );
+-			const idVec3 runout = trace.endpos + flatEnd * NAV_STRAFE_RUNOUT_SECONDS;
++			const idVec3 runout = trace.endpos + flatEnd * ( pro ? 0.12f : NAV_STRAFE_RUNOUT_SECONDS );
+ 			return LandingContinuationClear( trace.endpos, runout ) &&
+ 				   TransportOnMove( trace.endpos, runout, -1 ) < 0;
+ 		}
+diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
+index 980f92e..4dd5edf 100644
+--- a/src/game/bots/NavMesh.h
++++ b/src/game/bots/NavMesh.h
+@@ -367,6 +367,7 @@ public:
+ 	// touch of a pad, when steering for the old walking route would brake it.
+ 	bool					NaturalPadLanding( int padEntityNum, idVec3 &landing ) const;
+ 	bool					LandingSurvivable( const idVec3 &from, const navCorner_t &corner, float maxImpactDelta ) const;
++	bool					StrafeRunClear( const idVec3 &origin, const idVec3 &ahead ) const;
+ 	bool					LandingContinuationClear( const idVec3 &origin, const idVec3 &next ) const;
+ 	// A planned drop must cross its source rim. Recheck the live pose, momentum
+ 	// and ground input before overriding the ordinary walking edge brake.

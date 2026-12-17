@@ -1,0 +1,1963 @@
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index c11b4a5..4aede9d 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -69,7 +69,12 @@ If you have questions concerning this license or the applicable additional terms
+ 		#include <sys/types.h>
+ 		#include <sys/stat.h>
+ 	#endif
++	#include <dirent.h>
++	#include <fcntl.h>
+ 	#include <unistd.h>
++	#ifndef ID_DEDICATED
++		#include "../sys/sys_update.h"
++	#endif
+ #endif
+ 
+ #if ID_ENABLE_CURL
+@@ -1603,6 +1608,11 @@ public:
+ 	virtual idFile *		MakeTemporaryFile( void );
+ 	virtual int				AddZipFile( const char *path );
+ 	int						AddZipFileVerified( const char *path, int expectedChecksum );
++	bool					IsProtectedDownloadPakChecksum( int checksum ) const;
++	bool					PakExistsInAnySearchRoot( const char *relativePath );
++	bool					OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError );
++	bool					VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError );
++	bool					HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] ) const;
+ 	virtual findFile_t		FindFile( const char *path, bool scheduleAddons );
+ 	virtual int				GetNumMaps();
+ 	virtual const idDict *	GetMapDecl( int i );
+@@ -3812,7 +3822,11 @@ int idFileSystemLocal::AddZipFile( const char *path ) {
+ }
+ 
+ int idFileSystemLocal::AddZipFileVerified( const char *path, int expectedChecksum ) {
+-	idStr			fullpath = fs_savepath.GetString();
++	const char		*saveRoot = fs_savepath.GetString();
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		saveRoot = fs_homepath.GetString();
++	}
++	idStr			fullpath = saveRoot != NULL ? saveRoot : "";
+ 	pack_t			*pak;
+ 	searchpath_t	*search, *last;
+ 
+@@ -3851,6 +3865,547 @@ int FS_AddVerifiedZipFile( const char *path, int expectedChecksum ) {
+ 	return fileSystemLocal.AddZipFileVerified( path, expectedChecksum );
+ }
+ 
++static idCVar net_clientDownloadMaxBytes( "net_clientDownloadMaxBytes", "268435456",
++	CVAR_SYSTEM | CVAR_INTEGER | CVAR_ARCHIVE | CVAR_NOCHEAT,
++	"maximum size in bytes for a single auto-downloaded pk4 (1 MiB..1 GiB)", 1048576, 1073741824 );
++
++int FS_GetDownloadMaxBytes( void ) {
++	return idMath::ClampInt( 1048576, 1073741824, net_clientDownloadMaxBytes.GetInteger() );
++}
++
++static bool FS_SplitTwoSegmentPakPath( const char *relativePath, idStr &outGameDir, idStr &outFileName ) {
++	outGameDir.Clear();
++	outFileName.Clear();
++	if ( relativePath == NULL || relativePath[ 0 ] == '\0' ) {
++		return false;
++	}
++	const char *slash = NULL;
++	for ( const char *p = relativePath; *p != '\0'; p++ ) {
++		const unsigned char ch = static_cast<unsigned char>( *p );
++		if ( ch < 32 || ch == '\\' || ch == ':' || ch == '<' || ch == '>' ||
++			 ch == '"' || ch == '|' || ch == '?' || ch == '*' ) {
++			return false;
++		}
++		if ( *p == '/' ) {
++			if ( slash != NULL ) {
++				return false;
++			}
++			slash = p;
++		}
++	}
++	if ( slash == NULL || slash == relativePath || slash[ 1 ] == '\0' ) {
++		return false;
++	}
++	outGameDir.Append( relativePath, static_cast<int>( slash - relativePath ) );
++	outFileName = slash + 1;
++	if ( outGameDir[ 0 ] == '.' || outGameDir[ 0 ] == ' ' ||
++		 outGameDir[ outGameDir.Length() - 1 ] == '.' || outGameDir[ outGameDir.Length() - 1 ] == ' ' ) {
++		return false;
++	}
++	if ( outFileName.Length() <= 4 || outFileName[ 0 ] == '.' || outFileName[ 0 ] == ' ' ||
++		 outFileName[ outFileName.Length() - 1 ] == '.' || outFileName[ outFileName.Length() - 1 ] == ' ' ) {
++		return false;
++	}
++	if ( idStr::Icmp( outFileName.c_str() + outFileName.Length() - 4, ".pk4" ) != 0 ) {
++		return false;
++	}
++	if ( FS_IsWindowsDeviceQPathSegment( outGameDir.c_str(), outGameDir.Length() ) ||
++		 FS_IsWindowsDeviceQPathSegment( outFileName.c_str(), outFileName.Length() ) ) {
++		return false;
++	}
++	return true;
++}
++
++static bool FS_PackContainsExecutableBinary( const pack_t *pak ) {
++	if ( pak == NULL ) {
++		return false;
++	}
++	for ( int i = 0; i < pak->numfiles; i++ ) {
++		const idStr &entry = pak->buildBuffer[ i ].name;
++		const int len = entry.Length();
++		if ( ( len >= 4 && idStr::Icmp( entry.c_str() + len - 4, ".dll" ) == 0 ) ||
++			 ( len >= 3 && idStr::Icmp( entry.c_str() + len - 3, ".so" ) == 0 ) ||
++			 ( len >= 6 && idStr::Icmp( entry.c_str() + len - 6, ".dylib" ) == 0 ) ||
++			 ( len >= 4 && idStr::Icmp( entry.c_str() + len - 4, ".exe" ) == 0 ) ) {
++			return true;
++		}
++	}
++	return false;
++}
++
++bool FS_IsProtectedDownloadPakPath( const char *relativePath ) {
++	idStr gameDir;
++	idStr fileName;
++	if ( !FS_SplitTwoSegmentPakPath( relativePath, gameDir, fileName ) ) {
++		return true;
++	}
++	if ( !gameDir.Icmp( OPENQ4_GAMEDIR ) || !gameDir.Icmp( "q4xbase" ) ) {
++		return true;
++	}
++	if ( FS_IsIgnoredOfficialGameBinaryPk4( fileName.c_str() ) ) {
++		return true;
++	}
++	if ( FindOfficialPk4Info( fileName.c_str() ) != NULL ) {
++		return true;
++	}
++	if ( idStr::Icmpn( fileName.c_str(), "zpak_", 5 ) == 0 ) {
++		return true;
++	}
++	numberedPakName_t numberedPak;
++	if ( FS_ParseNumberedPakName( fileName.c_str(), numberedPak ) &&
++		 numberedPak.number >= 1 && numberedPak.number <= 25 ) {
++		return true;
++	}
++	return false;
++}
++
++bool idFileSystemLocal::IsProtectedDownloadPakChecksum( int checksum ) const {
++	if ( checksum == 0 ) {
++		return true;
++	}
++	for ( int i = 0; officialPk4s[ i ].name != NULL; i++ ) {
++		if ( officialPk4s[ i ].checksum == static_cast<unsigned int>( checksum ) ) {
++			return true;
++		}
++	}
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		if ( search->pack != NULL && IsGameDirPack( search->pack, OPENQ4_GAMEDIR ) &&
++			 search->pack->checksum == checksum ) {
++			return true;
++		}
++	}
++	for ( searchpath_t *search = addonPaks; search != NULL; search = search->next ) {
++		if ( search->pack != NULL && IsGameDirPack( search->pack, OPENQ4_GAMEDIR ) &&
++			 search->pack->checksum == checksum ) {
++			return true;
++		}
++	}
++	return false;
++}
++
++bool FS_IsProtectedDownloadPakChecksum( int checksum ) {
++	return fileSystemLocal.IsProtectedDownloadPakChecksum( checksum );
++}
++
++bool idFileSystemLocal::PakExistsInAnySearchRoot( const char *relativePath ) {
++	idStr gameDir;
++	idStr fileName;
++	if ( !FS_SplitTwoSegmentPakPath( relativePath, gameDir, fileName ) ) {
++		return true;
++	}
++	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
++		if ( search->pack != NULL && IsGameDirPack( search->pack, gameDir.c_str() ) ) {
++			idStr mountedName = search->pack->pakFilename;
++			mountedName.StripPath();
++			if ( mountedName.Icmp( fileName.c_str() ) == 0 ) {
++				return true;
++			}
++		}
++	}
++	for ( searchpath_t *search = addonPaks; search != NULL; search = search->next ) {
++		if ( search->pack != NULL && IsGameDirPack( search->pack, gameDir.c_str() ) ) {
++			idStr mountedName = search->pack->pakFilename;
++			mountedName.StripPath();
++			if ( mountedName.Icmp( fileName.c_str() ) == 0 ) {
++				return true;
++			}
++		}
++	}
++	const char *roots[] = {
++		fs_savepath.GetString(),
++		fs_homepath.GetString(),
++		fs_basepath.GetString(),
++		fs_cdpath.GetString(),
++		fs_cachepath.GetString(),
++	};
++	for ( int i = 0; i < static_cast<int>( sizeof( roots ) / sizeof( roots[ 0 ] ) ); i++ ) {
++		if ( roots[ i ] == NULL || roots[ i ][ 0 ] == '\0' ) {
++			continue;
++		}
++		idStr exactPath = BuildOSPath( roots[ i ], gameDir.c_str(), fileName.c_str() );
++#ifndef WIN32
++		struct stat st;
++		if ( lstat( exactPath.c_str(), &st ) == 0 ) {
++			return true;
++		}
++#else
++		idFile *existing = OpenExplicitFileRead( exactPath.c_str() );
++		if ( existing != NULL ) {
++			CloseFile( existing );
++			return true;
++		}
++#endif
++		idStr dirPath = BuildOSPath( roots[ i ], gameDir.c_str(), "" );
++		dirPath.StripTrailing( '/' );
++		dirPath.StripTrailing( '\\' );
++		idStrList existingPaks;
++		if ( ListOSFiles( dirPath.c_str(), ".pk4", existingPaks ) > 0 ) {
++			for ( int j = 0; j < existingPaks.Num(); j++ ) {
++				if ( existingPaks[ j ].Icmp( fileName.c_str() ) == 0 ) {
++					return true;
++				}
++			}
++		}
++	}
++	return false;
++}
++
++bool FS_PakExistsInAnySearchRoot( const char *relativePath ) {
++	return fileSystemLocal.PakExistsInAnySearchRoot( relativePath );
++}
++
++bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError ) {
++	if ( outFile != NULL ) {
++		*outFile = NULL;
++	}
++	outTempOSPath.Clear();
++	outError.Clear();
++	if ( outFile == NULL ) {
++		outError = "invalid staged file output";
++		return false;
++	}
++	idStr gameDir;
++	idStr fileName;
++	if ( !FS_SplitTwoSegmentPakPath( relativePath, gameDir, fileName ) || FS_IsProtectedDownloadPakPath( relativePath ) ) {
++		outError = va( "refusing unsafe or protected download path '%s'", relativePath ? relativePath : "" );
++		return false;
++	}
++	if ( PakExistsInAnySearchRoot( relativePath ) ) {
++		outError = va( "refusing to overwrite or shadow existing pak '%s'", relativePath );
++		return false;
++	}
++	const char *saveRoot = fs_savepath.GetString();
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		saveRoot = fs_homepath.GetString();
++	}
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		outError = "no writable fs_savepath configured";
++		return false;
++	}
++	idStr saveRootNoSlash = saveRoot;
++	saveRootNoSlash.StripTrailing( '/' );
++	saveRootNoSlash.StripTrailing( '\\' );
++	if ( saveRootNoSlash.IsEmpty() ) {
++		outError = "no writable fs_savepath configured";
++		return false;
++	}
++	idStr dirNoSlash = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), "" );
++	dirNoSlash.StripTrailing( '/' );
++	dirNoSlash.StripTrailing( '\\' );
++#ifndef WIN32
++	struct stat rootStat;
++	if ( lstat( saveRootNoSlash.c_str(), &rootStat ) == 0 ) {
++		if ( !S_ISDIR( rootStat.st_mode ) ) {
++			outError = va( "refusing non-directory or symlink target '%s'", saveRootNoSlash.c_str() );
++			return false;
++		}
++	} else {
++		if ( errno != ENOENT ) {
++			outError = va( "could not inspect safe download root '%s'", saveRootNoSlash.c_str() );
++			return false;
++		}
++		idStr rootWithSlash = saveRootNoSlash;
++		rootWithSlash.Append( PATHSEPERATOR_CHAR );
++		CreateOSPath( rootWithSlash.c_str() );
++		if ( lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ) {
++			outError = va( "could not create safe download root '%s'", saveRootNoSlash.c_str() );
++			return false;
++		}
++	}
++	struct stat dirStat;
++	if ( lstat( dirNoSlash.c_str(), &dirStat ) == 0 ) {
++		if ( !S_ISDIR( dirStat.st_mode ) ) {
++			outError = va( "refusing non-directory or symlink target '%s'", dirNoSlash.c_str() );
++			return false;
++		}
++	} else {
++		if ( errno != ENOENT ) {
++			outError = va( "could not inspect safe download directory '%s'", dirNoSlash.c_str() );
++			return false;
++		}
++		idStr dirWithSlash = dirNoSlash;
++		dirWithSlash.Append( PATHSEPERATOR_CHAR );
++		CreateOSPath( dirWithSlash.c_str() );
++		if ( lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ||
++			 lstat( dirNoSlash.c_str(), &dirStat ) != 0 || !S_ISDIR( dirStat.st_mode ) ) {
++			outError = va( "could not create safe download directory '%s'", dirNoSlash.c_str() );
++			return false;
++		}
++	}
++	idStr finalPath = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), fileName.c_str() );
++	struct stat finalStat;
++	if ( lstat( finalPath.c_str(), &finalStat ) == 0 ) {
++		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
++		return false;
++	}
++	int fd = -1;
++	idStr tempPath;
++	for ( int attempt = 0; attempt < 4; attempt++ ) {
++		uint64_t token = 0;
++		if ( !Sys_GetSecureRandomBytes( &token, sizeof( token ) ) ) {
++			outError = "OS secure random unavailable for staged download";
++			return false;
++		}
++		idStr tempName = va( ".q4dl-%016llx.tmp", static_cast<unsigned long long>( token ) );
++		tempPath = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), tempName.c_str() );
++		fd = open( tempPath.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600 );
++		if ( fd >= 0 ) {
++			break;
++		}
++		if ( errno != EEXIST ) {
++			outError = va( "could not create staged download file (%s)", strerror( errno ) );
++			return false;
++		}
++	}
++	if ( fd < 0 ) {
++		outError = "could not allocate unique staged download file";
++		return false;
++	}
++	FILE *fp = fdopen( fd, "w+b" );
++	if ( fp == NULL ) {
++		close( fd );
++		unlink( tempPath.c_str() );
++		outError = "could not wrap staged download file descriptor";
++		return false;
++	}
++	idFile_Permanent *file = new idFile_Permanent();
++	file->o = fp;
++	file->name = tempPath;
++	file->fullPath = tempPath;
++	file->mode = ( 1 << FS_READ ) + ( 1 << FS_WRITE );
++	file->handleSync = false;
++	file->fileSize = 0;
++	*outFile = file;
++	outTempOSPath = tempPath;
++	return true;
++#else
++	outError = "staged pak downloads require POSIX filesystem support";
++	return false;
++#endif
++}
++
++bool FS_OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError ) {
++	return fileSystemLocal.OpenStagedDownloadFile( relativePath, outFile, outTempOSPath, outError );
++}
++
++bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError ) {
++	outActualChecksum = 0;
++	outError.Clear();
++	if ( tempOSPath == NULL || tempOSPath[ 0 ] == '\0' || expectedChecksum == 0 ) {
++		outError = "invalid staged pak parameters";
++		return false;
++	}
++	idStr gameDir;
++	idStr fileName;
++	if ( !FS_SplitTwoSegmentPakPath( relativePath, gameDir, fileName ) ||
++		 FS_IsProtectedDownloadPakPath( relativePath ) ||
++		 IsProtectedDownloadPakChecksum( expectedChecksum ) ) {
++		outError = va( "refusing unsafe or protected pak '%s'", relativePath ? relativePath : "" );
++		return false;
++	}
++#ifndef WIN32
++	struct stat tmpStat;
++	if ( lstat( tempOSPath, &tmpStat ) != 0 || !S_ISREG( tmpStat.st_mode ) ) {
++		outError = "staged download file is missing or not a regular file";
++		return false;
++	}
++	const uint64_t actualSize = static_cast<uint64_t>( tmpStat.st_size );
++	if ( actualSize == 0 || ( maxBytes > 0 && actualSize > static_cast<uint64_t>( maxBytes ) ) ) {
++		outError = va( "downloaded pak '%s' has invalid size (%llu bytes)", relativePath, static_cast<unsigned long long>( actualSize ) );
++		return false;
++	}
++	if ( expectedSize > 0 && actualSize != static_cast<uint64_t>( expectedSize ) ) {
++		outError = va( "downloaded pak '%s' size mismatch (got %llu bytes, expected %d)", relativePath, static_cast<unsigned long long>( actualSize ), expectedSize );
++		return false;
++	}
++	pack_t *pak = LoadZipFile( tempOSPath );
++	if ( pak == NULL ) {
++		outError = va( "downloaded pak '%s' is not a valid pk4 archive", relativePath );
++		return false;
++	}
++	outActualChecksum = pak->checksum;
++	const bool hasBinary = PackContainsWindowsGameDLL( pak ) || FS_PackContainsExecutableBinary( pak );
++	FreePack( pak );
++	if ( hasBinary ) {
++		outError = va( "downloaded pak '%s' unexpectedly contains executable binaries", relativePath );
++		return false;
++	}
++	if ( outActualChecksum == 0 || outActualChecksum != expectedChecksum ) {
++		outError = va( "downloaded pak '%s' checksum mismatch (got 0x%08x, expected 0x%08x)",
++			relativePath, static_cast<unsigned int>( outActualChecksum ), static_cast<unsigned int>( expectedChecksum ) );
++		return false;
++	}
++	if ( PakExistsInAnySearchRoot( relativePath ) ) {
++		outError = va( "refusing to overwrite or shadow existing pak '%s'", relativePath );
++		return false;
++	}
++	const char *saveRoot = fs_savepath.GetString();
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		saveRoot = fs_homepath.GetString();
++	}
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		outError = "no writable fs_savepath configured";
++		return false;
++	}
++	idStr saveRootNoSlash = saveRoot;
++	saveRootNoSlash.StripTrailing( '/' );
++	saveRootNoSlash.StripTrailing( '\\' );
++	struct stat rootStat;
++	if ( saveRootNoSlash.IsEmpty() || lstat( saveRootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ) {
++		outError = va( "target root '%s' is not a real directory", saveRootNoSlash.c_str() );
++		return false;
++	}
++	idStr dirNoSlash = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), "" );
++	dirNoSlash.StripTrailing( '/' );
++	dirNoSlash.StripTrailing( '\\' );
++	struct stat dirStat;
++	if ( lstat( dirNoSlash.c_str(), &dirStat ) != 0 || !S_ISDIR( dirStat.st_mode ) ) {
++		outError = va( "target directory '%s' is not a real directory", dirNoSlash.c_str() );
++		return false;
++	}
++	idStr finalPath = BuildOSPath( saveRootNoSlash.c_str(), gameDir.c_str(), fileName.c_str() );
++	struct stat finalStat;
++	if ( lstat( finalPath.c_str(), &finalStat ) == 0 ) {
++		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
++		return false;
++	}
++	if ( link( tempOSPath, finalPath.c_str() ) == 0 ) {
++		unlink( tempOSPath );
++	} else if ( errno == EEXIST ) {
++		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
++		return false;
++	} else if ( errno == EXDEV || errno == EPERM || errno == ENOTSUP ) {
++		if ( lstat( finalPath.c_str(), &finalStat ) == 0 || errno != ENOENT ) {
++			outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
++			return false;
++		}
++		if ( rename( tempOSPath, finalPath.c_str() ) != 0 ) {
++			outError = va( "could not commit downloaded pak '%s' (%s)", relativePath, strerror( errno ) );
++			return false;
++		}
++	} else {
++		outError = va( "could not commit downloaded pak '%s' (%s)", relativePath, strerror( errno ) );
++		return false;
++	}
++	ClearDirCache();
++	ForgetOSListingFor( finalPath.c_str() );
++	const int mountedChecksum = AddZipFileVerified( relativePath, expectedChecksum );
++	if ( mountedChecksum == 0 || mountedChecksum != expectedChecksum ) {
++		RemoveExplicitFile( finalPath.c_str() );
++		outError = va( "failed to mount verified pak '%s' (got 0x%08x, expected 0x%08x)",
++			relativePath, static_cast<unsigned int>( mountedChecksum ), static_cast<unsigned int>( expectedChecksum ) );
++		return false;
++	}
++	return true;
++#else
++	outError = "staged pak commit requires POSIX filesystem support";
++	return false;
++#endif
++}
++
++bool FS_VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError ) {
++	return fileSystemLocal.VerifyAndCommitDownloadedPak( tempOSPath, relativePath, expectedChecksum, expectedSize, maxBytes, outActualChecksum, outError );
++}
++
++#ifndef WIN32
++static bool FS_IsStagedDownloadTempName( const char *name ) {
++	if ( name == NULL || idStr::Cmpn( name, ".q4dl-", 6 ) != 0 ) {
++		return false;
++	}
++	const size_t len = strlen( name );
++	if ( len < 11 || idStr::Cmp( name + len - 4, ".tmp" ) != 0 ) {
++		return false;
++	}
++	for ( size_t i = 6; i < len - 4; i++ ) {
++		const unsigned char ch = static_cast<unsigned char>( name[ i ] );
++		const bool isHex = ( ch >= '0' && ch <= '9' ) || ( ch >= 'a' && ch <= 'f' ) || ( ch >= 'A' && ch <= 'F' );
++		if ( !isHex ) {
++			return false;
++		}
++	}
++	return true;
++}
++
++static void FS_SweepStaleStagedDownloads( const char *saveRoot ) {
++	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
++		return;
++	}
++	idStr rootNoSlash = saveRoot;
++	rootNoSlash.StripTrailing( '/' );
++	rootNoSlash.StripTrailing( '\\' );
++	if ( rootNoSlash.IsEmpty() ) {
++		return;
++	}
++	struct stat rootStat;
++	if ( lstat( rootNoSlash.c_str(), &rootStat ) != 0 || !S_ISDIR( rootStat.st_mode ) ) {
++		return;
++	}
++	DIR *rootDir = opendir( rootNoSlash.c_str() );
++	if ( rootDir == NULL ) {
++		return;
++	}
++	int removed = 0;
++	while ( struct dirent *ent = readdir( rootDir ) ) {
++		if ( idStr::Cmp( ent->d_name, "." ) == 0 || idStr::Cmp( ent->d_name, ".." ) == 0 ) {
++			continue;
++		}
++		idStr subPath = rootNoSlash;
++		subPath.Append( PATHSEPERATOR_CHAR );
++		subPath.Append( ent->d_name );
++		struct stat subStat;
++		if ( lstat( subPath.c_str(), &subStat ) != 0 || !S_ISDIR( subStat.st_mode ) ) {
++			continue;
++		}
++		DIR *subDir = opendir( subPath.c_str() );
++		if ( subDir == NULL ) {
++			continue;
++		}
++		while ( struct dirent *fent = readdir( subDir ) ) {
++			if ( !FS_IsStagedDownloadTempName( fent->d_name ) ) {
++				continue;
++			}
++			idStr filePath = subPath;
++			filePath.Append( PATHSEPERATOR_CHAR );
++			filePath.Append( fent->d_name );
++			struct stat fileStat;
++			if ( lstat( filePath.c_str(), &fileStat ) == 0 && S_ISREG( fileStat.st_mode ) ) {
++				if ( unlink( filePath.c_str() ) == 0 ) {
++					removed++;
++				}
++			}
++		}
++		closedir( subDir );
++	}
++	closedir( rootDir );
++	if ( removed > 0 ) {
++		common->Printf( "Swept %d stale staged download temp %s\n", removed, removed == 1 ? "file" : "files" );
++	}
++}
++#endif
++
++void FS_RemoveStagedDownloadFile( const char *tempOSPath ) {
++	if ( tempOSPath != NULL && tempOSPath[ 0 ] != '\0' ) {
++		fileSystem->RemoveExplicitFile( tempOSPath );
++	}
++}
++
++bool idFileSystemLocal::HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] ) const {
++	if ( pureChecksums == NULL ) {
++		return false;
++	}
++	for ( int i = 0; i < MAX_PURE_PAKS && pureChecksums[ i ] != 0; i++ ) {
++		pack_t *pack = const_cast<idFileSystemLocal *>( this )->GetPackForChecksum( pureChecksums[ i ], true );
++		if ( pack == NULL || IsGameDirPack( pack, OPENQ4_GAMEDIR ) ) {
++			return false;
++		}
++	}
++	return true;
++}
++
++bool FS_HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] ) {
++	return fileSystemLocal.HasAllPureChecksumsMounted( pureChecksums );
++}
++
+ /*
+ ===============
+ idFileSystemLocal::AddUnique
+@@ -7769,6 +8324,7 @@ fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChe
+ 		*missingGamePakChecksum = gamePakChecksums[ 0 ];
+ 		return PURE_NODLL;
+ 	}
++	*matchedGamePakChecksum = resolvedGamePak;
+ 
+ 	if ( pureChecksums[ 0 ] == 0 ) {
+ 		ClearPureChecksums();
+@@ -8297,6 +8853,18 @@ void idFileSystemLocal::Init( void ) {
+ 		fs_game.GetString(),
+ 		fs_game_base.GetString() );
+ 
++#ifndef WIN32
++	static bool sweptStaleDownloads = false;
++	if ( !sweptStaleDownloads ) {
++		sweptStaleDownloads = true;
++		const char *sweepRoot = fs_savepath.GetString();
++		if ( sweepRoot == NULL || sweepRoot[ 0 ] == '\0' ) {
++			sweepRoot = fs_homepath.GetString();
++		}
++		FS_SweepStaleStagedDownloads( sweepRoot );
++	}
++#endif
++
+ 	// try to start up normally
+ 	Startup( );
+ 
+@@ -8799,7 +9367,7 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
+         ( !idStr::Icmp( relativePath, "default.cfg" ) || !idStr::Icmp( relativePath, "guis/mainmenu.gui" ) ||
+           !idStr::Icmp( relativePath, "guis/arena_menu.gui" ) || !idStr::Icmp( relativePath, "guis/campaign_menu.gui" ) ||
+           !idStr::Icmpn( relativePath, "guis/menu/", 10 ) );
+-	const bool protectRetailModUI = FS_IsRetail285UIProtected() && FS_IsProtectedRetailUIPath( relativePath );
++	const bool protectRetailModUI = FS_IsProtectedRetailUIPath( relativePath ) && FS_IsRetail285UIProtected();
+ 	for ( search = searchPaths; search; search = search->next ) {
+         if ( protectCampaignNavigation &&
+              ( (search->dir && !search->dir->gamedir.Icmp( "q4xbase" )) ||
+@@ -9491,7 +10059,127 @@ dword BackgroundDownloadThread( void *parms ) {
+ 			}
+ 			bgl->completed = true;
+ 		} else if ( bgl->opcode == DLTYPE_URL ) {
+-#if ID_ENABLE_CURL
++#if !defined( ID_DEDICATED ) && !defined( WIN32 )
++			dlStatus_t expectedStatus = DL_WAIT;
++			if ( !bgl->url.status.compare_exchange_strong( expectedStatus, DL_INPROGRESS ) ) {
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				idStr::Copynz( bgl->url.dlerror,
++					expectedStatus == DL_ABORTING ? "download cancelled" : "invalid download state",
++					MAX_STRING_CHARS );
++				bgl->completed = true;
++				continue;
++			}
++			bgl->url.dlerror[ 0 ] = '\0';
++			bgl->url.dlnow = 0;
++			bgl->url.dltotal = bgl->url.expectedSize > 0 ? bgl->url.expectedSize : 0;
++			const uint64_t capBytes = static_cast<uint64_t>( FS_GetDownloadMaxBytes() );
++			if ( bgl->url.expectedSize > 0 && static_cast<uint64_t>( bgl->url.expectedSize ) > capBytes ) {
++				idStr::Copynz( bgl->url.dlerror, "download exceeds maximum allowed size", MAX_STRING_CHARS );
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			const uint64_t maxBytes = bgl->url.expectedSize > 0 ? static_cast<uint64_t>( bgl->url.expectedSize ) : capBytes;
++			FILE *fp = bgl->f != NULL ? static_cast<idFile_Permanent *>( bgl->f )->GetFilePtr() : NULL;
++			uint64_t bytesWritten = 0;
++			bool writeError = false;
++			auto clampInt = []( uint64_t v ) -> int {
++				return v >= static_cast<uint64_t>( idMath::INT_MAX ) ? idMath::INT_MAX : static_cast<int>( v );
++			};
++			const sysHttpsResult_t res = Sys_PakHttpGet(
++				bgl->url.url.c_str(),
++				maxBytes,
++				[&]( const void *data, std::size_t bytes ) -> bool {
++					if ( bgl->url.status.load() == DL_ABORTING || Sys_IsCurrentThreadStopRequested() ) {
++						return false;
++					}
++					if ( fp != NULL && bytes > 0 ) {
++						const size_t written = fwrite( data, 1, bytes, fp );
++						if ( written != bytes ) {
++							writeError = true;
++							return false;
++						}
++					}
++					bytesWritten += static_cast<uint64_t>( bytes );
++					const int nowClamped = clampInt( bytesWritten );
++					if ( bgl->url.expectedSize > 0 ) {
++						bgl->url.dltotal = bgl->url.expectedSize;
++						bgl->url.dlnow = Min( nowClamped, bgl->url.expectedSize );
++					} else {
++						bgl->url.dlnow = nowClamped;
++					}
++					return true;
++				},
++				[&]( std::uint64_t received, std::uint64_t total ) -> bool {
++					if ( bgl->url.status.load() == DL_ABORTING || Sys_IsCurrentThreadStopRequested() ) {
++						return false;
++					}
++					const int nowClamped = clampInt( received );
++					if ( bgl->url.expectedSize > 0 ) {
++						bgl->url.dltotal = bgl->url.expectedSize;
++						bgl->url.dlnow = Min( nowClamped, bgl->url.expectedSize );
++					} else {
++						bgl->url.dltotal = clampInt( total );
++						bgl->url.dlnow = nowClamped;
++					}
++					return true;
++				} );
++			if ( writeError ) {
++				idStr::Copynz( bgl->url.dlerror, "failed to write downloaded pak data to disk", MAX_STRING_CHARS );
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			if ( res.cancelled || bgl->url.status.load() == DL_ABORTING || Sys_IsCurrentThreadStopRequested() ) {
++				idStr::Copynz( bgl->url.dlerror, "download cancelled", MAX_STRING_CHARS );
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			if ( !res.ok ) {
++				idStr::Copynz( bgl->url.dlerror, res.error.empty() ? "HTTP download failed" : res.error.c_str(), MAX_STRING_CHARS );
++				bgl->url.dlstatus = res.status != 0 ? res.status : -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			if ( bytesWritten == 0 ) {
++				idStr::Copynz( bgl->url.dlerror, "downloaded file is empty", MAX_STRING_CHARS );
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			if ( bgl->url.expectedSize > 0 && bytesWritten != static_cast<uint64_t>( bgl->url.expectedSize ) ) {
++				idStr::snPrintf( bgl->url.dlerror, MAX_STRING_CHARS,
++					"download size mismatch: received %llu bytes, expected %d",
++					static_cast<unsigned long long>( bytesWritten ), bgl->url.expectedSize );
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			if ( fp != NULL && ( fflush( fp ) != 0 || ferror( fp ) != 0 ) ) {
++				idStr::Copynz( bgl->url.dlerror, "failed to flush downloaded pak file", MAX_STRING_CHARS );
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				bgl->completed = true;
++				continue;
++			}
++			expectedStatus = DL_INPROGRESS;
++			if ( !bgl->url.status.compare_exchange_strong( expectedStatus, DL_DONE ) ) {
++				bgl->url.dlstatus = -1;
++				bgl->url.status = DL_FAILED;
++				idStr::Copynz( bgl->url.dlerror,
++					expectedStatus == DL_ABORTING ? "download cancelled" : "invalid download completion state",
++					MAX_STRING_CHARS );
++			}
++			bgl->completed = true;
++#elif ID_ENABLE_CURL
+ 			dlStatus_t expectedStatus = DL_WAIT;
+ 			if ( !bgl->url.status.compare_exchange_strong( expectedStatus, DL_INPROGRESS ) ) {
+ 				bgl->url.dlstatus = -1;
+diff --git a/src/framework/FileSystem.h b/src/framework/FileSystem.h
+index dfb19b6..064695c 100644
+--- a/src/framework/FileSystem.h
++++ b/src/framework/FileSystem.h
+@@ -543,6 +543,14 @@ bool						FS_FilePack( const char *relativePath, int &checksum, idStr &gameDir )
+ // Verify a downloaded pk4's checksum before mounting it on searchPaths so a
+ // mismatched download is closed and unmounted immediately and can be deleted.
+ int							FS_AddVerifiedZipFile( const char *path, int expectedChecksum );
++int							FS_GetDownloadMaxBytes( void );
++bool						FS_IsProtectedDownloadPakPath( const char *relativePath );
++bool						FS_IsProtectedDownloadPakChecksum( int checksum );
++bool						FS_PakExistsInAnySearchRoot( const char *relativePath );
++bool						FS_OpenStagedDownloadFile( const char *relativePath, idFile **outFile, idStr &outTempOSPath, idStr &outError );
++bool						FS_VerifyAndCommitDownloadedPak( const char *tempOSPath, const char *relativePath, int expectedChecksum, int expectedSize, int maxBytes, int &outActualChecksum, idStr &outError );
++void						FS_RemoveStagedDownloadFile( const char *tempOSPath );
++bool						FS_HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] );
+ fsPureReply_t				FS_SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
+ void						FS_GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
+ bool						FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index e097be2..d19aa30 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -2393,7 +2393,7 @@ void idSessionLocal::StartMenu( bool playIntro ) {
+ 		SetGUI( NULL, NULL );
+ 		return;
+ 	}
+-	if ( !mapSpawned && !readDemo && !idAsyncNetwork::server.IsActive() &&
++	if ( !insideUpdateScreen && !mapSpawned && !readDemo && !idAsyncNetwork::server.IsActive() &&
+ 			idAsyncNetwork::client.RestoreRetail285ModOnMenuReturn() ) {
+ 		return;
+ 	}
+@@ -6858,7 +6858,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+ 		}
+ 		return;
+ 	}
+-	SelectMessageBox( false );	// the progress bar is the stock box's
++	SelectMessageBox( true );
+ 
+ 	guiMsg->SetStateString( "visible_msgbox", "1" );
+ 	guiMsg->SetStateString( "visible_waitbox", "0" );
+@@ -6874,9 +6874,12 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+ 	guiMsg->SetStateString( "title", title );
+ 	guiMsg->SetStateString( "message", "Connecting.." );
+ 
++	msgFireBack[ 0 ] = "";
++	msgFireBack[ 1 ] = "";
+ 	guiMsgRestore = guiActive;
+ 	openq4::NativeInputBeforeSessionChange();
+ 	guiActive = guiMsg;
++	guiActive->Activate( true, common->GetPresentationTime() );
+ 	msgRunning = true;
+ 
+ 	while ( 1 ) {
+@@ -6886,6 +6889,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+ 				openq4::NativeInputBeforeSessionChange();
+ 				guiActive = guiMsgRestore;
+ 				guiMsgRestore = NULL;
++				msgRunning = false;
+ 				return;
+ 			} else if ( bgl->url.dltotal != dltotal || bgl->url.dlnow != dlnow ) {
+ 				dltotal = bgl->url.dltotal;
+@@ -6898,25 +6902,17 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+ 					sBW = "-- KB/s";
+ 				}
+ 				if ( dltotal ) {
++					const int pct = idMath::ClampInt( 0, 100, static_cast<int>( ( static_cast<int64>( dlnow ) * 100 ) / dltotal ) );
+ 					sTotal.BestUnit( "%.2f", dltotal, MEASURE_SIZE );
+ 					if ( lapsed < 2000 ) {
+-						sMsg = sNow;
+-						sMsg += " / ";
+-						sMsg += sTotal;
++						sMsg = va( "%s / %s (%d%%)", sNow.c_str(), sTotal.c_str(), pct );
+ 					} else {
+ 						if ( dlnow > 0 ) {
+ 							sETA = va( "%.0f sec", ( (float)dltotal / (float)dlnow - 1.0f ) * lapsed / 1000 );
+ 						} else {
+ 							sETA = "-- sec";
+ 						}
+-						sMsg = sNow;
+-						sMsg += " / ";
+-						sMsg += sTotal;
+-						sMsg += " ( ";
+-						sMsg += sBW;
+-						sMsg += " - ";
+-						sMsg += sETA;
+-						sMsg += " )";
++						sMsg = va( "%s / %s (%d%% - %s - %s)", sNow.c_str(), sTotal.c_str(), pct, sBW.c_str(), sETA.c_str() );
+ 					}
+ 				} else {
+ 					if ( lapsed < 2000 ) {
+@@ -6944,6 +6940,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+ 		guiMsgRestore = guiActive;
+ 		openq4::NativeInputBeforeSessionChange();
+ 		guiActive = guiMsg;
++		guiActive->Activate( true, common->GetPresentationTime() );
+ 		msgRunning = true;
+ 	}
+ }
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index 3aef666..b4b6132 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -41,14 +41,23 @@ If you have questions concerning this license or the applicable additional terms
+ #include "../Updater.h"
+ #include "../../sys/NetworkEndpoint.h"
+ #include "../../sys/URLPolicy.h"
++#if !defined( ID_DEDICATED ) && !defined( WIN32 )
++#include "../../sys/sys_update.h"
++#endif
+ 
+ #include <cstdint>
++#include <string>
+ 
+ static const int ASYNC_CLIENT_MAX_NETWORK_TIME = idMath::INT_MAX - 65536;
+ static const int ASYNC_CLIENT_MAX_PREDICTION_MSEC = 60000;
+ static const int RETAIL_285_MIN_FRAME_MSEC = 4;
+ static const int RETAIL_285_MAX_FRAME_MSEC = 34;
+ static const int RETAIL_285_MAX_KEY_FILE_BYTES = 4096;
++static const int RETAIL_DL_INITIAL_BATCH_SIZE = 4;
++static const int RETAIL_DL_BATCH_TIMEOUT_MSEC = 1500;
++static const int RETAIL_DL_MAX_BATCH_RETRIES = 3;
++static const int RETAIL_DL_TRUNCATE_URL_BYTES = 960;
++static const int64 RETAIL_DL_MAX_TOTAL_BYTES = 2147483648LL;
+ 
+ static ID_INLINE int AsyncClient_MaxNetworkGameFrame() {
+ 	const std::int64_t msecNumerator = common->GetUserCmdMsecNumerator();
+@@ -400,6 +409,55 @@ static bool AsyncClient_IsSafeDownloadPath( const char *path ) {
+ 	}
+ }
+ 
++static bool AsyncClient_IsAllowedRetailDownloadPath( const char *path, const char *fsGame, const char *fsGameBase ) {
++	if ( !AsyncClient_IsSafeDownloadPath( path ) ) {
++		return false;
++	}
++	const char *slash = strchr( path, '/' );
++	if ( slash == NULL || slash == path || strchr( slash + 1, '/' ) != NULL ) {
++		return false;
++	}
++	if ( slash[ 1 ] == '\0' || slash[ 1 ] == '.' ) {
++		return false;
++	}
++	idStr gameDir;
++	gameDir.Append( path, static_cast<int>( slash - path ) );
++	if ( !gameDir.Icmp( OPENQ4_GAMEDIR ) || !gameDir.Icmp( "q4xbase" ) ) {
++		return false;
++	}
++	if ( !gameDir.Icmp( BASE_GAMEDIR ) ) {
++		return true;
++	}
++	if ( fsGame != NULL && fsGame[ 0 ] != '\0' && !gameDir.Icmp( fsGame ) ) {
++		return true;
++	}
++	if ( fsGameBase != NULL && fsGameBase[ 0 ] != '\0' && !gameDir.Icmp( fsGameBase ) ) {
++		return true;
++	}
++	return false;
++}
++
++static bool AsyncClient_HTTPURLHasPath( const char *url ) {
++	if ( !idURLPolicy::IsAllowedHTTPURL( url ) ) {
++		return false;
++	}
++	const char *cursor = idURLPolicy::ASCIIStartsWith( url, "https://" ) ? ( url + 8 ) : ( url + 7 );
++	while ( *cursor != '\0' && *cursor != '/' && *cursor != '?' && *cursor != '#' ) {
++		cursor++;
++	}
++	return *cursor == '/' && cursor[ 1 ] != '\0';
++}
++
++static const char *AsyncClient_LocalizedOrFallback( const char *token, const char *fallback ) {
++	if ( common != NULL && common->GetLanguageDict() != NULL && token != NULL ) {
++		const char *localized = common->GetLanguageDict()->GetString( token );
++		if ( localized != NULL && localized[ 0 ] != '\0' && idStr::Icmp( localized, token ) != 0 ) {
++			return localized;
++		}
++	}
++	return fallback;
++}
++
+ static void AsyncClient_CloseBackgroundDownloadFile( backgroundDownload_t &download ) {
+ 	if ( !download.completed.load() ) {
+ 		download.url.status.store( DL_ABORTING );
+@@ -443,6 +501,18 @@ idAsyncClient::idAsyncClient( void ) {
+ 	pendingRetail285Reconnect = false;
+ 	memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
++	retailDlNegotiating = false;
++	retailDlActive = false;
++	retailDlPureGamePak = 0;
++	memset( retailDlPureChecksums, 0, sizeof( retailDlPureChecksums ) );
++	memset( retailDlPendingChecksums, 0, sizeof( retailDlPendingChecksums ) );
++	retailDlPendingCount = 0;
++	retailDlNextIndex = 0;
++	retailDlBatchCount = 0;
++	retailDlBatchCap = RETAIL_DL_INITIAL_BATCH_SIZE;
++	retailDlBatchSendTime = 0;
++	retailDlBatchRetries = 0;
++	retailDlCollectedBytes = 0;
+ 	Clear();
+ }
+ 
+@@ -597,6 +667,27 @@ void idAsyncClient::Clear( void ) {
+ 	memset( dlChecksums, 0, sizeof( int ) * MAX_PURE_PAKS );
+ 	currentDlSize = 0;
+ 	totalDlSize = 0;
++	ClearRetailDownloadState();
++}
++
++void idAsyncClient::ClearRetailDownloadState( void ) {
++	retailDlNegotiating = false;
++	retailDlActive = false;
++	retailDlPureGamePak = 0;
++	memset( retailDlPureChecksums, 0, sizeof( retailDlPureChecksums ) );
++	memset( retailDlPendingChecksums, 0, sizeof( retailDlPendingChecksums ) );
++	for ( int i = 0; i < MAX_PURE_PAKS; i++ ) {
++		retailDlPendingPaths[ i ].Clear();
++	}
++	retailDlPendingCount = 0;
++	retailDlNextIndex = 0;
++	retailDlBatchCount = 0;
++	retailDlBatchCap = RETAIL_DL_INITIAL_BATCH_SIZE;
++	retailDlBatchSendTime = 0;
++	retailDlBatchRetries = 0;
++	retailDlCollected.Clear();
++	retailDlCollectedBytes = 0;
++	retailDlMissingSummary.Clear();
+ }
+ 
+ /*
+@@ -635,6 +726,7 @@ void idAsyncClient::Shutdown( void ) {
+ 	guiNetMenu = NULL;
+ 	backgroundDownload.url.url.Clear();
+ 	dlList.Clear();
++	ClearRetailDownloadState();
+ }
+ 
+ /*
+@@ -956,12 +1048,14 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 	memset( dlChecksums, 0, sizeof( int ) * MAX_PURE_PAKS );
+ 	currentDlSize = 0;
+ 	totalDlSize = 0;
++	ClearRetailDownloadState();
+ 	guiNetMenu = NULL;
+ }
+ 
+ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+ 	if ( !retail285AutoSwitchedMod || active || clientState == CS_PURERESTART ||
+-		 retail285Reloading || pendingRetail285Reconnect ) {
++		 retail285Reloading || pendingRetail285Reconnect ||
++		 retailDlNegotiating || retailDlActive || dlList.Num() > 0 || !backgroundDownload.completed.load() ) {
+ 		return false;
+ 	}
+ 	if ( idAsyncNetwork::multiViewDemo.IsPlaying() || idAsyncNetwork::server.IsActive() ) {
+@@ -3693,10 +3787,29 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
+ 			if ( missingCount > maxListedInPopup ) {
+ 				popupMsg += va( " (+%d more)", missingCount - maxListedInPopup );
+ 			}
+-			ClearPendingPackets();
+-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+-			session->StopBox();
+-			session->MessageBox( MSG_OK, popupMsg.c_str(), "Missing Required Files", false );
++			if ( idAsyncNetwork::clientDownload.GetInteger() == 0 ) {
++				ClearPendingPackets();
++				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++				session->StopBox();
++				session->MessageBox( MSG_OK, popupMsg.c_str(), "Missing Required Files", false );
++				return false;
++			}
++			if ( clientState >= CS_CONNECTED ) {
++				pendingRetail285Reconnect = true;
++				pendingRetail285Address = serverAddress;
++				AsyncClient_SetRetail285CVar( true );
++				struct retailReloadGuard_t {
++					bool &flag;
++					explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++					~retailReloadGuard_t() { flag = false; }
++				} reloadGuard( retail285Reloading );
++				cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "reconnect\n" );
++				return false;
++			}
++			if ( retailDlNegotiating ) {
++				return false;
++			}
++			StartRetailDownloadNegotiation( from, inChecksums, inPaths, pakCount, matchedGamePakChecksum, missingChecksums, missingCount, popupMsg );
+ 			return false;
+ 		}
+ 		case PURE_NODLL:
+@@ -4142,6 +4255,10 @@ void idAsyncClient::SetupConnection( void ) {
+ 	byte		msgBuf[MAX_MESSAGE_SIZE];
+ 
+ 	int resendTime = SETUP_CONNECTION_RESEND_TIME;
++	if ( retail285Mode && clientState == CS_CONNECTING && retailDlNegotiating ) {
++		UpdateRetailDownloadNegotiation();
++		return;
++	}
+ 	if ( retail285Mode && clientState == CS_CONNECTING && retailAuthPending && retailAuthGuid[ 0 ] == '\0' ) {
+ 		resendTime = ( retailAuthRetries <= 1 ) ? RETAIL_AUTH_INITIAL_RETRY_MSEC : RETAIL_AUTH_BACKOFF_RETRY_MSEC;
+ 	}
+@@ -4557,6 +4674,22 @@ void idAsyncClient::HandleDownloads( void ) {
+ 	if ( backgroundDownload.completed ) {
+ 		// only enter these if the download slot is free
+ 		if ( dlList.Num() ) {
++			const bool wasRetailDl = retailDlActive;
++#if !defined( ID_DEDICATED ) && !defined( WIN32 )
++			std::string httpUnavailableReason;
++			if ( !Sys_PakHttpAvailable( httpUnavailableReason ) ) {
++				const char *reason = httpUnavailableReason.empty() ? "libcurl is unavailable" : httpUnavailableReason.c_str();
++				common->Warning( "HTTP pak download unavailable: %s", reason );
++				if ( wasRetailDl ) {
++					AbortRetailDownload( "Download Failed", va( "HTTP pak downloads are unavailable: %s", reason ) );
++				} else {
++					dlList.Clear();
++					session->MessageBox( MSG_OK, va( "HTTP pak downloads are unavailable: %s", reason ),
++						AsyncClient_LocalizedOrFallback( "#str_07216", "Download Failed" ), true );
++				}
++				return;
++			}
++#endif
+ 
+ 			int numPaks = dlList.Num();
+ 			int pakCount = 1;
+@@ -4570,27 +4703,34 @@ void idAsyncClient::HandleDownloads( void ) {
+ 					dlList.RemoveIndex( 0 );
+ 					continue;
+ 				}
+-				common->Printf( "start download for %s\n", dlList[ 0 ].url.c_str() );
+-
+-				idFile_Permanent *f = static_cast< idFile_Permanent *>( fileSystem->MakeTemporaryFile( ) );
+-				if ( !f ) {
+-					common->Warning( "could not create temporary file" );
+-					dlList.Clear();
++				common->Printf( "start download for %s (%s)\n", dlList[ 0 ].filename.c_str(), dlList[ 0 ].url.c_str() );
++
++				idFile *stagedFile = NULL;
++				idStr tempOSPath;
++				idStr stageError;
++				if ( !FS_OpenStagedDownloadFile( dlList[ 0 ].filename.c_str(), &stagedFile, tempOSPath, stageError ) ) {
++					common->Warning( "refused staged download for '%s': %s", dlList[ 0 ].filename.c_str(), stageError.c_str() );
++					if ( wasRetailDl ) {
++						AbortRetailDownload( "Download Failed", stageError.c_str() );
++					} else {
++						dlList.Clear();
++						session->MessageBox( MSG_OK, stageError.c_str(),
++							AsyncClient_LocalizedOrFallback( "#str_07216", "Download Failed" ), true );
++					}
+ 					return;
+ 				}
+ 
+ 				backgroundDownload.completed = false;
+ 				backgroundDownload.opcode = DLTYPE_URL;
+-				backgroundDownload.f = f;
++				backgroundDownload.f = stagedFile;
+ 				backgroundDownload.url.status = DL_WAIT;
+ 				backgroundDownload.url.expectedSize = dlList[ 0 ].size;
+ 				backgroundDownload.url.dlnow = 0;
+-				backgroundDownload.url.dltotal = 0;
++				backgroundDownload.url.dltotal = dlList[ 0 ].size;
+ 				backgroundDownload.url.url = dlList[ 0 ].url;
+ 				fileSystem->BackgroundDownload( &backgroundDownload );
+ 				idStr dltitle;
+-				// "Downloading %s"
+-				const char *downloadFormat = common->GetLanguageDict()->GetString( "#str_07213" );
++				const char *downloadFormat = AsyncClient_LocalizedOrFallback( "#str_07213", "Downloading %s" );
+ 				const char *downloadPlaceholder = strstr( downloadFormat, "%s" );
+ 				if ( downloadPlaceholder != NULL ) {
+ 					dltitle.Append( downloadFormat, static_cast<int>( downloadPlaceholder - downloadFormat ) );
+@@ -4604,121 +4744,97 @@ void idAsyncClient::HandleDownloads( void ) {
+ 				if ( numPaks > 1 ) {
+ 					dltitle += va( " (%d/%d)", pakCount, numPaks );
+ 				}
+-				if ( totalDlSize ) {
+-					progress_start = (int)( (float)currentDlSize * 100.0f / (float)totalDlSize );
+-					progress_end = (int)( (float)( currentDlSize + dlList[ 0 ].size ) * 100.0f / (float)totalDlSize );
++				if ( totalDlSize > 0 ) {
++					progress_start = static_cast<int>( ( static_cast<double>( currentDlSize ) * 100.0 ) / static_cast<double>( totalDlSize ) );
++					progress_end = static_cast<int>( ( static_cast<double>( currentDlSize + dlList[ 0 ].size ) * 100.0 ) / static_cast<double>( totalDlSize ) );
+ 				} else {
+ 					progress_start = 0;
+ 					progress_end = 100;
+ 				}
+ 				session->DownloadProgressBox( &backgroundDownload, dltitle, progress_start, progress_end );
++				AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+ 				if ( dlList.Num() == 0 ) {
+-					AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
++					FS_RemoveStagedDownloadFile( tempOSPath.c_str() );
+ 					return;
+ 				}
+-				if ( backgroundDownload.url.status == DL_DONE ) {				
+-					idFile		*saveas;
+-					const int	CHUNK_SIZE = 1024 * 1024;
+-					byte		*buf;
+-					int			remainlen;
+-					int			readlen;
+-					int			retlen;
+-					int			checksum;
+-
+-					common->Printf( "file downloaded\n" );
+-					idStr finalPath = cvarSystem->GetCVarString( "fs_savepath" );
+-					finalPath.AppendPath( dlList[ 0 ].filename );
+-					idFile *existingDestination = fileSystem->OpenExplicitFileRead( finalPath );
+-					if ( existingDestination ) {
+-						fileSystem->CloseFile( existingDestination );
+-						common->Warning( "refusing to replace existing download destination '%s'", finalPath.c_str() );
+-						AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+-						dlList.Clear();
+-						session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+-						return;
+-					}
+-					fileSystem->CreateOSPath( finalPath );
+-					// do the final copy ourselves so we do by small chunks in case the file is big
+-					saveas = fileSystem->OpenExplicitFileWrite( finalPath );
+-					if ( !saveas ) {
+-						common->Warning( "could not open download destination '%s'", finalPath.c_str() );
+-						AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+-						dlList.Clear();
+-						session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+-						return;
+-					}
+-					buf = (byte*)Mem_Alloc( CHUNK_SIZE );
+-					if ( !buf ) {
+-						common->Warning( "could not allocate copy buffer for download '%s'", finalPath.c_str() );
+-						AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+-						fileSystem->CloseFile( saveas );
+-						fileSystem->RemoveExplicitFile( finalPath );
+-						dlList.Clear();
+-						session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+-						return;
+-					}
+-					f->Seek( 0, FS_SEEK_END );
+-					remainlen = f->Tell();
+-					f->Seek( 0, FS_SEEK_SET );
+-					bool copyFailed = remainlen < 0;
+-					while ( !copyFailed && remainlen > 0 ) {
+-						readlen = Min( remainlen, CHUNK_SIZE );
+-						retlen = f->Read( buf, readlen );
+-						if ( retlen != readlen ) {
+-							common->Warning( "short read %d of %d while saving download '%s'", retlen, readlen, finalPath.c_str() );
+-							copyFailed = true;
+-							break;
+-						}
+-						retlen = saveas->Write( buf, readlen );
+-						if ( retlen != readlen ) {
+-							common->Warning( "short write %d of %d while saving download '%s'", retlen, readlen, finalPath.c_str() );
+-							copyFailed = true;
+-							break;
++				if ( backgroundDownload.url.status == DL_DONE ) {
++					int actualChecksum = 0;
++					idStr verifyError;
++					if ( !FS_VerifyAndCommitDownloadedPak(
++							tempOSPath.c_str(),
++							dlList[ 0 ].filename.c_str(),
++							dlList[ 0 ].checksum,
++							dlList[ 0 ].size,
++							FS_GetDownloadMaxBytes(),
++							actualChecksum,
++							verifyError ) ) {
++						FS_RemoveStagedDownloadFile( tempOSPath.c_str() );
++						common->Warning( "downloaded pak verification failed: %s", verifyError.c_str() );
++						if ( wasRetailDl ) {
++							AbortRetailDownload( "Download Failed", verifyError.c_str() );
++						} else {
++							dlList.Clear();
++							session->MessageBox( MSG_OK, verifyError.c_str(),
++								AsyncClient_LocalizedOrFallback( "#str_07216", "Download Failed" ), true );
+ 						}
+-						remainlen -= readlen;
+-					}
+-					AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+-					fileSystem->CloseFile( saveas );
+-					Mem_Free( buf );
+-					if ( copyFailed ) {
+-						fileSystem->RemoveExplicitFile( finalPath );
+-						dlList.Clear();
+-						session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+ 						return;
+ 					}
+-					common->Printf( "saved as %s\n", finalPath.c_str() );
+-					
+-					// verify the checksum before mounting the pk4 on searchPaths
+-					checksum = FS_AddVerifiedZipFile( dlList[ 0 ].filename, dlList[ 0 ].checksum );
+-
+-					// verify the checksum to be what the server says
+-					if ( !checksum || checksum != dlList[ 0 ].checksum ) {
+-						// "pak is corrupted ( checksum 0x%x, expected 0x%x )"
+-						session->MessageBox( MSG_OK, va( common->GetLanguageDict()->GetString( "#str_07214" ) , checksum, dlList[0].checksum ), "Download failed", true );
+-						fileSystem->RemoveExplicitFile( finalPath );
+-						dlList.Clear();
+-						return;
+-					}
+-
++					common->Printf( "verified and mounted downloaded pak %s (0x%08x)\n",
++						dlList[ 0 ].filename.c_str(), static_cast<unsigned int>( actualChecksum ) );
+ 					currentDlSize += dlList[ 0 ].size;
+-					
+ 				} else {
++					FS_RemoveStagedDownloadFile( tempOSPath.c_str() );
+ 					common->Warning( "download failed: %s", dlList[ 0 ].url.c_str() );
+ 					if ( backgroundDownload.url.dlerror[ 0 ] ) {
+ 						common->Warning( "curl error: %s", backgroundDownload.url.dlerror );
+ 					}
+-					AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+-					// "The download failed or was cancelled"
+-					// "Download failed"
+-					session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( "#str_07215" ), common->GetLanguageDict()->GetString( "#str_07216" ), true );
+-					dlList.Clear();
++					if ( wasRetailDl ) {
++						const char *detail = backgroundDownload.url.dlerror[ 0 ] != '\0'
++							? backgroundDownload.url.dlerror
++							: "The download failed or was cancelled.";
++						AbortRetailDownload( "Download Failed",
++							va( "Failed to download %s:\n%s", dlList[ 0 ].filename.c_str(), detail ) );
++					} else {
++						session->MessageBox( MSG_OK,
++							AsyncClient_LocalizedOrFallback( "#str_07215", "The download failed or was cancelled." ),
++							AsyncClient_LocalizedOrFallback( "#str_07216", "Download Failed" ), true );
++						dlList.Clear();
++					}
+ 					return;
+ 				}
+ 
+ 				pakCount++;
+-				dlList.RemoveIndex( 0 );			
++				dlList.RemoveIndex( 0 );
+ 			} while ( dlList.Num() );
+-			
++
++			if ( wasRetailDl ) {
++				int savedPureChecksums[ MAX_PURE_PAKS ];
++				memcpy( savedPureChecksums, retailDlPureChecksums, sizeof( savedPureChecksums ) );
++				const int savedPureGamePak = retailDlPureGamePak;
++				const bool canPureRestart = savedPureChecksums[ 0 ] != 0 && savedPureGamePak != 0 &&
++					FS_HasAllPureChecksumsMounted( savedPureChecksums );
++				ClearRetailDownloadState();
++				pendingRetail285Reconnect = true;
++				pendingRetail285Address = serverAddress;
++				AsyncClient_SetRetail285CVar( true );
++				if ( canPureRestart ) {
++					common->Printf( "retail 2.85 auto-download complete (%d %s); triggering PURE_RESTART (gamePak=0x%08x)\n",
++						numPaks, numPaks == 1 ? "pak" : "paks", static_cast<unsigned int>( savedPureGamePak ) );
++					struct retailReloadGuard_t {
++						bool &flag;
++						explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++						~retailReloadGuard_t() { flag = false; }
++					} reloadGuard( retail285Reloading );
++					cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++					clientState = CS_PURERESTART;
++					fileSystem->SetRestartChecksums( savedPureChecksums, savedPureGamePak );
++					cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
++				} else {
++					cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
++				}
++				return;
++			}
++
+ 			// all downloads successful - do the dew
+ 			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
+ 		}
+@@ -4752,6 +4868,441 @@ bool idAsyncClient::CheckTimeout( void ) {
+ 	return false;
+ }
+ 
++void idAsyncClient::AbortRetailDownload( const char *title, const char *message ) {
++	const idStr savedTitle = title != NULL ? title : "Download Failed";
++	const idStr savedMessage = message != NULL ? message : "Download failed.";
++	ClearRetailDownloadState();
++	dlList.Clear();
++	dlRequest = -1;
++	dlCount = -1;
++	memset( dlChecksums, 0, sizeof( dlChecksums ) );
++	pendingRetail285Reconnect = false;
++	memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
++	if ( active ) {
++		ClearPendingPackets();
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++	} else {
++		AsyncClient_SetRetail285CVar( false );
++		RestoreRetail285ModOnMenuReturn();
++	}
++	session->StopBox();
++	session->MessageBox( MSG_OK, savedMessage.c_str(), savedTitle.c_str(), false );
++}
++
++void idAsyncClient::StartRetailDownloadNegotiation(
++		const netadr_t from,
++		const int inChecksums[ MAX_PURE_PAKS ],
++		const idStr inPaths[ MAX_PURE_PAKS ],
++		int pakCount,
++		int matchedGamePak,
++		const int missingChecksums[ MAX_PURE_PAKS ],
++		int missingCount,
++		const idStr &missingSummary ) {
++	const char *fsGame = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game" ) : "";
++	const char *fsGameBase = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game_base" ) : "";
++
++	ClearRetailDownloadState();
++	if ( missingCount <= 0 || missingCount >= MAX_PURE_PAKS || matchedGamePak == 0 ) {
++		AbortRetailDownload( "Missing Required Files", missingSummary.c_str() );
++		return;
++	}
++
++	for ( int i = 0; i < missingCount; i++ ) {
++		const int cksum = missingChecksums[ i ];
++		const char *path = "";
++		for ( int m = 0; m < pakCount; m++ ) {
++			if ( inChecksums[ m ] == cksum ) {
++				path = inPaths[ m ].c_str();
++				break;
++			}
++		}
++		if ( !AsyncClient_IsAllowedRetailDownloadPath( path, fsGame, fsGameBase ) ||
++			 FS_IsProtectedDownloadPakPath( path ) ||
++			 FS_IsProtectedDownloadPakChecksum( cksum ) ||
++			 FS_PakExistsInAnySearchRoot( path ) ) {
++			common->Warning( "retail 2.85 refusing auto-download for unsafe, protected, or existing pak '%s' (0x%08x)",
++				path, static_cast<unsigned int>( cksum ) );
++			AbortRetailDownload( "Missing Required Files",
++				va( "%s\nRefused unsafe, protected, or existing pak '%s'.", missingSummary.c_str(), path ) );
++			return;
++		}
++		for ( int j = 0; j < i; j++ ) {
++			if ( retailDlPendingPaths[ j ].Icmp( path ) == 0 ) {
++				common->Warning( "retail 2.85 server listed duplicate missing pak path '%s'", path );
++				AbortRetailDownload( "Missing Required Files",
++					va( "%s\nServer listed duplicate pak path '%s'.", missingSummary.c_str(), path ) );
++				return;
++			}
++		}
++		retailDlPendingChecksums[ i ] = cksum;
++		retailDlPendingPaths[ i ] = path;
++	}
++
++	int pureOut = 0;
++	for ( int m = 0; m < pakCount && pureOut < MAX_PURE_PAKS - 1; m++ ) {
++		retailDlPureChecksums[ pureOut++ ] = inChecksums[ m ];
++	}
++	retailDlPureChecksums[ pureOut ] = 0;
++	retailDlPureGamePak = matchedGamePak;
++	retailDlPendingCount = missingCount;
++	retailDlNextIndex = 0;
++	retailDlBatchCap = RETAIL_DL_INITIAL_BATCH_SIZE;
++	retailDlMissingSummary = missingSummary;
++	retailDlNegotiating = true;
++	retailAuthPending = false;
++	retailAuthRetries = 0;
++
++	if ( guiNetMenu != NULL ) {
++		guiNetMenu->SetStateString( "status", va( "Requesting download info from %s (%d %s)...",
++			Sys_NetAdrToString( from ), missingCount, missingCount == 1 ? "pak" : "paks" ) );
++	}
++	SendNextRetailDownloadBatch();
++}
++
++void idAsyncClient::SendNextRetailDownloadBatch( void ) {
++	if ( !retailDlNegotiating || retailDlNextIndex >= retailDlPendingCount ) {
++		return;
++	}
++	const int remaining = retailDlPendingCount - retailDlNextIndex;
++	retailDlBatchCount = Min( remaining, Max( 1, retailDlBatchCap ) );
++	int batchChecksums[ MAX_PURE_PAKS ];
++	for ( int i = 0; i < retailDlBatchCount; i++ ) {
++		batchChecksums[ i ] = retailDlPendingChecksums[ retailDlNextIndex + i ];
++	}
++	batchChecksums[ retailDlBatchCount ] = 0;
++	if ( GetDownloadRequest( batchChecksums, retailDlBatchCount, 0 ) == -1 ) {
++		common->Warning( "OS secure random unavailable; retail download request cancelled" );
++		AbortRetailDownload( "Download Failed", "Secure random generator unavailable." );
++		return;
++	}
++	retailDlBatchRetries = 0;
++	SendCurrentRetailDownloadBatch();
++}
++
++void idAsyncClient::SendCurrentRetailDownloadBatch( void ) {
++	if ( !retailDlNegotiating || dlRequest == -1 || retailDlBatchCount <= 0 ) {
++		return;
++	}
++	byte msgBuf[ MAX_MESSAGE_SIZE ];
++	idBitMsg dlmsg;
++	dlmsg.Init( msgBuf, sizeof( msgBuf ) );
++	dlmsg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++	dlmsg.WriteString( "downloadRequest" );
++	dlmsg.WriteLong( serverChallenge );
++	dlmsg.WriteShort( clientId );
++	dlmsg.WriteLong( dlRequest );
++	dlmsg.WriteLong( 0 );
++	for ( int i = 0; i < retailDlBatchCount; i++ ) {
++		dlmsg.WriteLong( dlChecksums[ i + 1 ] );
++	}
++	dlmsg.WriteLong( 0 );
++	clientPort.SendPacket( serverAddress, dlmsg.GetData(), dlmsg.GetSize() );
++	retailDlBatchSendTime = clientTime;
++	common->Printf( "sending retail 2.85 downloadRequest to %s (paks %d..%d of %d, req=0x%08x)\n",
++		Sys_NetAdrToString( serverAddress ),
++		retailDlNextIndex + 1,
++		retailDlNextIndex + retailDlBatchCount,
++		retailDlPendingCount,
++		static_cast<unsigned int>( dlRequest ) );
++}
++
++void idAsyncClient::UpdateRetailDownloadNegotiation( void ) {
++	if ( !retailDlNegotiating ) {
++		return;
++	}
++	if ( clientTime - retailDlBatchSendTime < RETAIL_DL_BATCH_TIMEOUT_MSEC ) {
++		return;
++	}
++	if ( retailDlBatchRetries < RETAIL_DL_MAX_BATCH_RETRIES ) {
++		retailDlBatchRetries++;
++		SendCurrentRetailDownloadBatch();
++		return;
++	}
++	const idStr summary = retailDlMissingSummary;
++	common->Warning( "retail 2.85 downloadRequest to %s timed out", Sys_NetAdrToString( serverAddress ) );
++	AbortRetailDownload( "Missing Required Files",
++		va( "%s\nNo download response from server.", summary.c_str() ) );
++}
++
++void idAsyncClient::ProcessRetailDownloadInfoMessage( const netadr_t from, const idBitMsg &msg, int srvDlRequest, int infoType ) {
++	char buf[ MAX_STRING_CHARS ];
++	if ( dlRequest == -1 || srvDlRequest != dlRequest ) {
++		common->Warning( "bad retail download id from server %s, ignored", Sys_NetAdrToString( from ) );
++		return;
++	}
++	dlRequest = -1;
++
++	const idStr summary = retailDlMissingSummary;
++	if ( infoType == SERVER_DL_NONE ) {
++		common->Printf( "retail 2.85 server %s does not offer downloads\n", Sys_NetAdrToString( from ) );
++		AbortRetailDownload( "Missing Required Files",
++			va( "%s\nThe server does not offer downloads.", summary.c_str() ) );
++		return;
++	}
++
++	if ( infoType == SERVER_DL_REDIRECT ) {
++		msg.ReadString( buf, MAX_STRING_CHARS );
++		const bool truncatedUrl = msg.IsReadOverflowed();
++		ClearRetailDownloadState();
++		ClearPendingPackets();
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++		if ( truncatedUrl || !idURLPolicy::IsAllowedHTTPURL( buf ) ) {
++			common->Warning( "retail 2.85 server %s supplied an invalid redirect URL; ignored", Sys_NetAdrToString( from ) );
++			session->StopBox();
++			session->MessageBox( MSG_OK,
++				va( "%s\nThe server supplied an invalid download redirect URL.", summary.c_str() ),
++				"Missing Required Files", false );
++			return;
++		}
++		const char *promptFmt = AsyncClient_LocalizedOrFallback( "#str_07217",
++			"You are missing required pak files to connect to this server.\nThe server gave a web page:\n%s\nDo you want to go there now?" );
++		if ( AsyncClient_Answered( session->MessageBox( MSG_YESNO, va( promptFmt, buf ), "Missing Required Files", true, "yes" ) ) ) {
++			sys->OpenURL( buf, true );
++		}
++		return;
++	}
++
++	if ( infoType != SERVER_DL_LIST ) {
++		common->Warning( "retail 2.85 server %s sent unknown downloadInfo type %d", Sys_NetAdrToString( from ), infoType );
++		AbortRetailDownload( "Missing Required Files",
++			va( "%s\nThe server sent an unsupported download reply.", summary.c_str() ) );
++		return;
++	}
++
++	const char *fsGame = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game" ) : "";
++	const char *fsGameBase = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game_base" ) : "";
++	const int maxSingleBytes = FS_GetDownloadMaxBytes();
++	const int expectedTotalSlots = 1 + retailDlBatchCount;
++
++	idList<pakDlEntry_t> batchEntries;
++	int64 batchBytes = 0;
++	int batchUrlBytes = 0;
++	int pakIndex = -1;
++	int slotsSeen = 0;
++	bool sawEnd = false;
++	bool truncated = false;
++	idStr deniedPak;
++
++	while ( true ) {
++		pakIndex++;
++		const int pakDl = msg.ReadByte();
++		if ( msg.IsReadOverflowed() ) {
++			truncated = true;
++			break;
++		}
++		if ( pakDl == SERVER_PAK_END ) {
++			sawEnd = true;
++			break;
++		}
++		if ( pakIndex >= expectedTotalSlots ) {
++			common->Warning( "retail 2.85 server %s sent more download entries than requested", Sys_NetAdrToString( from ) );
++			AbortRetailDownload( "Download Failed", "Server sent more download entries than requested." );
++			return;
++		}
++		if ( pakDl == SERVER_PAK_YES ) {
++			if ( pakIndex == 0 ) {
++				common->Warning( "retail 2.85 server %s offered an unsolicited game-code pak; download rejected", Sys_NetAdrToString( from ) );
++				AbortRetailDownload( "Download Failed", "Server offered an unsolicited game-code pak; download refused." );
++				return;
++			}
++			char fileBuf[ MAX_STRING_CHARS ];
++			char urlBuf[ MAX_STRING_CHARS ];
++			msg.ReadString( fileBuf, sizeof( fileBuf ) );
++			if ( msg.IsReadOverflowed() ) {
++				truncated = true;
++				break;
++			}
++			msg.ReadString( urlBuf, sizeof( urlBuf ) );
++			if ( msg.IsReadOverflowed() ) {
++				truncated = true;
++				break;
++			}
++			const int entrySize = msg.ReadLong();
++			if ( msg.IsReadOverflowed() ) {
++				truncated = true;
++				break;
++			}
++			const int pendingIdx = retailDlNextIndex + pakIndex - 1;
++			const int expectedChecksum = retailDlPendingChecksums[ pendingIdx ];
++			const idStr &expectedPath = retailDlPendingPaths[ pendingIdx ];
++
++			if ( !AsyncClient_IsAllowedRetailDownloadPath( fileBuf, fsGame, fsGameBase ) ||
++				 FS_IsProtectedDownloadPakPath( fileBuf ) ||
++				 FS_IsProtectedDownloadPakChecksum( expectedChecksum ) ||
++				 FS_PakExistsInAnySearchRoot( fileBuf ) ||
++				 idStr::Icmp( fileBuf, expectedPath.c_str() ) != 0 ) {
++				common->Warning( "retail 2.85 server %s sent unsafe or mismatched download path '%s' (expected '%s')",
++					Sys_NetAdrToString( from ), fileBuf, expectedPath.c_str() );
++				AbortRetailDownload( "Download Failed",
++					va( "Server sent unsafe or unexpected download path '%s'.", fileBuf ) );
++				return;
++			}
++
++			const bool httpScheme = idURLPolicy::ASCIIStartsWith( urlBuf, "http://" ) ||
++				idURLPolicy::ASCIIStartsWith( urlBuf, "https://" );
++			if ( !httpScheme ) {
++				common->Warning( "retail 2.85 server %s supplied a non-HTTP(S) download URL for '%s'",
++					Sys_NetAdrToString( from ), expectedPath.c_str() );
++				AbortRetailDownload( "Download Failed",
++					va( "Server supplied a disallowed download URL scheme for '%s'.", expectedPath.c_str() ) );
++				return;
++			}
++
++			batchUrlBytes += static_cast<int>( strlen( urlBuf ) ) + 1;
++			const bool urlWellFormed = idURLPolicy::IsAllowedHTTPURL( urlBuf ) && AsyncClient_HTTPURLHasPath( urlBuf );
++			if ( !urlWellFormed ) {
++				if ( retailDlBatchCount > 1 && ( batchEntries.Num() > 0 || batchUrlBytes >= RETAIL_DL_TRUNCATE_URL_BYTES ) ) {
++					truncated = true;
++					break;
++				}
++				common->Warning( "retail 2.85 server %s supplied an invalid download URL for '%s'",
++					Sys_NetAdrToString( from ), expectedPath.c_str() );
++				AbortRetailDownload( "Download Failed",
++					va( "Server supplied an invalid download URL for '%s'.", expectedPath.c_str() ) );
++				return;
++			}
++
++			if ( entrySize <= 0 || entrySize > maxSingleBytes ||
++				 retailDlCollectedBytes + batchBytes + static_cast<int64>( entrySize ) > RETAIL_DL_MAX_TOTAL_BYTES ) {
++				common->Warning( "retail 2.85 server %s supplied invalid download size %d for '%s'",
++					Sys_NetAdrToString( from ), entrySize, expectedPath.c_str() );
++				AbortRetailDownload( "Download Failed",
++					va( "Server supplied an invalid or oversized download (%d bytes) for '%s'.", entrySize, expectedPath.c_str() ) );
++				return;
++			}
++
++			pakDlEntry_t entry;
++			entry.filename = expectedPath;
++			entry.url = urlBuf;
++			entry.size = entrySize;
++			entry.checksum = expectedChecksum;
++			batchEntries.Append( entry );
++			batchBytes += static_cast<int64>( entrySize );
++			slotsSeen++;
++			common->Printf( "retail 2.85 queued download %s from %s (%d bytes, 0x%08x)\n",
++				entry.filename.c_str(), entry.url.c_str(), entry.size, static_cast<unsigned int>( entry.checksum ) );
++		} else if ( pakDl == SERVER_PAK_NO ) {
++			msg.ReadString( buf, sizeof( buf ) );
++			if ( msg.IsReadOverflowed() ) {
++				truncated = true;
++				break;
++			}
++			if ( pakIndex > 0 ) {
++				const idStr &expectedPath = retailDlPendingPaths[ retailDlNextIndex + pakIndex - 1 ];
++				common->Printf( "retail 2.85 server %s did not offer download for %s (0x%08x)\n",
++					Sys_NetAdrToString( from ), expectedPath.c_str(),
++					static_cast<unsigned int>( retailDlPendingChecksums[ retailDlNextIndex + pakIndex - 1 ] ) );
++				if ( deniedPak.IsEmpty() ) {
++					deniedPak = expectedPath;
++				}
++				slotsSeen++;
++			}
++		} else {
++			common->Warning( "retail 2.85 server %s sent invalid download entry type %d", Sys_NetAdrToString( from ), pakDl );
++			AbortRetailDownload( "Download Failed", "Server sent an invalid download list entry." );
++			return;
++		}
++	}
++
++	const bool replyTruncated = !sawEnd || truncated || slotsSeen < retailDlBatchCount ||
++		( retailDlBatchCount > 1 && batchUrlBytes >= RETAIL_DL_TRUNCATE_URL_BYTES );
++	if ( replyTruncated ) {
++		if ( deniedPak.Length() > 0 ) {
++			AbortRetailDownload( "Missing Required Files",
++				va( "%s\nThe server does not offer '%s' for download.", summary.c_str(), deniedPak.c_str() ) );
++			return;
++		}
++		if ( !truncated && retailDlBatchCount > 1 && batchEntries.Num() > 0 &&
++			 ( !sawEnd || slotsSeen < retailDlBatchCount || batchUrlBytes >= RETAIL_DL_TRUNCATE_URL_BYTES ) ) {
++			batchBytes -= static_cast<int64>( batchEntries[ batchEntries.Num() - 1 ].size );
++			batchEntries.RemoveIndex( batchEntries.Num() - 1 );
++			slotsSeen--;
++		}
++		for ( int i = 0; i < batchEntries.Num(); i++ ) {
++			retailDlCollected.Append( batchEntries[ i ] );
++		}
++		retailDlCollectedBytes += batchBytes;
++		retailDlNextIndex += slotsSeen;
++		const int oldCap = retailDlBatchCap;
++		retailDlBatchCap = Max( 1, retailDlBatchCap / 2 );
++		if ( slotsSeen == 0 && retailDlBatchCap == oldCap ) {
++			AbortRetailDownload( "Download Failed", "Server returned a truncated download list." );
++			return;
++		}
++		common->Printf( "retail 2.85 downloadInfo truncated (accepted %d/%d, urlBytes=%d); retrying remaining with batch size %d\n",
++			slotsSeen, retailDlBatchCount, batchUrlBytes, retailDlBatchCap );
++		SendNextRetailDownloadBatch();
++		return;
++	}
++
++	if ( deniedPak.Length() > 0 ) {
++		AbortRetailDownload( "Missing Required Files",
++			va( "%s\nThe server does not offer '%s' for download.", summary.c_str(), deniedPak.c_str() ) );
++		return;
++	}
++
++	for ( int i = 0; i < batchEntries.Num(); i++ ) {
++		retailDlCollected.Append( batchEntries[ i ] );
++	}
++	retailDlCollectedBytes += batchBytes;
++	retailDlNextIndex += retailDlBatchCount;
++
++	if ( retailDlNextIndex < retailDlPendingCount ) {
++		SendNextRetailDownloadBatch();
++		return;
++	}
++
++	if ( retailDlCollected.Num() == 0 || retailDlCollectedBytes <= 0 ) {
++		AbortRetailDownload( "Missing Required Files",
++			va( "%s\nNo downloadable paks were offered.", summary.c_str() ) );
++		return;
++	}
++
++	idList<pakDlEntry_t> readyDownloads = retailDlCollected;
++	const int64 readyBytes = retailDlCollectedBytes;
++	int savedPureChecksums[ MAX_PURE_PAKS ];
++	memcpy( savedPureChecksums, retailDlPureChecksums, sizeof( savedPureChecksums ) );
++	const int savedPureGamePak = retailDlPureGamePak;
++	const idStr savedSummary = retailDlMissingSummary;
++	const netadr_t savedServerAdr = serverAddress;
++
++	retailDlNegotiating = false;
++	{
++		struct retailReloadGuard_t {
++			bool &flag;
++			explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++			~retailReloadGuard_t() { flag = false; }
++		} reloadGuard( retail285Reloading );
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++	}
++	serverAddress = savedServerAdr;
++
++	if ( idAsyncNetwork::clientDownload.GetInteger() == 1 ) {
++		idStr sizeStr;
++		sizeStr.BestUnit( "%.2f", static_cast<float>( readyBytes ), MEASURE_SIZE );
++		retailDlActive = true;
++		const idStr prompt = va( "Server %s requires %d %s (%s).\nDownload and continue connecting?",
++			Sys_NetAdrToString( serverAddress ),
++			readyDownloads.Num(),
++			readyDownloads.Num() == 1 ? "pak" : "paks",
++			sizeStr.c_str() );
++		if ( !AsyncClient_Answered( session->MessageBox( MSG_YESNO, prompt.c_str(), "Download Required Files", true, "yes" ) ) ) {
++			ClearRetailDownloadState();
++			AsyncClient_SetRetail285CVar( false );
++			RestoreRetail285ModOnMenuReturn();
++			return;
++		}
++	}
++
++	dlList = readyDownloads;
++	totalDlSize = readyBytes;
++	currentDlSize = 0;
++	retailDlActive = true;
++	memcpy( retailDlPureChecksums, savedPureChecksums, sizeof( retailDlPureChecksums ) );
++	retailDlPureGamePak = savedPureGamePak;
++	retailDlMissingSummary = savedSummary;
++}
++
+ /*
+ ===============
+ idAsyncClient::ProcessDownloadInfoMessage
+@@ -4765,6 +5316,18 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
+ 	}
+ 	int				srvDlRequest = msg.ReadLong();
+ 	int				infoType = msg.ReadByte();
++	if ( retail285Mode ) {
++		if ( !retailDlNegotiating ) {
++			common->DPrintf( "ignoring unexpected retail 2.85 downloadInfo from %s\n", Sys_NetAdrToString( from ) );
++			return;
++		}
++		if ( !AsyncClient_SameEndpoint( from, serverAddress ) ) {
++			common->Warning( "ignoring retail 2.85 downloadInfo from unexpected endpoint %s", Sys_NetAdrToString( from ) );
++			return;
++		}
++		ProcessRetailDownloadInfoMessage( from, msg, srvDlRequest, infoType );
++		return;
++	}
+ 	int				pakDl;
+ 	int				pakIndex;
+ 	
+@@ -4958,7 +5521,7 @@ int idAsyncClient::GetDownloadRequest( const int checksums[ MAX_PURE_PAKS ], int
+ 	if ( count != storedChecksumCount ) {
+ 		common->Warning( "download request checksum count %d exceeds storage capacity %d", count, storedChecksumCount );
+ 	}
+-	if ( count != storedChecksumCount || memcmp( dlChecksums + 1, checksums, sizeof( int ) * storedChecksumCount ) || gamePakChecksum != dlChecksums[ 0 ] ) {
++	if ( dlRequest == -1 || dlCount != storedChecksumCount + 1 || count != storedChecksumCount || memcmp( dlChecksums + 1, checksums, sizeof( int ) * storedChecksumCount ) || gamePakChecksum != dlChecksums[ 0 ] ) {
+ 		memset( dlChecksums, 0, sizeof( dlChecksums ) );
+ 		dlChecksums[ 0 ] = gamePakChecksum;
+ 		memcpy( dlChecksums + 1, checksums, sizeof( int ) * storedChecksumCount );
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index f8786bb..293f79e 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -232,8 +232,23 @@ private:
+ 	int					dlChecksums[ MAX_PURE_PAKS ]; // 0-terminated, first element is the game pak checksum or 0
+ 	int					dlCount;		// download-info slots expected: game pak slot plus asset paks
+ 	idList<pakDlEntry_t>dlList;			// list of paks to download, with url and name
+-	int					currentDlSize;
+-	int					totalDlSize;	// for partial progress stuff
++	int64				currentDlSize;
++	int64				totalDlSize;	// for partial progress stuff
++	bool				retailDlNegotiating;
++	bool				retailDlActive;
++	int					retailDlPureChecksums[ MAX_PURE_PAKS ];
++	int					retailDlPureGamePak;
++	int					retailDlPendingChecksums[ MAX_PURE_PAKS ];
++	idStr				retailDlPendingPaths[ MAX_PURE_PAKS ];
++	int					retailDlPendingCount;
++	int					retailDlNextIndex;
++	int					retailDlBatchCount;
++	int					retailDlBatchCap;
++	int					retailDlBatchSendTime;
++	int					retailDlBatchRetries;
++	idList<pakDlEntry_t>retailDlCollected;
++	int64				retailDlCollectedBytes;
++	idStr				retailDlMissingSummary;
+ 
+ 	idDict				savedSyncedCVars;
+ 	bool				hasSavedSyncedCVars;
+@@ -285,6 +300,13 @@ private:
+ 	void				ResumeReconnect( const char *reason );
+ 	bool				StaleDisconnectAfterResume( void ) const;
+ 	void				ProcessDownloadInfoMessage( const netadr_t from, const idBitMsg &msg );
++	void				ProcessRetailDownloadInfoMessage( const netadr_t from, const idBitMsg &msg, int srvDlRequest, int infoType );
++	void				ClearRetailDownloadState( void );
++	void				StartRetailDownloadNegotiation( const netadr_t from, const int inChecksums[ MAX_PURE_PAKS ], const idStr inPaths[ MAX_PURE_PAKS ], int pakCount, int matchedGamePak, const int missingChecksums[ MAX_PURE_PAKS ], int missingCount, const idStr &missingSummary );
++	void				SendNextRetailDownloadBatch( void );
++	void				SendCurrentRetailDownloadBatch( void );
++	void				UpdateRetailDownloadNegotiation( void );
++	void				AbortRetailDownload( const char *title, const char *message );
+ 	int					GetDownloadRequest( const int checksums[ MAX_PURE_PAKS ], int count, int gamePakChecksum );
+ 	void				ClearRemoteConsoleRequest( void );
+ 	void				SendRemoteConsole2Challenge( void );
+diff --git a/src/sys/posix/posix_update.cpp b/src/sys/posix/posix_update.cpp
+index c42c924..30b007b 100644
+--- a/src/sys/posix/posix_update.cpp
++++ b/src/sys/posix/posix_update.cpp
+@@ -16,6 +16,7 @@ version.
+ 
+ #include "../sys_update.h"
+ #include "../PlatformIdentity.h"
++#include "../URLPolicy.h"
+ 
+ #include <cerrno>
+ #include <cstdlib>
+@@ -69,10 +70,12 @@ static constexpr int CURLOPT_WRITEDATA = 10001;
+ static constexpr int CURLOPT_URL = 10002;
+ static constexpr int CURLOPT_ERRORBUFFER = 10010;
+ static constexpr int CURLOPT_USERAGENT = 10018;
++static constexpr int CURLOPT_TIMEOUT = 13;
+ static constexpr int CURLOPT_LOW_SPEED_LIMIT = 19;
+ static constexpr int CURLOPT_LOW_SPEED_TIME = 20;
+ static constexpr int CURLOPT_SSLVERSION = 32;
+ static constexpr int CURLOPT_NOPROGRESS = 43;
++static constexpr int CURLOPT_FAILONERROR = 45;
+ static constexpr int CURLOPT_FOLLOWLOCATION = 52;
+ static constexpr int CURLOPT_XFERINFODATA = 10057;
+ static constexpr int CURLOPT_SSL_VERIFYPEER = 64;
+@@ -87,6 +90,7 @@ static constexpr int CURLOPT_XFERINFOFUNCTION = 20219;
+ static constexpr int CURLOPT_PROTOCOLS_STR = 10318;
+ static constexpr int CURLOPT_REDIR_PROTOCOLS_STR = 10319;
+ static constexpr int CURLINFO_RESPONSE_CODE = 0x200002;
++static constexpr long CURLPROTO_HTTP = 1 << 0;
+ static constexpr long CURLPROTO_HTTPS = 1 << 1;
+ static constexpr long CURL_SSLVERSION_TLSv1_2 = 6;
+ static constexpr int CURLE_OK = 0;
+@@ -291,6 +295,88 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
+ 	return result;
+ }
+ 
++bool Sys_PakHttpAvailable( std::string &reason ) {
++	return Sys_UpdateHttpsAvailable( reason );
++}
++
++sysHttpsResult_t Sys_PakHttpGet( const std::string &url, std::uint64_t maxBytes,
++		const sysHttpsDataFn &onData, const sysHttpsProgressFn &onProgress ) {
++	sysHttpsResult_t result;
++	const curlApi_t &api = CurlApi();
++	if ( api.library == nullptr ) {
++		result.error = api.failure;
++		return result;
++	}
++	if ( maxBytes == 0 ) {
++		result.error = "download size limit is zero";
++		return result;
++	}
++	if ( !idURLPolicy::IsAllowedHTTPURL( url.c_str() ) ) {
++		result.error = "download URL must be bounded HTTP or HTTPS with a host";
++		return result;
++	}
++	CURL *curl = api.easyInit();
++	if ( curl == nullptr ) {
++		result.error = "libcurl could not start a transfer";
++		return result;
++	}
++	char errorBuffer[ CURL_ERROR_SIZE ] = {};
++	transfer_t transfer = { &api, curl, &onData, &onProgress, maxBytes, 0, false, false, false };
++	api.easySetopt( curl, CURLOPT_URL, url.c_str() );
++	api.easySetopt( curl, CURLOPT_ERRORBUFFER, errorBuffer );
++	api.easySetopt( curl, CURLOPT_USERAGENT, "openQ4-pakdl/1" );
++	api.easySetopt( curl, CURLOPT_NOSIGNAL, 1L );
++	const bool noRedirectOk =
++		api.easySetopt( curl, CURLOPT_FOLLOWLOCATION, 0L ) == CURLE_OK &&
++		api.easySetopt( curl, CURLOPT_MAXREDIRS, 0L ) == CURLE_OK;
++	const bool protocolsOk =
++		api.easySetopt( curl, CURLOPT_PROTOCOLS_STR, "http,https" ) == CURLE_OK ||
++		api.easySetopt( curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS ) == CURLE_OK;
++	const bool redirProtocolsOk =
++		api.easySetopt( curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https" ) == CURLE_OK ||
++		api.easySetopt( curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS ) == CURLE_OK;
++	const bool isHttps = idURLPolicy::ASCIIStartsWith( url.c_str(), "https://" );
++	const bool tlsOk = !isHttps || (
++		api.easySetopt( curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2 ) == CURLE_OK &&
++		api.easySetopt( curl, CURLOPT_SSL_VERIFYPEER, 1L ) == CURLE_OK &&
++		api.easySetopt( curl, CURLOPT_SSL_VERIFYHOST, 2L ) == CURLE_OK );
++	const bool failOnErrorOk = api.easySetopt( curl, CURLOPT_FAILONERROR, 1L ) == CURLE_OK;
++	if ( !noRedirectOk || !protocolsOk || !redirProtocolsOk || !tlsOk || !failOnErrorOk ) {
++		api.easyCleanup( curl );
++		result.error = "libcurl rejected required HTTP/HTTPS security options";
++		return result;
++	}
++	api.easySetopt( curl, CURLOPT_CONNECTTIMEOUT, 15L );
++	api.easySetopt( curl, CURLOPT_LOW_SPEED_LIMIT, 1024L );
++	api.easySetopt( curl, CURLOPT_LOW_SPEED_TIME, 30L );
++	api.easySetopt( curl, CURLOPT_TIMEOUT, 3600L );
++	api.easySetopt( curl, CURLOPT_WRITEFUNCTION, &WriteBody );
++	api.easySetopt( curl, CURLOPT_WRITEDATA, &transfer );
++	api.easySetopt( curl, CURLOPT_XFERINFOFUNCTION, &Progress );
++	api.easySetopt( curl, CURLOPT_XFERINFODATA, &transfer );
++	api.easySetopt( curl, CURLOPT_NOPROGRESS, 0L );
++
++	const CURLcode code = api.easyPerform( curl );
++	long status = 0;
++	api.easyGetinfo( curl, CURLINFO_RESPONSE_CODE, &status );
++	api.easyCleanup( curl );
++	result.status = static_cast<int>( status );
++
++	if ( transfer.cancelled ) {
++		result.cancelled = true;
++		result.error = "cancelled";
++	} else if ( ( transfer.httpError || status != 0 ) && ( status < 200 || status >= 300 ) ) {
++		result.error = "the server answered HTTP " + std::to_string( status );
++	} else if ( transfer.tooLarge ) {
++		result.error = "the response is larger than allowed";
++	} else if ( code != CURLE_OK ) {
++		result.error = errorBuffer[ 0 ] != '\0' ? errorBuffer : api.easyStrerror( code );
++	} else {
++		result.ok = true;
++	}
++	return result;
++}
++
+ std::filesystem::path Sys_UpdateExecutablePath( void ) {
+ #if defined( __APPLE__ )
+ 	uint32_t size = 0;
+diff --git a/src/sys/sys_update.h b/src/sys/sys_update.h
+index 5694ff9..0ff7b34 100644
+--- a/src/sys/sys_update.h
++++ b/src/sys/sys_update.h
+@@ -56,6 +56,9 @@ using sysHttpsProgressFn = std::function<bool( std::uint64_t received, std::uint
+ bool					Sys_UpdateHttpsAvailable( std::string &reason );
+ sysHttpsResult_t		Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBytes,
+ 							const sysHttpsDataFn &onData, const sysHttpsProgressFn &onProgress );
++bool					Sys_PakHttpAvailable( std::string &reason );
++sysHttpsResult_t		Sys_PakHttpGet( const std::string &url, std::uint64_t maxBytes,
++							const sysHttpsDataFn &onData, const sysHttpsProgressFn &onProgress );
+ 
+ // The running executable, with full Unicode fidelity.
+ std::filesystem::path	Sys_UpdateExecutablePath( void );

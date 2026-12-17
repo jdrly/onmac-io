@@ -1,0 +1,850 @@
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index 475e254..8414e6c 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
+ #include "ConnectRoster.h"
+ #include "OutOfBandReply.h"
+ #include "Rcon2Protocol.h"
++#include "RetailNetDemo.h"
+ 
+ #include "../ArenaCampaign.h"
+ #include "../GameDirPolicy.h"
+@@ -523,6 +524,7 @@ void idAsyncClient::Clear( void ) {
+ 	connectProtocolKnown = false;
+ 	connectChallengeDeferred = false;
+ 	retail285Mode = false;
++	retailEnteredGame = false;
+ 	retailAuthPending = false;
+ 	retailGameAuthSent = false;
+ 	retailAuthWaitStartTime = -1;
+@@ -831,23 +833,21 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 			game->ResetRconGuiStatus();
+ 		}
+ 
+-		if ( !retail285Mode ) {
+-			// send reliable disconnect to server
+-			msg.Init( msgBuf, sizeof( msgBuf ) );
+-			msg.WriteByte( CLIENT_RELIABLE_MESSAGE_DISCONNECT );
+-			msg.WriteString( "disconnect" );
+-
+-			// openQ4: a full reliable queue is ordinary backpressure, not a programming
+-			// error, and here the connection is already being torn down - there is nothing
+-			// left to salvage by killing the process.  Drop the backlog and carry on.
+-			if ( !channel.SendReliableMessage( msg ) ) {
+-				common->Warning( "client->server reliable message queue is full, disconnecting without notifying the server" );
+-			}
+-
+-			SendEmptyToServer( true );
+-			SendEmptyToServer( true );
+-			SendEmptyToServer( true );
++		// send reliable disconnect to server
++		msg.Init( msgBuf, sizeof( msgBuf ) );
++		msg.WriteByte( CLIENT_RELIABLE_MESSAGE_DISCONNECT );
++		msg.WriteString( "disconnect" );
++
++		// openQ4: a full reliable queue is ordinary backpressure, not a programming
++		// error, and here the connection is already being torn down - there is nothing
++		// left to salvage by killing the process.  Drop the backlog and carry on.
++		if ( !channel.SendReliableMessage( msg ) ) {
++			common->Warning( "client->server reliable message queue is full, disconnecting without notifying the server" );
+ 		}
++
++		SendEmptyToServer( true );
++		SendEmptyToServer( true );
++		SendEmptyToServer( true );
+ 	}
+ 
+ 	if ( clientState != CS_PURERESTART ) {
+@@ -875,6 +875,7 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 	connectProtocolKnown = false;
+ 	connectChallengeDeferred = false;
+ 	retail285Mode = false;
++	retailEnteredGame = false;
+ 	retailAuthPending = false;
+ 	retailGameAuthSent = false;
+ 	retailAuthWaitStartTime = -1;
+@@ -1529,7 +1530,7 @@ void idAsyncClient::DuplicateUsercmds( int frame, int time ) {
+ idAsyncClient::SendUserInfoToServer
+ ==================
+ */
+-void idAsyncClient::SendUserInfoToServer( void ) {
++void idAsyncClient::SendUserInfoToServer( bool forceFull ) {
+ 	idBitMsg	msg;
+ 	byte		msgBuf[MAX_MESSAGE_SIZE];
+ 	idDict		info;
+@@ -1543,7 +1544,7 @@ void idAsyncClient::SendUserInfoToServer( void ) {
+ 	// send reliable client info to server
+ 	msg.Init( msgBuf, sizeof( msgBuf ) );
+ 	msg.WriteByte( CLIENT_RELIABLE_MESSAGE_CLIENTINFO );
+-	msg.WriteDeltaDict( info, &sessLocal.mapSpawnData.userInfo[ clientNum ] );
++	msg.WriteDeltaDict( info, forceFull ? NULL : &sessLocal.mapSpawnData.userInfo[ clientNum ] );
+ 
+ 	// openQ4: a full reliable queue is backpressure, not a programming error, so it
+ 	// must not bring the whole process down through common->Error.  Warn and take the
+@@ -1573,10 +1574,6 @@ void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
+ 	idBitMsg	msg;
+ 	byte		msgBuf[MAX_MESSAGE_SIZE];
+ 
+-	if ( retail285Mode ) {
+-		return;
+-	}
+-
+ 	if ( lastEmptyTime > realTime ) {
+ 		lastEmptyTime = realTime;
+ 	}
+@@ -1655,7 +1652,9 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
+ 	userCmds[index][clientNum].gameFrame = gameFrame;
+ 	userCmds[index][clientNum].gameTime = gameTime;
+ 	// openQ4 MP-22: the command a recording of this view replays its prediction with
+-	idAsyncNetwork::multiViewDemo.CaptureClientUsercmd( userCmds[index][clientNum] );
++	if ( !retail285Mode ) {
++		idAsyncNetwork::multiViewDemo.CaptureClientUsercmd( userCmds[index][clientNum] );
++	}
+ 
+ 	// send the user commands to the server
+ 	msg.Init( msgBuf, sizeof( msgBuf ) );
+@@ -1675,7 +1674,11 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
+ 	msg.WriteByte( numUsercmds );
+ 	for ( last = NULL, i = gameFrame - numUsercmds + 1; i <= gameFrame; i++ ) {
+ 		index = i & ( MAX_USERCMD_BACKUP - 1 );
+-		idAsyncNetwork::WriteUserCmdDelta( msg, userCmds[index][clientNum], last );
++		if ( retail285Mode ) {
++			idAsyncNetwork::WriteRetailUserCmdDelta( msg, userCmds[index][clientNum], last );
++		} else {
++			idAsyncNetwork::WriteUserCmdDelta( msg, userCmds[index][clientNum], last );
++		}
+ 		last = &userCmds[index][clientNum];
+ 	}
+ 
+@@ -1686,7 +1689,7 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
+ }
+ 
+ bool idAsyncClient::SendVoiceMessage( const idBitMsg &payload ) {
+-	if ( clientState != CS_INGAME || payload.GetSize() <= 0 || payload.GetSize() > 384 ||
++	if ( retail285Mode || clientState != CS_INGAME || payload.GetSize() <= 0 || payload.GetSize() > 384 ||
+ 		!channel.CanSendUnfragmented( clientTime, 13 + payload.GetSize() ) ) return false;
+ 	byte buffer[397];
+ 	idBitMsg msg;
+@@ -1740,6 +1743,9 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+ 	// openQ4 MP-22: where the message starts, after the channel's own header
+ 	const int messageStart = msg.GetReadCount();
+ 
++	if ( retail285Mode && msg.GetRemainingData() == 0 ) {
++		return;
++	}
+ 	if ( msg.GetRemainingReadBits() < 32 + 8 ) {
+ 		common->Warning( "server sent a truncated unreliable message; disconnecting safely" );
+ 		AsyncClient_StopAfterProtocolError();
+@@ -1748,6 +1754,10 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+ 	serverGameInitId = msg.ReadLong();
+ 
+ 	id = msg.ReadByte();
++	if ( retail285Mode ) {
++		ProcessUnreliableRetailServerMessage( serverGameInitId, static_cast<byte>( id ), msg );
++		return;
++	}
+ 	switch( id ) {
+ 		case SERVER_UNRELIABLE_MESSAGE_VOICE: {
+ 			const byte* batch = msg.GetReadData();
+@@ -2038,6 +2048,125 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+ 	}
+ }
+ 
++void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId, byte id, const idBitMsg &msg ) {
++	int serverGameFrame, serverGameTime;
++	idDict serverSI;
++
++	switch ( id ) {
++		case openq4_retail::RETAIL_UNRELIABLE_EMPTY: {
++			if ( idAsyncNetwork::verbose.GetInteger() ) {
++				common->Printf( "received retail 2.85 empty message from server\n" );
++			}
++			break;
++		}
++		case openq4_retail::RETAIL_UNRELIABLE_PING: {
++			if ( msg.GetRemainingReadBits() < 32 ) {
++				common->Warning( "retail 2.85 server sent a truncated ping; disconnecting safely" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			SendPingResponseToServer( msg.ReadLong() );
++			break;
++		}
++		case openq4_retail::RETAIL_UNRELIABLE_GAMEINIT: {
++			if ( msg.GetRemainingReadBits() < 32 + 32 ) {
++				common->Warning( "retail 2.85 server sent a truncated game-init message; disconnecting safely" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			serverGameFrame = msg.ReadLong();
++			serverGameTime = msg.ReadLong();
++			msg.ReadDeltaDict( serverSI, NULL );
++			if ( msg.IsReadOverflowed() || !AsyncClient_ValidRetailNetworkTiming( serverGameFrame, serverGameTime ) ) {
++				common->Warning( "retail 2.85 server sent invalid game-init timing; disconnecting safely" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			deferredServerInfo = false;
++			retailEnteredGame = false;
++			InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
++			channel.ResetRate();
++			clientState = CS_CONNECTED;
++			common->Printf( "received retail 2.85 gameinit (gameInitId=%d, frame=%d, time=%d, map=%s)\n",
++				gameInitId, gameFrame, gameTime, serverSI.GetString( "si_map" ) );
++			break;
++		}
++		case openq4_retail::RETAIL_UNRELIABLE_SNAPSHOT: {
++			if ( serverGameInitId != gameInitId || gameInitId == GAME_INIT_ID_INVALID ) {
++				if ( idAsyncNetwork::verbose.GetInteger() ) {
++					common->Printf( "ignoring retail 2.85 snapshot with != gameInitId\n" );
++				}
++				break;
++			}
++			if ( AsyncClient_DiscardSnapshotForProbe() ) {
++				break;
++			}
++			if ( msg.GetRemainingReadBits() < 32 + 32 + 32 + 8 + 16 ) {
++				common->Warning( "retail 2.85 server sent a truncated snapshot header; disconnecting safely" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			const int receivedSnapshotSequence = msg.ReadLong();
++			const int receivedSnapshotGameFrame = msg.ReadLong();
++			const int receivedSnapshotGameTime = msg.ReadLong();
++			const int numDuplicatedUsercmds = msg.ReadByte();
++			const int aheadOfServer = msg.ReadShort();
++			(void)numDuplicatedUsercmds;
++			if ( msg.IsReadOverflowed() ||
++				 !AsyncClient_ValidRetailNetworkTiming( receivedSnapshotGameFrame, receivedSnapshotGameTime ) ) {
++				common->Warning( "retail 2.85 server sent invalid snapshot timing; disconnecting safely" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			snapshotSequence = receivedSnapshotSequence;
++			snapshotGameFrame = receivedSnapshotGameFrame;
++			snapshotGameTime = receivedSnapshotGameTime;
++
++			if ( clientState == CS_CONNECTED ) {
++				gameTimeResidual = 0;
++				clientState = CS_INGAME;
++				common->Printf( "received first retail 2.85 snapshot (seq=%d, frame=%d, time=%d, payload=%d bytes)\n",
++					snapshotSequence, snapshotGameFrame, snapshotGameTime, msg.GetRemainingData() );
++			}
++
++			const int maximumPredictionMsec = AsyncClient_MaxPredictionMsec();
++			const bool predictionResynced = gameTime < snapshotGameTime || gameTime > snapshotGameTime + maximumPredictionMsec;
++			if ( predictionResynced ) {
++				gameFrame = snapshotGameFrame;
++				gameTime = snapshotGameTime;
++				gameTimeResidual = idMath::ClampInt( -maximumPredictionMsec, maximumPredictionMsec, gameTimeResidual );
++				clientPredictTime = idMath::ClampInt( -maximumPredictionMsec, maximumPredictionMsec, clientPredictTime );
++			}
++
++			const int configuredPredictionMsec = AsyncClient_ConfiguredPredictionMsec( gameFrame );
++			const int predictionCoverMsec = AsyncClient_PredictionCoverMsec( gameFrame );
++			const int predictionMarginMsec = predictionMargin.Margin( predictionCoverMsec );
++			const int predictionMarginRise = predictionMargin.Rise( predictionCoverMsec );
++			clientPrediction += predictionMarginRise;
++			const int targetPredictionMsec = idMath::ClampInt( configuredPredictionMsec, maximumPredictionMsec,
++				configuredPredictionMsec + predictionMarginMsec );
++			clientPrediction += ( aheadOfServer < targetPredictionMsec ) ? 1 : -1;
++			clientPrediction = idMath::ClampInt( configuredPredictionMsec, maximumPredictionMsec, clientPrediction );
++			const int delta = gameTime - ( snapshotGameTime + clientPrediction );
++			const int deltaStep = ( delta < 0 ) ? -1 : 1;
++			const std::int64_t caughtUpPredictTime = static_cast<std::int64_t>( clientPredictTime ) + gameTimeResidual -
++				( delta / PREDICTION_FAST_ADJUST ) - deltaStep;
++			gameTimeResidual = 0;
++			const std::int64_t adjustedPredictTime = predictionResynced ? static_cast<std::int64_t>( clientPrediction ) :
++				caughtUpPredictTime;
++			clientPredictTime = adjustedPredictTime < -maximumPredictionMsec ? -maximumPredictionMsec :
++				( adjustedPredictTime > maximumPredictionMsec ? maximumPredictionMsec :
++					static_cast<int>( adjustedPredictTime ) );
++			lastSnapshotTime = clientTime;
++			break;
++		}
++		default: {
++			common->DPrintf( "unknown unreliable retail 2.85 server message %d\n", id );
++			break;
++		}
++	}
++}
++
+ /*
+ ==================
+ idAsyncClient::ProcessReliableMessagePure
+@@ -2065,6 +2194,28 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
+ 		return;
+ 	}
+ 
++	if ( retail285Mode ) {
++		int matchedGamePak = 0;
++		if ( !ValidateRetailPureServerChecksums( serverAddress, msg, matchedGamePak ) ) {
++			return;
++		}
++		FS_GetRetailPureChecksums( inChecksums, &gamePakChecksum );
++		outMsg.Init( msgBuf, sizeof( msgBuf ) );
++		outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_PURE );
++		outMsg.WriteLong( gameInitId );
++		i = 0;
++		while ( i < MAX_PURE_PAKS - 1 && inChecksums[ i ] != 0 ) {
++			outMsg.WriteLong( inChecksums[ i++ ] );
++		}
++		outMsg.WriteLong( 0 );
++		outMsg.WriteLong( gamePakChecksum );
++		if ( !channel.SendReliableMessage( outMsg ) ) {
++			common->Warning( "client->server reliable message queue overflowed, disconnecting" );
++			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
++		}
++		return;
++	}
++
+ 	if ( !ValidatePureServerChecksums( serverAddress, msg ) ) {
+ 		
+ 		return;
+@@ -2138,6 +2289,10 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
+ 			AsyncClient_StopAfterProtocolError();
+ 			return;
+ 		}
++		if ( retail285Mode ) {
++			ProcessReliableRetailServerMessage( id, msg );
++			continue;
++		}
+ 		switch( id ) {
+ 			case SERVER_RELIABLE_MESSAGE_CLIENTINFO: {
+ 				int clientNum;
+@@ -2302,6 +2457,159 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
+ 	}
+ }
+ 
++void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg &msg ) {
++	switch ( id ) {
++		case openq4_retail::RETAIL_RELIABLE_PURE: {
++			ProcessReliableMessagePure( msg );
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_RELOAD: {
++			if ( idAsyncNetwork::verbose.GetBool() ) {
++				common->Printf( "got retail 2.85 MESSAGE_RELOAD from server\n" );
++			}
++			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_CLIENTINFO: {
++			if ( msg.GetRemainingReadBits() < 8 + 1 + 32 ) {
++				common->Warning( "RETAIL_RELIABLE_CLIENTINFO: truncated header" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			const int targetClientNum = msg.ReadByte();
++			if ( targetClientNum < 0 || targetClientNum >= MAX_ASYNC_CLIENTS ) {
++				common->Warning( "RETAIL_RELIABLE_CLIENTINFO: bad client number %d, ignored", targetClientNum );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			idDict &info = sessLocal.mapSpawnData.userInfo[ targetClientNum ];
++			const bool haveBase = ( msg.ReadBits( 1 ) != 0 );
++			(void)msg.ReadLong();
++			if ( haveBase ) {
++				msg.ReadDeltaDict( info, &info );
++			} else {
++				msg.ReadDeltaDict( info, NULL );
++			}
++			if ( msg.IsReadOverflowed() ) {
++				common->Warning( "RETAIL_RELIABLE_CLIENTINFO: malformed userinfo dictionary" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			if ( targetClientNum == idAsyncClient::clientNum ) {
++				common->DPrintf( "local retail 2.85 user info modified by server\n" );
++				cvarSystem->SetCVarsFromDictByFlags( info, CVAR_USERINFO );
++				cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
++			}
++			if ( game != NULL ) {
++				game->SetUserInfo( targetClientNum, info, true );
++			}
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_SYNCEDCVARS: {
++			idDict &info = sessLocal.mapSpawnData.syncedCVars;
++			msg.ReadDeltaDict( info, &info );
++			if ( msg.IsReadOverflowed() ) {
++				common->Warning( "RETAIL_RELIABLE_SYNCEDCVARS: malformed CVar dictionary" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			if ( !hasSavedSyncedCVars ) {
++				const idDict *localSynced = cvarSystem->MoveCVarsToDict( CVAR_NETWORKSYNC );
++				if ( localSynced != NULL ) {
++					savedSyncedCVars = *localSynced;
++					hasSavedSyncedCVars = true;
++				}
++			}
++			cvarSystem->SetCVarsFromDictByFlags( info, CVAR_NETWORKSYNC );
++			if ( !idAsyncNetwork::AreCheatsEnabled() ) {
++				cvarSystem->ResetFlaggedVariables( CVAR_CHEAT );
++			}
++			common->DPrintf( "applied retail 2.85 SYNCEDCVARS (%d keys)\n", info.GetNumKeyVals() );
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_DISCONNECT: {
++			if ( msg.GetRemainingReadBits() < 32 ) {
++				common->Warning( "RETAIL_RELIABLE_DISCONNECT: truncated disconnect message" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			const int disconnectClientNum = msg.ReadLong();
++			char string[ MAX_STRING_CHARS ];
++			if ( msg.GetRemainingData() > 0 ) {
++				ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
++				if ( msg.IsReadOverflowed() ) {
++					common->Warning( "RETAIL_RELIABLE_DISCONNECT: truncated disconnect reason" );
++					AsyncClient_StopAfterProtocolError();
++					return;
++				}
++			} else {
++				idStr::Copynz( string, "disconnected", sizeof( string ) );
++			}
++			if ( disconnectClientNum < 0 || disconnectClientNum >= MAX_ASYNC_CLIENTS ) {
++				common->Warning( "RETAIL_RELIABLE_DISCONNECT: bad client number %d, ignored", disconnectClientNum );
++				break;
++			}
++			if ( disconnectClientNum == idAsyncClient::clientNum ) {
++				arenaCampaign.AbortMatch();
++				session->Stop();
++				session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString( "#str_04319" ), true );
++				session->StartMenu();
++			} else {
++				common->Printf( "client %d %s\n", disconnectClientNum, string );
++				idAsyncNetwork::ShowClientDisconnectMessage(
++					sessLocal.mapSpawnData.userInfo[ disconnectClientNum ].GetString( "ui_name" ), string );
++				sessLocal.mapSpawnData.userInfo[ disconnectClientNum ].Clear();
++			}
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_APPLYSNAPSHOT: {
++			if ( msg.GetRemainingReadBits() < 32 ) {
++				common->Warning( "RETAIL_RELIABLE_APPLYSNAPSHOT: truncated snapshot sequence" );
++				AsyncClient_StopAfterProtocolError();
++				return;
++			}
++			const int sequence = msg.ReadLong();
++			common->DPrintf( "received retail 2.85 APPLYSNAPSHOT seq=%d\n", sequence );
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_GAME: {
++			common->DPrintf( "received retail 2.85 GAME reliable (%d bytes)\n", msg.GetRemainingData() );
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_ENTERGAME: {
++			if ( gameInitId == GAME_INIT_ID_INVALID ) {
++				break;
++			}
++			SendUserInfoToServer( true );
++			if ( game != NULL ) {
++				game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true );
++			}
++			cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
++			retailEnteredGame = true;
++			common->Printf( "entered retail 2.85 game (clientNum=%d, gameInitId=%d)\n", clientNum, gameInitId );
++			if ( guiNetMenu != NULL ) {
++				guiNetMenu->SetStateString( "status", va( "Entered retail 2.85 game on %s", Sys_NetAdrToString( serverAddress ) ) );
++			}
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_CLIENT_TAGS: {
++			common->DPrintf( "received retail 2.85 CLIENT_TAGS (%d bytes)\n", msg.GetRemainingData() );
++			break;
++		}
++		case openq4_retail::RETAIL_RELIABLE_RESEND_USERINFO: {
++			SendUserInfoToServer( true );
++			cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
++			common->DPrintf( "received retail 2.85 RESEND_USERINFO; re-sent CLIENTINFO\n" );
++			break;
++		}
++		default: {
++			common->DPrintf( "ignoring unknown retail 2.85 reliable server message %d (%d bytes)\n",
++				id, msg.GetRemainingData() );
++			break;
++		}
++	}
++}
++
+ /*
+ ==================
+ idAsyncClient::ProcessChallengeResponseMessage
+@@ -2538,13 +2846,23 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+ 		common->Printf( "received retail 2.85 connect response from %s (clientNum=%d, gameInitId=%d, frame=%d, time=%d, map=%s)\n",
+ 			Sys_NetAdrToString( from ), serverClientNum, serverGameInitId, serverGameFrame, serverGameTime,
+ 			serverSI.GetString( "si_map" ) );
++		channel.Init( from, clientId, serverChallenge, true );
+ 		clientNum = serverClientNum;
+ 		clientState = CS_CONNECTED;
+ 		lastPacketTime = clientTime > 0 ? clientTime : 1;
+-		gameInitId = serverGameInitId;
+-		gameFrame = serverGameFrame;
+-		gameTime = serverGameTime;
+ 		retailAuthPending = false;
++		retailEnteredGame = false;
++		if ( serverGameInitId == GAME_INIT_ID_INVALID ) {
++			deferredServerInfo = true;
++			gameInitId = GAME_INIT_ID_INVALID;
++		} else {
++			InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
++		}
++		const std::uint32_t connectElapsed = AsyncClient_Elapsed( clientTime, lastConnectTime );
++		const std::uint32_t maximumPrediction = static_cast<std::uint32_t>( AsyncClient_MaxPredictionMsec() );
++		clientPredictTime = clientPrediction = static_cast<int>(
++			connectElapsed < maximumPrediction ? connectElapsed : maximumPrediction );
++		predictionMargin.Clear();
+ 		if ( guiNetMenu != NULL ) {
+ 			guiNetMenu->SetStateString( "status", va( "Connected to retail 2.85 server %s", Sys_NetAdrToString( from ) ) );
+ 		}
+@@ -3562,10 +3880,7 @@ void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
+ 			common->DPrintf( "%s: sequenced retail 2.85 server packet without connection\n", Sys_NetAdrToString( from ) );
+ 			return;
+ 		}
+-		lastPacketTime = clientTime;
+-		return;
+-	}
+-	if ( !Sys_CompareNetAdrBase( from, channel.GetRemoteAddress() ) || id != serverId ) {
++	} else if ( !Sys_CompareNetAdrBase( from, channel.GetRemoteAddress() ) || id != serverId ) {
+ 		common->DPrintf( "%s: sequenced server packet without connection\n", Sys_NetAdrToString( from ) );
+ 		return;
+ 	}
+@@ -3878,16 +4193,24 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 
+ 	// check for user info changes
+ 	if ( cvarSystem->GetModifiedFlags() & CVAR_USERINFO ) {
+-		game->ThrottleUserInfo( );
++		if ( !retail285Mode ) {
++			game->ThrottleUserInfo( );
++		}
+ 		SendUserInfoToServer( );
+-		game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true );
+-		idAsyncNetwork::multiViewDemo.CaptureClientUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ] );
++		if ( game != NULL ) {
++			game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true );
++		}
++		if ( !retail285Mode ) {
++			idAsyncNetwork::multiViewDemo.CaptureClientUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ] );
++		}
+ 		cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
+ 	}
+ 
+ 	// Quake 4 services client work once per presentation frame, including
+ 	// reliable referee challenges and UI updates, even without a prediction tic.
+-	game->ClientRun();
++	if ( !retail285Mode ) {
++		game->ClientRun();
++	}
+ 
+ 	if ( gameTimeResidual + clientPredictTime >= AsyncClient_NextGameFrameMsec( gameFrame ) ) {
+ 		lastFrameDelta = 0;
+@@ -3903,6 +4226,13 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 
+ 		// update time
+ 		gameFrame++;
++		if ( retail285Mode ) {
++			gameTime += nextGameFrameMsec;
++			gameTimeResidual -= nextGameFrameMsec;
++			snapshotGameFrame = gameFrame;
++			snapshotGameTime = gameTime;
++			continue;
++		}
+ 		// openQ4: keep the client's game clock on the same ladder the game itself
+ 		// uses (see idAsyncServer::RunFrame) so replicated timestamps compare
+ 		// against a clock that means the same thing on both ends.
+@@ -3930,6 +4260,10 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 		}
+ 	}
+ 
++	if ( retail285Mode ) {
++		return;
++	}
++
+ 	// openQ4: a snapshot read on a frame with no tic due. A client polls its socket on
+ 	// every rendered frame, and a snapshot puts the game on the server's frame: the
+ 	// game clock steps back by the whole prediction lead and every entity, the local
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index 86b942a..a2bc5ed 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -174,6 +174,7 @@ private:
+ 	bool				connectProtocolKnown;		// it answered with our protocol
+ 	bool				connectChallengeDeferred;	// a challenge answer awaits that
+ 	bool				retail285Mode;
++	bool				retailEnteredGame;
+ 	bool				retailAuthPending;
+ 	bool				retailGameAuthSent;
+ 	int					retailAuthWaitStartTime;
+@@ -238,13 +239,15 @@ private:
+ 	void				Clear( void );
+ 	void				ClearPendingPackets( void );
+ 	void				DuplicateUsercmds( int frame, int time );
+-	void				SendUserInfoToServer( void );
++	void				SendUserInfoToServer( bool forceFull = false );
+ 	void				SendEmptyToServer( bool force = false, bool mapLoad = false );
+ 	void				SendPingResponseToServer( int time );
+ 	void				SendUsercmdsToServer( void );
+ 	void				InitGame( int serverGameInitId, int serverGameFrame, int serverGameTime, const idDict &serverSI );
+ 	void				ProcessUnreliableServerMessage( const idBitMsg &msg );
++	void				ProcessUnreliableRetailServerMessage( int serverGameInitId, byte id, const idBitMsg &msg );
+ 	void				ProcessReliableServerMessages( void );
++	void				ProcessReliableRetailServerMessage( byte id, const idBitMsg &msg );
+ 	void				ProcessChallengeResponseMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessConnectResponseMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessDisconnectMessage( const netadr_t from, const idBitMsg &msg );
+diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
+index 71234c3..5332a73 100644
+--- a/src/framework/async/AsyncNetwork.cpp
++++ b/src/framework/async/AsyncNetwork.cpp
+@@ -423,6 +423,42 @@ void idAsyncNetwork::WriteUserCmdDelta( idBitMsg &msg, const usercmd_t &cmd, con
+ 	msg.WriteShort( cmd.angles[2] );
+ }
+ 
++static void AsyncNetwork_WriteRetailMove( idBitMsg &msg, signed char move ) {
++	if ( move == 0 ) {
++		msg.WriteBits( 0, 2 );
++	} else if ( move == 127 ) {
++		msg.WriteBits( 1, 2 );
++	} else if ( move == -127 ) {
++		msg.WriteBits( 2, 2 );
++	} else {
++		msg.WriteBits( 3, 2 );
++		msg.WriteBits( move, -8 );
++	}
++}
++
++void idAsyncNetwork::WriteRetailUserCmdDelta( idBitMsg &msg, const usercmd_t &cmd, const usercmd_t *base ) {
++	const short retailButtons = static_cast<short>( cmd.buttons & 0x01FF );
++	if ( base != NULL ) {
++		const short baseButtons = static_cast<short>( base->buttons & 0x01FF );
++		msg.WriteDeltaShort( baseButtons, retailButtons );
++		AsyncNetwork_WriteRetailMove( msg, cmd.forwardmove );
++		AsyncNetwork_WriteRetailMove( msg, cmd.rightmove );
++		AsyncNetwork_WriteRetailMove( msg, cmd.upmove );
++		msg.WriteDeltaShort( base->angles[0], cmd.angles[0] );
++		msg.WriteDeltaShort( base->angles[1], cmd.angles[1] );
++		msg.WriteDeltaShort( base->angles[2], cmd.angles[2] );
++		return;
++	}
++
++	msg.WriteDeltaShort( 0x12, retailButtons );
++	AsyncNetwork_WriteRetailMove( msg, cmd.forwardmove );
++	AsyncNetwork_WriteRetailMove( msg, cmd.rightmove );
++	AsyncNetwork_WriteRetailMove( msg, cmd.upmove );
++	msg.WriteShort( cmd.angles[0] );
++	msg.WriteShort( cmd.angles[1] );
++	msg.WriteDeltaShort( 0, cmd.angles[2] );
++}
++
+ /*
+ ==================
+ idAsyncNetwork::ReadUserCmdDelta
+diff --git a/src/framework/async/AsyncNetwork.h b/src/framework/async/AsyncNetwork.h
+index 9c9cc06..1a689f7 100644
+--- a/src/framework/async/AsyncNetwork.h
++++ b/src/framework/async/AsyncNetwork.h
+@@ -169,6 +169,7 @@ public:
+ 	static void				RunFrame( void );
+ 
+ 	static void				WriteUserCmdDelta( idBitMsg &msg, const usercmd_t &cmd, const usercmd_t *base );
++	static void				WriteRetailUserCmdDelta( idBitMsg &msg, const usercmd_t &cmd, const usercmd_t *base );
+ 	static bool				ReadUserCmdDelta( const idBitMsg &msg, usercmd_t &cmd, const usercmd_t *base );
+ 
+ 	static bool				DuplicateUsercmd( const usercmd_t &previousUserCmd, usercmd_t &currentUserCmd, int frame, int time );
+diff --git a/src/framework/async/MsgChannel.cpp b/src/framework/async/MsgChannel.cpp
+index 39c4ef4..0076e5b 100644
+--- a/src/framework/async/MsgChannel.cpp
++++ b/src/framework/async/MsgChannel.cpp
+@@ -63,8 +63,10 @@ All fragments will have the same sequence numbers.
+ // (a tunnel, an MTU of 1280 to 1400) lost every full fragment. 1,132 bytes fits 1280 on
+ // either family.
+ #define	FRAGMENT_SIZE			(MAX_PACKETLEN6 - 100)
++#define	RETAIL_FRAGMENT_SIZE		(MAX_PACKETLEN - 100)
+ // the bytes ahead of a packet's message: id, sequence and tag
+ #define	PACKET_HEADER_SIZE		8
++#define	RETAIL_PACKET_HEADER_SIZE	6
+ #define	FRAGMENT_BIT			(1u<<31)
+ 
+ // openQ4: a reliable message beyond this fits no packet (SendReliableMessage)
+@@ -123,6 +125,7 @@ idMsgChannel::idMsgChannel() {
+ 	remoteAddress.type = NA_BAD;
+ 	id = -1;
+ 	key = 0;
++	retail285Mode = false;
+ 	lastPacketMalformed = false;
+ 	maxRate = 0;
+ 	compressor = NULL;
+@@ -154,10 +157,11 @@ idMsgChannel::Init
+   Opens a channel to a remote system.
+ ==============
+ */
+-void idMsgChannel::Init( const netadr_t adr, const int id, const int key ) {
++void idMsgChannel::Init( const netadr_t adr, const int id, const int key, const bool retail285 ) {
+ 	this->remoteAddress = adr;
+ 	this->id = id;
+ 	this->key = key;
++	this->retail285Mode = retail285;
+ 	this->lastPacketMalformed = false;
+ 	this->maxRate = 50000;
+ 	// openQ4: a channel is opened again without a Shutdown when a client
+@@ -265,7 +269,15 @@ bool idMsgChannel::ReadyToSendFragment( const int time, const int burstMsec ) co
+ 		return true;
+ 	}
+ 	const int64 budget = int64( maxRate ) * idMath::ClampInt( 0, 1000, burstMsec ) / 1000;
+-	return debt + Net_FragmentSize( remoteAddress ) + 10 <= budget;
++	return debt + FragmentSize() + 10 <= budget;
++}
++
++int idMsgChannel::PacketHeaderSize( void ) const {
++	return retail285Mode ? RETAIL_PACKET_HEADER_SIZE : PACKET_HEADER_SIZE;
++}
++
++int idMsgChannel::FragmentSize( void ) const {
++	return retail285Mode ? RETAIL_FRAGMENT_SIZE : Net_FragmentSize( remoteAddress );
+ }
+ 
+ /*
+@@ -502,9 +514,12 @@ void idMsgChannel::SendNextFragment( idPort &port, const int time ) {
+ 	const int sequenceWord = static_cast<int>( static_cast<unsigned int>( outgoingSequence ) | FRAGMENT_BIT );
+ 	msg.WriteShort( id );
+ 	msg.WriteLong( sequenceWord );
+-	msg.WriteUShort( Net_PacketTag( key, sequenceWord ) );
++	if ( !retail285Mode ) {
++		msg.WriteUShort( Net_PacketTag( key, sequenceWord ) );
++	}
+ 
+-	fragLength = Net_FragmentSize( remoteAddress );
++	const int fragmentSize = FragmentSize();
++	fragLength = fragmentSize;
+ 	if ( unsentFragmentStart + fragLength > unsentMsg.GetSize() ) {
+ 		fragLength = unsentMsg.GetSize() - unsentFragmentStart;
+ 	}
+@@ -529,7 +544,7 @@ void idMsgChannel::SendNextFragment( idPort &port, const int time ) {
+ 	// that is exactly the fragment length still needs to send
+ 	// a second packet of zero length so that the other side
+ 	// can tell there aren't more to follow
+-	if ( unsentFragmentStart == unsentMsg.GetSize() && fragLength != Net_FragmentSize( remoteAddress ) ) {
++	if ( unsentFragmentStart == unsentMsg.GetSize() && fragLength != fragmentSize ) {
+ 		outgoingSequence++;
+ 		unsentFragments = false;
+ 	}
+@@ -552,7 +567,7 @@ int idMsgChannel::GetMaxSendMessageSize( void ) const {
+ 
+ bool idMsgChannel::CanSendUnfragmented( int time, int payloadBytes, int burstMsec ) const {
+ 	const int64 bytes = 8 + int64( reliableSend.GetTotalSize() ) + payloadBytes;
+-	if ( payloadBytes < 0 || unsentFragments || bytes >= Net_FragmentSize( remoteAddress ) ) return false;
++	if ( payloadBytes < 0 || unsentFragments || bytes >= FragmentSize() ) return false;
+ 	if ( burstMsec <= 0 || !maxRate ) return ReadyToSend( time );
+ 	const int elapsed = idMath::ClampInt( 0, 1000, time - lastSendTime );
+ 	const int64 debt = Max<int64>( 0, int64( lastDataBytes ) - int64( elapsed ) * maxRate / 1000 );
+@@ -563,7 +578,7 @@ int idMsgChannel::GetMaxUnfragmentedPayload( void ) const {
+ 	if ( unsentFragments ) {
+ 		return 0;
+ 	}
+-	const int64 room = int64( Net_FragmentSize( remoteAddress ) ) - 1 - 8 - int64( reliableSend.GetTotalSize() );
++	const int64 room = int64( FragmentSize() ) - 1 - 8 - int64( reliableSend.GetTotalSize() );
+ 	return room > 0 ? static_cast<int>( room ) : 0;
+ }
+ 
+@@ -606,8 +621,11 @@ int idMsgChannel::SendMessage( idPort &port, const int time, const idBitMsg &msg
+ 	unsentMsg.Init( unsentBuffer, sizeof( unsentBuffer ) );
+ 	unsentMsg.BeginWriting();
+ 
++	const int fragmentSize = FragmentSize();
++	const int headerSize = PacketHeaderSize();
++
+ 	// fragment large messages
+-	if ( totalLength >= Net_FragmentSize( remoteAddress ) ) {
++	if ( totalLength >= fragmentSize ) {
+ 		// write out the message data
+ 		if ( !WriteMessageData( unsentMsg, msg ) ) {
+ 			common->Printf( "idMsgChannel::SendMessage: message too large once packed, length = %i\n", totalLength );
+@@ -626,7 +644,9 @@ int idMsgChannel::SendMessage( idPort &port, const int time, const idBitMsg &msg
+ 	// write the header
+ 	unsentMsg.WriteShort( id );
+ 	unsentMsg.WriteLong( outgoingSequence );
+-	unsentMsg.WriteUShort( Net_PacketTag( key, outgoingSequence ) );
++	if ( !retail285Mode ) {
++		unsentMsg.WriteUShort( Net_PacketTag( key, outgoingSequence ) );
++	}
+ 
+ 	// write out the message data
+ 	// openQ4: the length test above is taken before packing, and packing can grow
+@@ -634,10 +654,10 @@ int idMsgChannel::SendMessage( idPort &port, const int time, const idBitMsg &msg
+ 	// as a datagram larger than the family allows, over IPv6's 1232 bytes a size a
+ 	// 1280-byte path drops. Fragment it instead; receivers assemble either form.
+ 	const bool wrotePacked = WriteMessageData( unsentMsg, msg );
+-	if ( !wrotePacked || unsentMsg.GetSize() - PACKET_HEADER_SIZE >= Net_FragmentSize( remoteAddress ) ) {
++	if ( !wrotePacked || unsentMsg.GetSize() - headerSize >= fragmentSize ) {
+ 		if ( wrotePacked ) {
+-			const int packedSize = unsentMsg.GetSize() - PACKET_HEADER_SIZE;
+-			memmove( unsentBuffer, unsentBuffer + PACKET_HEADER_SIZE, static_cast<size_t>( packedSize ) );
++			const int packedSize = unsentMsg.GetSize() - headerSize;
++			memmove( unsentBuffer, unsentBuffer + headerSize, static_cast<size_t>( packedSize ) );
+ 			unsentMsg.SetSize( packedSize );
+ 		} else {
+ 			unsentMsg.BeginWriting();
+@@ -685,7 +705,8 @@ bool idMsgChannel::Process( const netadr_t from, int time, idBitMsg &msg, int &s
+ 	lastPacketMalformed = false;
+ 
+ 	// get sequence numbers
+-	if ( msg.GetRemaingData() < (int)sizeof( int ) + (int)sizeof( short ) ) {
++	const int minHeaderBytes = retail285Mode ? (int)sizeof( int ) : (int)sizeof( int ) + (int)sizeof( short );
++	if ( msg.GetRemaingData() < minHeaderBytes ) {
+ 		// openQ4: this runs before the tag check below, so anyone can draw it
+ 		if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
+ 			common->Printf( "%s: runt packet\n", Sys_NetAdrToString( remoteAddress ) );
+@@ -697,7 +718,7 @@ bool idMsgChannel::Process( const netadr_t from, int time, idBitMsg &msg, int &s
+ 	// openQ4: a packet without this connection's tag is not from its other end
+ 	// (Net_PacketTag). Nothing about the channel changes for one: not the port below,
+ 	// the rates, nor the sequence, which is what such a packet was sent to move.
+-	if ( msg.ReadUShort() != Net_PacketTag( key, sequence ) ) {
++	if ( !retail285Mode && msg.ReadUShort() != Net_PacketTag( key, sequence ) ) {
+ 		if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
+ 			common->Printf( "%s: packet without this connection's tag\n", Sys_NetAdrToString( from ) );
+ 		}
+@@ -780,8 +801,8 @@ bool idMsgChannel::Process( const netadr_t from, int time, idBitMsg &msg, int &s
+ 	// if the message is fragmented
+ 	//
+ 	if ( fragmented ) {
+-		const int fragmentSize = Net_FragmentSize( remoteAddress );
+-		if ( fragStart < 0 || fragLength < 0 || fragLength > Net_FragmentSize( remoteAddress ) || fragLength > msg.GetRemaingData() || fragStart + fragLength > (int)sizeof( fragmentBuffer ) || fragStart % fragmentSize != 0 || fragStart / fragmentSize >= 32 ) {
++		const int fragmentSize = FragmentSize();
++		if ( fragStart < 0 || fragLength < 0 || fragLength > fragmentSize || fragLength > msg.GetRemaingData() || fragStart + fragLength > (int)sizeof( fragmentBuffer ) || fragStart % fragmentSize != 0 || fragStart / fragmentSize >= 32 ) {
+ 			if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
+ 				common->Printf( "%s: illegal fragment range\n", Sys_NetAdrToString( remoteAddress ) );
+ 			}
+diff --git a/src/framework/async/MsgChannel.h b/src/framework/async/MsgChannel.h
+index 88c03df..b817366 100644
+--- a/src/framework/async/MsgChannel.h
++++ b/src/framework/async/MsgChannel.h
+@@ -58,7 +58,8 @@ public:
+ 
+ 					// key is the connect challenge both ends hold; every packet carries a tag made
+ 					// with it, and one without the tag is ignored.
+-	void			Init( const netadr_t adr, const int id, const int key = 0 );
++	void			Init( const netadr_t adr, const int id, const int key = 0, const bool retail285 = false );
++	bool			IsRetail285( void ) const { return retail285Mode; }
+ 	int				GetKey( void ) const { return key; }
+ 	void			Shutdown( void );
+ 	void			ResetRate( void );
+@@ -141,6 +142,7 @@ private:
+ 	netadr_t		remoteAddress;	// address of remote host
+ 	int				id;				// our identification used instead of port number
+ 	int				key;			// the connect challenge packets are tagged with
++	bool			retail285Mode;
+ 	bool			lastPacketMalformed;
+ 	int				maxRate;		// maximum number of bytes that may go out per second
+ 	idCompressor *	compressor;		// compressor used for data compression
+@@ -186,6 +188,8 @@ private:
+ 	idMsgQueue		reliableReceive;
+ 
+ private:
++	int				PacketHeaderSize( void ) const;
++	int				FragmentSize( void ) const;
+ 	int				ReliableSendSize( const int dataBytes ) const;
+ 	int				ReliablePrefixSize( const int budget ) const;
+ 	bool			WriteMessageData( idBitMsg &out, const idBitMsg &msg );

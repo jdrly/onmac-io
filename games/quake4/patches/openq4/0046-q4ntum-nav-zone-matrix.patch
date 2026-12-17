@@ -1,0 +1,297 @@
+diff --git a/src/game/bots/DuelZoneGraph.h b/src/game/bots/DuelZoneGraph.h
+new file mode 100644
+index 0000000..6c286be
+--- /dev/null
++++ b/src/game/bots/DuelZoneGraph.h
+@@ -0,0 +1,30 @@
++#pragma once
++#include <vector>
++
++struct DuelZoneGraph {
++	struct Anchor {
++		int entity, node, zone;
++		idVec3 origin;
++	};
++	struct Edge {
++		int to, type;
++		float seconds;
++	};
++	struct Zone {
++		int node, size = 0;
++		float floorZ = 0;
++		idVec3 centroid = vec3_zero;
++		std::vector<Edge> edges;
++	};
++	std::vector<Zone> zones;
++	std::vector<int> zoneId;
++	std::vector<Anchor> items, spawns;
++	std::vector<std::vector<float>> itemTravelSec;
++	float zoneTravelSec[32][32] = {};
++	uint32_t zoneVisMask[32] = {};
++
++	void Build( const rvNavMesh &mesh, const idList<navLink_t> &links );
++	void Export( const rvNavMesh &mesh, const char *path, double ms ) const;
++};
++
++extern DuelZoneGraph duelGraph;
+diff --git a/src/game/bots/DuelZoneGraph.inc b/src/game/bots/DuelZoneGraph.inc
+new file mode 100644
+index 0000000..507a265
+--- /dev/null
++++ b/src/game/bots/DuelZoneGraph.inc
+@@ -0,0 +1,221 @@
++#include <algorithm>
++#include <thread>
++
++namespace {
++constexpr float duelSpeed = 380.f;
++
++struct DuelDistances {
++	struct Arc { int to; float cost; };
++	std::vector<Arc> arcs;
++	std::vector<int> offsets;
++	std::vector<std::vector<int>> buckets;
++	std::vector<float> dist;
++	static constexpr float scale = 1.f / 24.f;
++
++	DuelDistances( const rvNavMesh &mesh, const idList<navLink_t> &links ) :
++		dist( mesh.NumNodes() ) {
++		arcs.reserve( links.Num() );
++		for ( int i = 0; i < mesh.NumNodes(); ++i ) {
++			offsets.push_back( arcs.size() );
++			for ( int l = mesh.GetNode(i).firstLink; l >= 0; l = links[l].next ) {
++				arcs.push_back( { links[l].node, links[l].cost } );
++			}
++		}
++		offsets.push_back( arcs.size() );
++	}
++
++	void Search( int start ) {
++		std::fill( dist.begin(), dist.end(), NAV_INFINITE_COST );
++		if ( start < 0 ) return;
++		if ( buckets.empty() ) buckets.resize( 256 );
++		buckets[0].push_back( start );
++		dist[start] = 0;
++		for ( size_t b = 0; b < buckets.size(); ++b ) {
++			while ( !buckets[b].empty() ) {
++				const int u = buckets[b].back();
++				buckets[b].pop_back();
++				if ( size_t( dist[u] * scale ) < b ) continue;
++				for ( int l = offsets[u]; l < offsets[u+1]; ++l ) {
++					const int v = arcs[l].to;
++					const float d = dist[u] + arcs[l].cost;
++					if ( d >= dist[v] ) continue;
++					dist[v] = d;
++					const size_t k = size_t( d * scale );
++					if ( k >= buckets.size() ) buckets.resize( k + 1 );
++					buckets[k].push_back( v );
++				}
++			}
++		}
++	}
++
++	float Seconds( int node ) const {
++		return node < 0 || dist[node] >= NAV_INFINITE_COST ? -1.f : dist[node] / duelSpeed;
++	}
++};
++}
++
++void DuelZoneGraph::Build( const rvNavMesh &mesh, const idList<navLink_t> &links ) {
++	const double start = idLib::sys->GetClockTicks();
++	const int n = mesh.NumNodes();
++	zoneId.assign( n, -1 );
++	std::vector<int> seeds;
++	for ( auto e = gameLocal.spawnedEntities.Next(); e; e = e->spawnNode.Next() ) {
++		const bool spawn = !idStr::Icmp( e->GetEntityDefName(), "info_player_deathmatch" );
++		if ( !spawn && ( !e->IsType( idItem::GetClassType() ) || e->spawnArgs.GetBool( "dropped" ) ) ) continue;
++		const idVec3 pos = spawn ? e->spawnArgs.GetVector( "origin" ) : e->GetPhysics()->GetOrigin();
++		const int node = mesh.SnapNode( pos );
++		( spawn ? spawns : items ).push_back( { e->entityNumber, node, -1, pos } );
++		if ( node >= 0 ) seeds.push_back( node );
++	}
++	std::vector<float> separation( n, NAV_INFINITE_COST );
++	std::vector<int> queue;
++	queue.reserve( n );
++	while ( zones.size() < 32 ) {
++		int pick = -1;
++		auto consider = [&]( int i ) {
++			if ( zoneId[i] < 0 && !( mesh.GetNode(i).flags & NAVNODE_TRANSPORT ) &&
++				 ( pick < 0 || separation[i] > separation[pick] ) ) pick = i;
++		};
++		for ( int i : seeds ) consider( i );
++		if ( pick < 0 || separation[pick] < Square( 192.f ) )
++			for ( int i = 0; i < n; ++i ) consider( i );
++		if ( pick < 0 ) break;
++		zoneId[pick] = zones.size();
++		queue.push_back( pick );
++		zones.emplace_back();
++		zones.back().node = pick;
++		for ( int i = 0; i < n; ++i ) if ( mesh.GetNode(i).area == mesh.GetNode(pick).area )
++			separation[i] = Min( separation[i], ( mesh.GetNode(i).origin - mesh.GetNode(pick).origin ).LengthSqr() );
++	}
++	std::vector<int> head( n, -1 ), reverse( links.Num() ), from( links.Num() );
++	for ( int u = 0; u < n; ++u ) {
++		for ( int l = mesh.GetNode(u).firstLink; l >= 0; l = links[l].next ) {
++			const int v = links[l].node;
++			reverse[l] = head[v];
++			head[v] = l;
++			from[l] = u;
++		}
++	}
++	for ( size_t q = 0; q < queue.size(); ++q ) {
++		const int u = queue[q];
++		auto visit = [&]( int v ) {
++			if ( zoneId[v] >= 0 ) return;
++			zoneId[v] = zoneId[u];
++			queue.push_back( v );
++		};
++		for ( int l = mesh.GetNode(u).firstLink; l >= 0; l = links[l].next ) visit( links[l].node );
++		for ( int l = head[u]; l >= 0; l = reverse[l] ) visit( from[l] );
++	}
++	for ( int u : queue ) {
++		auto &z = zones[zoneId[u]];
++		++z.size;
++		z.centroid += mesh.GetNode(u).origin;
++		for ( int l = mesh.GetNode(u).firstLink; l >= 0; l = links[l].next ) {
++			const auto &link = links[l];
++			const int to = zoneId[link.node];
++			if ( to == zoneId[u] ) continue;
++			auto it = std::find_if( z.edges.begin(), z.edges.end(), [&]( const Edge &e ) {
++				return e.to == to && e.type == link.travelType;
++			} );
++			if ( it == z.edges.end() ) z.edges.push_back( { to, link.travelType, link.cost / duelSpeed } );
++			else it->seconds = Min( it->seconds, link.cost / duelSpeed );
++		}
++	}
++	for ( auto *list : { &items, &spawns } )
++		for ( auto &a : *list ) if ( a.node >= 0 ) a.zone = zoneId[a.node];
++	itemTravelSec.resize( items.size() );
++	std::vector<int> sources;
++	for ( auto &a : items ) sources.push_back( a.node );
++	for ( auto &z : zones )
++		if ( std::find( sources.begin(), sources.end(), z.node ) == sources.end() ) sources.push_back( z.node );
++	auto solve = [&]( size_t lane ) {
++		DuelDistances paths( mesh, links );
++		for ( size_t i = lane; i < sources.size(); i += 3 ) {
++			paths.Search( sources[i] );
++			if ( i < items.size() ) {
++				itemTravelSec[i].reserve( items.size() );
++				for ( auto &a : items ) itemTravelSec[i].push_back( paths.Seconds( a.node ) );
++			}
++			if ( std::find( sources.begin(), sources.begin() + i, sources[i] ) != sources.begin() + i ) continue;
++			for ( size_t z = 0; z < zones.size(); ++z ) if ( zones[z].node == sources[i] )
++				for ( size_t j = 0; j < zones.size(); ++j ) zoneTravelSec[z][j] = paths.Seconds( zones[j].node );
++		}
++	};
++	std::thread first( solve, 0 ), second( solve, 1 );
++	solve( 2 );
++	const idVec3 eye( 0, 0, 64 );
++	for ( size_t i = 0; i < zones.size(); ++i ) {
++		auto &z = zones[i];
++		z.centroid /= float( z.size );
++		z.floorZ = mesh.GetNode(z.node).origin.z;
++		zoneVisMask[i] |= 1u << i;
++		for ( size_t j = 0; j < i; ++j ) {
++			trace_t hit;
++			collisionModelManager->Translation( &hit, mesh.GetNode(z.node).origin + eye,
++				mesh.GetNode(zones[j].node).origin + eye, NULL, mat3_identity, MASK_SOLID | MASK_OPAQUE,
++				gameLocal.GetEntityClipWorld( NULL )->GetWorldCollisionModel(), vec3_origin, mat3_identity );
++			if ( hit.fraction >= 1 ) {
++				zoneVisMask[i] |= 1u << j;
++				zoneVisMask[j] |= 1u << i;
++			}
++		}
++	}
++	first.join();
++	second.join();
++	const char *path = getenv( "Q4M_EXPORT_MAP_GRAPH" );
++	if ( path && *path ) Export( mesh, path, ( idLib::sys->GetClockTicks() - start ) * 1000 / idLib::sys->ClockTicksPerSecond() );
++}
++
++void DuelZoneGraph::Export( const rvNavMesh &mesh, const char *path, double ms ) const {
++	FILE *f = fopen( path, "w" );
++	if ( !f ) {
++		gameLocal.Warning( "Cannot export duel graph to %s", path );
++		return;
++	}
++	auto string = [&]( const char *s ) {
++		fputc( '"', f );
++		for ( ; *s; ++s ) {
++			if ( *s == '"' || *s == '\\' ) fputc( '\\', f );
++			if ( (unsigned char)*s >= 32 ) fputc( *s, f );
++		}
++		fputc( '"', f );
++	};
++	fprintf( f, "{\"map\":" );
++	string( gameLocal.GetMapName() );
++	fprintf( f, ",\"buildMs\":%.4f,\"speed\":%g,\"zones\":[", ms, duelSpeed );
++	for ( size_t i = 0; i < zones.size(); ++i ) {
++		const auto &z = zones[i];
++		const auto &p = mesh.GetNode(z.node).origin;
++		fprintf( f, "%s{\"navNode\":%d,\"floorZ\":%g,\"pos\":[%g,%g,%g],\"centroid\":[%g,%g,%g],\"size\":%d,\"edges\":[",
++			i ? "," : "", z.node,z.floorZ,p.x,p.y,p.z,z.centroid.x,z.centroid.y,z.centroid.z,z.size );
++		for ( const auto &e : z.edges )
++			fprintf( f, "%s{\"to\":%d,\"type\":%d,\"seconds\":%.9g}", &e == z.edges.data() ? "" : ",",e.to,e.type,e.seconds );
++		fprintf( f, "]}" );
++	}
++	fprintf( f, "],\"zoneVisMask\":[" );
++	for ( size_t i = 0; i < zones.size(); ++i ) fprintf( f, "%s%u", i ? "," : "", zoneVisMask[i] );
++	for ( auto *list : { &items, &spawns } ) {
++		fprintf( f, "],\"%s\":[", list == &items ? "items" : "spawns" );
++		for ( auto &a : *list ) {
++			const auto &p = a.origin;
++			fprintf( f, "%s{\"id\":%d,\"zoneId\":%d,\"navNode\":%d,\"pos\":[%g,%g,%g],\"name\":",
++				&a == list->data() ? "" : ",",a.entity,a.zone,a.node,p.x,p.y,p.z );
++			string( gameLocal.entities[a.entity]->GetEntityDefName() );
++			fputc( '}', f );
++		}
++	}
++	auto matrix = [&]( const char *name, const auto &anchors, const auto &times ) {
++		fprintf( f, "],\"%s\":[", name );
++		for ( size_t i = 0; i < anchors.size(); ++i ) {
++			fprintf( f, "%s[", i ? "," : "" );
++			for ( size_t j = 0; j < anchors.size(); ++j ) {
++				fprintf( f, "%s%.9g", j ? "," : "", times[i][j] );
++			}
++			fputc( ']', f );
++		}
++	};
++	matrix( "zoneTravelSec", zones, zoneTravelSec );
++	matrix( "itemTravelSec", items, itemTravelSec );
++	fprintf( f, "]}\n" );
++	fclose( f );
++}
+diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
+index a9804cc..d111dd9 100644
+--- a/src/game/bots/NavMesh.cpp
++++ b/src/game/bots/NavMesh.cpp
+@@ -12,6 +12,8 @@
+ #include "../mp/ClassicRules.h"
+ #include "NavMesh.h"
+ 
++#include "DuelZoneGraph.h"
++DuelZoneGraph duelGraph;
+ rvNavMesh					navMesh;
+ 
+ /*
+@@ -728,6 +730,7 @@ rvNavMesh::Clear
+ ================
+ */
+ void rvNavMesh::Clear( void ) {
++	duelGraph = DuelZoneGraph{};
+ 	nodes.Clear();
+ 	links.Clear();
+ 	nodeHash.Clear();
+@@ -4701,6 +4704,7 @@ bool rvNavMesh::Build( void ) {
+ 	rejectSerial = 0;
+ 
+ 	BuildLandmarks();
++	duelGraph.Build( *this, links );
+ 	// BuildLandmarks runs full-map Dijkstra searches that can grow heap to tens
+ 	// of thousands of entries; reset to a compact runtime working buffer.
+ 	heap.Clear();
+@@ -7320,3 +7324,4 @@ void rvNavMesh::DebugDraw( const idVec3 &viewOrigin, float radius ) const {
+ 		}
+ 	}
+ }
++#include "DuelZoneGraph.inc"

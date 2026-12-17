@@ -1,0 +1,821 @@
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index ce8f190..d0a926a 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -553,6 +553,9 @@ void idAsyncClient::Clear( void ) {
+ 	if ( !retail285Reloading ) {
+ 		AsyncClient_SetRetail285CVar( false );
+ 	}
++	if ( !idAsyncNetwork::multiViewDemo.IsPlaying() ) {
++		openq4_retail::ClearDeclRemap();
++	}
+ 	deferredServerInfo = false;
+ 	serverId = 0;
+ 	serverChallenge = 0;
+@@ -617,6 +620,9 @@ void idAsyncClient::Shutdown( void ) {
+ 	if ( !idAsyncNetwork::server.IsActive() ) {
+ 		Common_ResetUserCmdRate();
+ 	}
++	if ( !idAsyncNetwork::multiViewDemo.IsPlaying() ) {
++		openq4_retail::ClearDeclRemap();
++	}
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+ 	guiNetMenu = NULL;
+ 	backgroundDownload.url.url.Clear();
+@@ -912,6 +918,9 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
+ 		AsyncClient_SetRetail285CVar( false );
+ 	}
++	if ( !idAsyncNetwork::multiViewDemo.IsPlaying() ) {
++		openq4_retail::ClearDeclRemap();
++	}
+ 	deferredServerInfo = false;
+ 	serverId = 0;
+ 	serverChallenge = 0;
+@@ -1744,6 +1753,11 @@ idAsyncClient::InitGame
+ */
+ void idAsyncClient::InitGame( int serverGameInitId, int serverGameFrame, int serverGameTime, const idDict &serverSI ) {
+ 	Common_SetUserCmdRate( serverSI.GetInt( "si_fps", "60" ), retail285Mode );
++	if ( retail285Mode ) {
++		openq4_retail::BuildDeclRemapForGame(
++			serverSI.GetString( "fs_game" ),
++			cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game_base" ) : "" );
++	}
+ 	gameInitId = serverGameInitId;
+ 	gameFrame = snapshotGameFrame = serverGameFrame;
+ 	gameTime = snapshotGameTime = serverGameTime;
+@@ -2111,13 +2125,33 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+ 				AsyncClient_StopAfterProtocolError();
+ 				return;
+ 			}
++			const bool completesConnect = deferredServerInfo;
+ 			deferredServerInfo = false;
++			const bool pureWait = !completesConnect && serverSI.GetBool( "si_pure" );
++			if ( !completesConnect ) {
++				sessLocal.ClearRetainedLoadingRoster();
++				for ( int slot = 0; slot < MAX_ASYNC_CLIENTS; slot++ ) {
++					if ( sessLocal.mapSpawnData.userInfo[ slot ].GetNumKeyVals() > 0 ) {
++						sessLocal.NoteRetainedLoadingPlayer( sessLocal.mapSpawnData.userInfo[ slot ] );
++					}
++				}
++			}
+ 			retailEnteredGame = false;
+ 			InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
+ 			channel.ResetRate();
+ 			clientState = CS_CONNECTED;
++			soundSystem->SetMute( true );
+ 			common->Printf( "received retail 2.85 gameinit (gameInitId=%d, frame=%d, time=%d, map=%s)\n",
+ 				gameInitId, gameFrame, gameTime, serverSI.GetString( "si_map" ) );
++			if ( pureWait ) {
++				guiNetMenu = uiManager->FindGui( "guis/netmenu.gui", true, false, true );
++				session->SetGUI( guiNetMenu, HandleGuiCommand );
++				session->MessageBox( MSG_ABORT, common->GetLanguageDict()->GetString( "#str_04317" ),
++					common->GetLanguageDict()->GetString( "#str_04318" ), false, "pure_abort" );
++			} else {
++				session->SetGUI( NULL, NULL );
++				sessLocal.ExecuteMapChange();
++			}
+ 			break;
+ 		}
+ 		case openq4_retail::RETAIL_UNRELIABLE_SNAPSHOT: {
+@@ -2140,7 +2174,6 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+ 			const int receivedSnapshotGameTime = msg.ReadLong();
+ 			const int numDuplicatedUsercmds = msg.ReadByte();
+ 			const int aheadOfServer = msg.ReadShort();
+-			(void)numDuplicatedUsercmds;
+ 			if ( msg.IsReadOverflowed() ||
+ 				 !AsyncClient_ValidRetailNetworkTiming( receivedSnapshotGameFrame, receivedSnapshotGameTime ) ) {
+ 				common->Warning( "retail 2.85 server sent invalid snapshot timing; disconnecting safely" );
+@@ -2151,11 +2184,60 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+ 			snapshotGameFrame = receivedSnapshotGameFrame;
+ 			snapshotGameTime = receivedSnapshotGameTime;
+ 
++			if ( game == NULL || !game->ClientReadSnapshot(
++					clientNum, snapshotSequence, snapshotGameFrame, snapshotGameTime,
++					numDuplicatedUsercmds, aheadOfServer, msg ) ) {
++				common->Warning( "retail 2.85 server sent malformed snapshot %d; disconnecting safely",
++					snapshotSequence );
++				AsyncClient_StopAfterMalformedSnapshot();
++				return;
++			}
++
++			usercmd_t *last = NULL;
++			const int ticMsec = Max( 1, common->GetUserCmdMSec() );
++			while ( true ) {
++				const int otherClient = msg.ReadByte();
++				if ( msg.IsReadOverflowed() ) {
++					common->Warning( "retail 2.85 snapshot %d has a truncated user-command terminator; disconnecting safely",
++						snapshotSequence );
++					AsyncClient_StopAfterMalformedSnapshot();
++					return;
++				}
++				if ( otherClient >= MAX_ASYNC_CLIENTS ) {
++					break;
++				}
++				const int numUsercmds = msg.ReadByte();
++				if ( msg.IsReadOverflowed() || numUsercmds < 0 || numUsercmds > openq4_retail::NETDEMO_MAX_RELAYED_CMDS ) {
++					common->Warning( "retail 2.85 snapshot %d contains an invalid user-command count for client %d; disconnecting safely",
++						snapshotSequence, otherClient );
++					AsyncClient_StopAfterMalformedSnapshot();
++					return;
++				}
++				for ( int j = 0; j < numUsercmds; j++ ) {
++					const int index = ( snapshotGameFrame + j ) & ( MAX_USERCMD_BACKUP - 1 );
++					if ( !openq4_retail::ReadRelayedUsercmd( msg, userCmds[ index ][ otherClient ], last ) ) {
++						common->Warning( "retail 2.85 snapshot %d contains a truncated user command for client %d; disconnecting safely",
++							snapshotSequence, otherClient );
++						AsyncClient_StopAfterMalformedSnapshot();
++						return;
++					}
++					userCmds[ index ][ otherClient ].gameFrame = snapshotGameFrame + j;
++					userCmds[ index ][ otherClient ].gameTime = snapshotGameTime + j * ticMsec;
++					userCmds[ index ][ otherClient ].duplicateCount = 0;
++					last = &userCmds[ index ][ otherClient ];
++				}
++				for ( int j = numUsercmds; j < MAX_USERCMD_BACKUP; j++ ) {
++					const int index = ( snapshotGameFrame + j ) & ( MAX_USERCMD_BACKUP - 1 );
++					userCmds[ index ][ otherClient ].gameFrame = 0;
++					userCmds[ index ][ otherClient ].gameTime = 0;
++				}
++			}
++
+ 			if ( clientState == CS_CONNECTED ) {
+ 				gameTimeResidual = 0;
+ 				clientState = CS_INGAME;
+-				common->Printf( "received first retail 2.85 snapshot (seq=%d, frame=%d, time=%d, payload=%d bytes)\n",
+-					snapshotSequence, snapshotGameFrame, snapshotGameTime, msg.GetRemainingData() );
++				common->Printf( "received first retail 2.85 snapshot (seq=%d, frame=%d, time=%d)\n",
++					snapshotSequence, snapshotGameFrame, snapshotGameTime );
+ 			}
+ 
+ 			const int maximumPredictionMsec = AsyncClient_MaxPredictionMsec();
+@@ -2228,6 +2310,10 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
+ 		if ( !ValidateRetailPureServerChecksums( serverAddress, msg, matchedGamePak ) ) {
+ 			return;
+ 		}
++		openq4_retail::BuildDeclRemapForGame(
++			sessLocal.mapSpawnData.serverInfo.GetString( "fs_game" ),
++			cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_game_base" ) : "" );
++		sessLocal.ExecuteMapChange( true );
+ 		FS_GetRetailPureChecksums( inChecksums, &gamePakChecksum );
+ 		outMsg.Init( msgBuf, sizeof( msgBuf ) );
+ 		outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_PURE );
+@@ -2499,7 +2585,7 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
+ 			if ( idAsyncNetwork::verbose.GetBool() ) {
+ 				common->Printf( "got retail 2.85 MESSAGE_RELOAD from server\n" );
+ 			}
+-			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
++			cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "reconnect\n" );
+ 			break;
+ 		}
+ 		case openq4_retail::RETAIL_RELIABLE_CLIENTINFO: {
+@@ -2605,11 +2691,19 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
+ 				return;
+ 			}
+ 			const int sequence = msg.ReadLong();
+-			common->DPrintf( "received retail 2.85 APPLYSNAPSHOT seq=%d\n", sequence );
++			if ( gameInitId == GAME_INIT_ID_INVALID || game == NULL ) {
++				break;
++			}
++			if ( !game->ClientApplySnapshot( clientNum, sequence ) ) {
++				session->Stop();
++				common->Error( "couldn't apply snapshot %d", sequence );
++			}
+ 			break;
+ 		}
+ 		case openq4_retail::RETAIL_RELIABLE_GAME: {
+-			common->DPrintf( "received retail 2.85 GAME reliable (%d bytes)\n", msg.GetRemainingData() );
++			if ( gameInitId != GAME_INIT_ID_INVALID && game != NULL ) {
++				game->ClientProcessReliableMessage( clientNum, msg );
++			}
+ 			break;
+ 		}
+ 		case openq4_retail::RETAIL_RELIABLE_ENTERGAME: {
+@@ -2719,7 +2813,7 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 				~retailReloadGuard_t() { flag = false; }
+ 			} reloadGuard( retail285Reloading );
+ 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
+-			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
++			cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "reconnect\n" );
+ 			return;
+ 		}
+ 		// openQ4 MP-26: a Horde server that runs over The Awakening shares its
+@@ -2884,6 +2978,7 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+ 		common->Printf( "received retail 2.85 connect response from %s (clientNum=%d, gameInitId=%d, frame=%d, time=%d, map=%s)\n",
+ 			Sys_NetAdrToString( from ), serverClientNum, serverGameInitId, serverGameFrame, serverGameTime,
+ 			serverSI.GetString( "si_map" ) );
++		sessLocal.ClearRetainedLoadingRoster();
+ 		channel.Init( from, clientId, serverChallenge, true );
+ 		clientNum = serverClientNum;
+ 		clientState = CS_CONNECTED;
+@@ -2895,15 +2990,14 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+ 			gameInitId = GAME_INIT_ID_INVALID;
+ 		} else {
+ 			InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
++			session->SetGUI( NULL, NULL );
++			sessLocal.ExecuteMapChange();
+ 		}
+ 		const std::uint32_t connectElapsed = AsyncClient_Elapsed( clientTime, lastConnectTime );
+ 		const std::uint32_t maximumPrediction = static_cast<std::uint32_t>( AsyncClient_MaxPredictionMsec() );
+ 		clientPredictTime = clientPrediction = static_cast<int>(
+ 			connectElapsed < maximumPrediction ? connectElapsed : maximumPrediction );
+ 		predictionMargin.Clear();
+-		if ( guiNetMenu != NULL ) {
+-			guiNetMenu->SetStateString( "status", va( "Connected to retail 2.85 server %s", Sys_NetAdrToString( from ) ) );
+-		}
+ 		return;
+ 	}
+ 	common->Printf( "received connect response from %s\n", Sys_NetAdrToString( from ) );
+@@ -4070,6 +4164,13 @@ void idAsyncClient::SendReliableGameMessage( const idBitMsg &msg ) {
+ 	if ( clientState < CS_INGAME || msg.GetSize() < 0 || msg.GetSize() > MAX_MESSAGE_SIZE - 1 ) {
+ 		return;
+ 	}
++	if ( retail285Mode ) {
++		if ( !retailEnteredGame || msg.GetSize() < 1 || msg.GetData()[ 0 ] > openq4_retail::NETDEMO_MAX_GAME_RELIABLE_ID ) {
++			common->DPrintf( "suppressed retail 2.85 game reliable (entered=%d, size=%d, id=%d)\n",
++				retailEnteredGame ? 1 : 0, msg.GetSize(), msg.GetSize() > 0 ? msg.GetData()[ 0 ] : -1 );
++			return;
++		}
++	}
+ 
+ 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
+ 	outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_GAME );
+@@ -4231,9 +4332,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 
+ 	// check for user info changes
+ 	if ( cvarSystem->GetModifiedFlags() & CVAR_USERINFO ) {
+-		if ( !retail285Mode ) {
+-			game->ThrottleUserInfo( );
+-		}
++		game->ThrottleUserInfo( );
+ 		SendUserInfoToServer( );
+ 		if ( game != NULL ) {
+ 			game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true );
+@@ -4246,9 +4345,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 
+ 	// Quake 4 services client work once per presentation frame, including
+ 	// reliable referee challenges and UI updates, even without a prediction tic.
+-	if ( !retail285Mode ) {
+-		game->ClientRun();
+-	}
++	game->ClientRun();
+ 
+ 	if ( gameTimeResidual + clientPredictTime >= AsyncClient_NextGameFrameMsec( gameFrame ) ) {
+ 		lastFrameDelta = 0;
+@@ -4264,13 +4361,6 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 
+ 		// update time
+ 		gameFrame++;
+-		if ( retail285Mode ) {
+-			gameTime += nextGameFrameMsec;
+-			gameTimeResidual -= nextGameFrameMsec;
+-			snapshotGameFrame = gameFrame;
+-			snapshotGameTime = gameTime;
+-			continue;
+-		}
+ 		// openQ4: keep the client's game clock on the same ladder the game itself
+ 		// uses (see idAsyncServer::RunFrame) so replicated timestamps compare
+ 		// against a clock that means the same thing on both ends.
+@@ -4298,10 +4388,6 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+ 		}
+ 	}
+ 
+-	if ( retail285Mode ) {
+-		return;
+-	}
+-
+ 	// openQ4: a snapshot read on a frame with no tic due. A client polls its socket on
+ 	// every rendered frame, and a snapshot puts the game on the server's frame: the
+ 	// game clock steps back by the whole prediction lead and every entity, the local
+diff --git a/src/framework/async/NetworkSystem.cpp b/src/framework/async/NetworkSystem.cpp
+index 8f00cae..5bf8d63 100644
+--- a/src/framework/async/NetworkSystem.cpp
++++ b/src/framework/async/NetworkSystem.cpp
+@@ -205,6 +205,14 @@ int idNetworkSystem::RetailDemoDeclCount( int declType ) const {
+ 	return openq4_retail::RetailDeclCount( declType );
+ }
+ 
++int idNetworkSystem::RetailDemoReverseDeclIndex( int declType, int localIndex ) const {
++	return openq4_retail::ReverseDeclIndex( declType, localIndex );
++}
++
++bool idNetworkSystem::IsRetail285Live( void ) const {
++	return idAsyncNetwork::client.IsActive() && idAsyncNetwork::client.IsRetail285();
++}
++
+ /*
+ ==================
+ idNetworkSystem::ServerDropClient
+diff --git a/src/framework/async/NetworkSystem.h b/src/framework/async/NetworkSystem.h
+index c681792..ae49b05 100644
+--- a/src/framework/async/NetworkSystem.h
++++ b/src/framework/async/NetworkSystem.h
+@@ -247,6 +247,8 @@ public:
+ 	// otherwise the index unchanged and openQ4's own count.
+ 	virtual int				RetailDemoDeclIndex( int declType, int retailIndex ) const;
+ 	virtual int				RetailDemoDeclCount( int declType ) const;
++	virtual int				RetailDemoReverseDeclIndex( int declType, int localIndex ) const;
++	virtual bool			IsRetail285Live( void ) const;
+ };
+ 
+ extern idNetworkSystem *	networkSystem;
+diff --git a/src/framework/async/RetailNetDemo.cpp b/src/framework/async/RetailNetDemo.cpp
+index 9854b29..6ea957c 100644
+--- a/src/framework/async/RetailNetDemo.cpp
++++ b/src/framework/async/RetailNetDemo.cpp
+@@ -642,10 +642,11 @@ namespace {
+ struct declRemap_t {
+ 	bool						active;
+ 	std::vector< std::vector<int> >	tables;	// [type][retail index] = openQ4 index
++	std::vector< std::vector<int> >	reverseTables;
+ };
+ 
+ static declRemap_t &DeclRemap() {
+-	static declRemap_t remap = { false, std::vector< std::vector<int> >() };
++	static declRemap_t remap = { false, std::vector< std::vector<int> >(), std::vector< std::vector<int> >() };
+ 	return remap;
+ }
+ 
+@@ -658,21 +659,25 @@ BuildDeclRemap
+ Retail Quake 4 numbered each decl type in the order it read its decl files.
+ openQ4 reads the same files in the same order and its own files among them,
+ so the recording's numbering is openQ4's, with every decl that did not come
+-from one of the recording's paks left out. Implicit decls (made on first use
++from one of the server's or recording's paks left out. Implicit decls (made on first use
+ rather than read) are never sent, by either game, and are left out too.
+ ==================
+ */
+-void BuildDeclRemap( const retailNetDemo_t &demo ) {
++void BuildDeclRemapForGame( const char *fsGame, const char *fsGameBase ) {
+ 	declRemap_t &remap = DeclRemap();
+ 	remap.tables.clear();
++	remap.reverseTables.clear();
+ 	remap.active = false;
+ 	if ( declManager == NULL ) {
+ 		return;
+ 	}
+-	// A decl file is the recording's when it comes from one of Quake 4's own
+-	// paks: the base game's, or the recording's game directory (q4mp holds only
+-	// game code). The demo's pak list cannot decide it: that is the pure list of
+-	// the paks the map referenced, and a later Quake 4 patch can supply the copy.
++	// A decl file is retail when it comes from one of Quake 4's own paks: the
++	// base game's, or the server's / recording's game directory (q4mp holds
++	// only game code). The demo's pak list cannot decide it: that is the pure
++	// list of the paks the map referenced, and a later Quake 4 patch can supply
++	// the copy.
++	const char *activeGame = fsGame != NULL ? fsGame : "";
++	const char *activeGameBase = fsGameBase != NULL ? fsGameBase : "";
+ 	idHashTable<int> stockFiles;		// file name -> 1 from a Quake 4 pak, 0 not
+ 	auto isStock = [&]( const char *fileName, int type ) {
+ 		int *known = NULL;
+@@ -683,8 +688,14 @@ void BuildDeclRemap( const retailNetDemo_t &demo ) {
+ 		int stock = 0;
+ 		idStr gameDir;
+ 		if ( FS_FilePack( fileName, checksum, gameDir ) ) {
+-			stock = ( gameDir.Icmp( BASE_GAMEDIR ) == 0 ||
+-				( !demo.fsGame.IsEmpty() && gameDir.Icmp( demo.fsGame ) == 0 ) ) ? 1 : 0;
++			if ( gameDir.Icmp( BASE_GAMEDIR ) == 0 ) {
++				stock = 1;
++			} else if ( gameDir.Icmp( OPENQ4_GAMEDIR ) != 0 ) {
++				if ( ( activeGame[0] != '\0' && idStr::Icmp( activeGame, OPENQ4_GAMEDIR ) != 0 && gameDir.Icmp( activeGame ) == 0 ) ||
++					 ( activeGameBase[0] != '\0' && idStr::Icmp( activeGameBase, OPENQ4_GAMEDIR ) != 0 && gameDir.Icmp( activeGameBase ) == 0 ) ) {
++					stock = 1;
++				}
++			}
+ 		}
+ 		stockFiles.Set( fileName, stock );
+ 		if ( net_retailDemoDebug.GetInteger() > 0 ) {
+@@ -701,6 +712,7 @@ void BuildDeclRemap( const retailNetDemo_t &demo ) {
+ 	};
+ 	const int types = declManager->GetNumDeclTypes();
+ 	remap.tables.resize( Max( 0, types ) );
++	remap.reverseTables.resize( Max( 0, types ) );
+ 	for ( int type = 0; type < types; type++ ) {
+ 		const declType_t declType = static_cast<declType_t>( type );
+ 		const int count = declManager->GetNumDecls( declType );
+@@ -763,7 +775,9 @@ void BuildDeclRemap( const retailNetDemo_t &demo ) {
+ 			return a.index < b.index;
+ 		} );
+ 		std::vector<int> &table = remap.tables[type];
++		std::vector<int> &reverseTable = remap.reverseTables[type];
+ 		table.reserve( entries.size() );
++		reverseTable.assign( Max( 0, count ), -1 );
+ 		for ( size_t e = 0; e < entries.size(); e++ ) {
+ 			if ( net_retailDemoDebug.GetInteger() > 1 ) {
+ 				const idDecl *decl = declManager->DeclByIndex( declType, entries[e].index, false );
+@@ -772,15 +786,23 @@ void BuildDeclRemap( const retailNetDemo_t &demo ) {
+ 					decl->GetName(), decl->GetFileName(), entries[e].line );
+ 			}
+ 			table.push_back( entries[e].index );
++			if ( entries[e].index >= 0 && entries[e].index < static_cast<int>( reverseTable.size() ) ) {
++				reverseTable[ entries[e].index ] = static_cast<int>( e );
++			}
+ 		}
+ 	}
+ 	remap.active = true;
+ }
+ 
++void BuildDeclRemap( const retailNetDemo_t &demo ) {
++	BuildDeclRemapForGame( demo.fsGame.c_str(), demo.fsGameBase.c_str() );
++}
++
+ void ClearDeclRemap() {
+ 	declRemap_t &remap = DeclRemap();
+ 	remap.active = false;
+ 	remap.tables.clear();
++	remap.reverseTables.clear();
+ }
+ 
+ bool DeclRemapActive() {
+@@ -799,6 +821,18 @@ int RemapDeclIndex( int declType, int retailIndex ) {
+ 	return remap.tables[declType][retailIndex];
+ }
+ 
++int ReverseDeclIndex( int declType, int localIndex ) {
++	const declRemap_t &remap = DeclRemap();
++	if ( !remap.active ) {
++		return localIndex;
++	}
++	if ( declType < 0 || declType >= static_cast<int>( remap.reverseTables.size() ) ||
++		 localIndex < 0 || localIndex >= static_cast<int>( remap.reverseTables[declType].size() ) ) {
++		return -1;
++	}
++	return remap.reverseTables[declType][localIndex];
++}
++
+ int RetailDeclCount( int declType ) {
+ 	const declRemap_t &remap = DeclRemap();
+ 	if ( !remap.active ) {
+diff --git a/src/framework/async/RetailNetDemo.h b/src/framework/async/RetailNetDemo.h
+index 78750ea..6f753a9 100644
+--- a/src/framework/async/RetailNetDemo.h
++++ b/src/framework/async/RetailNetDemo.h
+@@ -47,6 +47,7 @@ const int NETDEMO_FRAGMENT_SIZE		= 1400 - 100;	// MAX_PACKETLEN - 100
+ const int NETDEMO_MAX_PURE_PAKS		= 128;
+ const int NETDEMO_GAME_PAK_SLOTS	= 6 * 10;		// six OS ids, ten game paks each
+ const int NETDEMO_MAX_RELAYED_CMDS	= 10;			// net_serverMaxUsercmdRelay's ceiling
++const int NETDEMO_MAX_GAME_RELIABLE_ID = 38;
+ const int NETDEMO_MAX_FILE_BYTES	= 512 * 1024 * 1024;
+ const int NETDEMO_MAX_PACKETS		= 4000000;
+ 
+@@ -207,9 +208,11 @@ int			MissingPaks( const retailNetDemo_t &demo, idStr &names );
+ // paks it was recorded with, in the order openQ4 loaded them, and the game
+ // module asks for each index through idNetworkSystem::RetailDemoDeclIndex.
+ void		BuildDeclRemap( const retailNetDemo_t &demo );
++void		BuildDeclRemapForGame( const char *fsGame, const char *fsGameBase = NULL );
+ void		ClearDeclRemap();
+ bool		DeclRemapActive();
+ int			RemapDeclIndex( int declType, int retailIndex );	// -1 for none
++int			ReverseDeclIndex( int declType, int localIndex );	// -1 for none
+ int			RetailDeclCount( int declType );
+ 
+ }
+diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
+index 372771d..e023d24 100644
+--- a/src/game/Game_local.cpp
++++ b/src/game/Game_local.cpp
+@@ -2147,7 +2147,7 @@ setting is.
+ */
+ void idGameLocal::LatchPhysicsMode( void ) {
+ 	if ( isClient ) {
+-		enhancedPhysics = serverInfo.GetBool( "si_enhancedPhysics", "0" );
++		enhancedPhysics = RetailSnapshotFormat() ? false : serverInfo.GetBool( "si_enhancedPhysics", "0" );
+ 	} else {
+ 		enhancedPhysics = g_enhancedPhysics.GetBool();
+ 		// SaveGame writes serverInfo verbatim, so the single player game never publishes the mode
+@@ -3216,7 +3216,7 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
+ 	// anything is precached or spawned.  MapShutdown takes it back off.  Multiplayer
+ 	// only: si_ruleset is archived and also reaches the single player server info.
+ 	if ( IsMultiplayerMode() ) {
+-		classicRuleset = ( rvClassicRules::RulesetFromServerInfo( serverInfo ) == MP_RULESET_CLASSIC );
++		classicRuleset = !RetailSnapshotFormat() && ( rvClassicRules::RulesetFromServerInfo( serverInfo ) == MP_RULESET_CLASSIC );
+ 		rvClassicRules::ResetMatchState();
+ 		if ( classicRuleset ) {
+ 			rvClassicRules::ApplyDefinitions();
+diff --git a/src/game/Game_local.h b/src/game/Game_local.h
+index fe19157..38a705c 100644
+--- a/src/game/Game_local.h
++++ b/src/game/Game_local.h
+@@ -1343,7 +1343,7 @@ public:
+ 	// openQ4: these were three overlapping hard-coded lists that disagreed with
+ 	// each other (One Flag CTF counted as a team game in one and not the other).
+ 	// They now read the single gametype descriptor table.
+-	bool					IsClassicRuleset( void ) const { return isMultiplayer && classicRuleset; }
++	bool					IsClassicRuleset( void ) const { return isMultiplayer && classicRuleset && !RetailSnapshotFormat(); }
+ 	bool					IsFlagGameType( void ) { return MPGameTypeHasAny( gameType, GTF_FLAG ); }
+ 	bool					IsTeamGameType( void ) { return MPGameTypeHasAny( gameType, GTF_TEAM ); }
+ 	bool					IsRoundGameType( void ) { return MPGameTypeHasAny( gameType, GTF_ROUND ); }
+@@ -1780,18 +1780,27 @@ public:
+ 	// the older layout. Nothing is ever written in it.
+ 	// openQ4 MP-22: a retail Quake 4 1.4.2 network demo reads the same way, as 1.4.2's
+ 	// layout is the 2.41 one where 2.42 changed it.
++	bool					RetailLiveConnection( void ) const {
++		return isClient && networkSystem != NULL && networkSystem->IsRetail285Live();
++	}
+ 	bool					LegacySnapshotFormat( void ) const {
+-		return demoState == DEMO_PLAYING &&
+-			( ( serverDemo && demo_protocol == GAME_SNAPSHOT_PROTOCOL_LEGACY ) || demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL );
++		return RetailLiveConnection() || ( demoState == DEMO_PLAYING &&
++			( ( serverDemo && demo_protocol == GAME_SNAPSHOT_PROTOCOL_LEGACY ) || demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL ) );
++	}
++	// openQ4 MP-22: a retail Quake 4 1.4.2 network demo or live 2.85 connection is
++	// active. Its game data has 1.4.2's layout, without what openQ4 added (classic
++	// rules, weapon mods, vote and game-state fields), and its decls carry retail
++	// numbering.
++	bool					RetailSnapshotFormat( void ) const {
++		return RetailLiveConnection() || ( demoState == DEMO_PLAYING && demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL );
+ 	}
+-	// openQ4 MP-22: a retail Quake 4 1.4.2 network demo is playing. Its game data has
+-	// 1.4.2's layout, without what openQ4 added (classic rules, weapon mods, vote and
+-	// game-state fields), and its decls carry the recording's own numbering.
+-	bool					RetailSnapshotFormat( void ) const { return demoState == DEMO_PLAYING && demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL; }
+ 	// the decl a network index names, as openQ4's index; -1 for none
+ 	int						NetworkDeclIndex( declType_t type, int index ) const {
+ 		return RetailSnapshotFormat() ? networkSystem->RetailDemoDeclIndex( type, index ) : index;
+ 	}
++	int						NetworkWriteDeclIndex( declType_t type, int localIndex ) const {
++		return RetailSnapshotFormat() ? networkSystem->RetailDemoReverseDeclIndex( type, localIndex ) : localIndex;
++	}
+ 	// how many decls of a type the network numbering covers
+ 	int						NetworkDeclCount( declType_t type ) const {
+ 		return RetailSnapshotFormat() ? networkSystem->RetailDemoDeclCount( type ) : declManager->GetNumDecls( type );
+@@ -1868,7 +1877,11 @@ ID_INLINE void idGameLocal::WriteDecl( idBitMsg &msg, const idDecl *decl ) {
+ 			gameLocal.Warning( "WriteDecl: %s decl %s ( index %d ) is implicit", declManager->GetDeclNameFromType( decl->GetType() ), decl->GetName(), decl->Index() );
+ 		}
+ 	}
+-	msg.WriteLong( decl->Index() );
++	const int wireIndex = gameLocal.NetworkWriteDeclIndex( decl->GetType(), decl->Index() );
++	if ( wireIndex < 0 ) {
++		gameLocal.Error( "WriteDecl: %s decl %s ( index %d ) has no retail network index", declManager->GetDeclNameFromType( decl->GetType() ), decl->GetName(), decl->Index() );
++	}
++	msg.WriteLong( wireIndex );
+ }
+ 
+ ID_INLINE const idDecl* idGameLocal::ReadDecl( const idBitMsg &msg, declType_t type ) {
+@@ -1892,7 +1905,11 @@ ID_INLINE void idGameLocal::WriteDecl( idBitMsgDelta &msg, const idDecl *decl )
+ 	if ( decl->IsImplicit() ) {
+ 		gameLocal.Error( "WriteDecl: %s decl %s ( index %d ) is implicit", declManager->GetDeclNameFromType( decl->GetType() ), decl->GetName(), decl->Index() );
+ 	}
+-	msg.WriteLong( decl->Index() );
++	const int wireIndex = gameLocal.NetworkWriteDeclIndex( decl->GetType(), decl->Index() );
++	if ( wireIndex < 0 ) {
++		gameLocal.Error( "WriteDecl: %s decl %s ( index %d ) has no retail network index", declManager->GetDeclNameFromType( decl->GetType() ), decl->GetName(), decl->Index() );
++	}
++	msg.WriteLong( wireIndex );
+ }
+ 
+ ID_INLINE const idDecl* idGameLocal::ReadDecl( const idBitMsgDelta &msg, declType_t type ) {
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index ddde6ed..2d98ec2 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -91,7 +91,7 @@ void idGameLocal::InitAsyncNetwork( void ) {
+ 	eventQueue.Init();
+ 
+ 	// we used to have some special case -1 value, but we don't anymore so this is always >= 0 now
+-	entityDefBits = idMath::BitsForInteger( declManager->GetNumDecls( DECL_ENTITYDEF ) ) + 1;
++	entityDefBits = idMath::BitsForInteger( NetworkDeclCount( DECL_ENTITYDEF ) ) + 1;
+ 	// The campaign never sends entity defs, but its saves record the value the
+ 	// single-player library stored: Doom 3's negated (signed-bits) form.
+ 	if ( !IsMultiplayerMode() ) {
+@@ -3115,6 +3115,11 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+ 		common->Warning( "Ignoring invalid reliable game message %d", id );
+ 		return;
+ 	}
++	static_assert( GAME_RELIABLE_MESSAGE_EVENT_ACK == 38, "retail 1.4.2 game reliable ceiling drifted" );
++	if ( RetailSnapshotFormat() && id > GAME_RELIABLE_MESSAGE_EVENT_ACK ) {
++		common->Warning( "Ignoring unsupported retail 1.4.2 reliable game message %d", id );
++		return;
++	}
+ 
+ 	if ( isRepeater ) {
+ 		bool		inhibitRepeater = false;
+@@ -5248,7 +5253,7 @@ refused, or that this connection is not logged in as an admin.
+ ================
+ */
+ bool idGameLocal::ClientModerationRequest( int verb, int clientNum, mpModTime_t seconds, const char *reason ) {
+-	if ( !isMultiplayer || !isClient ) {
++	if ( !isMultiplayer || !isClient || RetailSnapshotFormat() ) {
+ 		return false;
+ 	}
+ 	int identity = 0;
+diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
+index ab2513a..64f652e 100644
+--- a/src/game/MultiplayerGame.cpp
++++ b/src/game/MultiplayerGame.cpp
+@@ -7440,6 +7440,10 @@ bool idMultiplayerGame::SubmitMatchOperation( mpMatchOperationRequest_t &request
+ 		MPRefereeAuthSecureZero( encodedBytes, sizeof( encodedBytes ) );
+ 		return true;
+ 	}
++	if ( gameLocal.isClient && gameLocal.RetailSnapshotFormat() ) {
++		MPRefereeAuthSecureZero( encodedBytes, sizeof( encodedBytes ) );
++		return false;
++	}
+ 	idBitMsg message;
+ 	byte messageBytes[ MP_MATCH_PROTOCOL_MAX_MESSAGE_BYTES + 1 ];
+ 	message.Init( messageBytes, sizeof( messageBytes ) );
+@@ -14820,6 +14824,11 @@ void idMultiplayerGame::CheckVote( void ) {
+ // Kick requests carry an identity in addition to the slot. Ordinary console
+ // calls capture now; retained/classic menu drafts pass their captured subject.
+ static bool PrepareVoteKickTarget( int client, int &identity ) {
++	if ( gameLocal.isClient && gameLocal.RetailSnapshotFormat() ) {
++		if ( !IsValidVotePlayerSlot( client ) ) return false;
++		identity = 0;
++		return true;
++	}
+ 	if ( gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 2 ) return false;
+ 	if ( !IsValidVotePlayerSlot( client ) ) return false;
+ 	if ( identity == 0 ) identity = gameLocal.GetSpawnId( gameLocal.entities[ client ] );
+@@ -15052,58 +15061,73 @@ void idMultiplayerGame::ClientCallPackedVote( const voteStruct_t &voteData, int
+ 	byte		msgBuf[ MAX_GAME_MESSAGE_SIZE ];
+ 
+ 	assert( 0 != voteData.m_fieldFlags );
++	const bool retailFormat = gameLocal.RetailSnapshotFormat();
++	if ( retailFormat && ( voteData.m_fieldFlags & ~0x0fff ) != 0 ) {
++		common->Printf( "That vote option is not supported on a retail 1.4.2 server.\n" );
++		return;
++	}
+ 	if ( voteData.m_fieldFlags & VOTEFLAG_KICK ) {
+ 		if ( !PrepareVoteKickTarget( voteData.m_kick, kickIdentity ) ) return;
+ 	}
+ 
++	const int effectiveFlags = voteData.m_fieldFlags;
++
+ 	// send 
+ 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
+ 	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_CALLPACKEDVOTE );
+-	outMsg.WriteLong( voteData.m_fieldFlags );
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_KICK ) ) {
++	if ( retailFormat ) {
++		outMsg.WriteShort( static_cast<short>( effectiveFlags ) );
++	} else {
++		outMsg.WriteLong( effectiveFlags );
++	}
++	if ( 0 != ( effectiveFlags & VOTEFLAG_KICK ) ) {
+ 		outMsg.WriteByte( idMath::ClampChar( voteData.m_kick ) );	
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_MAP ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_MAP ) ) {
+ 		outMsg.WriteString( voteData.m_map.c_str() );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_GAMETYPE ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_GAMETYPE ) ) {
+ 		outMsg.WriteByte( idMath::ClampChar( voteData.m_gameType ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_TIMELIMIT ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_TIMELIMIT ) ) {
+ 		outMsg.WriteByte( idMath::ClampChar( voteData.m_timeLimit ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_TOURNEYLIMIT ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_TOURNEYLIMIT ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_tourneyLimit ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_CAPTURELIMIT ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_CAPTURELIMIT ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_captureLimit ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_FRAGLIMIT ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_FRAGLIMIT ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_fragLimit ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_BUYING ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_BUYING ) ) {
+ 		outMsg.WriteByte( idMath::ClampInt( BUYING_MODE_OFF, BUYING_MODE_COUNT - 1, voteData.m_buying ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_TEAMBALANCE ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_TEAMBALANCE ) ) {
+ 		outMsg.WriteByte( idMath::ClampChar( voteData.m_teamBalance ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_CONTROLTIME ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_CONTROLTIME ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_controlTime ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_ROUNDLIMIT ) ) {
++	if ( retailFormat ) {
++		networkSystem->ClientSendReliableMessage( outMsg );
++		return;
++	}
++	if ( 0 != ( effectiveFlags & VOTEFLAG_ROUNDLIMIT ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_roundLimit ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_RULESET ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_RULESET ) ) {
+ 		outMsg.WriteByte( idMath::ClampChar( voteData.m_ruleset ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_INSTAGIB ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_INSTAGIB ) ) {
+ 		outMsg.WriteByte( idMath::ClampChar( voteData.m_instagib ) );
+ 	}
+-	if ( 0 != ( voteData.m_fieldFlags & VOTEFLAG_OVERTIME ) ) {
++	if ( 0 != ( effectiveFlags & VOTEFLAG_OVERTIME ) ) {
+ 		outMsg.WriteShort( idMath::ClampShort( voteData.m_overtime ) );
+ 	}
+ 	WriteVoteExtensionFields( outMsg, voteData );
+-	if ( voteData.m_fieldFlags & VOTEFLAG_KICK ) outMsg.WriteLong( kickIdentity );
++	if ( effectiveFlags & VOTEFLAG_KICK ) outMsg.WriteLong( kickIdentity );
+ 	networkSystem->ClientSendReliableMessage( outMsg );
+ }
+ 
+@@ -27854,6 +27878,9 @@ void idMultiplayerGame::SendReviewAdvance( void ) {
+ 	}
+ 	mp.localReviewAdvanceSent = true;
+ 	if ( gameLocal.isClient ) {
++		if ( gameLocal.RetailSnapshotFormat() ) {
++			return;
++		}
+ 		idBitMsg outMsg;
+ 		byte msgBuf[ 32 ];
+ 		outMsg.Init( msgBuf, sizeof( msgBuf ) );
+@@ -27995,6 +28022,9 @@ void idMultiplayerGame::SendReady( bool isReady ) {
+ 	}
+ 
+ 	cvarSystem->SetCVarString( "ui_ready", isReady ? "Ready" : "Not Ready" );
++	if ( gameLocal.isClient && gameLocal.RetailSnapshotFormat() ) {
++		return;
++	}
+ 	// This intent travels through the ready operation's own rate limit. Do
+ 	// not let the legacy five-second userinfo throttle undo its UI mirror.
+ 	gameLocal.mpGame.switchThrottle[ 1 ] = 0;
+@@ -28810,7 +28840,7 @@ void idMultiplayerGame::ClientCallVote( vote_flags_t voteIndex, const char *vote
+ 	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_CALLVOTE );
+ 	outMsg.WriteByte( voteIndex );
+ 	outMsg.WriteString( voteValue );
+-	if ( voteIndex == VOTE_KICK ) outMsg.WriteLong( kickIdentity );
++	if ( voteIndex == VOTE_KICK && !gameLocal.RetailSnapshotFormat() ) outMsg.WriteLong( kickIdentity );
+ 	networkSystem->ClientSendReliableMessage( outMsg );
+ }
+ 
+@@ -30243,7 +30273,7 @@ void idMultiplayerGame::ClientVoiceMute( int muteClient, bool mute ) {
+ 	gameLocal.GetLocalPlayer()->MutePlayer( muteClient, mute );
+ 
+ 	// tell the server
+-	if( gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) >= 1 ) {
++	if( gameLocal.isClient && !gameLocal.RetailSnapshotFormat() && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) >= 1 ) {
+ 		idBitMsg outMsg;
+ 		byte msgBuf[128];
+ 		outMsg.Init( msgBuf, sizeof( msgBuf ) );
+@@ -31996,7 +32026,13 @@ idMultiplayerGame::LatchModifiers
+ ================
+ */
+ void idMultiplayerGame::LatchModifiers( void ) {
+-	ModifiersWanted( modifiers );
++	if ( gameLocal.RetailSnapshotFormat() ) {
++		modifiers.mask = 0;
++		modifiers.weaponArena = -1;
++		modifiers.powerups = true;
++	} else {
++		ModifiersWanted( modifiers );
++	}
+ 	modifierRestartPending = false;
+ 	ResetQuadHog();
+ 
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index 1e989df..2143652 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -8825,7 +8825,7 @@ void idPlayer::RequestSpectatorFollow( spectatorFollow_t operation, int targetSl
+ 	}
+ 	if ( gameLocal.isServer ) {
+ 		ServerSpectatorFollow( operation, targetSlot, targetSpawnId );
+-	} else if ( gameLocal.isClient ) {
++	} else if ( gameLocal.isClient && !gameLocal.RetailSnapshotFormat() ) {
+ 		idBitMsg request;
+ 		byte buffer[6];
+ 		request.Init( buffer, sizeof( buffer ) );
+diff --git a/src/game/mp/IdentityHost.cpp b/src/game/mp/IdentityHost.cpp
+index d07cf7a..4b78020 100644
+--- a/src/game/mp/IdentityHost.cpp
++++ b/src/game/mp/IdentityHost.cpp
+@@ -852,6 +852,9 @@ void idMultiplayerGame::ClientReceiveIdentityChallenge( const idBitMsg &msg ) {
+ 	idCrypto::SecureWipe( seed, sizeof( seed ) );
+ 	MPIdFingerprint( publicKey, identityLocalFingerprint );
+ 
++	if ( gameLocal.isClient && gameLocal.RetailSnapshotFormat() ) {
++		return;
++	}
+ 	idBitMsg	outMsg;
+ 	byte		msgBuf[ 1 + MP_ID_PROOF_BITS / 8 + 8 ];
+ 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
+@@ -920,7 +923,7 @@ void idMultiplayerGame::Ghost_f( const idCmdArgs &args ) {
+ 		common->Printf( "%s\n", common->GetLocalizedString( ID_STR_GHOST_USAGE ) );
+ 		return;
+ 	}
+-	if ( !gameLocal.isMultiplayer || !gameLocal.isClient ) {
++	if ( !gameLocal.isMultiplayer || !gameLocal.isClient || gameLocal.RetailSnapshotFormat() ) {
+ 		common->Printf( "ghost: only a player who joined a server needs this\n" );
+ 		return;
+ 	}
+diff --git a/src/game/mp/MapDatabaseHost.cpp b/src/game/mp/MapDatabaseHost.cpp
+index eb75ee2..6b22232 100644
+--- a/src/game/mp/MapDatabaseHost.cpp
++++ b/src/game/mp/MapDatabaseHost.cpp
+@@ -1026,6 +1026,9 @@ void mpMapDatabaseHost::ServerReceiveRequest( int clientNum, const idBitMsg &msg
+ */
+ 
+ static void MapDbSendRequest( int request, const char *text, int value ) {
++	if ( gameLocal.isClient && gameLocal.RetailSnapshotFormat() ) {
++		return;
++	}
+ 	idBitMsg outMsg;
+ 	byte msgBuf[ 128 ];
+ 	outMsg.Init( msgBuf, sizeof( msgBuf ) );

@@ -1,0 +1,143 @@
+diff --git a/src/framework/VideoCapture.cpp b/src/framework/VideoCapture.cpp
+index 89fa20d..42d691f 100644
+--- a/src/framework/VideoCapture.cpp
++++ b/src/framework/VideoCapture.cpp
+@@ -896,13 +896,14 @@ bool VideoCapture_Start( const char *name, int fixedTics ) {
+ 			fps = 30;
+ 		}
+ 		const bool divides = fps > 0 && hz % fps == 0;
++		const bool demo = idAsyncNetwork::multiViewDemo.IsPlaying();
+ 		if ( timing == "fixed" && online ) {
+ 			common->Printf( "Video capture: online games record in real time.\n" );
+-		} else if ( timing == "fixed" && !divides ) {
++		} else if ( timing == "fixed" && !divides && !demo ) {
+ 			common->Printf( "Video capture: %d fps is not a divisor of the game's %d Hz; recording in real time.\n", fps, hz );
+ 		}
+-		fixed = timing != "realtime" && !online && divides;
+-		tics = fixed ? hz / fps : 0;
++		fixed = timing != "realtime" && !online && ( divides || demo );
++		tics = fixed && divides ? hz / fps : 0;
+ 	}
+ 	settings.fps = fps;
+ 	settings.quality = com_videoQuality.GetInteger();
+@@ -1011,6 +1012,10 @@ bool VideoCapture_Active( void ) {
+ 	return videoCapture.state == VIDEO_CAPTURE_WAITING_FOR_SOUND || videoCapture.state == VIDEO_CAPTURE_RECORDING;
+ }
+ 
++int VideoCapture_FixedDemoFPS( void ) {
++	return videoCapture.state == VIDEO_CAPTURE_RECORDING && videoCapture.fixed ? videoCapture.fps : 0;
++}
++
+ int VideoCapture_FixedTicsPerFrame( void ) {
+ 	return videoCapture.state == VIDEO_CAPTURE_RECORDING && videoCapture.fixed ? videoCapture.fixedTics : 0;
+ }
+@@ -1167,6 +1172,7 @@ void VideoCapture_Shutdown( void ) {}
+ bool VideoCapture_Start( const char *, int ) { return false; }
+ void VideoCapture_Stop( void ) {}
+ bool VideoCapture_Active( void ) { return false; }
++int VideoCapture_FixedDemoFPS( void ) { return 0; }
+ int VideoCapture_FixedTicsPerFrame( void ) { return 0; }
+ void VideoCapture_BeforePresent( void ) {}
+ void VideoCapture_AfterPresent( void ) {}
+diff --git a/src/framework/VideoCapture.h b/src/framework/VideoCapture.h
+index 787db7c..dc387d9 100644
+--- a/src/framework/VideoCapture.h
++++ b/src/framework/VideoCapture.h
+@@ -26,6 +26,7 @@ void	VideoCapture_Stop( void );
+ bool	VideoCapture_Active( void );
+ // > 0 while a fixed-rate recording runs
+ int		VideoCapture_FixedTicsPerFrame( void );
++int		VideoCapture_FixedDemoFPS( void );
+ 
+ void	VideoCapture_BeforePresent( void );
+ void	VideoCapture_AfterPresent( void );
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index d0b5523..0df0acf 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -4887,10 +4887,10 @@ void idMultiViewDemo::RunPlaybackFrame() {
+ 	// openQ4: a fixed-rate video capture records every frame as one exact step
+ 	// of the match, scaled by demoSpeed, however long the frame took to draw
+ 	// and encode; on the wall clock a slow frame would skip match time.
+-	const int captureTics = ( timeDemo || exporting ) ? 0 : VideoCapture_FixedTicsPerFrame();
++	const int captureFPS = ( timeDemo || exporting ) ? 0 : VideoCapture_FixedDemoFPS();
+ 	if ( !mvd_paused.GetBool() ) {
+-		if ( captureTics > 0 ) {
+-			playbackGameTime += captureTics * static_cast<double>( common->GetUserCmdMsecFloat() ) * GetPlaybackScale();
++		if ( captureFPS > 0 ) {
++			playbackGameTime += 1000.0 * GetPlaybackScale() / captureFPS;
+ 		} else {
+ 			playbackGameTime += elapsed * ( timeDemo || exporting ? 1.0f : GetPlaybackScale() );
+ 		}
+@@ -4901,7 +4901,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
+ 	int processedRecords = 0;
+ 	while ( state == MVD_PLAYING &&
+ 		 processedRecords < MVD_MAX_RECORDS_PER_FRAME &&
+-		 Sys_Milliseconds() <= recordDeadline ) {
++		 ( captureFPS > 0 || Sys_Milliseconds() <= recordDeadline ) ) {
+ 		if ( !havePendingRecord && !LoadNextPlaybackRecord() ) {
+ 			return;
+ 		}
+diff --git a/src/framework/async/RetailNetDemo.cpp b/src/framework/async/RetailNetDemo.cpp
+index 728d204..bd4fe24 100644
+--- a/src/framework/async/RetailNetDemo.cpp
++++ b/src/framework/async/RetailNetDemo.cpp
+@@ -916,13 +916,20 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 	// A client demo starts after the snapshot its header names; a server demo's
+ 	// header names the first one it will write.
+ 	int lastSnapshotSequence = demo.serverDemo ? 0 : demo.snapshotSequence;
++	const bool q4max = !demo.fsGame.Icmp( "q4max" );
++	int clientOffset = 0;
+ 	auto clientStamp = [&]( int packetTime ) {
+-		const int elapsed = Max( 0, packetTime - demo.clientTime + Max( 0, demo.gameTimeResidual ) );
+-		const int frame = demo.gameFrame + elapsed / msec;
++		const int64 elapsed = Max( int64( 0 ), int64( packetTime ) - demo.clientTime + Max( 0, demo.gameTimeResidual ) );
++		const int64 ticks = elapsed / msec;
++		if ( ticks > idMath::INT_MAX / msec - demo.gameFrame - clientOffset || ticks * msec > idMath::INT_MAX - demo.gameTime ) {
++			return false;
++		}
++		const int frame = demo.gameFrame + static_cast<int>( ticks ) + clientOffset;
+ 		if ( frame > stampFrame ) {
+ 			stampFrame = frame;
+-			stampTime = demo.gameTime + ( frame - demo.gameFrame ) * msec;
++			stampTime = demo.gameTime + static_cast<int>( ticks ) * msec;
+ 		}
++		return true;
+ 	};
+ 
+ 	byte message[ NETDEMO_MAX_MESSAGE ];
+@@ -938,7 +945,7 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 			retailEvent_t event;
+ 			event.type = RETAIL_EVENT_USERCMD;
+ 			event.frame = Max( cmd.gameFrame, demo.events.empty() ? 0 : demo.events.back().frame );
+-			event.time = demo.gameTime + ( event.frame - demo.gameFrame ) * msec;
++			event.time = stampTime - ( stampFrame - event.frame ) * msec;
+ 			event.sequence = 0;
+ 			event.snapshotFrame = 0;
+ 			event.snapshotTime = 0;
+@@ -951,7 +958,9 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 	for ( size_t p = 0; p < demo.packets.size() && !stopped; p++ ) {
+ 		const retailPacket_t &packet = demo.packets[p];
+ 		if ( !demo.serverDemo ) {
+-			clientStamp( packet.time );
++			if ( !clientStamp( packet.time ) ) {
++				return Fail( error, "client demo timestamp overflow" );
++			}
+ 			flushUsercmds( stampFrame );
+ 		}
+ 		idBitMsg msg;
+@@ -1172,6 +1181,14 @@ bool Decode( const byte *data, int length, retailNetDemo_t &demo, int msec, idSt
+ 		if ( demo.serverDemo ) {
+ 			stampFrame = Max( stampFrame, snapshotFrame );
+ 			stampTime = Max( stampTime, snapshotTime );
++		} else if ( q4max && snapshotFrame >= stampFrame && !demo.usercmds.empty() &&
++				snapshotFrame < demo.usercmds.back().gameFrame ) {
++			if ( snapshotFrame >= idMath::INT_MAX / msec ) {
++				return Fail( error, "client demo snapshot frame overflow" );
++			}
++			clientOffset += snapshotFrame + 1 - stampFrame;
++			stampFrame = snapshotFrame + 1;
++			flushUsercmds( stampFrame );
+ 		}
+ 		retailEvent_t event;
+ 		event.type = RETAIL_EVENT_SNAPSHOT;

@@ -1,0 +1,483 @@
+diff --git a/content/baseoq4/pak0/guis/menu/settings/system.gui b/content/baseoq4/pak0/guis/menu/settings/system.gui
+index ecde7be..b0a21f9 100644
+--- a/content/baseoq4/pak0/guis/menu/settings/system.gui
++++ b/content/baseoq4/pak0/guis/menu/settings/system.gui
+@@ -1410,38 +1410,6 @@
+ 						set "set_sys_notice::visible" "1" ;
+ 						set "desktop::vidwarn" "1" ;
+ 					}
+-				}
+-				windowDef set_sys_b32
+-				{
+-					rect	228,952,377,25
+-					visible	1
+-					background	"gfx/guis/mainmenu/b3_light"
+-					matcolor	0.545,0.588,0.294,0.4
+-				}
+-				windowDef set_sys_raytracing
+-				{
+-					rect	259,954,172,18
+-					visible	1
+-					forecolor	1,1,1,0.8
+-					text	"#str_234117"
+-					textscale	0.24
+-					font	"fonts/lowpixel"
+-				}
+-				choiceDef set_sys_raytracing_val
+-				{
+-					rect	468,954,160,15
+-					visible	1
+-					forecolor	1,0.745,0.137,0.8
+-					choiceType	1
+-					choices	"#str_234118"
+-					values	"0;1;2"
+-					cvar	"r_rayTracing"
+-					textscale	0.24
+-					font	"fonts/lowpixel"
+-
+-					onAction {
+-						set "cmd" "play main_menu_selection" ;
+-					}
+ 				}
+ 					}
+ 				}
+diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
+index e89e37b..f1e4843 100644
+--- a/src/game/Game_local.cpp
++++ b/src/game/Game_local.cpp
+@@ -1200,9 +1200,7 @@ void idGameLocal::Shutdown( void ) {
+ 	networkSystem->RemoveSortFunction( filterByMod );
+ 
+ 	mpGame.Shutdown();
+-	if ( !gameLocal.IsMultiplayerMode() ) {
+-		ShutdownGameRenderSystem();
+-	}
++	ShutdownGameRenderSystem();
+ 
+ 	MapShutdown();
+ 
+@@ -3210,8 +3208,9 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
+ 
+ 	gameRenderWorld = renderWorld;
+ 	if ( !gameLocal.IsMultiplayerMode() ) {
+-		// Ensure render targets/material handles are fresh for each map transition.
+ 		InitGameRenderSystem();
++	} else if ( gameRender.forwardRenderPassResolvedRT ) {
++		ShutdownGameRenderSystem();
+ 	}
+ 
+ // RAVEN BEGIN
+diff --git a/src/game/Game_render.cpp b/src/game/Game_render.cpp
+index 3bf9c1a..de59f72 100644
+--- a/src/game/Game_render.cpp
++++ b/src/game/Game_render.cpp
+@@ -754,16 +754,8 @@ static void openQ4_DrawFullScreenMaterial( const idMaterial *material ) {
+ 		material );
+ }
+ 
+-// Below native, r_resolutionScaleMode 2 (sharpened) and 3 (nearest-neighbour)
+-// are upscales the renderer owns. A full-screen material can only stretch the
+-// scene bilinearly, which is what mode 1 asks for.
+ static bool openQ4_ScaledScenePresentationRequested( const renderPresentationState_t &presentation ) {
+-	if ( presentation.sceneWidth >= presentation.outputWidth
+-			&& presentation.sceneHeight >= presentation.outputHeight ) {
+-		return false;
+-	}
+-	const int mode = idMath::ClampInt( 0, 3, cvarSystem->GetCVarInteger( "r_resolutionScaleMode" ) );
+-	return mode == 2 || mode == 3;
++	return presentation.sceneWidth < presentation.outputWidth || presentation.sceneHeight < presentation.outputHeight;
+ }
+ 
+ // Presents a single-sample scene-extent target over the native output with the
+@@ -1422,6 +1414,16 @@ void idGameLocal::RenderScene(const renderView_t *view, idRenderWorld *renderWor
+ 		return;
+ 	}
+ 
++	if ( isMultiplayer ) {
++		if ( !openQ4_ScaledScenePresentationRequested( openQ4_GetPresentationState() ) ) {
++			openQ4_RenderSceneWorld( view, renderWorld, portalSky, renderFlags );
++			return;
++		}
++		if ( !gameRender.forwardRenderPassResolvedRT ) {
++			InitGameRenderSystem();
++		}
++	}
++
+ 	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
+ 	renderSystem->SetUseUIViewportFor2D( false );
+ 
+@@ -1550,7 +1552,8 @@ void idGameLocal::RenderScene(const renderView_t *view, idRenderWorld *renderWor
+ 	// route, the only one that reaches its multisampled window.
+ 	const bool canUseFastNoPost =
+ 		g_renderFastNoPost.GetBool() &&
+-		gameRender.forwardRenderSamples <= 0 &&
++		( gameRender.forwardRenderSamples <= 0 || ( !gameRender.hdrSceneTarget
++			&& openQ4_ScaledScenePresentationRequested( presentation ) ) ) &&
+ 		!blurEnabled &&
+ 		!useSMAA &&
+ 		!wantsCAS &&
+@@ -1568,11 +1571,17 @@ void idGameLocal::RenderScene(const renderView_t *view, idRenderWorld *renderWor
+ 			return;
+ 		}
+ 
+-		openQ4_BindSceneRenderTexture( gameRender.forwardRenderPassResolvedRT );
++		const bool msaa = gameRender.forwardRenderSamples > 1;
++		openQ4_BindSceneRenderTexture( msaa ? gameRender.forwardRenderPassRT : gameRender.forwardRenderPassResolvedRT );
+ 		renderSystem->ClearRenderTarget( true, true, 1.0f, 0.0f, 0.0f, 0.0f );
+ 		openQ4_RenderSceneWorld( view, renderWorld, portalSky, renderFlags );
+ 		renderSystem->BindRenderTexture( nullptr, nullptr );
+ 
++		if ( msaa ) {
++			renderSystem->ResolveMSAA( gameRender.forwardRenderPassRT, gameRender.forwardRenderPassResolvedRT,
++				cvarSystem->GetCVarBool( "r_msaaResolveDepth" ) );
++		}
++
+ 		// The no-post path previously copied _forwardRenderResolvedAlbedo through
+ 		// _postProcessAlbedo0 before presenting it. Presenting the resolved scene
+ 		// material directly removes two full-screen passes without changing pixels.
+diff --git a/src/game/PlayerView.cpp b/src/game/PlayerView.cpp
+index 89eacd7..3e4f3d4 100644
+--- a/src/game/PlayerView.cpp
++++ b/src/game/PlayerView.cpp
+@@ -708,19 +708,7 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
+ 		}
+ 		RequestViewDepthOfField( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !gameCameraRig.IsActive(),
+ 			*view, sceneDof );
+-		// jscott: portal sky rendering with KRABS
+-		if ( gameLocal.isMultiplayer ) {
+-			idCamera *portalSky = gameLocal.GetPortalSky();
+-			if ( portalSky ) {
+-				renderView_t portalSkyView = *view;
+-				portalSky->GetViewParms( &portalSkyView );
+-				gameRenderWorld->RenderScene( &portalSkyView, ( renderFlags & ( ~RF_PRIMARY_VIEW ) ) | RF_DEFER_COMMAND_SUBMIT | RF_PORTAL_SKY );
+-			}
+-			gameRenderWorld->RenderScene( view, renderFlags | RF_PENUMBRA_MAP );
+-		} else {
+-			// single player renders through the game's scene targets and post-process chain
+-			gameLocal.RenderScene( view, gameRenderWorld, gameLocal.GetPortalSky(), renderFlags );
+-		}
++		gameLocal.RenderScene( view, gameRenderWorld, gameLocal.GetPortalSky(), renderFlags );
+ 	}
+ 
+ 	if ( RF_NO_GUI & renderFlags ) {
+diff --git a/src/renderer/RenderSystem.cpp b/src/renderer/RenderSystem.cpp
+index 9cea8c4..d8fb51b 100644
+--- a/src/renderer/RenderSystem.cpp
++++ b/src/renderer/RenderSystem.cpp
+@@ -2041,6 +2041,13 @@ Converts from SCREEN_WIDTH / SCREEN_HEIGHT coordinates to current cropped pixel
+ */
+ void idRenderSystemLocal::RenderViewToViewport( const renderView_t *renderView, idScreenRect *viewport ) {
+ 	renderCrop_t	*rc = &renderCrops[currentRenderCrop];
++#ifdef OPENQ4_RENDERER_MTL_MODULE
++	renderCrop_t target;
++	if ( currentRenderCrop == 0 && activeRenderTexture != NULL ) {
++		target = { 0, 0, activeRenderTexture->GetWidth(), activeRenderTexture->GetHeight() };
++		rc = &target;
++	}
++#endif
+ 
+ 	float wRatio = (float)rc->width / SCREEN_WIDTH;
+ 	float hRatio = (float)rc->height / SCREEN_HEIGHT;
+@@ -2106,6 +2113,9 @@ bool idRenderSystemLocal::PushSceneResolutionScale( const renderView_t &renderVi
+ 		return false;
+ 	}
+ 
++#ifdef OPENQ4_RENDERER_MTL_MODULE
++	return false;
++#endif
+ 	const bool legacyCrop = r_resolutionScaleMode.GetInteger() == 0;
+ 	if ( legacyCrop ) {
+ 		// VR and the temporal paths own the scene extent themselves, and the
+@@ -3265,7 +3275,9 @@ latched single-sample scene extent.
+ bool idRenderSystemLocal::PresentScaledScene( idRenderTexture *sceneColorTarget ) {
+ 	const int mode = idMath::ClampInt( 0, 3, r_resolutionScaleMode.GetInteger() );
+ 	if ( sceneColorTarget == NULL || !glConfig.isInitialized
++#ifndef OPENQ4_RENDERER_MTL_MODULE
+ 			|| ( mode != 2 && mode != 3 )
++#endif
+ 			|| glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES
+ 			|| tiledViewport[0] > glConfig.vidWidth || tiledViewport[1] > glConfig.vidHeight ) {
+ 		return false;
+diff --git a/src/renderer/RenderSystem.h b/src/renderer/RenderSystem.h
+index b1c732f..67880ce 100644
+--- a/src/renderer/RenderSystem.h
++++ b/src/renderer/RenderSystem.h
+@@ -358,7 +358,8 @@ typedef enum
+ typedef enum {
+ 	RENDER_GPU_TIMING_BACKEND_NONE = 0,
+ 	RENDER_GPU_TIMING_BACKEND_OPENGL,
+-	RENDER_GPU_TIMING_BACKEND_VULKAN
++	RENDER_GPU_TIMING_BACKEND_VULKAN,
++	RENDER_GPU_TIMING_BACKEND_METAL
+ } renderGpuTimingBackend_t;
+ 
+ typedef struct renderGpuFrameTiming_s {
+diff --git a/src/renderer/TemporalPresentation.cpp b/src/renderer/TemporalPresentation.cpp
+index 9d16e9e..32d1baa 100644
+--- a/src/renderer/TemporalPresentation.cpp
++++ b/src/renderer/TemporalPresentation.cpp
+@@ -16,7 +16,7 @@ idCVar r_dynamicResolutionMaxScale( "r_dynamicResolutionMaxScale", "100",
+ idCVar r_dynamicResolutionTargetMsec( "r_dynamicResolutionTargetMsec", "0",
+ 	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT,
+ 	"GPU frame-time target in milliseconds; 0 derives it from the presentation cap and display", 0.0f, 1000.0f );
+-idCVar r_dynamicResolutionTargetUtilization( "r_dynamicResolutionTargetUtilization", "90",
++idCVar r_dynamicResolutionTargetUtilization( "r_dynamicResolutionTargetUtilization", "100",
+ 	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+ 	"percentage of the presentation interval available to renderer GPU work", 50, 100 );
+ idCVar r_dynamicResolutionDropStep( "r_dynamicResolutionDropStep", "5",
+@@ -312,24 +312,12 @@ static unsigned long long R_TemporalPresentation_TargetMicroseconds( void ) {
+ 			0.1f, 1000.0f, explicitMsec ) * 1000.0f + 0.5f );
+ 	}
+ 
+-	int presentationFps = 0;
+-	if ( r_swapInterval.GetInteger() != 0 && glConfig.displayFrequency > 0 ) {
+-		presentationFps = glConfig.displayFrequency;
+-	}
+-	{
+-		const int maxFps = Max( 0, R_TemporalPresentation_MaxFps() );
+-		if ( maxFps > 0 ) {
+-			presentationFps = presentationFps > 0
+-				? Min( presentationFps, maxFps ) : maxFps;
+-		}
+-	}
++	int presentationFps = R_TemporalPresentation_MaxFps();
+ 	if ( presentationFps <= 0 ) {
+-		presentationFps = glConfig.displayFrequency > 0
+-			? glConfig.displayFrequency : 60;
++		presentationFps = glConfig.displayFrequency > 0 ? glConfig.displayFrequency : 60;
+ 	}
+ 
+-	const unsigned long long interval =
+-		UINT64_C( 1000000 ) / static_cast<unsigned long long>( Max( 1, presentationFps ) );
++	const unsigned long long interval = ( UINT64_C( 1000000 ) + presentationFps / 2 ) / presentationFps;
+ 	return TemporalResolutionCore_PercentOf( interval,
+ 		idMath::ClampInt( 50, 100, r_dynamicResolutionTargetUtilization.GetInteger() ) );
+ }
+@@ -801,6 +789,10 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
+ 		rg_videoRestartCount = tr.videoRestartCount;
+ 	}
+ 
++#ifdef OPENQ4_RENDERER_MTL_MODULE
++	extern void Q4M_GpuFrameTiming_BeginFrame( int frameNumber );
++	Q4M_GpuFrameTiming_BeginFrame( tr.frameCount );
++#endif
+ 	renderGpuFrameTiming_t gpuTiming;
+ 	R_RendererMetrics_GetGpuFrameTiming( gpuTiming );
+ 
+@@ -845,6 +837,10 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
+ 	temporalResolutionOutput_t output = TemporalResolutionCore_Update(
+ 		rg_temporalResolutionState, config, sample,
+ 		nativeWidth, nativeHeight, captureFrame, forceNative );
++	if ( dynamicResolutionRequested && output.scalePercent >= 50 ) {
++		output.width = Max( output.width, ( nativeWidth + 1 ) / 2 );
++		output.height = Max( output.height, ( nativeHeight + 1 ) / 2 );
++	}
+ 	if ( !dynamicResolutionRequested ) {
+ 		output.scalePercent = manualScalePercent;
+ 		output.width = Max( 1, static_cast<int>(
+@@ -972,6 +968,9 @@ static bool R_TemporalPresentation_AutomaticTemporalAAWanted( void ) {
+ }
+ 
+ static bool R_TemporalPresentation_TemporalAAWanted( void ) {
++#ifdef OPENQ4_RENDERER_MTL_MODULE
++	return false;
++#endif
+ 	switch ( r_temporalAA.GetInteger() ) {
+ 		case 1:
+ 			return true;
+diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
+index 8ed3c0e..be7e9b0 100644
+--- a/src/ui/UserInterfaceRetained.cpp
++++ b/src/ui/UserInterfaceRetained.cpp
+@@ -476,7 +476,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+ 		// reflections and bounce light, Vulkan ray tracing, dynamic resolution,
+ 		// GPU skinning, character mesh refinement).
+ 		{"r_rendererFroxelVolumetrics",{1}},{"r_volumetricResolution",{0,1,2,true,{},{2,1}}},{"r_rendererSSR",{1}},
+-		{"r_rendererSSGI",{1}},{"r_rayTracing",{0,0,2,true,{},{0,1,2}}},{"r_rendererDynamicResolution",{1}},
++		{"r_rendererSSGI",{1}},{"r_rendererDynamicResolution",{1}},
+ 		{"r_dynamicResolutionMinScale",{0,50,85,true,{},{50,60,70,75,85}}},
+ 		{"r_gpuSkinning",{1}},{"r_md5Subdivision",{0,0,2,true,{},{0,1,2}}},
+ 		{"g_crosshairCustom",{2,0,0,false,{"0","1"}}},
+diff --git a/tools/tests/native/UiSystemPresetRuntimeTest.cpp b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
+index f19cab2..02f89e2 100644
+--- a/tools/tests/native/UiSystemPresetRuntimeTest.cpp
++++ b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
+@@ -22,7 +22,6 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
+ struct TestHost final:Host,SettingsHost {
+  StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
+  bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
+- bool rtAvailable=true;std::string rtStatus="ready";
+  double hdrOutput=0.,hdrCalibration=0.;
+  bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
+   // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
+@@ -30,7 +29,7 @@ struct TestHost final:Host,SettingsHost {
+   if(name=="r_hdrOutputCalibration"&&type==0){value=hdrCalibration;return true;}
+   if((name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite"||name=="r_hdrOutputSDRCurve")&&type==0){value=0.;return true;}
+   // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
+-  if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}if((name=="r_rayTracing"||name=="r_md5Subdivision")&&type==0){value=0.;return true;}if(name=="r_rayTracingAvailable"&&type==1){value=rtAvailable;return true;}if(name=="r_rayTracingStatus"&&type==2){value=rtStatus;return true;}
++  if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}if(name=="r_md5Subdivision"&&type==0){value=0.;return true;}
+  
+   // Tooltips (ui_tooltips) stay off: this suite measures the page's rows.
+   if(name=="ui_tooltips"&&type==1){value=false;return true;}if(name!="ui_retainedSoftFocus"||type!=1)return false;value=softFocus;return true;}
+@@ -112,7 +111,7 @@ static const PageTab PageTabs[]={
+   "settings_depthoffield","settings_crt"}},
+  // EXPERIMENTAL reads its previews from their CVars, all off: Volumetric
+  // Detail waits for Volumetric Lighting and Lowest Resolution for Dynamic Resolution.
+- {"experimental",{"settings_volumetrics","settings_ssr","settings_ssgi","settings_ray_tracing","settings_dynamic_resolution","settings_gpu_skinning","settings_md5_subdivision"}}};
++ {"experimental",{"settings_volumetrics","settings_ssr","settings_ssgi","settings_dynamic_resolution","settings_gpu_skinning","settings_md5_subdivision"}}};
+ static std::string PageDisplay(View& v,const PageTab& tab){auto shown=v.runtime.PresentedValue(("settings-page-"+std::string(tab.id)).c_str(),"display");Check(shown.has_value(),tab.id);return shown->text;}
+ // The tabs: each tab_<id> event makes its tab current at once and focuses its
+ // first row; Next and Down keep within the tab; a hidden tab's rows cannot act;
+@@ -146,15 +145,6 @@ static void Tabs(View& v){
+  Check(v.Event("onTabPrevious").actions.empty()&&v.Tab()==4,"onTabPrevious wraps from GRAPHICS to EXPERIMENTAL");v.Settle();
+  Check(v.Event("onTabNext").actions.empty()&&v.Tab()==0,"onTabNext wraps from EXPERIMENTAL to GRAPHICS");v.Settle();
+  Check(v.Event("tab_graphics").actions.empty()&&v.Tab()==0,"the current tab's event changes nothing");
+- // Ray Tracing hides its unavailability note when ready, and disables + explains why when unavailable.
+- v.Event("tab_experimental");v.Settle();
+- Check(v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="none","ray tracing active when available");
+- v.host.rtAvailable=false;v.host.rtStatus="no_rt_extensions";v.Frame();
+- Check(!v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="block","ray tracing disabled with status note when GPU lacks RT extensions");
+- v.host.rtStatus="requires_vulkan";v.Frame();
+- Check(!v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="block","ray tracing disabled with status note on non-Vulkan backend");
+- v.host.rtAvailable=true;v.host.rtStatus="ready";v.Frame();
+- v.Event("tab_graphics");v.Settle();
+  // Restart Renderer joins GRAPHICS while a renderer change waits for it.
+  Check(v.runtime.SetState({{"settings.render.pending",true},{"settings.render.canRestart",true}},v.error,v.time),v.error.c_str());v.Frame();
+  Check(v.runtime.FocusControl("settings_renderer",v.time),"the renderer row focuses");
+diff --git a/tools/tests/ui_system_settings_host.py b/tools/tests/ui_system_settings_host.py
+index 3edd6e4..73dd43f 100644
+--- a/tools/tests/ui_system_settings_host.py
++++ b/tools/tests/ui_system_settings_host.py
+@@ -402,19 +402,10 @@ def source_checks(host_source):
+     # Session_menu.cpp keeps in step with r_ssao and r_ssaoMethod.
+     page |= {'r_ssao', 'r_ssaoMethod'}
+     catalog = set(re.findall(r'(?:Number|Boolean|String)\("(\w+)"', host_source))
+-    # The classic page also carries the EXPERIMENTAL tab's Ray Tracing row. As on
+-    # the retained tab, it sets its CVar at once (FindPlayerSetting, the retained
+-    # settings.player.set) and stays out of the SYSTEM transaction, so no preset,
+-    # Apply, Auto-Detect or Defaults touches it (docs/dev/vulkan-ray-tracing.md 8.1).
+     retained = json.loads(re.sub(r'^\s*//.*$', '', (ROOT / 'content/baseoq4/pak0/guis/menu/settings/system.rui').read_text(encoding='utf-8'), flags=re.M))
+     experimental = {key.lower() for key in retained['extensions']['openq4']['experimental']['settings']}
+-    player = function_body((ROOT / 'src/ui/UserInterfaceRetained.cpp').read_text(encoding='utf-8'), 'const PlayerSetting* FindPlayerSetting(')
+-    immediate = {key for key in page if key.lower() in experimental}
+-    assert {key.lower() for key in immediate} == {'r_raytracing'}, f'classic EXPERIMENTAL rows changed: {sorted(immediate)}'
+-    for key in immediate:
+-        assert f'{{"{key}",{{' in player, f'{key} is set at once but FindPlayerSetting has no rule for it'
+-        assert key.lower() not in {name.lower() for name in catalog | preset_keys}, f'{key} is set at once and also a SYSTEM setting'
+-    page -= immediate
++    assert not re.search(r"ray[ _]?tracing|#str_2341(?:1[789]|2[0-3])", json.dumps(retained), re.I)
++    assert {"r_rendererfroxelvolumetrics", "r_volumetricresolution", "r_rendererssr", "r_rendererssgi"} <= experimental
+     assert {key.lower() for key in page | preset_keys} == {key.lower() for key in catalog}
+     assert len(preset_keys) == 55 and len(catalog) == 79
+     renderer = (ROOT / 'src/renderer/RenderSystem_init.cpp').read_text(encoding='utf-8')
+diff --git a/tools/ui/capture_retained_screens.py b/tools/ui/capture_retained_screens.py
+index 092be5c..2bbc45a 100644
+--- a/tools/ui/capture_retained_screens.py
++++ b/tools/ui/capture_retained_screens.py
+@@ -56,7 +56,7 @@ def prompt_style(style: int) -> list[str]:
+ 
+ # The CVars the DISPLAY page's EXPERIMENTAL rows set, read back.
+ EXPERIMENTAL_SETTINGS = ['r_rendererFroxelVolumetrics', 'r_volumetricResolution', 'r_rendererSSR', 'r_rendererSSGI',
+-                         'r_rayTracing', 'r_rendererDynamicResolution', 'r_dynamicResolutionMinScale', 'r_gpuSkinning',
++                         'r_rendererDynamicResolution', 'r_dynamicResolutionMinScale', 'r_gpuSkinning',
+                          'r_md5Subdivision']
+ # The video capture CVars the GAME OPTIONS page's VIDEO CAPTURE rows set, read back.
+ VIDEO_SETTINGS = ['com_videoFormat', 'com_videoQuality', 'com_videoFPS', 'com_videoHeight', 'com_videoAudio', 'com_videoTiming']
+diff --git a/tools/ui/retained_system.py b/tools/ui/retained_system.py
+index d58a78f..f246f39 100644
+--- a/tools/ui/retained_system.py
++++ b/tools/ui/retained_system.py
+@@ -116,7 +116,6 @@ HDR_PAPER_LEVELS = (0, 80, 120, 160, 200, 250, 300, 400)
+ EXPERIMENTAL_SWITCHES = ("r_rendererFroxelVolumetrics", "r_rendererSSR", "r_rendererSSGI", "r_rendererDynamicResolution",
+                          "r_gpuSkinning")
+ VOLUMETRIC_RESOLUTIONS = (2, 1)           # half resolution, upsampled; full
+-RAY_TRACING_MODES = (0, 1, 2)             # off, hybrid, path traced
+ MD5_SUBDIVISION_LEVELS = (0, 1, 2)        # off, medium (4x tris), high (16x tris)
+ DYNAMIC_MINIMUM_SCALES = (50, 60, 70, 75, 85)
+ 
+@@ -1103,12 +1102,10 @@ def system_document(touch: bool = False) -> dict:
+     for cvar in EXPERIMENTAL_SWITCHES:
+         doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "boolean",
+                                       "arguments": {"cvar": cvar, "value": {"input": "value"}}}
+-    for cvar in ("r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale", "r_md5Subdivision"):
++    for cvar in ("r_volumetricResolution", "r_dynamicResolutionMinScale", "r_md5Subdivision"):
+         doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "number",
+                                       "arguments": {"cvar": cvar, "value": {"input": "value"}}}
+     switches = {cvar: live_setting(cvar, "boolean") for cvar in EXPERIMENTAL_SWITCHES}
+-    rt_available = live_setting("r_rayTracingAvailable", "boolean")
+-    rt_status_cvar = live_setting("r_rayTracingStatus", "string")
+     experimental_note = note("experimental-note", "#str_233596", 4)
+     volumetrics = row(doc, "settings_volumetrics", "#str_233587", "toggle", x, value=switches["r_rendererFroxelVolumetrics"],
+                       action="set.r_rendererFroxelVolumetrics")
+@@ -1116,16 +1113,6 @@ def system_document(touch: bool = False) -> dict:
+                                live_setting("r_volumetricResolution", "number"), listed("#str_233589", VOLUMETRIC_RESOLUTIONS))
+     ssr = row(doc, "settings_ssr", "#str_233590", "toggle", x, value=switches["r_rendererSSR"], action="set.r_rendererSSR")
+     ssgi = row(doc, "settings_ssgi", "#str_233591", "toggle", x, value=switches["r_rendererSSGI"], action="set.r_rendererSSGI")
+-    ray_tracing = choice(doc, "settings_ray_tracing", "#str_234117", x, "set.r_rayTracing",
+-                         live_setting("r_rayTracing", "number"), listed("#str_234118", RAY_TRACING_MODES))
+-    ray_tracing_status = note("settings_ray_tracing-status", "#str_234123", 2, tint=rgb(VALUE, 0.85))
+-    ray_tracing_status["properties"]["display"] = keyword("none")
+-    doc.bind("settings_ray_tracing-status.display", "settings_ray_tracing-status", "display",
+-             op("select", rt_available, "none", "block"))
+-    doc.bind("settings_ray_tracing-status.text", "settings_ray_tracing-status", "text",
+-             op("select", op("==", rt_status_cvar, "requires_vulkan"), "#str_234120",
+-                op("select", op("==", rt_status_cvar, "no_rt_extensions"), "#str_234121",
+-                   op("select", op("==", rt_status_cvar, "fallback_active"), "#str_234122", "#str_234123"))))
+     dynamic = row(doc, "settings_dynamic_resolution", "#str_233592", "toggle", x, value=switches["r_rendererDynamicResolution"],
+                   action="set.r_rendererDynamicResolution")
+     dynamic_minimum = choice(doc, "settings_dynamic_minimum", "#str_233593", x, "set.r_dynamicResolutionMinScale",
+@@ -1138,7 +1125,6 @@ def system_document(touch: bool = False) -> dict:
+         gate(doc, ident, both(LIVE, screen_lighting), opacity=dim(screen_lighting, 0.45))
+     volumetrics_on = both(screen_lighting, switches["r_rendererFroxelVolumetrics"])
+     gate(doc, "settings_volumetric_detail", both(LIVE, volumetrics_on), opacity=dim(volumetrics_on, 0.45))
+-    gate(doc, "settings_ray_tracing", both(LIVE, rt_available), opacity=dim(rt_available, 0.45))
+     gate(doc, "settings_dynamic_resolution", LIVE)
+     gate(doc, "settings_dynamic_minimum", both(LIVE, switches["r_rendererDynamicResolution"]),
+          opacity=dim(switches["r_rendererDynamicResolution"], 0.45))
+@@ -1262,7 +1248,7 @@ def system_document(touch: bool = False) -> dict:
+             [heading("#str_232547"), toggles["settings_bloom"], toggles["settings_ssao"], toggles["settings_tonemap"],
+              toggles["settings_motionblur"], toggles["settings_depthoffield"], crt]]),
+         ("experimental", "#str_233584", [
+-            [heading("#str_233585"), volumetrics, volumetric_detail, ssr, ssgi, ray_tracing, ray_tracing_status, experimental_note],
++            [heading("#str_233585"), volumetrics, volumetric_detail, ssr, ssgi, experimental_note],
+             [heading("#str_233586"), dynamic, dynamic_minimum, skinning, md5_subdivision]]),
+     ]
+ 
+@@ -1302,8 +1288,7 @@ def system_document(touch: bool = False) -> dict:
+         check_system_text([("#str_230019", 2), ("#str_230024", 3), ("#str_230088", 2), ("#str_230089", 2), ("#str_42821", 3),
+                            ("#str_230078", 2), ("#str_230079", 2), ("#str_230080", 2), ("#str_230081", 2), ("#str_230082", 2),
+                            ("#str_230145", 3), ("#str_231768", 3), ("#str_231769", 2), ("#str_231770", 2), ("#str_231771", 2),
+-                           ("#str_231772", 2), ("#str_233596", 4), ("#str_234120", 2), ("#str_234121", 2),
+-                           ("#str_234122", 2), ("#str_234123", 2)], U * apply_w, message_w)
++                           ("#str_231772", 2), ("#str_233596", 4)], U * apply_w, message_w)
+     doc.bind("settings-message.text", "settings-message", "text", message_text)
+ 
+     # The pages' bounds hold every list the rows unfold.
+@@ -1419,12 +1404,12 @@ EXTENSIONS = {
+                                           "and Refresh Rate are editable with Exclusive policy.",
+                           "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the "
+                                    "list token (display.mode, display.refresh)."},
+-    "experimental": {"scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Ray Tracing, "
++    "experimental": {"scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, "
+                               "Dynamic Resolution, Lowest Resolution, GPU Skinning and Character Mesh Detail set their CVars at once through "
+                               "settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
+-                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale",
++                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_dynamicResolutionMinScale",
+                                                                 "r_md5Subdivision"],
+-                     "localization": [f"#str_{233584 + index}" for index in range(20)] + [f"#str_{234117 + index}" for index in range(7)]
++                     "localization": [f"#str_{233584 + index}" for index in range(20)]
+                                      + [f"#str_{234128 + index}" for index in range(3)]},
+     "renderOptions": {"scope": "Preload Light Grids edits the draft; Apply completes it without Keep/Revert and the next map load "
+                                "uses it. The status line names what the loaded map does with its light grids.",
+diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
+index 2757824..c1f372c 100644
+--- a/tools/ui/retained_tooltips.py
++++ b/tools/ui/retained_tooltips.py
+@@ -209,7 +209,6 @@ TOOLTIPS = {
+     "settings_volumetric_detail": "#str_233598",
+     "settings_ssr": "#str_233599",
+     "settings_ssgi": "#str_233600",
+-    "settings_ray_tracing": "#str_234119",
+     "settings_dynamic_resolution": "#str_233601",
+     "settings_dynamic_minimum": "#str_233602",
+     "settings_gpu_skinning": "#str_233603",

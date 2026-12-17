@@ -1,0 +1,314 @@
+diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
+index 89e1404..81664c4 100644
+--- a/src/framework/async/AsyncNetwork.cpp
++++ b/src/framework/async/AsyncNetwork.cpp
+@@ -382,6 +382,11 @@ void idAsyncNetwork::RunFrame( void ) {
+ 	multiViewDemo.ServiceThumbnail();
+ 	if ( multiViewDemo.IsPlaying() ) {
+ 		multiViewDemo.RunPlaybackFrame();
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++		if ( cvarSystem->GetCVarBool( "mvd_botTelemetry" ) ) {
++			for ( int i = 0; i < 99 && multiViewDemo.IsPlaying(); ++i ) multiViewDemo.RunPlaybackFrame();
++		}
++#endif
+ 		return;
+ 	}
+ 	client.RunFrame( allowBlocking );
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index 36e2d10..66576e4 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -215,6 +215,9 @@ idCVar mvd_scale(
+ 	"MVD playback speed",
+ 	0.05f, 16.0f );
+ 
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++static idCVar botTelemetry( "mvd_botTelemetry", "0", CVAR_SYSTEM | CVAR_BOOL, "sample retail client playback" );
++#endif
+ idCVar mvd_paused(
+ 	"mvd_paused", "0",
+ 	CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT,
+@@ -4541,6 +4544,12 @@ void idMultiViewDemo::FinishPlayback( const char *reason, bool warning ) {
+ 	if ( warning ) {
+ 		common->Warning( "MVD playback stopped: %s", reason ? reason : "stream error" );
+ 	}
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	if ( retailSource && clientView && botTelemetry.GetBool() ) {
++		printf( "\nQ5END %d\n", !warning && reason && !idStr::Cmp( reason, "complete" ) );
++		cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "quit\n" );
++	}
++#endif
+ 	const bool timed = timeDemo || exporting;
+ 	const bool quitAfter = timeDemoQuit;
+ 	if ( exporting ) {
+@@ -4890,7 +4899,14 @@ void idMultiViewDemo::RunPlaybackFrame() {
+ 	// openQ4: a fixed-rate video capture records every frame as one exact step
+ 	// of the match, scaled by demoSpeed, however long the frame took to draw
+ 	// and encode; on the wall clock a slow frame would skip match time.
+-	const int captureFPS = ( timeDemo || exporting ) ? 0 : VideoCapture_FixedDemoFPS();
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	const bool sampling = retailSource && clientView && botTelemetry.GetBool();
++	if ( sampling ) printf( "\nQ5T %d\n", int( playbackGameTime ) - header.startGameTime + 200 );
++#endif
++	int captureFPS = ( timeDemo || exporting ) ? 0 : VideoCapture_FixedDemoFPS();
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	if ( sampling ) captureFPS = 5;
++#endif
+ 	if ( !mvd_paused.GetBool() ) {
+ 		if ( captureFPS > 0 ) {
+ 			playbackGameTime += 1000.0 * GetPlaybackScale() / captureFPS;
+diff --git a/src/game/DemoTelemetry.inc b/src/game/DemoTelemetry.inc
+new file mode 100644
+index 0000000..944e239
+--- /dev/null
++++ b/src/game/DemoTelemetry.inc
+@@ -0,0 +1,145 @@
++static const char *guns[] = { "weapon_machinegun", "weapon_shotgun", "weapon_hyperblaster",
++	"weapon_grenadelauncher", "weapon_nailgun", "weapon_rocketlauncher", "weapon_railgun", "weapon_lightninggun" };
++
++bool DemoSampling() {
++	return gameLocal.GetDemoState() == DEMO_PLAYING && gameLocal.RetailQ4MaxFormat() &&
++		cvarSystem->GetCVarBool( "mvd_botTelemetry" );
++}
++
++static int Gun( idPlayer *p ) {
++	for ( int i = 0; i < 8; ++i ) {
++		int slot = p->GetWeaponIndex( guns[i] );
++		if ( slot && slot == p->GetCurrentWeapon() ) return i;
++	}
++	return -1;
++}
++
++static bool ClearPath( idPlayer *p, const idVec3 &target, idEntity *source ) {
++	trace_t trace;
++	gameLocal.TracePoint( p, trace, p->GetEyePosition(), target, MASK_OPAQUE | CONTENTS_SOLID, p );
++	return trace.fraction == 1 || trace.c.entityNum == source->entityNumber;
++}
++
++static bool Seen( idPlayer *p, const idVec3 &target, idEntity *source ) {
++	idVec3 dir = target - p->GetEyePosition();
++	dir.Normalize();
++	return p->health > 0 && !p->spectating && !source->fl.networkStale &&
++		dir * p->viewAngles.ToForward() > 0.87f && ClearPath( p, target, source );
++}
++
++struct Percept {
++	int sector, range;
++
++	bool Hear( idPlayer *p, const idVec3 &source, const idSoundShader *sound, int flags ) {
++		if ( !sound || !sound->GetNumSounds() || sound->GetState() == DS_DEFAULTED ||
++			 sound->GetParms()->volume <= 0 || p->spectating || p->health <= 0 ) return false;
++		flags |= sound->GetParms()->soundShaderFlags;
++		if ( flags & ( SSF_PRIVATE_SOUND | SSF_GLOBAL | SSF_OMNIDIRECTIONAL ) ) return false;
++		extern bool DemoPath( const idVec3 &, const idVec3 &, float, idVec3 &, float & );
++		idVec3 ear = p->GetEyePosition(), exit;
++		float distance;
++		if ( !DemoPath( ear, source, sound->GetMaxDistance() * METERS_TO_DOOM, exit, distance ) ) return false;
++		sector = int( ( ( exit - ear ).ToYaw() + 15 ) / 30 ) % 12;
++		range = idMath::ClampInt( 0, 7, int( distance / 192 ) );
++		return true;
++	}
++};
++
++void DemoSound( idEntity *from, const idSoundShader *shader, int flags, int channel ) {
++	idPlayer *p = gameLocal.GetLocalPlayer();
++	if ( !p || from == p ) return;
++	const char *name = shader->GetName();
++	auto has = [name]( const char *part ) { return idStr::FindText( name, part, false ) >= 0; };
++	int kind = 0, gun = -1;
++	if ( from->IsType( rvJumpPad::GetClassType() ) ) kind = 2;
++	else if ( has( "teleport" ) ) kind = 3;
++	else if ( from->IsType( idPlayer::GetClassType() ) ) {
++		if ( has( "step" ) ) kind = 1;
++		else if ( has( "pain" ) ) {
++			kind = has( "lowhealth" ) ? 5 : has( "huge" ) ? 6 : has( "large" ) ? 7 : has( "medium" ) ? 8 : 9;
++		} else if ( has( "land" ) || has( "fall" ) ) kind = 10;
++	} else if ( channel == SND_CHANNEL_WEAPON ) {
++		for ( int i = 0; i < gameLocal.numClients; i++ ) {
++			idPlayer *actor = gameLocal.GetClientByNum( i );
++			if ( actor && actor != p && actor->GetWeaponViewModel() == from ) {
++				from = actor;
++				if ( has( "fire" ) || has( "shot" ) || has( "firing" ) ) kind = 4;
++				else if ( has( "raise" ) || has( "draw" ) ) kind = 11;
++				for ( int j = 0; j < 8; ++j ) if ( has( guns[j] + 7 ) ) gun = j;
++				break;
++			}
++		}
++	}
++	Percept sound;
++	if ( kind && sound.Hear( p, from->GetPhysics()->GetOrigin(), shader, flags ) ) {
++		printf( "\nQ5A %d %d %d %d\n", kind, gun, sound.sector, sound.range );
++	}
++}
++
++void DemoItem( idItem *item, int client ) {
++	idPlayer *p = gameLocal.GetLocalPlayer();
++	if ( !p || item->spawnArgs.GetBool( "dropped" ) || p->spectating ) return;
++	bool own = client == p->entityNumber;
++	if ( own || Seen( p, item->GetPhysics()->GetOrigin() + idVec3(0,0,12), item ) ) {
++		printf( "\nQ5I %d %d %d\n", item->entityNumber, client >= 0, own ? 3 : 2 );
++		return;
++	}
++	Percept sound;
++	const char *name = item->spawnArgs.GetString( "snd_acquire" );
++	if ( client < 0 || item->spawnArgs.GetBool( "globalAcquireSound" ) || !name[0] || !gameLocal.isNewFrame ) return;
++	const idSoundShader *shader = declManager->FindSound( name );
++	if ( !sound.Hear( p, item->GetPhysics()->GetOrigin(), shader, 0 ) ) return;
++	idStr candidates;
++	for ( int i = MAX_CLIENTS; i < gameLocal.num_entities; ++i ) {
++		idEntity *e = gameLocal.entities[i];
++		if ( !e || !e->IsType( idItem::GetClassType() ) || e->spawnArgs.GetBool( "dropped" ) ||
++			idStr::Icmp( name, e->spawnArgs.GetString( "snd_acquire" ) ) ) continue;
++		idVec3 origin = e->spawnArgs.GetVector( "origin" );
++		Percept guess;
++		if ( origin != vec3_origin && guess.Hear( p, origin, shader, 0 ) &&
++			guess.sector == sound.sector && guess.range == sound.range ) candidates += va( " %d", i );
++	}
++	printf( "\nQ5H %s %d %d%s\n", name, sound.sector, sound.range, candidates.c_str() );
++}
++
++static void DemoSample( idPlayer *p ) {
++	if ( !p || p->spectating ) return;
++	static bool layout = false;
++	if ( !layout ) {
++		for ( int i = MAX_CLIENTS; i < gameLocal.num_entities; i++ ) {
++			idEntity *e = gameLocal.entities[i];
++			if ( !e || !e->spawnArgs.GetString( "name" )[0] || e->spawnArgs.GetBool( "dropped" ) ) continue;
++			if ( !e->IsType( idItem::GetClassType() ) && !e->IsType( rvJumpPad::GetClassType() ) &&
++				idStr::FindText( e->GetEntityDefName(), "teleport", false ) < 0 ) continue;
++			idVec3 v = e->spawnArgs.GetVector( "origin" );
++			if ( v == vec3_origin ) continue;
++			printf( "\nQ5L %d %.1f %.1f %.1f %s %g %s\n", i, v.x,v.y,v.z, e->GetEntityDefName(), e->spawnArgs.GetFloat("respawn"), e->spawnArgs.GetString("snd_acquire","-") );
++		}
++		layout = true;
++	}
++	int margin = gameLocal.mpGame.GetScore( p->entityNumber );
++	for ( int i = 0; i < gameLocal.numClients; i++ ) {
++		idPlayer *other = gameLocal.GetClientByNum( i );
++		if ( !other || other == p || other->spectating ) continue;
++		margin -= gameLocal.mpGame.GetScore( i );
++		idVec3 pos = other->GetRenderEntity()->origin;
++		if ( other->health > 0 && !other->pfl.dead && !other->IsHidden() && Seen( p, pos + idVec3(0,0,32), other ) ) {
++			printf( "\nQ5V %.2f %.2f %.2f %d\n", pos.x,pos.y,pos.z, Gun( other ) );
++		}
++	}
++	idVec3 pos = p->GetPhysics()->GetOrigin(), vel = p->GetPhysics()->GetLinearVelocity();
++	printf( "\nQ5P %d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %d %d %d %d",
++		gameLocal.time, pos.x,pos.y,pos.z, vel.x,vel.y,vel.z, p->viewAngles.pitch,p->viewAngles.yaw,
++		p->health, p->inventory.armor, margin, Gun( p ) );
++	for ( auto name : guns ) {
++		int slot = p->GetWeaponIndex( name );
++		int ammo = slot ? p->inventory.AmmoIndexForWeaponClass( name ) : -1;
++		printf( " %d %d", slot && ( p->inventory.weapons & ( 1 << slot ) ),
++			ammo > 0 && ammo < MAX_AMMO ? p->inventory.ammo[ammo] : 0 );
++	}
++	auto state = gameLocal.mpGame.GetGameState();
++	const auto &cmd = p->usercmd;
++	printf( " %d %d %d %d %d %d", cmd.forwardmove, cmd.rightmove, !!(cmd.buttons & BUTTON_RUN),
++		p->IsCrouching(), !!(cmd.buttons & BUTTON_ATTACK), common->GetUserCmdHz() );
++	printf( " %d\n", state && ( state->GetMPGameState() == GAMEON || state->GetMPGameState() == SUDDENDEATH ) );
++}
+diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
+index 47e9b15..b073a2a 100644
+--- a/src/game/Entity.cpp
++++ b/src/game/Entity.cpp
+@@ -2751,6 +2751,11 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
+ 		return true;
+ 	}
+ 
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	extern bool DemoSampling();
++	extern void DemoSound( idEntity *, const idSoundShader *, int, int );
++	if ( DemoSampling() ) DemoSound( this, shader, soundShaderFlags, channel );
++#endif
+ 	if ( gameLocal.isServer && channel == SND_CHANNEL_WEAPON && IsType( rvViewWeapon::GetClassType() ) ) {
+ 		for ( int i = 0; i < gameLocal.numClients; ++i ) {
+ 			idPlayer *p = gameLocal.GetClientByNum( i );
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 0f212b2..57baf20 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -31,6 +31,9 @@ const int SNAPSHOT_ENTITY_TAG_MASK = ( 1 << SNAPSHOT_ENTITY_TAG_BITS ) - 1;
+ 	#define ASYNC_WRITE_TAGS 1
+ #endif
+ 
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++#include "DemoTelemetry.inc"
++#endif
+ idCVar net_clientShowSnapshot( "net_clientShowSnapshot", "0", CVAR_GAME | CVAR_INTEGER, "", 0, 3, idCmdSystem::ArgCompletion_Integer<0,3> );
+ idCVar net_clientShowSnapshotRadius( "net_clientShowSnapshotRadius", "128", CVAR_GAME | CVAR_FLOAT, "" );
+ idCVar net_clientMaxPrediction( "net_clientMaxPrediction", "1000", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "maximum number of milliseconds a client can predict ahead of server." );
+@@ -3952,6 +3955,9 @@ gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clie
+ 
+ 	if ( clientNum == localClientNum && isNewFrame && lastPredictFrame ) {
+ 		CheckAutoExecAfterMapLoad();
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++		if ( DemoSampling() ) DemoSample( GetLocalPlayer() );
++#endif
+ 	}
+ 
+ 	if ( sessionCommand.Length() ) {
+diff --git a/src/game/Item.cpp b/src/game/Item.cpp
+index 643cf11..9b726a5 100644
+--- a/src/game/Item.cpp
++++ b/src/game/Item.cpp
+@@ -1253,6 +1253,11 @@ void idItem::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+ 			effectIdle = NULL;
+ 		}
+ 	}
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	extern bool DemoSampling();
++	extern void DemoItem( idItem *, int );
++	if ( newReady && !clReady && DemoSampling() ) DemoItem( this, -1 );
++#endif
+ 	clReady = newReady;
+ }
+ 
+@@ -1266,6 +1271,11 @@ void idItem::Event_Pickup( int clientNum ) {
+ 
+ 	assert( gameLocal.isClient );
+ 	
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	extern bool DemoSampling();
++	extern void DemoItem( idItem *, int );
++	if ( DemoSampling() ) DemoItem( this, clientNum );
++#endif
+ 	// play pickup sound
+ 	if ( !spawnArgs.GetBool( "globalAcquireSound" ) ) {
+ 		StartSound( "snd_acquire", SND_CHANNEL_ITEM, 0, false, NULL );
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+index ecfd8ea..073e036 100644
+--- a/src/game/bots/Duel.inc
++++ b/src/game/bots/Duel.inc
+@@ -50,6 +50,14 @@ static bool DuelPortal( int area, int goal, int previous, const idVec3 &from, co
+ 	return false;
+ }
+ 
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++bool DemoPath( const idVec3 &ear, const idVec3 &source, float radius, idVec3 &exit, float &distance ) {
++	int budget = 32;
++	return gameRenderWorld && DuelPortal( gameRenderWorld->PointInArea( ear ),
++		gameRenderWorld->PointInArea( source ), -1, ear, source, radius, 6, budget, exit, distance );
++}
++#endif
++
+ void rvBot::Listen( idPlayer *self, const idVec3 &source, DuelCue kind, int flags, float radius ) {
+ 	const idVec3 ear = self->GetEyePosition();
+ 	idVec3 exit = source;
+diff --git a/src/game/mp/HitSounds.cpp b/src/game/mp/HitSounds.cpp
+index f7f01fe..b0e9953 100644
+--- a/src/game/mp/HitSounds.cpp
++++ b/src/game/mp/HitSounds.cpp
+@@ -118,6 +118,12 @@ void rvHitSounds::OnHitInfo( idPlayer *player, int damage, int hitFlags ) {
+ 	if ( MPHitSoundOnAmount( hitSoundState, set, damage, gameLocal.realClientTime ) != MP_HITSOUND_PLAY_TONE ) {
+ 		return;
+ 	}
++#if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
++	extern bool DemoSampling();
++	if ( DemoSampling() && player && player == gameLocal.GetLocalPlayer() && !player->spectating ) {
++		printf( "\nQ5B %d %d\n", MPHitSoundBucket( damage ), ( hitFlags & HITFLAG_ARMOR ) != 0 );
++	}
++#endif
+ 	HitSoundPlay( player, ( hitFlags & HITFLAG_ARMOR ) != 0, MPHitSoundPitch( set, damage ) );
+ }
+ 

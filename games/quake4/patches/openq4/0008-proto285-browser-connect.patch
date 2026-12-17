@@ -1,0 +1,1121 @@
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index 5d0f4b3..17612af 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -5362,6 +5362,9 @@ bool idFileSystemLocal::ValidateConfiguredGameDir( const char *gameDir, idStr *r
+         if ( reason && !info.ready ) *reason = "incomplete Awakening campaign: " + info.missing;
+         return info.ready;
+     }
++	if ( cvarSystem->GetCVarBool( "net_clientRetail285" ) && idGameDirPolicy::IsPortableSegment( gameDir ) ) {
++		return true;
++	}
+     idModInfo modInfo;
+     return GetModInfo( gameDir, modInfo, reason );
+ }
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index 4ff89e5..11ca1df 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -11510,10 +11510,11 @@ void idSessionLocal::PublishRetainedJoinGame( idUserInterface *gui ) {
+ 		retainedJoinRowAddresses[ row ] = server != NULL ? Sys_NetAdrToString( server->adr ) : "";
+ 		idStr name, ping, players, type, map;
+ 		if ( server != NULL ) {
+-			name = Session_RetainedColoredText( server->serverInfo.GetString( "si_name" ), 96, 1 );
+-			if ( name.Length() == 0 ) {
+-				name = Sys_NetAdrToString( server->adr );
++			idStr baseName = Session_RetainedColoredText( server->serverInfo.GetString( "si_name" ), 96, 1 );
++			if ( baseName.Length() == 0 ) {
++				baseName = Sys_NetAdrToString( server->adr );
+ 			}
++			name = va( "[%s] %s", idServerScan::ProtocolTag( *server ), baseName.c_str() );
+ 			ping = va( "%d", Max( 0, server->ping ) );
+ 			players = va( "%d/%d", idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server->clients ),
+ 				idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server->serverInfo.GetInt( "si_maxPlayers" ) ) );
+@@ -12516,8 +12517,16 @@ void idSessionLocal::PublishRetainedJoinDetail( idUserInterface *gui ) {
+ 	gui->SetStateInt( "join.detail.row", described ? row : -1 );
+ 	gui->SetStateString( "join.detail.address", Session_RetainedPlayerText( address.c_str(), 64, 1 ).c_str() );
+ 	// The server's name in full, which its row cuts (section 13.13).
+-	gui->SetStateString( "join.detail.name", described ?
+-		Session_RetainedColoredText( idAsyncNetwork::client.serverList[ index ].serverInfo.GetString( "si_name" ), 96, 1 ).c_str() : "" );
++	idStr detailName;
++	if ( described ) {
++		const networkServer_t &detailServer = idAsyncNetwork::client.serverList[ index ];
++		idStr rawName = Session_RetainedColoredText( detailServer.serverInfo.GetString( "si_name" ), 96, 1 );
++		if ( rawName.Length() == 0 ) {
++			rawName = Sys_NetAdrToString( detailServer.adr );
++		}
++		detailName = va( "[%s] %s", idServerScan::ProtocolTag( detailServer ), rawName.c_str() );
++	}
++	gui->SetStateString( "join.detail.name", detailName.c_str() );
+ 	for ( int i = 0; i < RETAINED_JOIN_DETAIL_PLAYERS; ++i ) {
+ 		const idStr player = i < players.Num() ? Session_RetainedColoredText( players[ i ].c_str(), 64, 1 ) : idStr();
+ 		gui->SetStateString( va( "join.detail.player%d", i ), player.c_str() );
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index 9264e06..d36e3da 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
+ #include "Rcon2Protocol.h"
+ 
+ #include "../ArenaCampaign.h"
++#include "../GameDirPolicy.h"
+ #include "../Session_local.h"
+ #include "../Updater.h"
+ #include "../../sys/NetworkEndpoint.h"
+@@ -44,6 +45,10 @@ If you have questions concerning this license or the applicable additional terms
+ 
+ static const int ASYNC_CLIENT_MAX_NETWORK_TIME = idMath::INT_MAX - 65536;
+ static const int ASYNC_CLIENT_MAX_PREDICTION_MSEC = 60000;
++static const int RETAIL_285_DECL_CHECKSUM_PLACEHOLDER = 991314264;
++static const int RETAIL_285_MIN_FRAME_MSEC = 4;
++static const int RETAIL_285_MAX_FRAME_MSEC = 34;
++static const int RETAIL_285_MAX_KEY_FILE_BYTES = 4096;
+ 
+ static ID_INLINE int AsyncClient_MaxNetworkGameFrame() {
+ 	const std::int64_t msecNumerator = common->GetUserCmdMsecNumerator();
+@@ -80,6 +85,108 @@ static ID_INLINE bool AsyncClient_ValidNetworkTiming( int gameFrame, int gameTim
+ 	return gameTime >= earliest && gameTime <= latest;
+ }
+ 
++static ID_INLINE bool AsyncClient_ValidRetailNetworkTiming( int gameFrame, int gameTime ) {
++	if ( gameFrame < 0 || gameFrame > AsyncClient_MaxNetworkGameFrame() ||
++		 gameTime < 0 || gameTime > ASYNC_CLIENT_MAX_NETWORK_TIME ) {
++		return false;
++	}
++	const std::int64_t earliest = static_cast<std::int64_t>( gameFrame ) * RETAIL_285_MIN_FRAME_MSEC;
++	const std::int64_t latest = static_cast<std::int64_t>( gameFrame + 1 ) * RETAIL_285_MAX_FRAME_MSEC;
++	return gameTime >= earliest && gameTime <= latest;
++}
++
++static ID_INLINE void AsyncClient_SetRetail285CVar( bool enabled ) {
++	if ( cvarSystem != NULL && cvarSystem->IsInitialized() ) {
++		idAsyncNetwork::clientRetail285.SetBool( enabled );
++	}
++}
++
++static bool AsyncClient_LoadLocalRetailCDKey( char outKey[ 24 ] ) {
++	idCrypto::SecureZero( outKey, 24 );
++	if ( fileSystem == NULL || cvarSystem == NULL ) {
++		return false;
++	}
++	const char *roots[ 2 ] = {
++		cvarSystem->GetCVarString( "fs_savepath" ),
++		cvarSystem->GetCVarString( "fs_basepath" )
++	};
++	const char *names[ 2 ] = { "q4key", CDKEY_FILE };
++	char raw[ 257 ];
++	for ( int r = 0; r < 2; r++ ) {
++		if ( roots[ r ] == NULL || roots[ r ][ 0 ] == '\0' ) {
++			continue;
++		}
++		for ( int n = 0; n < 2; n++ ) {
++			const char *osPath = fileSystem->BuildOSPath( roots[ r ], BASE_GAMEDIR, names[ n ] );
++			idFile *file = fileSystem->OpenExplicitFileRead( osPath );
++			if ( file == NULL ) {
++				continue;
++			}
++			const int length = file->Length();
++			if ( length <= 0 || length > RETAIL_285_MAX_KEY_FILE_BYTES ) {
++				fileSystem->CloseFile( file );
++				continue;
++			}
++			idCrypto::SecureZero( raw, sizeof( raw ) );
++			const int toRead = Min( length, static_cast<int>( sizeof( raw ) - 1 ) );
++			const int got = file->Read( raw, toRead );
++			fileSystem->CloseFile( file );
++			if ( got <= 0 ) {
++				idCrypto::SecureZero( raw, sizeof( raw ) );
++				continue;
++			}
++			raw[ got ] = '\0';
++			const char *p = raw;
++			while ( *p != '\0' ) {
++				while ( *p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' ) {
++					p++;
++				}
++				if ( p[ 0 ] == '/' && p[ 1 ] == '/' ) {
++					while ( *p != '\0' && *p != '\n' ) {
++						p++;
++					}
++					continue;
++				}
++				if ( *p == '\0' ) {
++					break;
++				}
++				int outLen = 0;
++				bool valid = true;
++				while ( *p != '\0' && *p != '\r' && *p != '\n' ) {
++					const unsigned char ch = static_cast<unsigned char>( *p );
++					if ( ch == ' ' || ch == '\t' || ( p[ 0 ] == '/' && p[ 1 ] == '/' ) ) {
++						break;
++					}
++					if ( ch == '-' ) {
++						p++;
++						continue;
++					}
++					if ( ( ch >= '0' && ch <= '9' ) || ( ch >= 'A' && ch <= 'Z' ) || ( ch >= 'a' && ch <= 'z' ) ) {
++						if ( outLen >= 18 ) {
++							valid = false;
++							break;
++						}
++						outKey[ outLen++ ] = static_cast<char>( ch );
++						p++;
++						continue;
++					}
++					valid = false;
++					break;
++				}
++				outKey[ outLen ] = '\0';
++				idCrypto::SecureZero( raw, sizeof( raw ) );
++				if ( valid && ( outLen == 16 || outLen == 18 ) ) {
++					return true;
++				}
++				idCrypto::SecureZero( outKey, 24 );
++				break;
++			}
++			idCrypto::SecureZero( raw, sizeof( raw ) );
++		}
++	}
++	return false;
++}
++
+ static void AsyncClient_StopAfterMalformedSnapshot() {
+ 	// ClientReadSnapshot may already have published timing, entities, or PVS state
+ 	// before a later field proves that the packet is malformed.  Disconnecting the
+@@ -308,6 +415,10 @@ idAsyncClient::idAsyncClient( void ) {
+ 	guiNetMenu = NULL;
+ 	resumeReconnectTime = 0;
+ 	hasSavedSyncedCVars = false;
++	retail285Reloading = false;
++	pendingRetail285Reconnect = false;
++	memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
++	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+ 	Clear();
+ }
+ 
+@@ -412,6 +523,14 @@ void idAsyncClient::Clear( void ) {
+ 	connectInfoRequests = 0;
+ 	connectProtocolKnown = false;
+ 	connectChallengeDeferred = false;
++	retail285Mode = false;
++	retailAuthPending = false;
++	retailGameAuthSent = false;
++	retailAuthWaitStartTime = -1;
++	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
++	if ( !retail285Reloading ) {
++		AsyncClient_SetRetail285CVar( false );
++	}
+ 	deferredServerInfo = false;
+ 	serverId = 0;
+ 	serverChallenge = 0;
+@@ -473,6 +592,7 @@ idAsyncClient::Shutdown
+ */
+ void idAsyncClient::Shutdown( void ) {
+ 	RestoreSyncedCVars();
++	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+ 	guiNetMenu = NULL;
+ 	backgroundDownload.url.url.Clear();
+ 	dlList.Clear();
+@@ -587,6 +707,18 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 	connectProtocolKnown = false;
+ 	connectChallengeDeferred = false;
+ 
++	bool resumeRetail285 = false;
++	if ( pendingRetail285Reconnect ) {
++		resumeRetail285 = AsyncClient_SameEndpoint( adr, pendingRetail285Address );
++		pendingRetail285Reconnect = false;
++		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
++	}
++	if ( resumeRetail285 || serverList.IsRetail285Server( adr ) ) {
++		retail285Mode = true;
++		connectProtocolKnown = true;
++		AsyncClient_SetRetail285CVar( true );
++	}
++
+ 	// Keep the legacy 15-bit wire field but remove the predictable clock seed.
+ 	if ( !AsyncClient_SecureConnectionId( clientId ) ) {
+ 		common->Warning( "OS secure random unavailable; connection attempt cancelled" );
+@@ -696,21 +828,23 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 			game->ResetRconGuiStatus();
+ 		}
+ 
+-		// send reliable disconnect to server
+-		msg.Init( msgBuf, sizeof( msgBuf ) );
+-		msg.WriteByte( CLIENT_RELIABLE_MESSAGE_DISCONNECT );
+-		msg.WriteString( "disconnect" );
++		if ( !retail285Mode ) {
++			// send reliable disconnect to server
++			msg.Init( msgBuf, sizeof( msgBuf ) );
++			msg.WriteByte( CLIENT_RELIABLE_MESSAGE_DISCONNECT );
++			msg.WriteString( "disconnect" );
++
++			// openQ4: a full reliable queue is ordinary backpressure, not a programming
++			// error, and here the connection is already being torn down - there is nothing
++			// left to salvage by killing the process.  Drop the backlog and carry on.
++			if ( !channel.SendReliableMessage( msg ) ) {
++				common->Warning( "client->server reliable message queue is full, disconnecting without notifying the server" );
++			}
+ 
+-		// openQ4: a full reliable queue is ordinary backpressure, not a programming
+-		// error, and here the connection is already being torn down - there is nothing
+-		// left to salvage by killing the process.  Drop the backlog and carry on.
+-		if ( !channel.SendReliableMessage( msg ) ) {
+-			common->Warning( "client->server reliable message queue is full, disconnecting without notifying the server" );
++			SendEmptyToServer( true );
++			SendEmptyToServer( true );
++			SendEmptyToServer( true );
+ 		}
+-
+-		SendEmptyToServer( true );
+-		SendEmptyToServer( true );
+-		SendEmptyToServer( true );
+ 	}
+ 
+ 	if ( clientState != CS_PURERESTART ) {
+@@ -737,6 +871,16 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 	connectInfoRequests = 0;
+ 	connectProtocolKnown = false;
+ 	connectChallengeDeferred = false;
++	retail285Mode = false;
++	retailAuthPending = false;
++	retailGameAuthSent = false;
++	retailAuthWaitStartTime = -1;
++	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
++	if ( !retail285Reloading ) {
++		pendingRetail285Reconnect = false;
++		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
++		AsyncClient_SetRetail285CVar( false );
++	}
+ 	deferredServerInfo = false;
+ 	serverId = 0;
+ 	serverChallenge = 0;
+@@ -894,6 +1038,17 @@ void idAsyncClient::GetNETServers( void ) {
+ 	msg.WriteBits( 0, 2 );
+ 	msg.WriteBits( 0, 2 );
+ 
++	idBitMsg	retailMsg;
++	byte		retailMsgBuf[MAX_MESSAGE_SIZE];
++	retailMsg.Init( retailMsgBuf, sizeof( retailMsgBuf ) );
++	retailMsg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++	retailMsg.WriteString( "getServers" );
++	retailMsg.WriteLong( ASYNC_PROTOCOL_RETAIL_VERSION );
++	retailMsg.WriteString( "" );
++	retailMsg.WriteBits( 0, 2 );
++	retailMsg.WriteBits( 0, 2 );
++	retailMsg.WriteBits( 0, 2 );
++
+ 	// openQ4 MP-19: the HTTPS list as well, where the player has one; the two merge
+ 	serverListFallback.Start( cvarSystem->GetCVarString( "net_serverListUrl" ) );
+ 
+@@ -901,6 +1056,8 @@ void idAsyncClient::GetNETServers( void ) {
+ 	// only the server's heartbeats, so a player could add a master but never
+ 	// see its list (found by openQ4-ios). IsServerListMaster accepts the
+ 	// replies; duplicate addresses merge in the list.
++	netadr_t retailQueried[ MAX_MASTER_SERVERS ];
++	int retailQueriedCount = 0;
+ 	for ( int masterIndex = 0; masterIndex < MAX_MASTER_SERVERS; masterIndex++ ) {
+ 		netadr_t adr;
+ 		if ( !idAsyncNetwork::GetMasterAddress( masterIndex, adr ) ) {
+@@ -923,6 +1080,34 @@ void idAsyncClient::GetNETServers( void ) {
+ 		extMsg.WriteBits( 0, 2 );
+ 		extMsg.WriteBits( 0, 2 );
+ 		clientPort.SendPacket( adr, extMsg.GetData(), extMsg.GetSize() );
++
++		bool alreadySentRetail = false;
++		for ( int j = 0; j < retailQueriedCount; j++ ) {
++			if ( AsyncClient_SameEndpoint( retailQueried[ j ], adr ) ) {
++				alreadySentRetail = true;
++				break;
++			}
++		}
++		if ( !alreadySentRetail ) {
++			clientPort.SendPacket( adr, retailMsg.GetData(), retailMsg.GetSize() );
++			if ( retailQueriedCount < MAX_MASTER_SERVERS ) {
++				retailQueried[ retailQueriedCount++ ] = adr;
++			}
++		}
++	}
++
++	netadr_t retailMasterAdr;
++	if ( idAsyncNetwork::GetRetailMasterAddress( retailMasterAdr ) ) {
++		bool alreadySentRetail = false;
++		for ( int j = 0; j < retailQueriedCount; j++ ) {
++			if ( AsyncClient_SameEndpoint( retailQueried[ j ], retailMasterAdr ) ) {
++				alreadySentRetail = true;
++				break;
++			}
++		}
++		if ( !alreadySentRetail ) {
++			clientPort.SendPacket( retailMasterAdr, retailMsg.GetData(), retailMsg.GetSize() );
++		}
+ 	}
+ }
+ 
+@@ -935,7 +1120,7 @@ void idAsyncClient::ListServers( void ) {
+ 	int i;
+ 
+ 	for ( i = 0; i < serverList.Num(); i++ ) {
+-		common->Printf( "%3d: %s %dms (%s)\n", i, serverList[i].serverInfo.GetString( "si_name" ), serverList[ i ].ping, Sys_NetAdrToString( serverList[i].adr ) );
++		common->Printf( "%3d: [%s] %s %dms (%s)\n", i, idServerScan::ProtocolTag( serverList[i] ), serverList[i].serverInfo.GetString( "si_name" ), serverList[ i ].ping, Sys_NetAdrToString( serverList[i].adr ) );
+ 	}
+ }
+ 
+@@ -1385,6 +1570,10 @@ void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
+ 	idBitMsg	msg;
+ 	byte		msgBuf[MAX_MESSAGE_SIZE];
+ 
++	if ( retail285Mode ) {
++		return;
++	}
++
+ 	if ( lastEmptyTime > realTime ) {
+ 		lastEmptyTime = realTime;
+ 	}
+@@ -2138,8 +2327,12 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 	serverChallenge = incomingChallenge;
+ 	serverId = incomingServerId;
+ 
+-	const bool otherGameDirectory = idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
+-		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame );
++	const bool serverTargetsRetailBase = retail285Mode &&
++		( serverGameBase[ 0 ] == '\0' || !idStr::Icmp( serverGameBase, BASE_GAMEDIR ) ) &&
++		( serverGame[ 0 ] == '\0' || !idStr::Icmp( serverGame, BASE_GAMEDIR ) );
++	const bool otherGameDirectory = !serverTargetsRetailBase &&
++		( idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
++		  idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame ) );
+ 	// Do not follow a server into its game directory before its protocol is
+ 	// known. A Quake 4 1.4.x server names q4mp here, which would be refused as
+ 	// a missing mod and hide the real reason (CheckConnectServerProtocol). A
+@@ -2156,6 +2349,32 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 	// NOTE: we could read the pure list from the server at the same time and set it up for the restart
+ 	// ( if the client can restart directly with the right pak order, then we avoid an extra reloadEngine later.. )
+ 	if ( otherGameDirectory ) {
++		if ( retail285Mode ) {
++			if ( ( serverGameBase[ 0 ] && !idGameDirPolicy::IsPortableSegment( serverGameBase ) ) ||
++				 ( serverGame[ 0 ] && !idGameDirPolicy::IsPortableSegment( serverGame ) ) ) {
++				common->Printf( "Retail 2.85 server sent invalid mod path ('%s' / '%s'). Aborting connection.\n",
++					serverGameBase, serverGame );
++				cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
++				return;
++			}
++			common->Printf( "Retail 2.85 server runs mod (%s-%s). Reloading engine in retail285 mode...\n",
++				serverGameBase, serverGame );
++			cvarSystem->SetCVarBool( "net_serverAwakening", false );
++			cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
++			cvarSystem->SetCVarString( "fs_game_base", serverGameBase );
++			cvarSystem->SetCVarString( "fs_game", serverGame );
++			pendingRetail285Reconnect = true;
++			pendingRetail285Address = from;
++			AsyncClient_SetRetail285CVar( true );
++			struct retailReloadGuard_t {
++				bool &flag;
++				explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++				~retailReloadGuard_t() { flag = false; }
++			} reloadGuard( retail285Reloading );
++			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
++			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
++			return;
++		}
+ 		// openQ4 MP-26: a Horde server that runs over The Awakening shares its
+ 		// decls, entity numbering and pure packs with every client, so a client
+ 		// without The Awakening cannot follow it. Refuse with the reason, as
+@@ -2208,7 +2427,12 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 		return;
+ 	}
+ 
+-	common->DPrintf( "received connection challenge response from %s\n", Sys_NetAdrToString( from ) );
++	if ( retail285Mode ) {
++		common->Printf( "received retail 2.85 challenge response from %s (fs_game='%s', serverId=%d)\n",
++			Sys_NetAdrToString( from ), serverGame, serverId );
++	} else {
++		common->DPrintf( "received connection challenge response from %s\n", Sys_NetAdrToString( from ) );
++	}
+ 
+ 	// start sending connect packets instead of challenge request packets
+ 	clientState = CS_CONNECTING;
+@@ -2217,6 +2441,10 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 	// take this address as the new server address.  This allows
+ 	// a server proxy to hand off connections to multiple servers
+ 	serverAddress = from;
++
++	if ( retail285Mode && !idAsyncNetwork::LANServer.GetBool() && !retailGameAuthSent ) {
++		SendRetailGameAuth();
++	}
+ }
+ 
+ /*
+@@ -2294,12 +2522,30 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+ 
+ 	// openQ4: this wire value ends up indexing userInfo and userCmds for the whole
+ 	// session, so refuse the connection outright rather than accept a bad slot.
+-	if ( msg.IsReadOverflowed() || serverClientNum < 0 || serverClientNum >= MAX_ASYNC_CLIENTS ||
+-		 !AsyncClient_ValidNetworkTiming( serverGameFrame, serverGameTime ) ) {
++	const bool validTiming = retail285Mode
++		? AsyncClient_ValidRetailNetworkTiming( serverGameFrame, serverGameTime )
++		: AsyncClient_ValidNetworkTiming( serverGameFrame, serverGameTime );
++	if ( msg.IsReadOverflowed() || serverClientNum < 0 || serverClientNum >= MAX_ASYNC_CLIENTS || !validTiming ) {
+ 		common->Warning( "server sent a malformed connect response - aborting the connection" );
+ 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
+ 		return;
+ 	}
++	if ( retail285Mode ) {
++		common->Printf( "received retail 2.85 connect response from %s (clientNum=%d, gameInitId=%d, frame=%d, time=%d, map=%s)\n",
++			Sys_NetAdrToString( from ), serverClientNum, serverGameInitId, serverGameFrame, serverGameTime,
++			serverSI.GetString( "si_map" ) );
++		clientNum = serverClientNum;
++		clientState = CS_CONNECTED;
++		lastPacketTime = clientTime > 0 ? clientTime : 1;
++		gameInitId = serverGameInitId;
++		gameFrame = serverGameFrame;
++		gameTime = serverGameTime;
++		retailAuthPending = false;
++		if ( guiNetMenu != NULL ) {
++			guiNetMenu->SetStateString( "status", va( "Connected to retail 2.85 server %s", Sys_NetAdrToString( from ) ) );
++		}
++		return;
++	}
+ 	common->Printf( "received connect response from %s\n", Sys_NetAdrToString( from ) );
+ 	// Nothing from the last server shows: the card lists the players this
+ 	// server names, or none.
+@@ -2388,15 +2634,25 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+ 		verbose = true;
+ 	}
+ 
++	if ( msg.GetRemainingReadBits() < 64 ) {
++		common->DPrintf( "server %s ignored - truncated info response header\n", Sys_NetAdrToString( from ) );
++		return;
++	}
++
+ 	serverInfo.clients = 0;
+ 	serverInfo.adr = from;
+ 	serverInfo.challenge = msg.ReadLong();			// challenge
+ 	protocol = msg.ReadLong();
++	serverInfo.protocol = protocol;
++	serverInfo.isRetail285 = ( protocol == ASYNC_PROTOCOL_RETAIL_VERSION );
+ 	if ( CheckConnectServerProtocol( from, serverInfo.challenge, protocol ) ) {
+ 		return;
+ 	}
+-	if ( protocol != ASYNC_PROTOCOL_VERSION ) {
+-		common->Printf( "server %s ignored - protocol %d.%d, expected %d.%d\n", Sys_NetAdrToString( serverInfo.adr ), protocol >> 16, protocol & 0xffff, ASYNC_PROTOCOL_MAJOR, ASYNC_PROTOCOL_MINOR );
++	if ( protocol != ASYNC_PROTOCOL_VERSION && protocol != ASYNC_PROTOCOL_RETAIL_VERSION ) {
++		common->Printf( "server %s ignored - protocol %d.%d, expected %d.%d or %d.%d\n",
++			Sys_NetAdrToString( serverInfo.adr ), protocol >> 16, protocol & 0xffff,
++			ASYNC_PROTOCOL_MAJOR, ASYNC_PROTOCOL_MINOR,
++			ASYNC_PROTOCOL_MAJOR, ASYNC_PROTOCOL_RETAIL_MINOR );
+ 		return;
+ 	}
+ 	msg.ReadDeltaDict( serverInfo.serverInfo, NULL );
+@@ -2423,6 +2679,21 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+ 		common->DPrintf( "server %s ignored - truncated info response\n", Sys_NetAdrToString( from ) );
+ 		return;
+ 	}
++	if ( serverInfo.isRetail285 ) {
++		if ( msg.GetRemainingData() > 0 ) {
++			char retailGameType[ MAX_STRING_CHARS ];
++			msg.ReadString( retailGameType, sizeof( retailGameType ) );
++			if ( !msg.IsReadOverflowed() && msg.GetRemainingData() >= 2 ) {
++				(void)msg.ReadByte();
++				(void)msg.ReadByte();
++			}
++		}
++		if ( ( serverInfo.OSMask & 1 ) == 0 ) {
++			common->Printf( "server %s ignored - retail 2.85 server lacks Windows OS support (OSMask 0x%x)\n",
++				Sys_NetAdrToString( serverInfo.adr ), serverInfo.OSMask );
++			return;
++		}
++	}
+ 	index = serverList.InfoResponse( serverInfo );
+ 
+ 	common->Printf( "%d: server %s - protocol %d.%d - %s\n", index, Sys_NetAdrToString( serverInfo.adr ), protocol >> 16, protocol & 0xffff, serverInfo.serverInfo.GetString( "si_name" ) );
+@@ -2443,9 +2714,25 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
+ 		return false;
+ 	}
+ 	if ( protocol == ASYNC_PROTOCOL_VERSION ) {
++		retail285Mode = false;
++		AsyncClient_SetRetail285CVar( false );
+ 		connectProtocolKnown = true;
+-		if ( connectChallengeDeferred ) {
+-			// Ask again at once rather than at the next resend.
++		if ( connectChallengeDeferred || connectInfoRequests == 1 ) {
++			connectChallengeDeferred = false;
++			lastConnectTime = -9999;
++		}
++		return true;
++	}
++	if ( protocol == ASYNC_PROTOCOL_RETAIL_VERSION ) {
++		const bool newlyEntered = !retail285Mode;
++		retail285Mode = true;
++		AsyncClient_SetRetail285CVar( true );
++		connectProtocolKnown = true;
++		if ( newlyEntered ) {
++			common->Printf( "server %s uses retail protocol %d.%d - entering retail285 mode\n",
++				Sys_NetAdrToString( from ), protocol >> 16, protocol & 0xffff );
++		}
++		if ( connectChallengeDeferred || connectInfoRequests == 1 || newlyEntered ) {
+ 			connectChallengeDeferred = false;
+ 			lastConnectTime = -9999;
+ 		}
+@@ -2479,6 +2766,20 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+ 		game_opcode = msg.ReadLong();
+ 	}
+ 	msg.ReadString( raw, sizeof( raw ) );
++	if ( retail285Mode && clientState == CS_CONNECTING && opcode == SERVER_PRINT_MISC &&
++		 idStr::Icmp( raw, "#str_107204" ) == 0 && AsyncClient_SameEndpoint( from, serverAddress ) ) {
++		if ( retailAuthWaitStartTime < 0 ) {
++			retailAuthWaitStartTime = clientTime;
++			common->Printf( "retail 2.85 server %s waiting for authorization (#str_107204); continuing connect retries\n",
++				Sys_NetAdrToString( from ) );
++		}
++		retailAuthPending = true;
++		if ( guiNetMenu != NULL ) {
++			const char *localized = common->GetLanguageDict()->GetString( raw );
++			guiNetMenu->SetStateString( "status", idStr::Icmp( localized, raw ) ? localized : "Waiting for authorization..." );
++		}
++		return;
++	}
+ 	// look up localized string. if the message is not an #str_ format, we'll just get it back unchanged
+ 	idStr::Copynz( string, common->GetLanguageDict()->GetString( raw ), sizeof( string ) );
+ 	common->Printf( "%s\n", string );
+@@ -2537,6 +2838,10 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+ 		}
+ 		// ALLOW_NOTYET just keeps running as usual. The GUI has an abort button
+ 	} else if ( opcode == SERVER_PRINT_BADCHALLENGE && clientState == CS_CONNECTING ) {
++		if ( retail285Mode ) {
++			pendingRetail285Reconnect = true;
++			pendingRetail285Address = serverAddress;
++		}
+ 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reconnect" );
+ 	}
+ }
+@@ -2643,9 +2948,130 @@ idAsyncClient::ProcessAuthKeyMessage
+ ==================
+ */
+ void idAsyncClient::ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg ) {
+-	(void)from;
+-	(void)msg;
+-	common->DPrintf( "ignoring legacy authKey message (CD key auth disabled)\n" );
++	if ( !retail285Mode || !retailGameAuthSent ) {
++		(void)from;
++		(void)msg;
++		common->DPrintf( "ignoring legacy authKey message (CD key auth disabled)\n" );
++		return;
++	}
++	if ( msg.GetRemainingReadBits() < 8 ) {
++		return;
++	}
++	const int authStatus = msg.ReadByte();
++	if ( authStatus == AUTHKEY_GUID ) {
++		char guidBuf[ sizeof( retailAuthGuid ) ];
++		idCrypto::SecureZero( guidBuf, sizeof( guidBuf ) );
++		msg.ReadString( guidBuf, sizeof( guidBuf ) );
++		bool valid = !msg.IsReadOverflowed() && guidBuf[ 0 ] != '\0';
++		for ( int i = 0; valid && guidBuf[ i ] != '\0'; i++ ) {
++			const unsigned char ch = static_cast<unsigned char>( guidBuf[ i ] );
++			if ( ch < 33 || ch > 126 ) {
++				valid = false;
++			}
++		}
++		if ( valid ) {
++			idStr::Copynz( retailAuthGuid, guidBuf, sizeof( retailAuthGuid ) );
++			lastConnectTime = -9999;
++			common->DPrintf( "received retail 2.85 authKey from master\n" );
++		}
++		idCrypto::SecureZero( guidBuf, sizeof( guidBuf ) );
++		return;
++	}
++	if ( authStatus == AUTHKEY_BADKEY ) {
++		if ( msg.GetRemainingReadBits() >= 8 ) {
++			(void)msg.ReadByte();
++		}
++		common->Printf( "master rejected retail 2.85 authorization\n" );
++	}
++}
++
++void idAsyncClient::ProcessAuthRequiredMessage( const netadr_t from ) {
++	if ( !retail285Mode || clientState != CS_CONNECTING ) {
++		return;
++	}
++	if ( !retailAuthPending ) {
++		common->Printf( "retail 2.85 server %s requested authorization; waiting while retrying connect\n",
++			Sys_NetAdrToString( from ) );
++	}
++	retailAuthPending = true;
++	if ( retailAuthWaitStartTime < 0 ) {
++		retailAuthWaitStartTime = clientTime;
++	}
++	if ( guiNetMenu != NULL ) {
++		const char *localized = common->GetLanguageDict()->GetString( "#str_107204" );
++		guiNetMenu->SetStateString( "status", idStr::Icmp( localized, "#str_107204" ) ? localized : "Waiting for authorization..." );
++	}
++	if ( !retailGameAuthSent ) {
++		SendRetailGameAuth();
++	}
++}
++
++bool idAsyncClient::SendRetailGameAuth( void ) {
++	if ( !retail285Mode || retailGameAuthSent ) {
++		return false;
++	}
++	char cdkey[ 24 ];
++	if ( !AsyncClient_LoadLocalRetailCDKey( cdkey ) ) {
++		return false;
++	}
++	netadr_t masterAdr;
++	if ( !idAsyncNetwork::GetMasterAddress( 0, masterAdr ) ) {
++		idCrypto::SecureZero( cdkey, sizeof( cdkey ) );
++		return false;
++	}
++	byte msgBuf[ MAX_MESSAGE_SIZE ];
++	idBitMsg msg;
++	msg.Init( msgBuf, sizeof( msgBuf ) );
++	msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++	msg.WriteString( "gameAuth" );
++	msg.WriteLong( ASYNC_PROTOCOL_RETAIL_VERSION );
++	msg.WriteByte( 1 );
++	msg.WriteString( cdkey );
++	msg.WriteByte( 0 );
++	msg.WriteString( "" );
++	clientPort.SendPacket( masterAdr, msg.GetData(), msg.GetSize() );
++	idCrypto::SecureZero( msgBuf, sizeof( msgBuf ) );
++	idCrypto::SecureZero( cdkey, sizeof( cdkey ) );
++	retailGameAuthSent = true;
++	common->DPrintf( "sent retail 2.85 gameAuth to master0\n" );
++	return true;
++}
++
++bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakCount, int &gamePakCount ) const {
++	pakCount = 0;
++	gamePakCount = 0;
++	char pathBuf[ MAX_STRING_CHARS ];
++	while ( true ) {
++		if ( msg.GetRemainingReadBits() < 32 ) {
++			return false;
++		}
++		const int cksum = msg.ReadLong();
++		if ( cksum == 0 ) {
++			break;
++		}
++		msg.ReadString( pathBuf, sizeof( pathBuf ) );
++		if ( msg.IsReadOverflowed() || pathBuf[ 0 ] == '\0' ) {
++			return false;
++		}
++		pakCount++;
++		if ( pakCount >= MAX_PURE_PAKS ) {
++			return false;
++		}
++	}
++	while ( true ) {
++		if ( msg.GetRemainingReadBits() < 32 ) {
++			return false;
++		}
++		const int gp = msg.ReadLong();
++		if ( gp == 0 ) {
++			break;
++		}
++		gamePakCount++;
++		if ( gamePakCount >= MAX_PURE_PAKS ) {
++			return false;
++		}
++	}
++	return !msg.IsReadOverflowed();
+ }
+ 
+ /*
+@@ -2827,6 +3253,20 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
+ 		return;
+ 	}
+ 
++	if ( retail285Mode ) {
++		int pakCount = 0;
++		int gamePakCount = 0;
++		if ( ParseRetailPureServerMessage( msg, pakCount, gamePakCount ) ) {
++			common->Printf( "received retail 2.85 pureServer from %s (%d paks, %d game paks); retail pure negotiation pending S1.3\n",
++				Sys_NetAdrToString( from ), pakCount, gamePakCount );
++		} else {
++			common->Warning( "received malformed retail 2.85 pureServer from %s", Sys_NetAdrToString( from ) );
++		}
++		ClearPendingPackets();
++		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++		return;
++	}
++
+ 	if ( !ValidatePureServerChecksums( from, msg ) ) {
+ 		return;
+ 	}
+@@ -2965,6 +3405,11 @@ void idAsyncClient::ConnectionlessMessage( const netadr_t from, const idBitMsg &
+ 		return;
+ 	}
+ 
++	if ( retail285Mode && idStr::Icmp( string, "authrequired" ) == 0 ) {
++		ProcessAuthRequiredMessage( from );
++		return;
++	}
++
+ 	if ( idStr::Icmp( string, "downloadInfo" ) == 0 ) {
+ 		ProcessDownloadInfoMessage( from, msg );
+ 		return;
+@@ -2999,6 +3444,14 @@ void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
+ 	}
+ 
+ 	// is this a packet from the server
++	if ( retail285Mode ) {
++		if ( !AsyncClient_SameEndpoint( from, serverAddress ) || id != serverId ) {
++			common->DPrintf( "%s: sequenced retail 2.85 server packet without connection\n", Sys_NetAdrToString( from ) );
++			return;
++		}
++		lastPacketTime = clientTime;
++		return;
++	}
+ 	if ( !Sys_CompareNetAdrBase( from, channel.GetRemoteAddress() ) || id != serverId ) {
+ 		common->DPrintf( "%s: sequenced server packet without connection\n", Sys_NetAdrToString( from ) );
+ 		return;
+@@ -3067,6 +3520,10 @@ void idAsyncClient::SetupConnection( void ) {
+ 			msg.WriteLong( clientId );
+ 			clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
+ 			connectInfoRequests++;
++			if ( connectInfoRequests == 1 ) {
++				lastConnectTime = clientTime;
++				return;
++			}
+ 		}
+ 
+ 		common->Printf( "sending challenge to %s\n", Sys_NetAdrToString( serverAddress ) );
+@@ -3074,32 +3531,53 @@ void idAsyncClient::SetupConnection( void ) {
+ 		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
+ 		msg.WriteString( "challenge" );
+ 		msg.WriteLong( clientId );
++		if ( retail285Mode ) {
++			msg.WriteByte( 0 );
++		}
+ 		clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
+ 	} else if ( clientState == CS_CONNECTING ) {
+-		common->DPrintf( "sending authenticated connect request to %s\n", Sys_NetAdrToString( serverAddress ) );
+-		msg.Init( msgBuf, sizeof( msgBuf ) );
+-		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
+-		msg.WriteString( "connect" );
+-		msg.WriteLong( ASYNC_PROTOCOL_VERSION );
++		if ( retail285Mode ) {
++			common->DPrintf( "sending retail 2.85 connect request to %s\n", Sys_NetAdrToString( serverAddress ) );
++			msg.Init( msgBuf, sizeof( msgBuf ) );
++			msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++			msg.WriteString( "connect" );
++			msg.WriteLong( ASYNC_PROTOCOL_RETAIL_VERSION );
++			msg.WriteShort( 0 );
++			msg.WriteLong( RETAIL_285_DECL_CHECKSUM_PLACEHOLDER );
++			msg.WriteLong( serverChallenge );
++			msg.WriteShort( clientId );
++			msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
++			msg.WriteString( retailAuthGuid[ 0 ] != '\0' ? retailAuthGuid : cvarSystem->GetCVarString( "com_guid" ) );
++			msg.WriteString( cvarSystem->GetCVarString( "password" ), -1 );
++			msg.WriteShort( 0 );
++			clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
++			idCrypto::SecureZero( msgBuf, sizeof( msgBuf ) );
++		} else {
++			common->DPrintf( "sending authenticated connect request to %s\n", Sys_NetAdrToString( serverAddress ) );
++			msg.Init( msgBuf, sizeof( msgBuf ) );
++			msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
++			msg.WriteString( "connect" );
++			msg.WriteLong( ASYNC_PROTOCOL_VERSION );
+ #if ID_FAKE_PURE
+-		// fake win32 OS - might need to adapt depending on the case
+-		msg.WriteShort( 0 );
++			// fake win32 OS - might need to adapt depending on the case
++			msg.WriteShort( 0 );
+ #else
+-		msg.WriteShort( BUILD_OS_ID );
++			msg.WriteShort( BUILD_OS_ID );
+ #endif
+-		msg.WriteLong( clientDataChecksum );
+-		msg.WriteLong( serverChallenge );
+-		msg.WriteShort( clientId );
+-		msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
+-		msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
+-		msg.WriteString( cvarSystem->GetCVarString( "password" ), -1 );
+-		// do not make the protocol depend on PB
+-		msg.WriteShort( 0 );
+-		// openQ4: what this client can take (OutOfBandReply.h); servers that do
+-		// not know the tag stop reading before it.
+-		msg.WriteLong( idOutOfBandReply::CAPABILITY_TAG );
+-		msg.WriteLong( idOutOfBandReply::CAPABILITIES );
+-		clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
++			msg.WriteLong( clientDataChecksum );
++			msg.WriteLong( serverChallenge );
++			msg.WriteShort( clientId );
++			msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
++			msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
++			msg.WriteString( cvarSystem->GetCVarString( "password" ), -1 );
++			// do not make the protocol depend on PB
++			msg.WriteShort( 0 );
++			// openQ4: what this client can take (OutOfBandReply.h); servers that do
++			// not know the tag stop reading before it.
++			msg.WriteLong( idOutOfBandReply::CAPABILITY_TAG );
++			msg.WriteLong( idOutOfBandReply::CAPABILITIES );
++			clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
++		}
+ 		
+ 		if ( idAsyncNetwork::LANServer.GetBool() ) {
+ 			common->Printf( "net_LANServer is set, connecting in LAN mode\n" );
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index 54a1bf5..53a261b 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -122,6 +122,7 @@ public:
+ 	int					GetPredictedFrames( void ) const { return lastFrameDelta; }
+ 	// openQ4 MP-22: what a client-view recording starts from
+ 	bool				IsInGame( void ) const { return active && clientState == CS_INGAME; }
++	bool				IsRetail285( void ) const { return retail285Mode; }
+ 	int					GetClientNum( void ) const { return clientNum; }
+ 	int					GetGameFrame( void ) const { return gameFrame; }
+ 	int					GetGameTime( void ) const { return gameTime; }
+@@ -172,6 +173,14 @@ private:
+ 	int					connectInfoRequests;		// getInfo requests sent to it so far
+ 	bool				connectProtocolKnown;		// it answered with our protocol
+ 	bool				connectChallengeDeferred;	// a challenge answer awaits that
++	bool				retail285Mode;
++	bool				retailAuthPending;
++	bool				retailGameAuthSent;
++	int					retailAuthWaitStartTime;
++	bool				retail285Reloading;
++	bool				pendingRetail285Reconnect;
++	netadr_t			pendingRetail285Address;
++	char				retailAuthGuid[ 16 ];
+ 	bool				deferredServerInfo;			// connected; the game-init message brings the server info
+ 	int					serverId;					// server identification
+ 	int					serverChallenge;			// challenge from server
+@@ -247,6 +256,9 @@ private:
+ 	void				ProcessServersListMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessServersListExtMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg );
++	void				ProcessAuthRequiredMessage( const netadr_t from );
++	bool				SendRetailGameAuth( void );
++	bool				ParseRetailPureServerMessage( const idBitMsg &msg, int &pakCount, int &gamePakCount ) const;
+ 	void				ProcessVersionMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
+ 	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
+diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
+index 76051b5..71234c3 100644
+--- a/src/framework/async/AsyncNetwork.cpp
++++ b/src/framework/async/AsyncNetwork.cpp
+@@ -96,6 +96,8 @@ idCVar				idAsyncNetwork::master1( "net_master1", "", CVAR_SYSTEM | CVAR_ARCHIVE
+ idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE, "2nd master server address" );
+ idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
+ idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE, "4th master server address" );
++idCVar				idAsyncNetwork::retailMaster( "net_retailMaster", "master.quakehub.net:" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "retail protocol 2.85 master server address" );
++idCVar				idAsyncNetwork::clientRetail285( "net_clientRetail285", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT, "1 while connected or reloading into a retail 1.4.2 (protocol 2.85) server" );
+ idCVar				idAsyncNetwork::LANServer( "net_LANServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "config LAN games only - affects clients and servers" );
+ idCVar				idAsyncNetwork::serverReloadEngine( "net_serverReloadEngine", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "perform a full reload on next map restart (including flushing referenced pak files) - decreased if > 0" );
+ idCVar				idAsyncNetwork::serverAllowServerMod( "net_serverAllowServerMod", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "allow server-side mods" );
+@@ -104,6 +106,7 @@ idCVar				idAsyncNetwork::clientDownload( "net_clientDownload", "1", CVAR_SYSTEM
+ 
+ int					idAsyncNetwork::realTime;
+ master_t			idAsyncNetwork::masters[ MAX_MASTER_SERVERS ];
++master_t			idAsyncNetwork::retailMasterEntry;
+ bool				idAsyncNetwork::dedicatedSpawnDeferred = false;
+ 
+ /*
+@@ -197,6 +200,8 @@ void idAsyncNetwork::Init( void ) {
+ 	masters[2].var = &master2;
+ 	masters[3].var = &master3;
+ 	masters[4].var = &master4;
++	memset( &retailMasterEntry, 0, sizeof( retailMasterEntry ) );
++	retailMasterEntry.var = &retailMaster;
+ 
+ #ifndef	ID_DEMO_BUILD
+ 	cmdSystem->AddCommand( "spawnServer", SpawnServer_f, CMD_FL_SYSTEM, "spawns a server", idCmdSystem::ArgCompletion_MapName );
+@@ -262,6 +267,30 @@ bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
+ 	return true;
+ }
+ 
++bool idAsyncNetwork::GetRetailMasterAddress( netadr_t &adr ) {
++	if ( !retailMasterEntry.var || retailMasterEntry.var->GetString()[0] == '\0' ) {
++		return false;
++	}
++	if ( !retailMasterEntry.resolved || retailMasterEntry.var->IsModified() ) {
++		retailMasterEntry.var->ClearModified();
++		if ( !Sys_StringToNetAdr( retailMasterEntry.var->GetString(), &retailMasterEntry.address, true ) ) {
++			common->Printf( "Failed to resolve net_retailMaster: %s\n", retailMasterEntry.var->GetString() );
++			memset( &retailMasterEntry.address, 0, sizeof( netadr_t ) );
++			retailMasterEntry.resolved = true;
++			return false;
++		}
++		if ( retailMasterEntry.address.port == 0 ) {
++			retailMasterEntry.address.port = atoi( IDNET_MASTER_PORT );
++		}
++		retailMasterEntry.resolved = true;
++	}
++	if ( retailMasterEntry.address.type == NA_BAD ) {
++		return false;
++	}
++	adr = retailMasterEntry.address;
++	return true;
++}
++
+ /*
+ ==================
+ idAsyncNetwork::IsServerListMaster
+@@ -287,6 +316,12 @@ bool idAsyncNetwork::IsServerListMaster( const netadr_t from ) {
+ 			return true;
+ 		}
+ 	}
++	if ( retailMasterEntry.var != NULL && retailMasterEntry.var->GetString()[0] != '\0' &&
++			retailMasterEntry.resolved && !retailMasterEntry.var->IsModified() &&
++			retailMasterEntry.address.type != NA_BAD &&
++			Sys_CompareNetAdrBase( from, retailMasterEntry.address ) ) {
++		return true;
++	}
+ 	return false;
+ }
+ 
+@@ -305,6 +340,9 @@ void idAsyncNetwork::RetryMasterAddresses( void ) {
+ 			masters[ index ].resolved = false;
+ 		}
+ 	}
++	if ( retailMasterEntry.resolved && retailMasterEntry.address.type == NA_BAD ) {
++		retailMasterEntry.resolved = false;
++	}
+ }
+ 
+ /*
+diff --git a/src/framework/async/AsyncNetwork.h b/src/framework/async/AsyncNetwork.h
+index 4e70e85..9c9cc06 100644
+--- a/src/framework/async/AsyncNetwork.h
++++ b/src/framework/async/AsyncNetwork.h
+@@ -48,6 +48,8 @@ DOOM III gold:	33
+ // (idGameLocal::IsDemoProtocolCompatible).
+ const int ASYNC_PROTOCOL_MINOR		= 43;
+ const int ASYNC_PROTOCOL_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR;
++const int ASYNC_PROTOCOL_RETAIL_MINOR	= 85;
++const int ASYNC_PROTOCOL_RETAIL_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_RETAIL_MINOR;
+ #define MAJOR_VERSION(v) ( v >> 16 )
+ 
+ const int MAX_ASYNC_CLIENTS			= 32;
+@@ -174,6 +176,7 @@ public:
+ 
+ 							// returns true if the corresponding master is set to something (and could be resolved)
+ 	static bool				GetMasterAddress( int index, netadr_t &adr );
++	static bool				GetRetailMasterAddress( netadr_t &adr );
+ 							// get the hardcoded idnet master, equivalent to GetMasterAddress( 0, .. )
+ 	static netadr_t			GetMasterAddress( void );
+ 							// look up again, at the next request, the masters that failed to resolve
+@@ -226,6 +229,8 @@ public:
+ 	static idCVar			master2;						// 2nd master server
+ 	static idCVar			master3;						// 3rd master server
+ 	static idCVar			master4;						// 4th master server
++	static idCVar			retailMaster;
++	static idCVar			clientRetail285;
+ 	static idCVar			LANServer;						// LAN mode
+ 	static idCVar			serverReloadEngine;				// reload engine on map change instead of growing the referenced paks
+ 	static idCVar			serverAllowServerMod;			// let a pure server start with a different game code than what is referenced in game code
+@@ -242,6 +247,7 @@ public:
+ private:
+ 	static int				realTime;
+ 	static master_t			masters[ MAX_MASTER_SERVERS];	// master1 etc.
++	static master_t			retailMasterEntry;
+ 	static bool				dedicatedSpawnDeferred;			// net_serverDedicated 1 held back across the reload before a spawn
+ 
+ 	static void				SpawnServer_f( const idCmdArgs &args );
+diff --git a/src/framework/async/ServerScan.cpp b/src/framework/async/ServerScan.cpp
+index c89f43a..4ad9200 100644
+--- a/src/framework/async/ServerScan.cpp
++++ b/src/framework/async/ServerScan.cpp
+@@ -779,7 +779,8 @@ void idServerScan::GUIUpdateSelected( void ) {
+ 	} else {
+ 		const int i = listGUI->GetSelection( NULL, 0 );
+ 		const networkServer_t &server = (*this)[i];
+-		m_pGUI->SetStateString( "server_name", ServerBrowserText( server.serverInfo.GetString( "si_name" ) ).c_str() );
++		const idStr selectedName = ServerBrowserText( server.serverInfo.GetString( "si_name" ) );
++		m_pGUI->SetStateString( "server_name", va( "[%s] %s", ProtocolTag( server ), selectedName.Length() ? selectedName.c_str() : Sys_NetAdrToString( server.adr ) ) );
+ 		for ( int j = 0; j < 8; j++ ) {
+ 			if ( server.clients > j ) {
+ 				m_pGUI->SetStateString( va( "player%i", j + 1 ) , ServerBrowserText( server.nickname[j], MAX_NICKLEN - 1 ).c_str() );
+@@ -1093,6 +1094,9 @@ bool idServerScan::GetServerDetails( int index, idStr &address, idStrList &playe
+ 	if ( modifiers.Length() ) {
+ 		settings.Append( va( "%s: %s", common->GetLanguageDict()->GetString( "#str_231986" ), modifiers.c_str() ) );
+ 	}
++	if ( settings.Num() < 8 ) {
++		settings.Append( va( "Protocol: %s", ProtocolLabel( server ) ) );
++	}
+ 	return true;
+ }
+ 
+@@ -1188,6 +1192,40 @@ idStr idServerScan::MatchTypeName( const idDict &serverInfo ) {
+ 	return ServerBrowserMatchType( serverInfo );
+ }
+ 
++const char *idServerScan::ProtocolTag( const networkServer_t &server ) {
++	if ( !server.isRetail285 ) {
++		return "openQ4";
++	}
++	const char *fsGame = server.serverInfo.GetString( "fs_game" );
++	const char *gameName = server.serverInfo.GetString( "gamename" );
++	if ( !idStr::Icmp( fsGame, "q4max" ) || !idStr::Icmpn( gameName, "q4max", 5 ) ) {
++		return "Q4Max";
++	}
++	return "1.4.2";
++}
++
++const char *idServerScan::ProtocolLabel( const networkServer_t &server ) {
++	if ( !server.isRetail285 ) {
++		return "openQ4 (2.43)";
++	}
++	const char *fsGame = server.serverInfo.GetString( "fs_game" );
++	const char *gameName = server.serverInfo.GetString( "gamename" );
++	if ( !idStr::Icmp( fsGame, "q4max" ) || !idStr::Icmpn( gameName, "q4max", 5 ) ) {
++		return "1.4.2 / Q4Max (2.85)";
++	}
++	return "1.4.2 (2.85)";
++}
++
++bool idServerScan::IsRetail285Server( const netadr_t &adr ) const {
++	for ( int i = 0; i < Num(); i++ ) {
++		const networkServer_t &entry = (*this)[ i ];
++		if ( entry.adr.port == adr.port && Sys_CompareNetAdrBase( entry.adr, adr ) ) {
++			return entry.isRetail285;
++		}
++	}
++	return false;
++}
++
+ /*
+ ================
+ idServerScan::ValidMapPath
+@@ -1204,6 +1242,7 @@ idServerScan::GUIAdd
+ */
+ void idServerScan::GUIAdd( int id, const networkServer_t &server ) {
+ 	const idStr name = ServerBrowserText( server.serverInfo.GetString( "si_name" ) );
++	const idStr displayName = va( "[%s] %s", ProtocolTag( server ), name.Length() ? name.c_str() : Sys_NetAdrToString( server.adr ) );
+ 	const idStr map = ServerBrowserText( server.serverInfo.GetString( "si_mapName" ), 64 );
+ 	const idStr type = ServerBrowserText( ServerBrowserMatchType( server.serverInfo ).c_str(), 64 );
+ 	const idStr row = va( "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d/%d\t%s\t%s",
+@@ -1211,7 +1250,7 @@ void idServerScan::GUIAdd( int id, const networkServer_t &server ) {
+ 		server.serverInfo.GetBool( "si_usePass" ) ? "mtr_locked" : "",
+ 		server.serverInfo.GetInt( "net_serverDedicated" ) != 0 ? "mtr_dedicated" : "",
+ 		server.serverInfo.GetBool( "sv_punkbuster" ) ? "mtr_pb" : "",
+-		name.Length() ? name.c_str() : Sys_NetAdrToString( server.adr ), Max( 0, server.ping ),
++		displayName.c_str(), Max( 0, server.ping ),
+ 		server.serverInfo.GetBool( "si_repeater" ) ? "mtr_repeater" : "",
+ 		idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server.clients ),
+ 		idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server.serverInfo.GetInt( "si_maxPlayers" ) ),
+diff --git a/src/framework/async/ServerScan.h b/src/framework/async/ServerScan.h
+index 7bd0de5..f44363d 100644
+--- a/src/framework/async/ServerScan.h
++++ b/src/framework/async/ServerScan.h
+@@ -58,6 +58,8 @@ typedef struct {
+ 	int			rate[ MAX_ASYNC_CLIENTS ];
+ 	int			OSMask;
+     int			challenge;
++	int			protocol;
++	bool		isRetail285;
+ } networkServer_t;
+ 
+ typedef enum {
+@@ -181,6 +183,9 @@ public:
+ 	// A server's si_gameType as the browser names it, in the player's language.
+ 	static const char *	GameTypeName( const char *type );
+ 	static idStr		MatchTypeName( const idDict &serverInfo );
++	static const char *	ProtocolTag( const networkServer_t &server );
++	static const char *	ProtocolLabel( const networkServer_t &server );
++	bool				IsRetail285Server( const netadr_t &adr ) const;
+ 	// Whether a server's si_map is a map path the browser may look up (no
+ 	// parent references, no absolute paths, plain path characters).
+ 	static bool			ValidMapPath( const char *path );

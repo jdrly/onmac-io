@@ -1,0 +1,342 @@
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index c55767a..c11b4a5 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -7550,6 +7550,81 @@ static bool FS_IsRetail285PureMode( void ) {
+ 	return cvarSystem != NULL && cvarSystem->IsInitialized() && cvarSystem->GetCVarBool( "net_clientRetail285" );
+ }
+ 
++static bool FS_IsRetail285UIProtected( void ) {
++	if ( FS_IsRetail285PureMode() ) {
++		return true;
++	}
++	if ( cvarSystem == NULL || !cvarSystem->IsInitialized() ) {
++		return false;
++	}
++	const char *game = cvarSystem->GetCVarString( "fs_game" );
++	if ( game != NULL && ( !idStr::Icmp( game, "q4max" ) || !idStr::Icmp( game, "q4mp" ) ) ) {
++		return true;
++	}
++	const char *gameBase = cvarSystem->GetCVarString( "fs_game_base" );
++	if ( gameBase != NULL && ( !idStr::Icmp( gameBase, "q4max" ) || !idStr::Icmp( gameBase, "q4mp" ) ) ) {
++		return true;
++	}
++	return false;
++}
++
++static bool FS_PathMatchesLower( const char *path, const char *lowerPattern, bool prefixOnly ) {
++	while ( *lowerPattern != '\0' ) {
++		char a = *path++;
++		const char b = *lowerPattern++;
++		if ( a == '\0' ) {
++			return false;
++		}
++		if ( a == '\\' ) {
++			a = '/';
++		} else if ( a >= 'A' && a <= 'Z' ) {
++			a = static_cast<char>( a - 'A' + 'a' );
++		}
++		if ( a != b ) {
++			return false;
++		}
++	}
++	return prefixOnly || *path == '\0';
++}
++
++static bool FS_IsProtectedRetailUIPath( const char *relativePath ) {
++	if ( relativePath == NULL || relativePath[ 0 ] == '\0' ) {
++		return false;
++	}
++	if ( FS_PathMatchesLower( relativePath, "guis/menu/", true ) ||
++		 FS_PathMatchesLower( relativePath, "guis/loading/", true ) ||
++		 FS_PathMatchesLower( relativePath, "guis/hud/", true ) ) {
++		return true;
++	}
++	static const char *const kProtectedPaths[] = {
++		"default.cfg",
++		"guis/mainmenu.gui",
++		"guis/mpmain.gui",
++		"guis/summary.gui",
++		"guis/buymenu.gui",
++		"guis/arena_menu.gui",
++		"guis/arena_pause.gui",
++		"guis/campaign_menu.gui",
++		"guis/demo_menu.gui",
++		"guis/matchcontrol.gui",
++		"guis/mpmsgmode.gui",
++		"guis/msg.gui",
++		"guis/netmenu.gui",
++		"guis/presetcheck.gui",
++		"guis/restart.gui",
++		"guis/scoreboard.gui",
++		"guis/hud.gui",
++		"guis/mphud.gui",
++		"guis/console.rui",
++	};
++	for ( int i = 0; i < static_cast<int>( sizeof( kProtectedPaths ) / sizeof( kProtectedPaths[ 0 ] ) ); i++ ) {
++		if ( FS_PathMatchesLower( relativePath, kProtectedPaths[ i ], false ) ) {
++			return true;
++		}
++	}
++	return false;
++}
++
+ bool idFileSystemLocal::PackContainsWindowsGameDLL( const pack_t *pak ) const {
+ 	if ( pak == NULL ) {
+ 		return false;
+@@ -8724,10 +8799,19 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
+         ( !idStr::Icmp( relativePath, "default.cfg" ) || !idStr::Icmp( relativePath, "guis/mainmenu.gui" ) ||
+           !idStr::Icmp( relativePath, "guis/arena_menu.gui" ) || !idStr::Icmp( relativePath, "guis/campaign_menu.gui" ) ||
+           !idStr::Icmpn( relativePath, "guis/menu/", 10 ) );
++	const bool protectRetailModUI = FS_IsRetail285UIProtected() && FS_IsProtectedRetailUIPath( relativePath );
+ 	for ( search = searchPaths; search; search = search->next ) {
+         if ( protectCampaignNavigation &&
+              ( (search->dir && !search->dir->gamedir.Icmp( "q4xbase" )) ||
+                (search->pack && IsGameDirPack( search->pack, "q4xbase" )) ) ) continue;
++		if ( protectRetailModUI ) {
++			const bool isCoreGameDir = search->dir != NULL
++				? ( !search->dir->gamedir.Icmp( OPENQ4_GAMEDIR ) || !search->dir->gamedir.Icmp( BASE_GAMEDIR ) || !search->dir->gamedir.Icmp( "q4xbase" ) )
++				: ( search->pack != NULL && ( IsGameDirPack( search->pack, OPENQ4_GAMEDIR ) || IsGameDirPack( search->pack, BASE_GAMEDIR ) || IsGameDirPack( search->pack, "q4xbase" ) ) );
++			if ( !isCoreGameDir ) {
++				continue;
++			}
++		}
+ 		if ( search->dir && ( searchFlags & FSFLAG_SEARCH_DIRS ) ) {
+ 			// check a file in the directory tree
+ 
+@@ -8930,6 +9014,12 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
+ 	if ( searchFlags & FSFLAG_SEARCH_ADDONS ) {
+ 		for ( search = addonPaks; search; search = search->next ) {
+ 			assert( search->pack );
++			if ( protectRetailModUI &&
++				 !IsGameDirPack( search->pack, OPENQ4_GAMEDIR ) &&
++				 !IsGameDirPack( search->pack, BASE_GAMEDIR ) &&
++				 !IsGameDirPack( search->pack, "q4xbase" ) ) {
++				continue;
++			}
+ 			fileInPack_t	*pakFile;
+ 			pak = search->pack;
+ 			for ( pakFile = pak->hashTable[hash]; pakFile; pakFile = pakFile->next ) {
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index 330e8cc..e097be2 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -2393,6 +2393,10 @@ void idSessionLocal::StartMenu( bool playIntro ) {
+ 		SetGUI( NULL, NULL );
+ 		return;
+ 	}
++	if ( !mapSpawned && !readDemo && !idAsyncNetwork::server.IsActive() &&
++			idAsyncNetwork::client.RestoreRetail285ModOnMenuReturn() ) {
++		return;
++	}
+ 	const bool shouldPlayIntro = playIntro && !com_skipLogoVideos.GetBool();
+ 	if ( menuStartWipeHeld ) {
+ 		// The server Create Server faded out for never started: the menu
+@@ -13035,11 +13039,14 @@ void idSessionLocal::HandleRetainedDemosRequest( idUserInterface *gui, const cha
+ // not from openQ4, the stock game or the Awakening, whose stock screens the
+ // retained one replaces.
+ static bool Session_ModSuppliesFile( const char *path ) {
++	if ( cvarSystem->GetCVarBool( "net_clientRetail285" ) ) {
++		return false;
++	}
+ 	const char *const mods[] = { cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) };
+ 	for ( int i = 0; i < static_cast<int>( sizeof( mods ) / sizeof( mods[0] ) ); ++i ) {
+ 		const char *mod = mods[i];
+ 		if ( mod == NULL || mod[0] == '\0' || !idStr::Icmp( mod, OPENQ4_GAMEDIR ) || !idStr::Icmp( mod, BASE_GAMEDIR ) ||
+-				!idStr::Icmp( mod, "q4xbase" ) ) {
++				!idStr::Icmp( mod, "q4xbase" ) || !idStr::Icmp( mod, "q4max" ) || !idStr::Icmp( mod, "q4mp" ) ) {
+ 			continue;
+ 		}
+ 		idFile *file = fileSystem->OpenFileRead( path, false, mod );
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index 70f93aa..3aef666 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -439,6 +439,7 @@ idAsyncClient::idAsyncClient( void ) {
+ 	resumeReconnectTime = 0;
+ 	hasSavedSyncedCVars = false;
+ 	retail285Reloading = false;
++	retail285AutoSwitchedMod = false;
+ 	pendingRetail285Reconnect = false;
+ 	memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+@@ -628,6 +629,9 @@ void idAsyncClient::Shutdown( void ) {
+ 		openq4_retail::ClearDeclRemap();
+ 	}
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
++	if ( !retail285Reloading ) {
++		retail285AutoSwitchedMod = false;
++	}
+ 	guiNetMenu = NULL;
+ 	backgroundDownload.url.url.Clear();
+ 	dlList.Clear();
+@@ -955,6 +959,41 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 	guiNetMenu = NULL;
+ }
+ 
++bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
++	if ( !retail285AutoSwitchedMod || active || clientState == CS_PURERESTART ||
++		 retail285Reloading || pendingRetail285Reconnect ) {
++		return false;
++	}
++	if ( idAsyncNetwork::multiViewDemo.IsPlaying() || idAsyncNetwork::server.IsActive() ) {
++		return false;
++	}
++	if ( cvarSystem == NULL || !cvarSystem->IsInitialized() ||
++		 cvarSystem->GetCVarBool( "net_serverDedicated" ) || cmdSystem == NULL ) {
++		return false;
++	}
++	const char *curGame = cvarSystem->GetCVarString( "fs_game" );
++	const char *curBase = cvarSystem->GetCVarString( "fs_game_base" );
++	const bool needsRestore =
++		( curGame != NULL && curGame[ 0 ] != '\0' && idStr::Icmp( curGame, OPENQ4_GAMEDIR ) != 0 ) ||
++		( curBase != NULL && curBase[ 0 ] != '\0' );
++	retail285AutoSwitchedMod = false;
++	if ( !needsRestore ) {
++		return false;
++	}
++	common->Printf( "Restoring fs_game from '%s' to '%s' after retail 2.85 disconnect\n",
++		curGame != NULL ? curGame : "", OPENQ4_GAMEDIR );
++	cvarSystem->SetCVarString( "fs_game_base", "" );
++	cvarSystem->SetCVarString( "fs_game", OPENQ4_GAMEDIR );
++	AsyncClient_SetRetail285CVar( false );
++	struct retailReloadGuard_t {
++		bool &flag;
++		explicit retailReloadGuard_t( bool &f ) : flag( f ) { flag = true; }
++		~retailReloadGuard_t() { flag = false; }
++	} reloadGuard( retail285Reloading );
++	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine menu" );
++	return true;
++}
++
+ /*
+ ==================
+ idAsyncClient::GetServerInfo
+@@ -2811,6 +2850,9 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+ 			cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
+ 			cvarSystem->SetCVarString( "fs_game_base", serverGameBase );
+ 			cvarSystem->SetCVarString( "fs_game", serverGame );
++			retail285AutoSwitchedMod =
++				( serverGame[ 0 ] != '\0' && idStr::Icmp( serverGame, OPENQ4_GAMEDIR ) != 0 ) ||
++				serverGameBase[ 0 ] != '\0';
+ 			pendingRetail285Reconnect = true;
+ 			pendingRetail285Address = from;
+ 			AsyncClient_SetRetail285CVar( true );
+@@ -3124,6 +3166,10 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+ 		serverInfo.serverInfo.Print();
+ 	}
+ 	for ( i = msg.ReadByte(); i < MAX_ASYNC_CLIENTS; i = msg.ReadByte() ) {
++		if ( msg.IsReadOverflowed() ) {
++			common->DPrintf( "server %s ignored - truncated info response\n", Sys_NetAdrToString( from ) );
++			return;
++		}
+ 		if ( serverInfo.clients >= MAX_ASYNC_CLIENTS ) {
+ 			common->Printf( "server %s ignored - too many clients in info response\n", Sys_NetAdrToString( serverInfo.adr ) );
+ 			return;
+@@ -3131,6 +3177,14 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+ 		serverInfo.pings[ serverInfo.clients ] = msg.ReadShort();
+ 		serverInfo.rate[ serverInfo.clients ] = msg.ReadLong();
+ 		msg.ReadString( serverInfo.nickname[ serverInfo.clients ], MAX_NICKLEN );
++		if ( serverInfo.isRetail285 ) {
++			char retailClan[ MAX_NICKLEN ];
++			msg.ReadString( retailClan, sizeof( retailClan ) );
++			if ( retailClan[ 0 ] != '\0' ) {
++				idStr combined = va( "%s %s", retailClan, serverInfo.nickname[ serverInfo.clients ] );
++				idStr::Copynz( serverInfo.nickname[ serverInfo.clients ], combined.c_str(), MAX_NICKLEN );
++			}
++		}
+ 		if ( verbose ) {
+ 			common->Printf( "client %2d: %s, ping = %d, rate = %d\n", i, serverInfo.nickname[ serverInfo.clients ], serverInfo.pings[ serverInfo.clients ], serverInfo.rate[ serverInfo.clients ] );
+ 		}
+@@ -3609,6 +3663,9 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
+ 		}
+ 		case PURE_MISSING: {
+ 			idStr missingList;
++			idStr uiMissingList;
++			int missingCount = 0;
++			const int maxListedInPopup = 4;
+ 			for ( int i = 0; i < MAX_PURE_PAKS && missingChecksums[ i ] != 0; i++ ) {
+ 				const char *pathLabel = "";
+ 				for ( int m = 0; m < pakCount; m++ ) {
+@@ -3618,20 +3675,47 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
+ 					}
+ 				}
+ 				missingList += va( "%s%s(0x%08x)", i ? ", " : "", pathLabel, static_cast<unsigned int>( missingChecksums[ i ] ) );
++				if ( missingCount < maxListedInPopup ) {
++					const char *label = ( pathLabel[ 0 ] != '\0' )
++						? pathLabel
++						: va( "0x%08x", static_cast<unsigned int>( missingChecksums[ i ] ) );
++					uiMissingList += va( "%s%s", missingCount ? ", " : "", label );
++				}
++				missingCount++;
+ 			}
+ 			common->Printf( "retail 2.85 pureServer %s requires missing paks: %s\n",
+ 				Sys_NetAdrToString( from ), missingList.c_str() );
++			idStr popupMsg = va( "Server %s requires %d missing %s:\n%s",
++				Sys_NetAdrToString( from ),
++				missingCount,
++				missingCount == 1 ? "pak" : "paks",
++				uiMissingList.c_str() );
++			if ( missingCount > maxListedInPopup ) {
++				popupMsg += va( " (+%d more)", missingCount - maxListedInPopup );
++			}
+ 			ClearPendingPackets();
+ 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++			session->StopBox();
++			session->MessageBox( MSG_OK, popupMsg.c_str(), "Missing Required Files", false );
+ 			return false;
+ 		}
+ 		case PURE_NODLL:
+-		default:
++		default: {
++			const char *activeMod = ( cvarSystem != NULL ) ? cvarSystem->GetCVarString( "fs_game" ) : "";
++			const idStr modName = ( activeMod != NULL && activeMod[ 0 ] != '\0' ) ? activeMod : BASE_GAMEDIR;
+ 			common->Printf( "retail 2.85 pureServer %s requires OS-0 Windows game pak 0x%08x (not found on disk)\n",
+ 				Sys_NetAdrToString( from ), static_cast<unsigned int>( missingGamePakChecksum ) );
++			const idStr popupMsg = va(
++				"Server %s requires Windows game pak 0x%08x for mod '%s', which was not found on disk.",
++				Sys_NetAdrToString( from ),
++				static_cast<unsigned int>( missingGamePakChecksum ),
++				modName.c_str() );
+ 			ClearPendingPackets();
+ 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
++			session->StopBox();
++			session->MessageBox( MSG_OK, popupMsg.c_str(), "Missing Mod Game Pak", false );
+ 			return false;
++		}
+ 	}
+ }
+ 
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index 151df46..f8786bb 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -123,6 +123,7 @@ public:
+ 	// openQ4 MP-22: what a client-view recording starts from
+ 	bool				IsInGame( void ) const { return active && clientState == CS_INGAME; }
+ 	bool				IsRetail285( void ) const { return retail285Mode; }
++	bool				RestoreRetail285ModOnMenuReturn( void );
+ 	int					GetClientNum( void ) const { return clientNum; }
+ 	int					GetGameFrame( void ) const { return gameFrame; }
+ 	int					GetGameTime( void ) const { return gameTime; }
+@@ -180,6 +181,7 @@ private:
+ 	int					retailAuthRetries;
+ 	int					retailAuthWaitStartTime;
+ 	bool				retail285Reloading;
++	bool				retail285AutoSwitchedMod;
+ 	bool				pendingRetail285Reconnect;
+ 	netadr_t			pendingRetail285Address;
+ 	char				retailAuthGuid[ 16 ];
+diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
+index 38c3ffd..d42217b 100644
+--- a/src/game/MultiplayerGame.cpp
++++ b/src/game/MultiplayerGame.cpp
+@@ -20960,7 +20960,7 @@ const char *idMultiplayerGame::RetainedVoteRefusal( bool refreshChoices ) {
+ 		RetainedVoteChoices();
+ 	}
+ 	if ( retainedVoteKickStale ) return "#str_231578";
+-	if ( retainedVoteDraft[ RVF_KICK ] >= 0 && gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 2 ) return "#str_231577";
++	if ( retainedVoteDraft[ RVF_KICK ] >= 0 && gameLocal.isClient && !gameLocal.RetailSnapshotFormat() && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 2 ) return "#str_231577";
+ 	if ( IsManagedMatch() ) {
+ 		return "#str_231050";
+ 	}

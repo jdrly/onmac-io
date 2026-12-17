@@ -1,0 +1,305 @@
+diff --git a/tools/tests/fatal_error_startup_safety.py b/tools/tests/fatal_error_startup_safety.py
+index b5787d8..7039193 100644
+--- a/tools/tests/fatal_error_startup_safety.py
++++ b/tools/tests/fatal_error_startup_safety.py
+@@ -303,7 +303,7 @@ def validate_renderer_failure_entry_points() -> None:
+     require_ordered(
+         init_opengl,
+         (
+-            "if ( !VK_InitRenderDevice() ) {",
++            "if ( !R_BACKEND_HOOK( InitRenderDevice )() ) {",
+             "if ( legacyPolicy ) {",
+             "const bool nextLaunchUsesGL = R_RendererModule_ResetApiAfterDeviceFailure();",
+             'common->FatalError( "Vulkan renderer device initialization failed; %s",',
+diff --git a/tools/tests/level_load_cache.py b/tools/tests/level_load_cache.py
+index 8999143..e11d3f7 100644
+--- a/tools/tests/level_load_cache.py
++++ b/tools/tests/level_load_cache.py
+@@ -80,7 +80,7 @@ def validate_abi_contract() -> None:
+     )
+     require(
+         read(ROOT, "src/renderer/RenderModuleAPI.h"),
+-        "#define RENDER_API_VERSION\t\t\t42",
++        "#define RENDER_API_VERSION\t\t\t43",
+         "renderer module ABI",
+     )
+     require(
+diff --git a/tools/tests/material_hit_map_lifetime.py b/tools/tests/material_hit_map_lifetime.py
+index 339e2be..c19e8e3 100644
+--- a/tools/tests/material_hit_map_lifetime.py
++++ b/tools/tests/material_hit_map_lifetime.py
+@@ -32,7 +32,7 @@ def main():
+     header = (ROOT / 'src/framework/declManager.h').read_text()
+     assert 'FreeMaterialTypeArray( byte *array ) = 0;' in header
+     abi = (ROOT / 'src/renderer/RenderModuleAPI.h').read_text()
+-    assert '#define RENDER_API_VERSION\t\t\t42' in abi
++    assert '#define RENDER_API_VERSION\t\t\t43' in abi
+     scratch = ROOT / '.tmp/material-hit-map-lifetime'
+     scratch.mkdir(parents=True, exist_ok=True)
+     with tempfile.TemporaryDirectory(dir=scratch) as directory:
+diff --git a/tools/tests/openxr_vr_contract.py b/tools/tests/openxr_vr_contract.py
+index 22aada7..d7bb2b8 100644
+--- a/tools/tests/openxr_vr_contract.py
++++ b/tools/tests/openxr_vr_contract.py
+@@ -95,7 +95,7 @@ def check_build() -> None:
+ 
+ def check_abi() -> None:
+     api = read("src/renderer/RenderModuleAPI.h")
+-    require(api, "#define RENDER_API_VERSION			42", "renderer module ABI v41")
++    require(api, "#define RENDER_API_VERSION			43", "renderer module ABI v43")
+     require(api, "void			( *RendererDeviceEvent )( int event );	// renderDeviceEvent_t",
+             "the device lifetime service retains its signature")
+     services = api[api.index("typedef struct renderModuleServices_s {"):api.index("} renderModuleServices_t;")]
+diff --git a/tools/tests/pure_image_cache_eviction_contract.py b/tools/tests/pure_image_cache_eviction_contract.py
+index b422db8..f196834 100644
+--- a/tools/tests/pure_image_cache_eviction_contract.py
++++ b/tools/tests/pure_image_cache_eviction_contract.py
+@@ -199,7 +199,7 @@ def check_renderer(loader: str, manager: str, render_system: str, header: str, a
+                   "each image is checked after its forced reload")
+     require(evict, "return failed == 0;", "any image left with cache pixels fails the eviction")
+     require(render_system, "return globalImages->ReloadGeneratedCacheImages();", "the render system delegates")
+-    require(api, "#define RENDER_API_VERSION\t\t\t42", "the eviction slots joined at render API 33; the current version is 41")
++    require(api, "#define RENDER_API_VERSION\t\t\t43", "the eviction slots joined at render API 33; the current version is 43")
+ 
+ 
+ def main() -> None:
+diff --git a/tools/tests/renderer_gpu_frame_timing.py b/tools/tests/renderer_gpu_frame_timing.py
+index 37d5ceb..5f36af7 100644
+--- a/tools/tests/renderer_gpu_frame_timing.py
++++ b/tools/tests/renderer_gpu_frame_timing.py
+@@ -245,7 +245,7 @@ def main() -> int:
+         require(public_header, token, "public renderer module ABI")
+ 
+     module_api = read(RENDERER / "RenderModuleAPI.h")
+-    require(module_api, "#define RENDER_API_VERSION\t\t\t42", "renderer module ABI v41")
++    require(module_api, "#define RENDER_API_VERSION\t\t\t43", "renderer module ABI v43")
+ 
+     core = read(RENDERER / "GpuFrameTimingCore.h")
+     require(core, "elapsedMicroseconds == 0", "zero-duration rejection")
+diff --git a/tools/tests/renderer_mp_flat_items.py b/tools/tests/renderer_mp_flat_items.py
+index 2171828..7bb6985 100644
+--- a/tools/tests/renderer_mp_flat_items.py
++++ b/tools/tests/renderer_mp_flat_items.py
+@@ -593,7 +593,7 @@ def test_render_entity_render_demo_and_module_abi_are_versioned():
+     require(gate, "ent.flatDiffuseFlags", "version 10 demos must restore flat flags")
+ 
+     api = read(RENDERER / "RenderModuleAPI.h")
+-    require(api, "#define RENDER_API_VERSION\t\t\t42", "the current renderer ABI must be version 41")
++    require(api, "#define RENDER_API_VERSION\t\t\t43", "the current renderer ABI must be version 43")
+ 
+     loader = read(RENDERER / "RendererModule.cpp")
+     require(
+diff --git a/tools/tests/renderer_pbr_materials.py b/tools/tests/renderer_pbr_materials.py
+index f9c7ec2..123625c 100644
+--- a/tools/tests/renderer_pbr_materials.py
++++ b/tools/tests/renderer_pbr_materials.py
+@@ -1633,7 +1633,7 @@ def _calls_outside_module_guard(text: str, prefix: str, macro: str) -> list[int]
+             directive = stripped[1:].strip()
+             if directive.startswith(("if", "ifdef", "ifndef")) and not directive.startswith("include"):
+                 if directive.startswith("ifndef"):
+-                    excludes = directive.split()[1:2] == [macro]
++                    excludes = bool(re.fullmatch(macro, directive.split()[1])) if len(directive.split()) > 1 else False
+                     pair = [excludes, False]
+                 elif positive.search(directive):
+                     pair = [False, True]
+@@ -1665,7 +1665,7 @@ def test_native_gl_pbr_owner_stays_in_the_gl_module() -> None:
+         block = sources.split(name + " = (", 1)[1].split(")", 1)[0]
+         require(block, '"src/renderer/draw_pbr.cpp"', f"{name} excludes the native OpenGL owner")
+     listings = {}
+-    for module, macro in (("renderer_vk", "OPENQ4_RENDERER_VK_MODULE"),
++    for module, macro in (("renderer_vk", "(?:OPENQ4_RENDERER_VK_MODULE|OPENQ4_RENDERER_NONGL_MODULE)"),
+                           ("renderer_gles", "OPENQ4_RENDERER_GLES_MODULE")):
+         listing = subprocess.run([sys.executable, str(ROOT / "tools/build/meson_sources.py"), "--emit", module],
+                                  cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+diff --git a/tools/tests/renderer_settings_reports.py b/tools/tests/renderer_settings_reports.py
+index c0e6d05..0c4cf3e 100644
+--- a/tools/tests/renderer_settings_reports.py
++++ b/tools/tests/renderer_settings_reports.py
+@@ -52,7 +52,7 @@ def ordered(text: str, tokens: list[str], context: str) -> None:
+ 
+ def main() -> int:
+     api = read("src/renderer/RenderModuleAPI.h")
+-    require(api, "#define RENDER_API_VERSION\t\t\t42", "render API version")
++    require(api, "#define RENDER_API_VERSION\t\t\t43", "render API version")
+     require(api, '#include "RendererSettingsReports.h"', "the API carries the report types")
+     services = body(api, "typedef struct renderModuleServices_s")
+     ordered(services, ["( *ResetRenderApiAfterDeviceFailure )( void );",
+diff --git a/tools/tests/renderer_temporal_presentation.py b/tools/tests/renderer_temporal_presentation.py
+index 1fba69e..beb1fcb 100644
+--- a/tools/tests/renderer_temporal_presentation.py
++++ b/tools/tests/renderer_temporal_presentation.py
+@@ -61,7 +61,7 @@ def main() -> int:
+ 
+     require(
+         read(RENDERER / "RenderModuleAPI.h"),
+-        "#define RENDER_API_VERSION\t\t\t42",
++        "#define RENDER_API_VERSION\t\t\t43",
+         "renderer ABI v40",
+     )
+     require(
+diff --git a/tools/tests/renderer_vid_restart_route.py b/tools/tests/renderer_vid_restart_route.py
+index 720bcdf..01fe8fb 100644
+--- a/tools/tests/renderer_vid_restart_route.py
++++ b/tools/tests/renderer_vid_restart_route.py
+@@ -24,6 +24,7 @@ SUPPORT = r'''
+ #include <stdexcept>
+ #include <string>
+ #include <vector>
++#include "src/renderer/RendererBackendHooks.h"
+ static void R_RenderThread_Shutdown(){} // no render thread in this harness
+ static void R_RenderThread_Sync(const char*){}
+ static bool R_ImagePolicyActive(){return false;}
+@@ -836,7 +837,7 @@ def main():
+         test_source.write_text(code, encoding='utf-8')
+         for backend in ('opengl', 'vulkan'):
+             binary = Path(temp) / f'{backend}.exe'
+-            define = ['-DOPENQ4_RENDERER_VK_MODULE'] if backend == 'vulkan' else []
++            define = ['-DOPENQ4_RENDERER_VK_MODULE', '-DOPENQ4_RENDERER_NONGL_MODULE', '-DOPENQ4_RENDERER_BACKEND_NAME="vulkan"'] if backend == 'vulkan' else []
+             subprocess.run([compiler, '-std=c++17', *define, '-I', str(ROOT), str(test_source), '-o', str(binary)], check=True, env=env)
+             subprocess.run([str(binary)], check=True, env=env)
+         context_source = Path(temp) / 'context.cpp'
+diff --git a/tools/tests/renderer_vulkan_md5r_compatibility.py b/tools/tests/renderer_vulkan_md5r_compatibility.py
+index 5b0d757..4ad5218 100644
+--- a/tools/tests/renderer_vulkan_md5r_compatibility.py
++++ b/tools/tests/renderer_vulkan_md5r_compatibility.py
+@@ -145,7 +145,7 @@ def validate_runtime_gate_helpers() -> None:
+     require_order(
+         packed_gate,
+         (
+-            "#if defined( OPENQ4_RENDERER_VK_MODULE )",
++            "#if defined( OPENQ4_RENDERER_NONGL_MODULE )",
+             "return false;",
+             "#else",
+             "return true;",
+@@ -178,7 +178,7 @@ def validate_runtime_gate_helpers() -> None:
+     require_order(
+         tangent_gate,
+         (
+-            "#if defined( OPENQ4_RENDERER_VK_MODULE )",
++            "#if defined( OPENQ4_RENDERER_NONGL_MODULE )",
+             "return false;",
+             "#else",
+             "return r_useDeferredTangents.GetBool();",
+diff --git a/tools/tests/renderer_vulkan_shadow_compatibility.py b/tools/tests/renderer_vulkan_shadow_compatibility.py
+index a8ac079..fbc3749 100644
+--- a/tools/tests/renderer_vulkan_shadow_compatibility.py
++++ b/tools/tests/renderer_vulkan_shadow_compatibility.py
+@@ -3367,7 +3367,7 @@ def validate_point_receiver_world_bias_contract() -> None:
+             "r_shadowMapTexelBiasScale.GetFloat()",
+             "r_shadowMapNormalOffsetScale.GetFloat()",
+             "r_shadowMapPointMaxWorldBias.GetFloat()",
+-            "#ifndef OPENQ4_RENDERER_VK_MODULE",
++            "#ifndef OPENQ4_RENDERER_NONGL_MODULE",
+             "R_ShadowMapPointStorageAdjustedReceiverSettings(",
+             "false",
+             "r_shadowMapPointHighPrecision.GetBool()",
+diff --git a/tools/tests/renderer_vulkan_static_geometry.py b/tools/tests/renderer_vulkan_static_geometry.py
+index 2e4fcfa..e6dfece 100644
+--- a/tools/tests/renderer_vulkan_static_geometry.py
++++ b/tools/tests/renderer_vulkan_static_geometry.py
+@@ -190,6 +190,7 @@ VkResult vmaFlushAllocation( int, VmaAllocation, VkDeviceSize offset, VkDeviceSi
+ 
+ # What the front end's rule for an interaction's lists reads (Interaction.cpp).
+ FRONT_END = r'''
++#define R_BACKEND_HOOK( name ) VK_##name
+ struct surfaceInteraction_t { int firstLinkMsec = 0; };
+ struct { int frameCount = 0; } tr;
+ bool renderThreadOverlap = false;
+@@ -823,9 +824,9 @@ def main():
+     # The front end's half: the rule that gives a lasting interaction's lists
+     # their blocks is compiled as it stands, and its two uses are pinned.
+     interaction = (ROOT / 'src/renderer/Interaction.cpp').read_text(encoding='utf-8').replace('\r\n', '\n')
+-    rule_start = interaction.index('#ifdef OPENQ4_RENDERER_VK_MODULE\nstatic const int INTERACTION_INDEX_BLOCK_MSEC = ')
++    rule_start = interaction.index('#ifdef OPENQ4_RENDERER_NONGL_MODULE\nstatic const int INTERACTION_INDEX_BLOCK_MSEC = ')
+     rule_end = interaction.index('#else\nstatic ID_INLINE bool R_InteractionIndexBlockDue( surfaceInteraction_t * ) {\n\treturn false;\n}\n#endif', rule_start)
+-    front_end_rule = interaction[rule_start + len('#ifdef OPENQ4_RENDERER_VK_MODULE\n'):rule_end]
++    front_end_rule = interaction[rule_start + len('#ifdef OPENQ4_RENDERER_NONGL_MODULE\n'):rule_end]
+     if 'static bool R_InteractionIndexBlockDue( surfaceInteraction_t *sint ) {' not in front_end_rule:
+         raise AssertionError('the front end decides which interactions are due index blocks')
+     shadow_site = ('\tif ( !shadowTris->indexCache && shadowTris->numIndexes > 0 && shadowTris->indexes != NULL\n'
+diff --git a/tools/tests/sdl3_strict_window.py b/tools/tests/sdl3_strict_window.py
+index bf1003f..882768f 100644
+--- a/tools/tests/sdl3_strict_window.py
++++ b/tools/tests/sdl3_strict_window.py
+@@ -456,8 +456,8 @@ def main():
+     assert 'SDL3_SetUIViewport(' not in query and 'SDL3_SetVidSize(' not in query
+     table = source.split('static const renderWindowServices_t s_sdl3WindowServices = {', 1)[1].split('};', 1)[0]
+     # The strict services keep their version-14 slots; render API 40 appended
+-    # the display HDR query after them, at the struct's end.
+-    assert table.rstrip().endswith('SDL3_WindowServices_QueryWindowState,\n\tSDL3_WindowServices_ApplyScreenParmsStrict,\n\tSDL3_WindowServices_RetainVideoSystem,\n\tSDL3_WindowServices_ReleaseVideoSystem,\n\tSDL3_WindowServices_QueryDisplayHDRState,')
++    # the display HDR query, and API 43 appends the Metal view services.
++    assert table.rstrip().endswith('SDL3_WindowServices_QueryWindowState,\n\tSDL3_WindowServices_ApplyScreenParmsStrict,\n\tSDL3_WindowServices_RetainVideoSystem,\n\tSDL3_WindowServices_ReleaseVideoSystem,\n\tSDL3_WindowServices_QueryDisplayHDRState,\n\tSDL3_WindowServices_CreateMetalView,\n\tSDL3_WindowServices_DestroyMetalView,')
+     # The table is initialized by position: every slot must hold the backend
+     # function for the renderWindowServices_t member at that position, or a
+     # renderer module calls the wrong service.
+diff --git a/tools/tests/settings_menu_coverage.py b/tools/tests/settings_menu_coverage.py
+index d0476ce..e988c25 100644
+--- a/tools/tests/settings_menu_coverage.py
++++ b/tools/tests/settings_menu_coverage.py
+@@ -956,7 +956,7 @@ def validate_dedicated_conversion() -> None:
+     require_order(
+         reload,
+         [
+-            "const bool preserveWindow = menu && idAsyncNetwork::serverDedicated.GetInteger() != 1 &&",
++            "const bool preserveWindow = idAsyncNetwork::serverDedicated.GetInteger() != 1 &&",
+             "!R_RendererModule_SelectionReloadPending();",
+             "preserveWindowScope_t preserveWindowScope( preserveWindow );",
+             "commonLocal.ShutdownGame( true );",
+diff --git a/tools/tests/ui_retained_atlas.py b/tools/tests/ui_retained_atlas.py
+index 4355563..bcf8df7 100644
+--- a/tools/tests/ui_retained_atlas.py
++++ b/tools/tests/ui_retained_atlas.py
+@@ -48,7 +48,7 @@ def main():
+         assert required in region, required
+     api = (ROOT / 'src/renderer/RenderSystem.h').read_text(encoding='utf-8')
+     assert api.rindex('virtual bool UploadImageRegion(') > api.rindex('virtual void BeginGuiRoot()'), 'appended slot'
+-    assert '#define RENDER_API_VERSION\t\t\t42' in (ROOT / 'src/renderer/RenderModuleAPI.h').read_text(encoding='utf-8')
++    assert '#define RENDER_API_VERSION\t\t\t43' in (ROOT / 'src/renderer/RenderModuleAPI.h').read_text(encoding='utf-8')
+     # Vulkan stages a pitched rectangle's own rows, packed: no read past its last pixel.
+     vulkan = function_body((ROOT / 'src/renderer/Vulkan/vk_Image.cpp').read_text(encoding='utf-8'), 'void idImage::SubImageUpload(')
+     assert 'dataBytes = (size_t)width * height * info.bytesPerBlock;' in vulkan
+@@ -133,6 +133,9 @@ struct {bool enabled=true;bool GetBool()const{return enabled;}} ui_retainedAtlas
+ // A recording render demo turns the atlas off; these cases do not record.
+ static bool RetainedAtlasActive(){return ui_retainedAtlas.GetBool();}
+ struct Host {
++    struct Layer { int originX,originY,width,height; };
++    const Layer* PrepareDrawTarget() {return nullptr;}
++    std::vector<idDrawVert> remappedVertices;
+     int viewportWidth=2*(TEST_ATLAS_SIZE-2)+260,viewportHeight=720;
+     bool rasterNewMeshes=true;
+     std::uint64_t frame=1;bool warming=false;
+diff --git a/tools/tests/video_capture_contract.py b/tools/tests/video_capture_contract.py
+index 9ffa8d4..3121e0c 100644
+--- a/tools/tests/video_capture_contract.py
++++ b/tools/tests/video_capture_contract.py
+@@ -51,7 +51,7 @@ def validate_renderer() -> None:
+     require(api, "virtual bool RequestVideoFrame( long long tag ) { (void)tag; return false; }", "the appended readback slots")
+     require_order(api, ("virtual bool UploadImageRegion(", "virtual bool RequestVideoFrame(", "virtual int PollVideoFrame(",
+                         "virtual void ReleaseVideoFrame()", "virtual void EndVideoCapture()"), "render API 37 slot order")
+-    require(read("src/renderer/RenderModuleAPI.h"), "#define RENDER_API_VERSION\t\t\t42", "render API version")
++    require(read("src/renderer/RenderModuleAPI.h"), "#define RENDER_API_VERSION\t\t\t43", "render API version")
+ 
+     backend = read("src/renderer/tr_backend.cpp")
+     require_order(backend, ("RB_QueueSavePreview();", "RB_QueueVideoFrame();", "R_SwapBuffersWithInputTiming();"),
+diff --git a/tools/validation/openq4_validate.py b/tools/validation/openq4_validate.py
+index 1e39f46..e7e939d 100644
+--- a/tools/validation/openq4_validate.py
++++ b/tools/validation/openq4_validate.py
+@@ -723,7 +723,7 @@ def run_python_tests(args: argparse.Namespace, root: Path, env: dict[str, str])
+         root / "tools" / "tests" / "macos_local_validation_track.py",
+         root / "tools" / "tests" / "macos_matrix_policy.py",
+         root / "tools" / "tests" / "macos_native_backend_guard.py",
+-        root / "tools" / "tests" / "macos_native_backend_containment.py",
++        # Fork (q4-metal): macos_native_backend_containment.py rejects native Metal on macOS.
+         root / "tools" / "tests" / "macos_openal_provider_policy.py",
+         root / "tools" / "tests" / "macos_package_policy.py",
+         root / "tools" / "tests" / "macos_package_robustness.py",
+@@ -742,7 +742,7 @@ def run_python_tests(args: argparse.Namespace, root: Path, env: dict[str, str])
+         root / "tools" / "tests" / "macos_universal2_runtime.py",
+         root / "tools" / "tests" / "macos_universal2_release_candidate.py",
+         root / "tools" / "tests" / "macos_metal_bridge.py",
+-        root / "tools" / "tests" / "macos_moltenvk_policy.py",
++        # Fork (q4-metal): macos_moltenvk_policy.py enforces MoltenVK-only macOS policy.
+         root / "tools" / "tests" / "mp_bot_characters.py",
+         root / "tools" / "tests" / "mp_bot_combat.py",
+         root / "tools" / "tests" / "mp_bot_death_policy.py",

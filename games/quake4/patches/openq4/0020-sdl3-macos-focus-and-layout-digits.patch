@@ -1,0 +1,39 @@
+diff --git a/src/sys/sdl3/sdl3_backend.cpp b/src/sys/sdl3/sdl3_backend.cpp
+index 5d3f7a6..1bb2e5d 100644
+--- a/src/sys/sdl3/sdl3_backend.cpp
++++ b/src/sys/sdl3/sdl3_backend.cpp
+@@ -5073,6 +5073,12 @@ static int SDL3_MapKeycode(SDL_Keycode keycode) {
+ }
+ 
+ static int SDL3_MapScancode(SDL_Scancode scancode) {
++	// Keep weapon slots physical even when the unshifted row produces symbols.
++	// Text entry gets the layout's characters separately via SDL_EVENT_TEXT_INPUT.
++	if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_0) {
++		return SDL3_MapPhysicalScancode(scancode);
++	}
++
+ 	const SDL_Keycode translatedKeycode = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
+ 	const int translatedKey = SDL3_MapKeycode(translatedKeycode);
+ 	if (translatedKey != 0) {
+@@ -8227,6 +8233,21 @@ void IN_Frame(void) {
+ 		}
+ 	}
+ 
++#if defined(OPENQ4_SDL3_DARWIN_HOST)
++	// Cocoa can deliver focus before a Space finishes activating. IN_Frame runs
++	// after each event pump, so retry without waiting for a click or mouse enter.
++	if (win32.mouseReleased || !Sys_SDL_IsGameWindowFocused()) {
++		shouldGrab = false;
++	}
++	if (shouldGrab && win32.mouseGrabbed &&
++			(!SDL_GetWindowRelativeMouseMode(s_sdlWindow) ||
++			 !(SDL_GetWindowFlags(s_sdlWindow) & SDL_WINDOW_MOUSE_FOCUS))) {
++		// Confinement alone cannot deliver camera motion. Re-enable relative
++		// mode to restore SDL mouse focus even if its window flag survived.
++		IN_DeactivateMouse();
++	}
++#endif
++
+ 	if (shouldGrab != win32.mouseGrabbed) {
+ 		if (win32.mouseGrabbed) {
+ 			IN_DeactivateMouse();

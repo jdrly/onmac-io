@@ -1,0 +1,605 @@
+diff --git a/src/framework/Common.cpp b/src/framework/Common.cpp
+index 3592280..6a04b7e 100644
+--- a/src/framework/Common.cpp
++++ b/src/framework/Common.cpp
+@@ -2839,13 +2839,115 @@ void idCommonLocal::ActivateTool( bool active ) {
+ 	Sys_GrabMouseCursor( !active );
+ }
+ 
++static const int OPENQ4_MIN_SI_FPS = 30;
++static const int OPENQ4_MAX_WIRE_SI_FPS = 250;
++static std::atomic<int> openQ4_userCmdHz( USERCMD_HZ );
++static std::atomic<int> openQ4_userCmdMsec( USERCMD_MSEC );
++static std::atomic<int> openQ4_userCmdSiFps( USERCMD_HZ );
++static std::atomic<bool> openQ4_userCmdExact60Hz( true );
++static std::atomic<unsigned int> openQ4_userCmdRateGen( 0 );
++static int openQ4_ticEpochTic = 0;
++static int openQ4_ticEpochMs = 0;
++
++static int Common_TicDeltaToMsec( int deltaTics, bool exact60Hz, int msec ) {
++	if ( deltaTics <= 0 ) {
++		return 0;
++	}
++	if ( exact60Hz ) {
++		return static_cast<int>( ( static_cast<long long>( deltaTics ) * 1000 ) / USERCMD_HZ );
++	}
++	return static_cast<int>( static_cast<long long>( deltaTics ) * msec );
++}
++
++static int Common_MonotonicTicTimeLocked( int ticNumber ) {
++	const int delta = ticNumber - openQ4_ticEpochTic;
++	if ( delta <= 0 ) {
++		return openQ4_ticEpochMs;
++	}
++	return openQ4_ticEpochMs + Common_TicDeltaToMsec(
++		delta,
++		openQ4_userCmdExact60Hz.load( std::memory_order_acquire ),
++		openQ4_userCmdMsec.load( std::memory_order_acquire ) );
++}
++
++static double Common_GetAsyncTicMsec( void ) {
++	if ( openQ4_userCmdExact60Hz.load( std::memory_order_acquire ) ) {
++		return 1000.0 / static_cast<double>( USERCMD_HZ );
++	}
++	return static_cast<double>( openQ4_userCmdMsec.load( std::memory_order_acquire ) );
++}
++
++int Common_UserCmdMsecForSiFps( int siFps ) {
++	if ( siFps <= 0 ) {
++		siFps = USERCMD_HZ;
++	}
++	const int clampedSiFps = idMath::ClampInt( OPENQ4_MIN_SI_FPS, OPENQ4_MAX_WIRE_SI_FPS, siFps );
++	return Max( 1, 1000 / clampedSiFps );
++}
++
++void Common_SetUserCmdRate( int siFps, bool retailIntegerMsec ) {
++	if ( siFps <= 0 ) {
++		siFps = USERCMD_HZ;
++	}
++	const int clampedSiFps = idMath::ClampInt( OPENQ4_MIN_SI_FPS, OPENQ4_MAX_WIRE_SI_FPS, siFps );
++	const bool newExact60 = !retailIntegerMsec && clampedSiFps == USERCMD_HZ;
++	const int newMsec = newExact60 ? USERCMD_MSEC : Max( 1, 1000 / clampedSiFps );
++	const int newHz = newExact60 ? USERCMD_HZ : Max( 1, 1000 / newMsec );
++
++	bool changed = false;
++	Sys_EnterCriticalSection();
++	if ( openQ4_userCmdHz.load( std::memory_order_relaxed ) != newHz ||
++		 openQ4_userCmdMsec.load( std::memory_order_relaxed ) != newMsec ||
++		 openQ4_userCmdExact60Hz.load( std::memory_order_relaxed ) != newExact60 ||
++		 openQ4_userCmdSiFps.load( std::memory_order_relaxed ) != clampedSiFps ) {
++		const int nowTic = com_ticNumber;
++		const int nowMs = Common_MonotonicTicTimeLocked( nowTic );
++		openQ4_ticEpochTic = nowTic;
++		openQ4_ticEpochMs = nowMs;
++		openQ4_userCmdHz.store( newHz, std::memory_order_release );
++		openQ4_userCmdMsec.store( newMsec, std::memory_order_release );
++		openQ4_userCmdSiFps.store( clampedSiFps, std::memory_order_release );
++		openQ4_userCmdExact60Hz.store( newExact60, std::memory_order_release );
++		openQ4_userCmdRateGen.fetch_add( 1, std::memory_order_release );
++		changed = true;
++	}
++	Sys_LeaveCriticalSection();
++
++	if ( changed && common != NULL ) {
++		common->Printf( "usercmd tick: %d Hz (%d ms, si_fps=%d, mode=%s)\n",
++			newHz, newMsec, clampedSiFps, newExact60 ? "openq4-60" : "integer-msec" );
++	}
++}
++
++void Common_ResetUserCmdRate( void ) {
++	Common_SetUserCmdRate( USERCMD_HZ, false );
++}
++
++int Common_GetMonotonicTicTime( int ticNumber ) {
++	Sys_EnterCriticalSection();
++	const int result = Common_MonotonicTicTimeLocked( ticNumber );
++	Sys_LeaveCriticalSection();
++	return result;
++}
++
++static void Com_OpenQ4TickInfo_f( const idCmdArgs &args ) {
++	(void)args;
++	const int hz = common->GetUserCmdHz();
++	const int msec = common->GetUserCmdMSec();
++	const int delta = common->GetUserCmdDeltaMsec( 1 );
++	const int exact60 = openQ4_userCmdExact60Hz.load( std::memory_order_acquire ) ? 1 : 0;
++	const int siFps = openQ4_userCmdSiFps.load( std::memory_order_acquire );
++	common->Printf( "tickInfo: hz=%d msec=%d delta=%d exact60=%d si_fps=%d\n",
++		hz, msec, delta, exact60, siFps );
++}
++
+ /*
+ ==================
+ idCommonLocal::GetUserCmdHz
+ ==================
+ */
+ int idCommonLocal::GetUserCmdHz( void ) const {
+-	return USERCMD_HZ;
++	return openQ4_userCmdHz.load( std::memory_order_acquire );
+ }
+ 
+ /*
+@@ -2854,7 +2956,7 @@ idCommonLocal::GetUserCmdMSec
+ ==================
+ */
+ int idCommonLocal::GetUserCmdMSec( void ) const {
+-	return USERCMD_MSEC;
++	return openQ4_userCmdMsec.load( std::memory_order_acquire );
+ }
+ 
+ static std::atomic<float> openQ4_gameTimeScale( 1.0f );
+@@ -2884,6 +2986,12 @@ idCommonLocal::GetUserCmdTime
+ ==================
+ */
+ int idCommonLocal::GetUserCmdTime( int ticNumber ) const {
++	if ( ticNumber <= 0 ) {
++		return 0;
++	}
++	if ( !openQ4_userCmdExact60Hz.load( std::memory_order_acquire ) ) {
++		return static_cast<int>( static_cast<long long>( ticNumber ) * openQ4_userCmdMsec.load( std::memory_order_acquire ) );
++	}
+ 	return idCommon::GetUserCmdTime( ticNumber );
+ }
+ 
+@@ -2893,6 +3001,9 @@ idCommonLocal::GetUserCmdDeltaMsec
+ ==================
+ */
+ int idCommonLocal::GetUserCmdDeltaMsec( int ticNumber ) const {
++	if ( !openQ4_userCmdExact60Hz.load( std::memory_order_acquire ) ) {
++		return openQ4_userCmdMsec.load( std::memory_order_acquire );
++	}
+ 	return idCommon::GetUserCmdDeltaMsec( ticNumber );
+ }
+ 
+@@ -7378,6 +7489,7 @@ void idCommonLocal::InitCommands( void ) {
+ 	cmdSystem->AddCommand( "verifyFastMapParse", Com_VerifyFastMapParse_f, CMD_FL_SYSTEM, "verifies entity-only streaming-CRC .map parsing against full parsing across maps" );
+ 	cmdSystem->AddCommand( "netIPv4SelfTest", Com_NetIPv4SelfTest_f, CMD_FL_SYSTEM, "validates IPv4 parsing and UDP loopback transport" );
+ 	cmdSystem->AddCommand( "netIPv6SelfTest", Com_NetIPv6SelfTest_f, CMD_FL_SYSTEM, "validates IPv6 parsing and UDP loopback transport" );
++	cmdSystem->AddCommand( "openq4_tickInfo", Com_OpenQ4TickInfo_f, CMD_FL_SYSTEM, "prints active runtime usercmd tick rate and msec" );
+ 
+ 	cmdSystem->AddCommand("dmap", Dmap_f, CMD_FL_TOOL, "compiles a map", idCmdSystem::ArgCompletion_MapName);
+ 	// The AAS compiler ships with dmap rather than the optional editor tools, so
+@@ -7925,7 +8037,7 @@ void idCommonLocal::Frame( void ) {
+ 
+ 		eventLoop->RunEventLoop();
+ 
+-		com_frameTime = GetUserCmdTime( com_ticNumber );
++		com_frameTime = Common_GetMonotonicTicTime( com_ticNumber );
+ 		LevelEditor_Frame();
+ 
+ 		idAsyncNetwork::RunFrame();
+@@ -8001,7 +8113,7 @@ void idCommonLocal::GUIFrame( bool execCmd, bool network ) {
+ 	Sys_GenerateEvents();
+ 	UI_SettingsFrame( false ); // Poll only: loading callbacks must never restart recursively.
+ 	eventLoop->RunEventLoop( execCmd );	// and execute any commands
+-	com_frameTime = GetUserCmdTime( com_ticNumber );
++	com_frameTime = Common_GetMonotonicTicTime( com_ticNumber );
+ 	if ( network ) {
+ 		idAsyncNetwork::RunFrame();
+ 	}
+@@ -8064,7 +8176,7 @@ void openQ4_GetAsyncTimingStats( openq4AsyncTimingStats_t &stats, int maxSamples
+ 		return;
+ 	}
+ 
+-	const float targetDeltaMsec = 1000.0f / static_cast<float>( USERCMD_HZ );
++	const float targetDeltaMsec = static_cast<float>( Common_GetAsyncTicMsec() );
+ 	float deltaSum = 0.0f;
+ 	float timeConsumedSum = 0.0f;
+ 	float jitterSum = 0.0f;
+@@ -8161,9 +8273,17 @@ void idCommonLocal::Async( void ) {
+ 		return;
+ 	}
+ 
++	static unsigned int lastRateGen = 0;
++	const unsigned int currentRateGen = openQ4_userCmdRateGen.load( std::memory_order_acquire );
++	if ( currentRateGen != lastRateGen ) {
++		lastRateGen = currentRateGen;
++		lastTicMsecValid = false;
++	}
++
++	const double baseTicMsec = Common_GetAsyncTicMsec();
+ 	int	msec = Sys_Milliseconds();
+ 	if ( !lastTicMsecValid ) {
+-		lastTicMsec = static_cast<double>( msec ) - GetUserCmdMsecFloat();
++		lastTicMsec = static_cast<double>( msec ) - baseTicMsec;
+ 		lastTicMsecValid = true;
+ 	}
+ 
+@@ -8173,7 +8293,7 @@ void idCommonLocal::Async( void ) {
+ 		return;
+ 	}
+ 
+-	double ticMsec = GetUserCmdMsecFloat();
++	double ticMsec = baseTicMsec;
+ 
+ 	// Accelerated time produces more tics. Slow time keeps the normal tic cadence
+ 	// and lets the single-player game advance simulation by a smaller delta.
+@@ -8195,7 +8315,7 @@ void idCommonLocal::Async( void ) {
+ 	const double clampedCatchupMsec = 10.0 * ticMsec;
+ #else
+ 	const bool boundCatchup = smoothSlowTime || timescale == 1.0f;
+-	const double clampedCatchupMsec = 10.0 * GetUserCmdMsecFloat();
++	const double clampedCatchupMsec = 10.0 * baseTicMsec;
+ #endif
+ 	// openQ4: Sys_Milliseconds is an int and wraps to a large negative number
+ 	// after 24.86 days of uptime. The last tic used to be an int as well and
+diff --git a/src/framework/Common.h b/src/framework/Common.h
+index 46da517..b7f1620 100644
+--- a/src/framework/Common.h
++++ b/src/framework/Common.h
+@@ -427,4 +427,9 @@ public:
+ 
+ extern idCommon* common;
+ 
++int		Common_UserCmdMsecForSiFps( int siFps );
++void	Common_SetUserCmdRate( int siFps, bool retailIntegerMsec );
++void	Common_ResetUserCmdRate( void );
++int		Common_GetMonotonicTicTime( int ticNumber );
++
+ #endif /* !__COMMON_H__ */
+diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
+index 0690ab9..6d8f5f2 100644
+--- a/src/framework/Session.cpp
++++ b/src/framework/Session.cpp
+@@ -352,7 +352,7 @@ static openq4FramePacingBound_t Session_ClassifyFramePacing( const openq4FramePa
+ 	input.presentationCap = stats.presentationCap;
+ 	input.swapInterval = stats.swapInterval;
+ 	input.refreshHz = stats.refreshHz;
+-	input.ticMsec = 1000.0f / static_cast<float>( USERCMD_HZ );
++	input.ticMsec = common->GetUserCmdMsecFloat();
+ 	input.avgTicsPerFrame = stats.avgTicsPerFrame;
+ 	input.avgGameTicsPerFrame = stats.avgGameTicsPerFrame;
+ 	input.waitedForTic = stats.lastRequestedWaitMsec > 0;
+@@ -5256,7 +5256,7 @@ void idSessionLocal::ShowLoadingGui() {
+ 	bool firstFrame = true;
+ 	while ( Sys_Milliseconds() < stop || force-- > 0 ) {
+ 		openQ4_BeginPresentationFrame();
+-		com_frameTime = common->GetUserCmdTime( com_ticNumber );
++		com_frameTime = Common_GetMonotonicTicTime( com_ticNumber );
+ 		session->Frame();
+ 		session->UpdateScreen( false );
+ 		if ( firstFrame ) {
+@@ -5269,7 +5269,7 @@ void idSessionLocal::ShowLoadingGui() {
+ 	frameIn();
+ 	while ( com_ticNumber < stop ) {
+ 		openQ4_BeginPresentationFrame();
+-		com_frameTime = common->GetUserCmdTime( com_ticNumber );
++		com_frameTime = Common_GetMonotonicTicTime( com_ticNumber );
+ 		session->Frame();
+ 		session->UpdateScreen( false );
+ 	}
+@@ -8780,6 +8780,10 @@ void idSessionLocal::ExecuteMapChange( bool noFadeWipe ) {
+ 		game->SetPersistentPlayerInfo( i, mapSpawnData.persistentPlayerInfo[i] );
+ 	}
+ 
++	if ( !idAsyncNetwork::IsActive() ) {
++		Common_ResetUserCmdRate();
++	}
++
+ 	// load and spawn all other entities ( from a savegame possibly )
+ 	SetRetainedLoadingPhase( RETAINED_LOAD_WORLD );
+ 	if ( loadingSaveGame && savegameFile ) {
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index 11ca1df..330e8cc 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -7320,7 +7320,7 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
+ 	{ "createVotePercent",	"votepercent",	"g_votePercent",			1, 100,	false },
+ 	{ "createVoteLimit",	"votelimit",	"g_voteLimit",				0, 10,	false },
+ 	{ "createSpectatorVote",	"spectatorvote",	"si_spectatorVote",		0, 1,	true },
+-	{ "createTickRate",		"tickrate",		"si_fps",					30, 90,	false },
++	{ "createTickRate",		"tickrate",		"si_fps",					30, 240,	false },
+ 	{ "createPerAddress",	"peraddress",	"net_serverMaxClientsPerAddress",	0, 16,	false },
+ 	{ "createIdentity",		"identity",		"g_identity",				0, 1,	true },
+ 	{ "createRanking",		"ranking",		"g_ranking",				0, 1,	true },
+diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
+index 8414e6c..ce8f190 100644
+--- a/src/framework/async/AsyncClient.cpp
++++ b/src/framework/async/AsyncClient.cpp
+@@ -68,6 +68,27 @@ static ID_INLINE int AsyncClient_MaxNetworkGameFrame() {
+ 	return maximumFrame > 0 ? static_cast<int>( maximumFrame ) : 0;
+ }
+ 
++static ID_INLINE bool AsyncClient_ValidNetworkTimingForRate( int gameFrame, int gameTime, int siFps, bool retailIntegerMsec ) {
++	const int frameMsec = Common_UserCmdMsecForSiFps( siFps );
++	if ( frameMsec <= 0 || gameFrame < 0 || gameTime < 0 || gameTime > ASYNC_CLIENT_MAX_NETWORK_TIME ) {
++		return false;
++	}
++	const bool exact60 = !retailIntegerMsec && ( siFps <= 0 || siFps == USERCMD_HZ );
++	const std::int64_t legacyLimit = static_cast<std::int64_t>( ASYNC_CLIENT_MAX_NETWORK_TIME ) / frameMsec;
++	std::int64_t maxFrame = legacyLimit - 1;
++	if ( exact60 ) {
++		const std::int64_t exactLimit =
++			( static_cast<std::int64_t>( ASYNC_CLIENT_MAX_NETWORK_TIME ) * USERCMD_HZ ) / 1000;
++		maxFrame = ( exactLimit < legacyLimit ? exactLimit : legacyLimit ) - 1;
++	}
++	if ( gameFrame > maxFrame ) {
++		return false;
++	}
++	const std::int64_t earliest = static_cast<std::int64_t>( gameFrame ) * frameMsec;
++	const std::int64_t latest = static_cast<std::int64_t>( gameFrame + 1 ) * ( frameMsec + 1 );
++	return gameTime >= earliest && gameTime <= latest;
++}
++
+ static ID_INLINE bool AsyncClient_ValidNetworkTiming( int gameFrame, int gameTime ) {
+ 	if ( gameFrame < 0 || gameFrame > AsyncClient_MaxNetworkGameFrame() ||
+ 		 gameTime < 0 || gameTime > ASYNC_CLIENT_MAX_NETWORK_TIME ) {
+@@ -593,6 +614,9 @@ idAsyncClient::Shutdown
+ */
+ void idAsyncClient::Shutdown( void ) {
+ 	RestoreSyncedCVars();
++	if ( !idAsyncNetwork::server.IsActive() ) {
++		Common_ResetUserCmdRate();
++	}
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+ 	guiNetMenu = NULL;
+ 	backgroundDownload.url.url.Clear();
+@@ -863,6 +887,9 @@ void idAsyncClient::DisconnectFromServer( void ) {
+ 
+ 	active = false;
+ 	RestoreSyncedCVars();
++	if ( clientState != CS_PURERESTART && !idAsyncNetwork::server.IsActive() ) {
++		Common_ResetUserCmdRate();
++	}
+ 
+ 	// Reset transient per-connection state while preserving serverAddress for reconnect.
+ 	clientPrediction = 0;
+@@ -1716,6 +1743,7 @@ idAsyncClient::InitGame
+ ==================
+ */
+ void idAsyncClient::InitGame( int serverGameInitId, int serverGameFrame, int serverGameTime, const idDict &serverSI ) {
++	Common_SetUserCmdRate( serverSI.GetInt( "si_fps", "60" ), retail285Mode );
+ 	gameInitId = serverGameInitId;
+ 	gameFrame = snapshotGameFrame = serverGameFrame;
+ 	gameTime = snapshotGameTime = serverGameTime;
+@@ -1804,7 +1832,8 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+ 			serverGameFrame = msg.ReadLong();
+ 			serverGameTime = msg.ReadLong();
+ 			msg.ReadDeltaDict( serverSI, NULL );
+-			if ( msg.IsReadOverflowed() || !AsyncClient_ValidNetworkTiming( serverGameFrame, serverGameTime ) ) {
++			const int gameInitSiFps = serverSI.GetInt( "si_fps", "60" );
++			if ( msg.IsReadOverflowed() || !AsyncClient_ValidNetworkTimingForRate( serverGameFrame, serverGameTime, gameInitSiFps, false ) ) {
+ 				common->Warning( "server sent invalid game-init timing; disconnecting safely" );
+ 				AsyncClient_StopAfterProtocolError();
+ 				return;
+@@ -2362,6 +2391,9 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
+ 					}
+ 				}
+ 				cvarSystem->SetCVarsFromDictByFlags( info, CVAR_NETWORKSYNC );
++				if ( const idKeyValue *fpsKV = info.FindKey( "si_fps" ) ) {
++					Common_SetUserCmdRate( atoi( fpsKV->GetValue().c_str() ), false );
++				}
+ 				if ( !idAsyncNetwork::AreCheatsEnabled() ) {
+ 					cvarSystem->ResetFlaggedVariables( CVAR_CHEAT );
+ 				}
+@@ -2521,6 +2553,10 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
+ 				}
+ 			}
+ 			cvarSystem->SetCVarsFromDictByFlags( info, CVAR_NETWORKSYNC );
++			if ( const idKeyValue *fpsKV = info.FindKey( "si_fps" ) ) {
++				sessLocal.mapSpawnData.serverInfo.Set( "si_fps", fpsKV->GetValue() );
++				Common_SetUserCmdRate( atoi( fpsKV->GetValue().c_str() ), true );
++			}
+ 			if ( !idAsyncNetwork::AreCheatsEnabled() ) {
+ 				cvarSystem->ResetFlaggedVariables( CVAR_CHEAT );
+ 			}
+@@ -2834,9 +2870,11 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+ 
+ 	// openQ4: this wire value ends up indexing userInfo and userCmds for the whole
+ 	// session, so refuse the connection outright rather than accept a bad slot.
+-	const bool validTiming = retail285Mode
++	const bool deferredConnect = ( serverGameInitId == GAME_INIT_ID_INVALID && serverSI.FindKey( "si_fps" ) == NULL );
++	const int connectSiFps = serverSI.GetInt( "si_fps", "60" );
++	const bool validTiming = ( retail285Mode || deferredConnect )
+ 		? AsyncClient_ValidRetailNetworkTiming( serverGameFrame, serverGameTime )
+-		: AsyncClient_ValidNetworkTiming( serverGameFrame, serverGameTime );
++		: AsyncClient_ValidNetworkTimingForRate( serverGameFrame, serverGameTime, connectSiFps, false );
+ 	if ( msg.IsReadOverflowed() || serverClientNum < 0 || serverClientNum >= MAX_ASYNC_CLIENTS || !validTiming ) {
+ 		common->Warning( "server sent a malformed connect response - aborting the connection" );
+ 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
+diff --git a/src/framework/async/AsyncServer.cpp b/src/framework/async/AsyncServer.cpp
+index 4e8d28f..0d5f410 100644
+--- a/src/framework/async/AsyncServer.cpp
++++ b/src/framework/async/AsyncServer.cpp
+@@ -520,6 +520,9 @@ void idAsyncServer::Kill( void ) {
+ 
+ 	active = false;
+ 	ClearRconSecurityState( true );
++	if ( !idAsyncNetwork::client.IsActive() ) {
++		Common_ResetUserCmdRate();
++	}
+ 
+ 	// Dedicated servers keep their UDP port open so remote rcon can restart
+ 	// them; listen servers release the socket when returning to the menu.
+@@ -655,6 +658,7 @@ void idAsyncServer::ExecuteMapChange( void ) {
+ 
+ 	// initialize map settings
+ 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "rescanSI" );
++	Common_SetUserCmdRate( sessLocal.mapSpawnData.serverInfo.GetInt( "si_fps", "60" ), false );
+ 
+ 	mapName = "maps/";
+ 	mapName += sessLocal.mapSpawnData.serverInfo.GetString( "si_map" );
+diff --git a/src/framework/async/NetworkSystem.cpp b/src/framework/async/NetworkSystem.cpp
+index df177ee..8f00cae 100644
+--- a/src/framework/async/NetworkSystem.cpp
++++ b/src/framework/async/NetworkSystem.cpp
+@@ -549,3 +549,13 @@ void idNetworkSystem::AddLoadingIcon( const char *icon ) {
+ 	sessLocal.PublishRetainedLoadingIcon( numIcons, icon );
+ #endif
+ }
++
++void idNetworkSystem::ClientSetServerInfo( const idDict &serverSI ) {
++	if ( idAsyncNetwork::client.IsActive() &&
++		 ( idAsyncNetwork::client.IsRetail285() || !idAsyncNetwork::client.IsInGame() ) ) {
++		const idKeyValue *fpsKV = serverSI.FindKey( "si_fps" );
++		if ( fpsKV != NULL ) {
++			Common_SetUserCmdRate( atoi( fpsKV->GetValue().c_str() ), idAsyncNetwork::client.IsRetail285() );
++		}
++	}
++}
+diff --git a/src/framework/async/NetworkSystem.h b/src/framework/async/NetworkSystem.h
+index c25b441..c681792 100644
+--- a/src/framework/async/NetworkSystem.h
++++ b/src/framework/async/NetworkSystem.h
+@@ -215,7 +215,7 @@ public:
+ 	// returns true if enabled
+ 	virtual bool			HTTPEnable(bool enable) { return 0; }
+ 
+-	virtual void			ClientSetServerInfo(const idDict& serverSI) { }
++	virtual void			ClientSetServerInfo(const idDict& serverSI);
+ 	virtual void			RepeaterSetInfo(const idDict& info) { }
+ 
+ 	virtual const char* GetViewerGUID(int clientNum) { return 0; }
+diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
+index 2e37e54..372771d 100644
+--- a/src/game/Game_local.cpp
++++ b/src/game/Game_local.cpp
+@@ -2128,6 +2128,8 @@ void idGameLocal::SetServerInfo( const idDict &_serverInfo ) {
+ 		networkSystem->ServerSendReliableMessage( -1, outMsg );
+ 	} else if ( isClient ) {
+ 		networkSystem->ClientSetServerInfo( gameLocal.serverInfo );
++		mHz = common->GetUserCmdHz();
++		msec = common->GetUserCmdMSec();
+ 		isTVClient = ( gameLocal.serverInfo.GetInt( "si_tv" ) == 1 ) ? true : false;
+ 	}
+ }
+@@ -5308,6 +5310,9 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds, int activeEdito
+ 	editors = activeEditors;
+ 	isLastPredictFrame = lastCatchupFrame;
+ 	mHz = common->GetUserCmdHz();
++	if ( isMultiplayer ) {
++		msec = common->GetUserCmdMSec();
++	}
+ 
+ 	assert( !isClient );
+ 
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 3b30573..ddde6ed 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -2070,6 +2070,8 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+ 	gameRenderWorld->DebugClear( time );
+ 
+ 	// update the game time
++	mHz = common->GetUserCmdHz();
++	msec = common->GetUserCmdMSec();
+ 	framenum = gameFrame;
+ 	time = gameTime;
+ 	previousTime = time - GetMSec();
+@@ -3741,6 +3743,8 @@ gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clie
+ 	InitLocalClient( clientNum );
+ 
+ 	// update the game time
++	mHz = common->GetUserCmdHz();
++	msec = common->GetUserCmdMSec();
+ 	framenum++;
+ 	previousTime = time;
+ 	time += GetMSec();
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index 7ed10b1..1e989df 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -10915,7 +10915,20 @@ void idPlayer::UpdateAir( void ) {
+ 	// reservoir along with its HUD readout and its sounds. Underwater the reservoir drains faster,
+ 	// so a full bar is pm_waterAir frames of swimming but still pm_air frames of vacuum.
+ 	const bool drowning = ( physicsObj.GetWaterLevel() == WATERLEVEL_HEAD ) && !noclip && !spectating;
+-	int airDrain = 1;
++	const int cmdHz = Max( 1, common->GetUserCmdHz() );
++	const int cmdMsec = Max( 1, common->GetUserCmdMSec() );
++	const bool default60Air = ( cmdHz == USERCMD_HZ && cmdMsec == USERCMD_MSEC );
++	int airSteps = 1;
++	long long airTickStart = gameLocal.framenum;
++	if ( !default60Air ) {
++		const long long curScaled = ( static_cast<long long>( gameLocal.framenum ) * cmdMsec * USERCMD_HZ ) / 1000;
++		const long long prevScaled = gameLocal.framenum > 0
++			? ( static_cast<long long>( gameLocal.framenum - 1 ) * cmdMsec * USERCMD_HZ ) / 1000
++			: 0;
++		airSteps = static_cast<int>( Max<long long>( 0, curScaled - prevScaled ) );
++		airTickStart = prevScaled;
++	}
++	int airDrain = airSteps;
+ 
+ 	if ( drowning ) {
+ 		// Drain the whole reservoir over pm_waterAir frames. A plain division truncates - with the
+@@ -10925,18 +10938,30 @@ void idPlayer::UpdateAir( void ) {
+ 		const int waterAir = pm_waterAirTics.GetInteger() > 0 ? pm_waterAirTics.GetInteger() : 1;
+ 		const int fullAir = pm_airTics.GetInteger() > 0 ? pm_airTics.GetInteger() : 1;
+ 		const int remainder = fullAir % waterAir;
++		const int baseDrain = fullAir / waterAir;
+ 
+-		airDrain = fullAir / waterAir;
+-		if ( remainder && ( ( gameLocal.framenum * remainder ) % waterAir ) < remainder ) {
+-			airDrain++;
+-		}
+-		if ( airDrain < 1 ) {
+-			airDrain = 1;
++		if ( default60Air ) {
++			airDrain = baseDrain;
++			if ( remainder && ( ( gameLocal.framenum * remainder ) % waterAir ) < remainder ) {
++				airDrain++;
++			}
++			if ( airDrain < 1 ) {
++				airDrain = 1;
++			}
++		} else {
++			airDrain = 0;
++			for ( int s = 0; s < airSteps; s++ ) {
++				int stepDrain = baseDrain;
++				if ( remainder && ( ( ( airTickStart + s ) * remainder ) % waterAir ) < remainder ) {
++					stepDrain++;
++				}
++				airDrain += Max( 1, stepDrain );
++			}
+ 		}
+ 		newAirless = true;
+ 	}
+ 
+-	if ( g_debugLiquid.GetBool() && drowning && ( gameLocal.framenum % 60 ) == 0 ) {
++	if ( g_debugLiquid.GetBool() && drowning && ( gameLocal.framenum % cmdHz ) == 0 ) {
+ 		gameLocal.Printf( "liquid: submerged, air %d/%d draining %d per frame, health %d, speed %.1f\n",
+ 					   airTics, pm_airTics.GetInteger(), airDrain, health,
+ 					   GetPhysics()->GetLinearVelocity().Length() );
+@@ -10999,7 +11024,7 @@ void idPlayer::UpdateAir( void ) {
+ 				hud->HandleNamedEvent( "Air" );
+ 			}
+ 		}
+-		airTics+=2;	// regain twice as fast as lose
++		airTics += 2 * airSteps;
+ 		if ( airTics > pm_airTics.GetInteger() ) {
+ 			airTics = pm_airTics.GetInteger();
+ 		}
+@@ -12811,7 +12836,7 @@ void idPlayer::UpdateAimAssist( void ) {
+ 		if ( cvShowAimAssist == NULL ) {
+ 			cvShowAimAssist = cvarSystem->Find( "pm_showAimAssist" );
+ 		}
+-		if ( ( cvShowAimAssist != NULL ? cvShowAimAssist->GetBool() : cvarSystem->GetCVarBool( "pm_showAimAssist" ) ) && ( gameLocal.framenum % 60 ) == 0 ) {
++		if ( ( cvShowAimAssist != NULL ? cvShowAimAssist->GetBool() : cvarSystem->GetCVarBool( "pm_showAimAssist" ) ) && ( gameLocal.framenum % Max( 1, gameLocal.GetMHz() ) ) == 0 ) {
+ 			gameLocal.Printf( "aim assist: strength %d, %d enemies in range, %d in reach, target %s (offset %.1f radius %.1f distance %.0f)%s%s, slow %.2f\n",
+ 				strength, considered, inReach, best != NULL ? best->name.c_str() : "none", bestTarget.offset, bestTarget.radius,
+ 				bestTarget.distance, blockedBy[0] != '\0' ? ", behind " : "", blockedBy, slow );
+diff --git a/src/game/gamesys/SysCvar.cpp b/src/game/gamesys/SysCvar.cpp
+index 62d1388..5b13f36 100644
+--- a/src/game/gamesys/SysCvar.cpp
++++ b/src/game/gamesys/SysCvar.cpp
+@@ -219,7 +219,7 @@ idCVar si_buyModeMinCredits(		"si_buyModeMinCredits",			"0",			CVAR_GAME | CVAR_
+ idCVar si_controlTime(				"si_controlTime",				"120",			CVAR_GAME | CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_INTEGER, "Time required to hold the dead zone", 1, 999 );
+ // RITUAL END
+ 
+-idCVar si_fps(						"si_fps",						"60",			CVAR_GAME | CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_INTEGER, "Server framerate/game tick rate", 30, 90 );
++idCVar si_fps(						"si_fps",						"60",			CVAR_GAME | CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_INTEGER, "Server framerate/game tick rate", 30, 240 );
+ 
+ idCVar ri_useViewerPass(			"ri_useViewerPass",				"0",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "use g_viewerPassword for viewers/repeaters" );
+ idCVar g_viewerPassword(			"g_viewerPassword",				"",				CVAR_GAME | CVAR_ARCHIVE, "password for viewers/repeaters" );
+diff --git a/src/game/vehicle/VehicleParts.cpp b/src/game/vehicle/VehicleParts.cpp
+index dbce25c..46fa3f4 100644
+--- a/src/game/vehicle/VehicleParts.cpp
++++ b/src/game/vehicle/VehicleParts.cpp
+@@ -1129,7 +1129,7 @@ void rvVehicleWeapon::GetCrosshairSignals( crosshairSignals_t &signals ) const {
+ 	signals.vehicleDesign = spawnArgs.GetString( "animatedCrosshair" );
+ 	// the trigger held, and the gun answering it: a shot within the last two intervals
+ 	if ( position != NULL && ( position->mInputCmd.buttons & BUTTON_ATTACK ) != 0 ) {
+-		signals.firing = gameLocal.time <= nextFireTime + fireDelay + USERCMD_MSEC;
++		signals.firing = gameLocal.time <= nextFireTime + fireDelay + gameLocal.GetMSec();
+ 	}
+ 	if ( position != NULL && CanZoom() ) {
+ 		idActor *driver = position->GetDriver();

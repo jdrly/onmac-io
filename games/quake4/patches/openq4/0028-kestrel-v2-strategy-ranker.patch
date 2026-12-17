@@ -1,0 +1,662 @@
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index 1fd93f7..edd7e5f 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -28,7 +28,9 @@ static const DuelTuning duelTuning;
+ static bool DuelClear( idPlayer *self, const idVec3 &from, const idVec3 &to );
+ static float DuelTick() { return MS2SEC( Max( 1, gameLocal.GetMSec() ) ); }
+ static idCVar bot_proDuel( "bot_proDuel", "0", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ARCHIVE, "fill the first bot slot with Kestrel" );
+-static idCVar bot_duelStats( "bot_duelStats", "0", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "log per-command duel benchmark samples" );
++static idCVar bot_duelStats( "bot_duelStats", "0", CVAR_GAME | CVAR_INTEGER | CVAR_NOCHEAT, "1: ticks and stance, 2: include candidate groups", 0, 2 );
++static idCVar bot_proDuelVariety( "bot_proDuelVariety", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "vary openings and sample close routes" );
++static idCVar bot_proDuelRanker( "bot_proDuelRanker", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "add Option C residual to route scores" );
+ 
+ rvBotManager				botManager;
+ 
+@@ -5015,6 +5017,18 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+ 		return false;
+ 	}
+ 	if ( self->pfl.onGround && ( strafeJumpAirborne || elapsed >= BOT_STRAFE_LAUNCH_MSEC ) ) {
++		if ( ProDuel() && strafeJumpAirborne && pathCorner >= 0 ) {
++			const idVec3 origin = self->GetPhysics()->GetOrigin();
++			int ahead = pathCorner;
++			while ( ahead + 1 < path.Num() && ahead - pathCorner < 8 &&
++					path[ahead].travelType == NAVTRAVEL_WALK && path[ahead + 1].travelType == NAVTRAVEL_WALK &&
++					( path[ahead].origin - origin ) * strafeJumpRouteDir <= 0 ) {
++				++ahead;
++			}
++			if ( ahead > pathCorner && navMesh.LandingContinuationClear( origin, path[ahead].origin ) ) {
++				pathCorner = ahead;
++			}
++		}
+ 		// Release immediately on the first grounded frame with zero retry
+ 		// delay so TryStrafeJump can chain the next hop before WalkMove applies
+ 		// ground friction, or TryCrouchSlide can take a corner cleanly.
+@@ -5028,7 +5042,9 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+ 	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
+ 	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
+ 	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
+-	idVec3 wish = NavStrafeJumpWish( velocity, strafeJumpRouteDir, strafeJumpSide, wishSpeed, dt );
++	const bool pulse = ProDuel() && elapsed < DUEL_PULSE_MSEC;
++	const float side = ProDuel() ? DuelSide( strafeJumpSide, elapsed ) : strafeJumpSide;
++	idVec3 wish = NavStrafeJumpWish( velocity, strafeJumpRouteDir, side, pulse ? DuelLaunchSpeed( wishSpeed ) : wishSpeed, dt );
+ 
+ 	if ( strafeJumpAirborne && gameLocal.time >= strafeJumpCheckTime ) {
+ 		strafeJumpCheckTime = gameLocal.time + 96;
+@@ -5060,7 +5076,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+ 	}
+ 
+ 	ApplyMove( wish, cmd );
+-	cmd.upmove = 0;		// clear jump input in air so landing hop has a fresh edge and full CmdScale
++	cmd.upmove = pulse ? DUEL_JUMP_AXIS : 0;
+ 	stuckTime = gameLocal.time;
+ 	return true;
+ }
+@@ -5074,7 +5090,8 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 		return false;
+ 	}
+ 	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+-	if ( physics->IsJumpHeld() || physics->GetKnockBack() > 0 || physics->IsCrouching() ) {
++	if ( physics->IsJumpHeld() || physics->GetKnockBack() > 0 ||
++		 ( physics->IsCrouching() && !( ProDuel() && duel.exitHop > gameLocal.time ) ) ) {
+ 		return false;
+ 	}
+ 
+@@ -5088,7 +5105,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 	// cap speed smoothly by bot skill so lower-skill bots move naturally.
+ 	const float speedCap = runSpeed * ( 1.0f + 0.35f * ( effectiveSkill - 2.0f ) );
+ 	const bool chaining = ( flatSpeed > runSpeed * 1.03f );
+-	if ( flatSpeed < runSpeed * 0.85f || flatSpeed >= speedCap || flatVel * routeDir < 0.88f ) {
++	if ( flatSpeed < runSpeed * ( ProDuel() ? 0.76f : 0.85f ) || flatSpeed >= speedCap || flatVel * routeDir < 0.88f ) {
+ 		return false;
+ 	}
+ 
+@@ -5117,7 +5134,8 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 			break;
+ 		}
+ 	}
+-	const float requiredRunway = ProDuel() ? duelTuning.runway : chaining ? BOT_STRAFE_CHAIN_RUNWAY : BOT_STRAFE_MIN_RUNWAY;
++	const float requiredRunway = ProDuel() ? Max( duelTuning.runway, flatSpeed * 0.65f + 32 ) :
++		chaining ? BOT_STRAFE_CHAIN_RUNWAY : BOT_STRAFE_MIN_RUNWAY;
+ 	if ( clearRunway < requiredRunway ) {
+ 		return false;
+ 	}
+@@ -5150,7 +5168,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 	if ( chosenSide == 0.0f ) {
+ 		// Narrow corridor, low ceiling, or obstacle ahead: back off before
+ 		// paying for another two-sided hull sweep simulation.
+-		strafeJumpCheckTime = gameLocal.time + 160;
++		strafeJumpCheckTime = gameLocal.time + ( ProDuel() ? 240 : 160 );
+ 		return false;
+ 	}
+ 
+@@ -5210,8 +5228,14 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 		return false;
+ 	}
+ 	if ( crouchSlideActive ) {
++		const bool linedUp = ProDuel() ? align >= 0.985f &&
++			crouchSlideEndTime - gameLocal.time <= duelTuning.slideMax - duelTuning.slideMin : align >= 0.94f;
+ 		if ( gameLocal.time >= crouchSlideEndTime || flatSpeed < runSpeed * 0.95f ||
+-			 align >= 0.94f || align < -0.15f ) {
++			 linedUp || align < -0.15f ) {
++			if ( ProDuel() && align >= 0.90f ) {
++				duel.exitHop = gameLocal.time + 80;
++				strafeJumpCheckTime = 0;
++			}
+ 			crouchSlideActive = false;
+ 			return false;
+ 		}
+@@ -5227,10 +5251,12 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 	}
+ 
+ 	const bool pro = ProDuel();
++	const bool landing = pro && strafeJumpStartTime && gameLocal.time - strafeJumpStartTime < BOT_STRAFE_FLIGHT_MSEC &&
++		flatSpeed > runSpeed * 1.06f;
+ 	if ( physics->GetCrouchSlideTime() < ( pro ? duelTuning.slideMin : 150 ) ||
+-		 flatSpeed <= runSpeed * ( pro ? 1.01f : 1.12f ) ||
++		 flatSpeed <= runSpeed * ( pro ? 0.99f : 1.12f ) ||
+ 		 align < ( pro && pm_slidevelocity.GetInteger() != 1 ? 0.35f : 0.0f ) ||
+-		 align > ( pro ? 0.93f : 0.85f ) ) {
++		 ( !landing && align > ( pro ? 0.97f : 0.85f ) ) ) {
+ 		return false;
+ 	}
+ 
+@@ -7079,6 +7105,13 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 	// firing through the normal aim/weapon stages, and keep dodging and moving
+ 	// the feet, but only inside the scoring, thaw or defence volume the rules
+ 	// count: off-mesh recovery and route steering stay switched off.
++	if ( ProDuel() && duel.holdUntil > gameLocal.time && !enemy.GetEntity() &&
++		 self->pfl.onGround && gameLocal.time >= dodgeEndTime && !traversalStarted &&
++		 !airRecovering && !strafeJumpActive && !crouchSlideActive && LiquidAtFeet() == 0 &&
++		 !navMesh.IsHazardous( self->GetPhysics()->GetOrigin(), true ) ) {
++		stuckTime = gameLocal.time;
++		return;
++	}
+ 	if ( AtObjectiveHoldPosition( self ) ) {
+ 		path.Clear();
+ 		pathCorner = 0;
+@@ -7872,9 +7905,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		}
+ 	} else if ( hasMoveDir && !holdForPad && !committedTravel && !swimming && !edgeBraked &&
+ 				!transportBrake && !heldEdgeBrake && !knockSliding &&
+-				gameLocal.time - combatSteeringTime > 300 &&
++				gameLocal.time - combatSteeringTime > ( ProDuel() ? 120 : 300 ) &&
+ 				( moveDir - routeDir ).LengthSqr() <= 0.02f ) {
+-		if ( !TryCrouchSlide( self, moveDir, cmd ) ) {
++		if ( ( ProDuel() && duel.exitHop > gameLocal.time ) || !TryCrouchSlide( self, moveDir, cmd ) ) {
+ 			TryStrafeJump( self, routeDir, cmd );
+ 		}
+ 	} else {
+@@ -9031,7 +9064,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 			const int wait = slot == currentSlot && self->weapon ?
+ 				Max( 0, self->weapon->GetNextAttackTime() - gameLocal.time ) : int( traits.weaponSwitchMsec );
+ 			suitability /= 1 + 0.001f * wait;
+-			if ( !idStr::Icmp( weaponName, "weapon_railgun" ) && ( range > 700 || duel.retreat ) ) {
++			if ( !idStr::Icmp( weaponName, "weapon_railgun" ) && ( range > 700 || duel.retreat || duel.stance == SPLIT ) ) {
+ 				suitability *= duelTuning.rail;
+ 			} else if ( !idStr::Icmp( weaponName, "weapon_lightninggun" ) && !outOfReach ) {
+ 				suitability *= duelTuning.lightning;
+@@ -9073,7 +9106,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 		// empty/invalid current weapon (or one out of hard reach / in self-blast
+ 		// range) switches at once.
+ 		if ( currentScore > 0.0f && !currentUrgentSwitch &&
+-			 ( gameLocal.time - lastWeaponSwitchTime < 850 || bestScore < currentScore * 1.18f ) ) {
++			 ( gameLocal.time - lastWeaponSwitchTime < ( ProDuel() ? duelTuning.dwell : 850 ) || bestScore < currentScore * 1.18f ) ) {
+ 			return;
+ 		}
+ 		self->SelectWeapon( want, false );
+@@ -9115,7 +9148,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+ 	}
+ 
+ 	const int spread	= Max( 1, (int)( traits.burstMaxMsec - traits.burstMinMsec ) );
+-	const int length	= (int)traits.burstMinMsec + DecisionRandom().RandomInt( spread );
++	const int length	= ProDuel() ? duelTuning.burst : (int)traits.burstMinMsec + DecisionRandom().RandomInt( spread );
+ 
+ 	burstEndTime	= gameLocal.time + length;
+ 	burstRestTime	= burstEndTime + (int)traits.burstPauseMsec;
+@@ -9923,6 +9956,10 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+ 	killStreak++;
+ 	if ( ProDuel() ) {
+ 		duel.estimate = 125;
++		duel.losses = 0;
++		duel.lastFrag = gameLocal.time;
++		duel.review = gameLocal.time;
++		duel.nextPlan = 0;
+ 	}
+ 
+ 	idStr	weaponName;
+@@ -9968,6 +10005,15 @@ void rvBot::OnKilledBy( idPlayer *killer, int methodOfDeath ) {
+ 	idPlayer *self = GetPlayer();
+ 
+ 	killStreak = 0;
++	if ( ProDuel() && self ) {
++		const idVec3 spot = self->GetPhysics()->GetOrigin();
++		const bool repeat = duel.lastDeath && gameLocal.time - duel.lastDeath < 60000 &&
++			( spot - duel.deathSpot ).LengthSqr() < Square( 384.0f );
++		duel.losses = repeat ? 2 : duel.losses + 1;
++		duel.deathSpot = spot;
++		duel.lastDeath = gameLocal.time;
++		duel.holdUntil = duel.lastFrag = duel.exitHop = 0;
++	}
+ 
+ 	if ( !killer || killer == self ) {
+ 		// Nobody to blame: the map, a fall, or its own splash damage.  In Horde
+@@ -10183,6 +10229,13 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+ 
+ 	if ( ProDuel() ) {
+ 		SHIFT_BOT_TIME( duel.nextPlan );
++		SHIFT_BOT_TIME( duel.review );
++		SHIFT_BOT_TIME( duel.lastDeath );
++		SHIFT_BOT_TIME( duel.lastFrag );
++		SHIFT_BOT_TIME( duel.holdUntil );
++		SHIFT_BOT_TIME( duel.nextHold );
++		SHIFT_BOT_TIME( duel.cueTime );
++		SHIFT_BOT_TIME( duel.exitHop );
+ 		SHIFT_BOT_TIME( duel.lastEvidence );
+ 		SHIFT_BOT_TIME( duel.lastHit );
+ 		for ( DuelSound &sound : duel.sounds ) {
+@@ -12992,6 +13045,10 @@ void rvBotManager::Think( void ) {
+ 
+ 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+ 		if ( bots[i].IsActive() ) {
++			if ( IsPro( i ) && !bots[i].duel.seed ) {
++				static unsigned opening = unsigned( static_cast<unsigned long long>( idLib::sys->GetClockTicks() ) >> 10 );
++				bots[i].duel.seed = bot_proDuelVariety.GetBool() ? ( ++opening % 65534 ) + 1 : 1;
++			}
+ 			const bool stats = bot_duelStats.GetBool();
+ 			const double start = stats ? idLib::sys->GetClockTicks() : 0;
+ 			bots[i].Think( cmds[i] );
+@@ -13000,11 +13057,11 @@ void rvBotManager::Think( void ) {
+ 				idPlayer *p = bots[i].GetPlayer();
+ 				if ( p && !p->spectating && p->health > 0 && gameLocal.mpGame.GetGameState() &&
+ 					 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON ) {
+-					gameLocal.Printf( "DUEL_TICK %d %d %d %d %.3f %d %d %d %d %d %d %.1f\n", i, gameLocal.time,
++					gameLocal.Printf( "DUEL_TICK %d %d %d %d %.3f %d %d %d %d %d %d %.1f %.2f\n", i, gameLocal.time,
+ 						gameLocal.GetMSec(), gameLocal.mpGame.GetScore( p ), us, bots[i].strafeJumpActive,
+ 						bots[i].crouchSlideActive, cmds[i].upmove, bots[i].duel.head,
+ 						static_cast<const idPhysics_Player *>( p->GetPlayerPhysics() )->GetCrouchSlideTime(),
+-						p->pfl.onGround, p->GetPhysics()->GetLinearVelocity().z );
++						p->pfl.onGround, p->GetPhysics()->GetLinearVelocity().z, p->GetPhysics()->GetLinearVelocity().ToVec2().Length() );
+ 				}
+ 			}
+ 		}
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index bdd061a..f023742 100644
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -2,8 +2,9 @@
+ 
+ // Keep the calibration surface independent of replay files and map identity.
+ struct DuelTuning {
+-	int reactionFloor = 115, planMsec = 152, slideMin = 72, slideMax = 208;
+-	float slew = 540, runway = 212, rail = 1.35f, lightning = 1.24f;
++	int reactionFloor = 115, planMsec = 152, slideMin = 72, slideMax = 374;
++	int burst = 154, dwell = 759;
++	float slew = 532.8f, runway = 164, rail = 1.35f, lightning = 1.24f;
+ 	float rocket = 1.25f, shotgun = 1.32f, finish = 2.4f;
+ };
+ 
+@@ -27,7 +28,15 @@ struct DuelObservation {
+ 	bool contact, heard;
+ };
+ 
++enum DuelStance { CONTROL, TEMPO, TRAP, SPLIT };
++
+ struct DuelMemory {
++	DuelStance stance = CONTROL;
++	unsigned seed = 0;
++	int review = 0, losses = 0, lastDeath = 0, lastFrag = 0;
++	int holdUntil = 0, nextHold = 0, cueTime = 0, exitHop = 0;
++	idVec3 deathSpot = vec3_zero, cuePoint = vec3_zero;
++	bool live = false;
+ 	static const int capacity = 32;
+ 	DuelSound sounds[capacity] = {};
+ 	unsigned head = 0, cursor = 0;
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+index 29dbcd3..af29a92 100644
+--- a/src/game/bots/Duel.inc
++++ b/src/game/bots/Duel.inc
+@@ -151,6 +151,132 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 	}
+ }
+ 
++#include "DuelRanker.h"
++
++static const char *DuelName( DuelStance stance ) {
++	static const char *names[] = { "Control", "Tempo", "Trap", "Split" };
++	return names[stance];
++}
++
++static float DuelUnit( float x ) {
++	return idMath::ClampFloat( 0, 1, x );
++}
++
++static float DuelSigned( float x ) {
++	return idMath::ClampFloat( -1, 1, x );
++}
++
++static void DuelAdapt( DuelMemory &d, const DuelObservation &o, int client ) {
++	const bool opening = !d.review;
++	const bool counter = d.losses >= 2;
++	if ( !opening && !counter && o.now < d.review ) {
++		return;
++	}
++	const int edge = o.stack - d.estimate;
++	const bool late = o.remaining > 0 && o.remaining < 60000;
++	const bool pressure = d.lastFrag && o.now - d.lastFrag < 4000;
++	DuelStance next = CONTROL;
++	if ( opening ) {
++		next = bot_proDuelVariety.GetBool() ? DuelStance( d.seed % 4 ) : CONTROL;
++	} else if ( edge < -45 || o.stack < 70 ) {
++		next = SPLIT;
++	} else if ( pressure || ( o.margin < 0 && late ) || edge > 55 || d.estimate < 60 ) {
++		next = TEMPO;
++	} else if ( !o.contact && ( ( d.cueTime && o.now - d.cueTime < 1300 ) || ( late && o.margin > 0 ) ) ) {
++		next = TRAP;
++	}
++	if ( counter && next == d.stance ) {
++		next = d.stance == SPLIT ? TRAP : SPLIT;
++	}
++	if ( opening || next != d.stance ) {
++		d.losses = d.holdUntil = d.nextPlan = 0;
++		d.stance = next;
++		if ( bot_duelStats.GetBool() ) {
++			gameLocal.Printf( "DUEL_STANCE %d %d %s margin=%d delta=%d counter=%d\n",
++				client, o.now, DuelName( next ), o.margin, edge, counter );
++		}
++	}
++	d.review = o.now + ( opening || counter ? 4500 : 2400 );
++}
++
++struct DuelCandidate {
++	int first, second;
++	idVec3 point;
++	float wait, score, residual, f[16];
++	float Total() const { return score + residual; }
++};
++
++static void DuelScore( DuelCandidate &c, const DuelMemory &d, const DuelObservation &o,
++		float eta, float exposure, float bonus ) {
++	const DuelStop *s = c.first >= 0 ? &d.stops[c.first] : NULL;
++	const int span = s ? s->latest - s->earliest : 0;
++	float *f = c.f;
++	f[0] = DuelUnit( eta / 10 );
++	f[1] = s ? DuelUnit( s->value / 100.0f ) : 0;
++	f[2] = s && s->latest ? 1 - DuelUnit( idMath::Fabs( o.now - s->earliest + 1000 * eta ) / 5000 ) : 0;
++	f[3] = !s ? 0 : span ? 1 - DuelUnit( span / 45000.0f ) : s->latest || s->lastPresent ? 1 : 0.72f;
++	f[4] = s && s->slot < 0 && s->value >= 25;
++	f[5] = !s;
++	f[6] = DuelUnit( o.stack / 300.0f );
++	f[7] = DuelSigned( ( o.stack - d.estimate ) / 200.0f );
++	f[8] = DuelSigned( o.margin / 5.0f );
++	f[9] = DuelSigned( ( c.point.z - o.origin.z ) / 256 );
++	f[10] = DuelUnit( exposure );
++	f[11] = d.cueTime ? DuelUnit( 1 - ( o.now - d.cueTime ) / 2400.0f ) *
++		DuelUnit( 1 - ( c.point - d.cuePoint ).Length() / 1024 ) : 0;
++	f[12] = d.lastDeath ? DuelUnit( 1 - ( o.now - d.lastDeath ) / 60000.0f ) *
++		DuelUnit( 1 - ( c.point - d.deathSpot ).Length() / 512 ) : 0;
++	f[13] = DuelUnit( bonus / 100 );
++	static const float aggression[] = { 0.3f, 1, -0.3f, -1 };
++	static const float trap[] = { 0.2f, -0.5f, 1, -0.2f };
++	f[14] = aggression[d.stance];
++	f[15] = trap[d.stance];
++	c.score -= 55 * f[12];
++	switch ( d.stance ) {
++		case CONTROL: c.score += 18 * f[4] + 14 * f[13] + 8 * f[9]; break;
++		case TEMPO: c.score += 34 * f[5] + 15 * f[11] - 40 * f[0]; break;
++		case TRAP: c.score += 22 * f[9] + 24 * f[2] * f[4] + 18 * f[11]; break;
++		case SPLIT: c.score += ( s && s->armor ? 24 : 0 ) - 45 * f[10] - 32 * f[11]; break;
++	}
++	c.residual = bot_proDuelRanker.GetBool() ? DuelRank( duelModel, c.f ) : 0;
++}
++
++static int DuelChoose( const DuelCandidate *rows, int n, DuelMemory &d ) {
++	int best = 0;
++	for ( int i = 1; i < n; ++i ) {
++		if ( rows[i].Total() > rows[best].Total() ) {
++			best = i;
++		}
++	}
++	if ( !bot_proDuelVariety.GetBool() || rows[best].Total() <= 8 ) {
++		return best;
++	}
++	float sum = 0;
++	int chosen = best;
++	for ( int i = 0; i < n; ++i ) {
++		const float gap = rows[i].Total() - rows[best].Total();
++		if ( gap < -6 || ( i != best && ( rows[i].f[10] > 0.5f || rows[i].f[12] > 0.5f ) ) ) {
++			continue;
++		}
++		const float weight = idMath::Exp( gap / 2.5f );
++		sum += weight;
++		d.seed = d.seed * 1664525u + 1013904223u;
++		if ( ( d.seed >> 8 ) * ( sum / 16777216.0f ) < weight ) {
++			chosen = i;
++		}
++	}
++	return chosen;
++}
++
++static void DuelLog( int client, int now, DuelStance stance, const DuelCandidate *rows, int n, int chosen ) {
++	for ( int i = 0; i < n; ++i ) {
++		const float *f = rows[i].f;
++		gameLocal.Printf( "DUEL_CAND %d %d %d %d %d %s %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n",
++			client, now, i, n, chosen, DuelName( stance ), rows[i].score, rows[i].residual,
++			f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15] );
++	}
++}
++
+ void rvBot::ObserveDuel( idPlayer *self ) {
+ 	DuelObservation obs = {};
+ 	obs.now = gameLocal.time;
+@@ -210,6 +336,8 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 		duel.threat = obs.origin + idAngles( 0, cue.sector * 30, 0 ).ToForward() * ( 96 + 192 * cue.range );
+ 		duel.confidence = weight;
+ 		duel.lastEvidence = cue.time;
++		duel.cueTime = cue.time;
++		duel.cuePoint = duel.threat;
+ 		obs.heard = true;
+ 	}
+ 	if ( visible ) {
+@@ -226,6 +354,12 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 		duel.nextPlan = 0;
+ 	}
+ 	duel.lastStack = obs.stack;
++	const bool live = gameLocal.mpGame.GetGameState() && gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON;
++	if ( live && !duel.live ) {
++		duel.review = duel.losses = duel.lastDeath = duel.lastFrag = 0;
++	}
++	duel.live = live;
++	DuelAdapt( duel, obs, clientNum );
+ 	if ( obs.now >= duel.nextPlan || ( obs.heard && duel.nextPlan - obs.now <= 100 ) ) {
+ 		duel.nextPlan = obs.now + duelTuning.planMsec;
+ 		ObserveStops( self, obs );
+@@ -291,12 +425,21 @@ static float DuelValue( const DuelStop &stop, int arrival, float gain, float &wa
+ 	return gain * expected - wait * 24;
+ }
+ 
++static bool DuelMapClear( idPlayer *self, const idVec3 &from, const idVec3 &to ) {
++	const idClip *world = gameLocal.GetEntityClipWorld( self );
++	trace_t trace;
++	collisionModelManager->Translation( &trace, from, to, NULL, mat3_identity, MASK_SOLID | MASK_OPAQUE,
++		world->GetWorldCollisionModel(), vec3_origin, mat3_identity );
++	return trace.fraction >= 1.0f;
++}
++
+ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 	if ( !navMesh.IsValid() || traversalStarted || airRecovering || strafeJumpActive ) {
+ 		return;
+ 	}
+ 	const bool behind = obs.stack < duel.estimate;
+-	outmatched = duel.retreat = behind && duel.lastHit && obs.now - duel.lastHit < 1250;
++	outmatched = duel.retreat = ( behind || duel.stance == SPLIT ) && duel.lastHit &&
++		obs.now - duel.lastHit < ( duel.stance == SPLIT ? 2400 : 1250 );
+ 	const float pressure = obs.remaining > 0 && obs.remaining < 60000 ? 1.5f : 1;
+ 	const float caution = ( obs.margin > 0 ? pressure : 1 ) * ( behind ? 1.6f : 1 );
+ 	const float belief = duel.confidence * Max( 0.0f, 1 - ( obs.now - duel.lastEvidence ) / 2400.0f );
+@@ -330,9 +473,8 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 			gain[i] += belief * Min( 35.0f, ( duel.threat - s.origin ).Length() / 25 );
+ 		}
+ 	}
+-	float best = -idMath::INFINITY;
+-	int first = -1, second = -1;
+-	float bestWait = 0;
++	DuelCandidate rows[DuelMemory::capacity + 1];
++	int n = 0;
+ 	for ( int i = 0; i < count; ++i ) {
+ 		if ( gain[i] <= 0 ) {
+ 			continue;
+@@ -341,9 +483,8 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 		float wait;
+ 		const int arrival = obs.now + int( 1000 * travel[i] );
+ 		float score = DuelValue( a, arrival, gain[i], wait ) - 14 * travel[i];
+-		if ( belief && DuelClear( self, duel.threat + eyeHeight, a.origin + eyeHeight ) ) {
+-			score -= belief * 30 * caution;
+-		}
++		const float exposure = belief && DuelMapClear( self, duel.threat + eyeHeight, a.origin + eyeHeight ) ? belief : 0;
++		score -= exposure * 30 * caution;
+ 		if ( i == duel.target && pathCorner < path.Num() ) {
+ 			score += 16;
+ 		}
+@@ -363,30 +504,47 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 			}
+ 		}
+ 		score += 0.52f * bonus;
+-		if ( score > best ) {
+-			best = score;
+-			first = i;
+-			second = next;
+-			bestWait = wait;
+-		}
++		DuelCandidate &c = rows[n++];
++		c = { i, next, a.origin, wait, score, 0, {} };
++		DuelScore( c, duel, obs, travel[i], exposure, bonus );
+ 	}
+-	idVec3 dest = first >= 0 ? duel.stops[first].origin : obs.origin;
+-	if ( belief && !duel.retreat ) {
++	const bool failedIntercept = duel.target == -2 && repathFailures && obs.now - pathTime < 1000;
++	if ( belief && !duel.retreat && duel.stance != SPLIT && !failedIntercept ) {
+ 		const int exit = navMesh.FindNearestNode( duel.threat, 384 );
+ 		if ( exit >= 0 ) {
+ 			const idVec3 point = navMesh.GetNode( exit ).origin;
++			const float eta = ( point - obs.origin ).Length() / speed;
+ 			const float odds = belief * ( behind ? 0.4f : 1.0f );
+-			const float intercept = odds * 135 * ( obs.margin < 0 ? pressure : 1 ) -
+-				14 * ( point - obs.origin ).Length() / speed;
+-			if ( intercept > best && navMesh.IsReachable( obs.origin, point ) ) {
+-				first = -2;
+-				dest = point;
++			const float score = odds * 135 * ( obs.margin < 0 ? pressure : 1 ) - 14 * eta;
++			if ( navMesh.NodeCanReach( navMesh.SnapNode( obs.origin ), exit ) ) {
++				DuelCandidate &c = rows[n++];
++				c = { -2, -1, point, 0, score, 0, {} };
++				DuelScore( c, duel, obs, eta, belief, 0 );
+ 			}
+ 		}
+ 	}
+-	if ( first == -1 ) {
++	if ( !n ) {
+ 		return;
+ 	}
++	const int chosen = DuelChoose( rows, n, duel );
++	if ( bot_duelStats.GetInteger() >= 2 ) {
++		DuelLog( clientNum, obs.now, duel.stance, rows, n, chosen );
++	}
++	const DuelCandidate &pick = rows[chosen];
++	const int first = pick.first, second = pick.second;
++	const float bestWait = pick.wait;
++	const idVec3 dest = pick.point;
++	const bool trap = duel.stance == TRAP && ( pick.f[11] > 0.2f || pick.f[2] * pick.f[4] > 0.5f );
++	const bool deny = duel.stance == CONTROL && obs.margin > 0 && pick.f[4] && bestWait > 0 && bestWait < 1;
++	if ( obs.contact || duel.retreat ) {
++		duel.holdUntil = 0;
++	}
++	if ( !obs.contact && !duel.retreat && ( trap || deny ) && obs.now >= duel.nextHold &&
++		 ( dest - obs.origin ).Length() < 384 && obs.origin.z >= dest.z - 24 &&
++		 DuelMapClear( self, obs.origin + eyeHeight, dest + eyeHeight ) ) {
++		duel.holdUntil = obs.now + ( trap ? 780 : 320 );
++		duel.nextHold = obs.now + 3600;
++	}
+ 	if ( first == duel.target && pathCorner < path.Num() && ( dest - goalOrigin ).LengthSqr() < Square( 96.0f ) ) {
+ 		return;
+ 	}
+@@ -403,7 +561,7 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
+ 	if ( belief && ( duel.retreat || bestWait > 0.35f ) ) {
+ 		for ( int k = path.Num() - 2; k > pathCorner; --k ) {
+ 			const idVec3 cover = path[k].origin;
+-			if ( path[k].travelType == NAVTRAVEL_WALK && !DuelClear( self, duel.threat + eyeHeight, cover + eyeHeight ) ) {
++			if ( path[k].travelType == NAVTRAVEL_WALK && !DuelMapClear( self, duel.threat + eyeHeight, cover + eyeHeight ) ) {
+ 				if ( Repath( self, cover, true ) ) {
+ 					goalOrigin = cover;
+ 				}
+diff --git a/src/game/bots/DuelRanker.h b/src/game/bots/DuelRanker.h
+new file mode 100644
+index 0000000..dff15f5
+--- /dev/null
++++ b/src/game/bots/DuelRanker.h
+@@ -0,0 +1,39 @@
++#pragma once
++
++static constexpr int OPTION_C_FEATURE_VERSION = 1;
++
++struct OptionCModel {
++	int featureVersion;
++	const char *modelHash;
++	bool enabled;
++	float weights[1089];
++};
++
++#include "DuelRankerWeights.inc"
++
++template<int Inputs, int Outputs>
++static const float *DuelHidden( const float *w, const float (&input)[Inputs], float (&output)[Outputs] ) {
++	const float *bias = w + Inputs * Outputs;
++	for ( int i = 0; i < Outputs; ++i ) {
++		float sum = bias[i];
++		for ( float x : input ) {
++			sum += x * *w++;
++		}
++		output[i] = sum > 0 ? sum : 0;
++	}
++	return bias + Outputs;
++}
++
++static float DuelRank( const OptionCModel &model, const float (&features)[16] ) {
++	if ( !model.enabled || model.featureVersion != OPTION_C_FEATURE_VERSION ) {
++		return 0;
++	}
++	float first[32], second[16];
++	const float *w = DuelHidden( model.weights, features, first );
++	w = DuelHidden( w, first, second );
++	float result = w[16];
++	for ( float x : second ) {
++		result += x * *w++;
++	}
++	return result;
++}
+diff --git a/src/game/bots/DuelRankerWeights.inc b/src/game/bots/DuelRankerWeights.inc
+new file mode 100644
+index 0000000..76f6169
+--- /dev/null
++++ b/src/game/bots/DuelRankerWeights.inc
+@@ -0,0 +1,26 @@
++static constexpr OptionCModel DuelBaseline() {
++	OptionCModel m = { 1, "baseline-v1", true, {} };
++	for ( int i = 0; i < 16; ++i ) {
++		m.weights[i * 16 + i] = 1;
++		m.weights[544 + i * 32 + i] = 1;
++	}
++	m.weights[2 * 16 + 3] = 1;
++	m.weights[2 * 16 + 4] = 1;
++	m.weights[512 + 2] = -2;
++	m.weights[5 * 16 + 7] = 1;
++	m.weights[5 * 16 + 14] = 0.5f;
++	m.weights[512 + 5] = -1;
++	m.weights[11 * 16 + 15] = 0.5f;
++	m.weights[512 + 11] = -0.5f;
++	float *out = m.weights + 1072;
++	out[0] = -6;
++	out[2] = 8;
++	out[5] = 6;
++	out[9] = 3;
++	out[10] = -5;
++	out[11] = 4;
++	out[12] = -10;
++	out[13] = 4;
++	return m;
++}
++static const OptionCModel duelModel = DuelBaseline();
+diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
+index f20e7df..0e1300b 100644
+--- a/src/game/bots/NavMesh.cpp
++++ b/src/game/bots/NavMesh.cpp
+@@ -2835,9 +2835,11 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 
+ 	idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+ 	for ( int step = 0; step < steps; step++ ) {
+-		// Frame 0 carries upmove = 127 in CmdScale, reducing horizontal wishspeed.
+-		const float frameWishSpeed = ( step == 0 ) ? ( pro ? DuelLaunchSpeed( effectiveWish ) : effectiveWish * 0.75f ) : effectiveWish;
+-		const idVec3 wish = NavStrafeJumpWish( speed, dir, strafeSide, frameWishSpeed, dt );
++		const int elapsed = step * idMath::Ftoi( dt * 1000 + 0.5f );
++		const float scale = pro ? ( elapsed < DUEL_PULSE_MSEC ? DuelLaunchSpeed( 1 ) : 1 ) : ( step ? 1 : 0.75f );
++		const float frameWishSpeed = effectiveWish * scale;
++		const float side = pro ? DuelSide( strafeSide, elapsed ) : strafeSide;
++		const idVec3 wish = NavStrafeJumpWish( speed, dir, side, frameWishSpeed, dt );
+ 		const float add = frameWishSpeed - speed * wish;
+ 		if ( add > 0.0f ) {
+ 			speed += wish * Min( add, NAV_PAD_AIR_ACCELERATE * dt * frameWishSpeed );
+diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
+index 6f5f246..980f92e 100644
+--- a/src/game/bots/NavMesh.h
++++ b/src/game/bots/NavMesh.h
+@@ -118,6 +118,10 @@ ID_INLINE bool NavAirSteer( const idVec3 &origin, const idVec3 &velocity, const
+ // every proven strafe-jump trajectory matches the executed commands.
+ //----------------------------------------------------------------
+ static const int DUEL_JUMP_AXIS = 10;
++static const int DUEL_PULSE_MSEC = 143;
++ID_INLINE float DuelSide( float initial, int elapsed ) {
++	return ( elapsed / 440 ) % 2 ? -initial : initial;
++}
+ ID_INLINE float DuelLaunchSpeed( float speed ) {
+ 	return speed * 127.0f / idMath::Sqrt( 127.0f * 127.0f + DUEL_JUMP_AXIS * DUEL_JUMP_AXIS );
+ }

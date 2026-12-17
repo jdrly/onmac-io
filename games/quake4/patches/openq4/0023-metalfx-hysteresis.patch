@@ -1,0 +1,207 @@
+diff --git a/src/renderer/TemporalPresentation.cpp b/src/renderer/TemporalPresentation.cpp
+index 32d1baa..d2081b8 100644
+--- a/src/renderer/TemporalPresentation.cpp
++++ b/src/renderer/TemporalPresentation.cpp
+@@ -19,18 +19,12 @@ idCVar r_dynamicResolutionTargetMsec( "r_dynamicResolutionTargetMsec", "0",
+ idCVar r_dynamicResolutionTargetUtilization( "r_dynamicResolutionTargetUtilization", "100",
+ 	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+ 	"percentage of the presentation interval available to renderer GPU work", 50, 100 );
+-idCVar r_dynamicResolutionDropStep( "r_dynamicResolutionDropStep", "5",
++idCVar r_dynamicResolutionRaiseFrames( "r_dynamicResolutionRaiseFrames", "60",
+ 	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+-	"maximum percentage-point reduction per newly retired over-budget sample", 1, 50 );
+-idCVar r_dynamicResolutionRaiseStep( "r_dynamicResolutionRaiseStep", "2",
++	"new retired under-budget samples required before increasing scene scale", 60, 1000 );
++idCVar r_dynamicResolutionRaiseThreshold( "r_dynamicResolutionRaiseThreshold", "80",
+ 	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+-	"percentage-point increase after a complete under-budget streak", 1, 25 );
+-idCVar r_dynamicResolutionRaiseFrames( "r_dynamicResolutionRaiseFrames", "30",
+-	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+-	"new retired under-budget samples required before increasing scene scale", 1, 1000 );
+-idCVar r_dynamicResolutionRaiseThreshold( "r_dynamicResolutionRaiseThreshold", "85",
+-	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+-	"target-budget percentage below which a sample contributes to scale recovery", 1, 99 );
++	"target-budget percentage below which a sample contributes to scale recovery", 1, 80 );
+ idCVar r_dynamicResolutionAlignment( "r_dynamicResolutionAlignment", "8",
+ 	CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
+ 	"scene-target dimension alignment in pixels", 1, 256 );
+@@ -811,8 +805,9 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
+ 	config.enabled = dynamicResolutionRequested;
+ 	config.minimumScalePercent = minimumScalePercent;
+ 	config.maximumScalePercent = maximumScalePercent;
+-	config.dropStepPercent = r_dynamicResolutionDropStep.GetInteger();
+-	config.raiseStepPercent = r_dynamicResolutionRaiseStep.GetInteger();
++	config.dropFrames = 4;
++	config.dropStepPercent = 5;
++	config.raiseStepPercent = 5;
+ 	config.raiseFrames = r_dynamicResolutionRaiseFrames.GetInteger();
+ 	config.raiseThresholdPercent = r_dynamicResolutionRaiseThreshold.GetInteger();
+ 	config.missingSampleResetFrames = r_dynamicResolutionMissingSampleReset.GetInteger();
+diff --git a/src/renderer/TemporalPresentationCore.h b/src/renderer/TemporalPresentationCore.h
+index 02bf1e9..94977db 100644
+--- a/src/renderer/TemporalPresentationCore.h
++++ b/src/renderer/TemporalPresentationCore.h
+@@ -27,6 +27,7 @@ typedef struct temporalResolutionConfig_s {
+ 	bool		enabled;
+ 	int		minimumScalePercent;
+ 	int		maximumScalePercent;
++	int		dropFrames;
+ 	int		dropStepPercent;
+ 	int		raiseStepPercent;
+ 	int		raiseFrames;
+@@ -58,6 +59,7 @@ typedef struct temporalResolutionState_s {
+ 	int		nativeWidth;
+ 	int		nativeHeight;
+ 	int		currentScalePercent;
++	int		aboveBudgetFrames;
+ 	int		belowBudgetFrames;
+ 	int		missingSampleFrames;
+ 	std::uint64_t	processedSamples;
+@@ -89,6 +91,7 @@ inline void TemporalResolutionCore_Initialize( temporalResolutionState_t &state
+ 	state.nativeWidth = 0;
+ 	state.nativeHeight = 0;
+ 	state.currentScalePercent = 100;
++	state.aboveBudgetFrames = 0;
+ 	state.belowBudgetFrames = 0;
+ 	state.missingSampleFrames = 0;
+ 	state.processedSamples = 0;
+@@ -109,6 +112,8 @@ inline std::uint64_t TemporalResolutionCore_MixSignature(
+ inline std::uint64_t TemporalResolutionCore_ConfigSignature(
+ 		const temporalResolutionConfig_t &config ) {
+ 	std::uint64_t signature = UINT64_C( 0xcbf29ce484222325 );
++	signature = TemporalResolutionCore_MixSignature( signature,
++		static_cast<std::uint64_t>( config.dropFrames ) );
+ 	signature = TemporalResolutionCore_MixSignature( signature,
+ 		static_cast<std::uint64_t>( config.minimumScalePercent ) );
+ 	signature = TemporalResolutionCore_MixSignature( signature,
+@@ -181,6 +186,7 @@ inline temporalResolutionOutput_t TemporalResolutionCore_Update(
+ 		10, 100, config.minimumScalePercent );
+ 	config.maximumScalePercent = TemporalResolutionCore_ClampInt(
+ 		config.minimumScalePercent, 100, config.maximumScalePercent );
++	config.dropFrames = TemporalResolutionCore_ClampInt( 1, 1000, config.dropFrames );
+ 	config.dropStepPercent = TemporalResolutionCore_ClampInt(
+ 		1, 50, config.dropStepPercent );
+ 	config.raiseStepPercent = TemporalResolutionCore_ClampInt(
+@@ -206,6 +212,7 @@ inline temporalResolutionOutput_t TemporalResolutionCore_Update(
+ 		state.initialized = false;
+ 		state.sampleIdentityValid = false;
+ 		state.currentScalePercent = config.maximumScalePercent;
++		state.aboveBudgetFrames = 0;
+ 		state.belowBudgetFrames = 0;
+ 		state.missingSampleFrames = 0;
+ 		output.decision = TEMPORAL_RESOLUTION_DECISION_DISABLED;
+@@ -256,6 +263,7 @@ inline temporalResolutionOutput_t TemporalResolutionCore_Update(
+ 		state.nativeWidth = nativeWidth;
+ 		state.nativeHeight = nativeHeight;
+ 		state.currentScalePercent = config.maximumScalePercent;
++		state.aboveBudgetFrames = 0;
+ 		state.belowBudgetFrames = 0;
+ 		state.missingSampleFrames = 0;
+ 		state.discontinuityResets++;
+@@ -266,6 +274,7 @@ inline temporalResolutionOutput_t TemporalResolutionCore_Update(
+ 		state.generation = sample.generation;
+ 		state.lastSampleFrame = sample.valid ? sample.frameNumber : -1;
+ 		state.currentScalePercent = config.maximumScalePercent;
++		state.aboveBudgetFrames = 0;
+ 		state.belowBudgetFrames = 0;
+ 		state.missingSampleFrames = 0;
+ 		state.discontinuityResets++;
+@@ -285,6 +294,7 @@ inline temporalResolutionOutput_t TemporalResolutionCore_Update(
+ 		state.missingSampleFrames++;
+ 		if ( state.missingSampleFrames >= config.missingSampleResetFrames ) {
+ 			state.currentScalePercent = config.maximumScalePercent;
++			state.aboveBudgetFrames = 0;
+ 			state.belowBudgetFrames = 0;
+ 			state.missingSampleFrames = 0;
+ 			state.discontinuityResets++;
+@@ -299,24 +309,26 @@ inline temporalResolutionOutput_t TemporalResolutionCore_Update(
+ 		output.sampleConsumed = true;
+ 
+ 		const int previousScale = state.currentScalePercent;
+-		if ( sample.elapsedMicroseconds > config.targetMicroseconds ) {
+-			const int sampledScaleTarget = TemporalResolutionCore_ClampInt(
+-				config.minimumScalePercent, config.maximumScalePercent,
+-				sample.scalePercent - config.dropStepPercent );
+-			state.currentScalePercent = state.currentScalePercent < sampledScaleTarget
+-				? state.currentScalePercent : sampledScaleTarget;
++		if ( sample.scalePercent != previousScale ) {
++			output.decision = TEMPORAL_RESOLUTION_DECISION_HOLD;
++		} else if ( sample.elapsedMicroseconds > config.targetMicroseconds ) {
+ 			state.belowBudgetFrames = 0;
+-			if ( state.currentScalePercent < previousScale ) {
+-				state.droppedScaleChanges++;
+-				output.decision = TEMPORAL_RESOLUTION_DECISION_DROP;
+-			} else {
+-				output.decision = TEMPORAL_RESOLUTION_DECISION_HOLD;
++			output.decision = TEMPORAL_RESOLUTION_DECISION_HOLD;
++			if ( ++state.aboveBudgetFrames >= config.dropFrames ) {
++				state.aboveBudgetFrames = 0;
++				state.currentScalePercent = TemporalResolutionCore_ClampInt(
++					config.minimumScalePercent, config.maximumScalePercent,
++					sample.scalePercent - config.dropStepPercent );
++				if ( state.currentScalePercent < previousScale ) {
++					state.droppedScaleChanges++;
++					output.decision = TEMPORAL_RESOLUTION_DECISION_DROP;
++				}
+ 			}
+ 		} else {
++			state.aboveBudgetFrames = 0;
+ 			const std::uint64_t raiseThreshold = TemporalResolutionCore_PercentOf(
+ 				config.targetMicroseconds, config.raiseThresholdPercent );
+-			if ( sample.elapsedMicroseconds < raiseThreshold
+-					&& sample.scalePercent == state.currentScalePercent ) {
++			if ( sample.elapsedMicroseconds < raiseThreshold ) {
+ 				state.belowBudgetFrames++;
+ 				if ( state.belowBudgetFrames >= config.raiseFrames ) {
+ 					state.belowBudgetFrames = 0;
+diff --git a/tools/tests/native/TemporalPresentationCoreTest.cpp b/tools/tests/native/TemporalPresentationCoreTest.cpp
+index a011695..652ae62 100644
+--- a/tools/tests/native/TemporalPresentationCoreTest.cpp
++++ b/tools/tests/native/TemporalPresentationCoreTest.cpp
+@@ -21,6 +21,7 @@ static temporalResolutionConfig_t DefaultConfig() {
+ 	config.enabled = true;
+ 	config.minimumScalePercent = 50;
+ 	config.maximumScalePercent = 100;
++	config.dropFrames = 1;
+ 	config.dropStepPercent = 10;
+ 	config.raiseStepPercent = 2;
+ 	config.raiseFrames = 3;
+@@ -46,7 +47,38 @@ static temporalResolutionSample_t Sample( int frame, std::uint32_t generation,
+ 	return sample;
+ }
+ 
++static void TestSustainedLoad() {
++	temporalResolutionState_t state;
++	TemporalResolutionCore_Initialize( state );
++	temporalResolutionConfig_t config = DefaultConfig();
++	config.targetMicroseconds = 4167;
++	config.dropFrames = 4;
++	config.dropStepPercent = config.raiseStepPercent = 5;
++	config.raiseFrames = 60;
++	config.raiseThresholdPercent = 80;
++	int frame = 0;
++	auto step = [&]( int usec, int scale ) {
++		return TemporalResolutionCore_Update( state, config, Sample( frame++, 1, usec, scale ),
++			3840, 2160, false, false ).scalePercent;
++	};
++	for ( int i = 0; i < 240; ++i ) {
++		Check( step( i % 17 ? 2100 : 15000, 100 ) == 100, "isolated spikes must hold native" );
++	}
++	for ( int scale = 100; scale > 50; scale -= 5 ) {
++		for ( int i = 0; i < 3; ++i ) {
++			Check( step( 5000, scale ) == scale, "short overload must hold" );
++		}
++		Check( step( 5000, scale ) == scale - 5, "sustained overload must drop one step" );
++		Check( step( 5000, scale ) == scale - 5, "queued sample must not count towards next step" );
++	}
++	for ( int i = 0; i < 59; ++i ) {
++		Check( step( 2100, 50 ) == 50, "early recovery" );
++	}
++	Check( step( 2100, 50 ) == 55, "sustained headroom must recover one step" );
++}
++
+ int main() {
++	TestSustainedLoad();
+ 	temporalResolutionState_t state;
+ 	TemporalResolutionCore_Initialize( state );
+ 	temporalResolutionConfig_t config = DefaultConfig();

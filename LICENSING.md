@@ -9,6 +9,7 @@ This monorepo combines open-source native macOS game ports, a shared SwiftUI lau
 | `games/quake/` | Quake Metal renderer (`q1mtl/`), ezQuake patches, scripts, launcher integration | GPL-2.0-or-later | [`games/quake/LICENSE`](games/quake/LICENSE) |
 | `games/quake2/` | Quake II Metal renderer (`q2mtl/`), Q2PRO patches, scripts, launcher integration | GPL-2.0-or-later | [`games/quake2/LICENSE`](games/quake2/LICENSE) |
 | `games/quake3/` | Quake III Arena Metal renderer (`q3mtl/`), Quake3e patches, scripts, launcher integration | GPL-2.0-or-later | [`games/quake3/LICENSE`](games/quake3/LICENSE) |
+| `games/quake4/` | Quake 4 Metal 3 renderer (`q4mtl/`), openQ4 patches, `q4proto` tests, scripts, launcher integration | GPL-3.0-or-later | [`games/quake4/LICENSE`](games/quake4/LICENSE) |
 | `games/quake-live/` | Quake Live Metal renderer (`renderermtl/`), ioquakezero patches, scripts, launcher integration | GPL-2.0-or-later | [`games/quake-live/LICENSE`](games/quake-live/LICENSE) |
 | `games/shared/scripts/` | Shared game build, bundle check, Sparkle, and release scripts | GPL-2.0-or-later | [`games/shared/LICENSE`](games/shared/LICENSE) |
 | `games/shared/applauncher/` | Standalone C app launcher (`applauncher.c`), handover header, flip-trace reader | LGPL-2.1-or-later | [`games/shared/applauncher/LICENSE`](games/shared/applauncher/LICENSE) |
@@ -30,12 +31,13 @@ Packaged macOS apps and web packages bundle or statically link the following thi
 | `ezQuake` | Quake (`games/quake/`) | GPL-2.0-or-later |
 | `Q2PRO` | Quake II (`games/quake2/`) | GPL-2.0-or-later |
 | `Quake3e` | Quake III Arena (`games/quake3/`) | GPL-2.0-or-later |
+| `openQ4` | Quake 4 (`games/quake4/`) | GPL-3.0-or-later + DOOM 3 Additional Terms (`src/game/` under Quake 4 SDK EULA) |
 | `ioquakezero` | Quake Live (`games/quake-live/`) | GPL-2.0-or-later |
 | `SDL2` | Quake, Quake II | zlib License |
-| `SDL3` | Quake III Arena, Quake Live | zlib License |
+| `SDL3` | Quake III Arena, Quake 4, Quake Live | zlib License |
 | `Sparkle` | Native macOS app auto-updater | MIT License |
 | `Barlow Condensed` | `games/shared/kit/Resources/Fonts/`, `packages/shared/src/assets/` | SIL OFL 1.1 (`BarlowCondensed-OFL.txt`) |
-| `OpenAL Soft` | Quake II (`games/quake2/`) | LGPL-2.0-or-later |
+| `OpenAL Soft` | Quake II (`games/quake2/`), Quake 4 (`games/quake4/`) | LGPL-2.0-or-later |
 | `libpng` | Quake II (and Quake ezQuake static deps) | libpng License |
 | `zlib-ng` | Quake II | zlib License |
 | `Noto Sans Mono`, `Chakra Petch`, `Russo One`, `Rajdhani` | Quake II HUD themes (`games/quake2/assets/q2-hud/fonts/`) | SIL OFL 1.1 |
@@ -65,6 +67,7 @@ Provenance and SHA-256 digests for per-game assets are documented in each game's
 - [`games/quake/ART.md`](games/quake/ART.md)
 - [`games/quake2/ART.md`](games/quake2/ART.md)
 - [`games/quake3/ART.md`](games/quake3/ART.md)
+- [`games/quake4/ART.md`](games/quake4/ART.md)
 - [`games/quake-live/ART.md`](games/quake-live/ART.md)
 
 ## Trademark Disclaimer

@@ -1,0 +1,429 @@
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index a48cc31..3bf7886 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Base esq."
+ 	"#str_600056"	"Base"
+ 	"#str_600057"	"Base dir."
+-	"#str_600058"	"Arraste para mover / Option sem ajuste / Setas 1 dp / Shift 8 dp"
++	"#str_600058"	"Arraste para mover / Option sem ajuste / Setas 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Exemplo"
+ 	"#str_600060"	"HUD ao vivo"
+ 	"#str_600061"	"Sobreposição"
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index b9e0b5b..cf1eeec 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Vlevo dole"
+ 	"#str_600056"	"Dole"
+ 	"#str_600057"	"Vpravo dole"
+-	"#str_600058"	"Přetáhnout myší / Option bez přichycení / Šipky 1 dp / Shift 8 dp"
++	"#str_600058"	"Přetáhnout myší / Option bez přichycení / Šipky 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Ukázka"
+ 	"#str_600060"	"Živý HUD"
+ 	"#str_600061"	"Překryv"
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index fe73750..b066bbf 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Bottom left"
+ 	"#str_600056"	"Bottom"
+ 	"#str_600057"	"Bottom right"
+-	"#str_600058"	"Drag to move   /   Option for free movement   /   Arrows 1 dp   /   Shift 8 dp"
++	"#str_600058"	"Drag to move   /   Option for free movement   /   Arrows 1 dp   /   Shift {step} dp"
+ 	"#str_600059"	"Samples"
+ 	"#str_600060"	"Live HUD"
+ 	"#str_600061"	"Overlap"
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index 7f5c4ff..4210dff 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -2812,7 +2812,7 @@
+ 	"#str_600055"	"Bas gauche"
+ 	"#str_600056"	"Bas"
+ 	"#str_600057"	"Bas droit"
+-	"#str_600058"	"Glisser / Option sans aimantation / Flèches 1 dp / Maj 8 dp"
++	"#str_600058"	"Glisser / Option sans aimantation / Flèches 1 dp / Maj {step} dp"
+ 	"#str_600059"	"Exemple"
+ 	"#str_600060"	"HUD réel"
+ 	"#str_600061"	"Chevauchement"
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index 594cd51..8213832 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Unten links"
+ 	"#str_600056"	"Unten"
+ 	"#str_600057"	"Unten rechts"
+-	"#str_600058"	"Ziehen / Option ohne Raster / Pfeile 1 dp / Umschalt 8 dp"
++	"#str_600058"	"Ziehen / Option ohne Raster / Pfeile 1 dp / Umschalt {step} dp"
+ 	"#str_600059"	"Beispiel"
+ 	"#str_600060"	"Live-HUD"
+ 	"#str_600061"	"Überlappt"
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 14160cb..3a9f0f0 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Bal lent"
+ 	"#str_600056"	"Lent"
+ 	"#str_600057"	"Jobb lent"
+-	"#str_600058"	"Húzás / Option szabad mozgatás / Nyilak 1 dp / Shift 8 dp"
++	"#str_600058"	"Húzás / Option szabad mozgatás / Nyilak 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Minta"
+ 	"#str_600060"	"Élő HUD"
+ 	"#str_600061"	"Átfedés"
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index 3df8b4c..b54eed5 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -2812,7 +2812,7 @@
+ 	"#str_600055"	"Basso sx"
+ 	"#str_600056"	"Basso"
+ 	"#str_600057"	"Basso dx"
+-	"#str_600058"	"Trascina / Option senza aggancio / Frecce 1 dp / Maiusc 8 dp"
++	"#str_600058"	"Trascina / Option senza aggancio / Frecce 1 dp / Maiusc {step} dp"
+ 	"#str_600059"	"Esempio"
+ 	"#str_600060"	"HUD reale"
+ 	"#str_600061"	"Sovrapposto"
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index b7a13e3..a703bd3 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -2862,7 +2862,7 @@
+ 	"#str_600055"	"Dół lewy"
+ 	"#str_600056"	"Dół"
+ 	"#str_600057"	"Dół prawy"
+-	"#str_600058"	"Przeciągnij / Option bez siatki / Strzałki 1 dp / Shift 8 dp"
++	"#str_600058"	"Przeciągnij / Option bez siatki / Strzałki 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Przykład"
+ 	"#str_600060"	"HUD gry"
+ 	"#str_600061"	"Nakładanie"
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index d659001..6b6fd04 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Слева внизу"
+ 	"#str_600056"	"Снизу"
+ 	"#str_600057"	"Справа внизу"
+-	"#str_600058"	"Перетащите / Option без привязки / Стрелки 1 dp / Shift 8 dp"
++	"#str_600058"	"Перетащите / Option без привязки / Стрелки 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Пример"
+ 	"#str_600060"	"HUD игры"
+ 	"#str_600061"	"Перекрытие"
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index a5bc7ee..9621113 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Abajo izq."
+ 	"#str_600056"	"Abajo"
+ 	"#str_600057"	"Abajo der."
+-	"#str_600058"	"Arrastra / Option sin ajuste / Flechas 1 dp / Mayús 8 dp"
++	"#str_600058"	"Arrastra / Option sin ajuste / Flechas 1 dp / Mayús {step} dp"
+ 	"#str_600059"	"Muestra"
+ 	"#str_600060"	"HUD real"
+ 	"#str_600061"	"Superpuesto"
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index 612936d..b6c5aee 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Sol alt"
+ 	"#str_600056"	"Alt"
+ 	"#str_600057"	"Sağ alt"
+-	"#str_600058"	"Sürükle / Option serbest hareket / Oklar 1 dp / Shift 8 dp"
++	"#str_600058"	"Sürükle / Option serbest hareket / Oklar 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Örnek"
+ 	"#str_600060"	"Canlı HUD"
+ 	"#str_600061"	"Çakışma"
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index 9e5c3c9..fbb2395 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -2798,7 +2798,7 @@
+ 	"#str_600055"	"Ліворуч внизу"
+ 	"#str_600056"	"Внизу"
+ 	"#str_600057"	"Праворуч внизу"
+-	"#str_600058"	"Перетягніть / Option без прив’язки / Стрілки 1 dp / Shift 8 dp"
++	"#str_600058"	"Перетягніть / Option без прив’язки / Стрілки 1 dp / Shift {step} dp"
+ 	"#str_600059"	"Приклад"
+ 	"#str_600060"	"HUD гри"
+ 	"#str_600061"	"Перекриття"
+diff --git a/src/ui/HudEditor.inl b/src/ui/HudEditor.inl
+index 3033e3a..2ad453a 100644
+--- a/src/ui/HudEditor.inl
++++ b/src/ui/HudEditor.inl
+@@ -1,6 +1,7 @@
+ // Included by RetainedHud.cpp. The session keeps the settings GUI active and
+ // owns input inhibition. Only this object and its three private views are modal.
+ #include "HudEditor.h"
++#include "../sys/KeyEventMetadata.h"
+ #include "../framework/SettingsPersistence.h"
+ #include "retained/HudPlacement.h"
+ #include "../framework/UsercmdGen.h"
+@@ -36,6 +37,7 @@ Variables vars[]={GROUP("Status"),GROUP("Inventory"),GROUP("Pickups"),GROUP("Pow
+ 	GROUP("Standing"),GROUP("Match"),GROUP("Feed")};
+ #undef GROUP
+ idCVar grid("ui_hudEditorGrid","0",Flags,"Show grid in HUD editor",0,1);
++idCVar gridSize("ui_hudEditorGridSize","16",Flags,"HUD editor grid spacing in dp",4,64);
+ idCVar snap("ui_hudEditorSnap","1",Flags,"Snap to grid and HUD guides",0,1);
+ idCVar mode("ui_hudInventoryMode","-1",Flags,"-1 stock, 0 above status, 1 horizontal, 2 vertical",-1,2);
+ const char* names[]={"status","inventory","pickups","powerups","standing","match","feed"};
+@@ -43,7 +45,7 @@ const char* names[]={"status","inventory","pickups","powerups","standing","match
+ Profile Read() {
+ 	Profile p;
+ 	for (int i=0;i<Count;++i) p.items[i]=vars[i].Read();
+-	p.grid=grid.GetInteger(); p.snap=snap.GetInteger();
++	p.grid=grid.GetInteger(); p.gridSize=GridStep(gridSize.GetInteger()); p.snap=snap.GetInteger();
+ 	p.orientation=mode.GetInteger();
+ 	p.layout=ui_hudLayout.GetInteger();
+ 	p.strip=ui_hudWeaponStrip.GetBool()?(ui_hudWeaponStripPersistent.GetBool()?2:1):0;
+@@ -52,7 +54,7 @@ Profile Read() {
+ }
+ void Commit(const Profile& p) {
+ 	for (int i=0;i<Count;++i) vars[i].Write(p.items[i]);
+-	grid.SetInteger(p.grid); snap.SetInteger(p.snap);
++	grid.SetInteger(p.grid); gridSize.SetInteger(p.gridSize); snap.SetInteger(p.snap);
+ 	mode.SetInteger(p.orientation);
+ 	ui_hudLayout.SetInteger(p.layout);
+ 	ui_hudWeaponStrip.SetBool(p.strip!=0);
+@@ -96,27 +98,29 @@ struct Cache {
+ };
+ 
+ enum Action { None, Select, Preset, Collapse, Sample, Undo, Redo, Reset, Cancel, Apply,
+-	Grid, SnapEnabled, ResetOne, Toggle, HideBackground, HideIcons, FontScale, Orient, Rotate, CenterH, CenterV, Anchor, X, Y, Scale, Alpha };
++	Grid, GridSize, SnapEnabled, ResetOne, Toggle, HideBackground, HideIcons, FontScale, Orient, Rotate, CenterH, CenterV, Anchor, X, Y, Scale, Alpha };
+ struct Button { Rect box; Action action; int param; };
+ struct Editor {
+ 	idUserInterface *parent=nullptr,*chrome=nullptr,*marine=nullptr,*mp=nullptr;
+ 	Cache sampleCache[2];
+ 	Profile draft=Read(),before;
+ 	Profile history[33];
+-	int cursor=0,last=0,selected=Status;
++	int cursor=0,last=0,selected=Status,nudgeKey=0;
+ 	bool collapsed=false,live=false,samples=false,drag=false,ready=false;
+ 	float grabX=0,grabY=0,mx=0,my=0,guideX=-1,guideY=-1;
+ 	Canvas canvas;
+ 	Placement resolved[Count];
+-	Button buttons[48];
++	static constexpr int buttonCapacity=50;
++	Button buttons[buttonCapacity];
+ 	int buttonCount=0;
+ 	int liveSlots=11,liveType=1;
+ 	bool sampleDraw=false,writeFailed=false;
+ 	~Editor() {
+ 		for (auto* gui:{chrome,marine,mp}) if (gui) uiManager->DeAlloc(gui);
+ 	}
+-	void Record() {
++	void Record(bool coalesce=false) {
+ 		if (history[cursor]==draft) return;
++		if (coalesce) { history[cursor]=draft; return; }
+ 		if (cursor==32) {
+ 			std::move(history+1,history+33,history);
+ 			--cursor;
+@@ -147,8 +151,7 @@ struct Editor {
+ 	float Snap(float pos,float extent,bool y,float& guide) {
+ 		guide=-1;
+ 		if (!draft.snap || idKeyInput::IsDown(K_ALT) || idKeyInput::IsDown(K_RIGHT_ALT)) return pos;
+-		const float center=(y?canvas.view.height:canvas.view.width)*.5f;
+-		float distance=4.01f,result=center+std::round((pos-center)/8)*8;
++		float distance=4.01f,result=draft.SnapToGrid(pos,y?canvas.view.height:canvas.view.width);
+ 		for (int i=-1;i<Count;++i) {
+ 			if (i==selected || (i>=0 && !draft.items[i].enabled)) continue;
+ 			const Rect b=i<0?canvas.Safe():resolved[i].box;
+@@ -170,14 +173,16 @@ struct Editor {
+ 		b.y=std::clamp(b.y,safe.y,(std::max)(safe.y,safe.y+safe.h-b.h));
+ 		canvas.Place(draft.items[selected],anchor,b);
+ 	}
+-	void Command(Action action,int param);
++	void Command(Action action,int param,int arrow=0,bool repeat=false);
+ 	void Paint(int time);
+ 	void Preview(int time);
+ };
+ std::unique_ptr<Editor> editor;
+ constexpr int defaults[]={7,7,7,8,0,1,2};
+ int CurrentAnchor(const Item& item,int i) { return item.anchor<0?defaults[i]:item.anchor; }
+-void Editor::Command(Action action,int param) {
++void Editor::Command(Action action,int param,int arrow,bool repeat) {
++	const bool coalesce=repeat && nudgeKey==arrow;
++	nudgeKey=0;
+ 	auto& item=draft.items[selected];
+ 	Rect b=resolved[selected].box;
+ 	const int a=CurrentAnchor(item,selected);
+@@ -204,8 +209,8 @@ void Editor::Command(Action action,int param) {
+ 	case Redo: if (cursor<last) draft=history[++cursor]; return;
+ 	case Reset:
+ 	case Preset: {
+-		const int keepGrid=draft.grid,keepSnap=draft.snap;
+-		draft=Profile{}; draft.grid=keepGrid; draft.snap=keepSnap;
++		const int keepGrid=draft.grid,keepSnap=draft.snap,keepSize=draft.gridSize;
++		draft=Profile{}; draft.grid=keepGrid; draft.snap=keepSnap; draft.gridSize=keepSize;
+ 		if (param) {
+ 			draft.strip=2; draft.orientation=Above;
+ 			draft.items[Status].anchor=7;
+@@ -225,6 +230,7 @@ void Editor::Command(Action action,int param) {
+ 		break;
+ 	}
+ 	case Grid: draft.grid=!draft.grid; break;
++	case GridSize: draft.gridSize=GridStep(param<0?draft.gridSize/2:draft.gridSize*2); break;
+ 	case SnapEnabled: draft.snap=!draft.snap; break;
+ 	case HideBackground: item.hideBackground=!item.hideBackground; break;
+ 	case HideIcons: item.hideIcons=!item.hideIcons; break;
+@@ -259,7 +265,8 @@ void Editor::Command(Action action,int param) {
+ 	default: return;
+ 	}
+ 	if (selected==Inventory && item.enabled && action>=Toggle) draft.strip=2;
+-	Record();
++	if (history[cursor]!=draft) nudgeKey=arrow;
++	Record(coalesce);
+ }
+ 
+ void Editor::Preview(int time) {
+@@ -281,15 +288,15 @@ void Editor::Paint(int time) {
+ 	if (draft.grid) {
+ 		const auto& v=canvas.view;
+ 		const auto* white=declManager->FindMaterial("_white");
+-		// Every fourth 8 dp snap stop. Submit flat quads only in this modal view.
++		const float minorAlpha=draft.gridSize<=8?.10f:.18f;
+ 		for (bool horizontal:{false,true}) {
+ 			const float span=horizontal?v.height:v.width;
+ 			const float unit=(horizontal?480.f:640.f)/span;
+-			const int steps=int(span/64);
++			const int steps=int(span/(2*draft.gridSize));
+ 			for (int i=-steps;i<=steps;++i) {
+ 				const float d=i ? .5f : 1.f;
+-				const float pos=(span*.5f+i*32-d*.5f)*unit;
+-				renderSystem->SetColor4(.53f,.84f,1.f,i ? .18f : .52f);
++				const float pos=(span*.5f+i*draft.gridSize-d*.5f)*unit;
++				renderSystem->SetColor4(.53f,.84f,1.f,i ? minorAlpha : .52f);
+ 				if (horizontal) renderSystem->DrawStretchPic(0,pos,640,d*unit,0,0,1,1,white);
+ 				else renderSystem->DrawStretchPic(pos,0,d*unit,480,0,0,1,1,white);
+ 			}
+@@ -323,6 +330,7 @@ void Editor::Paint(int time) {
+ 	while (line<36) chrome->SetStateInt(va("panel%d.width",line++),0);
+ 	buttonCount=0;
+ 	auto button=[&](float x,float y,float w,const char* label,Action action=None,int param=0,int tone=1) {
++		if (buttonCount>=buttonCapacity) return;
+ 		Rect b{x,y,w,24};
+ 		panel(36+buttonCount,b,action!=None && b.Contains(mx,my)?2:tone,label);
+ 		buttons[buttonCount++]={b,action,param};
+@@ -339,8 +347,11 @@ void Editor::Paint(int time) {
+ 	auto toggle=[&](float left,float top,float width,int label,Action action,bool on) {
+ 		button(left,top,width,va("%s   %s",Label(label),Label(on?73:72)),action,0,on?2:1);
+ 	};
+-	toggle(x+158,y+26,156,70,Grid,draft.grid);
+-	toggle(x+316,y+26,156,71,SnapEnabled,draft.snap);
++	toggle(x+93,y+26,156,70,Grid,draft.grid);
++	button(x+251,y+26,29,"-",GridSize,-1,draft.gridSize>4?1:0);
++	button(x+282,y+26,64,va("%d dp",draft.gridSize),None,0,0);
++	button(x+348,y+26,29,"+",GridSize,1,draft.gridSize<64?1:0);
++	toggle(x+379,y+26,156,71,SnapEnabled,draft.snap);
+ 	if (!collapsed) {
+ 		for (int i=0;i<4;++i) button(x+158*i,y+52,156,Label(27+i),Preset,i);
+ 		for (int i=0;i<Count;++i) button(x,y+90+i*26,159,va("%s  %s",draft.items[i].enabled?"+":"-",Label(20+i)),Select,i,i==selected?2:0);
+@@ -371,9 +382,11 @@ void Editor::Paint(int time) {
+ 		}
+ 		button(right,top+312,130,Label(40),ResetOne);
+ 		button(right+132,top+312,82,Label(37),Reset);
+-		button(x,y+430,628,Label(writeFailed?63:58),None,0,writeFailed?5:0);
++		idStr hint=Label(writeFailed?63:58);
++		hint.Replace("{step}",va("%d",draft.gridSize));
++		button(x,y+430,628,hint.c_str(),None,0,writeFailed?5:0);
+ 	}
+-	for (int i=36+buttonCount;i<84;++i) chrome->SetStateInt(va("panel%d.width",i),0);
++	for (int i=36+buttonCount;i<36+buttonCapacity;++i) chrome->SetStateInt(va("panel%d.width",i),0);
+ 	chrome->StateChanged(time,false); chrome->Redraw(time);
+ 	parent->DrawCursor();
+ 	ready=true;
+@@ -443,7 +456,7 @@ bool Active(idUserInterface* parent) {
+ 	return editor!=nullptr;
+ }
+ void Draw(int time,bool world,bool focused) {
+-	if (!focused) editor->EndDrag(true);
++	if (!focused) { editor->EndDrag(true); editor->nudgeKey=0; }
+ 	if (!world) {
+ 		renderSystem->SetColor4(.018f,.035f,.055f,1);
+ 		renderSystem->DrawStretchPic(0,0,640,480,0,0,1,1,declManager->FindMaterial("_white"));
+@@ -465,13 +478,19 @@ void Event(const sysEvent_t& ev) {
+ 	}
+ 	if (ev.evType!=SE_KEY) return;
+ 	const int key=ev.evValue;
++	if ((!ev.evValue2 && key==e.nudgeKey) || key==K_MOUSE1) e.nudgeKey=0;
+ 	if (key==K_MOUSE1 && !ev.evValue2) { e.EndDrag(false); return; }
+ 	if (!ev.evValue2) return;
+ 	if (key==K_ESCAPE) { if (e.drag) e.EndDrag(true); else Close(); return; }
+ 	if (e.drag || !e.ready) return;
+-	const int step=idKeyInput::IsDown(K_SHIFT)?8:1;
+-	if (key==K_LEFTARROW || key==K_RIGHTARROW) e.Command(X,key==K_LEFTARROW?-step:step);
+-	if (key==K_UPARROW || key==K_DOWNARROW) e.Command(Y,key==K_UPARROW?-step:step);
++	if (key==K_LEFTARROW || key==K_RIGHTARROW || key==K_UPARROW || key==K_DOWNARROW) {
++		openq4::KeyEventMetadata meta;
++		if (!openq4::DecodeKeyEventMetadata(ev.evPtr,ev.evPtrLength,meta)) meta.shift=idKeyInput::IsDown(K_SHIFT);
++		const int step=meta.shift?e.draft.gridSize:1;
++		e.Command(key==K_LEFTARROW || key==K_RIGHTARROW?X:Y,
++			key==K_LEFTARROW || key==K_UPARROW?-step:step,key,meta.repeated);
++		return;
++	}
+ 	if (key!=K_MOUSE1) return;
+ 	for (int i=e.buttonCount-1;i>=0;--i) {
+ 		const auto b=e.buttons[i];
+diff --git a/src/ui/retained/HudPlacement.h b/src/ui/retained/HudPlacement.h
+index c500795..b53c827 100644
+--- a/src/ui/retained/HudPlacement.h
++++ b/src/ui/retained/HudPlacement.h
+@@ -10,10 +10,20 @@ struct Item {
+ 	int hideBackground=0, hideIcons=0, fontScale=100;
+ 	bool operator==(const Item&) const = default;
+ };
++inline int GridStep(int value) {
++	int step=4;
++	while (step<64 && value>=step+step/2) step*=2;
++	return step;
++}
+ struct Profile {
+ 	Item items[Count];
+ 	int orientation=-1, layout=1, strip=1, position=0;
+-	int grid=0, snap=1;
++	int grid=0, snap=1, gridSize=16;
++	float SnapToGrid(float pos,float span) const {
++		const int step=GridStep(gridSize);
++		const float center=span*.5f;
++		return center+std::round((pos-center)/step)*step;
++	}
+ 	bool operator==(const Profile&) const = default;
+ };
+ struct Rect {
+diff --git a/tools/tests/native/UiRemasteredHudChecks.inl b/tools/tests/native/UiRemasteredHudChecks.inl
+index 3412bf5..dd448ce 100644
+--- a/tools/tests/native/UiRemasteredHudChecks.inl
++++ b/tools/tests/native/UiRemasteredHudChecks.inl
+@@ -4,6 +4,11 @@ static void CheckHudPlacement() {
+ 	using namespace HudPlacement;
+ 	Canvas c{HudLayoutFor(3840,2160,3,{90,30,120,60},1,2,1.8f),16,3};
+ 	Profile p;
++	Check(GridStep(-1)==4 && GridStep(7)==8 && GridStep(11)==8 && GridStep(12)==16 &&
++		GridStep(33)==32 && GridStep(100)==64,"grid sizes round to nearest bounded step");
++	Check(Near(p.SnapToGrid(351,720),344) && Near(p.SnapToGrid(368,720),376),"default grid around viewport center");
++	p.gridSize=64;
++	Check(Near(p.SnapToGrid(400,720),424),"coarse snap keeps the same center");
+ 	Placement r[Count];
+ 	c.Resolve(p,r);
+ 	Check(!r[Status].custom && !r[Inventory].custom,"authored layout bypasses custom transforms");
+diff --git a/tools/ui/hud_editor.py b/tools/ui/hud_editor.py
+index e7dd023..6d463b9 100644
+--- a/tools/ui/hud_editor.py
++++ b/tools/ui/hud_editor.py
+@@ -109,7 +109,7 @@ def editor_document():
+     listeners, guides or sample state are installed in gameplay documents."""
+     doc = HudDocument("openq4.hud.editor")
+     nodes = []
+-    for i in range(84):
++    for i in range(36 + 50):
+         ident = f"panel{i}"
+         labels = []
+         if i >= 36:

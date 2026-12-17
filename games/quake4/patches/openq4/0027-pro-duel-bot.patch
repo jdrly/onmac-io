@@ -1,0 +1,1595 @@
+diff --git a/content/baseoq4/pak0/botfiles/characters/kestrel.bot b/content/baseoq4/pak0/botfiles/characters/kestrel.bot
+new file mode 100644
+index 0000000..9a1ae09
+--- /dev/null
++++ b/content/baseoq4/pak0/botfiles/characters/kestrel.bot
+@@ -0,0 +1,35 @@
++// Match Bidwell at the same skill and variance.
++character "Kestrel" {
++	inherit		"rusher"
++	description	"Pro Duel"
++
++	skillBand	3 5
++
++	model		"model_player_marine_fatigues"
++	modelMarine	"model_player_marine_fatigues"
++	modelStrogg	"model_player_tactical_transfer"
++
++	scale	combatRange		1.35
++	scale	aggression		0.93
++	add	patience		0.03
++	add	rangeDiscipline		0.12
++	scale	strafeChance		1.15
++	scale	jumpChance		0.75
++
++	scale	pursuit			0.95
++	scale	itemFocus		1.15
++	add	retreatHealth		0.12
++
++	set	initiative		0.82
++	set	targetStickiness	0.82
++	set	suppressionMsec	450
++	set	strafeRhythmMsec	380
++	set	weaponSwitchMsec	300
++
++	set	chatiness		0.65
++	scale	chatDelayScale		0.85
++
++	weapon	"weapon_rocketlauncher"	1.30
++	weapon	"weapon_machinegun"		1.20
++
++}
+diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+index 3bf7886..7123e9d 100644
+--- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
++++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Completar com bots"
+ 	"#str_42211"	"Desativado;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Escolha Kestrel como primeiro bot."
+ 	"#str_42212"	"Habilidade dos bots"
+ 	"#str_42213"	"Treinamento;Novato;Veterano;Pesadelo;Impossível"
+ 	"#str_42220"	"Conjunto de regras"
+diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
+index cf1eeec..de4a223 100644
+--- a/content/baseoq4/pak0/strings/czech_openq4.lang
++++ b/content/baseoq4/pak0/strings/czech_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Doplnit boty"
+ 	"#str_42211"	"Vypnuto;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Prvním botem bude Kestrel."
+ 	"#str_42212"	"Obtížnost botů"
+ 	"#str_42213"	"Výcvik;Nováček;Veterán;Noční můra;Nemožné"
+ 	"#str_42220"	"Sada pravidel"
+diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
+index b066bbf..a6287b7 100644
+--- a/content/baseoq4/pak0/strings/english_openq4.lang
++++ b/content/baseoq4/pak0/strings/english_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Fill With Bots"
+ 	"#str_42211"	"Off;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Use Kestrel for the first bot slot."
+ 	"#str_42212"	"Bot Skill"
+ 	"#str_42213"	"Training;Rookie;Veteran;Nightmare;Impossible"
+ 	"#str_42220"	"Ruleset"
+diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
+index 4210dff..214cbd7 100644
+--- a/content/baseoq4/pak0/strings/french_openq4.lang
++++ b/content/baseoq4/pak0/strings/french_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Compléter avec des bots"
+ 	"#str_42211"	"Non;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Choisir Kestrel comme premier bot."
+ 	"#str_42212"	"Niveau des bots"
+ 	"#str_42213"	"Entraînement;Recrue;Vétéran;Cauchemar;Impossible"
+ 	"#str_42220"	"Jeu de règles"
+diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
+index 8213832..c163fec 100644
+--- a/content/baseoq4/pak0/strings/german_openq4.lang
++++ b/content/baseoq4/pak0/strings/german_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Mit Bots auffüllen"
+ 	"#str_42211"	"Aus;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Kestrel als ersten Bot einsetzen."
+ 	"#str_42212"	"Bot-Spielstärke"
+ 	"#str_42213"	"Training;Rekrut;Veteran;Albtraum;Unmöglich"
+ 	"#str_42220"	"Regelwerk"
+diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+index 3a9f0f0..4732383 100644
+--- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
++++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Feltöltés botokkal"
+ 	"#str_42211"	"Ki;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Az első bot Kestrel lesz."
+ 	"#str_42212"	"Botok nehézsége"
+ 	"#str_42213"	"Kiképzés;Újonc;Veterán;Rémálom;Lehetetlen"
+ 	"#str_42220"	"Szabályrendszer"
+diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
+index b54eed5..810984b 100644
+--- a/content/baseoq4/pak0/strings/italian_openq4.lang
++++ b/content/baseoq4/pak0/strings/italian_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Riempi con bot"
+ 	"#str_42211"	"Disatt.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Usa Kestrel come primo bot."
+ 	"#str_42212"	"Abilità dei bot"
+ 	"#str_42213"	"Allenamento;Recluta;Veterano;Incubo;Impossibile"
+ 	"#str_42220"	"Regolamento"
+diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
+index a703bd3..7d1d426 100644
+--- a/content/baseoq4/pak0/strings/polish_openq4.lang
++++ b/content/baseoq4/pak0/strings/polish_openq4.lang
+@@ -830,6 +830,8 @@
+ 
+ 	"#str_42210"	"Uzupełnij botami"
+ 	"#str_42211"	"Wył.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Wybierz Kestrel jako pierwszego bota."
+ 	"#str_42212"	"Poziom botów"
+ 	"#str_42213"	"Szkolenie;Żółtodziób;Weteran;Koszmar;Niemożliwe"
+ 	"#str_42220"	"Zestaw zasad"
+diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
+index 6b6fd04..c9a732e 100644
+--- a/content/baseoq4/pak0/strings/russian_openq4.lang
++++ b/content/baseoq4/pak0/strings/russian_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Заполнить ботами"
+ 	"#str_42211"	"Выкл.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Первым ботом будет Kestrel."
+ 	"#str_42212"	"Уровень ботов"
+ 	"#str_42213"	"Обучение;Новичок;Ветеран;Кошмар;Невозможно"
+ 	"#str_42220"	"Набор правил"
+diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
+index 9621113..2c239d8 100644
+--- a/content/baseoq4/pak0/strings/spanish_openq4.lang
++++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Rellenar con bots"
+ 	"#str_42211"	"Desact.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Elige a Kestrel como primer bot."
+ 	"#str_42212"	"Habilidad de bots"
+ 	"#str_42213"	"Entrenamiento;Novato;Veterano;Pesadilla;Imposible"
+ 	"#str_42220"	"Reglamento"
+diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
+index b6c5aee..1680bb9 100644
+--- a/content/baseoq4/pak0/strings/turkish_openq4.lang
++++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Botlarla doldur"
+ 	"#str_42211"	"Kapalı;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"İlk bot olarak Kestrel kullan."
+ 	"#str_42212"	"Bot becerisi"
+ 	"#str_42213"	"Eğitim;Acemi;Kıdemli;Kâbus;İmkânsız"
+ 	"#str_42220"	"Kural seti"
+diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+index fbb2395..ded83ee 100644
+--- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
++++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
+@@ -818,6 +818,8 @@
+ 
+ 	"#str_42210"	"Доповнити ботами"
+ 	"#str_42211"	"Вимк.;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16"
++	"#str_235288"	"Kestrel (Pro Duel)"
++	"#str_235289"	"Першим ботом буде Kestrel."
+ 	"#str_42212"	"Рівень ботів"
+ 	"#str_42213"	"Навчання;Новачок;Ветеран;Кошмар;Неможливий"
+ 	"#str_42220"	"Набір правил"
+diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
+index f8935b8..be23a9a 100644
+--- a/src/framework/Session.cpp
++++ b/src/framework/Session.cpp
+@@ -12041,6 +12041,7 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
+ 	// 20 November 2026), each with game_mp's default and kind.
+ 	static const menuGameCVar_t menuGameCVars[] = {
+ 		{ "bot_minPlayers",			"0",	CVAR_INTEGER },
++		{ "bot_proDuel",			"0",	CVAR_BOOL | CVAR_ARCHIVE },
+ 		{ "bot_skill",				"3",	CVAR_INTEGER },
+ 		{ "g_mapRotation",			"1",	CVAR_INTEGER },
+ 		{ "g_mapQueue",				"1",	CVAR_BOOL },
+diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
+index d129f90..15ec35d 100644
+--- a/src/framework/Session_menu.cpp
++++ b/src/framework/Session_menu.cpp
+@@ -7262,6 +7262,7 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
+ 	{ "createVoice",		"voice",		"si_voiceChat",				0, 1,	true },
+ 	{ "createBuying",		"buying",		"si_isBuyingEnabled",		0, 2,	false },	// Session_RetainedCreateValue
+ 	{ "createBots",			"bots",			"bot_minPlayers",			0, 16,	false },
++	{ "createDuelBot",		"duelbot",		"bot_proDuel",				0, 1,	true },
+ 	{ "createBotSkill",		"botskill",		"bot_skill",				1, 5,	false },
+ 	{ "createAutoJoin",		"autojoin",		"si_autoJoin",				0, 1,	true },
+ 	{ "createOwnerAutoJoin",	"ownerautojoin",	"si_ownerAutoJoin",			0, 1,	true },
+diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
+index 5332a73..8f8981a 100644
+--- a/src/framework/async/AsyncNetwork.cpp
++++ b/src/framework/async/AsyncNetwork.cpp
+@@ -649,7 +649,7 @@ static void Net_CaptureServerReloadCVars( bool preservePure ) {
+ 	static const char *const extraHostCVars[] = {
+ 		"si_map", "si_gameType", "si_hordeWaves", "si_hordeStartWave",
+ 		"si_hordeDifficulty", "si_hordeLives", "si_hordeAwakening",
+-		"bot_minPlayers", "bot_skill", "g_matchProfile", "g_mapRotation",
++		"bot_minPlayers", "bot_skill", "bot_proDuel", "g_matchProfile", "g_mapRotation",
+ 		"g_mapQueue", "g_mapCycle", "g_allowVoting", "g_votePercent",
+ 		"g_voteLimit", "g_spectatorChat", "g_casterAccess", "g_hitFeedback",
+ 		"g_inactivity", "g_pauseOnDisconnect", "g_reconnectRestore",
+diff --git a/src/game/Actor.cpp b/src/game/Actor.cpp
+index 6eb98df..fcbccb2 100644
+--- a/src/game/Actor.cpp
++++ b/src/game/Actor.cpp
+@@ -3545,6 +3545,7 @@ void idActor::FootStep( void ) {
+ 				if ( g_debugLiquid.GetBool() ) {
+ 					gameLocal.Printf( "liquid: wade footstep %s, sound %s\n", name.c_str(), wadeShader->GetName() );
+ 				}
++				botManager.SoundCue( this, DUEL_STEP, wadeShader, 0 );
+ 				StartSoundShader( wadeShader, SND_CHANNEL_BODY, 0, false, NULL );
+ 				return;
+ 			}
+@@ -3566,7 +3567,9 @@ void idActor::FootStep( void ) {
+ 	
+ 	// If we have a sound then play it
+ 	if ( sound && *sound ) {
+-		StartSoundShader( declManager->FindSound( sound ), SND_CHANNEL_BODY, 0, false, NULL );
++		const idSoundShader *step = declManager->FindSound( sound );
++		botManager.SoundCue( this, DUEL_STEP, step, 0 );
++		StartSoundShader( step, SND_CHANNEL_BODY, 0, false, NULL );
+ 	}
+ }
+ 
+diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
+index c4c8c9d..47e9b15 100644
+--- a/src/game/Entity.cpp
++++ b/src/game/Entity.cpp
+@@ -2720,6 +2720,13 @@ bool idEntity::StartSound( const char *soundName, const s_channelType channel, i
+ 	}
+ 
+ 	shader = declManager->FindSound( sound );
++	if ( gameLocal.isServer && gameLocal.isMultiplayer ) {
++		if ( !idStr::Icmp( soundName, "snd_jump" ) && IsType( rvJumpPad::GetClassType() ) ) {
++			botManager.SoundCue( this, DUEL_PAD, shader, soundShaderFlags );
++		} else if ( !idStr::Icmp( soundName, "snd_teleport_exit" ) ) {
++			botManager.SoundCue( this, DUEL_TELEPORT, shader, soundShaderFlags );
++		}
++	}
+ 	return StartSoundShader( shader, channel, soundShaderFlags, broadcast, length );
+ }
+ 
+@@ -2744,6 +2751,16 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
+ 		return true;
+ 	}
+ 
++	if ( gameLocal.isServer && channel == SND_CHANNEL_WEAPON && IsType( rvViewWeapon::GetClassType() ) ) {
++		for ( int i = 0; i < gameLocal.numClients; ++i ) {
++			idPlayer *p = gameLocal.GetClientByNum( i );
++			if ( p && p->GetWeaponViewModel() == this && p->lastWeaponFireTime > 0 &&
++				 gameLocal.time - p->lastWeaponFireTime <= gameLocal.GetMSec() ) {
++				botManager.SoundCue( p, DUEL_FIRE, shader, soundShaderFlags );
++			}
++		}
++	}
++
+ 	// openQ4 MP-26: broadcast non-frame-command monster weapon/pain/death/shield/voice
+ 	// sounds to remote Horde clients (rate-limited per channel bucket on idAI).
+ 	if ( gameLocal.isServer && !broadcast && gameLocal.isMultiplayer &&
+diff --git a/src/game/Item.cpp b/src/game/Item.cpp
+index 3429cea..643cf11 100644
+--- a/src/game/Item.cpp
++++ b/src/game/Item.cpp
+@@ -995,7 +995,12 @@ bool idItem::Pickup( idPlayer *player ) {
+  	if ( gameLocal.isMultiplayer && spawnArgs.GetBool( "globalAcquireSound" ) ) {
+ 		gameLocal.mpGame.PlayGlobalItemAcquireSound( entityDefNumber );
+ 	} else {
+-		StartSound( "snd_acquire", SND_CHANNEL_ITEM, 0, false, NULL );
++		if ( StartSound( "snd_acquire", SND_CHANNEL_ITEM, 0, false, NULL ) || gameLocal.isServer ) {
++			const char *sound = spawnArgs.GetString( "snd_acquire" );
++			if ( *sound && gameLocal.isNewFrame ) {
++				botManager.SoundCue( player, DUEL_PICKUP, declManager->FindSound( sound ), 0 );
++			}
++		}
+ 	}
+ 		
+ 	// trigger our targets
+diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index eac84ae..1fd93f7 100644
+--- a/src/game/bots/Bot.cpp
++++ b/src/game/bots/Bot.cpp
+@@ -24,6 +24,12 @@
+ #include "BotCombat.h"
+ #include "BotObjective.h"
+ 
++static const DuelTuning duelTuning;
++static bool DuelClear( idPlayer *self, const idVec3 &from, const idVec3 &to );
++static float DuelTick() { return MS2SEC( Max( 1, gameLocal.GetMSec() ) ); }
++static idCVar bot_proDuel( "bot_proDuel", "0", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ARCHIVE, "fill the first bot slot with Kestrel" );
++static idCVar bot_duelStats( "bot_duelStats", "0", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "log per-command duel benchmark samples" );
++
+ rvBotManager				botManager;
+ 
+ /*
+@@ -898,12 +904,14 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
+ 	// out unused characters first, so a full server is a cast rather than eight
+ 	// copies of the same opponent.  A NULL answer - no roster, or
+ 	// bot_characters 0 - is normal and leaves the bot on the plain skill curve.
++	duel = DuelMemory();
++	duelRandom.SetSeed( 193 + clientNum );
+ 	if ( !rejoining ) {
+ 		if ( character ) {
+ 			botCharacterManager.ReleaseCharacter( character );
+ 			character = NULL;
+ 		}
+-		if ( bot_characters.GetBool() ) {
++		if ( bot_characters.GetBool() || !this->name.Icmp( "Kestrel" ) ) {
+ 			const rvBotCharacter *requestedCharacter = botCharacterManager.FindCharacter( this->name.c_str() );
+ 
+ 			if ( requestedCharacter && !requestedCharacter->IsInUse() ) {
+@@ -1059,6 +1067,13 @@ rvBot::OnSpawn
+ */
+ void rvBot::OnSpawn( void ) {
+ 	ResolveTraits();
++	if ( ProDuel() ) {
++		traits.turnSpeed = Min( traits.turnSpeed, duelTuning.slew );
++		duel.cursor = duel.head;
++		duel.target = -1;
++		duel.confidence = 0;
++		duel.nextPlan = 0;
++	}
+ 
+ 	path.Clear();
+ 	pathCorner			= 0;
+@@ -1218,7 +1233,7 @@ void rvBot::OnSpawn( void ) {
+ 	// Whether this bot picks the best enemy or merely the nearest one is a
+ 	// property of the engagement, not of the frame, so it is rolled here and
+ 	// again on every fresh acquisition.
+-	targetPickBest		= ( gameLocal.random.RandomFloat() < traits.targetSelection );
++	targetPickBest		= ( DecisionRandom().RandomFloat() < traits.targetSelection );
+ 
+ 	// A pending chat line deliberately survives: a bot that dies one second
+ 	// after a frag should still get its line out.  The death line that would
+@@ -1542,6 +1557,9 @@ float rvBot::CombatAdvantage( idPlayer *self, idPlayer *foe ) const {
+ 	const float ownHealth = (float)Max( 0, self->health ) +
+ 		(float)Max( 0, self->inventory.armor ) * BotArmorAbsorptionScale( self );
+ 
++	if ( ProDuel() ) {
++		return ownHealth * ownWeapon / Max( 1.0f, duel.estimate * 0.75f );
++	}
+ 	const float foeActual = (float)Max( 0, foe->health ) +
+ 		(float)Max( 0, foe->inventory.armor ) * BotArmorAbsorptionScale( foe );
+ 	const float foePrior = (float)Max( 1, foe->inventory.maxHealth );
+@@ -1805,13 +1823,13 @@ long engagement is a sequence of chances to get something wrong rather than one.
+ void rvBot::RollMistake( void ) {
+ 	nextMistakeTime = gameLocal.time + (int)traits.mistakeMsec;
+ 
+-	if ( gameLocal.random.RandomFloat() >= traits.mistakeChance ) {
++	if ( DecisionRandom().RandomFloat() >= traits.mistakeChance ) {
+ 		mistake			= BOTMISTAKE_NONE;
+ 		mistakeEndTime	= 0;
+ 		return;
+ 	}
+ 
+-	mistake			= BOTMISTAKE_LOSETRACK + gameLocal.random.RandomInt( BOTMISTAKE_NUM - BOTMISTAKE_LOSETRACK );
++	mistake			= BOTMISTAKE_LOSETRACK + DecisionRandom().RandomInt( BOTMISTAKE_NUM - BOTMISTAKE_LOSETRACK );
+ 	mistakeEndTime	= gameLocal.time + (int)traits.mistakeMsec;
+ }
+ 
+@@ -1858,7 +1876,7 @@ void rvBot::AcquireEnemy( idPlayer *self, idPlayer *foe, bool fresh ) {
+ 	const float periph	= traits.peripheralPenaltyMsec *
+ 						  idMath::ClampFloat( 0.0f, 1.0f, offAxis / Max( traits.peripheralAngle, 1.0f ) );
+ 	const float base	= fresh ? traits.reactionMsec : traits.reactionMsec * traits.reacquireFraction;
+-	const float jitter	= gameLocal.random.CRandomFloat() * traits.reactionVarianceMsec;
++	const float jitter	= DecisionRandom().CRandomFloat() * traits.reactionVarianceMsec;
+ 
+ 	// Initiative is taste, not competence, so it bends the reaction by a
+ 	// quarter at most: 0.75 at the eager end, 1.25 at the deliberate one.
+@@ -1881,10 +1899,10 @@ void rvBot::AcquireEnemy( idPlayer *self, idPlayer *foe, bool fresh ) {
+ 		aimAngVel		= 0.0f;
+ 	}
+ 	if ( fresh ) {
+-		aimLeadRoll		= 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
++		aimLeadRoll		= 1.0f + DecisionRandom().CRandomFloat() * traits.aimLeadError;
+ 		// Putting a rocket into the floor under someone instead of their chest
+ 		// is a learned habit, so whether this engagement uses it is a skill roll.
+-		aimAtFeet		= ( gameLocal.random.RandomFloat() < traits.weaponSkill );
++		aimAtFeet		= ( DecisionRandom().RandomFloat() < traits.weaponSkill );
+ 		RollMistake();
+ 	}
+ 
+@@ -2069,7 +2087,7 @@ void rvBot::UpdateEnemy( idPlayer *self ) {
+ 		aimBeliefValid	= false;
+ 		aimTrackValid	= false;
+ 		onTargetTime	= 0;
+-		targetPickBest = ( gameLocal.random.RandomFloat() < traits.targetSelection );
++		targetPickBest = ( DecisionRandom().RandomFloat() < traits.targetSelection );
+ 	}
+ }
+ 
+@@ -2146,7 +2164,7 @@ void rvBot::UpdateHearing( idPlayer *self ) {
+ 	// A noise is a direction and a rough distance, not a position fix.
+ 	const float distance = ( heardOrigin - origin ).Length();
+ 	const float spread = distance * 0.12f * idMath::ClampFloat( 0.2f, 1.5f, 1.4f - traits.hearing );
+-	idVec3 error( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), 0.0f );
++	idVec3 error( DecisionRandom().CRandomFloat(), DecisionRandom().CRandomFloat(), 0.0f );
+ 	error *= spread;
+ 
+ 	if ( heard == current && enemyLastSeenTime > 0 && gameLocal.time - enemyLastSeenTime < 600 ) {
+@@ -2446,7 +2464,7 @@ bool rvBot::HoldForPad( idPlayer *self, idVec3 &moveDir ) {
+ 	padApproachLaunch = path[actionCorner - 1].origin;
+ 	padApproachLanding = path[actionCorner].origin;
+ 	// Published from BOT_PAD_APPROACH_REACH; braking only within hold reach.
+-	if ( gap >= BOT_PAD_HOLD_REACH ||
++	if ( ProDuel() || gap >= BOT_PAD_HOLD_REACH ||
+ 		 !BotPadCorridorBusy( self, padApproachLaunch, padApproachLanding, padApproachSince ) ) {
+ 		padHoldSince = 0;
+ 		return false;
+@@ -2980,7 +2998,7 @@ bool rvBot::RecoverToNavMesh( idPlayer *self, usercmd_t &cmd ) {
+ 	// looks broken and it cannot relocate anything.
+ 	if ( gameLocal.time >= recoverWanderUntil ) {
+ 		recoverWanderUntil	= gameLocal.time + BOT_RECOVER_WANDER_MSEC;
+-		recoverWanderYaw	= gameLocal.random.RandomFloat() * 360.0f;
++		recoverWanderYaw	= DecisionRandom().RandomFloat() * 360.0f;
+ 	}
+ 
+ 	const float maxTurn	= BOT_RECOVER_TURN_RATE * MS2SEC( gameLocal.GetMSec() );
+@@ -5008,7 +5026,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+ 	strafeJumpAirborne |= !self->pfl.onGround;
+ 
+ 	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
+-	const float dt = idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
++	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
+ 	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
+ 	idVec3 wish = NavStrafeJumpWish( velocity, strafeJumpRouteDir, strafeJumpSide, wishSpeed, dt );
+ 
+@@ -5099,7 +5117,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 			break;
+ 		}
+ 	}
+-	const float requiredRunway = chaining ? BOT_STRAFE_CHAIN_RUNWAY : BOT_STRAFE_MIN_RUNWAY;
++	const float requiredRunway = ProDuel() ? duelTuning.runway : chaining ? BOT_STRAFE_CHAIN_RUNWAY : BOT_STRAFE_MIN_RUNWAY;
+ 	if ( clearRunway < requiredRunway ) {
+ 		return false;
+ 	}
+@@ -5117,14 +5135,14 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 
+ 	const float gravity = gameLocal.GetCurrentGravity( self ).Length();
+ 	const float maxFall = BotMaxSafeFallDelta( self );
+-	const float dt = idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
++	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
+ 	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
+ 		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
+ 	float chosenSide = 0.0f;
+ 	for ( int attempt = 0; attempt < 2; attempt++ ) {
+ 		const float side = ( attempt == 0 ) ? primarySide : -primarySide;
+ 		if ( navMesh.StrafeJumpClear( origin, velocity, routeDir, side, runSpeed, gravity,
+-			 maxFall, clearRunway, classicBoost ) ) {
++			 maxFall, clearRunway, classicBoost, ProDuel() ? dt : 0.0f ) ) {
+ 			chosenSide = side;
+ 			break;
+ 		}
+@@ -5146,9 +5164,10 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+ 	strafeJumpRouteDir = routeDir;
+ 	crouchSlideActive = false;
+ 
+-	const idVec3 wish = NavStrafeJumpWish( velocity, routeDir, chosenSide, runSpeed, dt );
++	const float launch = ProDuel() ? DuelLaunchSpeed( runSpeed ) : runSpeed;
++	const idVec3 wish = NavStrafeJumpWish( velocity, routeDir, chosenSide, launch, dt );
+ 	ApplyMove( wish, cmd );
+-	cmd.upmove = 127;
++	cmd.upmove = ProDuel() ? DUEL_JUMP_AXIS : 127;
+ 	if ( bot_debug.GetInteger() >= 2 ) {
+ 		gameLocal.Printf( "bot %s: strafe jump at %s speed %.0f side %+.0f runway %.0f (time %d)\n",
+ 			name.c_str(), origin.ToString( 0 ), flatSpeed, chosenSide, clearRunway, gameLocal.time );
+@@ -5185,6 +5204,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 		slideDir = flatVel;
+ 	}
+ 
++	if ( ProDuel() && ( physics->GetCrouchSlideTime() <= gameLocal.GetMSec() ||
++		 ( physics->IsCrouching() && !crouchSlideActive ) ) ) {
++		crouchSlideActive = false;
++		return false;
++	}
+ 	if ( crouchSlideActive ) {
+ 		if ( gameLocal.time >= crouchSlideEndTime || flatSpeed < runSpeed * 0.95f ||
+ 			 align >= 0.94f || align < -0.15f ) {
+@@ -5202,8 +5226,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 		return true;
+ 	}
+ 
+-	if ( physics->GetCrouchSlideTime() < 150 || flatSpeed <= runSpeed * 1.12f ||
+-		 align < 0.0f || align > 0.85f ) {
++	const bool pro = ProDuel();
++	if ( physics->GetCrouchSlideTime() < ( pro ? duelTuning.slideMin : 150 ) ||
++		 flatSpeed <= runSpeed * ( pro ? 1.01f : 1.12f ) ||
++		 align < ( pro && pm_slidevelocity.GetInteger() != 1 ? 0.35f : 0.0f ) ||
++		 align > ( pro ? 0.93f : 0.85f ) ) {
+ 		return false;
+ 	}
+ 
+@@ -5216,7 +5243,8 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+ 	}
+ 
+ 	crouchSlideActive = true;
+-	crouchSlideEndTime = gameLocal.time + BOT_CROUCH_SLIDE_MAX_MSEC;
++	crouchSlideEndTime = gameLocal.time + ( pro ?
++		Min( duelTuning.slideMax, physics->GetCrouchSlideTime() - gameLocal.GetMSec() ) : BOT_CROUCH_SLIDE_MAX_MSEC );
+ 	ApplyMove( moveDir, cmd );
+ 	cmd.upmove = -127;
+ 	if ( bot_debug.GetInteger() >= 2 ) {
+@@ -5641,7 +5669,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
+ 
+ 	dodgeStartTime = gameLocal.time + Max( 0, delay );
+ 	dodgeEndTime = dodgeStartTime + BOT_DODGE_MSEC;
+-	dodgeJump = ( gameLocal.random.RandomFloat() < traits.jumpChance );
++	dodgeJump = ( DecisionRandom().RandomFloat() < traits.jumpChance );
+ 	dodgeFromProjectile = false;
+ 	dodgeFleeingPoint = false;
+ 	dodgeThreatEntity = -1;
+@@ -5676,7 +5704,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
+ 			travel.z = 0.0f;
+ 			if ( travel.Normalize() > 0.0f ) {
+ 				const idVec3 across( -travel.y, travel.x, 0.0f );
+-				float side = ( gameLocal.random.RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
++				float side = ( DecisionRandom().RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
+ 				bool sideDecided = false;
+ 				if ( threatPoint ) {
+ 					idVec3 away = self->GetPhysics()->GetOrigin() - *threatPoint;
+@@ -5724,7 +5752,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
+ 		}
+ 	}
+ 
+-	strafeSide = ( gameLocal.random.RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
++	strafeSide = ( DecisionRandom().RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
+ }
+ 
+ /*
+@@ -5740,7 +5768,7 @@ void rvBot::UpdateStrafeRhythm( void ) {
+ 	const int rhythm = Max( 1, (int)traits.strafeRhythmMsec );
+ 	const int variance = Max( 1, (int)traits.strafeRhythmVarianceMsec );
+ 
+-	strafeFlipTime	= gameLocal.time + rhythm + gameLocal.random.RandomInt( variance );
++	strafeFlipTime	= gameLocal.time + rhythm + DecisionRandom().RandomInt( variance );
+ 	strafeSide		= -strafeSide;
+ }
+ 
+@@ -5983,6 +6011,9 @@ actual pickup trigger, which can extend beyond the item's visual/physics model.
+ ================
+ */
+ static int BotRecoveryHealthAt( idPlayer *self, const idVec3 &touchdown ) {
++	if ( botManager.IsPro( self->entityNumber ) ) {
++		return 0;
++	}
+ 	idBounds body = self->GetPhysics()->GetBounds();
+ 	body.TranslateSelf( touchdown );
+ 	int health = 0;
+@@ -6860,7 +6891,7 @@ bool rvBot::UpdateHook( idPlayer *self, usercmd_t &cmd ) {
+ 			// never in the middle of a jump, a pad or a dodge
+ 			const float use = carrier ? Max( traits.hookUse, BOT_HOOK_CARRIER_USE ) : traits.hookUse;
+ 			if ( ( foeInView && !urgent ) || !self->pfl.onGround || traversalStarted || IsDodging( self ) ||
+-				 gameLocal.random.RandomFloat() > use ) {
++				 DecisionRandom().RandomFloat() > use ) {
+ 				return false;
+ 			}
+ 			if ( FindHookShortcut( self, false, hookBite, hookLanding ) ) {
+@@ -7223,7 +7254,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		// its own way back onto the mesh through it - and a personality knob
+ 		// must not be able to starve it, which is why being stranded
+ 		// (repathFailures) cancels the hold outright.
+-		if ( goalType == BOTGOAL_ROAM && !enemy.GetEntity() && repathFailures < 2 ) {
++		if ( !ProDuel() && goalType == BOTGOAL_ROAM && !enemy.GetEntity() && repathFailures < 2 ) {
+ 			const int hold = (int)( Max( 0.0f, traits.patience - 0.5f ) * 2.0f * BOT_PATIENCE_HOLD_MSEC );
+ 
+ 			if ( hold > 0 ) {
+@@ -7655,6 +7686,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		const float sameFloorZ = pm_normalheight.GetFloat();
+ 		for ( int i = 0; i < gameLocal.numClients; i++ ) {
+ 			idPlayer *other = gameLocal.GetClientByNum( i );
++			if ( ProDuel() && ( other != enemy.GetEntity() || enemyLastSeenTime != gameLocal.time ) ) {
++				continue;
++			}
+ 			if ( !other || other == self || other->spectating || other->health <= 0 ||
+ 				 other->GetInstance() != self->GetInstance() ) {
+ 				continue;
+@@ -7895,10 +7929,14 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 			// openQ4: where the Classic hook is allowed, a stall first tries it on the next corners
+ 			hookUnstickRequest = gameLocal.time;
+ 			unstickUntil	= gameLocal.time + BOT_UNSTICK_MSEC;
+-			unstickSide		= ( gameLocal.random.RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
++			unstickSide		= ( DecisionRandom().RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
+ 
+ 			// Two failures in a row means the route itself is bad.
+ 			if ( stuckChecks >= 2 && path.Num() > 0 ) {
++				if ( ProDuel() && duel.target >= 0 && duel.target < duel.stops.Num() ) {
++					duel.stops[duel.target].avoidUntil = gameLocal.time + 6000;
++					duel.nextPlan = 0;
++				}
+ 				if ( bot_debug.GetBool() ) {
+ 					static const char *travelNames[] = { "walk", "drop", "jump", "rampjump", "doublejump", "waterexit", "jumppad", "teleport" };
+ 					// The leg the bot could not finish, and whether the navmesh
+@@ -8532,8 +8570,17 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 		aimPointValid = true;
+ 	} else {
+ 		aimPoint = IdleAimPoint( self, eye );
++		if ( ProDuel() && duel.confidence && gameLocal.time - duel.lastEvidence < 900 ) {
++			const idVec3 exit = duel.threat + idVec3( 0, 0, 44 );
++			if ( DuelClear( self, eye, exit ) ) {
++				aimPoint = exit;
++			}
++		}
+ 	}
+ 
++	if ( ProDuel() && foe && !DuelClear( self, eye, aimPoint ) ) {
++		aimPoint = enemyVisiblePoint;
++	}
+ 	idVec3 dir = aimPoint - eye;
+ 	if ( dir.Normalize() <= 0.0f ) {
+ 		// Leave the view where it is.  rvBot::Think carries last frame's
+@@ -8871,7 +8918,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 	// weaponSkill is the chance the range-correct choice gets made at all.  A
+ 	// poor bot takes the first thing it can shoot with, which is exactly what
+ 	// the ordered profile table gives it.
+-	const bool careful = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
++	const bool careful = ( DecisionRandom().RandomFloat() < traits.weaponSkill );
+ 	const bool instagib = gameLocal.mpGame.IsInstagib();
+ 	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.0f;
+ 	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
+@@ -8906,7 +8953,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 	// hitscan/sustained weapon rather than waiting out the full refire delay.
+ 	const bool comboFinish = traits.weaponSkill >= 0.65f && foe && gameLocal.time == enemyLastSeenTime &&
+ 		!instagib && self->weapon && ( self->weapon->GetNextAttackTime() - gameLocal.time > 600 ) &&
+-		( (float)foe->health + (float)foe->inventory.armor * 0.5f <= 45.0f );
++		( ProDuel() ? duel.estimate <= 45 : (float)foe->health + (float)foe->inventory.armor * 0.5f <= 45.0f );
+ 
+ 	int		bestSlot	= -1;
+ 	float	bestScore	= 0.0f;
+@@ -8980,6 +9027,23 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+ 			suitability *= 1.35f;
+ 		}
+ 
++		if ( ProDuel() ) {
++			const int wait = slot == currentSlot && self->weapon ?
++				Max( 0, self->weapon->GetNextAttackTime() - gameLocal.time ) : int( traits.weaponSwitchMsec );
++			suitability /= 1 + 0.001f * wait;
++			if ( !idStr::Icmp( weaponName, "weapon_railgun" ) && ( range > 700 || duel.retreat ) ) {
++				suitability *= duelTuning.rail;
++			} else if ( !idStr::Icmp( weaponName, "weapon_lightninggun" ) && !outOfReach ) {
++				suitability *= duelTuning.lightning;
++			} else if ( !idStr::Icmp( weaponName, "weapon_rocketlauncher" ) && !tooCloseSplash &&
++					 ( !foe || enemyLastSeenVelocity.z < -80 ) ) {
++				suitability *= duelTuning.rocket;
++			} else if ( !idStr::Icmp( weaponName, "weapon_shotgun" ) && range < 240 ) {
++				suitability *= duelTuning.shotgun;
++			} else if ( !idStr::Icmp( weaponName, "weapon_machinegun" ) && duel.estimate <= 35 ) {
++				suitability *= duelTuning.finish;
++			}
++		}
+ 		const float score = suitability * rvBotCharacterManager::WeaponBias( traits, weaponName );
+ 		if ( slot == currentSlot ) {
+ 			currentScore = score;
+@@ -9051,7 +9115,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+ 	}
+ 
+ 	const int spread	= Max( 1, (int)( traits.burstMaxMsec - traits.burstMinMsec ) );
+-	const int length	= (int)traits.burstMinMsec + gameLocal.random.RandomInt( spread );
++	const int length	= (int)traits.burstMinMsec + DecisionRandom().RandomInt( spread );
+ 
+ 	burstEndTime	= gameLocal.time + length;
+ 	burstRestTime	= burstEndTime + (int)traits.burstPauseMsec;
+@@ -9060,7 +9124,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+ 	// front should keep missing in front until the bot lets go of the trigger
+ 	// and takes another look; re-rolling every frame would average out to a
+ 	// perfect lead over any burst long enough to matter.
+-	aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
++	aimLeadRoll = 1.0f + DecisionRandom().CRandomFloat() * traits.aimLeadError;
+ 
+ 	return true;
+ }
+@@ -9246,8 +9310,8 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
+ 				onTargetTime = 0;
+ 				aimTrackValid = false;
+ 				aimAngVel = 0.0f;
+-				aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
+-				aimAtFeet = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
++				aimLeadRoll = 1.0f + DecisionRandom().CRandomFloat() * traits.aimLeadError;
++				aimAtFeet = ( DecisionRandom().RandomFloat() < traits.weaponSkill );
+ 			}
+ 			hordeTarget = best;
+ 			hordeTargetPoint = bestPoint;
+@@ -9354,7 +9418,7 @@ void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
+ 	if ( singleShot ) {
+ 		nextSingleShotTime = gameLocal.time + Max( gameLocal.GetMSec(), (int)( effectiveFireRate * 1000.0f * 0.85f ) );
+ 		onTargetTime = 0;
+-		aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
++		aimLeadRoll = 1.0f + DecisionRandom().CRandomFloat() * traits.aimLeadError;
+ 	}
+ 	wasFiring = true;
+ }
+@@ -9558,7 +9622,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+ 	}
+ 	if ( singleShot ) {
+ 		onTargetTime = 0;
+-		aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
++		aimLeadRoll = 1.0f + DecisionRandom().CRandomFloat() * traits.aimLeadError;
+ 	}
+ 
+ 	wasFiring = true;
+@@ -9857,6 +9921,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+ 	idPlayer *self = GetPlayer();
+ 
+ 	killStreak++;
++	if ( ProDuel() ) {
++		duel.estimate = 125;
++	}
+ 
+ 	idStr	weaponName;
+ 	bool	gauntlet = false;
+@@ -9953,6 +10020,14 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
+ 	if ( !IsEnemy( self, attacker ) ) {
+ 		return;
+ 	}
++	if ( ProDuel() ) {
++		if ( !enemy.GetEntity() && dir.LengthSqr() > 0 ) {
++			duel.threat = self->GetPhysics()->GetOrigin() - dir * 384;
++			duel.lastEvidence = gameLocal.time;
++			duel.confidence = 0.6f;
++		}
++		return;
++	}
+ 
+ 	lastAttacker = attacker;
+ 	lastAttackerTime = gameLocal.time;
+@@ -10044,7 +10119,7 @@ void rvBot::OnDamagedByMonster( idEntity *monster, int damage, const idVec3 &dir
+ 				onTargetTime = 0;
+ 				aimTrackValid = false;
+ 				aimAngVel = 0.0f;
+-				aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
++				aimLeadRoll = 1.0f + DecisionRandom().CRandomFloat() * traits.aimLeadError;
+ 				aimAtFeet = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
+ 			}
+ 			hordeTarget = monster;
+@@ -10106,6 +10181,23 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+ #define SHIFT_BOT_TIME( value ) \
+ 	do { if ( ( value ) > 0 ) { ( value ) = ( value ) > maxInt - deltaMsec ? maxInt : ( value ) + deltaMsec; } } while ( 0 )
+ 
++	if ( ProDuel() ) {
++		SHIFT_BOT_TIME( duel.nextPlan );
++		SHIFT_BOT_TIME( duel.lastEvidence );
++		SHIFT_BOT_TIME( duel.lastHit );
++		for ( DuelSound &sound : duel.sounds ) {
++			SHIFT_BOT_TIME( sound.time );
++		}
++		for ( int i = 0; i < duel.stops.Num(); ++i ) {
++			DuelStop &stop = duel.stops[i];
++			SHIFT_BOT_TIME( stop.earliest );
++			SHIFT_BOT_TIME( stop.latest );
++			SHIFT_BOT_TIME( stop.lastPresent );
++			SHIFT_BOT_TIME( stop.avoidUntil );
++			SHIFT_BOT_TIME( stop.touched );
++		}
++	}
++
+ 	// -- navigation --
+ 	SHIFT_BOT_TIME( pathTime );
+ 	SHIFT_BOT_TIME( goalGiveUpTime );
+@@ -10199,6 +10291,9 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+ rvBot::Think
+ ================
+ */
++
++#include "Duel.inc"
++
+ void rvBot::Think( usercmd_t &cmd ) {
+ 	idPlayer *self = GetPlayer();
+ 
+@@ -10282,8 +10377,12 @@ void rvBot::Think( usercmd_t &cmd ) {
+ 		ReportProbeGrounding( self );
+ 		return;
+ 	}
+-	UpdateEnemy( self );
+-	UpdateHordeTarget( self );
++	if ( ProDuel() ) {
++		ObserveDuel( self );
++	} else {
++		UpdateEnemy( self );
++		UpdateHordeTarget( self );
++	}
+ 	AdoptPadLaunch( self );
+ 	// When this flight began, for telling a knock's throw from the bot's own jump.
+ 	if ( self->pfl.onGround ) {
+@@ -10292,12 +10391,17 @@ void rvBot::Think( usercmd_t &cmd ) {
+ 		airborneSince = gameLocal.time;
+ 		airborneVoluntary = jumpPressTime && gameLocal.time - jumpPressTime <= BOT_AIR_RECOVER_PRESS_MSEC;
+ 	}
+-	UpdateGoal( self );
++	if ( !ProDuel() ) {
++		UpdateGoal( self );
++	}
+ 	UpdateAim( self, cmd );
+ 	// Movement is resolved against the view angles in this same command.  Aim
+ 	// first so a sharp turn cannot rotate the world-space route input away from
+ 	// a narrow takeoff or landing during the frame it matters most.
+ 	UpdateMovement( self, cmd );
++	if ( ProDuel() && cmd.upmove >= 0 ) {
++		crouchSlideActive = false;
++	}
+ 	UpdateBuying( self );
+ 	UpdateWeapon( self );
+ 	UpdateFire( self, cmd );
+@@ -10530,6 +10634,7 @@ void rvBotManager::OnMapShutdown( void ) {
+ 			continue;
+ 		}
+ 
++		bots[i].duel = DuelMemory();
+ 		// A queued line deliberately outlives a respawn, so OnSpawn keeps it.
+ 		// It must not outlive the map: its send time is on the old clock, which
+ 		// would pin the composing icon on and block every reply for the rest of
+@@ -10618,6 +10723,7 @@ void rvBotManager::OnMapRestart( int instance ) {
+ 			}
+ 			bots[i].killStreak = 0;
+ 			bots[i].revengeTarget = -1;
++			bots[i].duel = DuelMemory();
+ 			bots[i].OnSpawn();
+ 		}
+ 	}
+@@ -11477,7 +11583,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
+ 			gameLocal.Printf( "addbot: exact character mode requires a name\n" );
+ 			return false;
+ 		}
+-		if ( !bot_characters.GetBool() ) {
++		if ( !bot_characters.GetBool() && idStr::Icmp( name, "Kestrel" ) ) {
+ 			gameLocal.Printf( "addbot: exact character '%s' requires bot_characters 1\n", name );
+ 			return false;
+ 		}
+@@ -12165,7 +12271,7 @@ rvBotManager::OnPlayerDamaged
+ ================
+ */
+ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int damage, const idVec3 &dir ) {
+-	if ( !gameLocal.isMultiplayer || gameLocal.isClient || !victim || !IsBot( victim->entityNumber ) ) {
++	if ( !gameLocal.isMultiplayer || gameLocal.isClient || !victim ) {
+ 		return;
+ 	}
+ 
+@@ -12174,6 +12280,13 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
+ 		sourceEnt = static_cast<idProjectile *>( sourceEnt )->GetOwner();
+ 	}
+ 
++	if ( sourceEnt && sourceEnt != victim && IsPro( sourceEnt->entityNumber ) ) {
++		DuelMemory &memory = bots[sourceEnt->entityNumber].duel;
++		memory.estimate = Max( 1, memory.estimate - damage );
++	}
++	if ( !IsBot( victim->entityNumber ) ) {
++		return;
++	}
+ 	if ( sourceEnt && sourceEnt->IsType( idAI::GetClassType() ) ) {
+ 		bots[victim->entityNumber].OnDamagedByMonster( sourceEnt, damage, dir );
+ 		return;
+@@ -12385,7 +12498,8 @@ void rvBotManager::CheckMinPlayers( void ) {
+ 		// AddBot prints the reason itself.  Retrying on the ordinary two second
+ 		// tick would repeat that line for the rest of the match, so an autofill
+ 		// that is being refused backs off instead.
+-		if ( !AddBot( NULL ) ) {
++		const bool pro = !numBots && bot_proDuel.GetBool();
++		if ( !( pro ? AddBot( "Kestrel", bot_skill.GetInteger(), true ) : AddBot( NULL ) ) ) {
+ 			nextMinPlayerCheck = gameLocal.time + BOT_MINPLAYERS_BACKOFF_MSEC;
+ 		}
+ 	} else if ( numBots > 0 && ( players > wanted || connected > maxAutoFill ) ) {
+@@ -12647,13 +12761,24 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
+ 		RecordNoise( player->entityNumber, origin, BOT_NOISE_PICKUP_RANGE );
+ 	}
+ 
++	for ( int i = 0; i < gameLocal.numClients; ++i ) {
++		if ( IsPro( i ) ) {
++			bots[i].WitnessPickup( item, player, SEC2MS( respawnSeconds ) );
++		}
++	}
++	if ( player && bot_duelStats.GetBool() && gameLocal.mpGame.GetGameState() &&
++		 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON && ( BotItemArmorWorth( item ) >= 25 ||
++		 item->spawnArgs.GetInt( "inv_bonushealth" ) >= 25 || item->spawnArgs.GetInt( "inv_megahealth" ) ) ) {
++		const idVec3 &v = player->GetPhysics()->GetLinearVelocity();
++		gameLocal.Printf( "DUEL_ITEM %d %d %.2f\n", player->entityNumber, gameLocal.time, v.ToVec2().Length() );
++	}
+ 	if ( !itemRespawnAt[number] && !item->spawnArgs.GetBool( "inv_megahealth" ) ) {
+ 		return;
+ 	}
+ 
+ 	const bool announced = item->spawnArgs.GetBool( "globalAcquireSound", "0" );
+ 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+-		if ( !bots[i].IsActive() ) {
++		if ( !bots[i].IsActive() || IsPro( i ) ) {
+ 			continue;
+ 		}
+ 		idPlayer *witness = bots[i].GetPlayer();
+@@ -12699,7 +12824,7 @@ void rvBotManager::OnItemRespawnScheduled( idItem *item, idPlayer *holder, float
+ 	const bool holderKnown = holder && holder->GetPhysics();
+ 	const idVec3 holderOrigin = holderKnown ? holder->GetPhysics()->GetOrigin() : origin;
+ 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+-		if ( !bots[i].IsActive() || ( itemTimerKnownBy[number] & ( 1u << i ) ) ) {
++		if ( !bots[i].IsActive() || IsPro( i ) || ( itemTimerKnownBy[number] & ( 1u << i ) ) ) {
+ 			continue;
+ 		}
+ 		idPlayer *witness = bots[i].GetPlayer();
+@@ -12867,7 +12992,21 @@ void rvBotManager::Think( void ) {
+ 
+ 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+ 		if ( bots[i].IsActive() ) {
++			const bool stats = bot_duelStats.GetBool();
++			const double start = stats ? idLib::sys->GetClockTicks() : 0;
+ 			bots[i].Think( cmds[i] );
++			if ( stats ) {
++				const double us = ( idLib::sys->GetClockTicks() - start ) * 1e6 / idLib::sys->ClockTicksPerSecond();
++				idPlayer *p = bots[i].GetPlayer();
++				if ( p && !p->spectating && p->health > 0 && gameLocal.mpGame.GetGameState() &&
++					 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON ) {
++					gameLocal.Printf( "DUEL_TICK %d %d %d %d %.3f %d %d %d %d %d %d %.1f\n", i, gameLocal.time,
++						gameLocal.GetMSec(), gameLocal.mpGame.GetScore( p ), us, bots[i].strafeJumpActive,
++						bots[i].crouchSlideActive, cmds[i].upmove, bots[i].duel.head,
++						static_cast<const idPhysics_Player *>( p->GetPlayerPhysics() )->GetCrouchSlideTime(),
++						p->pfl.onGround, p->GetPhysics()->GetLinearVelocity().z );
++				}
++			}
+ 		}
+ 	}
+ 
+diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
+index 76f1763..3662f81 100644
+--- a/src/game/bots/Bot.h
++++ b/src/game/bots/Bot.h
+@@ -32,6 +32,7 @@
+ 
+ class idPlayer;
+ class idItem;
++#include "Duel.h"
+ 
+ //----------------------------------------------------------------
+ // What the bot is currently trying to do.  Combat overrides navigation for
+@@ -155,6 +156,16 @@ public:
+ 
+ private:
+ 	friend class rvBotManager;
++	DuelMemory duel;
++	bool ProDuel() const { return character && !idStr::Icmp( character->GetName(), "Kestrel" ); }
++	bool InView( idPlayer *self, const idVec3 &point ) const;
++	void ObserveDuel( idPlayer *self );
++	void ObserveStops( idPlayer *self, const DuelObservation &obs );
++	void PlanDuel( idPlayer *self, const DuelObservation &obs );
++	void WitnessPickup( idItem *item, idPlayer *player, int delay );
++	void Listen( idPlayer *self, const idVec3 &source, DuelCue kind, int flags, float radius );
++	idRandom &DecisionRandom();
++	idRandom duelRandom;
+ 
+ 	// Resolves the personality.  Called once per spawn, never per frame, so a
+ 	// mid-match bot_skill edit lands on the next respawn instead of retuning a
+@@ -596,6 +607,8 @@ typedef struct botOrder_s {
+ 
+ class rvBotManager {
+ public:
++	bool IsPro( int client ) const { return IsBot( client ) && bots[client].ProDuel(); }
++	void SoundCue( idEntity *from, DuelCue kind, const idSoundShader *shader, int flags );
+ 							rvBotManager( void );
+ 
+ 	void					Init( void );
+diff --git a/src/game/bots/BotCharacter.cpp b/src/game/bots/BotCharacter.cpp
+index 682dab2..2a531c2 100644
+--- a/src/game/bots/BotCharacter.cpp
++++ b/src/game/bots/BotCharacter.cpp
+@@ -1849,6 +1849,9 @@ const rvBotCharacter *rvBotCharacterManager::PickCharacter( int skillLevel, bool
+ 		int				seen	= 0;
+ 
+ 		for ( i = 0; i < characters.Num(); i++ ) {
++			if ( !idStr::Icmp( characters[i]->GetName(), "Kestrel" ) ) {
++				continue;
++			}
+ 			const bool available	= !characters[i]->IsInUse();
+ 			const bool inBand		= characters[i]->FitsSkill( skillLevel );
+ 
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+new file mode 100644
+index 0000000..bdd061a
+--- /dev/null
++++ b/src/game/bots/Duel.h
+@@ -0,0 +1,40 @@
++#pragma once
++
++// Keep the calibration surface independent of replay files and map identity.
++struct DuelTuning {
++	int reactionFloor = 115, planMsec = 152, slideMin = 72, slideMax = 208;
++	float slew = 540, runway = 212, rail = 1.35f, lightning = 1.24f;
++	float rocket = 1.25f, shotgun = 1.32f, finish = 2.4f;
++};
++
++enum DuelCue { DUEL_STEP, DUEL_PAD, DUEL_TELEPORT, DUEL_PICKUP, DUEL_FIRE };
++
++struct DuelSound {
++	int time, sector, range;
++	DuelCue kind;
++};
++
++struct DuelStop {
++	int entity, node, value, slot;
++	bool armor;
++	idVec3 origin;
++	int earliest = 0, latest = 0, lastPresent = 0, avoidUntil = 0, touched = 0;
++};
++
++struct DuelObservation {
++	int now, stack, margin, remaining;
++	idVec3 origin;
++	bool contact, heard;
++};
++
++struct DuelMemory {
++	static const int capacity = 32;
++	DuelSound sounds[capacity] = {};
++	unsigned head = 0, cursor = 0;
++	idList<DuelStop> stops;
++	int nextPlan = 0, lastEvidence = 0, lastStack = 0;
++	int estimate = 125, lastHit = 0, target = -1;
++	idVec3 threat = vec3_zero;
++	float confidence = 0;
++	bool retreat = false;
++};
+diff --git a/src/game/bots/Duel.inc b/src/game/bots/Duel.inc
+new file mode 100644
+index 0000000..29dbcd3
+--- /dev/null
++++ b/src/game/bots/Duel.inc
+@@ -0,0 +1,417 @@
++// Included by Bot.cpp alongside its combat and navigation helpers.
++idRandom &rvBot::DecisionRandom() {
++	return ProDuel() ? duelRandom : gameLocal.random;
++}
++
++static bool DuelClear( idPlayer *self, const idVec3 &from, const idVec3 &to ) {
++	trace_t trace;
++	gameLocal.TracePoint( self, trace, from, to, MASK_SOLID, self );
++	return trace.fraction >= 1.0f;
++}
++
++bool rvBot::InView( idPlayer *self, const idVec3 &point ) const {
++	idVec3 eye;
++	idMat3 axis;
++	self->GetViewPos( eye, axis );
++	idVec3 dir = point - eye;
++	return dir.Normalize() < traits.sightRange &&
++		dir * axis[0] > idMath::Cos( DEG2RAD( traits.fov * 0.5f ) ) && DuelClear( self, eye, point );
++}
++
++// Follow open acoustic portals. Stop at a bounded work budget and discard
++// ambiguous sounds. A turn in a hallway points the listener to the first exit.
++static bool DuelPortal( int area, int goal, int previous, const idVec3 &from, const idVec3 &source,
++		float range, int depth, int &budget, idVec3 &exit, float &distance ) {
++	if ( area < 0 || goal < 0 || range < ( source - from ).Length() ) {
++		return false;
++	}
++	if ( area == goal ) {
++		exit = source;
++		distance = ( source - from ).Length();
++		return true;
++	}
++	if ( !depth || --budget < 0 ) {
++		return false;
++	}
++	for ( int i = 0; i < gameRenderWorld->NumPortalsInArea( area ); ++i ) {
++		const exitPortal_t p = gameRenderWorld->GetPortal( area, i );
++		if ( !p.w || p.areas[1] == previous || ( p.blockingBits & PS_BLOCK_AIR ) ) {
++			continue;
++		}
++		const idVec3 center = p.w->GetCenter();
++		const float leg = ( center - from ).Length();
++		idVec3 next;
++		if ( DuelPortal( p.areas[1], goal, area, center, source, range - leg, depth - 1, budget, next, distance ) ) {
++			exit = center;
++			distance += leg;
++			return true;
++		}
++	}
++	return false;
++}
++
++void rvBot::Listen( idPlayer *self, const idVec3 &source, DuelCue kind, int flags, float radius ) {
++	const idVec3 ear = self->GetEyePosition();
++	idVec3 exit = source;
++	float distance = ( source - ear ).Length();
++	if ( distance >= radius || !gameRenderWorld ) {
++		return;
++	}
++	if ( !( flags & SSF_NO_OCCLUSION ) ) {
++		int budget = 32;
++		if ( !DuelPortal( gameRenderWorld->PointInArea( ear ), gameRenderWorld->PointInArea( source ),
++				-1, ear, source, radius, 6, budget, exit, distance ) ) {
++			return;
++		}
++	}
++	const int sector = int( ( ( exit - ear ).ToYaw() + 15 ) / 30 ) % 12;
++	const int range = idMath::ClampInt( 0, 7, int( distance / 192 ) );
++	// Filter before enqueue so inaudible events cannot evict other evidence.
++	for ( unsigned i = duel.head, n = 0; n < DuelMemory::capacity && i; ++n ) {
++		const DuelSound &old = duel.sounds[--i % DuelMemory::capacity];
++		if ( old.time <= 0 || gameLocal.time - old.time > 48 ) {
++			break;
++		}
++		if ( old.kind == kind && old.sector == sector && old.range == range ) {
++			return;
++		}
++	}
++	duel.sounds[duel.head++ % DuelMemory::capacity] = { gameLocal.time, sector, range, kind };
++	if ( duel.head - duel.cursor > DuelMemory::capacity ) {
++		++duel.cursor;
++	}
++}
++
++void rvBotManager::SoundCue( idEntity *from, DuelCue kind, const idSoundShader *shader, int flags ) {
++	if ( !gameLocal.isServer || !gameLocal.isMultiplayer || !shader || !from || !from->GetPhysics() ||
++		 !shader->GetNumSounds() || shader->GetState() == DS_DEFAULTED || shader->GetParms()->volume <= 0 ) {
++		return;
++	}
++	flags |= shader->GetParms()->soundShaderFlags;
++	if ( flags & ( SSF_PRIVATE_SOUND | SSF_GLOBAL | SSF_OMNIDIRECTIONAL ) ) {
++		return;
++	}
++	idVec3 origin = from->GetPhysics()->GetOrigin();
++	idPlayer *actor = from->IsType( idPlayer::GetClassType() ) ? static_cast<idPlayer *>( from ) : NULL;
++	if ( kind == DUEL_PAD ) {
++		idBounds volume;
++		if ( !from->IsType( rvJumpPad::GetClassType() ) ||
++			 !static_cast<rvJumpPad *>( from )->GetForceFieldBounds( volume ) ) {
++			return;
++		}
++		origin = volume.GetCenter();
++		for ( int i = 0; i < gameLocal.numClients; ++i ) {
++			idPlayer *p = gameLocal.GetClientByNum( i );
++			if ( p && !p->spectating && p->GetInstance() == from->GetInstance() &&
++				 volume.IntersectsBounds( p->GetPhysics()->GetAbsBounds() ) ) {
++				if ( actor ) {
++					return;
++				}
++				actor = p;
++			}
++		}
++		if ( !actor ) {
++			return;
++		}
++	}
++	for ( int i = 0; i < gameLocal.numClients; ++i ) {
++		if ( !IsPro( i ) ) {
++			continue;
++		}
++		idPlayer *self = bots[i].GetPlayer();
++		if ( self && self->GetInstance() == from->GetInstance() && !self->spectating && self->health > 0 &&
++			 ( !actor || bots[i].IsEnemy( self, actor ) ) ) {
++			bots[i].Listen( self, origin, kind, flags, shader->GetMaxDistance() * METERS_TO_DOOM );
++		}
++	}
++}
++
++void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
++	idPlayer *self = GetPlayer();
++	if ( !self || self->spectating || self->health <= 0 || self->GetInstance() != item->GetInstance() ) {
++		return;
++	}
++	const idVec3 pos = item->GetPhysics()->GetOrigin();
++	if ( self != player && !InView( self, pos + idVec3( 0, 0, 12 ) ) ) {
++		return;
++	}
++	for ( int i = 0; i < duel.stops.Num(); ++i ) {
++		DuelStop &stop = duel.stops[i];
++		if ( stop.entity == item->entityNumber ) {
++			stop.touched = 0;
++			stop.earliest = gameLocal.time + delay;
++			stop.latest = delay ? stop.earliest : stop.earliest + 45000;
++			stop.lastPresent = 0;
++			duel.nextPlan = 0;
++			if ( self != player && stop.slot < 0 ) {
++				duel.estimate = Min( 400, duel.estimate + stop.value );
++			}
++			break;
++		}
++	}
++}
++
++void rvBot::ObserveDuel( idPlayer *self ) {
++	DuelObservation obs = {};
++	obs.now = gameLocal.time;
++	obs.stack = self->health + self->inventory.armor;
++	obs.origin = self->GetPhysics()->GetOrigin();
++	const mpMatchSession &match = gameLocal.mpGame.GetMatchSession();
++	obs.remaining = match.GetRegulationDurationMsec() - int( match.GetMatchTime().Milliseconds() -
++		match.GetLivePeriodStartMatchTime().Milliseconds() );
++	idPlayer *visible = NULL;
++	idVec3 eye;
++	idMat3 axis;
++	self->GetViewPos( eye, axis );
++	float nearest = traits.sightRange;
++	bool haveScore = false;
++	for ( int i = 0; i < gameLocal.numClients; ++i ) {
++		idPlayer *other = gameLocal.GetClientByNum( i );
++		if ( !other || other == self || other->spectating || other->GetInstance() != self->GetInstance() ||
++			 !gameLocal.mpGame.CanPlay( other ) || ( gameLocal.PlayersShareSide() && other->team == self->team ) ) {
++			continue;
++		}
++		const int margin = gameLocal.mpGame.GetScore( self ) - gameLocal.mpGame.GetScore( other );
++		obs.margin = haveScore ? Min( obs.margin, margin ) : margin;
++		haveScore = true;
++		if ( !IsEnemy( self, other ) || other->PowerUpActive( POWERUP_INVISIBILITY ) ) {
++			continue;
++		}
++		idVec3 point;
++		idVec3 dir = other->GetPhysics()->GetAbsBounds().GetCenter() - eye;
++		const float distance = dir.Normalize();
++		if ( distance < nearest && dir * axis[0] > idMath::Cos( DEG2RAD( traits.fov * 0.5f ) ) &&
++			 CanSee( self, other, &point ) ) {
++			nearest = distance;
++			visible = other;
++			enemyVisiblePoint = point;
++		}
++	}
++	obs.contact = visible != NULL;
++	if ( visible != enemy.GetEntity() ) {
++		duel.nextPlan = 0;
++		if ( visible ) {
++			AcquireEnemy( self, visible, true );
++			enemyFireTime = Max( enemyFireTime, obs.now + duelTuning.reactionFloor );
++		} else {
++			enemy = NULL;
++			aimBeliefValid = false;
++		}
++	}
++	while ( duel.cursor != duel.head ) {
++		const DuelSound &cue = duel.sounds[duel.cursor++ % DuelMemory::capacity];
++		if ( obs.contact || obs.now - cue.time > 300 ) {
++			continue;
++		}
++		const float weight = cue.kind == DUEL_STEP ? 0.45f : cue.kind == DUEL_FIRE ? 0.65f : 0.85f;
++		if ( weight < duel.confidence && cue.time - duel.lastEvidence < 200 ) {
++			continue;
++		}
++		duel.threat = obs.origin + idAngles( 0, cue.sector * 30, 0 ).ToForward() * ( 96 + 192 * cue.range );
++		duel.confidence = weight;
++		duel.lastEvidence = cue.time;
++		obs.heard = true;
++	}
++	if ( visible ) {
++		enemyLastSeenOrigin = visible->GetPhysics()->GetOrigin();
++		enemyLastSeenVelocity = visible->GetPhysics()->GetLinearVelocity();
++		enemyLastSeenTime = duel.lastEvidence = obs.now;
++		duel.threat = enemyLastSeenOrigin;
++		duel.confidence = 1;
++	} else if ( obs.now - duel.lastEvidence > 2400 ) {
++		duel.confidence = 0;
++	}
++	if ( obs.stack < duel.lastStack - 1 ) {
++		duel.lastHit = obs.now;
++		duel.nextPlan = 0;
++	}
++	duel.lastStack = obs.stack;
++	if ( obs.now >= duel.nextPlan || ( obs.heard && duel.nextPlan - obs.now <= 100 ) ) {
++		duel.nextPlan = obs.now + duelTuning.planMsec;
++		ObserveStops( self, obs );
++		PlanDuel( self, obs );
++	}
++}
++
++void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
++	if ( !duel.stops.Num() ) {
++		const idList<idItem *> &items = botManager.GetItems();
++		for ( int i = 0; i < items.Num() && duel.stops.Num() < 32; ++i ) {
++			const idItem *item = items[i];
++			const idDict &args = item->spawnArgs;
++			if ( item->GetInstance() != self->GetInstance() || args.GetBool( "dropped" ) ) {
++				continue;
++			}
++			DuelStop stop;
++			stop.entity = item->entityNumber;
++			stop.origin = item->GetPhysics()->GetOrigin();
++			stop.value = BotItemArmorWorth( item );
++			stop.armor = stop.value > 0;
++			stop.slot = -1;
++			if ( !stop.armor ) {
++				stop.value = Max( args.GetInt( "inv_bonushealth" ), args.GetInt( "inv_megahealth" ) );
++				if ( args.GetString( "inv_weapon" )[0] ) {
++					stop.slot = self->GetWeaponIndex( args.GetString( "inv_weapon" ) );
++					stop.value = stop.slot > 0 && stop.slot < MAX_WEAPONS ? 43 : 0;
++				}
++			}
++			if ( stop.value < 25 ) {
++				continue;
++			}
++			stop.node = navMesh.FindNearestNode( stop.origin );
++			if ( stop.node >= 0 ) {
++				duel.stops.Append( stop );
++			}
++		}
++	}
++	for ( int i = 0; i < duel.stops.Num(); ++i ) {
++		DuelStop &stop = duel.stops[i];
++		if ( !InView( self, stop.origin + idVec3( 0, 0, 12 ) ) ) {
++			continue;
++		}
++		idEntity *item = gameLocal.entities[stop.entity];
++		if ( item && item->IsType( idItem::GetClassType() ) && !item->IsHidden() && !static_cast<idItem *>( item )->pickedUp ) {
++			stop.lastPresent = obs.now;
++			stop.earliest = stop.latest = 0;
++		} else if ( obs.now >= stop.latest ) {
++			// A missed pickup could have happened anywhere since last sight.
++			stop.earliest = Max( obs.now, stop.lastPresent + 5000 );
++			stop.latest = obs.now + 35000;
++			stop.lastPresent = 0;
++		}
++	}
++}
++
++static float DuelValue( const DuelStop &stop, int arrival, float gain, float &wait ) {
++	const int span = Max( 1, stop.latest - stop.earliest );
++	const float chance = stop.latest == 0 ? ( stop.lastPresent ? 1.0f : 0.72f ) :
++		idMath::ClampFloat( 0.0f, 1.0f, float( arrival - stop.earliest + 1 ) / span );
++	wait = Max( 0, stop.earliest - arrival ) * 0.001f;
++	const float expected = span == 1 && stop.latest ? 1.0f : chance;
++	return gain * expected - wait * 24;
++}
++
++void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
++	if ( !navMesh.IsValid() || traversalStarted || airRecovering || strafeJumpActive ) {
++		return;
++	}
++	const bool behind = obs.stack < duel.estimate;
++	outmatched = duel.retreat = behind && duel.lastHit && obs.now - duel.lastHit < 1250;
++	const float pressure = obs.remaining > 0 && obs.remaining < 60000 ? 1.5f : 1;
++	const float caution = ( obs.margin > 0 ? pressure : 1 ) * ( behind ? 1.6f : 1 );
++	const float belief = duel.confidence * Max( 0.0f, 1 - ( obs.now - duel.lastEvidence ) / 2400.0f );
++	const float speed = Max( 1.0f, pm_speed.GetFloat() );
++	const int count = duel.stops.Num();
++	float gain[32], travel[32];
++	const idVec3 eyeHeight( 0, 0, 48 );
++	for ( int i = 0; i < count; ++i ) {
++		DuelStop &s = duel.stops[i];
++		const float distance = ( s.origin - obs.origin ).Length();
++		travel[i] = distance / speed;
++		if ( distance < 48 && i == duel.target && obs.now >= s.earliest ) {
++			if ( !s.touched ) {
++				s.touched = obs.now;
++			} else if ( obs.now - s.touched > 500 ) {
++				s.avoidUntil = obs.now + 4000;
++				s.touched = 0;
++			}
++		} else {
++			s.touched = 0;
++		}
++		const int have = s.armor ? self->inventory.armor : self->health;
++		gain[i] = Min( s.value, Max( 0, 200 - have ) ) + 0.24f * s.value;
++		if ( s.slot >= 0 ) {
++			gain[i] = self->inventory.weapons & ( 1 << s.slot ) ? 0 : s.value;
++		}
++		if ( obs.now < s.avoidUntil ) {
++			gain[i] = 0;
++		}
++		if ( gain[i] && belief && s.armor && behind ) {
++			gain[i] += belief * Min( 35.0f, ( duel.threat - s.origin ).Length() / 25 );
++		}
++	}
++	float best = -idMath::INFINITY;
++	int first = -1, second = -1;
++	float bestWait = 0;
++	for ( int i = 0; i < count; ++i ) {
++		if ( gain[i] <= 0 ) {
++			continue;
++		}
++		const DuelStop &a = duel.stops[i];
++		float wait;
++		const int arrival = obs.now + int( 1000 * travel[i] );
++		float score = DuelValue( a, arrival, gain[i], wait ) - 14 * travel[i];
++		if ( belief && DuelClear( self, duel.threat + eyeHeight, a.origin + eyeHeight ) ) {
++			score -= belief * 30 * caution;
++		}
++		if ( i == duel.target && pathCorner < path.Num() ) {
++			score += 16;
++		}
++		float bonus = 0;
++		int next = -1;
++		for ( int j = 0; j < count; ++j ) {
++			const DuelStop &b = duel.stops[j];
++			if ( i == j || b.slot >= 0 || !gain[j] || !navMesh.NodeCanReach( a.node, b.node ) ) {
++				continue;
++			}
++			const float leg = ( b.origin - a.origin ).Length() / speed;
++			float delay;
++			const float value = DuelValue( b, arrival + int( 1000 * ( wait + leg ) ), gain[j], delay ) - 12 * leg;
++			if ( value > bonus ) {
++				bonus = value;
++				next = j;
++			}
++		}
++		score += 0.52f * bonus;
++		if ( score > best ) {
++			best = score;
++			first = i;
++			second = next;
++			bestWait = wait;
++		}
++	}
++	idVec3 dest = first >= 0 ? duel.stops[first].origin : obs.origin;
++	if ( belief && !duel.retreat ) {
++		const int exit = navMesh.FindNearestNode( duel.threat, 384 );
++		if ( exit >= 0 ) {
++			const idVec3 point = navMesh.GetNode( exit ).origin;
++			const float odds = belief * ( behind ? 0.4f : 1.0f );
++			const float intercept = odds * 135 * ( obs.margin < 0 ? pressure : 1 ) -
++				14 * ( point - obs.origin ).Length() / speed;
++			if ( intercept > best && navMesh.IsReachable( obs.origin, point ) ) {
++				first = -2;
++				dest = point;
++			}
++		}
++	}
++	if ( first == -1 ) {
++		return;
++	}
++	if ( first == duel.target && pathCorner < path.Num() && ( dest - goalOrigin ).LengthSqr() < Square( 96.0f ) ) {
++		return;
++	}
++	goalType = BOTGOAL_ROAM;
++	goalEntity = NULL;
++	goalOrigin = dest;
++	duel.target = first;
++	if ( !Repath( self, dest, false ) ) {
++		if ( first >= 0 ) {
++			duel.stops[first].avoidUntil = obs.now + 5000;
++		}
++		return;
++	}
++	if ( belief && ( duel.retreat || bestWait > 0.35f ) ) {
++		for ( int k = path.Num() - 2; k > pathCorner; --k ) {
++			const idVec3 cover = path[k].origin;
++			if ( path[k].travelType == NAVTRAVEL_WALK && !DuelClear( self, duel.threat + eyeHeight, cover + eyeHeight ) ) {
++				if ( Repath( self, cover, true ) ) {
++					goalOrigin = cover;
++				}
++				break;
++			}
++		}
++	}
++	if ( bot_debug.GetInteger() >= 2 ) {
++		gameLocal.Printf( "DUEL_PLAN %d first=%d second=%d wait=%.2f odds=%.2f\n", obs.now, first, second, bestWait, belief );
++	}
++}
+diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
+index 04d531f..f20e7df 100644
+--- a/src/game/bots/NavMesh.cpp
++++ b/src/game/bots/NavMesh.cpp
+@@ -2794,7 +2794,11 @@ corridor, drops off a cliff, or leaves insufficient grounded braking room.
+ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, const idVec3 &routeDir,
+ 								 float strafeSide, float wishSpeed, float gravity,
+ 								 float maxImpactDelta, float maxAheadDist,
+-								 float extraJumpSpeed ) const {
++								 float extraJumpSpeed, float dt ) const {
++	const bool pro = dt > 0;
++	if ( !pro ) {
++		dt = NAV_PAD_STEP_SECONDS;
++	}
+ 	if ( gravity <= 1.0f || pm_jumpheight.GetFloat() <= 0.0f || maxAheadDist <= 48.0f ) {
+ 		return false;
+ 	}
+@@ -2817,7 +2821,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 	speed.z = Max( 0.0f, speed.z ) + jumpImpulse;
+ 
+ 	const float flightSeconds = 2.0f * speed.z / gravity + 0.12f;
+-	const int steps = Min( 96, (int)idMath::Ceil( flightSeconds / NAV_PAD_STEP_SECONDS ) );
++	const int steps = Min( idMath::Ftoi( 1.536f / dt + 0.5f ), (int)idMath::Ceil( flightSeconds / dt ) );
+ 	const float horizSpeed = Max( effectiveWish, idVec3( speed.x, speed.y, 0.0f ).Length() );
+ 	const float reach = ( horizSpeed + 128.0f ) * flightSeconds + 32.0f;
+ 
+@@ -2832,14 +2836,14 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 	idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+ 	for ( int step = 0; step < steps; step++ ) {
+ 		// Frame 0 carries upmove = 127 in CmdScale, reducing horizontal wishspeed.
+-		const float frameWishSpeed = ( step == 0 ) ? effectiveWish * 0.75f : effectiveWish;
+-		const idVec3 wish = NavStrafeJumpWish( speed, dir, strafeSide, frameWishSpeed, NAV_PAD_STEP_SECONDS );
++		const float frameWishSpeed = ( step == 0 ) ? ( pro ? DuelLaunchSpeed( effectiveWish ) : effectiveWish * 0.75f ) : effectiveWish;
++		const idVec3 wish = NavStrafeJumpWish( speed, dir, strafeSide, frameWishSpeed, dt );
+ 		const float add = frameWishSpeed - speed * wish;
+ 		if ( add > 0.0f ) {
+-			speed += wish * Min( add, NAV_PAD_AIR_ACCELERATE * NAV_PAD_STEP_SECONDS * frameWishSpeed );
++			speed += wish * Min( add, NAV_PAD_AIR_ACCELERATE * dt * frameWishSpeed );
+ 		}
+-		const idVec3 next = position + speed * NAV_PAD_STEP_SECONDS -
+-			idVec3( 0.0f, 0.0f, 0.5f * gravity * NAV_PAD_STEP_SECONDS * NAV_PAD_STEP_SECONDS );
++		const idVec3 next = position + speed * dt -
++			idVec3( 0.0f, 0.0f, 0.5f * gravity * dt * dt );
+ 		if ( nearTransport && LineEntersTransport( position, next ) ) {
+ 			return false;
+ 		}
+@@ -2877,7 +2881,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+ 				   TransportOnMove( trace.endpos, runout, -1 ) < 0;
+ 		}
+ 		position = next;
+-		speed.z -= gravity * NAV_PAD_STEP_SECONDS;
++		speed.z -= gravity * dt;
+ 	}
+ 	return false;
+ }
+diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
+index 4ab81a3..6f5f246 100644
+--- a/src/game/bots/NavMesh.h
++++ b/src/game/bots/NavMesh.h
+@@ -117,6 +117,11 @@ ID_INLINE bool NavAirSteer( const idVec3 &origin, const idVec3 &velocity, const
+ // Shared between rvNavMesh::StrafeJumpClear and rvBot's live air steering so
+ // every proven strafe-jump trajectory matches the executed commands.
+ //----------------------------------------------------------------
++static const int DUEL_JUMP_AXIS = 10;
++ID_INLINE float DuelLaunchSpeed( float speed ) {
++	return speed * 127.0f / idMath::Sqrt( 127.0f * 127.0f + DUEL_JUMP_AXIS * DUEL_JUMP_AXIS );
++}
++
+ ID_INLINE idVec3 NavStrafeJumpWish( const idVec3 &velocity, const idVec3 &routeDir,
+ 									float strafeSide, float wishSpeed, float dt,
+ 									float airAccel = 1.18f ) {
+@@ -418,7 +423,7 @@ public:
+ 	bool					StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, const idVec3 &routeDir,
+ 											 float strafeSide, float wishSpeed, float gravity,
+ 											 float maxImpactDelta, float maxAheadDist,
+-											 float extraJumpSpeed = 0.0f ) const;
++											 float extraJumpSpeed = 0.0f, float dt = 0.0f ) const;
+ 
+ 	const navStats_t &		GetStats( void ) const { return stats; }
+ 	void					ResetStats( void ) const;
+diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
+index c9b5dd8..a47b593 100644
+--- a/src/ui/UserInterfaceRetained.cpp
++++ b/src/ui/UserInterfaceRetained.cpp
+@@ -371,7 +371,7 @@ bool SessionMenuValueCommand(const std::string& command) {
+ 		"createGameType","createLan","createDedicated","createAutoBalance","createFragLimit","createCaptureLimit","createControlTime",
+ 		"createTimeLimit","createMaxPlayers","createMinPlayers","createVoting","createTeamDamage","createTourneyLimit","createUsePass",
+ 		"createServerMods","createWeaponStay","createPure","createRate","createReady","createSpectators","createWarmup","createVoice",
+-		"createBuying","createBots","createBotSkill","createAutoJoin","createOwnerAutoJoin","createShuffle","createOvertime","createMercy","createRoundLimit",
++		"createBuying","createBots","createDuelBot","createBotSkill","createAutoJoin","createOwnerAutoJoin","createShuffle","createOvertime","createMercy","createRoundLimit",
+ 		"createRuleset","createGrapple","createInstagib",
+ 		"createQuadHog","createVampiric","createFrenzy","createWeaponArena","createPowerups","createSelfDamage","createKnockback",
+ 		"createFallDamage","createWeaponRespawn","createPreset","createMapRotation","createMapQueue","createItemTimers",
+diff --git a/tools/ui/retained_create_server.py b/tools/ui/retained_create_server.py
+index 4bfb2ef..19180aa 100644
+--- a/tools/ui/retained_create_server.py
++++ b/tools/ui/retained_create_server.py
+@@ -116,6 +116,7 @@ SETTINGS = (
+     # Off, Quake 4's buy menu or The Awakening's (si_isBuyingEnabled and si_buyingRules).
+     ("buying", "createBuying", "#str_231901", "choice", 0, 2, None),
+     ("bots", "createBots", "#str_42210", "choice", 0, 16, None),
++    ("duelbot", "createDuelBot", "#str_235288", "toggle", 0, 1, None),
+     ("botskill", "createBotSkill", "#str_42212", "choice", 1, 5, None),
+     ("autojoin", "createAutoJoin", "#str_234124", "toggle", 0, 1, None),
+     ("ownerautojoin", "createOwnerAutoJoin", "#str_234125", "toggle", 0, 1, None),
+@@ -232,7 +233,7 @@ CREATE_TABS = (
+                               "create-roundtime", "create-hordewaves", "create-hordestartwave", "create-hordedifficulty",
+                               "create-hordelives", "create-hordeawakening",
+                               "head-players", "create-maxplayers", "create-minplayers", "create-bots",
+-                              "create-botskill", "create-autojoin", "create-ownerautojoin",
++                              "create-duelbot", "create-botskill", "create-autojoin", "create-ownerautojoin",
+                               "head-start", "create-warmup", "create-ready", "create-readyshare",
+                               "create-countdown", "head-after", "create-reviewtime", "create-maprotation", "create-mapcycle",
+                               "create-mapqueue", "create-mappick", "create-announce")),
+diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
+index 8f32da7..55aca14 100644
+--- a/tools/ui/retained_tooltips.py
++++ b/tools/ui/retained_tooltips.py
+@@ -274,6 +274,7 @@ TOOLTIPS = {
+     "create-maxplayers": "#str_233909",
+     "create-minplayers": "#str_233910",
+     "create-bots": "#str_233911",
++    "create-duelbot": "#str_235289",
+     "create-botskill": "#str_233912",
+     "create-autojoin": "#str_234126",
+     "create-ownerautojoin": "#str_234127",
