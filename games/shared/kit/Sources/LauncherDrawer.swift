@@ -117,7 +117,7 @@ struct LauncherDrawerShell<HeaderExtra: View, BodyContent: View, FooterTrailing:
     .background {
       ZStack {
         if !reduceTransparency {
-          LauncherDrawerBlurView()
+          shape.fill(.regularMaterial)
         }
         LinearGradient(
           colors: [
@@ -165,18 +165,6 @@ extension LauncherDrawerShell where HeaderExtra == EmptyView {
       footerTrailing: footerTrailing
     )
   }
-}
-
-private struct LauncherDrawerBlurView: NSViewRepresentable {
-  func makeNSView(context: Context) -> NSVisualEffectView {
-    let view = NSVisualEffectView()
-    view.blendingMode = .withinWindow
-    view.material = .hudWindow
-    view.state = .active
-    return view
-  }
-
-  func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 private struct LauncherDrawerCloseButton: View {

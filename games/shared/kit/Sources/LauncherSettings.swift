@@ -333,6 +333,8 @@ private struct LauncherSettingsRowView: View {
 
     case .menu(let options, let selectionID, let enabled, let onSelect):
       LauncherSettingsMenuControl(
+        id: row.id,
+        title: row.title,
         options: options,
         selectionID: selectionID,
         enabled: enabled,
@@ -398,71 +400,187 @@ private struct LauncherSettingsRowView: View {
   }
 }
 
+struct LauncherMenuAnchor: PreferenceKey {
+  typealias Value = Menu?
+  struct Menu {
+    let id: String
+    let bounds: Anchor<CGRect>
+    let options: [LauncherMenuOption]
+    let selectionID: String
+    let onSelect: @MainActor (String) -> Void
+  }
+
+  static var defaultValue: Value { nil }
+
+  static func reduce(value: inout Value, nextValue: () -> Value) {
+    value = nextValue() ?? value
+  }
+}
+
 private struct LauncherSettingsMenuControl: View {
+  let id: String
+  let title: String
   let options: [LauncherMenuOption]
   let selectionID: String
   let enabled: Bool
   let onSelect: @MainActor (String) -> Void
 
+  @EnvironmentObject private var navigation: LauncherNavigationState
   @Environment(\.launcherPalette) private var palette
   @Environment(\.colorSchemeContrast) private var contrast
   @State private var hovered = false
-
-  private var selectedLabel: String {
-    options.first(where: { $0.id == selectionID })?.label ?? selectionID
-  }
+  @FocusState private var focused: Bool
+  @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
-    MenuButtonCore(items: {
-      options.map { option in
-        KitMenuItem(
-          title: option.label,
-          enabled: option.enabled,
-          checked: option.id == selectionID
-        ) {
-          MainActor.assumeIsolated {
-            onSelect(option.id)
-          }
-        }
-      }
-    }) {
+    let open = navigation.settingsMenuID == id
+    let available = isEnabled && enabled && options.contains(where: \.enabled)
+    let hovering = hovered && available
+    let selectedLabel = options.first(where: { $0.id == selectionID })?.label ?? selectionID
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let border = Color.white.opacity(contrast == .increased ? 0.4 : hovering ? 0.26 : 0.14)
+    Button {
+      navigation.settingsMenuID = id
+    } label: {
       HStack(spacing: 10) {
         Text(selectedLabel)
-          .font(.system(size: 13.5, weight: .medium))
           .foregroundStyle(palette.textPrimary)
           .monospacedDigit()
           .lineLimit(1)
-        Spacer(minLength: 6)
+          .frame(maxWidth: .infinity, alignment: .leading)
         Image(systemName: "chevron.up.chevron.down")
-          .font(.system(size: 11, weight: .semibold))
+          .font(.system(size: 10, weight: .medium))
           .foregroundStyle(palette.textMuted)
           .accessibilityHidden(true)
       }
+      .font(.system(size: 14, weight: .medium))
       .padding(.horizontal, 12)
-      .frame(minWidth: 112, minHeight: 32, maxHeight: 32)
-      .background(
-        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(
-          Color(.sRGB, red: 0, green: 0, blue: 0, opacity: hovered && enabled ? 0.36 : 0.28)
-        )
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(
-          Color(
-            .sRGB,
-            red: 1,
-            green: 1,
-            blue: 1,
-            opacity: contrast == .increased ? 0.36 : hovered && enabled ? 0.26 : 0.14
-          ),
-          lineWidth: 1
-        )
-      )
-      .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      .frame(minWidth: 122, maxWidth: 214, minHeight: 32, maxHeight: 32)
+      .fixedSize(horizontal: true, vertical: false)
+      .background(shape.fill(open ? palette.toggleOn.opacity(0.45) : Color.black.opacity(hovering ? 0.42 : 0.32)))
+      .overlay(shape.strokeBorder(open ? palette.accent : border, lineWidth: 1))
+      .contentShape(shape)
     }
     .buttonStyle(.plain)
-    .disabled(!enabled)
-    .opacity(enabled ? 1 : 0.45)
+    .focused($focused)
+    .disabled(!available)
+    .opacity(available ? 1 : 0.45)
     .onHover { hovered = $0 }
-    .accessibilityLabel(selectedLabel)
+    .accessibilityLabel(title)
+    .accessibilityValue(selectedLabel)
+    .anchorPreference(key: LauncherMenuAnchor.self, value: .bounds) { bounds in
+      open && available
+        ? .init(id: id, bounds: bounds, options: options, selectionID: selectionID, onSelect: onSelect)
+        : nil
+    }
+    .onChange(of: open) { _, isOpen in
+      if !isOpen && available && navigation.activeDrawer == .settings { focused = true }
+    }
+    .onChange(of: available) { _, isAvailable in
+      if open && !isAvailable { navigation.settingsMenuID = nil }
+    }
+    .onDisappear {
+      if navigation.settingsMenuID == id { navigation.settingsMenuID = nil }
+    }
+  }
+}
+
+struct LauncherSettingsMenuPanel: View {
+  let menu: LauncherMenuAnchor.Menu
+  let trigger: CGRect
+  let height: CGFloat
+
+  @EnvironmentObject private var navigation: LauncherNavigationState
+  @Environment(\.launcherPalette) private var palette
+  @State private var highlighted: String?
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let width = min(320, max(164, trigger.width, LauncherButtonWidthMeasurer.uniformWidth(
+      for: menu.options.map { LauncherButtonMeasurement(label: $0.label, extraContentWidth: 48) }
+    )))
+    let panelHeight = min(300, CGFloat(menu.options.count) * 32 + 12)
+    let below = trigger.maxY + 7
+    let y = below + panelHeight <= height - 12 ? below : max(12, trigger.minY - 7 - panelHeight)
+    ScrollViewReader { reader in
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(menu.options) { option in
+            row(option)
+          }
+        }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .focusable()
+      .focused($focused)
+      .focusEffectDisabled()
+      .onAppear {
+        focused = true
+        reader.scrollTo(menu.selectionID, anchor: .center)
+      }
+      .onKeyPress(keys: [.upArrow, .downArrow, .return]) { press in
+        let enabled = menu.options.filter(\.enabled)
+        guard !enabled.isEmpty else { return .ignored }
+        let index = enabled.firstIndex { $0.id == (highlighted ?? menu.selectionID) }
+        if press.key == .return {
+          if let index { select(enabled[index]) }
+        } else {
+          let down = press.key == .downArrow
+          let next = (index ?? (down ? -1 : 0)) + (down ? 1 : -1)
+          let id = enabled[(next + enabled.count) % enabled.count].id
+          highlighted = id
+          reader.scrollTo(id)
+        }
+        return .handled
+      }
+    }
+    .padding(6)
+    .frame(width: width, height: panelHeight)
+    .background(shape.fill(palette.drawerTopRGB.color()))
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+    .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+    .offset(x: trigger.maxX - width, y: y)
+  }
+
+  private func row(_ option: LauncherMenuOption) -> some View {
+    let selected = option.id == menu.selectionID
+    let tint = selected ? palette.toggleOn.opacity(0.34) : Color.clear
+    return Button {
+      select(option)
+    } label: {
+      HStack {
+        Text(option.label)
+          .lineLimit(1)
+        Spacer(minLength: 4)
+        if selected {
+          Image(systemName: "checkmark")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(palette.accent)
+        }
+      }
+      .font(.system(size: 14, weight: .medium))
+      .foregroundStyle(palette.textPrimary)
+      .padding(.horizontal, 11)
+      .frame(height: 32)
+      .background(highlighted == option.id ? Color.white.opacity(0.1) : .clear)
+      .background(tint)
+      .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(!option.enabled)
+    .opacity(option.enabled ? 1 : 0.45)
+    .onHover { inside in
+      if inside && option.enabled { highlighted = option.id }
+      else if highlighted == option.id { highlighted = nil }
+    }
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  private func select(_ option: LauncherMenuOption) {
+    navigation.settingsMenuID = nil
+    menu.onSelect(option.id)
   }
 }

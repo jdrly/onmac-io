@@ -41,7 +41,7 @@ struct Q3NativeApp: App {
   var body: some Scene {
     Window(Q3NativeArt.name, id: "first-start") {
       Q3NativeOnboardingWindow(model: model)
-        .underTitleBar()
+        .launcherWindow()
         .containerBackground(LauncherProfile.q3.palette.base, for: .window)
         .preferredColorScheme(.dark)
         .onAppear {
@@ -57,7 +57,7 @@ struct Q3NativeApp: App {
       width: LauncherShellMetrics.referenceWidth,
       height: LauncherShellMetrics.referenceHeight
     )
-    .windowResizability(.contentMinSize)
+    .windowResizability(.contentSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
