@@ -259,6 +259,20 @@ struct Q3NativeDepotSnapshot: Equatable, Sendable {
   var stable = false
   var depotURL: URL? = nil
 
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.depotExists == rhs.depotExists &&
+      lhs.expectedPaks == rhs.expectedPaks &&
+      lhs.validPaks == rhs.validPaks &&
+      lhs.presentPaks == rhs.presentPaks &&
+      lhs.requiredReady == rhs.requiredReady &&
+      lhs.hasInvalidPaks == rhs.hasInvalidPaks &&
+      lhs.totalBytes == rhs.totalBytes &&
+      lhs.hasTempFiles == rhs.hasTempFiles &&
+      lhs.modified == rhs.modified &&
+      lhs.stable == rhs.stable &&
+      lhs.depotURL?.standardizedFileURL.path == rhs.depotURL?.standardizedFileURL.path
+  }
+
   var filesReady: Bool {
     expectedPaks > 0 && requiredReady && !hasInvalidPaks && !hasTempFiles
   }
@@ -773,32 +787,32 @@ final class Q3NativeOnboardingModel: ObservableObject {
   }
 
   private static var defaultSteamAppBundleDepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2200/depot_2201")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2200/depot_2201", isDirectory: true)
   }
 
   private static var defaultSteamLegacyDepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2200/depot_2201")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2200/depot_2201", isDirectory: true)
   }
 
   private static var defaultSteamAppBundleTADepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2350/depot_2351")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2350/depot_2351", isDirectory: true)
   }
 
   private static var defaultSteamLegacyTADepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2350/depot_2351")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2350/depot_2351", isDirectory: true)
   }
 
   var depotCandidateURLs: [URL] {
     if let env = ProcessInfo.processInfo.environment["Q3N_STEAM_DEPOT"], !env.isEmpty {
-      return [URL(fileURLWithPath: env)]
+      return [URL(fileURLWithPath: env, isDirectory: true)]
     }
     var raw: [URL] = []
     if let fromStatus = status["depot_dir"], !fromStatus.isEmpty {
-      raw.append(URL(fileURLWithPath: fromStatus))
+      raw.append(URL(fileURLWithPath: fromStatus, isDirectory: true))
     }
     raw.append(Self.defaultSteamAppBundleDepotURL)
     raw.append(Self.defaultSteamLegacyDepotURL)
@@ -807,11 +821,11 @@ final class Q3NativeOnboardingModel: ObservableObject {
 
   var taDepotCandidateURLs: [URL] {
     if let env = ProcessInfo.processInfo.environment["Q3N_STEAM_TA_DEPOT"], !env.isEmpty {
-      return [URL(fileURLWithPath: env)]
+      return [URL(fileURLWithPath: env, isDirectory: true)]
     }
     var raw: [URL] = []
     if let fromStatus = status["ta_depot_dir"], !fromStatus.isEmpty {
-      raw.append(URL(fileURLWithPath: fromStatus))
+      raw.append(URL(fileURLWithPath: fromStatus, isDirectory: true))
     }
     raw.append(Self.defaultSteamAppBundleTADepotURL)
     raw.append(Self.defaultSteamLegacyTADepotURL)

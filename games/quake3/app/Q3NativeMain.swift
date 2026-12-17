@@ -580,7 +580,7 @@ enum Q3NativeDrive {
       if ProcessInfo.processInfo.environment["FIRSTSTART_FAIL_DEPOT_ONCE"] == "1" {
         let failed = wait(10, until: { model.problem != nil && !model.using })
         check("failed depot import stays in depotGuide with problem set", failed && model.phase == .depotGuide(.baseq3) && !model.autoCloned)
-        _ = wait(1.5, until: { model.using || model.autoCloned })
+        _ = wait(2.0, until: { model.using || model.autoCloned })
         check("afterFailure guard prevents immediate retry loop on unchanged depot", !model.using && !model.autoCloned && model.phase == .depotGuide(.baseq3))
         model.retryDepotImport(for: .baseq3)
       }
