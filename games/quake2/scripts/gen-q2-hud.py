@@ -183,16 +183,13 @@ def reticle(name):
 
 BARLOW = ROOT.parent / "shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf"
 GOLD, ROSE, LIME, ICE, CYAN, VIOLET = "#FFD35A", "#FF706A", "#A9ED66", "#A4BCFF", "#4CEADE", "#D292FF"
-AMMO = dict(shells=ROSE, bullets=GOLD, grenades=LIME, rockets="#FF9248", cells=CYAN, slugs=ICE)
-WEAPONS = {
-    "blaster": ("BL", GOLD), "shotgun": ("SG", ROSE), "sshotgun": ("SSG", ROSE),
-    "machinegun": ("MG", GOLD), "chaingun": ("CG", GOLD), "glauncher": ("GL", LIME),
-    "rlauncher": ("RL", AMMO["rockets"]), "hyperblaster": ("HB", CYAN),
-    "railgun": ("RG", ICE), "bfg": ("BFG", CYAN),
-}
+STEEL, SHADE, ORANGE = "#A6BCCB", "#516376", "#FF892E"
+AMMO = dict(shells=ROSE, bullets=GOLD, grenades=LIME, rockets=ORANGE, cells=CYAN, slugs=ICE)
+WEAPONS = ("blaster", "shotgun", "sshotgun", "machinegun", "chaingun", "glauncher",
+           "rlauncher", "hyperblaster", "railgun", "bfg")
 
 
-def icon(name, color, tag=None):
+def icon(name, color):
     image = Image.new("RGBA", (512, 512))
     draw = ImageDraw.Draw(image)
 
@@ -208,13 +205,110 @@ def icon(name, color, tag=None):
     def bolt(fill):
         poly([(64, 28), (87, 28), (69, 54), (88, 54), (48, 96), (57, 67), (40, 67)], fill)
 
-    if tag:
-        poly([(8, 19), (100, 19), (120, 39), (120, 109), (28, 109), (8, 89)], color, 6)
-        poly([(17, 28), (96, 28), (111, 43), (111, 90), (27, 90), (17, 80)], INK)
-        font = ImageFont.truetype(BARLOW, 262 if len(tag) == 2 else 232)
-        draw.text((256, 215), tag, WHITE, font, anchor="mm")
-        for x in range(40, 98, 18):
-            poly([(x, 95), (x+7, 95), (x+3, 103), (x-4, 103)], INK)
+    def tube(x, y, w, h, metal=STEEL):
+        box(x, y, w, h, INK, 3)
+        box(x+3, y+3, w-6, h-6, metal)
+        box(x+3, y+3, w-6, 4, GOLD if metal == ORANGE else WHITE)
+        if h >= 18:
+            box(x+3, y+h-7, w-6, 4, "#B64B15" if metal == ORANGE else SHADE)
+
+    def grip(x, y):
+        poly([(x, y), (x+21, y), (x+12, y+30), (x-8, y+30)], SHADE, 5)
+        poly([(x+3, y+7), (x+12, y+7), (x+9, y+17), (x, y+17)], STEEL)
+
+    if name == "blaster":
+        box(43, 62, 33, 25, STEEL, 9, 5)
+        box(48, 65, 22, 12, INK, 4)
+        grip(32, 68)
+        tube(75, 43, 38, 25)
+        tube(99, 38, 17, 35, ORANGE)
+        poly([(15, 47), (24, 35), (77, 35), (87, 45), (80, 71), (22, 71)], ORANGE, 5)
+        box(26, 40, 50, 5, GOLD)
+        box(23, 55, 33, 11, INK)
+        for x in (61, 71):
+            box(x, 50, 5, 15, INK)
+    elif name in ("shotgun", "sshotgun"):
+        double = name == "sshotgun"
+        poly([(7, 62), (29, 52), (46, 52), (46, 69), (10, 87)], ORANGE, 5)
+        poly([(10, 65), (30, 56), (39, 56), (10, 72)], GOLD)
+        tube(45, 37, 77, 19)
+        tube(46, 53, 76 if double else 60, 19)
+        tube(32, 43, 28, 33, STEEL)
+        if double:
+            tube(98, 34, 14, 41, ORANGE)
+            box(39, 52, 14, 14, ORANGE, 7, 3)
+        else:
+            tube(62, 56, 35, 22, ORANGE)
+            for x in (71, 79, 87):
+                box(x, 64, 4, 10, INK)
+    elif name == "machinegun":
+        poly([(10, 46), (39, 50), (39, 64), (10, 78)], STEEL, 5)
+        grip(35, 64)
+        poly([(61, 63), (80, 63), (83, 80), (93, 94), (75, 102), (64, 84)], ORANGE, 5)
+        tube(73, 44, 49, 18)
+        tube(104, 39, 17, 27)
+        box(43, 29, 25, 16, STEEL, 4, 4)
+        tube(26, 39, 64, 32, ORANGE)
+        box(32, 52, 29, 11, SHADE)
+        for x in (66, 75):
+            box(x, 51, 5, 13, INK)
+    elif name == "chaingun":
+        box(18, 30, 34, 28, STEEL, 8, 5)
+        box(28, 39, 15, 10, INK)
+        for y in (35, 51, 67):
+            tube(39, y, 83, 17)
+        tube(90, 31, 16, 57, ORANGE)
+        tube(14, 42, 44, 46, SHADE)
+        tube(42, 32, 20, 55, ORANGE)
+        for x in (17, 30, 43):
+            tube(x, 74, 15, 26, ORANGE)
+    elif name == "glauncher":
+        grip(22, 67)
+        tube(9, 40, 105, 35)
+        tube(95, 34, 21, 47, ORANGE)
+        box(35, 32, 56, 65, SHADE, 16, 5)
+        for y in (40, 58, 76):
+            tube(38, y, 49, 17, LIME)
+    elif name == "rlauncher":
+        grip(39, 69)
+        tube(39, 22, 38, 22)
+        box(52, 39, 12, 12, INK)
+        tube(14, 41, 95, 38)
+        tube(12, 36, 17, 48, SHADE)
+        tube(88, 31, 31, 58, ORANGE)
+        box(105, 39, 7, 42, INK)
+        for x in (34, 52, 70):
+            poly([(x, 50), (x+9, 50), (x+16, 60), (x+9, 71), (x, 71), (x+7, 60)], INK)
+    elif name == "hyperblaster":
+        grip(23, 68)
+        tube(11, 39, 100, 40, SHADE)
+        tube(14, 31, 32, 51, ORANGE)
+        box(21, 44, 18, 19, INK, 9)
+        box(26, 49, 8, 9, CYAN, 4)
+        for x in (49, 64, 79):
+            tube(x, 32, 17, 53, CYAN)
+        tube(97, 40, 23, 37)
+        box(103, 53, 15, 10, CYAN)
+    elif name == "railgun":
+        poly([(6, 54), (32, 42), (60, 42), (51, 72), (6, 84)], SHADE, 5)
+        box(39, 26, 16, 21, INK)
+        tube(25, 16, 43, 18)
+        tube(56, 13, 16, 24, ICE)
+        tube(40, 38, 82, 17)
+        tube(40, 65, 82, 17)
+        box(48, 55, 72, 10, ICE)
+        tube(25, 37, 28, 47, ORANGE)
+        for x in (62, 79, 96):
+            box(x, 42, 6, 36, INK)
+    elif name == "bfg":
+        tube(24, 43, 80, 38, LIME)
+        box(77, 58, 24, 7, WHITE)
+        for y in (28, 73):
+            tube(33, y, 81, 22)
+            tube(82, y, 17, 22, ORANGE)
+        box(12, 29, 64, 66, STEEL, 26, 5)
+        box(22, 39, 44, 46, LIME, 22, 5)
+        box(34, 50, 20, 22, WHITE, 10)
     elif name == "health":
         poly([(43, 10), (85, 10), (85, 43), (118, 43), (118, 85), (85, 85),
               (85, 118), (43, 118), (43, 85), (10, 85), (10, 43), (43, 43)], WHITE, 7)
@@ -233,32 +327,45 @@ def icon(name, color, tag=None):
                 y = 31+i*20
                 poly([(33, y), (64, y+10), (95, y), (93, y+11), (64, y+22), (35, y+11)], INK)
     elif name in ("shells", "bullets"):
-        for x in ((25, 64, 103) if name == "bullets" else (42, 86)):
-            if name == "bullets":
-                poly([(x-15, 58), (x-9, 26), (x, 12), (x+9, 26), (x+15, 58)], WHITE, 5)
-            top = 49 if name == "bullets" else 19
+        bullets = name == "bullets"
+        for x in ((26, 64, 102) if bullets else (41, 87)):
+            if bullets:
+                poly([(x-13, 57), (x-10, 28), (x, 10), (x+10, 28), (x+13, 57)], STEEL, 5)
+                box(x-6, 29, 6, 21, WHITE)
+            top = 49 if bullets else 18
             box(x-18, top, 36, 112-top, color, 5, 6)
-            box(x-12, 88, 24, 6, INK)
+            box(x-10, top+6, 6, 78-top, WHITE)
+            box(x-19, 84, 38, 31, ORANGE, 4, 5)
+            box(x-13, 90, 26, 7, GOLD)
+            box(x-15, 103, 30, 4, INK)
     elif name == "rockets":
         poly([(64, 9), (86, 38), (86, 70), (106, 90), (106, 113), (78, 99),
               (50, 99), (22, 113), (22, 90), (42, 70), (42, 38)], color, 7)
-        box(45, 43, 38, 9, INK)
-        box(56, 76, 16, 40, WHITE, 4, 4)
+        tube(39, 39, 50, 50)
+        box(47, 49, 10, 32, WHITE)
+        box(55, 74, 18, 44, ORANGE, 5, 5)
     elif name == "grenades":
-        box(42, 9, 44, 37, WHITE, 7, 6)
+        box(42, 9, 44, 37, STEEL, 7, 6)
         poly([(77, 12), (99, 12), (120, 55), (108, 60), (90, 26), (77, 26)], WHITE, 5)
-        box(21, 31, 86, 87, color, 36, 7)
-        for y in (58, 84):
-            box(25, y, 78, 7, INK)
-        box(60, 35, 8, 78, INK)
+        box(21, 31, 86, 87, SHADE, 36, 7)
+        for y in (41, 66, 91):
+            for x in (29, 54, 79):
+                inset = 5 if y != 66 and x != 54 else 0
+                box(x+(inset if x == 29 else 0), y, 20-inset, 18, color, 4)
+        box(51, 15, 23, 10, ORANGE)
     elif name == "cells":
-        box(43, 7, 42, 24, WHITE, 5, 5)
-        box(22, 20, 84, 99, color, 12, 7)
+        for x in (32, 73):
+            tube(x, 8, 24, 26, ORANGE)
+        box(22, 24, 84, 93, color, 12, 7)
         bolt(INK)
+        for y in (22, 96):
+            tube(17, y, 94, 21)
     elif name == "slugs":
         for x, y in ((12, 35), (47, 12), (82, 35)):
-            box(x, y, 34, 114-y, color, 14, 6)
-            box(x+5, y+25, 24, 7, INK)
+            box(x, y, 34, 114-y, STEEL, 14, 6)
+            box(x+8, y+10, 7, 80-y, WHITE)
+            box(x+3, y+25, 28, 17, color, 3, 4)
+            box(x+6, 89, 22, 7, SHADE)
     elif name == "quad":
         poly([(64, 9), (119, 64), (64, 119), (9, 64)], color, 7)
         draw.text((256, 247), "4", INK, ImageFont.truetype(BARLOW, 288), anchor="mm")
@@ -287,6 +394,8 @@ def icon(name, color, tag=None):
         box(34, 53, 60, 10, INK)
     else:
         raise ValueError(name)
+    if name in WEAPONS:
+        image = image.rotate(32, Image.Resampling.BICUBIC)
     return image.resize((128, 128), Image.Resampling.BOX)
 
 
@@ -321,8 +430,8 @@ def pictures():
         yield f"i_{name}.png", icon(name, color)
     for name, color in AMMO.items():
         yield f"a_{name}.png", icon(name, color)
-    for name, (tag, color) in WEAPONS.items():
-        yield f"w_{name}.png", icon(name, color, tag)
+    for name in WEAPONS:
+        yield f"w_{name}.png", icon(name, ORANGE)
     for name, color in dict(quad=VIOLET, invulnerability=GOLD, silencer=WHITE,
                             rebreather=CYAN, envirosuit=LIME).items():
         yield f"p_{name}.png", icon(name, color)

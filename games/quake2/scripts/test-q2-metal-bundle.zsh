@@ -15,7 +15,7 @@ unset Q2M_WORK Q2M_SRC Q2M_STORE Q2M_HOME Q2M_DATA Q2M_APP Q2M_BUNDLE Q2M_BUNDLE
       Q2M_FPS Q2M_LOGS Q2M_WINDOW Q2M_MOUSE Q2M_SENS Q2M_YAW Q2M_FOV Q2M_ZOOM_FOV Q2M_ZOOM_SENS \
       Q2M_ZOOM_KEY Q2M_QL_ZOOMSENS Q2M_SIGN_IDENTITY Q2M_ENTITLEMENTS Q2M_ALLOW_EXTERNAL_SRC \
       Q2M_FIRSTSTART Q2M_FEED_URL Q2M_ED_PUBLIC_KEY Q2M_SPARKLE Q2N_SPARKLE Q2M_APP_VERSION Q2M_RELEASE \
-      Q2M_FPS_IN_ARGS Q2M_LAUNCH_ARGS \
+      Q2M_FPS_IN_ARGS Q2M_LAUNCH_ARGS Q2M_STATS Q2M_FLIP_TRACE \
       Q2M_STEAM_DEPOT Q2M_STEAM_Q2_DIR Q2M_TEST_DEMO Q2M_TEST_DEMO_SHA256 Q2M_PAK0_FULL Q2M_PAK0_DEMO \
       Q2M_SCREEN_LIMIT Q2M_DIAG_DIR Q2M_COLLECT_SKIP_SYS Q2M_COLLECT_USER Q2M_COLLECT_FULLNAME Q2M_COLLECT_HOSTNAME \
       APPLAUNCHER_NO_DAILY APPLAUNCHER_DAILY_NOW APPLAUNCHER_DAILY_SECONDS \
@@ -363,7 +363,8 @@ cat >"$box/q2pro.stand-in" <<'GAME'
 echo "SDL_SPACES=$SDL_VIDEO_MAC_FULLSCREEN_SPACES"
 echo "Q2M_PRESENT=$Q2M_PRESENT"
 echo "Q2M_ONE_ON_ITS_WAY=$Q2M_ONE_ON_ITS_WAY"
-echo "Q2M_STATS=$Q2M_STATS"
+echo "Q2M_STATS=${Q2M_STATS-<unset>}"
+echo "Q2M_FLIP_TRACE=${Q2M_FLIP_TRACE-<unset>}"
 echo "Q2M_WORK=$Q2M_WORK"
 echo "Q2M_STORE=$Q2M_STORE"
 echo "Q2M_HOME=$Q2M_HOME"
@@ -474,7 +475,6 @@ run q2pro
 env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1
 env Q2M_PRESENT=async
 env Q2M_ONE_ON_ITS_WAY=1
-env Q2M_STATS=1000
 env Q2M_FPS=240
 env Q2M_WORK=${APPLAUNCHER_FOLDER}/../../..
 env QL_WORK=${Q2M_WORK}/..
@@ -658,6 +658,10 @@ env -i PATH="$PATH" HOME="$HOME" APPLAUNCHER_NO_ALERT=1 APPLAUNCHER_PLAY=1 \
   Q2M_LAUNCH_ARGS="+set r_maxfps 125" Q2M_FPS_IN_ARGS=1 \
   "$fs_app/Contents/MacOS/launch" >/dev/null 2>&1
 fs_play_125=$(cat "$box/fs-checkout/logs/q2-metal.log" 2>/dev/null || true)
+ok "compiled applauncher leaves diagnostics off on normal handover" eval '
+  line "$fs_play_125" "Q2M_STATS=<unset>" &&
+  line "$fs_play_125" "Q2M_FLIP_TRACE=<unset>" &&
+  ! line "$fs_play_125" "arg=developer"'
 ok "play refreshes the menu for existing installs" cmp "$fs_app/Contents/Resources/q2pro.menu" "$box/fs-checkout/q2-metal/home/baseq2/q2pro.menu"
 ok "play refreshes the HUD for existing installs" cmp "$fs_app/Contents/Resources/hud/pics/conchars.png" "$box/fs-checkout/q2-metal/home/baseq2/pics/hudfont/modern/conchars.png"
 ok "compiled applauncher (b): APPLAUNCHER_PLAY=1 + Q2M_LAUNCH_ARGS=+set r_maxfps 125 + Q2M_FPS_IN_ARGS=1 passes 125 once before +exec quakeonmac.cfg" eval '
@@ -1178,7 +1182,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
 printf '%s\n' "$@" >"$OPEN_LOG"
 OPEN
   chmod +x "$box/fake-open"
-  ok "macOS play invokes open -n -a Q2PROMetal.app with Launch Services env" env OPEN_LOG="$open_log" Q2M_TEST_OPEN="$box/fake-open" zsh "$here/q2-metal.zsh" play +map demo1
+  ok "macOS play invokes open -n -a Q2PROMetal.app with Launch Services env" env OPEN_LOG="$open_log" Q2M_TEST_OPEN="$box/fake-open" Q2M_STATS=500 Q2M_FLIP_TRACE=stale zsh "$here/q2-metal.zsh" play +map demo1
   open_out=$(cat "$open_log" 2>/dev/null || true)
   ok "macOS play passes -n -a bundle, Q2M_PRESENT=async, and caller args" eval '
     line "$open_out" "-n" &&
@@ -1187,10 +1191,15 @@ OPEN
     line "$open_out" "Q2M_PRESENT=async" &&
     line "$open_out" "+map" &&
     line "$open_out" "demo1"'
-  ok "macOS debug passes MTL_HUD_ENABLED=1 and developer 1" eval '
+  ok "macOS play excludes inherited diagnostics" eval '
+    [[ "$open_out" != *Q2M_STATS=* && "$open_out" != *Q2M_FLIP_TRACE=* ]] &&
+    ! line "$open_out" "developer"'
+  ok "macOS debug enables stats, flip trace, Metal HUD and developer mode" eval '
     env OPEN_LOG="$open_log" Q2M_TEST_OPEN="$box/fake-open" zsh "$here/q2-metal.zsh" debug &&
     dbg_out=$(cat "$open_log") &&
     line "$dbg_out" "MTL_HUD_ENABLED=1" &&
+    line "$dbg_out" "Q2M_STATS=250" &&
+    line "$dbg_out" "Q2M_FLIP_TRACE=$QL_WORK/logs/q2-flip-trace.log" &&
     line "$dbg_out" "developer"'
 fi
 
