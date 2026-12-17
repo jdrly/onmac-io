@@ -42,7 +42,7 @@ struct Q1NativeApp: App {
     Window(Q1NativeArt.name, id: "first-start") {
       Q1NativeOnboardingWindow(model: model)
         .underTitleBar()
-        .containerBackground(Theme.q1Native.bg, for: .window)
+        .containerBackground(LauncherProfile.q1.palette.base, for: .window)
         .preferredColorScheme(.dark)
         .onAppear {
           model.start()
@@ -53,7 +53,11 @@ struct Q1NativeApp: App {
         }
     }
     .windowStyle(.hiddenTitleBar)
-    .windowResizability(.contentSize)
+    .defaultSize(
+      width: LauncherShellMetrics.referenceWidth,
+      height: LauncherShellMetrics.referenceHeight
+    )
+    .windowResizability(.contentMinSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
@@ -295,7 +299,11 @@ enum Q1NativeRender {
       hasInvalidPaks: false,
       totalBytes: 24_500_000,
       hasTempFiles: false,
-      stable: false
+      stable: false,
+      pak0Present: true,
+      pak0Valid: true,
+      pak1Present: true,
+      pak1Valid: false
     )
 
     let readySnap = Q1NativeDepotSnapshot(
@@ -307,26 +315,138 @@ enum Q1NativeRender {
       hasInvalidPaks: false,
       totalBytes: 52_600_000,
       hasTempFiles: false,
-      stable: true
+      stable: true,
+      pak0Present: true,
+      pak0Valid: true,
+      pak1Present: true,
+      pak1Valid: true
+    )
+
+    let samplePatchNotes = LauncherReleasesModel(
+      state: .loaded(entries: [
+        LauncherReleaseEntry(
+          id: "quake1-v1.0.1",
+          tagName: "quake1-v1.0.1",
+          version: "1.0.1",
+          title: "Quake 1.0.1",
+          badge: .available,
+          url: LauncherProfile.q1.releasesFallbackURL,
+          blocks: LauncherReleaseMarkdownParser.parse(
+            "- Find Discord servers and community sites in Social.\n- See your FPS cap and active config before you launch Quake.\n- Read patch notes before installing an update."
+          )
+        ),
+        LauncherReleaseEntry(
+          id: "quake1-v1.0.0",
+          tagName: "quake1-v1.0.0",
+          version: "1.0.0",
+          title: "Quake 1.0.0",
+          badge: .installed,
+          url: LauncherProfile.q1.releasesFallbackURL,
+          blocks: LauncherReleaseMarkdownParser.parse(
+            "- Import Quake from Steam or an existing folder.\n- Download Episode One with nQuake Free.\n- Run ezQuake 3.6.6 natively on Apple silicon.\n- Set the frame cap to 154, 231, 308 FPS or Uncapped."
+          )
+        ),
+      ]),
+      installedVersion: "1.0.0",
+      offeredVersion: "1.0.1",
+      githubURL: LauncherProfile.q1.releasesFallbackURL
     )
 
     typealias M = Q1NativeOnboardingModel
-    let states: [(String, Q1NativeOnboardingModel)] = [
-      ("q1n-1-first-launch-depot", M(status: empty, choice: .depot, phase: .choices, steamApp: .running)),
-      ("q1n-2-depot-guide-watching", M(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)),
-      ("q1n-3-depot-guide-copying", M(status: empty.merging(["import_bytes": "18689235", "import_total": "52940811"]) { $1 }, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: readySnap, using: true)),
-      ("q1n-4-ready-depot", M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)),
-      ("q1n-5-ready-free", M(status: readyFree, choice: .free, phase: .choices, steamApp: .running, openedOn: .free)),
-      ("q1n-6-steam-library-and-config", M(status: steamFoundWithConfig, choice: .steam, phase: .choices, steamApp: .running)),
-      ("q1n-7-folder-missing-pak", M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No pak1.pak in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running)),
-      ("q1n-8-first-launch-steam-absent", M(status: empty, choice: .depot, phase: .choices, steamApp: .absent)),
-      ("q1n-9-launch-options-debug-and-config", M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, configNotice: "Applied", openedOn: .depot)),
+    let readyModel = M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)
+    let readyConfigModel = M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, configNotice: "Applied", openedOn: .depot)
+
+    let states: [(String, Q1NativeOnboardingWindow)] = [
+      ("q1n-1-first-launch-depot", Q1NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q1n-2-depot-guide-watching", Q1NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)
+      )),
+      ("q1n-3-depot-guide-copying", Q1NativeOnboardingWindow(
+        model: M(status: empty.merging(["import_bytes": "35999751", "import_total": "52940811"]) { $1 }, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: readySnap, using: true)
+      )),
+      ("q1n-4-ready-depot", Q1NativeOnboardingWindow(model: readyModel)),
+      ("q1n-5-ready-free", Q1NativeOnboardingWindow(
+        model: M(status: readyFree, choice: .free, phase: .choices, steamApp: .running, openedOn: .free)
+      )),
+      ("q1n-6-steam-library-and-config", Q1NativeOnboardingWindow(
+        model: M(status: steamFoundWithConfig, choice: .steam, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q1n-7-folder-missing-pak", Q1NativeOnboardingWindow(
+        model: M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No pak1.pak in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q1n-8-first-launch-steam-absent", Q1NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .absent),
+        setupStep: .steamAction
+      )),
+      ("q1n-9-launch-options-debug-and-config", Q1NativeOnboardingWindow(
+        model: readyConfigModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
+      )),
+      ("q1n-10-welcome", Q1NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+        setupStep: .welcome
+      )),
+      ("q1n-11-settings-config", Q1NativeOnboardingWindow(
+        model: M(status: readyDepot.merging([
+          "detected_config_dir": "~/Library/Application Support/Quakes on Mac/games/quake/nquake/ezquake/configs",
+          "detected_config_label": "Quakes on Mac (Quake)",
+          "detected_config_count": "2",
+        ]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "config")
+      )),
+      ("q1n-12-settings-game", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+      )),
+      ("q1n-13-settings-updates", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "updates")
+      )),
+      ("q1n-14-settings-recovery", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "recovery")
+      )),
+      ("q1n-15-social", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .social)
+      )),
+      ("q1n-16-legal", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .legal)
+      )),
+      ("q1n-17-license-reader", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .legal, selectedLicenseID: "gpl2")
+      )),
+      ("q1n-18-update-available", Q1NativeOnboardingWindow(
+        model: readyModel,
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
+      ("q1n-19-patch-notes", Q1NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .patchNotes),
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
+      ("q1n-20-folder-verified", Q1NativeOnboardingWindow(
+        model: M(status: empty.merging(["folder": "~/Games/Quake/id1/pak1.pak", "folder_state": "ok", "folder_message": "pak1.pak found."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
     ]
 
-    for (name, model) in states {
+    for (name, view) in states {
       KitPicture.write(
-        Q1NativeOnboardingWindow(model: model),
-        background: Theme.q1Native.bg,
+        view.frame(
+          width: LauncherShellMetrics.referenceWidth,
+          height: LauncherShellMetrics.referenceHeight
+        ),
+        background: LauncherProfile.q1.palette.base,
         to: folder.appendingPathComponent("\(name).png")
       )
     }
@@ -690,6 +810,35 @@ enum Q1NativeDrive {
           Q1NativeOnboardingModel.launchArguments(frameCap: .fps231, debugLogging: true) == "+cl_maxfps 231 -condebug")
     check("launchArguments formats uncapped as cl_maxfps 0",
           Q1NativeOnboardingModel.launchArguments(frameCap: .uncapped, debugLogging: false) == "+cl_maxfps 0")
+    check("shared LauncherProfile.q1 matches Q1 gameID, release prefix, and artwork pair",
+          LauncherProfile.q1.gameID == Q1NativeArt.gameID &&
+            LauncherProfile.q1.releasePrefix == "quake1-v" &&
+            LauncherProfile.q1.artwork.backgroundResource == "q1-background.jpg" &&
+            LauncherProfile.q1.artwork.logoResource == "q1-logo.png")
+    let unappliedConfigModel = Q1NativeOnboardingModel(status: ["home_config_present": "yes"])
+    let proDefaultsModel = Q1NativeOnboardingModel(status: ["home_config_present": "yes", "pro_defaults_applied": "1"])
+    check("proDefaultsApplied is backed by saved state and not inferred from home_config_present",
+          !unappliedConfigModel.proDefaultsApplied && proDefaultsModel.proDefaultsApplied)
+    let updateMarker = tmpPackDir.appendingPathComponent("quake-metal.available")
+    try? "1.0.1\n".write(to: updateMarker, atomically: true, encoding: .utf8)
+    let prevMarker = ProcessInfo.processInfo.environment["QOM_UPDATE_AVAILABLE"]
+    setenv("QOM_UPDATE_AVAILABLE", updateMarker.path, 1)
+    Q1NativeUpdates.state.offerDismissed = false
+    check("Q1NativeUpdates reads pending marker without deleting it and exposes offer",
+          Q1NativeUpdates.availableVersion == "1.0.1" &&
+            Q1NativeUpdates.hasPendingOffer &&
+            FileManager.default.fileExists(atPath: updateMarker.path))
+    Q1NativeUpdates.dismissOffer()
+    check("Q1NativeUpdates.dismissOffer hides offer while preserving marker file",
+          !Q1NativeUpdates.hasPendingOffer &&
+            Q1NativeUpdates.availableVersion == "1.0.1" &&
+            FileManager.default.fileExists(atPath: updateMarker.path))
+    Q1NativeUpdates.state.offerDismissed = false
+    if let prevMarker {
+      setenv("QOM_UPDATE_AVAILABLE", prevMarker, 1)
+    } else {
+      unsetenv("QOM_UPDATE_AVAILABLE")
+    }
 
     let env = ProcessInfo.processInfo.environment
     if failures == 0, env["FIRSTSTART_SKIP_EXEC"] == "1" {

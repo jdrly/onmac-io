@@ -1045,6 +1045,7 @@ cmd_pro_defaults() {
   local busy=$(busy_step)
   [[ -z "$busy" ]] || die "a step runs already ($busy): wait for it"
   write_pro_defaults "$Q1M_GAME"
+  kv_set "$Q1M_CONFIG_CONF" pro_defaults 1
   say "applied pro defaults to $Q1M_GAME/qw/quakemetal-pro.cfg"
 }
 
@@ -1601,6 +1602,7 @@ source_status() {
   print -r -- "detected_config_label=$DETECTED_CONFIG_LABEL"
   print -r -- "detected_config_count=$DETECTED_CONFIG_COUNT"
   print -r -- "imported_config_from=$(kv_get "$Q1M_CONFIG_CONF" config_source)"
+  print -r -- "pro_defaults_applied=$(kv_get "$Q1M_CONFIG_CONF" pro_defaults)"
   print -r -- "pref_fps=$(pref_get fps)"
   print -r -- "pref_metal_hud=$(pref_get metal_hud)"
   print -r -- "pref_skip_launcher=$(pref_get skip_launcher)"
@@ -1778,7 +1780,9 @@ put_firststart() {
   mkdir -p "$bin" "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "FirstStart does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
-  for f in "$from"/Resources/Art/q1-*(N.); do cp -f "$f" "$res/Art/"; done
+  for f in q1-background.jpg q1-logo.png; do
+    [[ ! -f "$from/Resources/Art/$f" ]] || cp -f "$from/Resources/Art/$f" "$res/Art/$f"
+  done
   for f in q1-metal.zsh q1-nquake.list; do
     cp -p "$Q1M_HERE/$f" "$res/scripts/$f" || die "scripts/$f does not copy into bundle"
   done
@@ -1856,6 +1860,7 @@ put_licenses() {
   rm -rf "$to"
   mkdir -p "$to"
   [[ ! -f "$Q1M_SRC/LICENSE" ]] || cp -f "$Q1M_SRC/LICENSE" "$to/ezQuake-GPL-2.0.txt"
+  [[ ! -f "$SHARED/applauncher/LICENSE" ]] || cp -f "$SHARED/applauncher/LICENSE" "$to/applauncher-LGPL-2.1.txt"
   [[ ! -f "$Q1M_SDL/LICENSE.txt" ]] || cp -f "$Q1M_SDL/LICENSE.txt" "$to/SDL2-zlib.txt"
   local installed="$Q1M_BUILD/q1m-vcpkg"
   [[ -d "$installed" ]] || installed="$Q1M_BUILD/vcpkg_installed"
@@ -1875,6 +1880,7 @@ put_licenses() {
     for f in "$to"/*-copyright.txt(N); do
       print -r -- "${${f:t}%-copyright.txt}: ${f:t}"
     done
+    [[ ! -f "$to/applauncher-LGPL-2.1.txt" ]] || print -r -- "applauncher: GNU LGPL, version 2.1. applauncher-LGPL-2.1.txt"
     [[ ! -f "$to/BarlowCondensed-OFL.txt" ]] || print -r -- "Barlow Condensed: SIL Open Font License 1.1. BarlowCondensed-OFL.txt"
     [[ ! -f "$to/Sparkle-LICENSE.txt" ]] || print -r -- "Sparkle: Sparkle-LICENSE.txt"
   } >"$to/README.txt"
@@ -2133,9 +2139,11 @@ bundle_stamp() {
   local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$SHARED/.cache/sparkle-$SPARKLE_VERSION}}"
   local -a inputs=(
     "$SHARED"/scripts/{common,platform,sparkle}.zsh "$Q1M_HERE/q1-metal.zsh" "$Q1M_HERE/q1-nquake.list"
-    "$SHARED"/applauncher/applauncher*.(c|h)
-    "$swift"/**/*(.) "$SHARED"/kit/**/*(.) "$ROOT"/release/AppIcon.icon/**/*(N.)
-    "$ROOT"/docs/design-assets/q1-*(N.) "$Q1M_ENTITLEMENTS"(N.)
+    "$SHARED"/applauncher/applauncher*.(c|h) "$SHARED"/applauncher/LICENSE(N.)
+    "$swift"/*.swift(.) "$swift"/build.zsh(.)
+    "$swift"/Resources/Art/q1-background.jpg(N.) "$swift"/Resources/Art/q1-logo.png(N.)
+    "$SHARED"/kit/**/*(.) "$ROOT"/release/AppIcon.icon/**/*(N.)
+    "$Q1M_ENTITLEMENTS"(N.)
     "$Q1M_SRC"/{LICENSE,dist/macOS/ezquake.icns}(N.) "$Q1M_SDL"/LICENSE.txt(N.)
     "$Q1M_BUILD"/q1m-vcpkg/*/share/*/copyright(N.)
     "$sparkle"/Sparkle.framework/**/*(N.) "$sparkle"/LICENSE(N.)
