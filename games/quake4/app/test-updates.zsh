@@ -18,7 +18,7 @@ bin="$here/.build/FirstStart"
 [[ "$(uname -s)" == Darwin ]] || { print -u2 "this runs on a Mac"; exit 1; }
 [[ -x "$bin" && -d "$here/.build/Frameworks/Sparkle.framework" ]] || { print -u2 "no FirstStart with Sparkle beside it: run build.zsh first"; exit 1; }
 port="${1:-8763}"
-id=cz.jandrly.firststart.updatetest
+id=cz.jandrly.quake4.updatetest.$$
 box=$(mktemp -d /tmp/firststart-updates.XXXXXX)
 server=""
 cleanup() {
@@ -105,7 +105,17 @@ ok "an update in the feed: said, and ended with 0" eval '[[ "$said" == "update 2
 ok "the marker is there, in a folder that was made for it, with the version" eval '[[ "$(cat "$marker" 2>/dev/null)" == 2.0 ]]'
 ok "well inside the launcher's 15 seconds" eval '(( took < 10 ))'
 
+offer=$(QOM_UPDATE_AVAILABLE="$marker" "$with_feed" --drive update-offer)
+ok "launcher reads the offered version without consuming the marker" eval '[[ "$offer" == 2.0 && "$(cat "$marker")" == 2.0 ]]'
+offer=$(APPLAUNCHER_WINDOW_IF="$marker" QOM_UPDATE_AVAILABLE="$box/removed" "$with_feed" --drive update-offer)
+ok "a consumed marker triggers a silent version check" test "$offer" = 2.0
+
+probe "$with_feed" "$box/feed/appcast.xml/marker"
+ok "an unwritable marker reports failure" eval '[[ $code == 1 && "$said" == "failed: update 2.0,"* ]]'
+
 feed 1.0
+offer=$(APPLAUNCHER_WINDOW_IF="$marker" QOM_UPDATE_AVAILABLE="$box/removed" "$with_feed" --drive update-offer)
+ok "a silent check with no newer version dismisses the pending offer" test "$offer" = none
 probe "$with_feed" "$marker"
 ok "no update in the feed: said, and ended with 0" eval '[[ "$said" == none && $code == 0 ]]'
 ok "the marker of before is taken away" eval '[[ ! -e "$marker" ]]'

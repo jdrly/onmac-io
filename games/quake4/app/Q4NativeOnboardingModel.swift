@@ -11,22 +11,6 @@ enum Q4NativeArt {
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
   static let steamBundleID = "com.valvesoftware.steam"
   static let requiredCorePakCount = 22
-
-  static let header = HeaderArt(
-    name: name,
-    hero: ArtPlacement(
-      file: "q4-steam-library-hero.jpg",
-      box: CGRect(x: 0, y: 0, width: 760, height: 176),
-      image: CGRect(x: -10, y: -12, width: 780, height: 252)
-    ),
-    logo: ArtPlacement(
-      file: "q4-steam-logo.png",
-      box: CGRect(x: 24, y: 106, width: 230, height: 45),
-      image: CGRect(x: -8.07, y: -47.16, width: 246.33, height: 138.63)
-    )
-  )
-
-  static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake 4 is a trademark of id Software LLC."
 }
 
 struct Q4NativeDepotSnapshot: Equatable, Sendable {
@@ -49,21 +33,28 @@ struct Q4NativeDepotSnapshot: Equatable, Sendable {
   var langReady: Bool { langValid && langStable && !hasTempFiles }
   var allReady: Bool { coreReady && langReady }
 
-  var coreFraction: Double {
-    let target = Double(Q4NativeArt.requiredCorePakCount)
-    guard target > 0 else { return 0 }
-    return min(max(Double(corePaksValid) / target, 0), 1)
+  var checks: [LauncherFileCheckRow] {
+    func row(_ id: String, _ title: String, present: Bool, ready: Bool, invalid: Bool) -> LauncherFileCheckRow {
+      let waiting = !present && !hasTempFiles
+      return .init(id: id, filename: title,
+                   statusText: ready ? "Verified" : invalid ? "Invalid" : waiting ? "Waiting" : "Downloading",
+                   state: ready ? .done : invalid ? .failed : waiting ? .pending : .current)
+    }
+    let settled = !hasTempFiles && coreStable && (langPakName == nil || langStable)
+    return [
+      row("core", "Game files (\(corePaksValid)/22)", present: corePaksFound > 0, ready: coreReady, invalid: settled && !coreReady),
+      row("lang", "Language pack", present: langPakName != nil, ready: langReady, invalid: settled && langStable && !langValid),
+    ]
   }
 }
 
+@MainActor
 private final class Q4NativeDepotWatcher {
   private struct CandidateState {
-    var lastCoreStamp: (Int, Int64, TimeInterval)?
-    var coreFirstStableAt: Date?
-    var lastLangStamp: (Int64, TimeInterval)?
-    var langFirstStableAt: Date?
+    var core = LauncherPackStability()
+    var lang = LauncherPackStability()
     var coreReadySince: Date?
-    var zipValidCache: [String: (Int64, TimeInterval, Bool)] = [:]
+    var zipValidCache: [String: (Int64, TimeInterval, LauncherPackState)] = [:]
   }
 
   private let rootURLs: [URL]
@@ -87,10 +78,9 @@ private final class Q4NativeDepotWatcher {
 
   func start() {
     stop()
-    armFileSystemWatches()
     poll()
     pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-      self?.poll()
+      MainActor.assumeIsolated { self?.poll() }
     }
   }
 
@@ -105,7 +95,7 @@ private final class Q4NativeDepotWatcher {
     candidateStates.removeAll()
   }
 
-  deinit {
+  isolated deinit {
     stop()
   }
 
@@ -148,7 +138,6 @@ private final class Q4NativeDepotWatcher {
           queue: .main
         )
         source.setEventHandler { [weak self] in
-          self?.armFileSystemWatches()
           self?.poll()
         }
         source.setCancelHandler {
@@ -173,11 +162,7 @@ private final class Q4NativeDepotWatcher {
         hasBest = true
       }
     }
-    let snapshot = best
-    let onUpdate = self.onUpdate
-    Task { @MainActor in
-      onUpdate(snapshot)
-    }
+    onUpdate(best)
   }
 
   private func isBetter(_ candidate: Q4NativeDepotSnapshot, than current: Q4NativeDepotSnapshot) -> Bool {
@@ -228,50 +213,33 @@ private final class Q4NativeDepotWatcher {
     let searchDirs = q4baseSearchDirs(under: rootURL)
     snap.hasTempFiles = searchDirs.contains { containsTempFiles(in: $0) }
 
-    var coreFound = 0
-    var coreValid = 0
-    var coreBytes: Int64 = 0
-    var maxCoreMtime: TimeInterval = 0
-
+    var stamps: [(Int64, TimeInterval)] = []
+    var packs: [LauncherPackState] = []
     for idx in 1...Q4NativeArt.requiredCorePakCount {
       let target = String(format: "pak%03d.pk4", idx)
-      if let url = locateFile(named: target, in: searchDirs), let info = statInfo(url) {
-        coreFound += 1
-        coreBytes += info.size
-        if info.mtime > maxCoreMtime { maxCoreMtime = info.mtime }
-        if info.size >= 22 && cachedZipComplete(url, info: info, state: &state) {
-          coreValid += 1
-        }
+      guard let url = locateFile(named: target, in: searchDirs), let info = statInfo(url) else {
+        packs.append(.absent)
+        continue
       }
+      snap.corePaksFound += 1
+      snap.coreBytes += info.size
+      stamps.append(info)
+      let pack = packState(url, info: info, state: &state)
+      packs.append(pack)
+      if pack == .verified { snap.corePaksValid += 1 }
     }
-    snap.corePaksFound = coreFound
-    snap.corePaksValid = coreValid
-    snap.coreBytes = coreBytes
-
-    let coreComplete = !snap.hasTempFiles && coreValid >= Q4NativeArt.requiredCorePakCount
-    let coreStamp = (coreValid, coreBytes, maxCoreMtime)
-    if coreComplete, let prev = state.lastCoreStamp, prev.0 == coreStamp.0, prev.1 == coreStamp.1, prev.2 == coreStamp.2 {
-      if state.coreFirstStableAt == nil { state.coreFirstStableAt = now }
-    } else {
-      state.coreFirstStableAt = coreComplete ? now : nil
-    }
-    state.lastCoreStamp = coreStamp
-    snap.coreStable = state.coreFirstStableAt.map { now.timeIntervalSince($0) >= stabilitySeconds } ?? false
+    snap.coreStable = state.core.update(stamps: stamps, packs: packs, hasTempFiles: snap.hasTempFiles,
+                                        now: now, interval: stabilitySeconds)
 
     if let langURL = locateBaseLangPak(in: searchDirs), let info = statInfo(langURL) {
       snap.langPakName = langURL.lastPathComponent
       snap.langBytes = info.size
-      snap.langValid = info.size >= 22 && cachedZipComplete(langURL, info: info, state: &state)
-      if !snap.hasTempFiles && snap.langValid, let prev = state.lastLangStamp, prev.0 == info.size, prev.1 == info.mtime {
-        if state.langFirstStableAt == nil { state.langFirstStableAt = now }
-      } else {
-        state.langFirstStableAt = (!snap.hasTempFiles && snap.langValid) ? now : nil
-      }
-      state.lastLangStamp = (info.size, info.mtime)
-      snap.langStable = state.langFirstStableAt.map { now.timeIntervalSince($0) >= stabilitySeconds } ?? false
+      let pack = packState(langURL, info: info, state: &state)
+      snap.langValid = pack == .verified
+      snap.langStable = state.lang.update(stamps: [info], packs: [pack], hasTempFiles: snap.hasTempFiles,
+                                          now: now, interval: stabilitySeconds)
     } else {
-      state.lastLangStamp = nil
-      state.langFirstStableAt = nil
+      state.lang = LauncherPackStability()
     }
 
     if snap.coreReady && !snap.allReady {
@@ -332,41 +300,41 @@ private final class Q4NativeDepotWatcher {
     return (size.int64Value, date.timeIntervalSinceReferenceDate)
   }
 
-  private func cachedZipComplete(
+  private func packState(
     _ url: URL,
     info: (size: Int64, mtime: TimeInterval),
     state: inout CandidateState
-  ) -> Bool {
+  ) -> LauncherPackState {
     let key = url.path
     if let cached = state.zipValidCache[key], cached.0 == info.size, cached.1 == info.mtime {
       return cached.2
     }
-    let valid = hasCompleteZip(url, fileSize: info.size)
-    state.zipValidCache[key] = (info.size, info.mtime, valid)
-    return valid
+    let pack = zipState(url, fileSize: info.size)
+    state.zipValidCache[key] = (info.size, info.mtime, pack)
+    return pack
   }
 
-  private func hasCompleteZip(_ url: URL, fileSize: Int64) -> Bool {
-    guard fileSize >= 22, let handle = try? FileHandle(forReadingFrom: url) else { return false }
+  private func zipState(_ url: URL, fileSize: Int64) -> LauncherPackState {
+    guard fileSize >= 22, let handle = try? FileHandle(forReadingFrom: url) else { return .incomplete }
     defer { try? handle.close() }
-    guard let head = try? handle.read(upToCount: 4), head.count == 4 else { return false }
+    guard let head = try? handle.read(upToCount: 4), head.count == 4 else { return .incomplete }
     let hb = [UInt8](head)
-    guard hb[0] == 0x50 && hb[1] == 0x4B && hb[2] == 0x03 && hb[3] == 0x04 else { return false }
+    guard hb[0] == 0x50 && hb[1] == 0x4B && hb[2] == 0x03 && hb[3] == 0x04 else { return .invalid }
     let tailLen = min(fileSize, 65_557)
     let tailOffset = UInt64(fileSize - tailLen)
     do {
       try handle.seek(toOffset: tailOffset)
-      guard let tail = try handle.read(upToCount: Int(tailLen)), tail.count >= 22 else { return false }
+      guard let tail = try handle.read(upToCount: Int(tailLen)), tail.count >= 22 else { return .incomplete }
       let tb = [UInt8](tail)
       for i in stride(from: tb.count - 22, through: 0, by: -1) {
         if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 {
-          return true
+          return .verified
         }
       }
     } catch {
-      return false
+      return .incomplete
     }
-    return false
+    return .incomplete
   }
 }
 
@@ -432,6 +400,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   @Published var prefsProblem: String?
   @Published var configProblem: String?
   @Published private(set) var importingConfig = false
+  @Published private(set) var checkingFolder = false
   @Published private(set) var using = false
   @Published private(set) var autoCloned = false
   @Published private(set) var looked: [String: String]?
@@ -622,9 +591,10 @@ final class Q4NativeOnboardingModel: ObservableObject {
     depotCandidateURLs.first ?? Self.defaultSteamAppBundleDepotRootURL
   }
 
+  var hasScript: Bool { preview || script != nil }
   var depotState: String { status["depot"] ?? "absent" }
   var depotFound: Bool {
-    depotState == "found" || status["depot_copied"] == "1" || depotSnapshot.allReady
+    depotState == "found" || status["depot_copied"] == "1"
   }
   var depotCoreCount: Int { Int(status["depot_core_paks"] ?? "") ?? depotSnapshot.corePaksValid }
   var bottleFound: Bool { status["steam"] == "found" }
@@ -650,6 +620,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   var playsAtOnce: Bool { readyOn == choice && !(choice == .folder && looked != nil) }
 
   var canPlaySelected: Bool {
+    if playsAtOnce { return true }
     switch choice {
     case .depot: return depotFound
     case .steam: return bottleFound
@@ -1044,9 +1015,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
     guard playing == nil, !fetching else { return }
     choice = source
     problem = nil
-    if source == .folder && folder == nil {
-      chooseFolder()
-    }
+    if source == readyOn { looked = nil }
   }
 
   func chooseFolder() {
@@ -1062,12 +1031,14 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func look(at path: String, then: @escaping () -> Void = {}) {
-    guard !preview, let script else { return }
+    guard !preview, !checkingFolder, let script else { return }
+    checkingFolder = true
     choice = .folder
     problem = nil
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["check", "folder", path], environment: env)
+      checkingFolder = false
       let lines = Backend.values(result.output)
       if result.code == 0, lines["folder_state"] != nil {
         looked = lines
@@ -1080,7 +1051,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func startSteamDepotGuide() {
-    guard !fetching, playing == nil else { return }
+    guard !fetching, !importingConfig, playing == nil else { return }
     problem = nil
     choice = .depot
     autoCloned = false
@@ -1150,21 +1121,19 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func importDepotAvailable() {
-    guard depotSnapshot.coreReady, !using else { return }
+    guard phase == .depotGuide, depotSnapshot.coreReady, !fetching else { return }
     autoCloneTriggered = true
-    watcher?.stop()
-    watcher = nil
     var extra: [String] = []
     if !depotSnapshot.langReady { extra.append("--no-lang") }
     runImport(.depot, extraArgs: extra, depotOverride: depotSnapshot.depotURL) { [weak self] ok in
       guard let self else { return }
       if ok {
+        self.watcher?.stop()
+        self.watcher = nil
         self.openedOn = .depot
         self.autoCloned = true
         self.phase = .choices
         self.activateWindow()
-      } else {
-        self.autoCloneTriggered = false
       }
     }
   }
@@ -1174,21 +1143,8 @@ final class Q4NativeOnboardingModel: ObservableObject {
     let w = Q4NativeDepotWatcher(rootURLs: depotCandidateURLs) { [weak self] snapshot in
       guard let self, self.watcher != nil else { return }
       self.depotSnapshot = snapshot
-      if snapshot.allReady && !self.autoCloneTriggered && !self.using {
-        self.autoCloneTriggered = true
-        self.watcher?.stop()
-        self.watcher = nil
-        self.runImport(.depot, depotOverride: snapshot.depotURL) { [weak self] ok in
-          guard let self else { return }
-          if ok {
-            self.openedOn = .depot
-            self.autoCloned = true
-            self.phase = .choices
-            self.activateWindow()
-          } else {
-            self.autoCloneTriggered = false
-          }
-        }
+      if snapshot.allReady && !self.autoCloneTriggered {
+        self.importDepotAvailable()
       }
     }
     watcher = w
@@ -1203,8 +1159,9 @@ final class Q4NativeOnboardingModel: ObservableObject {
       return
     }
     playing = choice
-    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] _ in
+    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] ok in
       guard let self else { return }
+      guard ok else { self.playing = nil; return }
       self.verdictFrom = self.asked + 1
     }
   }
@@ -1231,7 +1188,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
       let result = await Backend.run(script: script, arguments: args, environment: env)
       using = false
       let ok = (result.code == 0)
-      if !ok && source != .folder {
+      if !ok {
         problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
       }
       completion(ok)

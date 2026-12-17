@@ -219,6 +219,11 @@ case "\${1:-}" in
     print -r -- "pref_debug_logging=\$dbg"
     print -r -- "busy=" ;;
   use)
+    if [[ -f "$box/fail-once" ]]; then
+      rm "$box/fail-once"
+      print -r -- "[q4-metal] Import failed"
+      exit 1
+    fi
     print -r -- 1 >"$box/q4m-ready"
     print -r -- "[q4-metal] Quake 4 Native plays with \$2" ;;
   prefs)
@@ -269,6 +274,13 @@ q4m_reset
 print -r -- 0 >"$box/q4m-ready"
 code=0; Q4M_STEAM_DEPOT="$box/q4m-depot" q4m_drive watch >"$box/out17" 2>&1 || code=$?
 ok "q4-native watch: depot auto-import, manual import, and activateWindow checks pass (exit 0)" test "$code" = 0
+
+q4m_reset
+print -r -- 0 >"$box/q4m-ready"
+touch "$box/fail-once"
+code=0; FIRSTSTART_RETRY=1 Q4M_STEAM_DEPOT="$box/q4m-depot" q4m_drive watch >"$box/out-retry" 2>&1 || code=$?
+ok "q4-native watch: retry tracks changed files after a failed import" test "$code" = 0
+ok "one failure, one explicit retry and one core-only import" test "$(grep -c '^use depot' "$box/q4m-calls")" = 3
 
 q4m_reset
 mkdir -p "$box/q4m-logs"
