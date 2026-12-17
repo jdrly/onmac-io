@@ -1,6 +1,6 @@
 # Licensing
 
-This monorepo combines open-source native macOS game ports, a shared SwiftUI launcher kit, shared website code, and proprietary brand, artwork, and media assets. Different directories use different licenses as detailed below.
+This monorepo combines open-source native macOS game ports, a shared SwiftUI launcher kit, shared website code, proprietary brand/media/social assets, and per-game third-party or unofficial fan artwork. Different directories use different licenses as detailed below.
 
 ## Component Licenses
 
@@ -16,7 +16,8 @@ This monorepo combines open-source native macOS game ports, a shared SwiftUI lau
 | `sites/*/src/` | Website source code, Astro/React components, styles, and build config | MIT | [`sites/LICENSE`](sites/LICENSE) |
 | `packages/shared/` | Shared `@onmac/shared` package source code (excludes non-code assets and bundled font) | MIT | [`packages/shared/LICENSE`](packages/shared/LICENSE) |
 | `scripts/` | Root repository helper scripts (such as `scripts/cloudflare-check.sh`) | MIT | [`sites/LICENSE`](sites/LICENSE) |
-| Brand, artwork, media, social | `o.` mark, `onmac.io` brand, `sites/*/public/art/`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`, `packages/shared/src/assets/charcoal.webp`, `games/*/app/Resources/Art/`, `games/*/release/AppIcon.icon`, `games/*/release/images/`, `games/*/docs/design-assets/`, `media/`, `social/` | All Rights Reserved (and/or third-party marks) | See below and each game's `ART.md` |
+| Brand, site assets, media, social | `o.` mark, `onmac.io` brand, `sites/*/public/art/`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`, `packages/shared/src/assets/charcoal.webp`, `media/`, `social/` | All Rights Reserved (excluded from code licenses) | See below |
+| Per-game artwork, icons, screenshots, Steam assets | `games/*/app/Resources/Art/`, `games/*/release/AppIcon.icon`, `games/*/release/images/`, `games/*/docs/design-assets/` | Not under repo code licenses (third-party / unofficial fan art) | Each game's `ART.md` |
 
 The MIT license on `games/shared/kit/` is GPL-2.0-compatible when compiled into GPL-2.0 Quake app launchers, while allowing the kit to be reused across future non-GPL macOS ports.
 
@@ -52,11 +53,14 @@ The MIT, GPL-2.0, and LGPL-2.1 code licenses in this repository do **not** apply
 - Website artwork, OG cards, favicons, and icons (`sites/*/public/art/`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`) and non-code visual assets in `packages/shared/src/assets/` (such as `charcoal.webp`).
 - Video production scripts, shotlists, captures, and rendered media in `media/`.
 - Launch posts, release copy, and social media drafts in `social/`.
-- Game launcher artwork, app icons, screenshots, and reference Steam assets in `games/*/`.
 
-You may not copy, modify, redistribute, or reuse these brand, artwork, media, or social assets without prior written permission.
+You may not copy, modify, redistribute, or reuse these `onmac.io` brand, media, or social assets without prior written permission. Where site artwork in `sites/*/public/art/` depicts Quake worlds or characters, it remains unofficial fan art outside the code licenses and grants no rights to any id Software or ZeniMax marks.
 
-Quake game and character artwork, logos, screenshots, and icons remain unofficial fan art or third-party material outside all code licenses in this repository. Provenance and SHA-256 digests for per-game assets are documented in:
+### Per-Game Artwork and Third-Party Assets
+
+Game launcher artwork (`games/*/app/Resources/Art/`), app icons (`games/*/release/AppIcon.icon`), gameplay and launcher screenshots (`games/*/release/images/`), and retained reference Steam library assets (`games/*/docs/design-assets/`) are outside all open-source code licenses in this repository. Official Steam assets, wordmarks, emblems, and in-game screenshots belong to id Software LLC / ZeniMax Media Inc. / Bethesda Softworks LLC; nothing in this repository claims ownership of or grants any rights to third-party marks or artwork.
+
+Provenance and SHA-256 digests for per-game assets are documented in each game's `ART.md`:
 
 - [`games/quake/ART.md`](games/quake/ART.md)
 - [`games/quake2/ART.md`](games/quake2/ART.md)

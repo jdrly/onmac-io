@@ -171,15 +171,16 @@ id Software's [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) 
 
 `../shared/applauncher/applauncher.c`, `../shared/applauncher/applauncher_handover.h`, and
 `../shared/applauncher/flipread.py` are under the GNU Lesser General Public License, version 2.1 or
-later ([`../shared/applauncher/LICENSE`](../shared/applauncher/LICENSE)).
+later ([`games/shared/applauncher/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/applauncher/LICENSE)).
 
 The shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License
-([`../shared/kit/LICENSE`](../shared/kit/LICENSE)).
+([`games/shared/kit/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)).
 
 Game artwork in this repository is not under these code licences. [`ART.md`](ART.md) documents each
 asset and its source. Third-party licences for components bundled inside the app (ioquakezero,
 SDL3, Sparkle, Barlow Condensed, and applauncher) are included in `Contents/Resources/Licenses`.
-See [`../../LICENSING.md`](../../LICENSING.md) for full monorepo licensing details.
+See [`LICENSING.md`](https://github.com/jdrly/onmac-io/blob/main/LICENSING.md) for full monorepo
+licensing details.
 
 ## Thanks
 

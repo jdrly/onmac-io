@@ -82,8 +82,10 @@ no [Sparkle](https://sparkle-project.org/) update feed by default.
 The project uses the GNU General Public License, version 2 or later ([LICENSE](LICENSE)).
 The standalone launcher and flip trace reader in `../shared/applauncher/` use the GNU Lesser
 General Public License, version 2.1 or later
-([../shared/applauncher/LICENSE](../shared/applauncher/LICENSE)). The shared SwiftUI launcher
-kit in `../shared/kit/` uses the MIT License ([../shared/kit/LICENSE](../shared/kit/LICENSE)).
+([applauncher LICENSE](https://github.com/jdrly/onmac-io/blob/main/games/shared/applauncher/LICENSE)).
+The shared SwiftUI launcher kit in `../shared/kit/` uses the MIT License
+([kit LICENSE](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)).
 Artwork is excluded from the code licences; see [ART.md](ART.md) for artwork credits,
 `Contents/Resources/Licenses` in the app for bundled components, and
-[../../LICENSING.md](../../LICENSING.md) for full monorepo licensing details.
+[LICENSING.md](https://github.com/jdrly/onmac-io/blob/main/LICENSING.md) for full monorepo
+licensing details.
