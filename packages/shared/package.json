@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./releases": "./src/releases.ts",
+    "./appcast": "./src/appcast.ts",
     "./quake-catalog": "./src/quake-catalog.ts",
     "./sitemap": "./src/sitemap.ts",
     "./robots": "./src/robots.ts",
