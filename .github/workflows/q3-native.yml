@@ -246,6 +246,7 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      Q3N_SWIFT6: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache Sparkle
@@ -334,7 +335,7 @@ jobs:
         run: |
           zsh scripts/test-q3-native-source.zsh
           zsh scripts/test-q3-native-bundle.zsh
-      - name: Build FirstStart SwiftUI onboarding launcher (zero warnings) and run handover suite
+      - name: Build FirstStart SwiftUI onboarding launcher (Swift 6, zero warnings) and run handover suite
         run: |
           zsh app/build.zsh --render "$RUNNER_TEMP/q3-firststart-renders" | tee "$RUNNER_TEMP/q3-firststart-build.out"
           if grep -F 'warning:' app/.build/swiftc.log; then exit 1; fi
