@@ -15,7 +15,8 @@
     "dev:quake4": "pnpm --filter @onmac/quake4 dev",
     "dev:quakelive": "pnpm --filter @onmac/quakelive dev",
     "build": "pnpm -r --filter './sites/*' build",
-    "check": "pnpm -r --filter './sites/*' check"
+    "check": "pnpm -r --filter './sites/*' check",
+    "test": "pnpm --filter @onmac/shared test"
   },
   "devDependencies": {
     "wrangler": "^4.172.1"

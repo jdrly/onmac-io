@@ -13,9 +13,17 @@ import {
 } from './releases.ts';
 
 const originalFetch = globalThis.fetch;
+const originalWarn = console.warn;
+const originalStrictEnv = process.env.ONMAC_STRICT_RELEASES;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  console.warn = originalWarn;
+  if (originalStrictEnv === undefined) {
+    delete process.env.ONMAC_STRICT_RELEASES;
+  } else {
+    process.env.ONMAC_STRICT_RELEASES = originalStrictEnv;
+  }
   clearReleaseCache();
 });
 
@@ -140,7 +148,9 @@ describe('loadGitHubReleases', () => {
     assert.equal(q2[0].dmgUrl, 'https://github.com/jdrly/onmac-io/releases/tag/quake2-v1.0.0');
   });
 
-  it('returns empty array on 404, 403, and 429 responses', async () => {
+  it('returns empty array on 404, 403, and 429 responses without token', async () => {
+    const warnings: string[] = [];
+    console.warn = (msg?: unknown) => warnings.push(String(msg));
     for (const status of [404, 403, 429]) {
       clearReleaseCache();
       globalThis.fetch = (async () => new Response('', { status })) as typeof fetch;
@@ -152,6 +162,75 @@ describe('loadGitHubReleases', () => {
       });
       assert.deepEqual(result, []);
     }
+    assert.deepEqual(warnings, []);
+  });
+
+  it('warns on 403 and 429 when token is set, and stays silent on 404', async () => {
+    const warnings: string[] = [];
+    console.warn = (msg?: unknown) => warnings.push(String(msg));
+
+    for (const status of [403, 429]) {
+      clearReleaseCache();
+      globalThis.fetch = (async () =>
+        new Response('', {
+          status,
+          headers: { 'x-ratelimit-remaining': '0', 'retry-after': '60' },
+        })) as typeof fetch;
+      const result = await loadGitHubReleases({
+        repo: 'jdrly/onmac-io',
+        name: 'Quake on Mac',
+        tagPrefix: 'quake1-v',
+        token: 'ghs_test_token',
+      });
+      assert.deepEqual(result, []);
+    }
+
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[0], /HTTP 403.*x-ratelimit-remaining=0.*retry-after=60/);
+    assert.match(warnings[1], /HTTP 429.*Coming soon/);
+
+    clearReleaseCache();
+    globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
+    const notFound = await loadGitHubReleases({
+      repo: 'jdrly/onmac-io',
+      name: 'Quake on Mac',
+      tagPrefix: 'quake1-v',
+      token: 'ghs_test_token',
+    });
+    assert.deepEqual(notFound, []);
+    assert.equal(warnings.length, 2);
+  });
+
+  it('throws on 403 and 429 when token is set and strictRateLimit is enabled', async () => {
+    for (const status of [403, 429]) {
+      clearReleaseCache();
+      globalThis.fetch = (async () => new Response('', { status })) as typeof fetch;
+      await assert.rejects(
+        () =>
+          loadGitHubReleases({
+            repo: 'jdrly/onmac-io',
+            name: 'Quake on Mac',
+            tagPrefix: 'quake1-v',
+            token: 'ghs_test_token',
+            strictRateLimit: true,
+          }),
+        new RegExp(`HTTP ${status}`),
+      );
+    }
+
+    clearReleaseCache();
+    process.env.ONMAC_STRICT_RELEASES = '1';
+    globalThis.fetch = (async () => new Response('', { status: 429 })) as typeof fetch;
+    await assert.rejects(
+      () =>
+        loadGitHubReleases({
+          repo: 'jdrly/onmac-io',
+          name: 'Quake on Mac',
+          tagPrefix: 'quake1-v',
+          token: 'ghs_test_token',
+        }),
+      /HTTP 429/,
+    );
   });
 
   it('rejects invalid repository identifiers', async () => {
