@@ -15,7 +15,7 @@ both() { # one case: the output, the exit code, the config's checksum and what w
   out=$(print -r -- "$out" | sed 's/the start of [0-9: -]* had/the start of WHEN had/')
   print -r -- "== $what"
   print -r -- "$out"
-  print -r -- "config: $([[ -f $T/c.cfg ]] && cksum <$T/c.cfg || print none); kept: $(ls $T/b | sed 's/\.[0-9-]*$//' | sort | tr '\n' ' ')"
+  print -r -- "config: $([[ -f $T/c.cfg ]] && cksum <$T/c.cfg || print none); kept: $(ls $T/b | sed 's/\.[0-9-]*$//' | LC_ALL=C sort | tr '\n' ' ')"
 }
 transcript() {
 C='seta r_useSMP "1"\r\nseta r_forceAmbient "0.3"\r\nSETA  Sensitivity\t"3.5"\r\nseta si_map "mp/q4dm1"\r\nseta name "J\\xe1n \\\\ x"\r\nseta ui_name "a b"\r\nseta empty ""\r\nbind "w" "_forward"\r\nseta si_map "second"\r\n'
