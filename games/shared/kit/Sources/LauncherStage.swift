@@ -418,12 +418,14 @@ struct LauncherStageColumnView: View {
       }
 
       if let bodyText = stage.bodyText {
+        let isOffer = stage.inlinePill?.kind == .patchNotes
         Text(bodyText)
-          .font(.system(size: 14.5, weight: .regular))
+          .font(.system(size: isOffer ? 16 : 14.5, weight: .regular))
           .lineSpacing(4)
           .foregroundStyle(stage.bodyTone.color(in: palette))
           .fixedSize(horizontal: false, vertical: true)
           .padding(.bottom, 14)
+          .frame(minHeight: isOffer ? LauncherShellMetrics.patchNotesButtonY - bodyTopY - 8 : nil, alignment: .topLeading)
       }
 
       if let footnoteText = stage.footnoteText {
