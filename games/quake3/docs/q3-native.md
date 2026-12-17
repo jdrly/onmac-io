@@ -334,7 +334,7 @@ Never tag or publish a release without explicit approval. Run every command belo
 - Verify a clean `origin/main` tree, Developer ID Application signing identity, `notarytool` keychain profile, and Sparkle EdDSA keychain key:
 
 ```zsh
-cd games/quake3
+cd "$(git rev-parse --show-toplevel)/games/quake3"
 git fetch origin main
 git status --short --branch
 security find-identity -v -p codesigning
@@ -389,7 +389,7 @@ Do not run this step until explicitly approved to cut the release. Always use th
 QUAKE_ON_MAC_PUBLISH=1 ../shared/scripts/release-native.zsh quake3-native --draft
 ```
 
-Inspect the draft release on `jdrly/onmac-io` (`quake3-v1.0.0`, `Quake-III-Native-1.0.0.dmg`, `appcast.xml`, and `release/release-notes/1.0.0.md`) before publishing. Publishing `quake3-v1.0.0` triggers the site rebuild for `quake3`, `quake`, and `hub`.
+Inspect the draft release on `jdrly/onmac-io` (`quake3-v1.0.0`, `Quake-III-Native-1.0.0.dmg`, `appcast.xml`, and `release/release-notes/1.0.0.md`) before publishing. Publishing `quake3-v1.0.0` triggers a rebuild only for sites listed in `LIVE_SITES` in `.github/workflows/deploy.yml` (currently `hub` only); `quake3` (and `quake`) must be added to `LIVE_SITES` or deployed via `workflow_dispatch` for `https://quake3.onmac.io/appcast.xml` to go live.
 
 ### 6. Web feed verification (`https://quake3.onmac.io/appcast.xml`)
 
