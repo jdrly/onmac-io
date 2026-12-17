@@ -8,9 +8,22 @@
     "./releases": "./src/releases.ts",
     "./quake-catalog": "./src/quake-catalog.ts",
     "./sitemap": "./src/sitemap.ts",
-    "./components/ReleasesSection.astro": "./src/components/ReleasesSection.astro",
-    "./components/FaqSection.astro": "./src/components/FaqSection.astro",
-    "./components/StructuredData.astro": "./src/components/StructuredData.astro",
-    "./components/QuakeGameShell.astro": "./src/components/QuakeGameShell.astro"
+    "./styles/landing.css": "./src/styles/landing.css",
+    "./styles/game-landing.css": "./src/styles/game-landing.css",
+    "./components/GameLanding.astro": "./src/components/GameLanding.astro",
+    "./components/GameReleases.astro": "./src/components/GameReleases.astro",
+    "./components/GameplayGallery.tsx": "./src/components/GameplayGallery.tsx",
+    "./components/MobileDock.tsx": "./src/components/MobileDock.tsx",
+    "./components/QuakeInstall.tsx": "./src/components/QuakeInstall.tsx",
+    "./components/StructuredData.astro": "./src/components/StructuredData.astro"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
   }
 }

@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+import {
+  clearReleaseCache,
+  hasDirectDmg,
+  isHttpsUrl,
+  latestDmgUrl,
+  loadGitHubReleases,
+  parseReleaseNotes,
+  sortReleasesDesc,
+  stripTags,
+  type GitHubRelease,
+} from './releases.ts';
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  clearReleaseCache();
+});
+
+describe('releases helpers', () => {
+  it('strips HTML tags and decodes common entities', () => {
+    assert.equal(stripTags('<p>Quake &amp; <strong>Metal</strong> &lt;3&gt;</p>'), 'Quake & Metal <3>');
+  });
+
+  it('extracts summary paragraph and strips leading h2 from release notes', () => {
+    const parsed = parseReleaseNotes(
+      '<h2>Quake 1.0.0</h2><p>First Apple silicon build.</p><h3>Changes</h3><ul><li>Metal 3</li></ul>',
+    );
+    assert.equal(parsed.summary, 'First Apple silicon build.');
+    assert.equal(parsed.bodyHtml, '<h3>Changes</h3><ul><li>Metal 3</li></ul>');
+  });
+
+  it('sorts releases newest first without mutating input', () => {
+    const items = [
+      { id: 'old', publishedAt: new Date('2026-01-01T00:00:00Z') },
+      { id: 'new', publishedAt: new Date('2026-12-01T00:00:00Z') },
+    ];
+    const sorted = sortReleasesDesc(items);
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ['new', 'old'],
+    );
+    assert.equal(items[0].id, 'old');
+  });
+
+  it('validates https URLs and detects direct DMG releases', () => {
+    assert.equal(isHttpsUrl('https://github.com/jdrly/onmac-io/releases/download/q1/q1.dmg'), true);
+    assert.equal(isHttpsUrl('javascript:alert(1)'), false);
+    assert.equal(isHttpsUrl('http://example.com/a.dmg'), false);
+
+    const direct = {
+      url: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v1.0.0',
+      dmgUrl: 'https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake.dmg',
+    };
+    const fallback = {
+      url: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v0.9.0',
+      dmgUrl: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v0.9.0',
+    };
+    assert.equal(hasDirectDmg(direct), true);
+    assert.equal(hasDirectDmg(fallback), false);
+    assert.equal(latestDmgUrl([fallback, direct]), direct.dmgUrl);
+    assert.equal(latestDmgUrl([fallback]), undefined);
+  });
+});
+
+describe('loadGitHubReleases', () => {
+  it('filters drafts, prereleases, and tag prefixes while memoizing repo fetches', async () => {
+    let calls = 0;
+    const payload: GitHubRelease[] = [
+      {
+        tag_name: 'quake1-v1.0.0',
+        html_url: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v1.0.0',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-17T10:00:00Z',
+        body_html: '<p>Initial launch.</p><ul><li>Metal renderer</li></ul>',
+        assets: [
+          {
+            name: 'Quake-1.0.0.dmg',
+            browser_download_url:
+              'https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-1.0.0.dmg',
+          },
+        ],
+      },
+      {
+        tag_name: 'quake1-v1.1.0-rc1',
+        html_url: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v1.1.0-rc1',
+        draft: false,
+        prerelease: true,
+        published_at: '2026-12-18T10:00:00Z',
+        body_html: '',
+        assets: [],
+      },
+      {
+        tag_name: 'quake2-v1.0.0',
+        html_url: 'https://github.com/jdrly/onmac-io/releases/tag/quake2-v1.0.0',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-17T11:00:00Z',
+        body_html: '<p>Stroggos launch.</p>',
+        assets: [],
+      },
+    ];
+
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }) as typeof fetch;
+
+    const [q1, q2] = await Promise.all([
+      loadGitHubReleases({
+        repo: 'jdrly/onmac-io',
+        name: 'Quake on Mac',
+        app: 'quake1',
+        appShort: 'Q1',
+        tagPrefix: 'quake1-v',
+        token: '',
+      }),
+      loadGitHubReleases({
+        repo: 'jdrly/onmac-io',
+        name: 'Quake II on Mac',
+        app: 'quake2',
+        appShort: 'Q2',
+        tagPrefix: 'quake2-v',
+        token: '',
+      }),
+    ]);
+
+    assert.equal(calls, 1);
+    assert.equal(q1.length, 1);
+    assert.equal(q1[0].id, 'quake1-1.0.0');
+    assert.equal(q1[0].version, '1.0.0');
+    assert.equal(
+      q1[0].dmgUrl,
+      'https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-1.0.0.dmg',
+    );
+    assert.equal(q2.length, 1);
+    assert.equal(q2[0].dmgUrl, 'https://github.com/jdrly/onmac-io/releases/tag/quake2-v1.0.0');
+  });
+
+  it('returns empty array on 404, 403, and 429 responses', async () => {
+    for (const status of [404, 403, 429]) {
+      clearReleaseCache();
+      globalThis.fetch = (async () => new Response('', { status })) as typeof fetch;
+      const result = await loadGitHubReleases({
+        repo: 'jdrly/onmac-io',
+        name: 'Quake on Mac',
+        tagPrefix: 'quake1-v',
+        token: '',
+      });
+      assert.deepEqual(result, []);
+    }
+  });
+
+  it('rejects invalid repository identifiers', async () => {
+    await assert.rejects(
+      () =>
+        loadGitHubReleases({
+          repo: 'invalid/repo/extra',
+          name: 'Quake',
+          token: '',
+        }),
+      /Invalid GitHub repository format/,
+    );
+  });
+});

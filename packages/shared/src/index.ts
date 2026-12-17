@@ -1,6 +1,10 @@
 export {
+  clearReleaseCache,
   formatDate,
   formatMonth,
+  hasDirectDmg,
+  isHttpsUrl,
+  latestDmgUrl,
   loadGitHubReleases,
   parseReleaseNotes,
   sortReleasesDesc,
@@ -19,6 +23,7 @@ export {
   QUAKE_HUB_URL,
   QUAKE_LIST,
   QUAKE_MONOREPO,
+  SUPPORT_DISCORD_URL,
   type QuakeFaqItem,
   type QuakeFeature,
   type QuakeGame,

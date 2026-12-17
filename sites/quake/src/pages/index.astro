@@ -1,18 +1,20 @@
 ---
 import '../styles/global.css';
+import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
 import {
-  GITHUB_PROFILE_URL,
   ONMAC_HUB_URL,
   QUAKE_LIST,
   QUAKE_MONOREPO,
+  SUPPORT_DISCORD_URL,
+  hasDirectDmg,
   sortReleasesDesc,
   type QuakeFaqItem,
   type QuakeId,
   type ReleaseItem,
 } from '@onmac/shared';
-import FaqSection from '@onmac/shared/components/FaqSection.astro';
-import ReleasesSection from '@onmac/shared/components/ReleasesSection.astro';
+import GameplayGallery from '@onmac/shared/components/GameplayGallery.tsx';
+import MobileDock from '@onmac/shared/components/MobileDock.tsx';
 import StructuredData from '@onmac/shared/components/StructuredData.astro';
 
 const entries = await getCollection('releases');
@@ -24,47 +26,117 @@ const latestByGame = Object.fromEntries(
   QUAKE_LIST.map((game) => [game.id, releases.find((r) => r.app === game.id)]),
 ) as Record<QuakeId, ReleaseItem | undefined>;
 
-const filters = QUAKE_LIST.map((g) => ({ id: g.id, label: g.short }));
-const releasesUrl = `https://github.com/${QUAKE_MONOREPO}/releases`;
+const clipPath = (slug: string) =>
+  existsSync(new URL(`../../public/clips/${slug}.mp4`, import.meta.url))
+    ? `/clips/${slug}.mp4`
+    : '';
 
-const hubFaq: QuakeFaqItem[] = [
+const repo = `https://github.com/${QUAKE_MONOREPO}`;
+const covers: Record<QuakeId, string> = {
+  quake1: '/art/q1-gloom-keep-portrait.webp',
+  quake2: '/art/q2-bitterman.webp',
+  quake3: '/art/q3-sarge.webp',
+  quake4: '/art/q4-kane.webp',
+  quakelive: '/art/ql-crash.webp',
+};
+
+const modes = [
+  'Campaign + Multiplayer',
+  'Campaign + Multiplayer',
+  'Arena Multiplayer',
+  'Campaign + Multiplayer',
+  'Online Multiplayer',
+];
+
+const captures = [
   {
-    q: 'Are all five Quake games ported directly to Metal?',
-    a: [
-      'Yes. Quake, Quake II, Quake III Arena, Quake 4, and Quake Live are all built for Apple Silicon Macs targeting Apple Metal directly—no deprecated macOS OpenGL or Vulkan wrapper stack.',
-    ],
+    title: 'Quake',
+    shortLabel: 'Q1',
+    poster: '/art/q1-e1m7.webp',
+    alt: 'Quake on Apple silicon',
+    ariaLabel: 'Open Quake gameplay showcase',
+    meta: '4K · 308 FPS',
+    video: clipPath('quake1'),
   },
   {
-    q: 'Are the original game assets included in the downloads?',
-    a: [
-      'No. Each download ships only the native macOS engine/launcher app. You supply your own legally owned game data files from Steam, GOG, or original retail media.',
-    ],
+    title: 'Quake II',
+    shortLabel: 'Q2',
+    poster: '/art/q2-fact2.webp',
+    alt: 'Quake II on Apple silicon',
+    ariaLabel: 'Open Quake II gameplay showcase',
+    meta: '4K · Metal 3',
+    video: clipPath('quake2'),
   },
   {
-    q: 'Why does each Quake title have its own subdomain?',
-    a: [
-      'You can grab any DMG straight from this page, or open a dedicated portal (quake1–quakelive.onmac.io) for game-specific setup instructions, FAQ, and filtered release notes.',
-    ],
+    title: 'Quake III Arena',
+    shortLabel: 'Q3',
+    poster: '/art/arena.webp',
+    alt: 'Quake III Arena on Apple silicon',
+    ariaLabel: 'Open Quake III Arena gameplay showcase',
+    meta: '4K · 125 FPS',
+    video: clipPath('quake3'),
+  },
+  {
+    title: 'Quake 4',
+    shortLabel: 'Q4',
+    poster: '/art/q4-day.webp',
+    alt: 'Quake 4 on Apple silicon',
+    ariaLabel: 'Open Quake 4 gameplay showcase',
+    meta: '4K · Metal 3',
+    video: clipPath('quake4'),
+  },
+  {
+    title: 'Quake Live',
+    shortLabel: 'QL',
+    poster: '/art/live.webp',
+    alt: 'Quake Live on Apple silicon',
+    ariaLabel: 'Open Quake Live gameplay showcase',
+    meta: '4K · 250 FPS',
+    video: clipPath('quakelive'),
   },
 ];
 
-const siteTitle = 'Quake on Mac — Quake 1, 2, 3, 4 & Quake Live on Apple Silicon';
+const questions: [string, string][] = [
+  [
+    'Can I use game files I already have?',
+    'Yes. Choose your existing game folder in the launcher to skip the Steam download.',
+  ],
+  [
+    'Does Steam need to stay open?',
+    'Keep Steam open for downloads and Quake Live online play. Quake, Quake II and Quake III Arena can run without Steam after setup.',
+  ],
+  [
+    'Do I need Wine or Rosetta?',
+    'No. The ports run natively on Apple silicon and use Metal for graphics.',
+  ],
+];
+
+const hubFaq: QuakeFaqItem[] = questions.map(([q, a]) => ({ q, a: [a] }));
+const siteTitle = 'Quake on Mac - Native Apple silicon ports';
 const siteDescription =
-  'Native Apple Silicon Metal ports of Quake, Quake II, Quake III Arena, Quake 4, and Quake Live. Direct DMG downloads and release notes.';
+  'From Quake to Quake Live. Play natively on Apple silicon with Metal rendering.';
+const sections: [string, string][] = [
+  ['games', 'Games'],
+  ['gameplay', 'Gameplay'],
+  ['setup', 'Setup'],
+  ['faq', 'FAQ'],
+];
 ---
 
 <!doctype html>
-<html lang="en" class="scroll-smooth">
+<html lang="en" id="top">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{siteTitle}</title>
     <meta name="description" content={siteDescription} />
     <link rel="canonical" href="https://quake.onmac.io/" />
+    <link rel="icon" href="/art/mark.svg" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://quake.onmac.io/" />
     <meta property="og:title" content={siteTitle} />
     <meta property="og:description" content={siteDescription} />
+    <meta property="og:image" content="https://quake.onmac.io/art/five-worlds-4k.webp" />
     <meta name="twitter:card" content="summary_large_image" />
     <StructuredData
       siteName="Quake on Mac"
@@ -73,157 +145,229 @@ const siteDescription =
       apps={QUAKE_LIST.map((game) => ({ game, latest: latestByGame[game.id] }))}
       faq={hubFaq}
     />
+    <style is:inline>
+      :root {
+        --forge: url('/art/forge.webp');
+        --iron: url('/art/iron.webp');
+        --rail: url('/art/rail.webp');
+        --dock: url('/art/dock.webp');
+        --monitor: url('/art/monitor.webp');
+        --monitor-key: url('/art/screen-key.webp');
+        --requirements: url('/art/requirements.webp');
+        --requirements-compact: url('/art/requirements-compact.webp');
+      }
+    </style>
   </head>
+  <body>
+    <svg class="hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="github" viewBox="0 0 24 24">
+        <path d="M9 22v-4c0-1 .1-1.6 1-2-4-.5-7-2-7-7 0-1.5.6-2.8 1.7-4-.4-1-.4-2 0-3 1.3 0 2.6.7 3.6 1.4 2.4-.7 5-.7 7.4 0C17 2.5 18 2 19.3 2c.4 1 .4 2 0 3C20.4 6.2 21 7.5 21 9c0 5-3 6.5-7 7 1 .5 1 1.3 1 2v4M9 20c-5 1-4-3-7-3" />
+      </symbol>
+      <symbol id="out" viewBox="0 0 24 24">
+        <path d="M5 19 19 5M6 5h13v13" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24">
+        <path d="M2 2L12 8L22 2V8L12 14L2 8ZM2 11L12 17L22 11V17L12 23L2 17Z" />
+      </symbol>
+      <symbol id="install" viewBox="0 0 24 24">
+        <path d="M9 1H15V10H21L12 18L3 10H9ZM2 16H5V20H19V16H22V23H2Z" />
+      </symbol>
+      <symbol id="enter" viewBox="0 0 24 24">
+        <path d="M2 3H9L16 12L9 21H2L9 12ZM11 3H17L24 12L17 21H11L18 12Z" />
+      </symbol>
+      <symbol id="save" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24">
+        <path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none" d="M5 2 22 12 5 22Z" />
+      </symbol>
+    </svg>
 
-  <body class="min-h-screen bg-[var(--c-bg)] text-[var(--c-fg)] antialiased selection:bg-[var(--c-accent-soft)] selection:text-[var(--c-accent)]">
-    <header class="sticky top-0 z-30 border-b border-[var(--c-line)] bg-[var(--c-bg)]/90 backdrop-blur">
-      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-        <div class="flex items-center gap-3">
-          <a href={ONMAC_HUB_URL} class="font-mono text-xs uppercase tracking-wider text-[var(--c-fg-3)] hover:text-[var(--c-fg)]">
-            onmac.io
-          </a>
-          <span class="text-[var(--c-line-strong)]">/</span>
-          <a href="#top" class="font-mono text-sm font-bold tracking-tight text-[var(--c-fg)]">
-            quake.onmac.io
-          </a>
-        </div>
-
-        <nav aria-label="Page sections" class="hidden items-center gap-6 text-sm text-[var(--c-fg-2)] md:flex">
-          <a href="#games" class="hover:text-[var(--c-fg)]">Games</a>
-          <a href="#faq" class="hover:text-[var(--c-fg)]">FAQ</a>
-          <a href="#releases" class="hover:text-[var(--c-fg)]">Releases</a>
-        </nav>
-
-        <a
-          href="#games"
-          class="rounded bg-[var(--c-accent)] px-3.5 py-2 font-mono text-xs font-bold uppercase tracking-wider text-zinc-950 transition-opacity hover:opacity-90"
-        >
-          Downloads
-        </a>
-      </div>
+    <header>
+      <MobileDock
+        client:load
+        title="Quake on Mac"
+        repo={repo}
+        discord={SUPPORT_DISCORD_URL}
+        sections={sections}
+      />
     </header>
 
-    <main id="top">
-      <section class="relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-x-0 top-0 h-96 opacity-20"
-          style="background: radial-gradient(60% 100% at 50% 0%, var(--c-accent), transparent 70%);"
-        />
-        <div class="relative mx-auto flex max-w-6xl flex-col gap-6 px-6 py-20 md:py-28">
-          <p class="font-mono text-xs uppercase tracking-[0.2em] text-[var(--c-accent)]">
-            Apple Silicon · Direct to Metal
-          </p>
-          <h1 class="max-w-4xl text-4xl font-bold tracking-tight text-[var(--c-fg)] sm:text-5xl md:text-6xl">
-            Every classic Quake, running natively on Metal.
+    <main>
+      <section class="hero">
+        <div class="scene" aria-hidden="true">
+          <img class="poster-art" src="/art/five-worlds-4k.webp" fetchpriority="high" alt="" />
+          <canvas hidden></canvas>
+        </div>
+        <div class="wrap">
+          <h1 class="flex">
+            <img src="/art/quake.webp" alt="Quake" />
+            <img src="/art/on-mac.webp" alt="on Mac" />
           </h1>
-          <p class="max-w-2xl text-lg leading-relaxed text-[var(--c-fg-2)] md:text-xl">
-            Quake, Quake II, Quake III Arena, Quake 4, and Quake Live ported directly to Apple
-            Metal for M1–M4 Macs. Grab any DMG directly below or dive into each game’s dedicated
-            portal.
-          </p>
+          <p>From Quake to Quake Live. Play natively on Apple silicon with Metal rendering.</p>
+          <div class="actions">
+            <a href="#games" class="btn hot">
+              Explore games <svg aria-hidden="true"><use href="#down" /></svg>
+            </a>
+          </div>
         </div>
       </section>
 
-      <section id="games" aria-labelledby="games-title" class="border-t border-[var(--c-line)]">
-        <div class="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-16 md:py-24">
-          <div>
-            <p class="font-mono text-xs uppercase tracking-[0.2em] text-[var(--c-accent)]">Catalog</p>
-            <h2 id="games-title" class="mt-2 text-3xl font-semibold tracking-tight text-[var(--c-fg)] md:text-4xl">
-              Direct downloads &amp; portals
-            </h2>
-          </div>
-
-          <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {
-              QUAKE_LIST.map((game) => {
-                const latest = latestByGame[game.id];
-                return (
-                  <article
-                    class="flex flex-col justify-between gap-6 rounded-xl border border-[var(--c-line)] bg-[var(--c-surface)] p-6 transition-colors hover:border-[var(--c-line-strong)]"
-                    style={`--card-accent: ${game.accent};`}
-                  >
-                    <div class="flex flex-col gap-3">
-                      <div class="flex items-center justify-between gap-2">
-                        <span
-                          class="rounded border px-2 py-0.5 font-mono text-xs font-bold tracking-wider"
-                          style="border-color: var(--card-accent); color: var(--card-accent); background: color-mix(in srgb, var(--card-accent) 14%, transparent);"
-                        >
-                          {game.short} · {game.year}
-                        </span>
-                        <span class="font-mono text-xs text-[var(--c-fg-3)]">
-                          {latest ? `v${latest.version}` : 'In QA'}
-                        </span>
-                      </div>
-
-                      <h3 class="text-2xl font-bold tracking-tight text-[var(--c-fg)]">
-                        <a href={game.url} class="hover:underline underline-offset-4">
-                          {game.title}
-                        </a>
-                      </h3>
-
-                      <p class="font-mono text-xs text-[var(--c-fg-3)]">{game.engine}</p>
-                      <p class="text-sm leading-relaxed text-[var(--c-fg-2)]">{game.tagline}</p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-3 pt-2">
-                      {latest ? (
-                        <a
-                          href={latest.dmgUrl}
-                          class="inline-flex flex-1 items-center justify-center rounded px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-zinc-950 transition-opacity hover:opacity-90"
-                          style="background: var(--card-accent);"
-                        >
-                          Download DMG
-                        </a>
-                      ) : (
-                        <span
-                          class="inline-flex flex-1 items-center justify-center rounded border px-4 py-2.5 font-mono text-xs uppercase tracking-wider"
-                          style="border-color: color-mix(in srgb, var(--card-accent) 45%, transparent); color: var(--card-accent);"
-                        >
-                          Coming soon
-                        </span>
-                      )}
+      <section id="games" class="wrap">
+        <div class="section-title">
+          <h2>The games</h2>
+        </div>
+        <div class="library grid">
+          {
+            QUAKE_LIST.map((game, i) => {
+              const latest = latestByGame[game.id];
+              const directDmg = latest && hasDirectDmg(latest) ? latest.dmgUrl : undefined;
+              return (
+                <article
+                  class={game.id}
+                  style={`--frame:url("/art/case-${game.id}.webp");--wide:url("/art/wide-${game.id}.webp");--trim:url("/art/trim-${game.id}.webp")`}
+                >
+                  <a class="portrait" href={game.url}>
+                    <span class="cover">
+                      <img src={covers[game.id]} alt="" loading={i > 0 ? 'lazy' : 'eager'} />
+                    </span>
+                    <h3>{game.title}</h3>
+                    <p>
+                      <b>{game.year}</b> {modes[i]}
+                    </p>
+                  </a>
+                  <div class="actions">
+                    {directDmg ? (
                       <a
-                        href={game.url}
-                        class="inline-flex items-center justify-center rounded border border-[var(--c-line-strong)] px-3.5 py-2.5 font-mono text-xs uppercase tracking-wider text-[var(--c-fg-2)] hover:text-[var(--c-fg)]"
+                        class="btn hot"
+                        data-download={game.id}
+                        href={directDmg}
+                        aria-label={`Download ${game.title} DMG`}
                       >
-                        Details →
+                        <svg aria-hidden="true">
+                          <use href="#install" />
+                        </svg>
+                        Download DMG
                       </a>
-                    </div>
-                  </article>
-                );
-              })
-            }
-          </div>
+                    ) : (
+                      <a
+                        class="btn hot"
+                        data-download={game.id}
+                        href={`${game.url}/#releases`}
+                        aria-label={`${game.title} release status`}
+                      >
+                        Coming soon
+                      </a>
+                    )}
+                    <a class="btn" aria-label={`${game.title} game details`} href={game.url}>
+                      Game details <svg aria-hidden="true"><use href="#enter" /></svg>
+                    </a>
+                  </div>
+                </article>
+              );
+            })
+          }
         </div>
       </section>
 
-      <FaqSection items={hubFaq} />
-      <ReleasesSection
-        releases={releases}
-        releasesUrl={releasesUrl}
-        heading="All Quake releases"
-        filters={filters}
-        emptyMessage="All five Quake Metal ports are currently in QA. Release notes and direct DMG downloads will appear here automatically on launch."
-      />
+      <GameplayGallery client:visible variant="hub" heading="Gameplay" captures={captures} />
+
+      <section id="setup" class="wrap" aria-labelledby="setup-title">
+        <h2 id="setup-title">Install via Steam</h2>
+        <div class="requirements">
+          <h3>Requirements</h3>
+          <ul>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="5" width="14" height="14" rx="2" />
+                <path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3" />
+              </svg>
+              <span>Apple silicon Mac</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8m-4-4v4" />
+              </svg>
+              <span>macOS 26.5 or later</span>
+            </li>
+            <li>
+              <svg aria-hidden="true">
+                <use href="#save" />
+              </svg>
+              <span>
+                <a href="https://store.steampowered.com/about/">Steam for Mac</a>, signed in
+              </span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 4v16M8 4v16m4-14v14m3-16 5 16" />
+              </svg>
+              <span>Game in your Steam library</span>
+            </li>
+          </ul>
+        </div>
+        <ol class="install-steps" role="list">
+          <li>
+            <h3>Install the app</h3>
+            <p>Open the DMG. Drag the app to Applications, then launch it.</p>
+          </li>
+          <li>
+            <h3>Copy the command</h3>
+            <p>In the launcher, click “Download via macOS Steam” to copy the command.</p>
+          </li>
+          <li>
+            <h3>Download the game</h3>
+            <p>
+              In the Steam console, press <kbd>⌘V</kbd>, then <kbd>Return</kbd> to start the
+              download.
+            </p>
+          </li>
+          <li>
+            <h3>Start playing</h3>
+            <p>The launcher imports the files automatically. Click Play.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="faq" class="wrap grid">
+        <h2>FAQ</h2>
+        <div>
+          {
+            questions.map(([question, answer], i) => (
+              <details open={i === 0}>
+                <summary>{question}</summary>
+                <p>{answer}</p>
+              </details>
+            ))
+          }
+        </div>
+      </section>
     </main>
 
-    <footer class="border-t border-[var(--c-line)] bg-[var(--c-surface)]/50">
-      <div class="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-12 text-sm text-[var(--c-fg-3)] md:flex-row md:items-center md:justify-between">
-        <div>
-          <p class="font-mono text-xs uppercase tracking-widest text-[var(--c-fg)]">
-            Quake on Mac · Part of{' '}
-            <a href={ONMAC_HUB_URL} class="text-[var(--c-accent)] hover:underline">onmac.io</a>
-          </p>
-          <p class="mt-1.5 text-xs">
-            Unofficial native macOS Metal ports. Requires your own legally owned game data files.
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-4 font-mono text-xs">
-          {QUAKE_LIST.map((g) => <a href={g.url} class="hover:text-[var(--c-fg)]">{g.subdomain}</a>)}
-          <a href={GITHUB_PROFILE_URL} class="hover:text-[var(--c-fg)]">GitHub</a>
+    <footer>
+      <div class="wrap flex">
+        <a class="brand" href="#top">
+          <img src="/art/mark.svg" alt="" width="28" height="38" />
+          Quake on Mac
+        </a>
+        <p>Unofficial fan ports. Quake is a trademark of id Software.</p>
+        <div class="footer-links flex flex-wrap gap-6">
+          <a href={`${ONMAC_HUB_URL}/`}>
+            onmac.io <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+          <a href={repo}>
+            GitHub <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
         </div>
       </div>
     </footer>
+
+    <script>
+      import '../scripts/hero.ts';
+    </script>
   </body>
 </html>
