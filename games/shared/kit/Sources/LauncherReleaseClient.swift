@@ -15,15 +15,12 @@ actor LauncherReleaseClient {
 
     var link: URL? {
       guard let html_url, let url = URL(string: html_url),
-            url.scheme?.lowercased() == "https", url.host?.isEmpty == false else { return nil }
+            url.scheme?.lowercased() == "https", url.host?.lowercased() == "github.com" else { return nil }
       return url
     }
   }
 
-  private enum Failure: Error {
-    case rateLimit
-    case unavailable
-  }
+  private enum Failure: Error { case rateLimit, unavailable }
 
   private let directory: URL
   private let fetch: Fetch
@@ -44,9 +41,8 @@ actor LauncherReleaseClient {
     var failure: String?
     do {
       let versions = Set([offered, installed].compactMap { $0 })
-      let fresh = try await history(profile, versions: versions)
-      try Task.checkCancellation()
-      releases = fresh
+      releases = try await history(profile, versions: versions)
+      if Task.isCancelled { return nil }
       try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
       try? JSONEncoder().encode(releases).write(to: file, options: .atomic)
     } catch {
@@ -105,12 +101,9 @@ actor LauncherReleaseClient {
       let (data, response) = try await fetch(request)
       try Task.checkCancellation()
       guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
-      if http.statusCode == 429 || http.statusCode == 403 && (
-        http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" ||
-        http.value(forHTTPHeaderField: "Retry-After") != nil
-      ) {
-        throw Failure.rateLimit
-      }
+      let limited = http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
+        || http.value(forHTTPHeaderField: "Retry-After") != nil
+      if http.statusCode == 429 || (http.statusCode == 403 && limited) { throw Failure.rateLimit }
       guard http.statusCode == 200 else { throw Failure.unavailable }
       let items = try decoder.decode([Release].self, from: data)
       let matches = items.filter {
@@ -120,9 +113,10 @@ actor LauncherReleaseClient {
       releases += matches
       missing.subtract(matches.map(\.tag_name))
       if !versions.isEmpty && missing.isEmpty { return releases }
-      guard !items.isEmpty, http.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else {
-        return releases
-      }
+      guard !items.isEmpty, let links = http.value(forHTTPHeaderField: "Link"),
+            let next = links.split(separator: ",").first(where: { $0.contains("rel=\"next\"") }),
+            next.split(whereSeparator: { "?&>".contains($0) }).contains(where: { $0 == "page=\(page + 1)" })
+      else { return releases }
       page += 1
     }
   }

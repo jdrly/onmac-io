@@ -106,13 +106,15 @@ enum ReleaseTests {
       }
       precondition(error.contains("limit") && fallback == entries)
     }
-    let partial = LauncherReleaseClient(directory: directory) { request in reply(request, first) }
-    let result = await partial.load(profile: .q1, offered: "3", installed: "1")!
+    let result = await client.load(profile: .q1, offered: "9", installed: "1")!
+    precondition(result.entries.count == 4)
     let missing = LauncherReleasesModel(
-      state: result, installedVersion: "1", offeredVersion: "3", githubURL: LauncherProfile.q1.releasesFallbackURL
+      state: result, installedVersion: "1", offeredVersion: "9", githubURL: LauncherProfile.q1.releasesFallbackURL
     )
-    precondition(missing.missingVersions(in: result.entries) == ["3", "1"])
+    precondition(missing.missingVersions(in: result.entries) == ["9", "1"])
     precondition(missing.link(for: result) == LauncherProfile.q1.releasesFallbackURL)
+    let blank = LauncherReleasesModel.github(profile: .q1, offeredVersion: " ")
+    precondition(blank.offeredVersion == nil)
     let empty = LauncherReleaseClient(directory: directory) { request in reply(request, "[]") }
     let cleared = await empty.load(profile: .q1, offered: "3", installed: "2")
     precondition(cleared == .empty)

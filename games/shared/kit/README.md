@@ -44,21 +44,13 @@ in a bundle), and the pack's window (`../games/pack`; drawn and driven in a sand
 | `render.zsh` | Compiles the kit alone and draws the gallery in every theme (on a Mac, nothing shown). |
 | `test-cancel.zsh` | Measures how a command is stopped (on a Mac; it starts only zsh and sleep). |
 
-## Patch notes
-
-Pass `.github(profile: profile, offeredVersion: Q1NativeUpdates.availableVersion)` as the
-snapshot's `releases` value in the Q1 adapter. Use the equivalent Sparkle display version
-in other games. The drawer reads `CFBundleShortVersionString` and loads history only while
-open. Closing or changing versions cancels the request. The adapter owns the pending
-offer and both actions. Reserve `checkNow()` for Update now and avoid the automatic
-`windowOpened()` prompt while presenting the custom offer.
-
-On a Mac, run `zsh games/shared/kit/test-releases.zsh` from the repository root.
-Pass an output folder to also render the Q1 offer and drawer fixtures. The Q1 macOS
-job saves these in the `patch-notes` artifact.
-
 ## How an app uses it
 
+- For Patch notes, pass `.github(profile: profile, offeredVersion: Q1NativeUpdates.availableVersion)`
+  or the equivalent Sparkle display version. The drawer matches `CFBundleShortVersionString`.
+  Keep `checkNow()` on Update now and avoid the automatic `windowOpened()` prompt during a custom offer.
+- Run `zsh games/shared/kit/test-releases.zsh [output-folder]` on a Mac. The optional folder
+  receives the Q1 offer and drawer PNGs saved in CI as `patch-notes`.
 - It compiles `kit/Sources/*.swift` with its own sources, and copies `kit/Resources/Fonts` and
   its game's pictures into `Resources/Fonts` and `Resources/Art` (`../build.zsh` does both).
 - It calls `Kit.registerFonts()` before its first window.

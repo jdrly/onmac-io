@@ -162,7 +162,8 @@ struct LauncherReleasesModel {
   }
 
   func missingVersions(in entries: [LauncherReleaseEntry]) -> [String] {
-    [offeredVersion, installedVersion].compactMap { $0 }.filter { version in
+    let installed = installedVersion == offeredVersion ? nil : installedVersion
+    return [offeredVersion, installed].compactMap { $0 }.filter { version in
       !entries.contains { $0.version == version }
     }
   }
@@ -175,8 +176,12 @@ struct LauncherReleasesModel {
     onRetry: (@MainActor () -> Void)? = nil
   ) {
     self.state = state
-    self.installedVersion = installedVersion
-    self.offeredVersion = offeredVersion
+    func version(_ raw: String?) -> String? {
+      guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+      return value
+    }
+    self.installedVersion = version(installedVersion)
+    self.offeredVersion = version(offeredVersion)
     self.githubURL = githubURL
     self.onRetry = onRetry
   }
@@ -247,10 +252,8 @@ struct LauncherReleasesDrawerView: View {
               let missing = model.missingVersions(in: entries)
               if !missing.isEmpty {
                 statusBanner(
-                  symbolName: "doc.text.magnifyingglass",
-                  tone: .warning,
-                  text: "No release found for " + missing.joined(separator: ", ") + ".",
-                  retry: retry
+                  symbolName: "doc.text.magnifyingglass", tone: .warning,
+                  text: "No release found for " + missing.joined(separator: ", ") + ".", retry: retry
                 )
               }
               releasesList(entries)

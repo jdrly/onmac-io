@@ -627,7 +627,9 @@ struct LauncherShellView: View {
         onOpenURL: openURLAction,
         onClose: closeAction
       )
-      .id([profile.repository, profile.releasePrefix, snapshot.releases.offeredVersion, snapshot.releases.installedVersion])
+      .id(snapshot.releases.state == .idle
+        ? [profile.repository, profile.releasePrefix, snapshot.releases.offeredVersion, snapshot.releases.installedVersion]
+        : [] as [String?])
     }
   }
 }
