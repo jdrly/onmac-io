@@ -1,6 +1,7 @@
+@import "./lenis.css";
 @font-face {
   font-family:"Barlow Condensed";
-  src:url("../assets/BarlowCondensed-Bold.ttf") format("truetype");
+  src:url("../assets/BarlowCondensed-Bold.woff2") format("woff2");
   font-weight:700;
   font-display:swap;
 }
@@ -33,14 +34,15 @@ html {scroll-padding-top:82px}
 header {
   position:fixed; z-index:3; inset-inline:0;
   top:calc(16px + env(safe-area-inset-top));
+  contain:layout style;
 }
 .brand,nav,.btn,.actions,h2,.section-title,footer a {display:flex;align-items:center}
 .brand {gap:13px;font-size:23px}
 nav {
   position:relative;border-radius:12px;
-  background:linear-gradient(150deg,#ffffff0a,transparent 58%),#121112cb;
-  -webkit-backdrop-filter:blur(22px) saturate(145%);
-  backdrop-filter:blur(22px) saturate(145%);
+  background:linear-gradient(150deg,#ffffff0a,transparent 58%),#121112d9;
+  -webkit-backdrop-filter:blur(10px) saturate(135%);
+  backdrop-filter:blur(10px) saturate(135%);
   box-shadow:inset 0 1px 1px #ffffff18,0 6px 24px #0005;
 }
 nav {height:50px;padding:3px 18px;gap:14px;font-size:14px;font-weight:500}
@@ -84,6 +86,9 @@ nav .mobile-only,.dock-toggle {display:none}
 .scene img,.scene canvas {
   position:absolute;bottom:0;left:0;width:100%;height:100%;
   object-fit:cover;object-position:66% 50%;
+}
+.scene canvas.rune-layer {
+  bottom:auto;object-fit:fill;pointer-events:none;
 }
 .scene::after {
   background:linear-gradient(90deg,#06070899,#060708b3 20%,#0607089c 31%,#06070854 41.5%,#06070812 52%,transparent 63%);
@@ -252,7 +257,7 @@ dialog::backdrop {background:#050506e8}
 dialog form {padding:6px 6px 6px 20px}
 #media {position:relative;overflow:hidden;border-radius:3% / 5%;background:#050505;padding:1.8%}
 dialog img,dialog video {display:block;max-height:80vh;width:100%;object-fit:contain}
-body:has(dialog[open]) {overflow:hidden}
+html:has(dialog[open]),body:has(dialog[open]) {overflow:hidden}
 #faq {grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start;gap:40px;padding-block:38px 54px}
 #setup {padding-block:38px 45px}
 .requirements {

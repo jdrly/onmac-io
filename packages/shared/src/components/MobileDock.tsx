@@ -202,7 +202,7 @@ export default function MobileDock({
       </button>
 
       <div id="dock-links">
-        <div className="dock-scroll">
+        <div className="dock-scroll" data-lenis-prevent>
           <a
             className="brand"
             href="#top"

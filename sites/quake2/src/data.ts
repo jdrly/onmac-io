@@ -15,10 +15,10 @@ export const siteData: Omit<QuakeGameLlmsOptions, 'releases'> = {
         ],
       },
       {
-        heading: 'Metal renderer',
+        heading: 'Native renderer',
         notes: [
-          'Run Q2PRO natively on Apple silicon with Metal 3.',
-          'Track frame times with the Metal Performance HUD.',
+          'Run Q2PRO natively on Apple silicon.',
+          'Track frame times with the Performance HUD.',
         ],
       },
     ],

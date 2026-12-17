@@ -21,16 +21,16 @@ const sampleRelease: ReleaseItem = {
   publishedAt: new Date('2026-12-17T12:00:00Z'),
   url: 'https://github.com/jdrly/onmac-io/releases/tag/quake1-v1.0.0',
   dmgUrl: 'https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-1.0.0.dmg',
-  summary: 'Initial native Metal release.',
+  summary: 'Initial native Apple silicon release.',
   bodyHtml:
-    '<h3>Metal Renderer</h3><ul><li>Added <strong>Metal 3</strong> backend with <code>120Hz</code> pacing</li><li>See <a href="https://onmac.io/">onmac.io</a> and <a href="javascript:alert(1)">ignored</a></li></ul>',
+    '<h3>Native Renderer</h3><ul><li>Added <strong>native macOS</strong> backend with <code>120Hz</code> pacing</li><li>See <a href="https://onmac.io/">onmac.io</a> and <a href="javascript:alert(1)">ignored</a></li></ul>',
 };
 
 describe('htmlToMarkdown', () => {
   it('converts release notes HTML to clean Markdown and strips unsafe links', () => {
     const md = htmlToMarkdown(sampleRelease.bodyHtml);
-    assert.match(md, /^#### Metal Renderer/m);
-    assert.match(md, /- Added \*\*Metal 3\*\* backend with `120Hz` pacing/);
+    assert.match(md, /^#### Native Renderer/m);
+    assert.match(md, /- Added \*\*native macOS\*\* backend with `120Hz` pacing/);
     assert.match(md, /\[onmac\.io\]\(https:\/\/onmac\.io\/\)/);
     assert.doesNotMatch(md, /javascript:/);
     assert.doesNotMatch(md, /<[a-z]+/i);
@@ -69,7 +69,7 @@ describe('llms.txt generators', () => {
     };
     const opts = {
       siteTitle: 'Quake on Mac',
-      siteDescription: 'From Quake to Quake Live on Metal.',
+      siteDescription: 'From Quake to Quake Live, native on Apple silicon.',
       releases: [sampleRelease],
       modes,
       questions: [['Do I need Rosetta?', 'No.']] as [string, string][],
@@ -84,7 +84,7 @@ describe('llms.txt generators', () => {
 
     const full = renderQuakeHubLlms(opts, 'full');
     assert.match(full, /### Do I need Rosetta\?/);
-    assert.match(full, /#### Metal Renderer/);
+    assert.match(full, /#### Native Renderer/);
     assert.doesNotMatch(full, /<ul>|<li>|<strong>/);
   });
 
@@ -107,7 +107,7 @@ describe('llms.txt generators', () => {
       questions: [['Do I need to own Quake 4?', 'Yes.']] as [string, string][],
       launch: {
         version: '1.0.0',
-        changes: [{ heading: 'Metal renderer', notes: ['Run OpenQ4 natively on Metal 3.'] }],
+        changes: [{ heading: 'Native renderer', notes: ['Run OpenQ4 natively on Apple silicon.'] }],
       },
       discord: { name: 'PlayQ4', url: 'https://discord.com/invite/HYfMHJXSM7', text: 'Find a duel.' },
     };
@@ -154,7 +154,7 @@ describe('structured data', () => {
   it('builds WebSite, Person, SoftwareApplication, BreadcrumbList, and FAQPage from catalog', () => {
     const doc = buildStructuredData({
       siteName: 'Quake 4 on Mac',
-      siteDescription: 'Native Metal port.',
+      siteDescription: 'Native macOS port.',
       siteUrl: 'https://quake4.onmac.io',
       apps: [{ game: QUAKE_GAMES.quake4, latest: sampleRelease }],
       breadcrumbs: [

@@ -15,10 +15,10 @@ export const siteData: Omit<QuakeGameLlmsOptions, 'releases'> = {
         ],
       },
       {
-        heading: 'Metal renderer',
+        heading: 'Native renderer',
         notes: [
-          'Run OpenQ4 natively on Apple silicon with Metal 3.',
-          'Press Shift + F10 to toggle the Metal Performance HUD.',
+          'Run OpenQ4 natively on Apple silicon.',
+          'Press Shift + F10 to toggle the Performance HUD.',
         ],
       },
     ],
