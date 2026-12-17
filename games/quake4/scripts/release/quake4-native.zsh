@@ -233,7 +233,8 @@ PY
     print -r -- "missing Liquid Glass icon document $icon_doc/icon.json"
   fi
 
-  local notes_path="$repo_root/$NOTES"
+  local notes_path="$NOTES"
+  [[ "$notes_path" == /* ]] || notes_path="$repo_root/$notes_path"
   if [[ ! -s "$notes_path" ]]; then
     print -r -- "missing release notes $NOTES"
   elif ! head -1 "$notes_path" | grep -q -F "$APP_VERSION"; then
