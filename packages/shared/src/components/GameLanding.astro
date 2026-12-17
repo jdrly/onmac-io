@@ -10,6 +10,7 @@ import {
 import { latestDmgUrl, type ReleaseItem } from '../releases.ts';
 import { readSiteRobotsMeta } from '../robots.ts';
 import AgentMeta from './AgentMeta.astro';
+import BrandHead from './BrandHead.astro';
 import GameReleases from './GameReleases.astro';
 import GameplayGallery from './GameplayGallery.tsx';
 import MobileDock from './MobileDock.tsx';
@@ -52,7 +53,13 @@ const otherGames = `${QUAKE_HUB_URL}/#games`;
 const latest = releases[0];
 const dmg = latestDmgUrl(releases);
 const pageTitle = `${game.title} (${game.year}) on Mac - Native Metal for Apple silicon`;
-const ogImage = new URL(art.hero, game.url).href;
+const themeColors: Record<QuakeId, string> = {
+  quake1: '#0b0b0c',
+  quake2: '#0a100e',
+  quake3: '#131011',
+  quake4: '#0b1009',
+  quakelive: '#121214',
+};
 
 const structuredFaq: QuakeFaqItem[] = [
   ...questions.map(([q, a]) => ({ q, a: [a] })),
@@ -81,14 +88,15 @@ const sections: [string, string][] = [
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={game.description} />
-    <link rel="icon" href={art.mark} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={`${game.url}/`} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={game.tagline} />
-    <meta property="og:image" content={ogImage} />
-    <meta name="twitter:card" content="summary_large_image" />
     <AgentMeta siteUrl={game.url} robots={robots} />
+    <BrandHead
+      themeColor={themeColors[id]}
+      imageAlt={`${game.title} on Mac: native Metal port for Apple silicon.`}
+    />
     <StructuredData
       siteName={game.name}
       siteDescription={game.description}

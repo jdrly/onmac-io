@@ -17,6 +17,7 @@
     "./styles/landing.css": "./src/styles/landing.css",
     "./styles/game-landing.css": "./src/styles/game-landing.css",
     "./components/AgentMeta.astro": "./src/components/AgentMeta.astro",
+    "./components/BrandHead.astro": "./src/components/BrandHead.astro",
     "./components/GameLanding.astro": "./src/components/GameLanding.astro",
     "./components/GameReleases.astro": "./src/components/GameReleases.astro",
     "./components/GameplayGallery.tsx": "./src/components/GameplayGallery.tsx",
