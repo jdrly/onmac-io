@@ -400,7 +400,7 @@ struct LauncherProfile: Equatable, Sendable {
     footerDomain: "quake.onmac.io",
     footerAttribution: "Quake on Mac by quake.onmac.io",
     legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC.",
+    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake II is a trademark of id Software LLC.",
     artwork: LauncherArtwork(
       backgroundResource: "q2-background.jpg",
       logoResource: "q2-logo.png",
@@ -467,7 +467,7 @@ struct LauncherProfile: Equatable, Sendable {
     footerDomain: "quake.onmac.io",
     footerAttribution: "Quake on Mac by quake.onmac.io",
     legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC.",
+    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake III Arena is a trademark of id Software LLC.",
     artwork: LauncherArtwork(
       backgroundResource: "q3-background.jpg",
       logoResource: "q3-logo.png",
@@ -534,7 +534,7 @@ struct LauncherProfile: Equatable, Sendable {
     footerDomain: "quake.onmac.io",
     footerAttribution: "Quake on Mac by quake.onmac.io",
     legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC.",
+    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake Live is a trademark of id Software LLC.",
     artwork: LauncherArtwork(
       backgroundResource: "ql-background.jpg",
       logoResource: "ql-logo.png",
@@ -601,7 +601,7 @@ struct LauncherProfile: Equatable, Sendable {
     footerDomain: "quake.onmac.io",
     footerAttribution: "Quake on Mac by quake.onmac.io",
     legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC.",
+    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake 4 is a trademark of id Software LLC.",
     artwork: LauncherArtwork(
       backgroundResource: "q4-background.jpg",
       logoResource: "q4-logo.png",
