@@ -29,15 +29,15 @@ afterEach(() => {
 
 describe('releases helpers', () => {
   it('strips HTML tags and decodes common entities', () => {
-    assert.equal(stripTags('<p>Quake &amp; <strong>Metal</strong> &lt;3&gt;</p>'), 'Quake & Metal <3>');
+    assert.equal(stripTags('<p>Quake &amp; <strong>Native</strong> &lt;3&gt;</p>'), 'Quake & Native <3>');
   });
 
   it('extracts summary paragraph and strips leading h2 from release notes', () => {
     const parsed = parseReleaseNotes(
-      '<h2>Quake 1.0.0</h2><p>First Apple silicon build.</p><h3>Changes</h3><ul><li>Metal 3</li></ul>',
+      '<h2>Quake 1.0.0</h2><p>First Apple silicon build.</p><h3>Changes</h3><ul><li>Native renderer</li></ul>',
     );
     assert.equal(parsed.summary, 'First Apple silicon build.');
-    assert.equal(parsed.bodyHtml, '<h3>Changes</h3><ul><li>Metal 3</li></ul>');
+    assert.equal(parsed.bodyHtml, '<h3>Changes</h3><ul><li>Native renderer</li></ul>');
   });
 
   it('sorts releases newest first without mutating input', () => {
@@ -83,7 +83,7 @@ describe('loadGitHubReleases', () => {
         draft: false,
         prerelease: false,
         published_at: '2026-12-17T10:00:00Z',
-        body_html: '<p>Initial launch.</p><ul><li>Metal renderer</li></ul>',
+        body_html: '<p>Initial launch.</p><ul><li>Native renderer</li></ul>',
         assets: [
           {
             name: 'Quake-1.0.0.dmg',

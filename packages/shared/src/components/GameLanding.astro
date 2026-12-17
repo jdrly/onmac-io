@@ -9,6 +9,7 @@ import {
 } from '../quake-catalog.ts';
 import { latestDmgUrl, type ReleaseItem } from '../releases.ts';
 import { readSiteRobotsMeta } from '../robots.ts';
+import barlowBoldUrl from '../assets/BarlowCondensed-Bold.woff2?url';
 import AgentMeta from './AgentMeta.astro';
 import BrandHead from './BrandHead.astro';
 import GameReleases from './GameReleases.astro';
@@ -52,7 +53,7 @@ const repo = `https://github.com/${game.repo}`;
 const otherGames = `${QUAKE_HUB_URL}/#games`;
 const latest = releases[0];
 const dmg = latestDmgUrl(releases);
-const pageTitle = `${game.title} (${game.year}) on Mac - Native Metal for Apple silicon`;
+const pageTitle = `${game.title} (${game.year}) on Mac - Native for Apple silicon`;
 const themeColors: Record<QuakeId, string> = {
   quake1: '#0b0b0c',
   quake2: '#0a100e',
@@ -95,7 +96,7 @@ const sections: [string, string][] = [
     <AgentMeta siteUrl={game.url} robots={robots} />
     <BrandHead
       themeColor={themeColors[id]}
-      imageAlt={`${game.title} on Mac: native Metal port for Apple silicon.`}
+      imageAlt={`${game.title} on Mac: native port for Apple silicon.`}
     />
     <StructuredData
       siteName={game.name}
@@ -109,6 +110,7 @@ const sections: [string, string][] = [
         { name: game.name, url: `${game.url}/` },
       ]}
     />
+    <link rel="preload" href={barlowBoldUrl} as="font" type="font/woff2" crossorigin />
     <slot name="materials" />
   </head>
   <body
@@ -185,8 +187,7 @@ const sections: [string, string][] = [
             <img src={art.title} alt={game.title} />
           </h1>
           <p>
-            {intro}
-            <span class="metal"> with Metal</span>.<br /> {offer}
+            {intro}.<br /> {offer}
           </p>
           <div class="actions">
             {
@@ -276,9 +277,9 @@ const sections: [string, string][] = [
             title: game.title,
             poster: art.poster,
             video,
-            alt: `${game.title}${video ? ' gameplay · Metal HUD' : ' · Gameplay showcase'}`,
+            alt: `${game.title}${video ? ' gameplay · Performance HUD' : ' · Gameplay showcase'}`,
             ariaLabel: video
-              ? `Play ${game.title} gameplay with the Metal HUD`
+              ? `Play ${game.title} gameplay with the Performance HUD`
               : `Expand ${game.title} showcase artwork`,
           },
         ]}
@@ -334,6 +335,9 @@ const sections: [string, string][] = [
       </div>
     </footer>
 
+    <script>
+      import '../scripts/smooth-scroll.ts';
+    </script>
     <slot name="motion" />
   </body>
 </html>

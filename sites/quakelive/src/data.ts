@@ -15,9 +15,9 @@ export const siteData: Omit<QuakeGameLlmsOptions, 'releases'> = {
         ],
       },
       {
-        heading: 'Metal renderer',
+        heading: 'Native renderer',
         notes: [
-          'Run natively on Apple silicon with Metal 3.',
+          'Run natively on Apple silicon.',
           'Choose 125 FPS, 250 FPS or your own frame cap.',
         ],
       },

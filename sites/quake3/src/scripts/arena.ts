@@ -33,14 +33,20 @@ if (canvas && ctx && scene && image) {
   let handle = 0;
   let last = 0;
   let t = 0;
+  let cw = 0;
+  let ch = 0;
   let left = 0;
   let top = 0;
   let scale = 1;
 
   const fit = () => {
-    const density = Math.min(window.devicePixelRatio, 1.5, 2304 / Math.max(1, scene.clientWidth));
-    canvas.width = Math.round(scene.clientWidth * density);
-    canvas.height = Math.round(scene.clientHeight * density);
+    const density = Math.min(window.devicePixelRatio || 1, 1);
+    cw = Math.round(scene.clientWidth * density);
+    ch = Math.round(scene.clientHeight * density);
+    if (cw <= 0 || ch <= 0) return;
+
+    canvas.width = cw;
+    canvas.height = ch;
     const [x, y] = getComputedStyle(image)
       .objectPosition.split(' ')
       .map((s) => parseFloat(s) / 100);
@@ -54,7 +60,7 @@ if (canvas && ctx && scene && image) {
     if (now - last < 33) return;
     t += Math.min(0.08, (now - last) / 1000);
     last = now;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, cw, ch);
     ctx.save();
     ctx.setTransform(scale, 0, 0, scale, left, top);
     for (const [x, y, r] of lights) {
@@ -86,7 +92,7 @@ if (canvas && ctx && scene && image) {
       last = performance.now();
       handle = window.requestAnimationFrame(draw);
     } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, cw, ch);
     }
   };
 

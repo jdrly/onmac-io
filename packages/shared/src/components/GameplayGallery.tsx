@@ -91,7 +91,7 @@ export default function GameplayGallery({
     >
       <span className="poster">
         <img
-          loading={variant === 'hub' || isCurrent ? 'eager' : 'lazy'}
+          loading="lazy"
           src={capture.poster}
           alt={capture.alt}
         />
@@ -103,7 +103,7 @@ export default function GameplayGallery({
         <span className="slide-caption">
           <strong>{capture.title}</strong>
           <small>
-            {capture.meta ?? '4K Metal'}
+            {capture.meta ?? '4K · Native'}
             {!capture.video && (
               <>
                 {' '}
@@ -215,6 +215,7 @@ export default function GameplayGallery({
 
       <dialog
         ref={dialogRef}
+        data-lenis-prevent
         aria-labelledby="viewer-label"
         onClose={closeViewer}
         onClick={(event) => {

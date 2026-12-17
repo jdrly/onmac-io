@@ -1,10 +1,9 @@
 const QUAKE_SCENE = {
-  rects: {
-    rune: [0, 0, 1099, 1593, 868.875, 82, 155.25, 225] as const,
-  },
+  rune: { x: 868.875, y: 82, width: 155.25, height: 225 },
   w: 1440,
   h: 678,
-  pad: 11.700000000000001,
+  pad: 11.7,
+  margin: 18.7,
 };
 
 const scene = document.querySelector<HTMLElement>('.scene');
@@ -16,7 +15,14 @@ if (scene && canvas && ctx && poster) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = window.matchMedia('(max-width: 767px)');
   const canAnimate = () => !reduced.matches && !narrow.matches;
-  const { rects, w, h, pad } = QUAKE_SCENE;
+  const { rune, w, h, pad, margin } = QUAKE_SCENE;
+  const boxX = rune.x - margin;
+  const boxY = rune.y - margin;
+  const boxW = rune.width + 2 * margin;
+  const boxH = rune.height + 2 * margin;
+  const glowW = rune.width + 2 * pad;
+  const glowH = rune.height + 2 * pad;
+
   const sky = new Image();
   const parts = new Image();
   const heat = new Image();
@@ -32,11 +38,17 @@ if (scene && canvas && ctx && poster) {
     let loading = false;
     let density = 0;
 
+    const pickBridgeSrc = () => {
+      const target = Math.max(scene.clientWidth, 1) * Math.min(window.devicePixelRatio || 1, 2);
+      if (target <= 1280) return '/art/bridge-1280.webp';
+      if (target <= 1920) return '/art/bridge-1920.webp';
+      return '/art/bridge-2560.webp';
+    };
+
     const period = (seconds: number, phase = 0) =>
       Math.sin((time * 2 * Math.PI) / seconds + phase);
 
     const illuminate = (phase: number) => {
-      const [, , , , x, y, width, height] = rects.rune;
       const { width: W, height: H } = light;
       const center = 1.28 - 1.56 * phase;
       const band = glow.createLinearGradient(0, (center - 0.3) * H, 0, (center + 0.3) * H);
@@ -50,35 +62,65 @@ if (scene && canvas && ctx && poster) {
         band.addColorStop(stop, `rgba(0,0,0,${alpha})`);
       }
       glow.globalCompositeOperation = 'copy';
-      glow.drawImage(heat, 0, 0);
+      glow.drawImage(heat, 0, 0, W, H);
       glow.globalCompositeOperation = 'destination-in';
       glow.fillStyle = band;
       glow.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(light, x - pad, y - pad, width + 2 * pad, height + 2 * pad);
+      ctx.drawImage(light, margin - pad, margin - pad, glowW, glowH);
     };
 
     const draw = () => {
-      const [, , , , x, y, width, height] = rects.rune;
-      const margin = pad + 7;
-      ctx.clearRect(x - margin, y - margin, width + 2 * margin, height + 2 * margin);
+      ctx.clearRect(0, 0, boxW, boxH);
       const phase = (time / 5.8 + 0.15) % 1;
       ctx.save();
       ctx.translate(0, 4.5 * period(5.8) + 0.6 * period(3.1));
-      ctx.drawImage(parts, ...rects.rune);
+      ctx.drawImage(
+        parts,
+        0,
+        0,
+        parts.naturalWidth,
+        parts.naturalHeight,
+        margin,
+        margin,
+        rune.width,
+        rune.height,
+      );
       illuminate(phase);
       ctx.restore();
     };
 
     const resize = () => {
       if (!ready || !canAnimate()) return;
-      density = window.devicePixelRatio;
-      const scale =
-        Math.max(canvas.clientWidth / w, canvas.clientHeight / h) * Math.max(1.5, density);
-      canvas.width = Math.min(sky.naturalWidth, Math.ceil(w * scale));
-      canvas.height = Math.min(sky.naturalHeight, Math.ceil(h * scale));
-      ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+      density = Math.min(window.devicePixelRatio || 1, 1.5);
+      const sceneW = scene.clientWidth;
+      const sceneH = scene.clientHeight;
+      if (sceneW <= 0 || sceneH <= 0) return;
+
+      const [posX = 0.66, posY = 0.5] = getComputedStyle(sky)
+        .objectPosition.split(' ')
+        .map((s) => parseFloat(s) / 100);
+      const coverScale = Math.max(sceneW / w, sceneH / h);
+      const offsetX = (sceneW - w * coverScale) * posX;
+      const offsetY = (sceneH - h * coverScale) * posY;
+
+      const cssLeft = offsetX + boxX * coverScale;
+      const cssTop = offsetY + boxY * coverScale;
+      const cssWidth = boxW * coverScale;
+      const cssHeight = boxH * coverScale;
+
+      canvas.style.left = `${cssLeft}px`;
+      canvas.style.top = `${cssTop}px`;
+      canvas.style.width = `${cssWidth}px`;
+      canvas.style.height = `${cssHeight}px`;
+
+      canvas.width = Math.max(1, Math.ceil(cssWidth * density));
+      canvas.height = Math.max(1, Math.ceil(cssHeight * density));
+      ctx.setTransform(canvas.width / boxW, 0, 0, canvas.height / boxH, 0, 0);
       ctx.imageSmoothingQuality = 'high';
+
+      light.width = Math.max(1, Math.min(heat.naturalWidth, Math.ceil(glowW * coverScale * density)));
+      light.height = Math.max(1, Math.min(heat.naturalHeight, Math.ceil(glowH * coverScale * density)));
       draw();
     };
 
@@ -88,8 +130,8 @@ if (scene && canvas && ctx && poster) {
         return;
       }
       task = window.requestAnimationFrame(frame);
-      if (now - last < 32) return;
-      if (density !== window.devicePixelRatio) {
+      if (now - last < 33) return;
+      if (density !== Math.min(window.devicePixelRatio || 1, 1.5)) {
         resize();
         return;
       }
@@ -121,14 +163,13 @@ if (scene && canvas && ctx && poster) {
     const prepare = async () => {
       if (ready || loading || !canAnimate()) return;
       loading = true;
-      sky.src = '/art/bridge-4k.webp';
+      sky.src = pickBridgeSrc();
       parts.src = '/art/rune-iron.webp';
+      heat.src = '/art/rune-light.webp';
       try {
-        heat.src = '/art/rune-light.webp';
         await Promise.all([sky.decode(), parts.decode(), heat.decode()]);
-        light.width = heat.naturalWidth;
-        light.height = heat.naturalHeight;
         sky.alt = '';
+        canvas.classList.add('rune-layer');
         canvas.before(sky);
         ready = true;
         sync();
@@ -138,12 +179,31 @@ if (scene && canvas && ctx && poster) {
       }
     };
 
+    const schedulePrepare = () => {
+      if (ready || loading || !canAnimate()) return;
+      const run = () => {
+        void prepare();
+      };
+      const defer = () => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(run, { timeout: 1000 });
+        } else {
+          setTimeout(run, 120);
+        }
+      };
+      if (document.readyState === 'complete') {
+        defer();
+      } else {
+        window.addEventListener('load', defer, { once: true });
+      }
+    };
+
     const onMediaChange = () => {
-      if (!ready && canAnimate()) void prepare();
+      if (!ready && canAnimate()) schedulePrepare();
       sync();
     };
     reduced.addEventListener('change', onMediaChange);
     narrow.addEventListener('change', onMediaChange);
-    void prepare();
+    schedulePrepare();
   }
 }
