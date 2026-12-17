@@ -122,6 +122,11 @@ case "\${1:-}" in
   use)
     case "\$2" in
       depot)
+        if [[ -f "$box/q3-fail-depot-once" ]]; then
+          rm -f "$box/q3-fail-depot-once"
+          print -r -- "[q3-native] simulated transient depot failure"
+          exit 1
+        fi
         print -r -- 1 >"$box/q3-ready"
         print -r -- depot >"$box/q3-source" ;;
       folder)
@@ -198,7 +203,7 @@ ok() { local what=$1; shift; if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); e
 
 q3_reset() {
   rm -f "$box/handed" "$box/q3-ready" "$box/q3-source" "$box/q3-ta" "$box/q3-hud" "$box/q3-fps" "$box/q3-skip" \
-    "$box/q3-dbg" "$box/q3-mod" "$box/q3-mod-osp" "$box/q3-folder" "$box/q3-imported-cfg" "$box/q3-defaults-applied" "$box/q3-synced" "$box/q3-screen-limit" "$box/collected.zip"
+    "$box/q3-dbg" "$box/q3-mod" "$box/q3-mod-osp" "$box/q3-folder" "$box/q3-imported-cfg" "$box/q3-defaults-applied" "$box/q3-synced" "$box/q3-screen-limit" "$box/collected.zip" "$box/q3-fail-depot-once"
   rm -rf "$box/q3-logs" "$box/q3-depot" "$box/q3-ta-depot" "$box/q3-home"
   : >"$box/q3-calls"
 }
@@ -208,9 +213,10 @@ q3_drive() {
 
 q3_reset
 print -r -- 0 >"$box/q3-ready"
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" Q3N_STEAM_DEPOT="$box/q3-depot" q3_drive watch >"$box/out1" 2>&1 || code=$?
-ok "watch: depot 2200/2201 watcher validates 9 ZIPs, blocks temp files, auto-clones, and activates window" test "$code" = 0
-ok "watch: script received use depot" grep -qx "use depot" "$box/q3-calls"
+: >"$box/q3-fail-depot-once"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" Q3N_STEAM_DEPOT="$box/q3-depot" FIRSTSTART_FAIL_DEPOT_ONCE=1 q3_drive watch >"$box/out1" 2>&1 || code=$?
+ok "watch: depot 2200/2201 watcher validates 9 ZIPs, blocks temp files, guards retry on failure, auto-clones, and activates window" test "$code" = 0
+ok "watch: script received use depot exactly twice (one failure, one explicit retry)" eval '[[ "$(grep -cx "use depot" "$box/q3-calls")" == 2 ]]'
 
 q3_reset
 print -r -- 1 >"$box/q3-ready"

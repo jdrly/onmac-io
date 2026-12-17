@@ -10,22 +10,78 @@ enum Q3NativeArt {
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
   static let steamBundleID = "com.valvesoftware.steam"
+}
 
-  static let header = HeaderArt(
-    name: name,
-    hero: ArtPlacement(
-      file: "q3-steam-library-hero.jpg",
-      box: CGRect(x: 0, y: 0, width: 760, height: 176),
-      image: CGRect(x: -10, y: -12, width: 780, height: 252)
+@MainActor
+enum Q3NativeBundleMetadata {
+  static let profile = LauncherProfile.q3
+
+  static let licenseSpecs: [LauncherLicenseSpec] = [
+    LauncherLicenseSpec(
+      id: "gpl2",
+      title: "Quake III Arena and Quake3e",
+      subtitle: "GNU General Public License v2",
+      versionLine: "Version 2, June 1991",
+      filenames: ["Quake3e-GPL-2.0.txt"]
     ),
-    logo: ArtPlacement(
-      file: "q3-steam-logo.png",
-      box: CGRect(x: 24, y: 92, width: 260, height: 70),
-      image: CGRect(x: -21.272, y: -53.428, width: 316.608, height: 178.092)
-    )
+    LauncherLicenseSpec(
+      id: "lgpl21",
+      title: "applauncher",
+      subtitle: "GNU Lesser General Public License v2.1",
+      versionLine: "Version 2.1, February 1999",
+      filenames: ["applauncher-LGPL-2.1.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "sparkle",
+      title: "Sparkle",
+      subtitle: "Updater notices",
+      filenames: ["Sparkle-LICENSE.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "barlow",
+      title: "Barlow Condensed",
+      subtitle: "SIL Open Font License 1.1",
+      filenames: ["BarlowCondensed-OFL.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "sdl3",
+      title: "SDL3",
+      subtitle: "zlib License",
+      filenames: ["SDL3-zlib.txt"]
+    ),
+  ]
+
+  static let legalModel: LauncherLegalModel = LauncherLegalModel(
+    sectionTitle: "Quake III Arena on Mac",
+    notices: LauncherLicenseLoader.loadNotices(specs: licenseSpecs)
   )
 
-  static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake III Arena is a trademark of id Software LLC."
+  static let engineVersion: String = {
+    let candidates = [
+      Bundle.main.resourceURL?.appendingPathComponent("VERSION"),
+      Kit.resources.appendingPathComponent("VERSION"),
+    ].compactMap { $0 }
+    for url in candidates {
+      if let raw = try? String(contentsOf: url, encoding: .utf8),
+         let firstLine = raw.split(separator: "\n").first {
+        let token = firstLine.split(separator: ",").first?
+          .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if token.lowercased().hasPrefix("quake3e ") {
+          let version = token.dropFirst("quake3e ".count).split(separator: " ").first.map(String.init) ?? ""
+          if !version.isEmpty {
+            return "Quake3e \(version)"
+          }
+        }
+      }
+    }
+    return "Quake3e"
+  }()
+
+  static var installedAppVersion: String? {
+    let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
 }
 
 struct Q3NativeByteProgress: Equatable, Sendable {
@@ -199,8 +255,23 @@ struct Q3NativeDepotSnapshot: Equatable, Sendable {
   var hasInvalidPaks = false
   var totalBytes: Int64 = 0
   var hasTempFiles = false
+  var modified: [TimeInterval] = []
   var stable = false
   var depotURL: URL? = nil
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.depotExists == rhs.depotExists &&
+      lhs.expectedPaks == rhs.expectedPaks &&
+      lhs.validPaks == rhs.validPaks &&
+      lhs.presentPaks == rhs.presentPaks &&
+      lhs.requiredReady == rhs.requiredReady &&
+      lhs.hasInvalidPaks == rhs.hasInvalidPaks &&
+      lhs.totalBytes == rhs.totalBytes &&
+      lhs.hasTempFiles == rhs.hasTempFiles &&
+      lhs.modified == rhs.modified &&
+      lhs.stable == rhs.stable &&
+      lhs.depotURL?.standardizedFileURL.path == rhs.depotURL?.standardizedFileURL.path
+  }
 
   var filesReady: Bool {
     expectedPaks > 0 && requiredReady && !hasInvalidPaks && !hasTempFiles
@@ -390,6 +461,7 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
       }
     }
 
+    snap.modified = stamps.map { $0.1 }
     snap.presentPaks = presentCount
     snap.totalBytes = totalBytes
     snap.validPaks = snap.hasTempFiles ? 0 : validCount
@@ -607,6 +679,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
   private var workspaceObservers: [NSObjectProtocol] = []
   private var watcher: Q3NativeDepotWatcher?
   private var taWatcher: Q3NativeDepotWatcher?
+  private var watcherToken = 0
   private var refreshing = false
   private var asked = 0
   private var verdictFrom: Int?
@@ -714,32 +787,32 @@ final class Q3NativeOnboardingModel: ObservableObject {
   }
 
   private static var defaultSteamAppBundleDepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2200/depot_2201")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2200/depot_2201", isDirectory: true)
   }
 
   private static var defaultSteamLegacyDepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2200/depot_2201")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2200/depot_2201", isDirectory: true)
   }
 
   private static var defaultSteamAppBundleTADepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2350/depot_2351")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2350/depot_2351", isDirectory: true)
   }
 
   private static var defaultSteamLegacyTADepotURL: URL {
-    URL(fileURLWithPath: homeDirectoryPath)
-      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2350/depot_2351")
+    URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+      .appendingPathComponent("Library/Application Support/Steam/steamapps/content/app_2350/depot_2351", isDirectory: true)
   }
 
   var depotCandidateURLs: [URL] {
     if let env = ProcessInfo.processInfo.environment["Q3N_STEAM_DEPOT"], !env.isEmpty {
-      return [URL(fileURLWithPath: env)]
+      return [URL(fileURLWithPath: env, isDirectory: true)]
     }
     var raw: [URL] = []
     if let fromStatus = status["depot_dir"], !fromStatus.isEmpty {
-      raw.append(URL(fileURLWithPath: fromStatus))
+      raw.append(URL(fileURLWithPath: fromStatus, isDirectory: true))
     }
     raw.append(Self.defaultSteamAppBundleDepotURL)
     raw.append(Self.defaultSteamLegacyDepotURL)
@@ -748,11 +821,11 @@ final class Q3NativeOnboardingModel: ObservableObject {
 
   var taDepotCandidateURLs: [URL] {
     if let env = ProcessInfo.processInfo.environment["Q3N_STEAM_TA_DEPOT"], !env.isEmpty {
-      return [URL(fileURLWithPath: env)]
+      return [URL(fileURLWithPath: env, isDirectory: true)]
     }
     var raw: [URL] = []
     if let fromStatus = status["ta_depot_dir"], !fromStatus.isEmpty {
-      raw.append(URL(fileURLWithPath: fromStatus))
+      raw.append(URL(fileURLWithPath: fromStatus, isDirectory: true))
     }
     raw.append(Self.defaultSteamAppBundleTADepotURL)
     raw.append(Self.defaultSteamLegacyTADepotURL)
@@ -935,6 +1008,9 @@ final class Q3NativeOnboardingModel: ObservableObject {
   var detectedConfigLabel: String? { nonEmpty(status["detected_config_label"]) }
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
+  var proDefaultsApplied: Bool { status["pro_defaults_applied"] == "1" || configNotice == "Applied" }
+  var gameDataDir: String? { nonEmpty(status["data"]) }
+  var hasScript: Bool { script != nil || preview }
 
   func start() {
     guard !preview else { return }
@@ -955,6 +1031,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
     timer = nil
     copyResetTask?.cancel()
     copyResetTask = nil
+    watcherToken += 1
     watcher?.stop()
     watcher = nil
     taWatcher?.stop()
@@ -1292,9 +1369,28 @@ final class Q3NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func chooseConfigFolder() {
+    guard !preview, !isConfigBusy, !fetching, !isInstallingMod, playing == nil else { return }
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.message = "Choose a folder containing Quake III Arena .cfg files."
+    panel.prompt = "Import"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    importConfig(from: url.path)
+  }
+
   func importDetectedConfig(completion: (@MainActor (Bool) -> Void)? = nil) {
-    guard !preview, !isConfigBusy, !fetching, !isInstallingMod, playing == nil, let script,
-          let sourceDir = detectedConfigDir else {
+    guard let sourceDir = detectedConfigDir else {
+      completion?(false)
+      return
+    }
+    importConfig(from: sourceDir, completion: completion)
+  }
+
+  func importConfig(from sourceDir: String, completion: (@MainActor (Bool) -> Void)? = nil) {
+    guard !preview, !isConfigBusy, !fetching, !isInstallingMod, playing == nil, let script else {
       completion?(false)
       return
     }
@@ -1391,6 +1487,24 @@ final class Q3NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func openGameDataFolder() {
+    guard !preview else { return }
+    guard let dir = gameDataDir else {
+      problem = "Game data folder is not available yet."
+      return
+    }
+    problem = nil
+    if !revealFolder(URL(fileURLWithPath: dir)) {
+      problem = "Game data folder could not be opened."
+    }
+  }
+
+  func selectSourceOnly(_ source: Source) {
+    guard playing == nil, !fetching, !isInstallingMod else { return }
+    choice = source
+    problem = nil
+  }
+
   func select(_ source: Source) {
     guard playing == nil, !fetching, !isInstallingMod else { return }
     choice = source
@@ -1481,6 +1595,14 @@ final class Q3NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func showSteamApp() {
+    guard !preview else { return }
+    problem = nil
+    if !openSteamApp() {
+      problem = "Steam was not found in Applications. Install Steam first."
+    }
+  }
+
   func triggerOpenSteam() {
     guard !preview else { return }
     problem = nil
@@ -1492,6 +1614,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
   }
 
   func cancelDepotGuide() {
+    watcherToken += 1
     watcher?.stop()
     watcher = nil
     taWatcher?.stop()
@@ -1504,7 +1627,16 @@ final class Q3NativeOnboardingModel: ObservableObject {
     }
   }
 
-  private func startDepotWatcher(for kind: Q3NativeDepotKind) {
+  func retryDepotImport(for kind: Q3NativeDepotKind? = nil) {
+    let resolved = kind ?? depotGuideKind
+    guard phase == .depotGuide(resolved), !using, !importingTeamArena else { return }
+    problem = nil
+    startDepotWatcher(for: resolved)
+  }
+
+  private func startDepotWatcher(for kind: Q3NativeDepotKind, afterFailure failed: Q3NativeDepotSnapshot? = nil) {
+    watcherToken += 1
+    let token = watcherToken
     watcher?.stop()
     watcher = nil
     taWatcher?.stop()
@@ -1513,10 +1645,11 @@ final class Q3NativeOnboardingModel: ObservableObject {
     switch kind {
     case .baseq3:
       let primary = Q3NativeDepotWatcher(kind: .baseq3, depotURLs: depotCandidateURLs) { [weak self] snapshot in
-        guard let self, self.watcher != nil else { return }
+        guard let self, self.watcherToken == token else { return }
         self.depotSnapshot = snapshot
-        if snapshot.allReady && !self.autoCloneTriggered && !self.using {
+        if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.using {
           self.autoCloneTriggered = true
+          self.watcherToken += 1
           self.watcher?.stop()
           self.watcher = nil
           self.taWatcher?.stop()
@@ -1529,8 +1662,9 @@ final class Q3NativeOnboardingModel: ObservableObject {
               self.autoCloned = true
               self.phase = .choices
               self.activateWindow()
-            } else {
+            } else if self.phase == .depotGuide(.baseq3) {
               self.autoCloneTriggered = false
+              self.startDepotWatcher(for: .baseq3, afterFailure: snapshot)
             }
           }
         }
@@ -1539,7 +1673,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       primary.start()
 
       let secondary = Q3NativeDepotWatcher(kind: .missionpack, depotURLs: taDepotCandidateURLs) { [weak self] snapshot in
-        guard let self, self.taWatcher != nil else { return }
+        guard let self, self.watcherToken == token else { return }
         self.taDepotSnapshot = snapshot
       }
       taWatcher = secondary
@@ -1547,10 +1681,11 @@ final class Q3NativeOnboardingModel: ObservableObject {
 
     case .missionpack:
       let taOnly = Q3NativeDepotWatcher(kind: .missionpack, depotURLs: taDepotCandidateURLs) { [weak self] snapshot in
-        guard let self, self.taWatcher != nil else { return }
+        guard let self, self.watcherToken == token else { return }
         self.taDepotSnapshot = snapshot
-        if snapshot.allReady && !self.autoCloneTriggered && !self.importingTeamArena {
+        if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.importingTeamArena {
           self.autoCloneTriggered = true
+          self.watcherToken += 1
           self.taWatcher?.stop()
           self.taWatcher = nil
           self.importTeamArena(depotOverride: snapshot.depotURL) { [weak self] ok in
@@ -1559,8 +1694,9 @@ final class Q3NativeOnboardingModel: ObservableObject {
               self.autoCloned = true
               self.phase = .choices
               self.activateWindow()
-            } else {
+            } else if self.phase == .depotGuide(.missionpack) {
               self.autoCloneTriggered = false
+              self.startDepotWatcher(for: .missionpack, afterFailure: snapshot)
             }
           }
         }
