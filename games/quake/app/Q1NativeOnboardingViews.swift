@@ -1,93 +1,10 @@
 import AppKit
 import SwiftUI
 
-private enum Q1NativeMetrics {
-  static let width: CGFloat = 760
-  static let headerHeight: CGFloat = 176
-  static let side: CGFloat = 24
-  static let columnSpacing: CGFloat = 20
-  static let columnWidth: CGFloat = (width - side * 2 - columnSpacing) / 2
-}
-
-private struct Q1NativeHeader: View {
-  let art: HeaderArt
-  @Environment(\.theme) private var theme
-  @Environment(\.kitChrome) private var chrome
-
-  var body: some View {
-    ZStack(alignment: .topLeading) {
-      if Kit.art(art.hero.file) != nil {
-        ArtView(art: art.hero)
-      } else {
-        ZStack {
-          LinearGradient(
-            colors: [Color(rgba: 0x261810FF), Color(rgba: 0x18110DFF), theme.bg],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-          )
-          RadialGradient(
-            colors: [theme.accent.opacity(0.32), Color.clear],
-            center: UnitPoint(x: 0.56, y: 0.44),
-            startRadius: 16,
-            endRadius: 340
-          )
-        }
-        .frame(width: Q1NativeMetrics.width, height: Q1NativeMetrics.headerHeight)
-      }
-      LinearGradient(stops: [
-        .init(color: Color(rgba: 0x00000066), location: 0),
-        .init(color: theme.bgClear, location: 0.30),
-        .init(color: theme.bgVeil, location: 0.72),
-        .init(color: theme.bg, location: 1),
-      ], startPoint: .top, endPoint: .bottom)
-      if chrome == .picture {
-        TrafficLights().offset(x: 16, y: 16)
-      }
-      if Kit.art(art.logo.file) != nil {
-        ArtView(art: art.logo)
-          .offset(x: art.logo.box.minX, y: art.logo.box.minY)
-          .accessibilityHidden(false)
-          .accessibilityLabel(art.name)
-          .accessibilityAddTraits(.isHeader)
-      } else {
-        VStack(alignment: .leading, spacing: 6) {
-          Text(art.name.uppercased())
-            .kitDisplay(40, tracking: 2.2)
-            .foregroundStyle(theme.fg)
-            .shadow(color: Color(rgba: 0x00000099), radius: 8, x: 0, y: 2)
-          RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-            .fill(LinearGradient(colors: [theme.accentHi, theme.accent], startPoint: .leading, endPoint: .trailing))
-            .frame(width: 72, height: 3)
-        }
-        .offset(x: 24, y: 94)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(art.name)
-        .accessibilityAddTraits(.isHeader)
-      }
-    }
-    .frame(width: Q1NativeMetrics.width, height: Q1NativeMetrics.headerHeight, alignment: .topLeading)
-    .clipped()
-  }
-}
-
-private struct Q1NativeWindow<Content: View>: View {
-  let art: HeaderArt
-  @ViewBuilder let content: () -> Content
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    VStack(spacing: 0) {
-      Q1NativeHeader(art: art)
-      VStack(alignment: .leading, spacing: 14) {
-        content()
-      }
-      .padding(EdgeInsets(top: 12, leading: Q1NativeMetrics.side, bottom: 16, trailing: Q1NativeMetrics.side))
-      .frame(width: Q1NativeMetrics.width, alignment: .leading)
-    }
-    .frame(width: Q1NativeMetrics.width)
-    .background(theme.bg)
-    .foregroundStyle(theme.fg)
-  }
+enum Q1NativeSetupStep: Equatable, Sendable {
+  case welcome
+  case chooseSource
+  case steamAction
 }
 
 private struct Q1NativeWindowLevel: NSViewRepresentable {
@@ -149,1115 +66,1104 @@ private struct Q1NativeWindowLevel: NSViewRepresentable {
   }
 }
 
+@MainActor
+private enum Q1NativeBundleMetadata {
+  static let profile = LauncherProfile.q1
+
+  static let licenseSpecs: [LauncherLicenseSpec] = [
+    LauncherLicenseSpec(
+      id: "gpl2",
+      title: "Quake and ezQuake",
+      subtitle: "GNU General Public License v2",
+      versionLine: "Version 2, June 1991",
+      filenames: ["ezQuake-GPL-2.0.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "lgpl21",
+      title: "applauncher",
+      subtitle: "GNU Lesser General Public License v2.1",
+      versionLine: "Version 2.1, February 1999",
+      filenames: ["applauncher-LGPL-2.1.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "sparkle",
+      title: "Sparkle",
+      subtitle: "Updater notices",
+      filenames: ["Sparkle-LICENSE.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "barlow",
+      title: "Barlow Condensed",
+      subtitle: "SIL Open Font License 1.1",
+      filenames: ["BarlowCondensed-OFL.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "sdl2",
+      title: "SDL2",
+      subtitle: "zlib License",
+      filenames: ["SDL2-zlib.txt"]
+    ),
+  ]
+
+  static let legalModel: LauncherLegalModel = LauncherLegalModel(
+    sectionTitle: "Quake on Mac",
+    notices: LauncherLicenseLoader.loadNotices(specs: licenseSpecs)
+  )
+
+  static let engineVersion: String = {
+    let candidates = [
+      Bundle.main.resourceURL?.appendingPathComponent("VERSION"),
+      Kit.resources.appendingPathComponent("VERSION"),
+    ].compactMap { $0 }
+    for url in candidates {
+      if let raw = try? String(contentsOf: url, encoding: .utf8),
+         let firstLine = raw.split(separator: "\n").first {
+        let token = firstLine.split(separator: ",").first?
+          .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if token.lowercased().hasPrefix("ezquake ") {
+          let version = token.dropFirst("ezquake ".count).split(separator: " ").first.map(String.init) ?? ""
+          if !version.isEmpty {
+            return "ezQuake \(version)"
+          }
+        }
+      }
+    }
+    return "ezQuake 3.6.6"
+  }()
+
+  static var installedAppVersion: String? {
+    let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
+}
+
+@MainActor
 struct Q1NativeOnboardingWindow: View {
   @ObservedObject var model: Q1NativeOnboardingModel
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @ObservedObject private var updateState = Q1NativeUpdates.state
+  @StateObject private var navigation: LauncherNavigationState
+  @State private var setupStep: Q1NativeSetupStep
+  @State private var changingSource: Bool
+  @State private var transientNotice: LauncherNotice?
+  @State private var noticeTask: Task<Void, Never>?
 
-  private var phaseAnimation: Animation? {
-    reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)
+  private let previewOfferVersion: String?
+  private let previewReleases: LauncherReleasesModel?
+  private let previewNotice: LauncherNotice?
+
+  init(
+    model: Q1NativeOnboardingModel,
+    navigation: LauncherNavigationState? = nil,
+    setupStep: Q1NativeSetupStep = .welcome,
+    changingSource: Bool = false,
+    offerVersion: String? = nil,
+    releases: LauncherReleasesModel? = nil,
+    notice: LauncherNotice? = nil
+  ) {
+    self.model = model
+    _navigation = StateObject(wrappedValue: navigation ?? LauncherNavigationState())
+    _setupStep = State(initialValue: setupStep)
+    _changingSource = State(initialValue: changingSource)
+    self.previewOfferVersion = offerVersion
+    self.previewReleases = releases
+    self.previewNotice = notice
   }
 
-  private var phaseTransition: AnyTransition {
-    reduceMotion
-      ? .opacity
-      : .asymmetric(
-          insertion: .opacity.combined(with: .offset(y: 6)),
-          removal: .opacity.combined(with: .offset(y: -4))
-        )
-  }
-
-  var body: some View {
-    Q1NativeWindow(art: Q1NativeArt.header) {
-      Group {
-        switch model.phase {
-        case .choices:
-          Q1NativeChoicesView(model: model)
-            .transition(phaseTransition)
-        case .depotGuide:
-          Q1NativeDepotGuideView(model: model)
-            .transition(phaseTransition)
-        }
-      }
-      .animation(phaseAnimation, value: model.phase)
-
-      Q1NativeFooter()
-    }
-    .background(
-      Q1NativeWindowLevel(floating: model.isDepotGuide)
-        .frame(width: 0, height: 0)
-        .allowsHitTesting(false)
-    )
-    .theme(.q1Native)
-  }
-}
-
-private struct Q1NativeHover<Content: View>: View {
-  @State private var over = false
-  @ViewBuilder let content: (Bool) -> Content
-
-  var body: some View {
-    content(over).onHover { over = $0 }
-  }
-}
-
-private struct Q1NativeSecondaryButtonStyle: ButtonStyle {
-  enum Size {
-    case small, large
-
-    var height: CGFloat {
-      switch self {
-      case .small: return 26
-      case .large: return 44
-      }
-    }
-
-    var padding: CGFloat {
-      switch self {
-      case .small: return 10
-      case .large: return 14
-      }
-    }
-
-    var fontSize: CGFloat {
-      switch self {
-      case .small: return 13
-      case .large: return 16
-      }
-    }
-
-    var tracking: CGFloat {
-      switch self {
-      case .small: return 0.9
-      case .large: return 1.1
-      }
-    }
-  }
-
-  var size: Size = .large
-  var fullWidth = false
-  @Environment(\.theme) private var theme
-  @Environment(\.isEnabled) private var enabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-    return Q1NativeHover { over in
-      configuration.label
-        .lineLimit(1)
-        .padding(.horizontal, size.padding)
-        .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: size.height, maxHeight: size.height)
-        .background(shape.fill(configuration.isPressed ? theme.surfaceHi : theme.surface))
-        .overlay(shape.strokeBorder(over && enabled ? theme.fg3 : theme.border, lineWidth: 1))
-        .opacity(enabled ? 1 : 0.45)
-        .contentShape(shape)
-    }
-  }
-}
-
-private struct Q1NativeSecondaryButton: View {
-  let title: String
-  var icon: String? = nil
-  var iconColor: Color? = nil
-  var textColor: Color? = nil
-  var size: Q1NativeSecondaryButtonStyle.Size = .large
-  var fullWidth = false
-  var accessibilityName: String? = nil
-  let action: () -> Void
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        if let icon {
-          Image(systemName: icon)
-            .font(.system(size: size == .small ? 11 : 13, weight: .semibold))
-            .foregroundStyle(iconColor ?? theme.fg2)
-            .accessibilityHidden(true)
-        }
-        Text(title.uppercased())
-          .kitDisplayCentred(size.fontSize, tracking: size.tracking)
-          .foregroundStyle(textColor ?? theme.fg)
-      }
-    }
-    .buttonStyle(Q1NativeSecondaryButtonStyle(size: size, fullWidth: fullWidth))
-    .accessibilityLabel(accessibilityName ?? title)
-  }
-}
-
-private struct Q1NativeSegmented<Value: Hashable>: View {
-  struct Option {
-    let label: String
-    let value: Value
-  }
-
-  let name: String
-  let options: [Option]
-  @Binding var selection: Value
-  @Environment(\.theme) private var theme
-  @Environment(\.isEnabled) private var enabled
-
-  var body: some View {
-    HStack(spacing: 2) {
-      ForEach(options, id: \.value) { option in
-        let selected = option.value == selection
-        Button { selection = option.value } label: {
-          Text(option.label.uppercased())
-            .kitDisplayCentred(13, tracking: 0.7)
-            .foregroundStyle(selected ? theme.fg : theme.fg2)
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? theme.surfaceHi : Color.clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(option.label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-      }
-    }
-    .padding(2)
-    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.surface))
-    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-    .opacity(enabled ? 1 : 0.45)
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel(name)
-  }
-}
-
-private struct Q1NativeBusyStatus: View {
-  let label: String
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Spinner()
-      Text(label.uppercased())
-        .kitDisplayCentred(18, tracking: 1.2)
-        .foregroundStyle(theme.fg2)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-    }
-    .padding(.horizontal, 12)
-    .frame(maxWidth: .infinity, minHeight: 52, maxHeight: 52)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.surface))
-    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(label)
-  }
-}
-
-private struct Q1NativeStepMarker: View {
-  let state: StepState
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    Group {
-      switch state {
-      case .pending:
-        Circle()
-          .strokeBorder(theme.fg3, lineWidth: 1.5)
-          .frame(width: 15, height: 15)
-          .accessibilityHidden(true)
-      case .current:
-        Spinner()
-      case .done:
-        Image(systemName: "checkmark.circle.fill")
-          .font(.system(size: 16, weight: .medium))
-          .foregroundStyle(theme.good)
-          .accessibilityLabel("Done")
-      case .failed:
-        KitIconView(icon: .failed)
-          .foregroundStyle(theme.danger)
-          .accessibilityHidden(false)
-          .accessibilityLabel("Failed")
-      }
-    }
-    .frame(width: 18, height: 18)
-  }
-}
-
-private struct Q1NativePathLine: View {
-  let path: String
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    HStack(spacing: 6) {
-      KitIconView(icon: .folder, size: 13)
-      Text(path)
-        .kitText(12)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .help(path)
-    }
-    .foregroundStyle(theme.fg2)
-  }
-}
-
-private struct Q1NativeHeaderBadge: View {
-  let title: String
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    HStack(spacing: 5) {
-      Image(systemName: "checkmark.circle.fill")
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(theme.good)
-        .accessibilityHidden(true)
-      Text(title)
-        .kitDisplay(13, tracking: 0.6)
-        .foregroundStyle(theme.good)
-    }
-    .transition(.opacity)
-  }
-}
-
-private struct Q1NativeSectionHeader<Trailing: View>: View {
-  let title: String
-  @ViewBuilder let trailing: () -> Trailing
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    HStack {
-      Text(title)
-        .kitDisplay(13, tracking: 1.4)
-        .foregroundStyle(theme.fg2)
-        .accessibilityAddTraits(.isHeader)
-      Spacer(minLength: 0)
-      trailing()
-    }
-    .frame(minHeight: 16)
-  }
-}
-
-private extension Q1NativeSectionHeader where Trailing == EmptyView {
-  init(title: String) {
-    self.init(title: title) { EmptyView() }
-  }
-}
-
-private struct Q1NativeSettingRow<Control: View>: View {
-  let title: String
-  var hint: String? = nil
-  @ViewBuilder let control: () -> Control
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    HStack(alignment: .center, spacing: 10) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title)
-          .kitDisplay(16, tracking: 0.6)
-          .foregroundStyle(theme.fg)
-          .lineLimit(1)
-        if let hint {
-          Text(hint)
-            .kitText(12, line: 16)
-            .foregroundStyle(theme.fg3)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 8) { control() }.fixedSize()
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 9)
-  }
-}
-
-private struct Q1NativeChoiceRow<Status: View>: View {
-  let title: String
-  var detail = ""
-  var problem = false
-  var path: String? = nil
-  var detailBadge: String? = nil
-  let selected: Bool
-  let select: () -> Void
-  @ViewBuilder let status: () -> Status
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .center, spacing: 8) {
-        Button(action: select) {
-          HStack(alignment: .center, spacing: 10) {
-            RadioMark(on: selected)
-            Text(title)
-              .kitDisplay(16, tracking: 0.6)
-              .foregroundStyle(theme.fg)
-              .lineLimit(1)
-              .minimumScaleFactor(0.85)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(detail)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        HStack(spacing: 6) { status() }.fixedSize()
-      }
-      if !detail.isEmpty || detailBadge != nil || path != nil {
-        VStack(alignment: .leading, spacing: 2) {
-          if !detail.isEmpty || detailBadge != nil {
-            HStack(alignment: .top, spacing: 8) {
-              if !detail.isEmpty {
-                Text(detail)
-                  .kitText(12, line: 16)
-                  .foregroundStyle(problem ? theme.danger : theme.fg3)
-                  .fixedSize(horizontal: false, vertical: true)
-                  .frame(maxWidth: .infinity, alignment: .leading)
-              } else {
-                Spacer(minLength: 0)
-              }
-              if let detailBadge {
-                ChoiceMark(text: detailBadge)
-                  .fixedSize()
-              }
-            }
-          }
-          if let path {
-            Q1NativePathLine(path: path)
-          }
-        }
-        .padding(.leading, 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: select)
-      }
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 8)
-  }
-}
-
-struct Q1NativeChoicesView: View {
-  @ObservedObject var model: Q1NativeOnboardingModel
-  @Environment(\.theme) private var theme
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var profile: LauncherProfile { Q1NativeBundleMetadata.profile }
 
   private var isBusy: Bool {
     model.fetching || model.playing != nil
   }
 
-  private var needsDepotDownload: Bool {
-    !isBusy && model.choice == .depot && !model.depotFound
+  private var offeredVersion: String? {
+    previewOfferVersion ?? Q1NativeUpdates.availableVersion
   }
 
-  private var primaryIsGetSteam: Bool {
-    needsDepotDownload && model.steamApp == .absent
-  }
-
-  private var busyLabel: String {
-    if model.busyState == "use-free" || model.playing == .free {
-      return "Downloading nQuake…"
+  private var showUpdateOffer: Bool {
+    guard model.hasScript, model.loaded, model.phase == .choices, !isBusy else { return false }
+    if previewOfferVersion != nil {
+      return !updateState.offerDismissed
     }
-    return "Copying Game Files…"
+    return Q1NativeUpdates.hasPendingOffer
   }
 
-  private var playButtonTitle: String {
-    if model.playsAtOnce { return "Play" }
-    if model.choice == .free && !model.freeReady { return "Download & Play" }
-    return "Import & Play"
-  }
-
-  var body: some View {
-    HStack(alignment: .top, spacing: Q1NativeMetrics.columnSpacing) {
-      VStack(alignment: .leading, spacing: 12) {
-        gameFilesSection
-        configSection
-      }
-      .frame(width: Q1NativeMetrics.columnWidth, alignment: .leading)
-
-      VStack(alignment: .leading, spacing: 12) {
-        launchOptionsSection
-        actionArea
-      }
-      .frame(width: Q1NativeMetrics.columnWidth, alignment: .leading)
-    }
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.autoCloned)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.importedConfigFrom)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.configNotice)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.canPlaySelected)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.steamApp)
-  }
-
-  private var gameFilesSection: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Q1NativeSectionHeader(title: "GAME FILES") {
-        if model.autoCloned {
-          Q1NativeHeaderBadge(title: "Ready")
-        }
-      }
-      Panel {
-        depotRow
-        if model.steamInstallFound || model.readyOn == .steam {
-          steamInstallRow
-        }
-        folderRow
-        freeRow
-      }
+  private var activeSourceBadge: String? {
+    guard let source = model.readyOn else { return nil }
+    switch source {
+    case .depot, .steam: return "Steam"
+    case .folder: return "Folder"
+    case .free: return "nQuake"
     }
   }
 
-  private var depotRow: some View {
-    let depotErr = model.status["depot_message"] ?? ""
-    let isProblem = !depotErr.isEmpty && model.depotState != "downloading"
-    return Q1NativeChoiceRow(
-      title: model.readyOn == .depot ? (model.inUseLabel ?? "Steam (macOS)") : "Steam (macOS)",
-      detail: depotDetail,
-      problem: isProblem,
-      path: model.depotDisplayPath,
-      selected: model.choice == .depot,
-      select: { model.select(.depot) }
-    ) {
-      if model.inUse == .depot {
-        ChoiceMark(text: "In use")
-      } else if model.depotFound {
-        ChoiceMark(text: "Found")
-      } else if model.depotState == "downloading" {
-        Text("\(model.depotPaks) of 2")
-          .kitText(12, .medium)
-          .foregroundStyle(theme.fg2)
-          .monospacedDigit()
-      }
+  private var activeSourceTitle: String {
+    guard let source = model.readyOn else { return "Not installed" }
+    switch source {
+    case .depot: return "Steam for Mac"
+    case .steam: return model.steamInstallSourceLabel
+    case .folder: return model.inUseLabel ?? "Existing Quake folder"
+    case .free: return "nQuake Shareware (Free)"
     }
   }
 
-  private var depotDetail: String {
-    let err = model.status["depot_message"] ?? ""
-    if !err.isEmpty { return err }
-    if model.inUse == .depot {
-      return "Full game files ready."
-    }
-    if model.depotFound {
-      return "Ready in your Steam library."
-    }
-    if model.depotState == "downloading" {
-      return "Steam is downloading Quake."
-    }
-    return "Download Quake with your Mac Steam app."
-  }
-
-  private var steamInstallRow: some View {
-    Q1NativeChoiceRow(
-      title: model.steamInstallSourceLabel,
-      detail: steamInstallDetail,
-      problem: !(model.status["steam_message"] ?? "").isEmpty,
-      path: model.steamInstallDisplayPath,
-      selected: model.choice == .steam,
-      select: { model.select(.steam) }
-    ) {
-      if model.inUse == .steam {
-        ChoiceMark(text: "In use")
-      } else {
-        ChoiceMark(text: "Found")
-      }
-    }
-  }
-
-  private var steamInstallDetail: String {
-    let err = model.status["steam_message"] ?? ""
-    if !err.isEmpty { return err }
-    if model.inUse == .steam {
-      return "Full game files ready."
-    }
-    return "Found on this Mac. Ready to copy."
-  }
-
-  private var folderRow: some View {
-    Q1NativeChoiceRow(
-      title: model.readyOn == .folder && model.looked == nil
-        ? (model.inUseLabel ?? "Existing Quake folder")
-        : "Existing Quake folder",
-      detail: folderDetail,
-      problem: model.folderState == "missing",
-      path: model.folderDisplayPath,
-      detailBadge: model.inUse == .folder ? "In use" : nil,
-      selected: model.choice == .folder,
-      select: { model.select(.folder) }
-    ) {
-      Q1NativeSecondaryButton(title: "Choose…", size: .small) {
-        model.chooseFolder()
-      }
-    }
-  }
-
-  private var folderDetail: String {
-    switch model.folderState {
-    case "ok":
-      return "Full game pak1.pak found."
-    case "importing":
-      return "Copying game files…"
-    case "missing":
-      return model.folderMessage.isEmpty ? "No pak1.pak in that folder." : model.folderMessage
-    default:
-      return "Pick a Quake folder or pak1.pak from another computer."
-    }
-  }
-
-  private var freeRow: some View {
-    Q1NativeChoiceRow(
-      title: "nQuake Free (Shareware)",
-      detail: freeDetail,
-      problem: model.freeState == "failed",
-      selected: model.choice == .free,
-      select: { model.select(.free) }
-    ) {
-      if model.inUse == .free {
-        ChoiceMark(text: "In use")
-      } else if model.freeReady {
-        ChoiceMark(text: "Ready")
-      } else if model.freeState == "downloading" {
-        Text("Downloading…")
-          .kitText(12, .medium)
-          .foregroundStyle(theme.fg2)
-      }
-    }
-  }
-
-  private var freeDetail: String {
-    if !model.freeMessage.isEmpty { return model.freeMessage }
-    if model.inUse == .free {
-      return "Episode one and online QuakeWorld ready."
-    }
-    if model.freeReady {
-      return "Shareware episode and online QuakeWorld."
-    }
-    if model.freeState == "downloading" {
-      return "Downloading nQuake shareware files…"
-    }
-    return "Free. Episode one and online QuakeWorld play."
-  }
-
-  private var configSection: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Q1NativeSectionHeader(title: "CONFIG") {
-        if let notice = model.configNotice {
-          Q1NativeHeaderBadge(title: notice)
-        } else if model.importedConfigFrom != nil {
-          Q1NativeHeaderBadge(title: "Imported")
-        }
-      }
-      Panel {
-        configCurrentRow
-        configActionsRow
-        if let detectedDir = model.detectedConfigDir, detectedDir != model.importedConfigFrom {
-          configDetectedRow(path: detectedDir)
-        }
-      }
-      if let configProblem = model.configProblem {
-        ProblemLine(message: configProblem)
-      }
-    }
-  }
-
-  private var configCurrentRow: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .center, spacing: 8) {
-        Text("Player config")
-          .kitDisplay(16, tracking: 0.6)
-          .foregroundStyle(theme.fg)
-          .lineLimit(1)
-        Spacer(minLength: 4)
-        Q1NativeSecondaryButton(title: "Open Folder", size: .small) {
-          model.openConfigFolder()
-        }
-        .disabled(model.homeConfigDir == nil)
-        .fixedSize()
-      }
-      Text(configCurrentDetail)
-        .kitText(12, line: 16)
-        .foregroundStyle(theme.fg3)
-        .fixedSize(horizontal: false, vertical: true)
-      if let displayPath = model.importedConfigFrom ?? model.homeConfigDir {
-        Q1NativePathLine(path: displayPath)
-      }
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 8)
-  }
-
-  private var configCurrentDetail: String {
+  private var activeConfigLabel: String {
     if model.importedConfigFrom != nil {
-      return "Imported config active."
+      return "Imported config"
     }
-    if model.homeConfigPresent {
-      return "Saved in your ezQuake config folder."
+    if model.proDefaultsApplied {
+      return "Pro Defaults"
     }
-    return "Using clean default config."
+    return "Default config"
   }
 
-  private var configActionsRow: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        Q1NativeSecondaryButton(
-          title: model.applyingDefaults ? "Applying…" : "Pro Defaults",
-          size: .small,
-          fullWidth: true,
-          accessibilityName: "Apply Pro Defaults"
-        ) {
-          model.applyProDefaults()
-        }
-        .disabled(!model.canApplyDefaults)
-
-        Q1NativeSecondaryButton(
-          title: model.importingConfig ? "Importing…" : "Import…",
-          size: .small,
-          fullWidth: true,
-          accessibilityName: "Import Config Folder"
-        ) {
-          model.chooseConfigFolder()
-        }
-        .disabled(model.isConfigBusy || isBusy || !model.loaded)
-      }
-      Text("Pro Defaults sets the smackdown ruleset, 77 Hz independent physics + competitive netcode, FOV 110, crisp graphics, and bright-green fullbright enemies (r_enemyskincolor \"0 255 0\" + r_skincolormode 5) without changing your personal binds, sensitivity, or own model.")
-        .kitText(12, line: 16)
-        .foregroundStyle(theme.fg3)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 8)
+  private var fpsChipText: String {
+    model.frameCap == .uncapped ? "Uncapped" : "\(model.frameCap.rawValue) FPS"
   }
 
-  private func configDetectedRow(path: String) -> some View {
-    let count = model.detectedConfigCount
-    let countText = count == 1 ? "1 .cfg file found." : (count > 0 ? "\(count) .cfg files found." : "Existing config found.")
-    let sourceTitle = model.detectedConfigLabel ?? "Existing config"
-    return VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .center, spacing: 8) {
-        Text(sourceTitle)
-          .kitDisplay(15, tracking: 0.5)
-          .foregroundStyle(theme.fg)
-          .lineLimit(1)
-          .minimumScaleFactor(0.85)
-        Spacer(minLength: 4)
-        Q1NativeSecondaryButton(
-          title: model.importingConfig ? "Importing…" : "Import Config",
-          size: .small
-        ) {
-          model.importDetectedConfig()
-        }
-        .disabled(model.isConfigBusy || isBusy)
-        .fixedSize()
-      }
-      Text(countText)
-        .kitText(12, line: 16)
-        .foregroundStyle(theme.fg3)
-        .fixedSize(horizontal: false, vertical: true)
-      Q1NativePathLine(path: path)
+  private var activeNotice: LauncherNotice? {
+    if let previewNotice { return previewNotice }
+    if model.phase == .depotGuide && model.copiedFeedback {
+      return LauncherNotice(
+        id: "command-copied",
+        message: "Command copied",
+        symbolName: "checkmark.circle",
+        tone: .accent
+      )
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 8)
-  }
-
-  private var launchOptionsSection: some View {
-    let fpsBinding = Binding<Q1NativeFrameCap>(
-      get: { model.frameCap },
-      set: { model.setFrameCap($0) }
-    )
-    let hudBinding = Binding<Bool>(
-      get: { model.metalHUD },
-      set: { model.setMetalHUD($0) }
-    )
-    let skipBinding = Binding<Bool>(
-      get: { model.skipLauncher },
-      set: { model.setSkipLauncher($0) }
-    )
-    let debugBinding = Binding<Bool>(
-      get: { model.debugLogging },
-      set: { model.setDebugLogging($0) }
-    )
-    let controlsDisabled = !model.loaded || isBusy
-
-    return VStack(alignment: .leading, spacing: 6) {
-      Q1NativeSectionHeader(title: "LAUNCH OPTIONS")
-      Panel {
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(alignment: .center, spacing: 10) {
-            Text("FPS cap")
-              .kitDisplay(16, tracking: 0.6)
-              .foregroundStyle(theme.fg)
-              .lineLimit(1)
-            Spacer(minLength: 4)
-            Q1NativeSegmented(
-              name: "FPS cap",
-              options: Q1NativeFrameCap.allCases.map {
-                Q1NativeSegmented<Q1NativeFrameCap>.Option(label: $0.label, value: $0)
-              },
-              selection: fpsBinding
-            )
-            .disabled(controlsDisabled)
-            .fixedSize()
-          }
-          Text("QuakeWorld physics lock to the server's 77 Hz tick via cl_independentPhysics 1; FPS cap controls rendering only.")
-            .kitText(12, line: 16)
-            .foregroundStyle(theme.fg3)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-
-        Q1NativeSettingRow(title: "Metal Performance HUD") {
-          Toggle("Metal Performance HUD", isOn: hudBinding)
-            .toggleStyle(KitToggleStyle())
-            .labelsHidden()
-            .disabled(controlsDisabled)
-        }
-
-        Q1NativeSettingRow(
-          title: "Skip launcher on startup",
-          hint: "Hold Option when opening to show this window."
-        ) {
-          Toggle("Skip launcher on startup", isOn: skipBinding)
-            .toggleStyle(KitToggleStyle())
-            .labelsHidden()
-            .disabled(controlsDisabled)
-        }
-
-        Q1NativeSettingRow(
-          title: "Debug logging",
-          hint: "Saves detailed frame stats for bug reports; slight FPS cost."
-        ) {
-          Toggle("Debug logging", isOn: debugBinding)
-            .toggleStyle(KitToggleStyle())
-            .labelsHidden()
-            .disabled(controlsDisabled)
-        }
-
-        Q1NativeSettingRow(
-          title: "Diagnostic logs",
-          hint: "Saves a redacted zip for bug reports."
-        ) {
-          Q1NativeSecondaryButton(
-            title: model.collectingLogs ? "Collecting…" : "Collect Logs…",
-            size: .small
-          ) {
-            model.collectLogs()
-          }
-          .disabled(model.collectingLogs)
-        }
-      }
-      if let prefsProblem = model.prefsProblem {
-        ProblemLine(message: prefsProblem)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private var actionArea: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if isBusy {
-        Q1NativeBusyStatus(label: busyLabel)
-        if let progress = model.importProgress {
-          ProgressAmount(done: progress.done, total: progress.total)
-        }
-      } else if primaryIsGetSteam {
-        PrimaryButton(title: "Get Steam", icon: .external) {
-          model.openGetSteam()
-        }
-        .keyboardShortcut(.defaultAction)
-
-        Q1NativeSecondaryButton(title: "Open Download Guide", size: .large, fullWidth: true) {
-          model.startSteamDepotGuide()
-        }
-      } else if needsDepotDownload {
-        PrimaryButton(title: "Download via macOS Steam", icon: .download) {
-          model.startSteamDepotGuide()
-        }
-        .keyboardShortcut(.defaultAction)
-      } else {
-        PrimaryButton(title: playButtonTitle, icon: .play) {
-          model.play()
-        }
-        .keyboardShortcut(.defaultAction)
-        .disabled(!model.canPlaySelected || model.isConfigBusy)
-      }
-
-      if let problem = model.problem {
-        ProblemLine(message: problem)
-      }
-    }
-  }
-}
-
-struct Q1NativeDepotGuideView: View {
-  @ObservedObject var model: Q1NativeOnboardingModel
-  @Environment(\.theme) private var theme
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  private var smoothAnimation: Animation? {
-    reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.84)
-  }
-
-  private var copyStepTitle: String {
-    if model.using {
-      return "Copying game files…"
-    }
-    if model.autoCloned {
-      return "Game files ready"
-    }
-    return "Copy files into Quake Native"
+    return transientNotice
   }
 
   var body: some View {
-    let snap = model.depotSnapshot
-    let downloadingStepState: StepState = model.using || snap.allReady ? .done : .current
-    let copyStepState: StepState = model.using ? .current : (model.autoCloned ? .done : .pending)
-
-    VStack(alignment: .leading, spacing: 14) {
-      VStack(alignment: .leading, spacing: 3) {
-        Text("DOWNLOAD VIA MACOS STEAM")
-          .kitDisplay(19, tracking: 1.2)
-          .foregroundStyle(theme.fg)
-          .accessibilityAddTraits(.isHeader)
-        Text("Click Steam's console, press ⌘V and Enter. This window stays on top and prepares the files automatically.")
-          .kitText(12, line: 17)
-          .foregroundStyle(theme.fg3)
-          .fixedSize(horizontal: false, vertical: true)
+    let (stage, actions) = buildStageAndActions()
+    let releases = previewReleases ?? LauncherReleasesModel.github(
+      profile: profile,
+      offeredVersion: Q1NativeUpdates.availableVersion
+    )
+    let snapshot = LauncherSnapshot(
+      stage: stage,
+      actions: actions,
+      settings: buildSettings(),
+      legal: Q1NativeBundleMetadata.legalModel,
+      releases: releases,
+      modal: nil,
+      notice: activeNotice,
+      onOpenURL: { url in
+        _ = model.openURL(url)
       }
+    )
 
-      HStack(alignment: .top, spacing: Q1NativeMetrics.columnSpacing) {
-        VStack(alignment: .leading, spacing: 12) {
-          Panel {
-            VStack(alignment: .leading, spacing: 10) {
-              HStack(alignment: .center, spacing: 10) {
-                Q1NativeStepMarker(state: .done)
-                Text("Press ⌘V and Enter in Steam's console")
-                  .kitDisplay(16, tracking: 0.6)
-                  .foregroundStyle(theme.fg)
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.85)
-              }
-
-              HStack(spacing: 8) {
-                Text(Q1NativeArt.depotCommand)
-                  .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                  .foregroundStyle(theme.fg)
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.9)
-                  .textSelection(.enabled)
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                  .padding(.horizontal, 9)
-                  .padding(.vertical, 6)
-                  .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                      .fill(theme.surface)
-                  )
-                  .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                      .strokeBorder(model.copiedFeedback ? theme.good.opacity(0.75) : theme.border, lineWidth: 1)
-                  )
-
-                Q1NativeSecondaryButton(
-                  title: model.copiedFeedback ? "Copied" : "Copy",
-                  icon: model.copiedFeedback ? "checkmark.circle.fill" : "doc.on.doc",
-                  iconColor: model.copiedFeedback ? theme.good : theme.fg2,
-                  textColor: model.copiedFeedback ? theme.good : theme.fg,
-                  size: .small,
-                  accessibilityName: "Copy download command"
-                ) {
-                  model.copyDepotCommand()
-                }
-                .fixedSize()
-              }
-
-              HStack(spacing: 14) {
-                if model.steamApp == .absent {
-                  LinkButton(title: "Get Steam") {
-                    model.openGetSteam()
-                  }
-                }
-                LinkButton(title: "Open Steam Console") {
-                  model.reopenSteamConsole()
-                }
-                if model.steamApp == .stopped {
-                  Button(model.openingSteam ? "Starting Steam…" : "Open Steam") {
-                    model.triggerOpenSteam()
-                  }
-                  .buttonStyle(.plain)
-                  .kitText(13, .medium)
-                  .foregroundStyle(theme.warning)
-                  .disabled(model.openingSteam)
-                }
-              }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .animation(smoothAnimation, value: model.copiedFeedback)
-          }
-
-          if let problem = model.problem {
-            ProblemLine(message: problem)
-            if snap.allReady && !model.using {
-              LinkButton(title: "Retry Import") {
-                model.retryDepotImport()
-              }
-            }
-          }
-
-          if model.using {
-            Q1NativeBusyStatus(label: "Copying Game Files…")
-          } else {
-            Q1NativeSecondaryButton(title: "Back", size: .large, fullWidth: true) {
-              model.cancelDepotGuide()
-            }
-          }
-        }
-        .frame(width: Q1NativeMetrics.columnWidth, alignment: .leading)
-
-        Panel {
-          VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 10) {
-              Q1NativeStepMarker(state: downloadingStepState)
-              Text(snap.allReady ? "All files downloaded" : "Waiting for Steam download")
-                .kitDisplay(16, tracking: 0.6)
-                .foregroundStyle(theme.fg)
-                .lineLimit(1)
-            }
-
-            Q1NativePakGroupProgressRow(
-              name: "id1/pak0.pak & pak1.pak",
-              snapshot: snap
-            )
-          }
-          .padding(.horizontal, 14)
-          .padding(.vertical, 12)
-          .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: snap.validPaks)
-          .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: snap.totalBytes)
-
-          VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .center, spacing: 10) {
-              Q1NativeStepMarker(state: copyStepState)
-              Text(copyStepTitle)
-                .kitDisplay(16, tracking: 0.6)
-                .foregroundStyle(copyStepState == .pending ? theme.fg2 : theme.fg)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            }
-            if model.using, let progress = model.importProgress {
-              ProgressAmount(done: progress.done, total: progress.total)
-                .padding(.leading, 28)
-            } else if model.using {
-              Text("Preparing game files…")
-                .kitText(12)
-                .foregroundStyle(theme.fg3)
-                .lineLimit(1)
-                .padding(.leading, 28)
-            } else if !model.autoCloned {
-              Text("Runs automatically once both files finish.")
-                .kitText(12)
-                .foregroundStyle(theme.fg3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 28)
-            }
-          }
-          .padding(.horizontal, 14)
-          .padding(.vertical, 11)
-        }
-        .frame(width: Q1NativeMetrics.columnWidth, alignment: .leading)
+    LauncherShellView(
+      profile: profile,
+      snapshot: snapshot,
+      navigation: navigation
+    )
+    .background(
+      Q1NativeWindowLevel(floating: model.isDepotGuide)
+        .frame(width: 0, height: 0)
+        .allowsHitTesting(false)
+    )
+    .onChange(of: model.autoCloned) { _, cloned in
+      if cloned {
+        changingSource = false
       }
     }
+    .onChange(of: model.readyOn) { previous, current in
+      if previous != current && current != nil {
+        changingSource = false
+      }
+    }
+    .onDisappear {
+      noticeTask?.cancel()
+      noticeTask = nil
+    }
+  }
+
+  private func showSavedNotice(_ message: String = "Settings saved") {
+    noticeTask?.cancel()
+    transientNotice = LauncherNotice(
+      id: "notice-\(message)",
+      message: message,
+      symbolName: "checkmark.circle",
+      tone: .accent
+    )
+    noticeTask = Task {
+      try? await Task.sleep(nanoseconds: 2_200_000_000)
+      guard !Task.isCancelled else { return }
+      transientNotice = nil
+    }
+  }
+
+  private func buildStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    if !model.hasScript {
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Setup unavailable", tone: .danger),
+        header: .logo,
+        bodyText: model.problem ?? "This copy of \(Q1NativeArt.name) is missing its setup configuration and cannot import files.",
+        bodyTone: .danger
+      )
+      let actions = LauncherActionBar(
+        primary: .button("Play", icon: LauncherActionIcon("play", placement: .leading), enabled: false) {}
+      )
+      return (stage, actions)
+    }
+
+    if !model.loaded {
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .spinner, label: "Checking files", tone: .accent),
+        header: .logo,
+        bodyText: "Checking your Quake files on this Mac."
+      )
+      let actions = LauncherActionBar(primary: .busy("Checking..."))
+      return (stage, actions)
+    }
+
+    if model.phase == .depotGuide {
+      return depotGuideStageAndActions()
+    }
+
+    if isBusy {
+      return busyStageAndActions()
+    }
+
+    if showUpdateOffer {
+      return updateOfferStageAndActions()
+    }
+
+    if model.readyOn != nil && !changingSource {
+      return readyStageAndActions()
+    }
+
+    return setupStageAndActions()
+  }
+
+  private func updateOfferStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let version = offeredVersion
+    let body: String
+    if let version {
+      body = "Quake \(version) updates the launcher and game engine. Quake will restart to finish the update."
+    } else {
+      body = "A newer version of Quake is available. Quake will restart to finish the update."
+    }
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(indicator: .dash, label: "Launcher update", tone: .accent, badge: version),
+      header: .heading("Update available"),
+      bodyText: body,
+      inlinePill: LauncherInlinePill(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes, action: nil)
+    )
+    let canInstall = Q1NativeUpdates.hasFeed || previewOfferVersion != nil
+    let actions = LauncherActionBar(
+      primary: .button(
+        "Update now",
+        icon: LauncherActionIcon("arrow.right", placement: .trailing),
+        enabled: canInstall
+      ) {
+        if navigation.activeDrawer != nil {
+          _ = navigation.closeDrawer()
+        }
+        Q1NativeUpdates.checkNow()
+      },
+      secondary: LauncherSecondaryAction(title: "Later") {
+        if navigation.activeDrawer == .patchNotes {
+          _ = navigation.closeDrawer()
+        }
+        Q1NativeUpdates.dismissOffer()
+      }
+    )
+    return (stage, actions)
+  }
+
+  private func readyStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let isShareware = model.readyOn == .free
+    let headline = isShareware ? "Episode one and online QuakeWorld" : "Full game and QuakeWorld"
+    let chips: [LauncherSummaryChip] = [
+      LauncherSummaryChip(id: "fps", symbolName: "display", text: fpsChipText),
+      LauncherSummaryChip(id: "cfg", symbolName: "slider.horizontal.3", text: activeConfigLabel),
+    ]
+    let inlinePill: LauncherInlinePill? = isShareware
+      ? LauncherInlinePill(title: "Use full game files", symbolName: "folder", kind: .action) {
+        model.selectSourceOnly(model.steamInstallFound ? .steam : .depot)
+        changingSource = true
+        setupStep = .chooseSource
+      }
+      : nil
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(indicator: .dot, label: "Ready to play", tone: .accent, badge: activeSourceBadge),
+      header: .logo,
+      headline: headline,
+      bodyText: model.problem,
+      bodyTone: .danger,
+      summaryChips: chips,
+      inlinePill: inlinePill
+    )
+    let secondary: LauncherSecondaryAction?
+    if (model.readyOn == .depot || model.readyOn == .steam) && model.steamApp != .absent {
+      secondary = LauncherSecondaryAction(title: "Show Steam") {
+        model.showSteamApp()
+      }
+    } else {
+      secondary = nil
+    }
+    let canPlay = (model.readyOn != nil || model.canPlaySelected) && !model.isConfigBusy
+    let actions = LauncherActionBar(
+      primary: .button("Play", icon: LauncherActionIcon("play", placement: .leading), enabled: canPlay) {
+        if let active = model.readyOn, model.choice != active {
+          model.selectSourceOnly(active)
+        }
+        model.play()
+      },
+      secondary: secondary
+    )
+    return (stage, actions)
+  }
+
+  private func setupStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    switch setupStep {
+    case .welcome:
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Quake on Mac", tone: .accent),
+        header: .logo,
+        bodyText: model.problem ?? "Play Quake on Apple silicon. Use your full game files or start with the free first episode.",
+        bodyTone: model.problem != nil ? .danger : .muted,
+        footnoteText: "Independent fan project by \(profile.footerDomain)"
+      )
+      let actions = LauncherActionBar(
+        primary: .button("Get started", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
+          if model.steamInstallFound {
+            model.selectSourceOnly(.steam)
+          }
+          setupStep = .chooseSource
+        }
+      )
+      return (stage, actions)
+
+    case .chooseSource:
+      return chooseSourceStageAndActions()
+
+    case .steamAction:
+      return steamActionStageAndActions()
+    }
+  }
+
+  private func chooseSourceStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let steamSelected = model.choice == .depot || model.choice == .steam
+    let cards: [LauncherSourceCard] = [
+      LauncherSourceCard(
+        id: "steam",
+        title: "Steam",
+        symbolName: "arrow.down.to.line",
+        selected: steamSelected
+      ) {
+        model.selectSourceOnly(model.steamInstallFound ? .steam : .depot)
+      },
+      LauncherSourceCard(
+        id: "folder",
+        title: "Folder",
+        symbolName: "folder",
+        selected: model.choice == .folder
+      ) {
+        model.selectSourceOnly(.folder)
+      },
+      LauncherSourceCard(
+        id: "nquake",
+        title: "nQuake",
+        symbolName: "globe",
+        selected: model.choice == .free
+      ) {
+        model.selectSourceOnly(.free)
+      },
+    ]
+
+    let backAction = LauncherSecondaryAction(title: "Back") {
+      if changingSource, let active = model.readyOn {
+        model.selectSourceOnly(active)
+        changingSource = false
+      } else {
+        setupStep = .welcome
+      }
+    }
+
+    if steamSelected {
+      if model.steamInstallFound {
+        let stage = LauncherStageState(
+          status: LauncherStageStatus(indicator: .dash, label: "Game files", tone: .accent, badge: model.steamInstallSourceLabel),
+          header: .heading("Quake found"),
+          bodyText: model.problem ?? "An existing Steam installation was found in \(model.steamInstallSourceLabel). Copy the full game without changing the original files.",
+          bodyTone: model.problem != nil ? .danger : .muted,
+          sourceCards: cards,
+          inlinePill: model.steamInstallDisplayPath.map {
+            LauncherInlinePill(title: q1ShortPath($0), symbolName: "folder", kind: .verified, action: nil)
+          }
+        )
+        let actions = LauncherActionBar(
+          primary: .button("Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+            model.selectSourceOnly(.steam)
+            model.play()
+          },
+          secondary: backAction
+        )
+        return (stage, actions)
+      }
+
+      if model.depotFound {
+        let stage = LauncherStageState(
+          status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 1 of 3"),
+          header: .heading("Choose game files"),
+          bodyText: model.problem ?? "Full game found in your Steam library. Quake will copy the game files into its own folder.",
+          bodyTone: model.problem != nil ? .danger : .muted,
+          sourceCards: cards,
+          inlinePill: model.depotDisplayPath.map {
+            LauncherInlinePill(title: q1ShortPath($0), symbolName: "checkmark.circle", kind: .verified, action: nil)
+          }
+        )
+        let actions = LauncherActionBar(
+          primary: .button(
+            model.playsAtOnce ? "Play" : "Import & Play",
+            icon: LauncherActionIcon(model.playsAtOnce ? "play" : "arrow.right", placement: model.playsAtOnce ? .leading : .trailing)
+          ) {
+            model.selectSourceOnly(.depot)
+            model.play()
+          },
+          secondary: backAction
+        )
+        return (stage, actions)
+      }
+
+      let depotErr = model.status["depot_message"] ?? ""
+      let bodyText: String
+      let bodyTone: LauncherTone
+      if let problem = model.problem {
+        bodyText = problem
+        bodyTone = .danger
+      } else if !depotErr.isEmpty && model.depotState != "downloading" {
+        bodyText = depotErr
+        bodyTone = .danger
+      } else {
+        bodyText = "Download the full game with Steam for Mac. Sign in with an account that owns Quake."
+        bodyTone = .muted
+      }
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 1 of 3"),
+        header: .heading("Choose game files"),
+        bodyText: bodyText,
+        bodyTone: bodyTone,
+        sourceCards: cards
+      )
+      let actions = LauncherActionBar(
+        primary: .button("Continue", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
+          if model.steamApp == .running {
+            model.startSteamDepotGuide()
+          } else {
+            setupStep = .steamAction
+          }
+        },
+        secondary: backAction
+      )
+      return (stage, actions)
+    }
+
+    if model.choice == .folder {
+      switch model.folderState {
+      case "ok":
+        let stage = LauncherStageState(
+          status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 1 of 3"),
+          header: .heading("Choose game files"),
+          bodyText: model.problem ?? "Full game found. Quake will copy the game files into its own folder.",
+          bodyTone: model.problem != nil ? .danger : .muted,
+          sourceCards: cards,
+          inlinePill: LauncherInlinePill(
+            title: q1ShortPath(model.folderDisplayPath ?? "pak1.pak"),
+            symbolName: "checkmark.circle",
+            kind: .verified,
+            action: { model.chooseFolder() }
+          )
+        )
+        let actions = LauncherActionBar(
+          primary: .button(
+            model.playsAtOnce ? "Play" : "Import & Play",
+            icon: LauncherActionIcon(model.playsAtOnce ? "play" : "arrow.right", placement: model.playsAtOnce ? .leading : .trailing)
+          ) {
+            model.play()
+          },
+          secondary: backAction
+        )
+        return (stage, actions)
+
+      case "missing":
+        let errText = model.problem ?? (model.folderMessage.isEmpty
+          ? "No pak1.pak in this folder. Choose the full game's id1 folder or select pak1.pak directly."
+          : model.folderMessage)
+        let stage = LauncherStageState(
+          status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 1 of 3"),
+          header: .heading("Choose game files"),
+          bodyText: errText,
+          bodyTone: .danger,
+          sourceCards: cards,
+          inlinePill: LauncherInlinePill(title: "Choose again...", symbolName: "folder", kind: .action) {
+            model.chooseFolder()
+          }
+        )
+        let actions = LauncherActionBar(
+          primary: .button("Continue", icon: LauncherActionIcon("arrow.right", placement: .trailing), enabled: false) {},
+          secondary: backAction
+        )
+        return (stage, actions)
+
+      default:
+        let stage = LauncherStageState(
+          status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 1 of 3"),
+          header: .heading("Choose game files"),
+          bodyText: model.problem ?? "Choose a Quake folder or pak1.pak. The launcher copies the files and leaves your originals in place.",
+          bodyTone: model.problem != nil ? .danger : .muted,
+          sourceCards: cards,
+          inlinePill: LauncherInlinePill(title: "Choose a folder or file...", symbolName: "folder", kind: .action) {
+            model.chooseFolder()
+          }
+        )
+        let actions = LauncherActionBar(
+          primary: .button("Continue", icon: LauncherActionIcon("arrow.right", placement: .trailing), enabled: false) {},
+          secondary: backAction
+        )
+        return (stage, actions)
+      }
+    }
+
+    let freeErr = model.problem ?? (model.freeState == "failed" && !model.freeMessage.isEmpty ? model.freeMessage : nil)
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 1 of 3"),
+      header: .heading("Choose game files"),
+      bodyText: freeErr ?? "Play episode one and online QuakeWorld for free with nQuake shareware files.",
+      bodyTone: freeErr != nil ? .danger : .muted,
+      sourceCards: cards
+    )
+    let freeTitle = model.playsAtOnce ? "Play" : (model.freeReady ? "Play" : "Download & Play")
+    let actions = LauncherActionBar(
+      primary: .button(
+        freeTitle,
+        icon: LauncherActionIcon(freeTitle == "Play" ? "play" : "arrow.right", placement: freeTitle == "Play" ? .leading : .trailing)
+      ) {
+        model.play()
+      },
+      secondary: backAction
+    )
+    return (stage, actions)
+  }
+
+  private func steamActionStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let backAction = LauncherSecondaryAction(title: "Back") {
+      setupStep = .chooseSource
+    }
+
+    switch model.steamApp {
+    case .absent:
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 2 of 3"),
+        header: .heading("Get Steam"),
+        bodyText: model.problem ?? "Install Steam for Mac and sign in with the account that owns Quake. Return here to open the download guide.",
+        bodyTone: model.problem != nil ? .danger : .muted,
+        inlinePill: LauncherInlinePill(title: "Open download guide", symbolName: "book", kind: .action) {
+          model.startSteamDepotGuide()
+        }
+      )
+      let actions = LauncherActionBar(
+        primary: .button("Get Steam", icon: LauncherActionIcon("arrow.up.right.square", placement: .leading)) {
+          model.openGetSteam()
+        },
+        secondary: backAction
+      )
+      return (stage, actions)
+
+    case .stopped:
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 2 of 3"),
+        header: .heading("Open Steam"),
+        bodyText: model.problem ?? "Start Steam and sign in. The launcher will open the console so you can download the original Quake files.",
+        bodyTone: model.problem != nil ? .danger : .muted,
+        inlinePill: LauncherInlinePill(title: "Open download guide", symbolName: "book", kind: .action) {
+          model.startSteamDepotGuide()
+        }
+      )
+      let primary: LauncherPrimaryAction = model.openingSteam
+        ? .busy("Starting Steam...")
+        : .button("Open Steam", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
+          model.triggerOpenSteam()
+        }
+      return (stage, LauncherActionBar(primary: primary, secondary: backAction))
+
+    case .running:
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "Step 2 of 3"),
+        header: .heading("Steam is running"),
+        bodyText: model.problem ?? "Steam is ready. Open the Steam console to download the original Quake files.",
+        bodyTone: model.problem != nil ? .danger : .muted
+      )
+      let actions = LauncherActionBar(
+        primary: .button("Download via Steam", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+          model.startSteamDepotGuide()
+        },
+        secondary: backAction
+      )
+      return (stage, actions)
+    }
+  }
+
+  private func depotGuideStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    if model.using {
+      return busyStageAndActions(forceBadge: "Steam")
+    }
+
+    let snap = model.depotSnapshot
+    let heading: String
+    if snap.allReady {
+      heading = "Files verified"
+    } else if snap.presentPaks > 0 || snap.hasTempFiles {
+      heading = "Waiting for Steam"
+    } else {
+      heading = "Run the command"
+    }
+
+    let bodyText: String
+    let bodyTone: LauncherTone
+    if let problem = model.problem {
+      bodyText = problem
+      bodyTone = .danger
+    } else if snap.allReady {
+      bodyText = "Both game files are verified. Quake is ready to import them."
+      bodyTone = .muted
+    } else if snap.presentPaks > 0 || snap.hasTempFiles {
+      bodyText = "Leave Steam open. Quake will prepare the game once both files finish downloading."
+      bodyTone = .muted
+    } else {
+      bodyText = "Copy this command, click the Steam console, then press \u{2318}V and Return."
+      bodyTone = .muted
+    }
+
+    let pak0 = depotFileRow(id: "pak0", filename: "pak0.pak", present: snap.pak0Present, valid: snap.pak0Valid, fallbackIndex: 1, snap: snap)
+    let pak1 = depotFileRow(id: "pak1", filename: "pak1.pak", present: snap.pak1Present, valid: snap.pak1Valid, fallbackIndex: 2, snap: snap)
+
+    let inlinePill: LauncherInlinePill?
+    if model.steamApp == .stopped {
+      inlinePill = LauncherInlinePill(
+        title: model.openingSteam ? "Starting Steam..." : "Open Steam",
+        symbolName: "arrow.up.right.square",
+        kind: .action,
+        enabled: !model.openingSteam
+      ) {
+        model.triggerOpenSteam()
+      }
+    } else if model.steamApp == .absent {
+      inlinePill = LauncherInlinePill(title: "Get Steam", symbolName: "arrow.up.right", kind: .action) {
+        model.openGetSteam()
+      }
+    } else {
+      inlinePill = nil
+    }
+
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(indicator: .dash, label: "Steam download", tone: .accent, badge: "Step 3 of 3"),
+      header: .heading(heading),
+      bodyText: bodyText,
+      bodyTone: bodyTone,
+      commandBox: LauncherCommandBox(command: Q1NativeArt.depotCommand, copied: model.copiedFeedback) {
+        model.copyDepotCommand()
+      },
+      fileChecks: [pak0, pak1],
+      inlinePill: inlinePill
+    )
+
+    let primary: LauncherPrimaryAction
+    if model.problem != nil && snap.allReady {
+      primary = .button("Retry import", icon: LauncherActionIcon("arrow.clockwise", placement: .leading)) {
+        model.retryDepotImport()
+      }
+    } else {
+      primary = .button("Open Steam Console", icon: LauncherActionIcon("arrow.up.right.square", placement: .leading)) {
+        model.reopenSteamConsole()
+      }
+    }
+    let actions = LauncherActionBar(
+      primary: primary,
+      secondary: LauncherSecondaryAction(title: "Back") {
+        model.cancelDepotGuide()
+      }
+    )
+    return (stage, actions)
+  }
+
+  private func depotFileRow(
+    id: String,
+    filename: String,
+    present: Bool?,
+    valid: Bool?,
+    fallbackIndex: Int,
+    snap: Q1NativeDepotSnapshot
+  ) -> LauncherFileCheckRow {
+    if snap.allReady || valid == true || (valid == nil && snap.validPaks >= fallbackIndex) {
+      return LauncherFileCheckRow(id: id, filename: filename, statusText: "Verified", state: .done)
+    }
+    let isPresent = present ?? (snap.presentPaks >= fallbackIndex)
+    if isPresent {
+      if snap.hasTempFiles {
+        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Downloading", state: .current)
+      }
+      if snap.hasInvalidPaks && valid != true {
+        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Invalid", state: .failed)
+      }
+      return LauncherFileCheckRow(id: id, filename: filename, statusText: snap.filesReady ? "Verifying" : "Downloading", state: .current)
+    }
+    if fallbackIndex == 2 && (snap.hasTempFiles || snap.validPaks >= 1) {
+      return LauncherFileCheckRow(id: id, filename: filename, statusText: "Downloading", state: .current)
+    }
+    return LauncherFileCheckRow(id: id, filename: filename, statusText: "Waiting", state: .pending)
+  }
+
+  private func busyStageAndActions(forceBadge: String? = nil) -> (LauncherStageState, LauncherActionBar) {
+    let isFreeDownload = model.busyState == "use-free" || model.playing == .free
+    let progress = model.importProgress
+    let fraction: Double?
+    let percentText: String?
+    let detail: String?
+    if let progress, progress.total > 0 {
+      let clamped = min(max(Double(progress.done) / Double(progress.total), 0), 1)
+      fraction = clamped
+      percentText = "\(Int((clamped * 100).rounded()))%"
+      detail = "\(q1FormatBytes(progress.done)) of \(q1FormatBytes(progress.total))"
+    } else {
+      fraction = nil
+      percentText = nil
+      detail = isFreeDownload ? "Preparing nQuake shareware files..." : "Preparing game files..."
+    }
+
+    if isFreeDownload {
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: "nQuake"),
+        header: .heading("Downloading nQuake", trailingMetric: percentText),
+        bodyText: "Downloading episode one and online QuakeWorld files.",
+        progress: LauncherProgressBlock(fraction: fraction, detail: detail)
+      )
+      return (stage, LauncherActionBar(primary: .busy("Downloading...")))
+    }
+
+    let badge = forceBadge ?? (model.playing == .folder || model.choice == .folder ? "Folder" : "Steam")
+    let steps: [LauncherProgressStep] = [
+      LauncherProgressStep(id: "verify", title: "Check pak0.pak and pak1.pak", state: .done),
+      LauncherProgressStep(id: "copy", title: "Copy game files", state: .current),
+      LauncherProgressStep(id: "save", title: "Save file source", state: .pending),
+    ]
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(indicator: .dash, label: "Setup", tone: .accent, badge: badge),
+      header: .heading("Importing", trailingMetric: percentText),
+      progress: LauncherProgressBlock(fraction: fraction, detail: detail, steps: steps)
+    )
+    return (stage, LauncherActionBar(primary: .busy("Importing...")))
+  }
+
+  private func buildSettings() -> LauncherSettingsModel {
+    let controlsEnabled = model.loaded && !isBusy
+    let configActionsEnabled = model.loaded && !model.isConfigBusy && !isBusy
+
+    let graphicsTab = LauncherSettingsTab(
+      id: "graphics",
+      title: "Graphics",
+      symbolName: "display",
+      sections: [
+        LauncherSettingsSection(
+          id: "display",
+          title: "Display",
+          rows: [
+            LauncherSettingsRow(
+              id: "fps-cap",
+              title: "FPS cap",
+              error: model.prefsProblem,
+              kind: .menu(
+                options: Q1NativeFrameCap.allCases.map {
+                  LauncherMenuOption(id: $0.rawValue, label: $0.label)
+                },
+                selectionID: model.frameCap.rawValue,
+                enabled: controlsEnabled,
+                onSelect: { raw in
+                  if let cap = Q1NativeFrameCap(rawValue: raw) {
+                    model.setFrameCap(cap)
+                    showSavedNotice()
+                  }
+                }
+              )
+            ),
+            LauncherSettingsRow(
+              id: "perf-hud",
+              title: "Performance HUD",
+              kind: .toggle(
+                isOn: model.metalHUD,
+                enabled: controlsEnabled,
+                onChange: { enabled in
+                  model.setMetalHUD(enabled)
+                  showSavedNotice()
+                }
+              )
+            ),
+          ]
+        ),
+        LauncherSettingsSection(
+          id: "launcher",
+          title: "Launcher",
+          rows: [
+            LauncherSettingsRow(
+              id: "skip-launcher",
+              title: "Skip launcher on startup",
+              subtitle: "Hold Option when opening Quake to show the launcher.",
+              kind: .toggle(
+                isOn: model.skipLauncher,
+                enabled: controlsEnabled,
+                onChange: { enabled in
+                  model.setSkipLauncher(enabled)
+                  showSavedNotice()
+                }
+              )
+            ),
+          ]
+        ),
+      ]
+    )
+
+    var configRows: [LauncherSettingsRow] = [
+      LauncherSettingsRow(
+        id: "active-config",
+        title: activeConfigLabel,
+        error: model.configProblem,
+        kind: .action(
+          labels: LauncherActionLabels(idle: "Open Folder"),
+          phase: model.homeConfigDir != nil ? .idle : .disabled,
+          onTap: { model.openConfigFolder() }
+        )
+      ),
+      LauncherSettingsRow(
+        id: "import-config",
+        title: "Import config",
+        kind: .action(
+          labels: LauncherActionLabels(idle: "Import...", busy: "Importing..."),
+          phase: model.importingConfig ? .busy : (configActionsEnabled ? .idle : .disabled),
+          onTap: { model.chooseConfigFolder() }
+        )
+      ),
+    ]
+
+    if let detectedDir = model.detectedConfigDir, detectedDir != model.importedConfigFrom {
+      let detectedTitle: String
+      if let label = model.detectedConfigLabel, !label.isEmpty {
+        detectedTitle = label.localizedCaseInsensitiveContains("quake") ? "nQuake config found" : "\(label) found"
+      } else {
+        detectedTitle = "Existing config found"
+      }
+      configRows.append(
+        LauncherSettingsRow(
+          id: "detected-config",
+          title: detectedTitle,
+          kind: .action(
+            labels: LauncherActionLabels(idle: "Import Config", busy: "Importing..."),
+            phase: model.importingConfig ? .busy : (configActionsEnabled ? .idle : .disabled),
+            onTap: { model.importDetectedConfig() }
+          )
+        )
+      )
+    }
+
+    let proDefaultsPhase: LauncherRowActionPhase
+    if model.applyingDefaults {
+      proDefaultsPhase = .busy
+    } else if model.configNotice == "Applied" {
+      proDefaultsPhase = .applied
+    } else if model.canApplyDefaults {
+      proDefaultsPhase = .idle
+    } else {
+      proDefaultsPhase = .disabled
+    }
+
+    let configTab = LauncherSettingsTab(
+      id: "config",
+      title: "Config",
+      symbolName: "doc.text",
+      minimumButtonWidth: 115,
+      sections: [
+        LauncherSettingsSection(id: "config-files", title: "Config files", rows: configRows),
+        LauncherSettingsSection(
+          id: "quakeworld",
+          title: "QuakeWorld",
+          rows: [
+            LauncherSettingsRow(
+              id: "pro-defaults",
+              title: "Pro Defaults",
+              subtitle: "FOV 110, bright green enemy model and standard online netcode settings.",
+              kind: .action(
+                labels: LauncherActionLabels(idle: "Apply", busy: "Applying...", applied: "Applied"),
+                phase: proDefaultsPhase,
+                onTap: { model.applyProDefaults() }
+              )
+            ),
+          ]
+        ),
+      ]
+    )
+
+    let gameTab = LauncherSettingsTab(
+      id: "game",
+      title: "Game",
+      symbolName: "gamecontroller",
+      minimumButtonWidth: 105,
+      sections: [
+        LauncherSettingsSection(
+          id: "game-files",
+          title: "Game files",
+          rows: [
+            LauncherSettingsRow(
+              id: "source-name",
+              title: activeSourceTitle,
+              kind: .value(
+                symbolName: model.readyOn != nil ? "checkmark.circle" : "circle.dashed",
+                tone: model.readyOn != nil ? .accent : .muted
+              )
+            ),
+            LauncherSettingsRow(
+              id: "game-data",
+              title: "Quake data",
+              kind: .action(
+                labels: LauncherActionLabels(idle: "Open Folder"),
+                phase: model.gameDataDir != nil ? .idle : .disabled,
+                onTap: { model.openGameDataFolder() }
+              )
+            ),
+            LauncherSettingsRow(
+              id: "game-source",
+              title: "Game source",
+              kind: .action(
+                labels: LauncherActionLabels(idle: "Change..."),
+                phase: isBusy ? .disabled : .idle,
+                onTap: {
+                  _ = navigation.closeDrawer()
+                  changingSource = true
+                  setupStep = .chooseSource
+                }
+              )
+            ),
+          ]
+        ),
+        LauncherSettingsSection(
+          id: "engine",
+          title: "Engine",
+          rows: [
+            LauncherSettingsRow(
+              id: "engine-version",
+              title: Q1NativeBundleMetadata.engineVersion,
+              kind: .value(symbolName: "cpu", tone: .accent)
+            ),
+          ]
+        ),
+      ]
+    )
+
+    let versionTitle = Q1NativeBundleMetadata.installedAppVersion.map { "Quake \($0)" } ?? "Quake"
+    var updateRows: [LauncherSettingsRow] = [
+      LauncherSettingsRow(
+        id: "current-version",
+        title: versionTitle,
+        kind: .action(
+          labels: LauncherActionLabels(idle: "Check now", busy: "Checking...", disabled: "Unavailable"),
+          phase: Q1NativeUpdates.hasFeed ? (updateState.checking ? .busy : .idle) : .disabled,
+          onTap: {
+            _ = navigation.closeDrawer()
+            Q1NativeUpdates.checkNow()
+          }
+        )
+      ),
+    ]
+    if let available = offeredVersion {
+      updateRows.append(
+        LauncherSettingsRow(
+          id: "available-update",
+          title: "Quake \(available) available",
+          kind: .action(
+            labels: LauncherActionLabels(idle: "Patch notes"),
+            phase: .idle,
+            onTap: {
+              navigation.openDrawer(.patchNotes, from: .topSettings)
+            }
+          )
+        )
+      )
+    }
+
+    let updatesTab = LauncherSettingsTab(
+      id: "updates",
+      title: "Updates",
+      symbolName: "arrow.down.circle",
+      minimumButtonWidth: 99,
+      sections: [
+        LauncherSettingsSection(
+          id: "launcher-engine",
+          title: "Launcher and engine",
+          rows: updateRows
+        ),
+      ]
+    )
+
+    let recoveryTab = LauncherSettingsTab(
+      id: "recovery",
+      title: "Recovery",
+      symbolName: "wrench",
+      minimumButtonWidth: 115,
+      sections: [
+        LauncherSettingsSection(
+          id: "diagnostics",
+          title: "Diagnostics",
+          rows: [
+            LauncherSettingsRow(
+              id: "debug-logging",
+              title: "Debug logging",
+              error: model.prefsProblem,
+              kind: .toggle(
+                isOn: model.debugLogging,
+                enabled: controlsEnabled,
+                onChange: { enabled in
+                  model.setDebugLogging(enabled)
+                  showSavedNotice()
+                }
+              )
+            ),
+            LauncherSettingsRow(
+              id: "collect-logs",
+              title: "Diagnostic logs",
+              kind: .action(
+                labels: LauncherActionLabels(idle: "Collect logs...", busy: "Collecting..."),
+                phase: model.collectingLogs ? .busy : .idle,
+                onTap: { model.collectLogs() }
+              )
+            ),
+          ]
+        ),
+      ]
+    )
+
+    return LauncherSettingsModel(
+      sourceBadge: activeSourceBadge,
+      tabs: [graphicsTab, configTab, gameTab, updatesTab, recoveryTab]
+    )
   }
 }
 
-private func q1FileSizeLabel(_ bytes: Int64) -> String {
+private func q1FormatBytes(_ bytes: Int64) -> String {
+  if bytes < 1_048_576 {
+    let kb = max(1, (bytes + 512) / 1024)
+    return "\(kb) KB"
+  }
   if bytes < 10_485_760 {
-    if bytes < 1_048_576 {
-      let kb = max(1, (bytes + 512) / 1024)
-      return "\(kb) KB"
-    }
     let mb = (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))
     return "\(mb) MB"
   }
-  return "\(megabytes(bytes)) MB"
+  let mb = max(1, (bytes + 524_288) / 1_048_576)
+  return "\(mb) MB"
 }
 
-private struct Q1NativePakGroupProgressRow: View {
-  let name: String
-  let snapshot: Q1NativeDepotSnapshot
-  @Environment(\.theme) private var theme
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-  private var statusLabel: String {
-    if snapshot.allReady {
-      return q1FileSizeLabel(snapshot.totalBytes)
-    }
-    if snapshot.hasTempFiles {
-      return "Downloading…"
-    }
-    if snapshot.filesReady {
-      return "Verifying…"
-    }
-    if snapshot.presentPaks > 0 {
-      return "\(snapshot.validPaks) of \(snapshot.expectedPaks) files"
-    }
-    return "Waiting for Steam…"
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 6) {
-        Text(name)
-          .font(.system(size: 12, weight: .medium, design: .monospaced))
-          .foregroundStyle(snapshot.allReady ? theme.fg : theme.fg2)
-          .lineLimit(1)
-        Spacer(minLength: 0)
-        if snapshot.allReady {
-          HStack(spacing: 4) {
-            Image(systemName: "checkmark.circle.fill")
-              .font(.system(size: 12, weight: .medium))
-              .foregroundStyle(theme.good)
-              .accessibilityHidden(true)
-            Text(statusLabel)
-              .kitText(11, .medium)
-              .foregroundStyle(theme.good)
-              .monospacedDigit()
-          }
-          .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
-        } else {
-          Text(statusLabel)
-            .kitText(11)
-            .foregroundStyle(theme.fg3)
-            .monospacedDigit()
-        }
-      }
-
-      Capsule()
-        .fill(theme.surfaceHi)
-        .frame(height: 5)
-        .overlay(alignment: .leading) {
-          GeometryReader { box in
-            Capsule()
-              .fill(snapshot.allReady ? theme.good : theme.accentText)
-              .frame(width: box.size.width * snapshot.fraction)
-              .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: snapshot.fraction)
-          }
-        }
-        .clipShape(Capsule())
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(name)
-    .accessibilityValue(snapshot.allReady ? (snapshot.totalBytes > 0 ? "Complete, \(q1FileSizeLabel(snapshot.totalBytes))" : "Found") : statusLabel)
-  }
-}
-
-private struct Q1NativeFooter: View {
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    LauncherFooter(text: Q1NativeArt.unofficial) {
-      if let available = Q1NativeUpdates.availableVersion {
-        Button("Update \(available)") {
-          Q1NativeUpdates.checkNow()
-        }
-        .buttonStyle(.plain)
-        .kitText(11, .medium)
-        .foregroundStyle(theme.accentText)
-      } else if Q1NativeUpdates.hasFeed {
-        Button("Check for Updates") {
-          Q1NativeUpdates.checkNow()
-        }
-        .buttonStyle(.plain)
-        .kitText(11, .medium)
-        .foregroundStyle(theme.fg2)
-      }
-    }
-  }
+private func q1ShortPath(_ raw: String) -> String {
+  let parts = raw.split(separator: "/").map(String.init)
+  guard parts.count > 3 else { return raw }
+  return parts.suffix(3).joined(separator: "/")
 }

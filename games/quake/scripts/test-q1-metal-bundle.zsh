@@ -243,8 +243,9 @@ ok "relocated shared bundle tracks moved bundle path" line "$sout" "FOLDER=$move
 fs="$box/firststart build"
 mkdir -p "$fs/Resources/Fonts" "$fs/Resources/Art"
 print x >"$fs/Resources/Fonts/BarlowCondensed.ttf"
+print x >"$fs/Resources/Art/q1-background.jpg"
+print x >"$fs/Resources/Art/q1-logo.png"
 print x >"$fs/Resources/Art/q1-steam-logo.png"
-print x >"$fs/Resources/Art/q1-steam-library-hero.jpg"
 print x >"$fs/Resources/Art/q2-steam-logo.png"
 print x >"$fs/Resources/Art/ql-steam-logo.png"
 cat >"$fs/FirstStart" <<'WINDOW'
@@ -275,12 +276,13 @@ chmod +x "$fs/FirstStart"
 
 ok "bundle-window refuses when Q1M_FIRSTSTART=0 and creates nothing" eval '! Q1M_FIRSTSTART=0 q bundle-window "$box/no-win.app" && [[ ! -e "$box/no-win.app" ]]'
 bw="$box/bw-only/QuakeNative.app"
-ok "bundle-window stages FirstStart, q1-* Art only, q1-metal.zsh (no q1.zsh)" eval '
+ok "bundle-window stages FirstStart, exact Q1 art pair only, q1-metal.zsh (no q1.zsh)" eval '
   Q1M_FIRSTSTART="$fs" q bundle-window "$bw" &&
   [[ -x "$bw/Contents/MacOS/FirstStart" &&
      -f "$bw/Contents/Resources/Fonts/BarlowCondensed.ttf" &&
-     -f "$bw/Contents/Resources/Art/q1-steam-logo.png" &&
-     -f "$bw/Contents/Resources/Art/q1-steam-library-hero.jpg" &&
+     -f "$bw/Contents/Resources/Art/q1-background.jpg" &&
+     -f "$bw/Contents/Resources/Art/q1-logo.png" &&
+     ! -e "$bw/Contents/Resources/Art/q1-steam-logo.png" &&
      ! -e "$bw/Contents/Resources/Art/q2-steam-logo.png" &&
      ! -e "$bw/Contents/Resources/Art/ql-steam-logo.png" &&
      -f "$bw/Contents/Resources/first-start.conf" &&
@@ -288,6 +290,30 @@ ok "bundle-window stages FirstStart, q1-* Art only, q1-metal.zsh (no q1.zsh)" ev
      -f "$bw/Contents/Resources/scripts/common.zsh" &&
      -f "$bw/Contents/Resources/scripts/q1-nquake.list" &&
      ! -e "$bw/Contents/Resources/scripts/q1.zsh" ]]'
+ok "bundle_stamp invalidates when Q1 artwork changes" eval '
+  stamp_dir="$box/stamp-root"
+  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release"
+  cp "$repo"/app/*.swift "$repo/app/build.zsh" "$stamp_dir/app/"
+  cp "$repo/app/Resources/Art/q1-background.jpg" "$repo/app/Resources/Art/q1-logo.png" "$stamp_dir/app/Resources/Art/"
+  cp "$here/q1-metal.zsh" "$here/q1-nquake.list" "$stamp_dir/scripts/"
+  stamp_fn() {
+    zsh -c "
+      set -euo pipefail
+      ROOT=\"\$1\"; SHARED=\"\$2\"; Q1M_HERE=\"\$1/scripts\"
+      Q1M_SRC=\"\$1/missing-src\"; Q1M_SDL=\"\$1/missing-sdl\"; Q1M_BUILD=\"\$1/missing-build\"
+      Q1M_ENTITLEMENTS=\"\$1/missing.plist\"; SPARKLE_VERSION=2.10.0
+      Q1M_PACK=0; Q1M_RELEASE=0; Q1M_BUNDLE_ID=cz.jandrly.quakenative; Q1M_BUNDLE_NAME=\"Quake Native\"; Q1M_SIGN_IDENTITY=-
+      if command -v sha256sum >/dev/null 2>&1; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
+      bundle_defaults() { :; }
+      emit_launcher_conf() { print conf; }
+      eval \"\$(sed -n \"/^bundle_stamp() {$/,/^}$/p\" \"\$1/scripts/q1-metal.zsh\")\"
+      bundle_stamp
+    " _ "$stamp_dir" "$shared"
+  }
+  s1=$(stamp_fn)
+  print -n "x" >>"$stamp_dir/app/Resources/Art/q1-background.jpg"
+  s2=$(stamp_fn)
+  [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
 ok "invalid Q1M_BUNDLE value is refused" eval '! Q1M_BUNDLE=bogus Q1M_APP="$box/bogus.app" q bundle-conf'
 
 pk="$box/pack/QuakeNative.app"
@@ -635,6 +661,7 @@ bind mouse1 "+attack"
 bind q "impulse 7"
 CFG
 print -r -- 'gl_loadlitfiles "1"' >"$q1m/game/qw/quakemetal-pro.cfg"
+is "before pro-defaults: pro_defaults_applied is empty" "$(q_no_rt source | sed -n 's/^pro_defaults_applied=//p')" ""
 ok "pro-defaults writes all verified ezQuake 3.6.6 competitive cvars, hooks autoexec.cfg, and preserves personal binds/settings" eval '
   q_no_rt pro-defaults &&
   grep -q "^gl_loadlitfiles .*0" "$q1m/game/qw/quakemetal-pro.cfg" &&
@@ -682,6 +709,7 @@ ok "pro-defaults writes all verified ezQuake 3.6.6 competitive cvars, hooks auto
 ok "pro-defaults is idempotent (no duplicate exec line)" eval '
   q_no_rt pro-defaults >/dev/null &&
   [[ "$(grep -c -F "exec quakemetal-pro.cfg" "$q1m/game/qw/autoexec.cfg")" == 1 ]]'
+is "after pro-defaults: pro_defaults_applied=1" "$(q_no_rt source | sed -n 's/^pro_defaults_applied=//p')" "1"
 
 ext_cfg="$box/old ezquake"
 mkdir -p "$ext_cfg/ezquake/configs" "$q1m/game/ezquake/configs"

@@ -91,21 +91,42 @@ ok "q1-metal.zsh uses Quake Native bundle name/ID, q1native launcher, and uncond
   ! grep -q "Q1M_RELEASE.*put_icon" "$repo/scripts/q1-metal.zsh"
 '
 
-ok "app/ Swift 6 launcher files exist and stay isolated from Q3/QL/glmt" eval '
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+ok "app/ Swift 6 launcher files exist, use shared shell + Q1 art, and stay isolated from Q3/QL/glmt/preview" eval '
   [[ -f "$repo/app/Q1Theme.swift" &&
      -f "$repo/app/Q1NativeUpdates.swift" &&
      -f "$repo/app/Q1NativeOnboardingModel.swift" &&
      -f "$repo/app/Q1NativeOnboardingViews.swift" &&
      -f "$repo/app/Q1NativeMain.swift" &&
+     -f "$repo/app/Resources/Art/q1-background.jpg" &&
+     -f "$repo/app/Resources/Art/q1-logo.png" &&
      -x "$repo/app/build.zsh" &&
      -x "$repo/app/test-handover.zsh" ]] &&
-  ! grep -rnE "Q3Native|Q3Theme|Q3M_|Q3N_|QLM_|/Users/jd" "$repo/app" &&
+  [[ "$(sha256_of "$repo/app/Resources/Art/q1-background.jpg")" == "2a46b4f1ecf591c97200e069b617304459126e04b5f3a88ed04c2346c1bb674e" ]] &&
+  [[ "$(sha256_of "$repo/app/Resources/Art/q1-logo.png")" == "50383c8d897649b3f88650d3865db008f4dd430c8e88780e90468daf21dc657f" ]] &&
+  ! grep -rnE "Q3Native|Q3Theme|Q3M_|Q3N_|QLM_|/Users/jd|LAUNCHER_PREVIEW" "$repo/app" &&
+  grep -q "Resources/Art/q1-background.jpg" "$repo/app/build.zsh" &&
+  grep -q "launcher-sources.list" "$repo/app/build.zsh" &&
+  ! grep -qE "docs/design-assets|docs/designs" "$repo/app/build.zsh" &&
+  ! grep -qE "docs/design-assets/q1-|docs/designs" "$repo/scripts/q1-metal.zsh" &&
   grep -q "download_depot 2310 2311" "$repo/app/Q1NativeOnboardingModel.swift" &&
   grep -q "Q1NativeDepotWatcher" "$repo/app/Q1NativeOnboardingModel.swift" &&
   grep -q "Q1NativeWindowLevel" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "LauncherShellView" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "LauncherProfile.q1" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "LauncherReleasesModel.github" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "Performance HUD" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  ! grep -q "Metal Performance HUD" "$repo/app/Q1NativeOnboardingViews.swift" &&
   grep -q "Q1NativeFastPath" "$repo/app/Q1NativeMain.swift" &&
-  grep -q "cl_independentPhysics 1" "$repo/app/Q1NativeOnboardingViews.swift" &&
-  grep -q "r_enemyskincolor" "$repo/app/Q1NativeOnboardingViews.swift" &&
+  grep -q "cl_independentPhysics" "$repo/scripts/q1-metal.zsh" &&
+  grep -q "r_enemyskincolor" "$repo/scripts/q1-metal.zsh" &&
   grep -q -- "-condebug" "$repo/app/Q1NativeOnboardingModel.swift" &&
   grep -q "Q1M_STATS" "$repo/app/Q1NativeOnboardingModel.swift" &&
   grep -q "Q1M_FLIP_TRACE" "$repo/app/Q1NativeOnboardingModel.swift"
