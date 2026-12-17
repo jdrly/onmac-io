@@ -108,7 +108,7 @@ enum LauncherReleaseMarkdownParser {
   }
 
   private static func stripBulletPrefix(_ line: String) -> String? {
-    for prefix in ["- ", "* ", "\u{2022} "] {
+    for prefix in ["- ", "* ", "+ ", "\u{2022} "] {
       if line.hasPrefix(prefix) {
         return String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
       }
@@ -131,6 +131,13 @@ enum LauncherReleasesState: Equatable, Sendable {
   case loaded(entries: [LauncherReleaseEntry], stale: Bool = false)
   case empty
   case failed(message: String, cached: [LauncherReleaseEntry] = [])
+
+  var entries: [LauncherReleaseEntry] {
+    switch self {
+    case .loaded(let entries, _), .failed(_, let entries), .loading(let entries): return entries
+    case .idle, .empty: return []
+    }
+  }
 }
 
 struct LauncherReleasesModel {
@@ -140,6 +147,27 @@ struct LauncherReleasesModel {
   let githubURL: URL
   let onRetry: (@MainActor () -> Void)?
 
+  static func github(profile: LauncherProfile, offeredVersion: String?) -> Self {
+    Self(
+      state: .idle,
+      installedVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+      offeredVersion: offeredVersion,
+      githubURL: profile.releasesFallbackURL
+    )
+  }
+
+  func link(for state: LauncherReleasesState) -> URL {
+    guard let version = offeredVersion ?? installedVersion else { return githubURL }
+    return state.entries.first { $0.version == version }?.url ?? githubURL
+  }
+
+  func missingVersions(in entries: [LauncherReleaseEntry]) -> [String] {
+    let installed = installedVersion == offeredVersion ? nil : installedVersion
+    return [offeredVersion, installed].compactMap { $0 }.filter { version in
+      !entries.contains { $0.version == version }
+    }
+  }
+
   init(
     state: LauncherReleasesState,
     installedVersion: String? = nil,
@@ -148,8 +176,12 @@ struct LauncherReleasesModel {
     onRetry: (@MainActor () -> Void)? = nil
   ) {
     self.state = state
-    self.installedVersion = installedVersion
-    self.offeredVersion = offeredVersion
+    func version(_ raw: String?) -> String? {
+      guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+      return value
+    }
+    self.installedVersion = version(installedVersion)
+    self.offeredVersion = version(offeredVersion)
     self.githubURL = githubURL
     self.onRetry = onRetry
   }
@@ -167,6 +199,18 @@ struct LauncherReleasesDrawerView: View {
   @Environment(\.launcherPalette) private var palette
   @Environment(\.colorSchemeContrast) private var contrast
 
+  @State private var response: LauncherReleasesState = .loading()
+  @State private var attempt = 0
+
+  private var state: LauncherReleasesState {
+    model.state == .idle ? response : model.state
+  }
+
+  private var retry: (@MainActor () -> Void)? {
+    guard model.state == .idle else { return model.onRetry }
+    return { attempt += 1 }
+  }
+
   private var footerCaption: String? {
     guard let installed = model.installedVersion, !installed.isEmpty else { return nil }
     return "Installed version \(installed)"
@@ -183,7 +227,7 @@ struct LauncherReleasesDrawerView: View {
       onClose: onClose,
       bodyContent: {
         VStack(alignment: .leading, spacing: 20) {
-          switch model.state {
+          switch state {
           case .idle:
             loadingBanner("Loading release notes...")
 
@@ -199,12 +243,19 @@ struct LauncherReleasesDrawerView: View {
                 symbolName: "clock.arrow.circlepath",
                 tone: .warning,
                 text: "Showing cached release notes.",
-                retry: model.onRetry
+                retry: retry
               )
             }
             if entries.isEmpty {
               emptyState
             } else {
+              let missing = model.missingVersions(in: entries)
+              if !missing.isEmpty {
+                statusBanner(
+                  symbolName: "doc.text.magnifyingglass", tone: .warning,
+                  text: "No release found for " + missing.joined(separator: ", ") + ".", retry: retry
+                )
+              }
               releasesList(entries)
             }
 
@@ -216,7 +267,7 @@ struct LauncherReleasesDrawerView: View {
               symbolName: "exclamationmark.triangle",
               tone: .danger,
               text: message,
-              retry: model.onRetry
+              retry: retry
             )
             if !cached.isEmpty {
               releasesList(cached)
@@ -228,10 +279,19 @@ struct LauncherReleasesDrawerView: View {
         LauncherDrawerFooterButton(
           title: "View on GitHub",
           symbolName: "arrow.up.right",
-          action: { onOpenURL(model.githubURL) }
+          action: { onOpenURL(model.link(for: state)) }
         )
       }
     )
+    .task(id: attempt) {
+      guard model.state == .idle else { return }
+      response = .loading(cached: response.entries)
+      if let result = await LauncherReleaseClient.shared.load(
+        profile: profile, offered: model.offeredVersion, installed: model.installedVersion
+      ), !Task.isCancelled {
+        response = result
+      }
+    }
   }
 
   private func loadingBanner(_ message: String) -> some View {
@@ -251,7 +311,7 @@ struct LauncherReleasesDrawerView: View {
           .font(.system(size: 13.5, weight: .regular))
           .foregroundStyle(palette.textMuted)
           .fixedSize(horizontal: false, vertical: true)
-        if let onRetry = model.onRetry {
+        if let onRetry = retry {
           Button("Try again", action: onRetry)
             .buttonStyle(LauncherDrawerPillButtonStyle())
         }

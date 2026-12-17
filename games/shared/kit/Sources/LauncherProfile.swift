@@ -14,6 +14,7 @@ enum LauncherShellMetrics {
   static let headingY: CGFloat = 172
   static let logoY: CGFloat = 176
   static let bodyOffsetBelowLogo: CGFloat = 18
+  static let patchNotesButtonY: CGFloat = 336
   static let patchNotesButtonHeight: CGFloat = 36
   static let actionsY: CGFloat = 520
   static let actionsHeight: CGFloat = 52

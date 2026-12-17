@@ -222,7 +222,7 @@ struct KitMenuItem {
   var separator = false
   var action: () -> Void = {}
 
-  static let divider = KitMenuItem(separator: true)
+  static var divider: KitMenuItem { KitMenuItem(separator: true) }
 }
 
 // The view a menu opens under, and what the open menu's entries call

@@ -86,6 +86,14 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test shared launcher release history (Swift 6)
+        run: zsh ../shared/kit/test-releases.zsh "$RUNNER_TEMP/kit"
+      - name: Save patch notes renders
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: patch-notes
+          path: ${{ runner.temp }}/kit/*.png
+          if-no-files-found: error
       - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
         run: |
           {

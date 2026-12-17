@@ -418,12 +418,14 @@ struct LauncherStageColumnView: View {
       }
 
       if let bodyText = stage.bodyText {
+        let isOffer = stage.inlinePill?.kind == .patchNotes
         Text(bodyText)
-          .font(.system(size: 14.5, weight: .regular))
+          .font(.system(size: isOffer ? 16 : 14.5, weight: .regular))
           .lineSpacing(4)
           .foregroundStyle(stage.bodyTone.color(in: palette))
           .fixedSize(horizontal: false, vertical: true)
           .padding(.bottom, 14)
+          .frame(minHeight: isOffer ? LauncherShellMetrics.patchNotesButtonY - bodyTopY - 8 : nil, alignment: .topLeading)
       }
 
       if let footnoteText = stage.footnoteText {
@@ -881,32 +883,26 @@ private struct LauncherInlinePillView: View {
   @State private var hovered = false
 
   var body: some View {
-    let tapAction: (@MainActor () -> Void)? = pill.kind == .patchNotes
-      ? {
+    if pill.kind == .patchNotes {
+      Button {
         pill.action?()
         onOpenPatchNotes()
+      } label: {
+        pillContent
       }
-      : pill.action
-
-    if let tapAction {
-      if pill.kind == .patchNotes {
-        Button(action: tapAction) {
-          pillContent
-        }
-        .buttonStyle(.plain)
-        .disabled(!pill.enabled)
-        .opacity(pill.enabled ? 1 : 0.45)
-        .onHover { hovered = $0 }
-        .focused(focus, equals: .stagePatchNotes)
-      } else {
-        Button(action: tapAction) {
-          pillContent
-        }
-        .buttonStyle(.plain)
-        .disabled(!pill.enabled)
-        .opacity(pill.enabled ? 1 : 0.45)
-        .onHover { hovered = $0 }
+      .buttonStyle(.plain)
+      .disabled(!pill.enabled)
+      .opacity(pill.enabled ? 1 : 0.45)
+      .onHover { hovered = $0 }
+      .focused(focus, equals: .stagePatchNotes)
+    } else if let action = pill.action {
+      Button(action: action) {
+        pillContent
       }
+      .buttonStyle(.plain)
+      .disabled(!pill.enabled)
+      .opacity(pill.enabled ? 1 : 0.45)
+      .onHover { hovered = $0 }
     } else {
       pillContent
     }
