@@ -1207,7 +1207,9 @@ put_firststart() {
   mkdir -p "$bin" "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "the first-start window does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
-  for f in "$from"/Resources/Art/ql-*(N.); do cp -f "$f" "$res/Art/"; done
+  for f in ql-background.jpg ql-logo.png; do
+    [[ ! -f "$from/Resources/Art/$f" ]] || cp -f "$from/Resources/Art/$f" "$res/Art/$f"
+  done
   cp -p "$here/ql-native.zsh" "$res/scripts/ql-native.zsh" || die "scripts/ql-native.zsh does not copy into the bundle"
   local csrc="$here/common.zsh"; [[ -f "$csrc" ]] || csrc="$SHARED/scripts/common.zsh"
   cp -p "$csrc" "$res/scripts/common.zsh" || die "scripts/common.zsh does not copy into the bundle"
@@ -1451,10 +1453,12 @@ audit_no_glmt_bins() {
 bundle_stamp() {
   local -a inputs=(
     "$SHARED"/kit/Sources/*.swift(N) "$SHARED"/kit/Resources/Fonts/*(N.)
+    "$SHARED"/kit/launcher-sources.list(N.)
     "$ROOT"/app/{*.swift,tools/*.swift,build.zsh}(N)
-    "$ROOT"/docs/design-assets/ql-steam-*(N)
+    "$ROOT"/app/Resources/Art/ql-background.jpg(N.)
+    "$ROOT"/app/Resources/Art/ql-logo.png(N.)
     "$ROOT"/release/AppIcon.icon/**/*(N.)
-    "$SHARED"/applauncher/applauncher{.c,_handover.h}
+    "$SHARED"/applauncher/applauncher{.c,_handover.h} "$SHARED"/applauncher/LICENSE(N.)
     "$ROOT"/scripts/ql-native.zsh
     "$SHARED"/scripts/{common,platform,sparkle}.zsh
     "$QLN_SDL"/lib/libSDL3*.dylib(N.) "$QLN_APP_RES/launcher.conf"
@@ -3596,7 +3600,6 @@ verify() {
         for f in "${(@f)changed}"; do
           case "$f" in
             scripts/*release*|release/*) gates+=(bundle release) ;;
-            docs/design-assets/ql-*) gates+=(bundle) ;;
             docs/*|*.md|'') gates+=(docs) ;;
             app/*) gates+=(bundle firststart) ;;
             renderermtl/shaders*|renderermtl/mtl_shaders.*|renderermtl/tools/*) gates+=(renderer shaders) ;;

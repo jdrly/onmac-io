@@ -193,22 +193,34 @@ print -r -- "\$*" >>"$box/qln-calls"
 case "\${1:-}" in
   source)
     ready=\$(cat "$box/qln-ready" 2>/dev/null || print 1)
+    src=\$(cat "$box/qln-source" 2>/dev/null || print depot)
     hud=\$(cat "$box/qln-hud" 2>/dev/null || print 0)
     fps=\$(cat "$box/qln-fps" 2>/dev/null || print config)
     skip=\$(cat "$box/qln-skip" 2>/dev/null || print 0)
     dbg=\$(cat "$box/qln-dbg" 2>/dev/null || print 0)
     imported=\$(cat "$box/qln-imported-cfg" 2>/dev/null || true)
     print -r -- "ready=\$ready"
-    print -r -- "source=\$([[ "\$ready" == 1 ]] && print depot || true)"
-    print -r -- "in_use_path=\$([[ "\$ready" == 1 ]] && print "$box/qln-depot" || true)"
-    print -r -- "in_use_label=\$([[ "\$ready" == 1 ]] && print 'Steam (macOS)' || true)"
-    print -r -- "depot=\$([[ "\$ready" == 1 ]] && print found || print absent)"
-    print -r -- "depot_dir=$box/qln-depot"
-    print -r -- "depot_copied=\$ready"
+    print -r -- "source=\$([[ "\$ready" == 1 ]] && print "\$src" || true)"
+    if [[ "\$src" == folder ]]; then
+      print -r -- "in_use_path=\$([[ "\$ready" == 1 ]] && print "$box/qln-folder-a" || true)"
+      print -r -- "in_use_label=\$([[ "\$ready" == 1 ]] && print 'Existing Quake Live folder' || true)"
+      print -r -- "depot=absent"
+      print -r -- "depot_dir=$box/qln-depot"
+      print -r -- "depot_copied=0"
+      print -r -- "folder=$box/qln-folder-a"
+      print -r -- "folder_state=\$([[ "\$ready" == 1 ]] && print ok || print none)"
+      print -r -- "folder_message=\$([[ "\$ready" == 1 ]] && print 'pak00.pk3 and bin.pk3 found.' || true)"
+    else
+      print -r -- "in_use_path=\$([[ "\$ready" == 1 ]] && print "$box/qln-depot" || true)"
+      print -r -- "in_use_label=\$([[ "\$ready" == 1 ]] && print 'Steam (macOS)' || true)"
+      print -r -- "depot=\$([[ "\$ready" == 1 ]] && print found || print absent)"
+      print -r -- "depot_dir=$box/qln-depot"
+      print -r -- "depot_copied=\$ready"
+      print -r -- "folder_state=none"
+    fi
     print -r -- "data_binpk3=1"
     print -r -- "data_webpak=1"
     print -r -- "steam=absent"
-    print -r -- "folder_state=none"
     print -r -- "home_config_present=\$([[ -n "\$imported" ]] && print yes || print no)"
     print -r -- "home_config_dir=$box/qln-home/baseq3"
     print -r -- "detected_config_dir=$box/qln-old-cfg/baseq3"
@@ -249,6 +261,17 @@ case "\${1:-}" in
     print -r -- "\${QLN_SCREEN_LIMIT:-}" >"$box/qln-screen-limit"
     print -r -- "zip" >"$box/collected.zip"
     print -r -- "$box/collected.zip" ;;
+  check)
+    print -r -- "folder=\$3"
+    if [[ -f "\$3/baseq3/pak00.pk3" ]]; then
+      print -r -- "folder_state=ok"
+      print -r -- "folder_message=pak00.pk3 and bin.pk3 found."
+      print -r -- "folder_binpk3=1"
+    else
+      print -r -- "folder_state=missing"
+      print -r -- "folder_message=No pak00.pk3 in that folder."
+      print -r -- "folder_binpk3=0"
+    fi ;;
   import-config)
     src=\${2:-$box/qln-old-cfg/baseq3}
     print -r -- "\$src" >"$box/qln-imported-cfg"
@@ -257,13 +280,23 @@ esac
 QLNSCRIPT
 chmod +x "$box/qln-script"
 qln_reset() {
-  rm -f "$box/handed" "$box/qln-ready" "$box/qln-hud" "$box/qln-fps" "$box/qln-skip" "$box/qln-dbg" "$box/qln-imported-cfg" "$box/qln-screen-limit" "$box/collected.zip"
+  rm -f "$box/handed" "$box/qln-ready" "$box/qln-source" "$box/qln-hud" "$box/qln-fps" "$box/qln-skip" "$box/qln-dbg" "$box/qln-imported-cfg" "$box/qln-screen-limit" "$box/collected.zip"
   rm -rf "$box/qln-logs"
   : >"$box/qln-calls"
 }
 qln_drive() {
   env -u QLN_WORK FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$box/qln-script" "$bin" --drive "$@"
 }
+
+qln_reset
+mkdir -p "$box/qln-folder-a/baseq3" "$box/qln-folder-b/baseq3" "$box/qln-folder-empty"
+: >"$box/qln-folder-a/baseq3/pak00.pk3"
+: >"$box/qln-folder-b/baseq3/pak00.pk3"
+print -r -- folder >"$box/qln-source"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_OTHER_FOLDER="$box/qln-folder-b" FIRSTSTART_INVALID_FOLDER="$box/qln-folder-empty" qln_drive cancel-source-change >"$box/out-cancel-source" 2>&1 || code=$?
+ok "ql-native cancel-source-change: Back after picking another folder hands over without importing it" eval '
+  [[ "$code" == 0 ]] && grep -qx "APPLAUNCHER_PLAY=1" "$box/handed" &&
+  ! grep -q "^use " "$box/qln-calls"'
 
 qln_reset
 touch "$box/slow-save"
