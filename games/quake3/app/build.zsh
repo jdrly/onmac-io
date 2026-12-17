@@ -6,19 +6,21 @@ shared="${repo:h}/shared"
 [[ "$(uname -s)" == Darwin ]] || { print -u2 "this builds on a Mac"; exit 1; }
 build="$here/.build"
 rm -rf "$build/Resources"
-mkdir -p "$build/Resources/Fonts" "$build/Resources/Art"
+mkdir -p "$build/Resources/Fonts" "$build/Resources/Art" "$build/Resources/Licenses"
 cp "$shared"/kit/Resources/Fonts/*.ttf "$build/Resources/Fonts/"
+[[ ! -f "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] || cp "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$build/Resources/Licenses/BarlowCondensed-OFL.txt"
+[[ ! -f "$shared/applauncher/LICENSE" ]] || cp "$shared/applauncher/LICENSE" "$build/Resources/Licenses/applauncher-LGPL-2.1.txt"
+[[ ! -f "$repo/work/q3-native/src/quake3e/COPYING.txt" ]] || cp "$repo/work/q3-native/src/quake3e/COPYING.txt" "$build/Resources/Licenses/Quake3e-GPL-2.0.txt"
+[[ ! -f "$repo/work/q3-native/src/sdl3/LICENSE.txt" ]] || cp "$repo/work/q3-native/src/sdl3/LICENSE.txt" "$build/Resources/Licenses/SDL3-zlib.txt"
 
-hero="$repo/docs/design-assets/q3-steam-library-hero.jpg"
-logo="$repo/docs/design-assets/q3-steam-logo.png"
-art_status="typographic header"
-if [[ -f "$hero" && -f "$logo" ]]; then
-  cp "$hero" "$logo" "$build/Resources/Art/"
-  art_status="q3 art"
-elif [[ -f "$hero" || -f "$logo" ]]; then
-  print -u2 "docs/design-assets has one of q3's two pictures and not the other"
+bg="$here/Resources/Art/q3-background.jpg"
+logo="$here/Resources/Art/q3-logo.png"
+[[ -f "$bg" && -f "$logo" ]] || {
+  print -u2 "missing Q3 launcher artwork in $here/Resources/Art (expected q3-background.jpg and q3-logo.png)"
   exit 1
-fi
+}
+cp "$bg" "$logo" "$build/Resources/Art/"
+art_status="q3 art"
 
 if [[ -n "${Q3N_SPARKLE:-}" ]]; then
   sparkle="$Q3N_SPARKLE"
@@ -34,6 +36,7 @@ fi
   print -u2 "no Sparkle.framework in $sparkle: set Q3N_SPARKLE=<unpacked archive> or run scripts/release/sparkle.zsh"
   exit 1
 }
+[[ ! -f "$sparkle/LICENSE" ]] || cp "$sparkle/LICENSE" "$build/Resources/Licenses/Sparkle-LICENSE.txt"
 
 rm -rf "$build/Frameworks"
 mkdir -p "$build/Frameworks"
@@ -50,6 +53,18 @@ if [[ "${Q3N_SWIFT6:-0}" == 1 ]]; then
   swift_flags+=(-swift-version 6 -warnings-as-errors)
 fi
 
+kit_sources=(
+  "$shared/kit/Sources/Backend.swift"
+  "$shared/kit/Sources/Controls.swift"
+  "$shared/kit/Sources/Rows.swift"
+  "$shared/kit/Sources/Theme.swift"
+  "$shared/kit/Sources/Tokens.swift"
+  "$shared/kit/Sources/Window.swift"
+)
+while IFS= read -r src; do
+  [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
+done < "$shared/kit/launcher-sources.list"
+
 build_log="$build/swiftc.log"
 swiftc "${swift_flags[@]}" \
   -import-objc-header "$shared/applauncher/applauncher_handover.h" \
@@ -57,12 +72,7 @@ swiftc "${swift_flags[@]}" \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   -o "$build/FirstStart" \
-  "$shared/kit/Sources/Backend.swift" \
-  "$shared/kit/Sources/Controls.swift" \
-  "$shared/kit/Sources/Rows.swift" \
-  "$shared/kit/Sources/Theme.swift" \
-  "$shared/kit/Sources/Tokens.swift" \
-  "$shared/kit/Sources/Window.swift" \
+  "${kit_sources[@]}" \
   "$here/Q3Theme.swift" \
   "$here/Q3NativeUpdates.swift" \
   "$here/Q3NativeOnboardingModel.swift" \

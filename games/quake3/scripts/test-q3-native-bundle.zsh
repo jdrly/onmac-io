@@ -457,6 +457,7 @@ seta r_glDriver "opengl32"
 seta custom_user_cvar "keepme"
 CFG
 rm -f "$q3home/baseq3/q3config.cfg.bak"
+is "before apply-defaults: pro_defaults_applied is empty" "$(value pro_defaults_applied)" ""
 ok "apply-defaults updates baseq3/q3config.cfg with pro defaults, crisp graphics, backs up .bak, and preserves player model/binds/sensitivity/name (zero perl/python)" eval '
   out=$(PATH="$box/no-runtimes:$PATH" q apply-defaults) &&
   has "$out" "applied pro defaults" &&
@@ -507,6 +508,7 @@ ok "apply-defaults updates baseq3/q3config.cfg with pro defaults, crisp graphics
 ok "second apply-defaults preserves original baseq3/q3config.cfg.bak" eval '
   PATH="$box/no-runtimes:$PATH" q apply-defaults >/dev/null &&
   grep -qF '\''seta cg_enemyModel "keel/pm"'\'' "$q3home/baseq3/q3config.cfg.bak"'
+is "after apply-defaults: pro_defaults_applied=1" "$(value pro_defaults_applied)" "1"
 
 cat >"$q3home/osp/q3config.cfg" <<'OSPCFG'
 bind w "+back"
@@ -644,7 +646,7 @@ ok "source emits every backend contract key consumed by Q3NativeOnboardingModel 
            folder folder_state folder_message folder_paks folder_missionpack \
            import_bytes import_total home_dir mods_dir mod_selected mods_count mods_ids mods_list \
            mod_catalog mod_catalog_installed mod_catalog_available \
-           home_config_present home_config_dir detected_config_dir detected_config_label detected_config_count imported_config_from \
+           home_config_present home_config_dir detected_config_dir detected_config_label detected_config_count imported_config_from pro_defaults_applied \
            pref_fps pref_metal_hud pref_skip_launcher pref_debug_logging pref_mod busy; do
     print -r -- "$source_out" | grep -q "^${k}=" || return 1
   done'
@@ -824,6 +826,8 @@ ok "relocated shared bundle: fs_basepath, fs_homepath, cl_renderer, com_maxfps, 
 fs="$box/firststart build"
 mkdir -p "$fs/Resources/Fonts" "$fs/Resources/Art"
 print x >"$fs/Resources/Fonts/BarlowCondensed.ttf"
+print x >"$fs/Resources/Art/q3-background.jpg"
+print x >"$fs/Resources/Art/q3-logo.png"
 print x >"$fs/Resources/Art/q3-steam-logo.png"
 print x >"$fs/Resources/Art/q3-steam-library-hero.jpg"
 print x >"$fs/Resources/Art/ql-steam-logo.png"
@@ -858,11 +862,10 @@ chmod +x "$fs/FirstStart"
 
 ok "bundle-window refuses when Q3N_FIRSTSTART=0 and creates nothing" eval '! Q3N_FIRSTSTART=0 q bundle-window "$box/no-win.app" && [[ ! -e "$box/no-win.app" ]]'
 bw="$box/bw-only/Quake3Native.app"
-ok "bundle-window stages FirstStart, q3-* Art only, first-start.conf, and q3-native.zsh + common.zsh" eval '
+ok "bundle-window stages FirstStart, q3-background.jpg + q3-logo.png Art only, first-start.conf, and q3-native.zsh + common.zsh" eval '
   Q3N_FIRSTSTART="$fs" q bundle-window "$bw" &&
   [[ -x "$bw/Contents/MacOS/FirstStart" &&
-     -f "$bw/Contents/Resources/Art/q3-steam-logo.png" &&
-     ! -e "$bw/Contents/Resources/Art/ql-steam-logo.png" &&
+     "$(ls -1 "$bw/Contents/Resources/Art" | LC_ALL=C sort | tr "\n" ",")" == "q3-background.jpg,q3-logo.png," &&
      "$(tr "\n" "|" <"$bw/Contents/Resources/first-start.conf")" == "game=quake3|script=scripts/q3-native.zsh|" &&
      "$(ls -1 "$bw/Contents/Resources/scripts" | LC_ALL=C sort | tr "\n" ",")" == "common.zsh,q3-native.zsh," ]]'
 
@@ -944,11 +947,12 @@ ok "firststart_dir defaults to app/.build when Q3N_FIRSTSTART is unset and skips
 
 sandbox="$box/verify"
 ln -sfn "$shared" "$box/shared"
-mkdir -p "$sandbox"/{scripts/release,app,q3mtl,release}
+mkdir -p "$sandbox"/{scripts/release,app/Resources/Art,q3mtl,release}
 cp "$here/q3-native.zsh" "$sandbox/scripts/"
 cp "$shared/scripts"/{common,platform}.zsh "$sandbox/scripts/"
 cp "$here"/release/{quake3-native.zsh,quake3-native.entitlements.plist} "$sandbox/scripts/release/"
 cp "$shared/scripts/sparkle.zsh" "$sandbox/scripts/release/"
+cp "$repo/app/Resources/Art/q3-background.jpg" "$repo/app/Resources/Art/q3-logo.png" "$sandbox/app/Resources/Art/"
 touch "$sandbox/app/build.zsh"
 git -C "$sandbox" init -q
 git -C "$sandbox" add .
@@ -1014,8 +1018,10 @@ ok "fast restage enforces release_check" eval '! restage'
 rm "$sandbox/Game.app/Contents/MacOS/libglmt.dylib"
 print changed >"$sandbox/app/App.swift"
 ok "Swift change rebuilds launcher" eval 'restage && [[ "$(grep -c built "$sandbox/launches")" == 2 ]]'
+print changed >>"$sandbox/app/Resources/Art/q3-background.jpg"
+ok "Art change invalidates template stamp and rebuilds launcher" eval 'restage && [[ "$(grep -c built "$sandbox/launches")" == 3 ]]'
 print changed >>"$sandbox/Game.app/Contents/Resources/launcher.conf"
-ok "launcher mismatch falls back" eval 'restage && [[ "$(grep -c built "$sandbox/launches")" == 3 ]]'
+ok "launcher mismatch falls back" eval 'restage && [[ "$(grep -c built "$sandbox/launches")" == 4 ]]'
 
 sign_log="$box/codesign.calls"
 sign_stub="$box/stub-codesign"

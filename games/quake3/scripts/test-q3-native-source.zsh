@@ -821,6 +821,56 @@ assert logo_sha == "c6d0ac3e3ca3526da0ae8066a8689ea0d7894b3c292d45a305f0680b3081
 assert logo_sha in art_text, "logo sha256 missing from ART.md"
 PY
 
+ok "Q3 unified launcher artwork (q3-background.jpg and q3-logo.png), ART.md, shared shell, and copy guardrails pass" python3 -B - "$repo" <<'PY'
+import hashlib, pathlib, re, struct, sys
+
+root = pathlib.Path(sys.argv[1])
+bg = root / "app/Resources/Art/q3-background.jpg"
+logo = root / "app/Resources/Art/q3-logo.png"
+
+bg_bytes = bg.read_bytes()
+assert bg_bytes.startswith(b"\xff\xd8"), "q3-background.jpg is not a JPEG"
+bg_sha = hashlib.sha256(bg_bytes).hexdigest()
+assert bg_sha == "9ceef5314b618dfe49215799e1e1861c9d7224b74ca4065601e0fd8f84d357e0", bg_sha
+
+logo_bytes = logo.read_bytes()
+assert logo_bytes.startswith(b"\x89PNG\r\n\x1a\n"), "q3-logo.png is not a PNG"
+w, h, bd, ct = struct.unpack(">IIBB", logo_bytes[16:26])
+assert (w, h, bd, ct) == (1108, 462, 8, 6), (w, h, bd, ct)
+logo_sha = hashlib.sha256(logo_bytes).hexdigest()
+assert logo_sha == "ebd3b83923a05d23729aa441121f76d9f7c9ba99bfa10085b55fd629624854bc", logo_sha
+
+for rel in ("ART.md", "release/ART.md"):
+    p = root / rel
+    if p.is_file():
+        txt = p.read_text(encoding="utf-8")
+        assert bg_sha in txt, f"q3-background.jpg sha256 missing from {rel}"
+        assert logo_sha in txt, f"q3-logo.png sha256 missing from {rel}"
+
+build_src = (root / "app/build.zsh").read_text(encoding="utf-8")
+assert "Resources/Art/q3-background.jpg" in build_src
+assert "Resources/Art/q3-logo.png" in build_src
+assert "launcher-sources.list" in build_src
+assert not re.search(r"docs/design-assets|docs/designs", build_src), "app/build.zsh must not depend on docs/design*"
+
+script_src = (root / "scripts/q3-native.zsh").read_text(encoding="utf-8")
+assert not re.search(r"docs/design-assets/q3-|docs/designs", script_src), "q3-native.zsh must not depend on docs/design*"
+
+rel_src = (root / "scripts/release/quake3-native.zsh").read_text(encoding="utf-8")
+assert "Resources/Art/q3-background.jpg" in rel_src
+assert "Resources/Art/q3-logo.png" in rel_src
+
+views_src = (root / "app/Q3NativeOnboardingViews.swift").read_text(encoding="utf-8")
+for needle in ("LauncherShellView", "LauncherProfile.q3", "LauncherReleasesModel.github", "Performance HUD", "Quake III Arena", "Q3NativeWindowLevel"):
+    assert needle in views_src, f"missing {needle!r} in Q3NativeOnboardingViews.swift"
+assert "Metal Performance HUD" not in views_src
+for literal in re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', views_src):
+    assert not re.search(r"\bmetal\b", literal, re.I), f"redundant Metal UI copy in Q3NativeOnboardingViews.swift: {literal!r}"
+for swift_file in (root / "app").glob("*.swift"):
+    txt = swift_file.read_text(encoding="utf-8")
+    assert "LAUNCHER_PREVIEW" not in txt, f"LAUNCHER_PREVIEW found in {swift_file.name}"
+PY
+
 ok "Q3NativeOnboardingModel backend key contract and UI zero-jargon checks pass" python3 -B - "$repo/app" "$repo/scripts/q3-native.zsh" <<'PY'
 import pathlib, re, sys
 

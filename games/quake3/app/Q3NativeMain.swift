@@ -42,7 +42,7 @@ struct Q3NativeApp: App {
     Window(Q3NativeArt.name, id: "first-start") {
       Q3NativeOnboardingWindow(model: model)
         .underTitleBar()
-        .containerBackground(Theme.q3.bg, for: .window)
+        .containerBackground(LauncherProfile.q3.palette.base, for: .window)
         .preferredColorScheme(.dark)
         .onAppear {
           model.start()
@@ -53,7 +53,11 @@ struct Q3NativeApp: App {
         }
     }
     .windowStyle(.hiddenTitleBar)
-    .windowResizability(.contentSize)
+    .defaultSize(
+      width: LauncherShellMetrics.referenceWidth,
+      height: LauncherShellMetrics.referenceHeight
+    )
+    .windowResizability(.contentMinSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
@@ -189,6 +193,8 @@ enum Q3NativeMain {
       Q3NativeRender.run(into: URL(fileURLWithPath: arguments[i + 1]))
     } else if let i = arguments.firstIndex(of: "--drive"), i + 1 < arguments.count {
       Q3NativeDrive.run(mode: arguments[i + 1])
+    } else if arguments.contains("--test-handover") {
+      Q3NativeDrive.run(mode: "skip-launcher")
     } else if arguments.contains("--check-updates") {
       Q3NativeUpdates.check()
     } else {
@@ -251,6 +257,7 @@ enum Q3NativeRender {
     let readyDepot = empty.merging([
       "ready": "1",
       "source": "depot",
+      "data": "~/Library/Application Support/Quakes on Mac/games/quake3/data/current",
       "baseq3_ready": "1",
       "baseq3_paks": "9",
       "in_use_path": depotDir,
@@ -286,6 +293,7 @@ enum Q3NativeRender {
 
     let readyDebugAndConfig = readyWithMods.merging([
       "home_config_present": "yes",
+      "pro_defaults_applied": "1",
       "imported_config_from": "\(steamCommonDir)/baseq3",
       "detected_config_dir": "\(steamCommonDir)/baseq3",
       "detected_config_label": "Steam (macOS)",
@@ -332,29 +340,145 @@ enum Q3NativeRender {
       stable: false
     )
 
+    let samplePatchNotes = LauncherReleasesModel(
+      state: .loaded(entries: [
+        LauncherReleaseEntry(
+          id: "quake3-v1.0.1",
+          tagName: "quake3-v1.0.1",
+          version: "1.0.1",
+          title: "Quake III Arena 1.0.1",
+          badge: .available,
+          url: LauncherProfile.q3.releasesFallbackURL,
+          blocks: LauncherReleaseMarkdownParser.parse(
+            "- Find CPMA Discord and community sites in Social.\n- Switch mods, FPS cap, and active config from the unified launcher.\n- Read patch notes before installing an update."
+          )
+        ),
+        LauncherReleaseEntry(
+          id: "quake3-v1.0.0",
+          tagName: "quake3-v1.0.0",
+          version: "1.0.0",
+          title: "Quake III Arena 1.0.0",
+          badge: .installed,
+          url: LauncherProfile.q3.releasesFallbackURL,
+          blocks: LauncherReleaseMarkdownParser.parse(
+            "- Import Quake III Arena and Team Arena from Steam or an existing folder.\n- Install CPMA, OSP, and DeFRaG directly from the mod catalog.\n- Run natively on Apple silicon with 125 FPS classic or Uncapped frame rates."
+          )
+        ),
+      ]),
+      installedVersion: "1.0.0",
+      offeredVersion: "1.0.1",
+      githubURL: LauncherProfile.q3.releasesFallbackURL
+    )
+
     typealias M = Q3NativeOnboardingModel
-    let states: [(String, Q3NativeOnboardingModel)] = [
-      ("q3n-1-first-launch-depot", M(status: empty, choice: .depot, phase: .choices, steamApp: .running)),
-      ("q3n-2-depot-guide-watching", M(status: empty, choice: .depot, phase: .depotGuide(.baseq3), steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)),
-      ("q3n-3-depot-guide-cloning", M(status: empty, choice: .depot, phase: .depotGuide(.baseq3), steamApp: .running, depotSnapshot: readySnap, using: true)),
-      ("q3n-4-ready-baseq3", M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)),
-      ("q3n-5-ready-with-mods", M(status: readyWithMods, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ("q3n-6-team-arena-found", M(status: readyWithTAAvailable, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ("q3n-7-team-arena-depot-guide", M(status: readyDepot, choice: .depot, phase: .depotGuide(.missionpack), steamApp: .running, taDepotSnapshot: watchingTASnap, copiedFeedback: true, openedOn: .depot)),
-      ("q3n-8-steam-library-found", M(status: steamFoundWithConfig, choice: .steam, phase: .choices, steamApp: .running)),
-      ("q3n-9-folder-missing-pak", M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No baseq3/pak0.pk3..pak8.pk3 in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running)),
-      ("q3n-10-first-launch-steam-absent", M(status: empty, choice: .depot, phase: .choices, steamApp: .absent)),
-      ("q3n-11-launch-options-debug-and-imported-config", M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ("q3n-12-importing-and-problems", M(status: steamFoundWithConfig, choice: .steam, phase: .choices, steamApp: .absent, importingConfig: true, collectingLogs: true, problem: "Steam is not installed on this Mac. Install Steam first, then open Steam's console.", configProblem: "Config could not be imported.", prefsProblem: "Launch options could not be saved.")),
-      ("q3n-13-mod-installing", M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, installingModID: "cpma", selectedCatalogModID: "cpma", openedOn: .depot)),
-      ("q3n-14-mod-install-error", M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, selectedCatalogModID: "cpma", modsProblem: "Download failed for CPMA 1.53.", openedOn: .depot)),
-      ("q3n-15-config-synced", M(status: readyWithMods.merging(["home_config_present": "yes"]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, configNotice: "Synced", openedOn: .depot)),
+    let readyModel = M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)
+    let readyModsModel = M(status: readyWithMods, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)
+    let readyConfigModel = M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, configNotice: "Applied", openedOn: .depot)
+
+    let states: [(String, Q3NativeOnboardingWindow)] = [
+      ("q3n-1-first-launch-depot", Q3NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q3n-2-depot-guide-watching", Q3NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .depotGuide(.baseq3), steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)
+      )),
+      ("q3n-3-depot-guide-cloning", Q3NativeOnboardingWindow(
+        model: M(status: empty.merging(["import_bytes": "312000000", "import_total": "492000000"]) { $1 }, choice: .depot, phase: .depotGuide(.baseq3), steamApp: .running, depotSnapshot: readySnap, using: true)
+      )),
+      ("q3n-4-ready-baseq3", Q3NativeOnboardingWindow(model: readyModel)),
+      ("q3n-5-ready-with-mods", Q3NativeOnboardingWindow(model: readyModsModel)),
+      ("q3n-6-team-arena-found", Q3NativeOnboardingWindow(
+        model: M(status: readyWithTAAvailable, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)
+      )),
+      ("q3n-7-team-arena-depot-guide", Q3NativeOnboardingWindow(
+        model: M(status: readyDepot, choice: .depot, phase: .depotGuide(.missionpack), steamApp: .running, taDepotSnapshot: watchingTASnap, copiedFeedback: true, openedOn: .depot)
+      )),
+      ("q3n-8-steam-library-found", Q3NativeOnboardingWindow(
+        model: M(status: steamFoundWithConfig, choice: .steam, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q3n-9-folder-missing-pak", Q3NativeOnboardingWindow(
+        model: M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No baseq3/pak0.pk3..pak8.pk3 in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q3n-10-first-launch-steam-absent", Q3NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .absent),
+        setupStep: .steamAction
+      )),
+      ("q3n-11-welcome", Q3NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+        setupStep: .welcome
+      )),
+      ("q3n-12-settings-graphics", Q3NativeOnboardingWindow(
+        model: readyConfigModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
+      )),
+      ("q3n-13-settings-config", Q3NativeOnboardingWindow(
+        model: M(status: readyWithMods.merging([
+          "home_config_present": "yes",
+          "detected_config_dir": "\(steamCommonDir)/baseq3",
+          "detected_config_label": "Steam (macOS)",
+          "detected_config_count": "2",
+        ]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, configNotice: "Synced", openedOn: .depot),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "config")
+      )),
+      ("q3n-14-settings-game", Q3NativeOnboardingWindow(
+        model: readyModsModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+      )),
+      ("q3n-15-settings-game-mod-installing", Q3NativeOnboardingWindow(
+        model: M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, installingModID: "cpma", selectedCatalogModID: "cpma", openedOn: .depot),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+      )),
+      ("q3n-16-settings-game-mod-error", Q3NativeOnboardingWindow(
+        model: M(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, selectedCatalogModID: "cpma", modsProblem: "Download failed for CPMA 1.53.", openedOn: .depot),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+      )),
+      ("q3n-17-settings-updates", Q3NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "updates")
+      )),
+      ("q3n-18-settings-recovery", Q3NativeOnboardingWindow(
+        model: readyConfigModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "recovery")
+      )),
+      ("q3n-19-social", Q3NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .social)
+      )),
+      ("q3n-20-legal", Q3NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .legal)
+      )),
+      ("q3n-21-license-reader", Q3NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .legal, selectedLicenseID: "gpl2")
+      )),
+      ("q3n-22-update-available", Q3NativeOnboardingWindow(
+        model: readyModel,
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
+      ("q3n-23-patch-notes", Q3NativeOnboardingWindow(
+        model: readyModel,
+        navigation: LauncherNavigationState(activeDrawer: .patchNotes),
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
+      ("q3n-24-folder-verified", Q3NativeOnboardingWindow(
+        model: M(status: empty.merging(["folder": "~/Games/Quake III Arena", "folder_state": "ok", "folder_missionpack": "1", "folder_message": "baseq3 pak0.pk3..pak8.pk3 and Team Arena found."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
     ]
 
-    for (name, model) in states {
+    for (name, view) in states {
       KitPicture.write(
-        Q3NativeOnboardingWindow(model: model),
-        background: Theme.q3.bg,
+        view.frame(
+          width: LauncherShellMetrics.referenceWidth,
+          height: LauncherShellMetrics.referenceHeight
+        ),
+        background: LauncherProfile.q3.palette.base,
         to: folder.appendingPathComponent("\(name).png")
       )
     }
