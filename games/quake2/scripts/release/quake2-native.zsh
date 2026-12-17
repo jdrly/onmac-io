@@ -1,9 +1,10 @@
 GAME=quake2-native
-REPO=jdrly/quake2-on-mac
+REPO=jdrly/onmac-io
+TAG_PREFIX=quake2-v
 APP_NAME="Quake II Native"
 BUNDLE_ID=cz.jandrly.quake2onmac
 APP_VERSION=1.0.0
-FEED_URL=https://github.com/$REPO/releases/latest/download/appcast.xml
+FEED_URL=https://quake2.onmac.io/appcast.xml
 MACOS_MIN=26.5
 NEEDS_COMPONENTS=0
 ENTITLEMENTS=scripts/release/quake2-native.entitlements.plist

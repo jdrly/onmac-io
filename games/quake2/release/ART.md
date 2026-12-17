@@ -1,7 +1,8 @@
 # Quake II Native artwork
 
-The code in this repository is under its open source licences (Q2PRO under [GPL-2.0](LICENSE)
-and `applauncher` under [LGPL-2.1](../shared/applauncher/LICENSE)). Those licences grant no
+The code in this repository is under its open source licences (Q2PRO under [GPL-2.0](LICENSE),
+`applauncher` under [LGPL-2.1](../shared/applauncher/LICENSE), and the shared SwiftUI launcher
+kit under [MIT](../shared/kit/LICENSE)). Those licences grant no
 rights to the artwork or trademarks below. Quake II is a trademark of id Software LLC.
 Bethesda Softworks publishes the game. This project is unofficial and is not made, endorsed,
 or supported by id Software or Bethesda.
@@ -30,10 +31,10 @@ kept in the repository for reference (the README uses the library picture).
 
 ## App icon
 
-The [Liquid Glass icon](release/quake2-native/AppIcon.icon) combines two redrawn vector layers,
-[the crescent](release/quake2-native/AppIcon.icon/Assets/crescent.svg) and
-[the numeral](release/quake2-native/AppIcon.icon/Assets/numeral.svg), as specified in
-[icon.json](release/quake2-native/AppIcon.icon/icon.json). Both follow id Software's
+The [Liquid Glass icon](release/AppIcon.icon) combines two redrawn vector layers,
+[the crescent](release/AppIcon.icon/Assets/crescent.svg) and
+[the numeral](release/AppIcon.icon/Assets/numeral.svg), as specified in
+[icon.json](release/AppIcon.icon/icon.json). Both follow id Software's
 Quake II emblem. The icon contains no bitmap from the game.
 
 The app and repository contain no game data. The optional 1998 demo downloads separately
@@ -43,7 +44,7 @@ and remains under id Software's demo licence.
 
 The [generator](scripts/gen-q2-hud.py) draws the [HUD numbers and text](assets/q2-hud/pics)
 from fonts under the SIL Open Font License 1.1. In Modern, Barlow Condensed Bold
-(© 2017 The Barlow Project Authors, [licence](app/kit/Resources/Fonts/BarlowCondensed-OFL.txt))
+(© 2017 The Barlow Project Authors, [licence](../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt))
 provides the digits. Noto Sans Mono Bold (© 2015 Google LLC,
 [licence](assets/q2-hud/fonts/OFL.txt)) provides the console and menu text.
 The generator draws the cursor, arrows, brackets and sliders from geometric shapes.

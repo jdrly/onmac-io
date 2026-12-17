@@ -678,7 +678,7 @@ ok "compiled applauncher (c): without Q2M_FPS_IN_ARGS default 240 appears exactl
   [[ "$(print -r -- "$fs_play_def" | grep "^arg=" | tail -2)" == $'\''arg=+exec\narg=quakeonmac.cfg'\'' ]] &&
   [[ "$(grep "^=== " "$box/fs-checkout/logs/q2-metal.log" | tail -1)" == *" +set r_maxfps 240 +exec quakeonmac.cfg" ]]'
 
-feed_url="https://github.com/jdrly/quake2-on-mac/releases/latest/download/appcast.xml"
+feed_url="https://quake2.onmac.io/appcast.xml"
 feed_key="AAAAbbbbCCCCdddd1234567890+/="
 feed_app="$box/feed/Q2PROMetal.app"
 ok "FirstStart bundle with feed + key writes Sparkle plist keys and feed lines" \
@@ -731,11 +731,12 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     ROOT="$repo"
     source "$repo/scripts/release/quake2-native.zsh"
     [[ "$GAME" == "quake2-native" ]]
-    [[ "$REPO" == "jdrly/quake2-on-mac" ]]
+    [[ "$REPO" == "jdrly/onmac-io" ]]
+    [[ "$TAG_PREFIX" == "quake2-v" ]]
     [[ "$APP_NAME" == "Quake II Native" ]]
     [[ "$BUNDLE_ID" == "cz.jandrly.quake2onmac" ]]
     [[ "$APP_VERSION" == "1.0.0" ]]
-    [[ "$FEED_URL" == "https://github.com/jdrly/quake2-on-mac/releases/latest/download/appcast.xml" ]]
+    [[ "$FEED_URL" == "https://quake2.onmac.io/appcast.xml" ]]
     [[ "$MACOS_MIN" == "26.5" ]]
     [[ "$NEEDS_COMPONENTS" == "0" ]]
     [[ "$ENTITLEMENTS" == "scripts/release/quake2-native.entitlements.plist" ]]
@@ -801,6 +802,160 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     [[ "$bad_wrong" == *"forbidden glmt"* ]]
     rm -f "$mock_app/Contents/MacOS/libglmt.dylib"
   ' _ "$repo" "$app_mode_bundle"
+
+ok "release-native.zsh validates feeds, TAG_PREFIX defaults, URL_PREFIX, and prefix-scoped draft version checks" \
+  zsh -c '
+    set -euo pipefail
+    rel_script=$1 scratch=$2
+    zsh -n "$rel_script"
+    for fn in release_valid_feed_url release_tag_name release_url_prefix release_latest_for_prefix release_version_newer; do
+      eval "$(sed -n "/^${fn}()/,/^}/p" "$rel_script")"
+    done
+
+    release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io" "quake2-v"
+    release_valid_feed_url "https://quake-live.onmac.io/appcast.xml" "jdrly/onmac-io" "quake-live-v"
+    release_valid_feed_url "https://q.onmac.io/appcast.xml" "jdrly/onmac-io" "q-v"
+    release_valid_feed_url "https://github.com/jdrly/quake3-on-mac/releases/latest/download/appcast.xml" "jdrly/quake3-on-mac" "v"
+    ! release_valid_feed_url "https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml" "jdrly/onmac-io" "quake2-v"
+    ! release_valid_feed_url "https://quake3.onmac.io/appcast.xml" "jdrly/onmac-io" "quake2-v"
+    ! release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io" "v"
+    ! release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io" "quake2"
+    for bad_feed in \
+      "http://quake2.onmac.io/appcast.xml" \
+      "https://github.com/other/repo/releases/latest/download/appcast.xml" \
+      "https://evil.example/appcast.xml" \
+      "https://quake2.onmac.io.evil.example/appcast.xml" \
+      "https://a.b.onmac.io/appcast.xml" \
+      "https://-quake2.onmac.io/appcast.xml" \
+      "https://quake2-.onmac.io/appcast.xml" \
+      "https://.onmac.io/appcast.xml" \
+      "https://QUAKE2.onmac.io/appcast.xml" \
+      "https://quake2.onmac.io/other.xml" \
+      "https://quake2.onmac.io/appcast.xml?x=1"; do
+      ! release_valid_feed_url "$bad_feed" "jdrly/onmac-io" "quake2-v"
+      ! release_valid_feed_url "$bad_feed" "jdrly/onmac-io" "v"
+    done
+
+    [[ "$(release_tag_name "v" "1.0.0")" == "v1.0.0" ]]
+    [[ "$(release_url_prefix "jdrly/quake3-on-mac" "v" "1.0.0")" == "https://github.com/jdrly/quake3-on-mac/releases/download/v1.0.0/" ]]
+    [[ "$(release_tag_name "quake2-v" "1.0.0")" == "quake2-v1.0.0" ]]
+    [[ "$(release_url_prefix "jdrly/onmac-io" "quake2-v" "1.0.0")" == "https://github.com/jdrly/onmac-io/releases/download/quake2-v1.0.0/" ]]
+
+    mkdir -p "$scratch/bin"
+    cat >"$scratch/bin/gh" <<'\''GH'\''
+#!/bin/sh
+if [ "${MOCK_GH_FAIL:-0}" = 1 ]; then
+  echo "network error" >&2
+  exit 1
+fi
+cat <<'\''JSON'\''
+[
+  {"tagName":"quake1-v2.0.0","isDraft":false,"isPrerelease":false},
+  {"tagName":"quake2-v9.0.0","isDraft":true,"isPrerelease":false},
+  {"tagName":"quake2-v8.0.0","isDraft":false,"isPrerelease":true},
+  {"tagName":"quake2-v1.9.0","isDraft":false,"isPrerelease":false},
+  {"tagName":"quake2-v1.10.0","isDraft":false,"isPrerelease":false},
+  {"tagName":"quake2-v1.2.0","isDraft":false,"isPrerelease":false},
+  {"tagName":"quake2-v-notes","isDraft":false,"isPrerelease":false},
+  {"tagName":"v1.2.0","isDraft":false,"isPrerelease":false}
+]
+JSON
+GH
+    chmod +x "$scratch/bin/gh"
+    PATH="$scratch/bin:$PATH"
+
+    latest_q2=$(release_latest_for_prefix "jdrly/onmac-io" "quake2-v")
+    [[ "$latest_q2" == "quake2-v1.10.0" ]]
+    release_version_newer "$latest_q2" "quake2-v" "1.10.1"
+    release_version_newer "$latest_q2" "quake2-v" "2.0.0"
+    ! release_version_newer "$latest_q2" "quake2-v" "1.10.0"
+    ! release_version_newer "$latest_q2" "quake2-v" "1.9.0"
+
+    latest_legacy=$(release_latest_for_prefix "jdrly/quake3-on-mac" "v")
+    [[ "$latest_legacy" == "v1.2.0" ]]
+    release_version_newer "$latest_legacy" "v" "1.2.1"
+    ! release_version_newer "$latest_legacy" "v" "1.2.0"
+    ! release_version_newer "$latest_legacy" "v" "1.1.0"
+
+    latest_empty=$(release_latest_for_prefix "jdrly/onmac-io" "quake3-v")
+    [[ -z "$latest_empty" ]]
+    release_version_newer "$latest_empty" "quake3-v" "1.0.0"
+
+    ! MOCK_GH_FAIL=1 release_latest_for_prefix "jdrly/onmac-io" "quake2-v"
+  ' _ "$shared/scripts/release-native.zsh" "$box/release-native-unit"
+
+ok "release-native.zsh accepts Q2 monorepo config, Q3/QL legacy configs, and rejects bad feed/tag configs" \
+  zsh -c '
+    set -euo pipefail
+    rel_script=$1 q2_root=$2 scratch=$3
+    mkdir -p "$scratch/bin"
+    cat >"$scratch/bin/uname" <<'\''UNAME'\''
+#!/bin/sh
+if [ "$1" = "-m" ]; then echo x86_64; else echo Linux; fi
+UNAME
+    chmod +x "$scratch/bin/uname"
+
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$q2_root" zsh "$rel_script" quake2-native 2>&1 || true)
+    [[ "$out" == *"Apple Silicon Mac"* ]]
+
+    q3_root="${q2_root:h}/quake3"
+    if [[ -f "$q3_root/scripts/release/quake3-native.zsh" ]]; then
+      out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$q3_root" zsh "$rel_script" quake3-native 2>&1 || true)
+      [[ "$out" == *"Apple Silicon Mac"* ]]
+    fi
+    ql_root="${q2_root:h}/quake-live"
+    if [[ -f "$ql_root/scripts/release/quakelive-native.zsh" ]]; then
+      out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$ql_root" zsh "$rel_script" quakelive-native 2>&1 || true)
+      [[ "$out" == *"Apple Silicon Mac"* ]]
+    fi
+
+    bad_root="$scratch/bad-root"
+    mkdir -p "$bad_root/scripts/release" "$bad_root/release"
+    print -r -- "## Test 1.0.0" >"$bad_root/release/notes.md"
+    cat >"$bad_root/scripts/release/badfeed.zsh" <<'\''CFG'\''
+REPO=jdrly/onmac-io
+TAG_PREFIX=quake2-v
+APP_NAME="Test App"
+BUNDLE_ID=cz.jandrly.test
+APP_VERSION=1.0.0
+FEED_URL=https://evil.example/appcast.xml
+NOTES=release/notes.md
+release_build() { :; }
+release_commit() { :; }
+release_macho() { :; }
+release_check() { :; }
+CFG
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" badfeed 2>&1 || true)
+    [[ "$out" == *"the feed (https://evil.example/appcast.xml)"* ]]
+
+    sed "s|https://evil.example/appcast.xml|https://quake3.onmac.io/appcast.xml|" "$bad_root/scripts/release/badfeed.zsh" >"$bad_root/scripts/release/wronggame.zsh"
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" wronggame 2>&1 || true)
+    [[ "$out" == *"the feed (https://quake3.onmac.io/appcast.xml)"* ]]
+
+    sed "s|https://evil.example/appcast.xml|https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml|" "$bad_root/scripts/release/badfeed.zsh" >"$bad_root/scripts/release/latestmono.zsh"
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" latestmono 2>&1 || true)
+    [[ "$out" == *"the feed (https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml)"* ]]
+
+    cat >"$bad_root/scripts/release/badtag.zsh" <<'\''CFG'\''
+REPO=jdrly/onmac-io
+TAG_PREFIX="bad/prefix"
+APP_NAME="Test App"
+BUNDLE_ID=cz.jandrly.test
+APP_VERSION=1.0.0
+FEED_URL=https://quake2.onmac.io/appcast.xml
+NOTES=release/notes.md
+release_build() { :; }
+release_commit() { :; }
+release_macho() { :; }
+release_check() { :; }
+CFG
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" badtag 2>&1 || true)
+    [[ "$out" == *"TAG_PREFIX is invalid"* ]]
+
+    sed "s|bad/prefix|-bad|" "$bad_root/scripts/release/badtag.zsh" >"$bad_root/scripts/release/dashtag.zsh"
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" dashtag 2>&1 || true)
+    [[ "$out" == *"TAG_PREFIX is invalid"* ]]
+  ' _ "$shared/scripts/release-native.zsh" "$repo" "$box/release-native-e2e"
 
 ok "VERSION uses staged Sparkle version ahead of the release pin" zsh -ec '
   Q2M_APP=$1 Q2M_APP_RES="$1/Contents/Resources" ROOT=$2
