@@ -799,8 +799,8 @@ struct Q2NativeOnboardingWindow: View {
     let heading: String
     if snap.allReady {
       heading = "Files verified"
-    } else if snap.hasExtrasActivity && model.steamApp == .running {
-      heading = "Keep Steam open"
+    } else if snap.hasExtrasActivity {
+      heading = model.steamApp == .running ? "Keep Steam open" : "Waiting for Steam"
     } else if snap.presentPaks > 0 || snap.hasTempFiles {
       heading = "Waiting for Steam"
     } else {
