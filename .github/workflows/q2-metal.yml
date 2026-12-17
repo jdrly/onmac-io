@@ -29,8 +29,50 @@ defaults:
     shell: bash
     working-directory: games/quake2
 
+env:
+  CCACHE_COMPILERCHECK: content
+
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      launcher: ${{ steps.diff.outputs.launcher }}
+      inputs: ${{ steps.keys.outputs.inputs }}
+      renderer: ${{ steps.keys.outputs.renderer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Check for launcher-only changes
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files=$(git diff --name-only --no-renames "$BASE...$TIP")
+          while IFS= read -r file; do
+            case "$file" in
+              games/shared/kit/*|games/quake2/app/*) ;;
+              *) exit 0 ;;
+            esac
+          done <<< "$files"
+          echo "launcher=true" >> "$GITHUB_OUTPUT"
+      - id: keys
+        name: Fingerprint pins, patches and build settings
+        working-directory: .
+        run: |
+          inputs=$(git ls-tree -r HEAD -- \
+            games/quake2/scripts games/quake2/patches games/shared/scripts .github/workflows/q2-metal.yml \
+            games/quake2/q2mtl/shaders/meson.build games/quake2/q2mtl/tools/meson.build | sha256sum)
+          echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
+          renderer=$(git rev-parse HEAD:games/quake2/q2mtl)
+          echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+
   linux:
+    needs: scope
+    if: needs.scope.outputs.launcher != 'true'
     name: q2mtl Linux (null backend, audits, timedemo, soak)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -39,7 +81,35 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq meson ninja-build cmake gcc unzip zsh python3 pkg-config curl rsync
+          sudo apt-get install -y -qq ccache meson ninja-build cmake gcc unzip zsh python3 pkg-config curl rsync
+      - name: Fingerprint build environment
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            meson --version
+            ccache --version
+          } | shasum -a 256)
+          echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/q2-metal/mirrors
+            ~/.cache/q2-metal/deps/sdl2-*
+            ~/.cache/q2-metal/downloads/wraps-*
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q2-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         run: zsh scripts/q2-metal.zsh fetch
       - name: Source, patch, Tier B hygiene, pin parity, and isolation tests
@@ -98,8 +168,11 @@ jobs:
             ldd work/q2-metal/build/q2pro/q2pro
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --show-stats
 
   macos:
+    needs: scope
     name: q2mtl macOS arm64 (native Metal, smoke, shot, flipread, restart-test, audits)
     runs-on: macos-26
     timeout-minutes: 25
@@ -108,7 +181,13 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: games/shared/.cache
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -140,26 +219,66 @@ jobs:
             "$RUNNER_TEMP/metal_probe"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Ensure meson, ninja, cmake, and pkg-config
+      - name: Ensure meson, ninja, cmake, pkg-config, and ccache
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           missing=()
-          for tool in meson ninja cmake pkg-config; do
+          for tool in meson ninja cmake pkg-config ccache; do
             command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
           done
           if (( ${#missing[@]} > 0 )); then
             brew install "${missing[@]}"
           fi
+      - name: Fingerprint build environment
+        if: needs.scope.outputs.launcher != 'true'
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            meson --version
+            ccache --version
+            echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-build-version
+          } | shasum -a 256)
+          echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/q2-metal/mirrors
+            ~/.cache/q2-metal/deps/sdl2-*
+            ~/.cache/q2-metal/deps/openal-*
+            ~/.cache/q2-metal/downloads/wraps-*
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q2-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh fetch
       - name: Source, patch, Tier B hygiene, pin parity, and isolation tests
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           if [[ -f scripts/export-public.zsh ]]; then
             git fetch --no-tags --depth=1 origin quake/q2-metal:refs/remotes/origin/quake/q2-metal
           fi
           zsh scripts/test-q2-metal-source.zsh
       - name: Validate draw commands and renderer state
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/test-q2-metal-validator.zsh
       - name: Sandboxed bundle, launcher, cfg parity, and work/q2 isolation tests
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/test-q2-metal-bundle.zsh | tee "$RUNNER_TEMP/q2m-bundle-test.out"
       - name: "Build FirstStart Swift 6 window (zero warnings), render 13 PNGs, and verify 1520px width"
         run: |
@@ -211,15 +330,19 @@ jobs:
             exit 1
           fi
       - name: Tier C fork SHA-256 and q2m_gl.h alignment checks
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/check-q2m-forks.zsh
       - name: MSL shader manifest, uniform layout, and GLS bit audit
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"
       - name: Build static SDL2 + Q2PRO native Metal (.m, -Werror), q2pro.metallib, q2mshadercheck, and q2m_smoke
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           Q2M_JOBS=4 zsh scripts/q2-metal.zsh build
           zsh scripts/test-q2-metal-source.zsh
           zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
       - name: Verify prebuilt q2pro.metallib with q2mshadercheck and zero runtime shader compile
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q2-metal.zsh shadercheck | tee "$RUNNER_TEMP/q2m-shadercheck.out"
           grep -qE '^q2mshadercheck: functions 8/8 pso [0-9]+/[0-9]+ ok$' "$RUNNER_TEMP/q2m-shadercheck.out"
@@ -227,6 +350,7 @@ jobs:
           echo "newLibraryWithSource count in q2pro: $nls_count"
           test "$nls_count" -eq 0
       - name: "Run standalone Metal ABI harness (q2m_smoke: clear + 2D + 3D world + entities + post + MSAA) under Metal validation"
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           out_file="$RUNNER_TEMP/q2m-smoke.out"
           val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
@@ -253,8 +377,10 @@ jobs:
           fi
           echo "Validation (smoke): $val_note" >>"$out_file"
       - name: Download pinned Quake II demo data
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh demo
       - name: Off-screen 2D menu+console shot (1280x720 and 3840x2160) under Metal validation
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           for sz in 1280x720 3840x2160; do
             out_file="$RUNNER_TEMP/q2m-shot-menu-${sz}.out"
@@ -285,6 +411,7 @@ jobs:
             echo "Validation ($sz): $val_note" >>"$out_file"
           done
       - name: Off-screen 3D world shots (demo1 and demo2 at 1280x720 and 3840x2160) under Metal validation
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           for map in demo1 demo2; do
             for sz in 1280x720 3840x2160; do
@@ -317,6 +444,7 @@ jobs:
             done
           done
       - name: "Off-screen 3D world fog luminance shift check (q2m_test_fog on demo1)"
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           out_file="$RUNNER_TEMP/q2m-fog-check.out"
           base_log="work/q2-metal/shot-demo1-1280x720-combined.log"
@@ -347,6 +475,7 @@ jobs:
           fi
           echo "Validation (fog-check): $val_note" >>"$out_file"
       - name: "Off-screen entity verification (cl_gun 1 vs 0, gl_shadows 1, gl_showtris 1 on demo1)"
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           out_file="$RUNNER_TEMP/q2m-entity-check.out"
           log_file="work/q2-metal/entity-demo1-1280x720-combined.log"
@@ -374,6 +503,7 @@ jobs:
           fi
           echo "Validation (entity-check): $val_note" >>"$out_file"
       - name: "Off-screen feature check (tile gamma, fallback, bloom, waterwarp, MSAA 4x, 4K screenshot)"
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           out_file="$RUNNER_TEMP/q2m-feature-check.out"
           val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
@@ -407,8 +537,10 @@ jobs:
           fi
           echo "Validation (feature-check): $val_note" >>"$out_file"
       - name: Off-screen 20x vid_restart leak test (threads=0, alloc drift <= 5%)
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh restart-test 20 | tee "$RUNNER_TEMP/q2m-restart.out"
       - name: "Verify Q2PROMetal.app bundle (FirstStart, Sparkle, icon, licences, shared mode, handover, launch, codesign, audits, MTLBinaryArchive)"
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q2-metal.zsh install | tee "$RUNNER_TEMP/q2m-install.out"
           app="work/q2-metal/Q2PROMetal.app"
@@ -564,6 +696,7 @@ jobs:
             fi
           } | tee "$out"
       - name: Summary
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 native Metal backend verification"
@@ -596,3 +729,6 @@ jobs:
             otool -L work/q2-metal/build/q2pro/src/refresh/metal/tools/q2m_smoke
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --show-stats

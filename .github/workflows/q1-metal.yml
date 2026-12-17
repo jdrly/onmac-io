@@ -29,8 +29,50 @@ defaults:
     shell: bash
     working-directory: games/quake
 
+env:
+  CCACHE_COMPILERCHECK: content
+
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      launcher: ${{ steps.diff.outputs.launcher }}
+      inputs: ${{ steps.keys.outputs.inputs }}
+      renderer: ${{ steps.keys.outputs.renderer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Check for launcher-only changes
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files=$(git diff --name-only --no-renames "$BASE...$TIP")
+          while IFS= read -r file; do
+            case "$file" in
+              games/shared/kit/*|games/quake/app/*) ;;
+              *) exit 0 ;;
+            esac
+          done <<< "$files"
+          echo "launcher=true" >> "$GITHUB_OUTPUT"
+      - id: keys
+        name: Fingerprint pins, patches and build settings
+        working-directory: .
+        run: |
+          inputs=$(git ls-tree -r HEAD -- \
+            games/quake/scripts games/quake/patches games/shared/scripts .github/workflows/q1-metal.yml \
+            games/quake/q1mtl/CMakeLists.q1mtl.cmake | sha256sum)
+          echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
+          renderer=$(git rev-parse HEAD:games/quake/q1mtl)
+          echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+
   linux:
+    needs: scope
+    if: needs.scope.outputs.launcher != 'true'
     name: q1mtl Linux (mtl_null + audits + headless boot)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -39,18 +81,38 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq \
+          sudo apt-get install -y -qq ccache \
             zsh cmake ninja-build pkg-config rsync curl \
             libexpat1-dev libfreetype-dev libjpeg-dev libjansson-dev \
             libminizip-dev libpcre2-dev libpng-dev libsndfile1-dev \
             libcurl4-openssl-dev zlib1g-dev
-      - name: Cache static SDL2 2.32.10 build
+      - name: Fingerprint build environment
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ccache --version
+          } | shasum -a 256)
+          echo "key=q1-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
         uses: actions/cache@v4
         with:
           path: |
-            games/quake/work/q1-metal/sdl2
-            games/quake/work/downloads/SDL2-2.32.10.tar.gz
-          key: q1m-sdl2-linux-${{ runner.arch }}-5f5993c5-nogl-metal-1
+            ~/.cache/q1-metal/*.git
+            ~/.cache/q1-metal/deps
+            ~/.cache/q1-metal/downloads
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q1-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Fetch ezQuake 3.6.6 and run source, patch, shader, and bundle invariant tests
         run: |
           zsh scripts/q1-metal.zsh fetch
@@ -76,8 +138,11 @@ jobs:
             ldd work/q1-metal/bin/ezquake
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        run: CCACHE_DIR="$HOME/.cache/q1-metal/ccache" ccache --show-stats
 
   macos:
+    needs: scope
     name: q1mtl macOS arm64 (Metal scaffold + audits)
     runs-on: macos-26
     timeout-minutes: 30
@@ -94,7 +159,13 @@ jobs:
           name: patch-notes
           path: ${{ runner.temp }}/kit/*.png
           if-no-files-found: error
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: games/shared/.cache
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -126,26 +197,51 @@ jobs:
             "$RUNNER_TEMP/metal_probe"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Ensure cmake, ninja, and pkg-config
+      - name: Ensure cmake, ninja, pkg-config, and ccache
+        if: needs.scope.outputs.launcher != 'true'
         run: |
-          for tool in cmake ninja pkg-config; do
+          for tool in cmake ninja pkg-config ccache; do
             if ! command -v "$tool" >/dev/null 2>&1; then
               brew install "$tool"
             fi
           done
-      - name: Cache static SDL2 2.32.10 build
+      - name: Fingerprint build environment
+        if: needs.scope.outputs.launcher != 'true'
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ccache --version
+            echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-build-version
+          } | shasum -a 256)
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$HOME/.cache/q1-metal/vcpkg-cache" >> "$GITHUB_ENV"
+          echo "key=q1-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
           path: |
-            games/quake/work/q1-metal/sdl2
-            games/quake/work/downloads/SDL2-2.32.10.tar.gz
-          key: q1m-sdl2-macos-${{ runner.arch }}-5f5993c5-nogl-metal-1
-      - name: Cache vcpkg binary archive
+            ~/.cache/q1-metal/*.git
+            ~/.cache/q1-metal/deps
+            ~/.cache/q1-metal/downloads
+            ~/.cache/q1-metal/vcpkg-cache
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
-          path: games/quake/work/q1-metal/vcpkg-cache
-          key: q1m-vcpkg-macos-${{ runner.arch }}-de99811b-${{ hashFiles('games/quake/patches/ezquake/0003-vcpkg-without-speex.patch') }}
+          path: ~/.cache/q1-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Fetch ezQuake 3.6.6 and run source, patch, shader, and bundle invariant tests
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh fetch
           zsh scripts/test-q1-metal-source.zsh
@@ -153,6 +249,7 @@ jobs:
           zsh scripts/test-q1-metal-bundle.zsh
           zsh scripts/test-q1-metal-ab.zsh
       - name: Build ezQuake (RENDERER_METAL=ON, arm64), q1mtl.metallib, and run audits
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q1-metal.zsh build
       - name: Build Q1Native launcher (Swift 6) and run --render + test-handover.zsh
         run: |
@@ -161,6 +258,7 @@ jobs:
           test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
           zsh app/test-handover.zsh
       - name: Stage QuakeNative.app (default checkout, shared, and pack) and run codesign/linkage/zero-leakage audits
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
           Q1M_BUNDLE=shared Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
@@ -202,12 +300,14 @@ jobs:
           test -z "$(git status --porcelain -- ../shared/applauncher/)"
           test ! -e work/q1
       - name: Verify prebuilt q1mtl.metallib with q1mtlshadercheck
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           test -f work/q1-metal/bin/q1mtl.metallib
           test -x work/q1-metal/bin/q1mtlshadercheck
           work/q1-metal/bin/q1mtlshadercheck work/q1-metal/bin/q1mtl.metallib | tee "$RUNNER_TEMP/q1mtlshadercheck.out"
           ! nm -m work/q1-metal/bin/q1mtlshadercheck | grep -q 'newLibraryWithSource'
       - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation, and 20x vid_restart leak check (macOS Metal)
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           run_macos_shot() {
             local label="$1" log_path="$2" out_path="$3" note_path="$4"
@@ -243,6 +343,7 @@ jobs:
           MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh timedemo | tee "$RUNNER_TEMP/q1m-timedemo-macos.out"
           MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh restart-test | tee "$RUNNER_TEMP/q1m-restart-macos.out"
       - name: Summary
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 q1mtl audits"
@@ -271,3 +372,6 @@ jobs:
             otool -L work/q1-metal/QuakeNative.app/Contents/MacOS/ezquake
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$HOME/.cache/q1-metal/ccache" ccache --show-stats

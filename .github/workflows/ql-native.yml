@@ -29,8 +29,50 @@ defaults:
     shell: bash
     working-directory: games/quake-live
 
+env:
+  CCACHE_COMPILERCHECK: content
+
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      launcher: ${{ steps.diff.outputs.launcher }}
+      inputs: ${{ steps.keys.outputs.inputs }}
+      renderer: ${{ steps.keys.outputs.renderer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Check for launcher-only changes
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files=$(git diff --name-only --no-renames "$BASE...$TIP")
+          while IFS= read -r file; do
+            case "$file" in
+              games/shared/kit/*|games/quake-live/app/*) ;;
+              *) exit 0 ;;
+            esac
+          done <<< "$files"
+          echo "launcher=true" >> "$GITHUB_OUTPUT"
+      - id: keys
+        name: Fingerprint pins, patches and build settings
+        working-directory: .
+        run: |
+          inputs=$(git ls-tree -r HEAD -- \
+            games/quake-live/scripts games/quake-live/patches games/shared/scripts .github/workflows/ql-native.yml \
+            games/quake-live/renderermtl/shaders.mk games/quake-live/renderermtl/tools/Makefile | sha256sum)
+          echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
+          renderer=$(git rev-parse HEAD:games/quake-live/renderermtl)
+          echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+
   linux:
+    needs: scope
+    if: needs.scope.outputs.launcher != 'true'
     name: renderermtl Linux (null backend + audits)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -39,7 +81,33 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq zsh cmake ninja-build pkg-config zip rsync libogg-dev
+          sudo apt-get install -y -qq ccache zsh cmake ninja-build pkg-config zip rsync libogg-dev
+      - name: Fingerprint build environment
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ccache --version
+          } | shasum -a 256)
+          echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ql-on-mac/mirrors
+            ~/.cache/ql-on-mac/deps
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ql-on-mac/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Source & patch invariant tests
         run: zsh scripts/test-ql-native-source.zsh
       - name: Bundle packaging & zero-Wine data discovery sandbox tests
@@ -93,8 +161,11 @@ jobs:
             ldd work/ql-native/bin/metalx86_64.so
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        run: CCACHE_DIR="$HOME/.cache/ql-on-mac/ccache" ccache --show-stats
 
   macos:
+    needs: scope
     name: renderermtl macOS arm64 (metalarm64.dylib + audits)
     runs-on: macos-26
     timeout-minutes: 25
@@ -103,7 +174,13 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: games/shared/.cache
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -135,18 +212,55 @@ jobs:
             "$RUNNER_TEMP/metal_probe"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Ensure cmake and ninja
+      - name: Ensure cmake, ninja, and ccache
+        if: needs.scope.outputs.launcher != 'true'
         run: |
-          if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1; then
-            brew install cmake ninja
+          if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
+            brew install cmake ninja ccache
           fi
+      - name: Fingerprint build environment
+        if: needs.scope.outputs.launcher != 'true'
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ccache --version
+            echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-build-version
+          } | shasum -a 256)
+          echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ql-on-mac/mirrors
+            ~/.cache/ql-on-mac/deps
+            ~/.cache/ql-on-mac/downloads
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ql-on-mac/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Source & patch invariant tests
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/test-ql-native-source.zsh
       - name: Bundle packaging & zero-Wine data discovery sandbox tests
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/test-ql-native-bundle.zsh
       - name: Build FirstStart SwiftUI onboarding, verify handover, and drive ql-native watcher + Steam prompt
         run: |
-          zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" | tee "$RUNNER_TEMP/firststart-build.out"
+          zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" 2>&1 | tee "$RUNNER_TEMP/firststart-build.out"
+          if grep -F 'warning:' "$RUNNER_TEMP/firststart-build.out"; then exit 1; fi
           zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
           qln_box="$RUNNER_TEMP/qln-drive"
           rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
@@ -206,12 +320,16 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build SDL3 + ioquakezero (USE_METAL=1, arm64) and assemble signed QuakeLive.app
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/ql-native.zsh build
       - name: Verify mtl_vk.h shim sync against upstream vk.h
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/check-mtl-shim.zsh
       - name: Verify 81-variant MSL shader manifest and GLSL/MSL bindings
+        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/check-mtl-shaders.zsh
       - name: Build and run mtlshadercheck against prebuilt renderermtl.metallib
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           make -C renderermtl/tools check \
             OUT_DIR="$PWD/work/ql-native/tools" \
@@ -225,6 +343,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Off-screen 2D UI/font/console render check, PNG readback, PSO/ring metrics, QLM_STATS, and QLM_FLIP_TRACE
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/ql-native.zsh shot | tee "$RUNNER_TEMP/ql-native-shot.out"
           {
@@ -234,6 +353,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Off-screen 3D world render check (static VBO/IBO, sky, fog, dlights, depth ranges) + Metal validation
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
           set +e
@@ -267,6 +387,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: "Off-screen feature check (QL bloom, classic bloom, mirror, flare occlusion, MSAA 4x, greyscale/gamma, r_showtris, r_renderScale, capture)"
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
           set +e
@@ -300,6 +421,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: 20x vid_restart leak check (presenter threads & currentAllocatedSize)
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/ql-native.zsh restart-test | tee "$RUNNER_TEMP/ql-native-restart.out"
           {
@@ -309,6 +431,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Explicit Darwin binary, bundle, codesign, and shared-bundle zero-leakage audit
+        if: needs.scope.outputs.launcher != 'true'
         run: |
           bin="work/ql-native/QuakeLive.app/Contents/MacOS"
           shared_app="$RUNNER_TEMP/shared-bundle/QuakeLive.app"
@@ -403,3 +526,6 @@ jobs:
             test "$vk_count" -eq 0
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$HOME/.cache/ql-on-mac/ccache" ccache --show-stats
