@@ -7,8 +7,8 @@ Subject: [PATCH] Metal refresh build, gl.h switch, and SDL2 Metal video driver
  meson_options.txt    | 10 +++++
  src/client/refresh.c |  4 ++
  src/refresh/gl.h     |  6 +++
- src/unix/video/sdl.c | 98 ++++++++++++++++++++++++++++++++++++++++++++
- 6 files changed, 205 insertions(+), 6 deletions(-)
+ src/unix/video/sdl.c | 149 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 255 insertions(+), 7 deletions(-)
 
 diff --git a/inc/client/video.h b/inc/client/video.h
 index aecbd7e0..016b3e6b 100644
@@ -214,7 +214,7 @@ index 9905da44..6e4b3993 100644
 +
 +#endif /* USE_METAL */
 diff --git a/src/unix/video/sdl.c b/src/unix/video/sdl.c
-index 450074f2..4e4794cb 100644
+index 450074f..cca3473 100644
 --- a/src/unix/video/sdl.c
 +++ b/src/unix/video/sdl.c
 @@ -34,10 +34,18 @@ with this program; if not, write to the Free Software Foundation, Inc.,
@@ -236,7 +236,7 @@ index 450074f2..4e4794cb 100644
      vidFlags_t      flags;
  
      int             width;
-@@ -57,6 +65,23 @@ OPENGL STUFF
+@@ -57,6 +65,25 @@ OPENGL STUFF
  ===============================================================================
  */
  
@@ -255,12 +255,14 @@ index 450074f2..4e4794cb 100644
 +    return sdl.metal_view ? SDL_Metal_GetLayer(sdl.metal_view) : NULL;
 +}
 +
++static void get_metal_drawable_size(int *w, int *h);
++
 +#else
 +
  static void set_gl_attributes(void)
  {
      r_opengl_config_t cfg = R_GetGLConfig();
-@@ -104,6 +129,8 @@ static void swap_interval(int val)
+@@ -104,6 +131,8 @@ static void swap_interval(int val)
          Com_EPrintf("Couldn't set swap interval %d: %s\n", val, SDL_GetError());
  }
  
@@ -269,24 +271,19 @@ index 450074f2..4e4794cb 100644
  /*
  ===============================================================================
  
-@@ -116,7 +143,16 @@ static void mode_changed(void)
+@@ -116,7 +145,11 @@ static void mode_changed(void)
  {
      SDL_GetWindowSize(sdl.window, &sdl.win_width, &sdl.win_height);
  
 +#if USE_METAL
-+    if (sdl.metal_view) {
-+        SDL_Metal_GetDrawableSize(sdl.window, &sdl.width, &sdl.height);
-+    } else {
-+        sdl.width = sdl.win_width;
-+        sdl.height = sdl.win_height;
-+    }
++    get_metal_drawable_size(&sdl.width, &sdl.height);
 +#else
      SDL_GL_GetDrawableSize(sdl.window, &sdl.width, &sdl.height);
 +#endif
  
      Uint32 flags = SDL_GetWindowFlags(sdl.window);
      if (flags & SDL_WINDOW_FULLSCREEN)
-@@ -181,6 +217,7 @@ static void set_clipboard_data(const char *data)
+@@ -181,6 +214,7 @@ static void set_clipboard_data(const char *data)
      SDL_SetClipboardText(data);
  }
  
@@ -294,7 +291,7 @@ index 450074f2..4e4794cb 100644
  static void update_gamma(const byte *table)
  {
      Uint16 ramp[256];
-@@ -193,6 +230,7 @@ static void update_gamma(const byte *table)
+@@ -193,6 +227,7 @@ static void update_gamma(const byte *table)
          SDL_SetWindowGammaRamp(sdl.window, ramp, ramp, ramp);
      }
  }
@@ -302,7 +299,7 @@ index 450074f2..4e4794cb 100644
  
  static int my_event_filter(void *userdata, SDL_Event *event)
  {
-@@ -243,8 +281,13 @@ static int get_dpi_scale(void)
+@@ -243,8 +278,13 @@ static int get_dpi_scale(void)
  
  static void shutdown(void)
  {
@@ -316,7 +313,7 @@ index 450074f2..4e4794cb 100644
  
      if (sdl.window)
          SDL_DestroyWindow(sdl.window);
-@@ -253,6 +296,37 @@ static void shutdown(void)
+@@ -253,6 +293,37 @@ static void shutdown(void)
      memset(&sdl, 0, sizeof(sdl));
  }
  
@@ -354,7 +351,7 @@ index 450074f2..4e4794cb 100644
  static bool create_window_and_context(const vrect_t *rc)
  {
      sdl.window = SDL_CreateWindow(PRODUCT, rc->x, rc->y, rc->width, rc->height,
-@@ -272,6 +346,7 @@ static bool create_window_and_context(const vrect_t *rc)
+@@ -272,6 +343,7 @@ static bool create_window_and_context(const vrect_t *rc)
  
      return true;
  }
@@ -362,7 +359,7 @@ index 450074f2..4e4794cb 100644
  
  static bool init(void)
  {
-@@ -282,7 +357,11 @@ static bool init(void)
+@@ -282,7 +354,11 @@ static bool init(void)
          return false;
      }
  
@@ -374,7 +371,7 @@ index 450074f2..4e4794cb 100644
  
      SDL_SetEventFilter(my_event_filter, NULL);
  
-@@ -291,6 +370,12 @@ static bool init(void)
+@@ -291,6 +367,12 @@ static bool init(void)
          rc.y = SDL_WINDOWPOS_UNDEFINED;
      }
  
@@ -387,7 +384,7 @@ index 450074f2..4e4794cb 100644
      if (!create_window_and_context(&rc)) {
          Com_Printf("Falling back to failsafe config\n");
          SDL_GL_ResetAttributes();
-@@ -299,6 +384,7 @@ static bool init(void)
+@@ -299,6 +381,7 @@ static bool init(void)
              return false;
          }
      }
@@ -395,7 +392,7 @@ index 450074f2..4e4794cb 100644
  
      SDL_SetWindowMinimumSize(sdl.window, 320, 240);
  
-@@ -315,6 +401,13 @@ static bool init(void)
+@@ -315,6 +398,13 @@ static bool init(void)
          SDL_FreeSurface(icon);
      }
  
@@ -409,7 +406,7 @@ index 450074f2..4e4794cb 100644
      cvar_t *vid_hwgamma = Cvar_Get("vid_hwgamma", "0", CVAR_REFRESH);
      if (vid_hwgamma->integer) {
          Uint16  gamma[3][256];
-@@ -328,6 +421,7 @@ static bool init(void)
+@@ -328,6 +418,7 @@ static bool init(void)
              Cvar_Reset(vid_hwgamma);
          }
      }
@@ -417,7 +414,91 @@ index 450074f2..4e4794cb 100644
  
      Com_Printf("Using SDL video driver: %s\n", SDL_GetCurrentVideoDriver());
  
-@@ -575,11 +669,15 @@ const vid_driver_t vid_sdl = {
+@@ -345,6 +436,44 @@ EVENTS
+ ==========================================================================
+ */
+ 
++#if USE_METAL
++static void get_metal_drawable_size(int *w, int *h)
++{
++    *w = 0;
++    *h = 0;
++    if (sdl.metal_view) {
++        SDL_GetWindowSizeInPixels(sdl.window, w, h);
++        if (*w <= 0 || *h <= 0)
++            SDL_Metal_GetDrawableSize(sdl.window, w, h);
++    }
++    if (*w <= 0 || *h <= 0)
++        SDL_GetWindowSize(sdl.window, w, h);
++}
++
++static void sync_drawable_size(void)
++{
++    int win_w = 0, win_h = 0;
++    int draw_w = 0, draw_h = 0;
++
++    if (!sdl.window)
++        return;
++
++    SDL_GetWindowSize(sdl.window, &win_w, &win_h);
++    get_metal_drawable_size(&draw_w, &draw_h);
++    if (draw_w <= 0 || draw_h <= 0)
++        return;
++
++    Uint32 flags = SDL_GetWindowFlags(sdl.window);
++    vidFlags_t fs_flag = (flags & SDL_WINDOW_FULLSCREEN) ? QVF_FULLSCREEN : 0;
++
++    if (draw_w != sdl.width || draw_h != sdl.height ||
++        win_w != sdl.win_width || win_h != sdl.win_height ||
++        fs_flag != (sdl.flags & QVF_FULLSCREEN)) {
++        mode_changed();
++    }
++}
++#endif
++
+ static void window_event(SDL_WindowEvent *event)
+ {
+     Uint32 flags = SDL_GetWindowFlags(sdl.window);
+@@ -390,7 +519,16 @@ static void window_event(SDL_WindowEvent *event)
+             rc.y = event->data2;
+             VID_SetGeometry(&rc);
+         }
++#if USE_METAL
++        sync_drawable_size();
++#endif
++        break;
++
++#if USE_METAL
++    case SDL_WINDOWEVENT_SIZE_CHANGED:
++        sync_drawable_size();
+         break;
++#endif
+ 
+     case SDL_WINDOWEVENT_RESIZED:
+         if (!(flags & SDL_WINDOW_FULLSCREEN)) {
+@@ -399,7 +537,11 @@ static void window_event(SDL_WindowEvent *event)
+             rc.height = event->data2;
+             VID_SetGeometry(&rc);
+         }
++#if USE_METAL
++        sync_drawable_size();
++#else
+         mode_changed();
++#endif
+         break;
+     }
+ }
+@@ -508,6 +650,9 @@ static void pump_events(void)
+             break;
+         }
+     }
++#if USE_METAL
++    sync_drawable_size();
++#endif
+ }
+ 
+ /*
+@@ -575,11 +720,15 @@ const vid_driver_t vid_sdl = {
      .get_mode_list = get_mode_list,
      .get_dpi_scale = get_dpi_scale,
      .set_mode = set_mode,
