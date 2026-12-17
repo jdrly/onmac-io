@@ -40,30 +40,61 @@ for uri in '/' '/preview/check?a=1&b=2'; do
 done
 echo "OK www redirect preserves path and query"
 
-access_login='^302\|https://[a-zA-Z0-9-]+\.cloudflareaccess\.com/cdn-cgi/access/login/'
+team=$(cf zero-trust organization get -q | jq -er '.auth_domain')
+otp=$(cf zero-trust identity-providers list -q | jq -er '.[] | select(.type == "onetimepin") | .id')
+protected=$(cf zero-trust access applications list -q |
+  jq -er --arg otp "$otp" '.[] | select(.type == "self_hosted" and .allowed_idps == [$otp]
+    and (.policies | length) == 1 and .policies[0].decision == "allow"
+    and .policies[0].include == [{"email":{"email":"jd@jandrly.cz"}}])
+    | .destinations[].uri')
+
+check_access() {
+  local host=$1 path=${2:-/} result
+  result=$(probe "https://$host$path")
+  [[ $result == "302|https://$team/cdn-cgi/access/login/$host?"* ]] || fail "$host$path lacks Access redirect"
+  if [[ $host == *.onmac.io ]]; then
+    [[ $result == *'|noindex, nofollow' ]] || fail "missing noindex on $host$path"
+  fi
+}
+
 for site in hub quake quake1 quake2 quake3 quake4 quakelive; do
   host=$site.onmac.io
   if [[ $site == hub ]]; then host=onmac.io; fi
-  check_dns "$host" "onmac-$site.pages.dev"
-  cf pages get "onmac-$site" -q |
-    jq -e --arg host "$host" '.production_branch == "main" and (.domains | index($host) != null)' >/dev/null ||
-    fail "Pages project or custom domain for $host"
+  pages=onmac-$site.pages.dev
+  check_dns "$host" "$pages"
+  project=$(cf pages get "onmac-$site" -q)
+  jq -e --arg host "$host" '.production_branch == "main" and (.domains | index($host) != null)
+    and .canonical_deployment.latest_stage.status == "success"' <<<"$project" >/dev/null ||
+    fail "Pages deployment or domain for $host"
 
-  result=$(probe "https://$host/")
   if [[ $site == hub ]]; then
-    [[ $result == '200||' ]] || fail "$host returned $result"
-  elif [[ $result =~ $access_login"$host"[?\|] ]]; then
-    echo "OK $host redirects to Access"
+    [[ $(probe https://onmac.io/) == '200||' ]] || fail "unexpected apex response"
+    echo "OK onmac.io 200"
     continue
-  elif [[ $result == '200||noindex, nofollow' ]]; then
-    robots=$(request -f "https://$host/robots.txt")
-    awk '
-      tolower($1) == "user-agent:" { all = ($2 == "*") }
-      all && tolower($1) == "disallow:" && $2 == "/" { blocked = 1 }
-      END { exit !blocked }
-    ' <<<"${robots//$'\r'/}" || fail "$host lacks Disallow: / for User-agent: *"
-  elif [[ $result != '302|https://onmac.io/|noindex, nofollow' ]]; then
-    fail "$host returned $result"
   fi
-  echo "OK $host $result"
+
+  for destination in "$host" "$pages" "*.$pages"; do
+    grep -Fxq "$destination" <<<"$protected" || fail "missing Jan-only PIN policy for $destination"
+  done
+  deployment=$(jq -er '.canonical_deployment.url' <<<"$project")
+  [[ $deployment == https://*."$pages" ]] || fail "unexpected deployment URL for $site"
+  check_access "$host"
+  check_access "$host" /robots.txt
+  check_access "$pages"
+  check_access "${deployment#https://}"
+  echo "OK $host Access, Pages and noindex"
 done
+
+cf r2 buckets domains custom get media.onmac.io --bucket-name onmac-media -q |
+  jq -e '.enabled and .status.ownership == "active" and .status.ssl == "active"' >/dev/null ||
+  fail "R2 domain for onmac-media"
+cf r2 buckets cors get onmac-media -q |
+  jq -e '(.rules | length) == 1 and (.rules[0].allowed |
+    (.methods | sort) == ["GET","HEAD"] and (.origins | sort) == ["https://*.onmac.io","https://onmac.io"])' >/dev/null ||
+  fail "R2 CORS policy"
+for origin in https://onmac.io https://quake.onmac.io; do
+  result=$(request -X OPTIONS -H "Origin: $origin" -H 'Access-Control-Request-Method: HEAD' \
+    -o /dev/null -w '%{response_code}|%header{access-control-allow-origin}' https://media.onmac.io/check)
+  [[ $result == "204|$origin" ]] || fail "media.onmac.io CORS preflight for $origin"
+done
+echo "OK media.onmac.io R2 and CORS"
