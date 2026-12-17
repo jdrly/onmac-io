@@ -430,13 +430,15 @@ private struct LauncherSettingsMenuControl: View {
   @Environment(\.colorSchemeContrast) private var contrast
   @State private var hovered = false
   @FocusState private var focused: Bool
+  @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
     let open = navigation.settingsMenuID == id
-    let available = enabled && options.contains(where: \.enabled)
+    let available = isEnabled && enabled && options.contains(where: \.enabled)
+    let hovering = hovered && available
     let selectedLabel = options.first(where: { $0.id == selectionID })?.label ?? selectionID
     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-    let border = Color.white.opacity(contrast == .increased ? 0.4 : hovered ? 0.26 : 0.14)
+    let border = Color.white.opacity(contrast == .increased ? 0.4 : hovering ? 0.26 : 0.14)
     Button {
       navigation.settingsMenuID = id
     } label: {
@@ -455,7 +457,7 @@ private struct LauncherSettingsMenuControl: View {
       .padding(.horizontal, 12)
       .frame(minWidth: 122, maxWidth: 214, minHeight: 32, maxHeight: 32)
       .fixedSize(horizontal: true, vertical: false)
-      .background(shape.fill(open ? palette.toggleOn.opacity(0.45) : Color.black.opacity(hovered ? 0.42 : 0.32)))
+      .background(shape.fill(open ? palette.toggleOn.opacity(0.45) : Color.black.opacity(hovering ? 0.42 : 0.32)))
       .overlay(shape.strokeBorder(open ? palette.accent : border, lineWidth: 1))
       .contentShape(shape)
     }
@@ -472,7 +474,7 @@ private struct LauncherSettingsMenuControl: View {
         : nil
     }
     .onChange(of: open) { _, isOpen in
-      if !isOpen && available { focused = true }
+      if !isOpen && available && navigation.activeDrawer == .settings { focused = true }
     }
     .onChange(of: available) { _, isAvailable in
       if open && !isAvailable { navigation.settingsMenuID = nil }

@@ -431,6 +431,7 @@ struct LauncherShellView: View {
 
           ZStack {
             drawerView(for: activeDrawer, width: drawerWidth, height: drawerHeight)
+              .disabled(snapshot.modal != nil)
               .id(activeDrawer)
               .transition(.opacity)
           }

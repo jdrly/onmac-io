@@ -520,6 +520,12 @@ enum Q1NativeDrive {
       check("unchanged corrupt pack fails validation", wait(3, until: {
         model.depotSnapshot.packRows.last?.statusText == "Invalid"
       }))
+      let downloadingURL = id1.appendingPathComponent("PAK1.PAK.downloading")
+      FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
+      check("temporary file suppresses failure", wait(2, until: {
+        model.depotSnapshot.hasTempFiles && model.depotSnapshot.packRows.last?.statusText == "Downloading"
+      }))
+      try? FileManager.default.removeItem(at: downloadingURL)
       check("bad PACK magic on pak1.pak does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writeBadPack(id1.appendingPathComponent("PAK1.PAK"), badKind: .truncated)
@@ -532,11 +538,9 @@ enum Q1NativeDrive {
       check("pak1.pak missing maps/e2m1.bsp does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writePack(id1.appendingPathComponent("PAK1.PAK"), entries: ["maps/e2m1.bsp"])
-      let downloadingURL = id1.appendingPathComponent("PAK1.PAK.downloading")
       FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
       _ = wait(1.5, until: { model.autoCloned || model.using })
       check("Id1/.downloading temp file blocks import", !model.autoCloned && !model.using && model.phase == .depotGuide)
-      check("temporary file suppresses failure", model.depotSnapshot.packRows.last?.statusText == "Downloading")
       check("activateWindow not called while waiting in depotGuide", state.activatedCount == 0)
 
       let start = ProcessInfo.processInfo.systemUptime

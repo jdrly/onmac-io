@@ -568,17 +568,21 @@ enum Q2NativeDrive {
       check("unchanged corrupt pack fails validation", wait(3, until: {
         model.depotSnapshot.packRows.last?.statusText == "Invalid"
       }))
+      let downloadingURL = baseq2.appendingPathComponent("pak2.pak.downloading")
+      FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
+      check("temporary file suppresses failure", wait(2, until: {
+        model.depotSnapshot.hasTempFiles && model.depotSnapshot.packRows.last?.statusText == "Downloading"
+      }))
+      try? FileManager.default.removeItem(at: downloadingURL)
       writePack(baseq2.appendingPathComponent("pak2.pak"), size: 256, validDirectory: false)
       _ = wait(1.5, until: { model.autoCloned || model.using })
       check("preallocated pack is still downloading", model.depotSnapshot.packRows.last?.statusText == "Downloading")
       check("preallocated pak2.pak (zero directory) does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writePack(baseq2.appendingPathComponent("pak2.pak"), size: 256, validDirectory: true)
-      let downloadingURL = baseq2.appendingPathComponent("pak2.pak.downloading")
       FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
       _ = wait(1.5, until: { model.autoCloned || model.using })
       check("baseq2/.downloading temp file blocks import", !model.autoCloned && !model.using && model.phase == .depotGuide)
-      check("temporary file suppresses failure", model.depotSnapshot.packRows.last?.statusText == "Downloading")
       check("activateWindow not called while waiting in depotGuide", state.activatedCount == 0)
 
       try? FileManager.default.createDirectory(at: rerelease, withIntermediateDirectories: true)
