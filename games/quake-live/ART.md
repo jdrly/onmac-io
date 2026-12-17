@@ -6,7 +6,7 @@ The code here is under the GPL ([`LICENSE`](LICENSE)), and `applauncher` in `../
 
 | File | What it is | Origin & SHA-256 |
 |---|---|---|
-| `app/Resources/Art/ql-background.jpg` | Full-bleed Quake Live launcher painting (`01-crash-space-ctf.jpg`). | `docs/designs/quake-live-art-studies/01-crash-space-ctf.jpg`, SHA-256 `334af0a0a3c80fe388cb5be414912fda8234aedd497e9da5b3fe423801bd7283` |
+| `app/Resources/Art/ql-background.jpg` | Full-bleed Quake Live launcher painting (`01-crash-space-ctf.jpg`). | Launcher artwork asset `01-crash-space-ctf.jpg`, SHA-256 `334af0a0a3c80fe388cb5be414912fda8234aedd497e9da5b3fe423801bd7283` |
 | `app/Resources/Art/ql-logo.png` | Transparent Quake Live wordmark (Steam's library logo for Quake Live, app 282440, 640 by 161). | `https://shared.steamstatic.com/store_item_assets/steam/apps/282440/logo.png` (via `docs/design-assets/ql-steam-logo.png`, fetched 2026-11-24), SHA-256 `0ef2865a19d0ff15b6858a8f35147338f7274a135ec11fcfc389df7e0c9e4f73` |
 
 [`app/build.zsh`](app/build.zsh) copies only `ql-background.jpg` and `ql-logo.png` into `app/.build/Resources/Art/`, and [`scripts/ql-native.zsh`](scripts/ql-native.zsh) stages only that pair into `Contents/Resources/Art/`.
@@ -20,7 +20,7 @@ The code here is under the GPL ([`LICENSE`](LICENSE)), and `applauncher` in `../
 
 ## Release screenshots and icon
 
-- [`release/images/window.png`](release/images/window.png) shows the launcher window with Quake Live artwork and wordmark.
+- [`release/images/window.png`](release/images/window.png) shows the legacy first-start window screenshot with Quake Live Steam hero art and wordmark (to be refreshed for the unified launcher).
 - [`release/images/quake-live.jpg`](release/images/quake-live.jpg) is a 3840x2160 screenshot of Quake Live running with default graphics settings, showing id Software's map, bots, weapons, and HUD.
 - [`release/AppIcon.icon`](release/AppIcon.icon) holds no bitmap of id Software's; its medallion, crescent, and spike are original vector shapes redrawn after Quake Live's emblem, which is id Software's mark, and the icon is not under this repository's code licence either.
 

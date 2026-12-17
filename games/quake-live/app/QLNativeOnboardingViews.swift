@@ -432,7 +432,7 @@ struct QLNativeOnboardingWindow: View {
       }
     }
 
-    let canPlay = (model.readyOn != nil || model.canPlaySelected) && !model.importingConfig
+    let canPlay = (model.readyOn.map { model.canPlay($0) && model.looked == nil } ?? model.canPlaySelected) && !model.importingConfig
     let actions = LauncherActionBar(
       primary: .button("Play", icon: LauncherActionIcon("play", placement: .leading), enabled: canPlay) {
         if let active = model.readyOn, model.choice != active {
@@ -555,8 +555,8 @@ struct QLNativeOnboardingWindow: View {
     ]
 
     let backAction = LauncherSecondaryAction(title: "Back") {
-      if changingSource, let active = model.readyOn {
-        model.selectSourceOnly(active)
+      if changingSource {
+        model.cancelSourceChange()
         changingSource = false
       } else {
         setupStep = .welcome
@@ -868,7 +868,7 @@ struct QLNativeOnboardingWindow: View {
     let primary: LauncherPrimaryAction
     if model.problem != nil && snap.allReady {
       primary = .button("Retry import", icon: LauncherActionIcon("arrow.clockwise", placement: .leading)) {
-        model.retryDepotImport()
+        model.importDepotAvailable()
       }
     } else {
       primary = .button("Open Steam Console", icon: LauncherActionIcon("arrow.up.right.square", placement: .leading)) {

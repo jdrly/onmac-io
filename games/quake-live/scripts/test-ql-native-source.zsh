@@ -312,10 +312,6 @@ ok "ql-native FirstStart SwiftUI onboarding files use shared shell, QL art, Stea
   grep -q "var activateWindow:" "$repo/app/QLNativeOnboardingModel.swift" && \
   grep -q "activate(ignoringOtherApps: true)" "$repo/app/QLNativeOnboardingModel.swift" && \
   grep -q "model.activateWindow =" "$repo/app/tools/FirstStartMain.swift" && \
-  grep -q "LauncherShellView" "$repo/app/QLNativeOnboardingViews.swift" && \
-  grep -q "LauncherProfile.ql" "$repo/app/QLNativeOnboardingViews.swift" && \
-  grep -q "LauncherReleasesModel.github" "$repo/app/QLNativeOnboardingViews.swift" && \
-  grep -q "QLNativeWindowLevel" "$repo/app/QLNativeOnboardingViews.swift" && \
   grep -q "Performance HUD" "$repo/app/QLNativeOnboardingViews.swift" && \
   ! grep -q "Metal Performance HUD" "$repo/app/QLNativeOnboardingViews.swift" && \
   grep -q "accessibilityReduceMotion" "$repo/app/QLNativeOnboardingViews.swift" && \

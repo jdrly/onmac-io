@@ -603,13 +603,15 @@ final class QLNativeOnboardingModel: ObservableObject {
 
   var playsAtOnce: Bool { readyOn == choice && !(choice == .folder && looked != nil) }
 
-  var canPlaySelected: Bool {
-    switch choice {
+  func canPlay(_ source: Source) -> Bool {
+    switch source {
     case .depot: return depotFound
     case .steam: return bottleFound
     case .folder: return folderState == "ok"
     }
   }
+
+  var canPlaySelected: Bool { canPlay(choice) }
 
   private func nonEmpty(_ value: String?) -> String? {
     guard let value, !value.isEmpty else { return nil }
@@ -666,7 +668,6 @@ final class QLNativeOnboardingModel: ObservableObject {
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
   var gameDataDir: String? { nonEmpty(status["data"]) }
-  var busyState: String { status["busy"] ?? "" }
   var hasScript: Bool { script != nil || preview }
   var isDepotGuide: Bool { phase == .depotGuide }
 
@@ -998,6 +999,15 @@ final class QLNativeOnboardingModel: ObservableObject {
     problem = nil
   }
 
+  func cancelSourceChange() {
+    guard playing == nil, !fetching else { return }
+    looked = nil
+    problem = nil
+    if let active = readyOn {
+      choice = active
+    }
+  }
+
   func select(_ source: Source) {
     guard playing == nil, !fetching else { return }
     choice = source
@@ -1111,24 +1121,6 @@ final class QLNativeOnboardingModel: ObservableObject {
     problem = nil
     if !preview {
       activateWindow()
-    }
-  }
-
-  func retryDepotImport() {
-    guard depotSnapshot.allReady, !using else { return }
-    autoCloneTriggered = true
-    watcher?.stop()
-    watcher = nil
-    runImport(.depot, depotOverride: depotSnapshot.depotURL) { [weak self] ok in
-      guard let self else { return }
-      if ok {
-        self.openedOn = .depot
-        self.autoCloned = true
-        self.phase = .choices
-        self.activateWindow()
-      } else {
-        self.autoCloneTriggered = false
-      }
     }
   }
 

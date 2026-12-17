@@ -951,6 +951,43 @@ enum FirstStartDrive {
       exit(failures == 0 ? 0 : 5)
     }
 
+    if mode == "cancel-source-change" {
+      let env = ProcessInfo.processInfo.environment
+      guard let otherFolder = env["FIRSTSTART_OTHER_FOLDER"],
+            let invalidFolder = env["FIRSTSTART_INVALID_FOLDER"] else {
+        print("FAIL: FIRSTSTART_OTHER_FOLDER and FIRSTSTART_INVALID_FOLDER are required")
+        exit(64)
+      }
+      guard model.readyOn == .folder, model.choice == .folder, model.canPlaySelected, model.playsAtOnce else {
+        print("FAIL: expected ready folder source before change")
+        exit(5)
+      }
+      var lookedOther = false
+      model.look(at: otherFolder) { lookedOther = true }
+      guard wait(15, until: { lookedOther }), model.looked != nil, !model.playsAtOnce else {
+        print("FAIL: picking another folder did not stage looked folder")
+        exit(5)
+      }
+      var lookedInvalid = false
+      model.look(at: invalidFolder) { lookedInvalid = true }
+      guard wait(15, until: { lookedInvalid }), model.looked != nil, !model.canPlaySelected else {
+        print("FAIL: picking invalid folder did not mark looked invalid")
+        exit(5)
+      }
+      model.cancelSourceChange()
+      guard model.looked == nil, model.choice == .folder, model.canPlaySelected, model.playsAtOnce else {
+        print("FAIL: cancelSourceChange did not restore active ready folder")
+        exit(5)
+      }
+      model.probeSteamApp = { .running }
+      model.refreshSteamApp()
+      fflush(stdout)
+      model.play()
+      _ = wait(30, until: { model.problem != nil })
+      print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
+      exit(3)
+    }
+
     if mode == "play" || mode == "play-pending" {
       guard model.canPlaySelected else {
         print("not handed over: Play is not available")
@@ -971,7 +1008,7 @@ enum FirstStartDrive {
       exit(3)
     }
 
-    print("ql-native drive mode is watch, steam-prompt, folder, play, play-pending, launch-options, config-import, collect-logs, or skip-launcher")
+    print("ql-native drive mode is watch, steam-prompt, folder, play, play-pending, cancel-source-change, launch-options, config-import, collect-logs, or skip-launcher")
     exit(64)
   }
 
