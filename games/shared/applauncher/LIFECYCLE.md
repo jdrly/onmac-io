@@ -1,0 +1,46 @@
+# Launcher lifecycle audit and release gaps
+
+## Current ownership
+
+All four native onboarding models can set `playing` during import or while
+`becomeTheGame()` drains preference writes. In `execHandover()` they stop
+watching, apply game-specific launch variables and call
+`applauncher_play(CommandLine.unsafeArgv)`. Only a failed exec returns to
+that window. The header sets APPLAUNCHER_PLAY and execs APPLAUNCHER_EXECUTABLE.
+
+In `applauncher.c`, the gate, Option, window override and one-shot update
+marker can select the window on first entry. The play round trip skips that
+selection and daily helper, processes launcher.conf (including need, home,
+arguments, logging and before hooks), then execs the game in the same PID.
+Fast launch can bypass the window entirely. Neither path leaves a parent
+window to own the game, activate it, wait for exit or hold a Sparkle offer.
+Keep these paths intact for existing bundles and Game Mode.
+
+## Backend inventory before adoption
+
+| Script | Game and data | Transfer and recovery limits |
+| --- | --- | --- |
+| q1-metal.zsh | ezquake, Steam/depot 2310/2311, folder or nQuake Free | nQuake retries missing or invalid files. This is file reuse, without a paused byte offset. Player prefs and imported configs are distinct. |
+| q2-metal.zsh | q2pro, Steam/depot 2320/2321, folder, extras or 1998 demo | Staged curl demo and byte reporting. remove-depot-download has its own copied-data checks and Trash flow. It cannot remove a whole install. |
+| q3-native.zsh | quake3e, Steam/depot 2200/2201, folder, Team Arena | Catalog mod downloads use staged curl. Keep mod and config synchronization separate. |
+| ql-native.zsh | ioquakelive, Steam/depot 282440/282441 or local data | Preserve Steam/offline and Workshop flows. Legacy glmt config migration with backups is specific to QL. |
+
+Existing source checks, import/use, preference writes, config import/presets,
+debug logging, log collection and Sparkle checks stay with the adapters.
+Backend.stop cancels an import process group. Stopping a watcher cannot
+pause a Steam transfer. The older PlatformGame backend is a different contract.
+
+## Release matrix
+
+| Action | Shared operation | Shipping window |
+| --- | --- | --- |
+| Launch, import cancellation, diagnostics, manual update checks | Existing per-game operations | Existing controls |
+| Playing, Focus Game, End session, held update | Needs a supervised child and exit signal | QA only |
+| Pause and resume | Needs verified resumable bytes | QA only, omit for Steam and imports |
+| Repair, Start fresh | Needs bounded replacement and reset with backup | QA only |
+| Rollback, general migration, removal | No common signed version history, migration plan or ownership manifest | Omit, retain existing previews and specialized backend flows |
+
+Do not enable preview actions merely because a shared operation exists.
+Each adapter must opt in, serialize against imports and preference writes,
+confirm destructive actions, surface failures, and prove its real game,
+update and data ownership on macOS before exposing controls.
