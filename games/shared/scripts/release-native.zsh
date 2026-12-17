@@ -5,6 +5,70 @@ ROOT="${RELEASE_ROOT:-$PWD}"
 cd "$ROOT"
 fail() { print -u2 -r -- "$*"; exit 1; }
 say() { print -r -- "[release] $*"; }
+release_valid_feed_url() {
+  local feed=$1 repo=$2 prefix=${3:-v}
+  if [[ "$prefix" == v ]]; then
+    [[ "$feed" == "https://github.com/$repo/releases/latest/download/appcast.xml" ]]
+    return
+  fi
+  local subdomain=""
+  [[ "$prefix" == *-v ]] || return 1
+  subdomain="${prefix%-v}"
+  [[ "$subdomain" =~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' ]] || return 1
+  [[ "$feed" == "https://${subdomain}.onmac.io/appcast.xml" ]]
+}
+release_tag_name() {
+  print -r -- "${1}${2}"
+}
+release_url_prefix() {
+  print -r -- "https://github.com/$1/releases/download/$(release_tag_name "$2" "$3")/"
+}
+release_latest_for_prefix() {
+  local repo=$1 prefix=$2 releases_json
+  releases_json=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft,isPrerelease) || return 1
+  python3 -B -c '
+import json, re, sys
+
+prefix = sys.argv[1]
+releases = json.load(sys.stdin)
+pattern = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+best = None
+for rel in releases:
+    if rel.get("isDraft") or rel.get("isPrerelease"):
+        continue
+    tag = rel.get("tagName") or ""
+    if not tag.startswith(prefix):
+        continue
+    m = pattern.match(tag[len(prefix):])
+    if not m:
+        continue
+    ver = tuple(int(part) for part in m.groups())
+    if best is None or ver > best[0]:
+        best = (ver, tag)
+if best is not None:
+    print(best[1])
+' "$prefix" <<<"$releases_json"
+}
+release_version_newer() {
+  local latest_tag=$1 prefix=$2 version=$3
+  [[ -n "$latest_tag" ]] || return 0
+  python3 -B - "$latest_tag" "$prefix" "$version" <<'PY'
+import re, sys
+
+latest_tag, prefix, version = sys.argv[1:4]
+if not latest_tag.startswith(prefix):
+    sys.exit(1)
+latest_ver = latest_tag[len(prefix):]
+pattern = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+m_latest = pattern.match(latest_ver)
+m_cur = pattern.match(version)
+if not m_latest or not m_cur:
+    sys.exit(1)
+ver_latest = tuple(int(part) for part in m_latest.groups())
+ver_cur = tuple(int(part) for part in m_cur.groups())
+sys.exit(0 if ver_cur > ver_latest else 1)
+PY
+}
 GAME="${1:-}" MODE="${2:-}"
 games=("$ROOT"/scripts/release/*.zsh(N:t:r)); games=(${games:#sparkle})
 [[ -n "$GAME" && "$GAME" != sparkle && -f "$ROOT/scripts/release/$GAME.zsh" ]] ||
@@ -18,7 +82,9 @@ NEEDS_COMPONENTS=1
 ENTITLEMENTS="$SHARED/scripts/entitlements.plist"
 ENTITLEMENTS_MACHO=()
 ENTITLEMENTS_APP=1
+TAG_PREFIX=""
 source "$ROOT/scripts/release/$GAME.zsh"
+TAG_PREFIX="${TAG_PREFIX:-v}"
 source "$SHARED/scripts/sparkle.zsh"
 for name in REPO APP_NAME BUNDLE_ID APP_VERSION FEED_URL NOTES; do
   [[ -n "${(P)name:-}" ]] || fail "scripts/release/$GAME.zsh does not say $name"
@@ -27,8 +93,9 @@ for name in release_build release_commit release_macho release_check; do
   (( $+functions[$name] )) || fail "scripts/release/$GAME.zsh has no $name"
 done
 [[ "$APP_VERSION" == <->.<->.<-> ]] || fail "APP_VERSION is not a version: $APP_VERSION"
-[[ "$FEED_URL" == "https://github.com/$REPO/releases/latest/download/appcast.xml" ]] ||
-  fail "the feed ($FEED_URL) is not $REPO's latest release: installs would read another place"
+[[ "$TAG_PREFIX" =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || fail "TAG_PREFIX is invalid: $TAG_PREFIX"
+release_valid_feed_url "$FEED_URL" "$REPO" "$TAG_PREFIX" ||
+  fail "the feed ($FEED_URL) does not match $REPO and TAG_PREFIX=$TAG_PREFIX: installs would read another place"
 
 WORK="${QL_WORK:-$ROOT/work}"
 BASE="$WORK/release/$GAME"
@@ -37,7 +104,7 @@ SRC="$BASE/dist/$APP_NAME.app"
 OUT="$BASE/$APP_VERSION"
 APP="$OUT/$APP_NAME.app"
 DMG="$OUT/$DASHED-$APP_VERSION.dmg"
-URL_PREFIX="https://github.com/$REPO/releases/download/v$APP_VERSION/"
+URL_PREFIX=$(release_url_prefix "$REPO" "$TAG_PREFIX" "$APP_VERSION")
 [[ "$NOTES" == /* ]] || NOTES="$ROOT/$NOTES"
 [[ "$ENTITLEMENTS" == /* ]] || ENTITLEMENTS="$ROOT/$ENTITLEMENTS"
 
@@ -76,6 +143,7 @@ fi
 plist="$SRC/Contents/Info.plist"
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$plist")
 [[ "$VERSION" == "$APP_VERSION" ]] || fail "the built app is $VERSION and scripts/release/$GAME.zsh says $APP_VERSION: build again"
+RELEASE_TAG=$(release_tag_name "$TAG_PREFIX" "$VERSION")
 [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$VERSION" ]] || fail "the built app's CFBundleVersion is not $VERSION: Sparkle compares that one"
 [[ "$(plutil -extract CFBundleName raw "$plist")" == "$APP_NAME" ]] || fail "the built app is not named $APP_NAME"
 IDENTITY="${IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
@@ -137,18 +205,18 @@ if [[ -z "$MODE" || "$MODE" == --draft ]]; then
 fi
 if [[ "$MODE" == --draft ]]; then
   gh auth status >/dev/null 2>&1 || fail "gh is not logged in"
-  ! gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 || fail "release v$VERSION already exists"
+  ! gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1 || fail "release $RELEASE_TAG already exists"
   head=$(git -C "$ROOT" rev-parse HEAD)
   [[ "$built" == "$head" && -z "$(git -C "$ROOT" status --porcelain)" ]] ||
     fail "the app was not built from HEAD $head as committed (its VERSION: $built)"
   [[ "$(git -C "$ROOT" remote get-url origin)" == *"$REPO"* ]] || fail "origin is not $REPO: the tag would name a commit that repository does not have"
   git -C "$ROOT" fetch -q origin main
   git -C "$ROOT" merge-base --is-ancestor "$head" origin/main || fail "$head is not on origin/main: push it first"
-  if tag=$(gh api "repos/$REPO/git/ref/tags/v$VERSION" 2>&1); then fail "tag v$VERSION already exists"
-  elif [[ "$tag" != *"HTTP 404"* ]]; then fail "could not ask GitHub for the tag v$VERSION: $tag"; fi
+  if tag=$(gh api "repos/$REPO/git/ref/tags/$RELEASE_TAG" 2>&1); then fail "tag $RELEASE_TAG already exists"
+  elif [[ "$tag" != *"HTTP 404"* ]]; then fail "could not ask GitHub for the tag $RELEASE_TAG: $tag"; fi
   # a later version than the one that is out, if one is
-  latest=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2>/dev/null || true)
-  [[ -z "$latest" || "$(printf '%s\n' "${latest#v}" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] ||
+  latest=$(release_latest_for_prefix "$REPO" "$TAG_PREFIX") || fail "could not list releases for $REPO"
+  release_version_newer "$latest" "$TAG_PREFIX" "$VERSION" ||
     fail "version $VERSION is not newer than the released $latest: installs would not update to it"
 fi
 
@@ -245,7 +313,11 @@ if [[ "$MODE" != --draft ]]; then
   say "$DMG ($(du -h "$DMG" | cut -f1)) and $OUT/appcast.xml; no GitHub release"
   exit 0
 fi
-say "creating the draft GitHub release v$VERSION on $head"
-gh release create "v$VERSION" --repo "$REPO" --draft --target "$head" --title "$APP_NAME $VERSION" \
+say "creating the draft GitHub release $RELEASE_TAG on $head"
+gh release create "$RELEASE_TAG" --repo "$REPO" --draft --target "$head" --title "$APP_NAME $VERSION" \
   --notes-file "$NOTES" "$DMG" "$OUT/appcast.xml"
-say "draft v$VERSION created with $DMG ($(du -h "$DMG" | cut -f1)) and the feed; publishing it makes the update live"
+if [[ "$FEED_URL" == "https://github.com/$REPO/releases/latest/download/appcast.xml" ]]; then
+  say "draft $RELEASE_TAG created with $DMG ($(du -h "$DMG" | cut -f1)) and the feed; publishing it makes the update live"
+else
+  say "draft $RELEASE_TAG created with $DMG ($(du -h "$DMG" | cut -f1)) and the feed; publish it and verify $FEED_URL serves the new appcast.xml before announcing"
+fi
