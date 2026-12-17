@@ -12,20 +12,6 @@ enum QLNativeArt {
   static let defaultPak00Size: Int64 = 962_052_238
   static let expectedBinPk3Size: Int64 = 1_381_099
   static let expectedWebPakSize: Int64 = 128_130_284
-
-  static let header = HeaderArt(
-    name: name,
-    hero: ArtPlacement(
-      file: "ql-steam-library-hero.jpg",
-      box: CGRect(x: 0, y: 0, width: 760, height: 176),
-      image: CGRect(x: -10, y: -12, width: 780, height: 252)
-    ),
-    logo: ArtPlacement(
-      file: "ql-steam-logo.png",
-      box: CGRect(x: 24, y: 94, width: 268, height: 67)
-    )
-  )
-
   static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake Live is a trademark of id Software LLC."
 }
 
@@ -417,6 +403,13 @@ final class QLNativeOnboardingModel: ObservableObject {
     NSWorkspace.shared.activateFileViewerSelecting([url])
     return true
   }
+  var revealFolder: (URL) -> Bool = { url in
+    if !FileManager.default.fileExists(atPath: url.path) {
+      try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+    NSWorkspace.shared.activateFileViewerSelecting([url])
+    return true
+  }
   var openSteamApp: () -> Bool = {
     if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: QLNativeArt.steamBundleID) {
       let config = NSWorkspace.OpenConfiguration()
@@ -610,13 +603,15 @@ final class QLNativeOnboardingModel: ObservableObject {
 
   var playsAtOnce: Bool { readyOn == choice && !(choice == .folder && looked != nil) }
 
-  var canPlaySelected: Bool {
-    switch choice {
+  func canPlay(_ source: Source) -> Bool {
+    switch source {
     case .depot: return depotFound
     case .steam: return bottleFound
     case .folder: return folderState == "ok"
     }
   }
+
+  var canPlaySelected: Bool { canPlay(choice) }
 
   private func nonEmpty(_ value: String?) -> String? {
     guard let value, !value.isEmpty else { return nil }
@@ -672,6 +667,9 @@ final class QLNativeOnboardingModel: ObservableObject {
   var detectedConfigLabel: String? { nonEmpty(status["detected_config_label"]) }
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
+  var gameDataDir: String? { nonEmpty(status["data"]) }
+  var hasScript: Bool { script != nil || preview }
+  var isDepotGuide: Bool { phase == .depotGuide }
 
   func start() {
     guard !preview else { return }
@@ -942,8 +940,27 @@ final class QLNativeOnboardingModel: ObservableObject {
   }
 
   func importDetectedConfig(completion: @escaping (Bool) -> Void = { _ in }) {
-    guard !preview, !importingConfig, !fetching, playing == nil, let script,
-          let sourceDir = detectedConfigDir else {
+    guard let sourceDir = detectedConfigDir else {
+      completion(false)
+      return
+    }
+    importConfig(from: sourceDir, completion: completion)
+  }
+
+  func chooseConfigFolder() {
+    guard !preview, !importingConfig, !fetching, playing == nil else { return }
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.message = "Choose a Quake Live config folder."
+    panel.prompt = "Import"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    importConfig(from: url.path)
+  }
+
+  func importConfig(from sourceDir: String, completion: @escaping (Bool) -> Void = { _ in }) {
+    guard !preview, !importingConfig, !fetching, playing == nil, let script else {
       completion(false)
       return
     }
@@ -961,6 +978,33 @@ final class QLNativeOnboardingModel: ObservableObject {
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
       completion(ok)
+    }
+  }
+
+  func openGameDataFolder() {
+    guard !preview else { return }
+    guard let dir = gameDataDir else {
+      problem = "Game data folder is not available yet."
+      return
+    }
+    problem = nil
+    if !revealFolder(URL(fileURLWithPath: dir)) {
+      problem = "Game data folder could not be opened."
+    }
+  }
+
+  func selectSourceOnly(_ source: Source) {
+    guard playing == nil, !fetching else { return }
+    choice = source
+    problem = nil
+  }
+
+  func cancelSourceChange() {
+    guard playing == nil, !fetching else { return }
+    looked = nil
+    problem = nil
+    if let active = readyOn {
+      choice = active
     }
   }
 
@@ -1048,6 +1092,14 @@ final class QLNativeOnboardingModel: ObservableObject {
     problem = nil
     if !openURL(QLNativeArt.steamConsoleURL) {
       problem = "Steam could not be opened. Install Steam from store.steampowered.com first."
+    }
+  }
+
+  func showSteamApp() {
+    guard !preview else { return }
+    problem = nil
+    if !openSteamApp() {
+      problem = "Steam was not found in Applications. Install Steam first."
     }
   }
 

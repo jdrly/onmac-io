@@ -381,8 +381,9 @@ ok "relocated shared bundle: APPLAUNCHER_FOLDER tracks moved bundle" line "$sout
 fs="$box/firststart build"
 mkdir -p "$fs/Resources/Fonts" "$fs/Resources/Art"
 print x >"$fs/Resources/Fonts/BarlowCondensed.ttf"
+print x >"$fs/Resources/Art/ql-background.jpg"
+print x >"$fs/Resources/Art/ql-logo.png"
 print x >"$fs/Resources/Art/ql-steam-logo.png"
-print x >"$fs/Resources/Art/ql-steam-library-hero.jpg"
 print x >"$fs/Resources/Art/q1-steam-logo.png"
 print x >"$fs/Resources/Art/q2-steam-logo.png"
 cat >"$fs/FirstStart" <<'WINDOW'
@@ -416,7 +417,30 @@ chmod +x "$fs/FirstStart"
 
 ok "bundle-window refuses when QLN_FIRSTSTART=0 and creates nothing" eval '! QLN_FIRSTSTART=0 q bundle-window "$box/no-win.app" && [[ ! -e "$box/no-win.app" ]]'
 bw="$box/bw-only/QuakeLive.app"
-ok "bundle-window stages FirstStart, ql-* Art, and ql-native.zsh" eval 'QLN_FIRSTSTART="$fs" q bundle-window "$bw" && [[ -x "$bw/Contents/MacOS/FirstStart" && -f "$bw/Contents/Resources/Art/ql-steam-logo.png" && ! -e "$bw/Contents/Resources/Art/q1-steam-logo.png" && -f "$bw/Contents/Resources/first-start.conf" && -f "$bw/Contents/Resources/scripts/ql-native.zsh" && "$(ls -1 "$bw/Contents/Resources/scripts" | LC_ALL=C sort | tr "\n" ",")" == "common.zsh,ql-native.zsh," ]]'
+ok "bundle-window stages FirstStart, exact ql art pair, and ql-native.zsh" eval 'QLN_FIRSTSTART="$fs" q bundle-window "$bw" && [[ -x "$bw/Contents/MacOS/FirstStart" && -f "$bw/Contents/Resources/Art/ql-background.jpg" && -f "$bw/Contents/Resources/Art/ql-logo.png" && "$(ls -1 "$bw/Contents/Resources/Art" | LC_ALL=C sort | tr "\n" ",")" == "ql-background.jpg,ql-logo.png," && -f "$bw/Contents/Resources/first-start.conf" && -f "$bw/Contents/Resources/scripts/ql-native.zsh" && "$(ls -1 "$bw/Contents/Resources/scripts" | LC_ALL=C sort | tr "\n" ",")" == "common.zsh,ql-native.zsh," ]]'
+ok "bundle_stamp invalidates when ql-background.jpg changes" eval '
+  stamp_dir="$box/stamp-test"
+  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release/AppIcon.icon" "$stamp_dir/sdl/lib" "$stamp_dir/app.app/Contents/Resources" "$stamp_dir/app.app/Contents/_CodeSignature"
+  print -r -- bg >"$stamp_dir/app/Resources/Art/ql-background.jpg"
+  print -r -- logo >"$stamp_dir/app/Resources/Art/ql-logo.png"
+  print -r -- script >"$stamp_dir/scripts/ql-native.zsh"
+  print -r -- conf >"$stamp_dir/app.app/Contents/Resources/launcher.conf"
+  print -r -- sig >"$stamp_dir/app.app/Contents/_CodeSignature/CodeResources"
+  stamp_fn() {
+    zsh -c "
+      set -euo pipefail
+      ROOT=\"\$1\"; SHARED=\"\$2\"
+      QLN_SDL=\"\$1/sdl\"; QLN_APP=\"\$1/app.app\"; QLN_APP_RES=\"\$1/app.app/Contents/Resources\"
+      QLN_BUNDLE=shared; QLN_RELEASE=0; QLN_BUNDLE_NAME=\"Quake Live Native\"; QLN_BUNDLE_ID=cz.jandrly.quakeliveonmac; QLN_APP_VERSION=1.0.0
+      MACOSX_DEPLOYMENT_TARGET=26.5; QLN_SIGN_IDENTITY=-; QLN_FIRSTSTART=\"\"; QLN_FEED_URL=\"\"; QLN_ED_PUBLIC_KEY=\"\"
+      eval \"\$(sed -n \"/^bundle_stamp() {$/,/^}$/p\" \"$here/ql-native.zsh\")\"
+      bundle_stamp
+    " _ "$stamp_dir" "$shared"
+  }
+  s1=$(stamp_fn)
+  print -n "x" >>"$stamp_dir/app/Resources/Art/ql-background.jpg"
+  s2=$(stamp_fn)
+  [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
 ok "invalid QLN_BUNDLE value is refused" eval '! QLN_BUNDLE=bogus QLN_APP="$box/bogus.app" q bundle-conf'
 
 pk="$box/pack/QuakeLive.app"
@@ -431,10 +455,10 @@ ok "pack bundle has no FirstStart, no scripts, no window/gate/daily/Sparkle" eva
 win="$box/with window/QuakeLive.app"
 ok "shared bundle with FirstStart" eval 'QLN_BUNDLE=shared QLN_FIRSTSTART="$fs" QLN_APP="$win" q bundle-conf'
 wres="$win/Contents/Resources"
-ok "FirstStart staged with Fonts and only ql-* Art (no q1/q2 art)" eval '
+ok "FirstStart staged with Fonts and exact ql art pair (no stale or other-game art)" eval '
   [[ -x "$win/Contents/MacOS/FirstStart" && -f "$wres/Fonts/BarlowCondensed.ttf" &&
-     -f "$wres/Art/ql-steam-logo.png" && -f "$wres/Art/ql-steam-library-hero.jpg" &&
-     ! -e "$wres/Art/q1-steam-logo.png" && ! -e "$wres/Art/q2-steam-logo.png" ]]'
+     -f "$wres/Art/ql-background.jpg" && -f "$wres/Art/ql-logo.png" &&
+     "$(ls -1 "$wres/Art" | LC_ALL=C sort | tr "\n" ",")" == "ql-background.jpg,ql-logo.png," ]]'
 is "first-start.conf content" "$(tr '\n' '|' <"$wres/first-start.conf")" "game=quakelive|script=scripts/ql-native.zsh|"
 ok "bundle carries only ql-native.zsh and common.zsh matching repo" eval 'cmp -s "$here/ql-native.zsh" "$wres/scripts/ql-native.zsh" && cmp -s "$shared/scripts/common.zsh" "$wres/scripts/common.zsh" && [[ "$(ls -1 "$wres/scripts" | LC_ALL=C sort | tr "\n" ",")" == "common.zsh,ql-native.zsh," ]]'
 is "with FirstStart, LSMinimumSystemVersion is 26.5" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "26.5"
