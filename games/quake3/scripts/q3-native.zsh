@@ -34,7 +34,7 @@ Q3N_APP_VERSION="${Q3N_APP_VERSION:-1.0.0}"
 if [[ "${Q3N_BUNDLE:-}" == app ]]; then
   Q3N_BUNDLE=shared Q3N_RELEASE=1
   Q3N_BUNDLE_ID="${Q3N_BUNDLE_ID:-cz.jandrly.quake3onmac}"
-  Q3N_BUNDLE_NAME="${Q3N_BUNDLE_NAME:-Quake III Arena Native}"
+  Q3N_BUNDLE_NAME="${Q3N_BUNDLE_NAME:-Quake III Native}"
   Q3N_APP="${Q3N_APP:-$Q3N_WORK/dist/$Q3N_BUNDLE_NAME.app}"
   [[ "$Q3N_APP_VERSION" == <->.<->.<-> ]] || { print -r -- "[q3-native] Q3N_APP_VERSION is not a version (1.0.0): '$Q3N_APP_VERSION'" >&2; exit 1; }
 fi
@@ -44,7 +44,7 @@ if [[ "${Q3N_BUNDLE:-}" == pack ]]; then
 fi
 Q3N_APP="${${Q3N_APP:-$Q3N_WORK/Quake3Native.app}:A}"
 Q3N_BUNDLE_ID="${Q3N_BUNDLE_ID:-cz.jandrly.quakeonmac.quake3}"
-Q3N_BUNDLE_NAME="${Q3N_BUNDLE_NAME:-Quake III Arena Native}"
+Q3N_BUNDLE_NAME="${Q3N_BUNDLE_NAME:-Quake III Native}"
 Q3N_HOME="${Q3N_HOME:-${HOME:+$HOME/Library/Application Support/Quake3}}"
 [[ -n "$Q3N_HOME" ]] || Q3N_HOME="$Q3N_WORK/home"
 Q3N_STORE="${Q3N_STORE:-$Q3N_WORK/data}"
@@ -3376,7 +3376,7 @@ use_source() {
   conf_set source_path "$origin_path"
   conf_set source_label "$origin_label"
   point_current "$(source_dir "$what")"
-  say "Quake III Arena Native uses $what ($(source_dir "$what")/baseq3)"
+  say "Quake III Native uses $what ($(source_dir "$what")/baseq3)"
 }
 
 cmd_import() {
@@ -5217,7 +5217,7 @@ collect_report_ours() {
     *.app/*)
       a=${p%%.app/*}; a=${a##*/}.app
       case "$a" in
-        "Quake III Arena Native.app"|"Quake3Native.app"|"$app_base") return 0 ;;
+        "Quake III Native.app"|"Quake III Arena Native.app"|"Quake3Native.app"|"$app_base") return 0 ;;
         *) return 1 ;;
       esac ;;
   esac
@@ -5233,7 +5233,7 @@ collect_crash_list() {
     sz=$(file_size "$f")
     print -r -- "$mt"$'\t'"$sz"$'\t'"$f"
   done < <(find "$diag" -maxdepth 1 -type f \
-    \( -name 'quake3e*' -o -name 'FirstStart*' -o -name 'Quake III Arena Native*' -o -name 'Quake3Native*' \) \
+    \( -name 'quake3e*' -o -name 'FirstStart*' -o -name 'Quake III Native*' -o -name 'Quake III Arena Native*' -o -name 'Quake3Native*' \) \
     \( -name '*.ips' -o -name '*.crash' -o -name '*.hang' -o -name '*.spin' \) \
     -mtime -7 2>/dev/null || true) | LC_ALL=C sort -t $'\t' -k1,1rn -k3 | while IFS=$'\t' read -r _ sz f; do
     collect_report_ours "$f" || continue
@@ -5346,7 +5346,7 @@ collect_session_report() {
         print "No q3mtl stats recorded in q3-native.log (enable Debug logging in the launcher for detailed frame stats)."
         exit 0
       }
-      print "Quake III Arena Native session report (from q3-native.log)"
+      print "Quake III Native session report (from q3-native.log)"
       if (inits) {
         printf "Init (%d): device=\"%s\" mode=%s size=%s metallib=%s load=%s depth=%s inplace_gamma=%s\n", \
           inits, init_dev, init_mode, init_size, init_lib, init_load, init_depth, init_inplace
@@ -5472,7 +5472,7 @@ collect_gpu_errors() {
     END {
       if (timedout) print "(the query ran out of time: partial output)"
       else if (st) print "(the query failed, status " st ")"
-      s = "IOGPUMetalError: " (total + 0) " in Quake III Arena Native"
+      s = "IOGPUMetalError: " (total + 0) " in Quake III Native"
       if (other) s = s ", " other " in other apps"
       print s; print s >summary
       for (i = 1; i <= keys; i++) print "  " order[i] ": " n[order[i]] ", " first[order[i]] " to " last[order[i]]
@@ -5481,7 +5481,7 @@ collect_gpu_errors() {
       if (!g) print "  none"
       for (i = (g > lines ? g - lines + 1 : 1); i <= g; i++) print gpu[i]
       print ""
-      print "Last " mlines " other Metal errors in Quake III Arena Native (" (m + 0) " total):"
+      print "Last " mlines " other Metal errors in Quake III Native (" (m + 0) " total):"
       if (!m) print "  none"
       for (i = (m > mlines ? m - mlines + 1 : 1); i <= m; i++) print metal[i]
     }' "$work/gpu-log"
@@ -5867,9 +5867,9 @@ collect_add_log() {
     {
       if (( hdr_lines > 0 )); then
         head -n "$hdr_lines" "$src" || true
-        print -r -- "[Quake III Arena Native: trimmed to header + last $((max_bytes / 1000000)) MB of ${src:t}]"
+        print -r -- "[Quake III Native: trimmed to header + last $((max_bytes / 1000000)) MB of ${src:t}]"
       else
-        print -r -- "[Quake III Arena Native: only the last $((max_bytes / 1000000)) MB of ${src:t}]"
+        print -r -- "[Quake III Native: only the last $((max_bytes / 1000000)) MB of ${src:t}]"
       fi
       tail -c "$max_bytes" "$src" | LC_ALL=C awk 'NR > 1'
     } | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" "$drop_chat" >"$dest_file"
@@ -5881,7 +5881,7 @@ collect_add_log() {
 collect_logs() {
   setopt localtraps
   local dest="${1:-${HOME:-}/Desktop}"
-  local name="Quake-III-Arena-Native-logs-$(date +%Y-%m-%d-%H%M)"
+  local name="Quake-III-Native-logs-$(date +%Y-%m-%d-%H%M)"
   local work
   work=$(mktemp -d "${TMPDIR:-/tmp}/q3n-collect.XXXXXX") || die "could not create temporary directory"
   trap "rm -rf -- ${(q)work}" EXIT
@@ -5977,7 +5977,7 @@ collect_logs() {
   local MODS_TA_OK=0 MODS_COUNT=0 MODS_IDS_CSV="" MODS_LIST_PIPE=""
   discover_mods "$d"
   {
-    print -r -- "Quake III Arena Native logs, collected $(date '+%F %T %z')"
+    print -r -- "Quake III Native logs, collected $(date '+%F %T %z')"
     if [[ -f "$plist" ]]; then
       local pver pbuild
       pver=$(sed -n 's/.*<key>CFBundleShortVersionString<\/key><string>\([^<]*\)<\/string>.*/\1/p' "$plist" | head -1 || true)
