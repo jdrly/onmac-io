@@ -655,6 +655,7 @@ build_deps() {
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="$Q4M_DEPS" \
         -DCMAKE_INSTALL_LIBDIR=lib \
+        -DALSOFT_ENABLE_MODULES=OFF \
         -DALSOFT_UTILS=OFF \
         -DALSOFT_EXAMPLES=OFF \
         -DALSOFT_BACKEND_ALSA=OFF \
@@ -1502,7 +1503,7 @@ cmd_audit() {
   fi
 
   local bad_tracked
-  bad_tracked="$(git -C "$ROOT" ls-files -- '*.pk4' '*.vfp' '*.map' '*.proc' . || true)"
+  bad_tracked="$(git -C "$ROOT" ls-files -- '*.pk4' '*.vfp' '*.map' '*.proc' || true)"
   if [[ -n "$bad_tracked" ]]; then
     say "FAIL tracked asset files in repo:"
     print -r -- "$bad_tracked"
