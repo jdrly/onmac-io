@@ -84,7 +84,7 @@ struct FirstStartApp: App {
         if isQLNative {
           QLNativeOnboardingWindow(model: qlNative)
             .underTitleBar()
-            .containerBackground(Theme.ql.bg, for: .window)
+            .containerBackground(LauncherProfile.ql.palette.base, for: .window)
             .preferredColorScheme(.dark)
             .onAppear {
               qlNative.start()
@@ -100,13 +100,17 @@ struct FirstStartApp: App {
             .preferredColorScheme(.dark)
             .onAppear {
               model.start()
-              FirstStartUpdates.windowOpened()   // the offer, when an update is why the window came
+              FirstStartUpdates.windowOpened()
             }
         }
       }
     }
     .windowStyle(.hiddenTitleBar)
-    .windowResizability(.contentSize)
+    .defaultSize(
+      width: LauncherShellMetrics.referenceWidth,
+      height: LauncherShellMetrics.referenceHeight
+    )
+    .windowResizability(isQLNative ? .contentMinSize : .contentSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
@@ -115,6 +119,10 @@ struct FirstStartApp: App {
           .disabled(!FirstStartUpdates.hasFeed)
         if isQLNative {
           Divider()
+          Button("Open Config Folder") {
+            qlNative.openConfigFolder()
+          }
+          .disabled(qlNative.homeConfigDir == nil)
           Button(qlNative.collectingLogs ? "Collecting Logs…" : "Collect Logs…") {
             qlNative.collectLogs()
           }
@@ -321,7 +329,7 @@ enum FirstStartRender {
         count += 1
       }
     }
-    let qlFiles = [QLNativeArt.header.hero.file, QLNativeArt.header.logo.file]
+    let qlFiles = [LauncherProfile.ql.artwork.backgroundResource, LauncherProfile.ql.artwork.logoResource]
     let qlMissing = qlFiles.filter { Kit.art($0) == nil }
     if qlMissing.isEmpty {
       drawn += 1
@@ -332,6 +340,7 @@ enum FirstStartRender {
       let empty = [
         "ready": "0",
         "source": "",
+        "data": "",
         "depot": "absent",
         "depot_dir": depotDir,
         "steam": "absent",
@@ -347,6 +356,7 @@ enum FirstStartRender {
       let readyDepot = empty.merging([
         "ready": "1",
         "source": "depot",
+        "data": "/Users/you/Library/Application Support/Quakes on Mac/games/quakelive/data/current",
         "in_use_path": depotDir,
         "in_use_label": "Steam (macOS)",
         "depot": "found",
@@ -365,6 +375,7 @@ enum FirstStartRender {
       let readyOldQLImported = empty.merging([
         "ready": "1",
         "source": "steam",
+        "data": "/Users/you/Library/Application Support/Quakes on Mac/games/quakelive/data/current",
         "in_use_path": oldQLDir,
         "in_use_label": "Previous QL on Mac install",
         "steam": "found",
@@ -419,22 +430,145 @@ enum FirstStartRender {
         hasTempFiles: false,
         pakOnlyStableSeconds: 0
       )
+      let samplePatchNotes = LauncherReleasesModel(
+        state: .loaded(entries: [
+          LauncherReleaseEntry(
+            id: "quakelive-v1.0.1",
+            tagName: "quakelive-v1.0.1",
+            version: "1.0.1",
+            title: "Quake Live 1.0.1",
+            badge: .available,
+            url: LauncherProfile.ql.releasesFallbackURL,
+            blocks: LauncherReleaseMarkdownParser.parse(
+              "- Find Discord servers and community sites in Social.\n- See your FPS cap and active config before you launch Quake Live.\n- Read patch notes before installing an update."
+            )
+          ),
+          LauncherReleaseEntry(
+            id: "quakelive-v1.0.0",
+            tagName: "quakelive-v1.0.0",
+            version: "1.0.0",
+            title: "Quake Live 1.0.0",
+            badge: .installed,
+            url: LauncherProfile.ql.releasesFallbackURL,
+            blocks: LauncherReleaseMarkdownParser.parse(
+              "- Import Quake Live from Steam or an existing folder.\n- Run ioquakezero natively on Apple silicon.\n- Set the frame cap to Config, 125 or 250 FPS."
+            )
+          ),
+        ]),
+        installedVersion: "1.0.0",
+        offeredVersion: "1.0.1",
+        githubURL: LauncherProfile.ql.releasesFallbackURL
+      )
       typealias Q = QLNativeOnboardingModel
-      let qlStates: [(String, QLNativeOnboardingModel)] = [
-        ("qln-1-first-launch-depot", Q(status: empty, choice: .depot, phase: .choices, steamApp: .running)),
-        ("qln-2-depot-guide-watching", Q(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)),
-        ("qln-3-depot-guide-cloning", Q(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: readySnap, using: true)),
-        ("qln-4-ready-steam-running", Q(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)),
-        ("qln-5-steam-not-running-prompt", Q(status: readyDepot, choice: .depot, phase: .steamPrompt, steamApp: .stopped, openedOn: .depot)),
-        ("qln-6-crossover-bottle-found", Q(status: bottle, choice: .steam, phase: .choices, steamApp: .running)),
-        ("qln-7-folder-missing-pak", Q(status: empty.merging(["folder": "/Users/you/Downloads", "folder_state": "missing", "folder_message": "No pak00.pk3 in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running)),
-        ("qln-8-first-launch-steam-absent", Q(status: empty, choice: .depot, phase: .choices, steamApp: .absent)),
-        ("qln-9-steam-absent-prompt", Q(status: readyDepot, choice: .depot, phase: .steamPrompt, steamApp: .absent, openedOn: .depot)),
-        ("qln-10-launch-options-and-imported-config", Q(status: readyOldQLImported, choice: .steam, phase: .choices, steamApp: .running, openedOn: .steam)),
-        ("qln-11-ready-with-detected-config", Q(status: readyWithDetectedConfig, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
+      let readyModel = Q(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)
+      let qlStates: [(String, QLNativeOnboardingWindow)] = [
+        ("qln-1-first-launch-depot", QLNativeOnboardingWindow(
+          model: Q(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+          setupStep: .chooseSource
+        )),
+        ("qln-2-depot-guide-watching", QLNativeOnboardingWindow(
+          model: Q(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)
+        )),
+        ("qln-3-depot-guide-cloning", QLNativeOnboardingWindow(
+          model: Q(
+            status: empty.merging(["import_bytes": "612000000", "import_total": "1091563621"]) { $1 },
+            choice: .depot,
+            phase: .depotGuide,
+            steamApp: .running,
+            depotSnapshot: readySnap,
+            using: true
+          )
+        )),
+        ("qln-4-ready-steam-running", QLNativeOnboardingWindow(model: readyModel)),
+        ("qln-5-steam-not-running-prompt", QLNativeOnboardingWindow(
+          model: Q(status: readyDepot, choice: .depot, phase: .steamPrompt, steamApp: .stopped, openedOn: .depot)
+        )),
+        ("qln-6-crossover-bottle-found", QLNativeOnboardingWindow(
+          model: Q(status: bottle, choice: .steam, phase: .choices, steamApp: .running),
+          setupStep: .chooseSource
+        )),
+        ("qln-7-folder-missing-pak", QLNativeOnboardingWindow(
+          model: Q(
+            status: empty.merging(["folder": "/Users/you/Downloads", "folder_state": "missing", "folder_message": "No pak00.pk3 in that folder."]) { $1 },
+            choice: .folder,
+            phase: .choices,
+            steamApp: .running
+          ),
+          setupStep: .chooseSource
+        )),
+        ("qln-8-first-launch-steam-absent", QLNativeOnboardingWindow(
+          model: Q(status: empty, choice: .depot, phase: .choices, steamApp: .absent),
+          setupStep: .steamAction
+        )),
+        ("qln-9-steam-absent-prompt", QLNativeOnboardingWindow(
+          model: Q(status: readyDepot, choice: .depot, phase: .steamPrompt, steamApp: .absent, openedOn: .depot)
+        )),
+        ("qln-10-settings-graphics", QLNativeOnboardingWindow(
+          model: Q(status: readyOldQLImported, choice: .steam, phase: .choices, steamApp: .running, openedOn: .steam),
+          navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
+        )),
+        ("qln-11-settings-config", QLNativeOnboardingWindow(
+          model: Q(status: readyWithDetectedConfig, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot),
+          navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "config")
+        )),
+        ("qln-12-settings-game", QLNativeOnboardingWindow(
+          model: readyModel,
+          navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+        )),
+        ("qln-13-settings-updates", QLNativeOnboardingWindow(
+          model: readyModel,
+          navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "updates")
+        )),
+        ("qln-14-settings-recovery", QLNativeOnboardingWindow(
+          model: Q(status: readyOldQLImported, choice: .steam, phase: .choices, steamApp: .running, openedOn: .steam),
+          navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "recovery")
+        )),
+        ("qln-15-social", QLNativeOnboardingWindow(
+          model: readyModel,
+          navigation: LauncherNavigationState(activeDrawer: .social)
+        )),
+        ("qln-16-legal", QLNativeOnboardingWindow(
+          model: readyModel,
+          navigation: LauncherNavigationState(activeDrawer: .legal)
+        )),
+        ("qln-17-license-reader", QLNativeOnboardingWindow(
+          model: readyModel,
+          navigation: LauncherNavigationState(activeDrawer: .legal, selectedLicenseID: "gpl2")
+        )),
+        ("qln-18-update-available", QLNativeOnboardingWindow(
+          model: readyModel,
+          offerVersion: "1.0.1",
+          releases: samplePatchNotes
+        )),
+        ("qln-19-patch-notes", QLNativeOnboardingWindow(
+          model: readyModel,
+          navigation: LauncherNavigationState(activeDrawer: .patchNotes),
+          offerVersion: "1.0.1",
+          releases: samplePatchNotes
+        )),
+        ("qln-20-welcome", QLNativeOnboardingWindow(
+          model: Q(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+          setupStep: .welcome
+        )),
+        ("qln-21-folder-verified", QLNativeOnboardingWindow(
+          model: Q(
+            status: empty.merging(["folder": "/Users/you/Games/Quake Live/baseq3/pak00.pk3", "folder_state": "ok", "folder_message": "pak00.pk3 and bin.pk3 found.", "folder_binpk3": "1"]) { $1 },
+            choice: .folder,
+            phase: .choices,
+            steamApp: .running
+          ),
+          setupStep: .chooseSource
+        )),
       ]
-      for (name, model) in qlStates {
-        KitPicture.write(QLNativeOnboardingWindow(model: model), background: Theme.ql.bg, to: folder.appendingPathComponent("\(name).png"))
+      for (name, view) in qlStates {
+        KitPicture.write(
+          view.frame(
+            width: LauncherShellMetrics.referenceWidth,
+            height: LauncherShellMetrics.referenceHeight
+          ),
+          background: LauncherProfile.ql.palette.base,
+          to: folder.appendingPathComponent("\(name).png")
+        )
         count += 1
       }
     } else if qlMissing.count < qlFiles.count, let file = qlMissing.first {

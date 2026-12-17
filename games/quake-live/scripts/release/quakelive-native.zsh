@@ -11,7 +11,7 @@ ENTITLEMENTS_MACHO=(Contents/MacOS/ioquakelive.arm64)
 
 PUBLIC_FILES=release
 PUBLIC_OWN=(ql-native quakelive quakelive-native)
-PUBLIC_ART=(docs/design-assets/ql-steam-library-hero.jpg docs/design-assets/ql-steam-logo.png)
+PUBLIC_ART=(app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png)
 PUBLIC_GLMT=0
 PUBLIC_PATHS=(
   .gitignore
@@ -59,6 +59,8 @@ PUBLIC_NEED=(
   scripts/release/quakelive-native.entitlements.plist
   ../shared/scripts/sparkle.zsh
   app/build.zsh
+  app/Resources/Art/ql-background.jpg
+  app/Resources/Art/ql-logo.png
   release/release-notes/$APP_VERSION.md
   release/AppIcon.icon/icon.json
   release/images/quake-live.jpg
@@ -101,9 +103,11 @@ release_check() {
            Resources/baseq3/iobin.pk3 Resources/baseq3/pak01.pk3 Resources/VERSION \
            Resources/launcher.conf Resources/first-start.conf \
            Resources/scripts/ql-native.zsh Resources/scripts/common.zsh \
-           Resources/Art/ql-steam-library-hero.jpg Resources/Art/ql-steam-logo.png; do
+           Resources/Art/ql-background.jpg Resources/Art/ql-logo.png; do
     [[ -s "$app/Contents/$f" ]] || print -r -- "the bundle has no Contents/$f"
   done
+  local -a art_files=("$app"/Contents/Resources/Art/*(N.:t))
+  [[ "${(j:,:)${(@o)art_files}}" == "ql-background.jpg,ql-logo.png" ]] || print -r -- "the bundle's Contents/Resources/Art has unexpected files: ${art_files[*]:-none}"
   local -a sdls=("$app"/Contents/MacOS/libSDL3*.dylib(N.))
   (( $#sdls >= 1 )) && [[ -s "$sdls[1]" ]] || print -r -- "the bundle has no Contents/MacOS/libSDL3*.dylib"
   local -a stale=("$app"/Contents/MacOS/*libglmt*(N) "$app"/Contents/MacOS/*opengl1*(N) \

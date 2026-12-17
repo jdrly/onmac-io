@@ -288,16 +288,38 @@ ok "Developer ID entitlements plist disables library validation for iobin.pk3 + 
   [[ -f "$repo/scripts/release/quakelive-native.entitlements.plist" ]] && \
   grep -q "com.apple.security.cs.disable-library-validation" "$repo/scripts/release/quakelive-native.entitlements.plist"
 '
-ok "ql-native FirstStart SwiftUI onboarding files exist with Steam depot, reduceMotion, and zero Wine/OpenGL/Vulkan" eval '
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+ok "ql-native FirstStart SwiftUI onboarding files use shared shell, QL art, Steam depot, reduceMotion, and zero Wine/OpenGL/Vulkan" eval '
   [[ -f "$repo/app/QLNativeOnboardingModel.swift" && \
-     -f "$repo/app/QLNativeOnboardingViews.swift" ]] && \
+     -f "$repo/app/QLNativeOnboardingViews.swift" && \
+     -f "$repo/app/Resources/Art/ql-background.jpg" && \
+     -f "$repo/app/Resources/Art/ql-logo.png" ]] && \
+  [[ "$(sha256_of "$repo/app/Resources/Art/ql-background.jpg")" == "334af0a0a3c80fe388cb5be414912fda8234aedd497e9da5b3fe423801bd7283" ]] && \
+  [[ "$(sha256_of "$repo/app/Resources/Art/ql-logo.png")" == "0ef2865a19d0ff15b6858a8f35147338f7274a135ec11fcfc389df7e0c9e4f73" ]] && \
+  grep -q "Resources/Art/ql-background.jpg" "$repo/app/build.zsh" && \
+  grep -q "launcher-sources.list" "$repo/app/build.zsh" && \
+  ! grep -qE "docs/design-assets|docs/designs" "$repo/app/build.zsh" && \
+  ! grep -qE "docs/design-assets|docs/designs" "$repo/scripts/ql-native.zsh" && \
   grep -q "download_depot 282440 282441" "$repo/app/QLNativeOnboardingModel.swift" && \
   grep -q "steam://open/console" "$repo/app/QLNativeOnboardingModel.swift" && \
   grep -q "var activateWindow:" "$repo/app/QLNativeOnboardingModel.swift" && \
   grep -q "activate(ignoringOtherApps: true)" "$repo/app/QLNativeOnboardingModel.swift" && \
   grep -q "model.activateWindow =" "$repo/app/tools/FirstStartMain.swift" && \
+  grep -q "LauncherShellView" "$repo/app/QLNativeOnboardingViews.swift" && \
+  grep -q "LauncherProfile.ql" "$repo/app/QLNativeOnboardingViews.swift" && \
+  grep -q "LauncherReleasesModel.github" "$repo/app/QLNativeOnboardingViews.swift" && \
+  grep -q "QLNativeWindowLevel" "$repo/app/QLNativeOnboardingViews.swift" && \
+  grep -q "Performance HUD" "$repo/app/QLNativeOnboardingViews.swift" && \
+  ! grep -q "Metal Performance HUD" "$repo/app/QLNativeOnboardingViews.swift" && \
   grep -q "accessibilityReduceMotion" "$repo/app/QLNativeOnboardingViews.swift" && \
-  ! grep -qE "OpenGL|Vulkan|MoltenVK|libglmt" "$repo/app/QLNativeOnboardingModel.swift" "$repo/app/QLNativeOnboardingViews.swift"
+  ! grep -qE "OpenGL|Vulkan|MoltenVK|libglmt|LAUNCHER_PREVIEW" "$repo/app/QLNativeOnboardingModel.swift" "$repo/app/QLNativeOnboardingViews.swift"
 '
 ok "QLNativeOnboardingModel escape monitor returns Bool from MainActor.assumeIsolated without sending NSEvent" python3 - "$repo/app/QLNativeOnboardingModel.swift" <<'PY'
 import re, sys
