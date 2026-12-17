@@ -27,6 +27,17 @@ in a bundle), and the pack's window (`../games/pack`; drawn and driven in a sand
 | `Sources/AppPlace.swift` | Where an app runs from: a place macOS made up for one launch, a disk image and a temporary folder are told by the path, and the app then only says so. |
 | `Sources/OldInstall.swift` | The question about a QL on Mac 0.1.0 install that has its own Steam, for every window: the gate (what was asked, what waits behind it) and its views (the two rows, the buttons, and the whole of it for a launcher's window). |
 | `Sources/Backend.swift` | Running a backend script, reading its output line by line, and stopping a command that runs (`Backend.stop`, every model's Cancel). |
+| `Sources/LauncherProfile.swift` | Per-game unified launcher profiles (`q1`, `q2`, `q3`, `ql`, `q4`), sRGB palettes, artwork crop rects, social links, capabilities, and 1100×700 shell metrics. |
+| `Sources/LauncherShell.swift` | Shared 1100×700 dark-only SwiftUI launcher shell, full-bleed artwork + scrim overlays, separate navigation state, Escape focus restoration, modal dialogs, notices, and preview-only Prototype Director. |
+| `Sources/LauncherStage.swift` | Game-agnostic left-stage views (status, logo/heading, source cards, Steam command box, file checks, determinate/indeterminate progress, session readout, fixed y=520 action bar, footer). |
+| `Sources/LauncherDrawer.swift` | Shared right-side drawer chrome (512×676, radius 28, blur/Reduce Transparency support), cards, section headers, switch style, and uniform per-tab button width measurement. |
+| `Sources/LauncherSettings.swift` | Data-driven Settings drawer with equal-width tabs, uniform action button widths across idle/busy/applied/disabled labels, toggles, menus, value rows, and custom row slots. |
+| `Sources/LauncherCommunity.swift` | Social drawer rendering each profile's Discord and website links with uniform Join/Open pills. |
+| `Sources/LauncherLegal.swift` | Legal info drawer, nested License reader with scroll preservation, and bundle `Licenses/` loader. |
+| `Sources/LauncherReleases.swift` | Patch notes drawer, Markdown-to-native-block parser, and loading/loaded/stale/empty/error models ready for GitHub Releases integration. |
+| `launcher-sources.list` | Ordered list of shipping flat `Launcher*.swift` source files for per-game `app/build.zsh` integration (excludes preview fixtures and Prototype Director). |
+| `tools/LauncherFixtures.swift` | Deterministic fixture provider and preview-only Prototype Director catalog, compiled only with `-D LAUNCHER_PREVIEW` in `render.zsh`. |
+| `tools/ShellRenderMain.swift` | Sparkle-free standalone `--render` harness for `LauncherShellView` fixtures. |
 | `Resources/Fonts/` | Barlow Condensed Bold, the display face, under the SIL Open Font License (its text is beside it). |
 | `scripts/tokens.py` | `pen` reads the variables out of the pen file, `swift` writes `Tokens.swift`, `check` fails if either is stale. |
 | `render.zsh` | Compiles the kit alone and draws the gallery in every theme (on a Mac, nothing shown). |
