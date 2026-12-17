@@ -169,6 +169,9 @@ export async function fetchRepoReleases(
         throw error;
       }
 
+      if (res.redirected && !isGitHubApiUrl(res.url)) {
+        throw new Error(`Refusing redirected GitHub releases response for ${repo}: ${res.url}`);
+      }
       if (res.status === 404) return collected;
       if (res.status === 403 || res.status === 429) {
         if (token) {

@@ -124,8 +124,13 @@ describe('selectLatestAppcastAsset', () => {
 });
 
 describe('validateSparkleAppcast', () => {
-  it('accepts signed Sparkle XML with BOM, CRLF, comments, and CDATA release notes', () => {
+  it('accepts signed Sparkle XML with BOM, CRLF, comments mentioning CDATA, and CDATA release notes', () => {
     assert.doesNotThrow(() => validateSparkleAppcast(VALID_APPCAST_BYTES));
+
+    const commentWithCdataToken = new TextEncoder().encode(
+      '<?xml version="1.0"?><!-- see <![CDATA[ docs --><rss version="2.0"><channel><item><description><![CDATA[<!-- note -->]]></description><enclosure url="https://github.com/a.dmg" sparkle:edSignature="AAAA"/></item></channel></rss>',
+    );
+    assert.doesNotThrow(() => validateSparkleAppcast(commentWithCdataToken));
   });
 
   it('rejects empty, HTML, DTD/XXE, truncated, unsigned, and non-HTTPS payloads', () => {
@@ -133,6 +138,13 @@ describe('validateSparkleAppcast', () => {
       ['empty', new Uint8Array(), /empty/],
       ['invalid utf-8', new Uint8Array([0xff, 0xfe]), /UTF-8/],
       ['HTML page', new TextEncoder().encode('<!DOCTYPE html><html><body>404</body></html>'), /DOCTYPE/],
+      [
+        'DOCTYPE smuggled between comment-wrapped CDATA tokens',
+        new TextEncoder().encode(
+          '<!-- <![CDATA[ --><!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><!-- ]]> --><rss version="2.0"><channel><item><enclosure url="https://a.example/x.dmg" sparkle:edSignature="AAAA"/></item></channel></rss>',
+        ),
+        /DOCTYPE|ENTITY/,
+      ],
       [
         'XXE entity',
         new TextEncoder().encode(

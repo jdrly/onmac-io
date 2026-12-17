@@ -315,4 +315,24 @@ describe('loadGitHubReleases', () => {
     assert.equal(q2.length, 1);
     assert.equal(q2[0].version, '1.0.0');
   });
+
+  it('refuses redirected releases responses outside api.github.com', async () => {
+    globalThis.fetch = (async () => {
+      const res = new Response('[]', { status: 200 });
+      Object.defineProperty(res, 'redirected', { value: true });
+      Object.defineProperty(res, 'url', { value: 'http://evil.example/releases' });
+      return res;
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        loadGitHubReleases({
+          repo: 'jdrly/onmac-io',
+          name: 'Quake II on Mac',
+          tagPrefix: 'quake2-v',
+          token: 'ghs_test_token',
+        }),
+      /Refusing redirected GitHub releases response/,
+    );
+  });
 });

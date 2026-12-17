@@ -91,22 +91,40 @@ export interface SparkleAppcastIntegration {
   };
 }
 
-function stripDelimitedBlocks(input: string, open: string, close: string, label: string): string {
+function stripCommentsAndCdata(input: string): string {
   let out = '';
   let cursor = 0;
 
   while (cursor < input.length) {
-    const start = input.indexOf(open, cursor);
-    if (start === -1) {
+    const commentStart = input.indexOf('<!--', cursor);
+    const cdataStart = input.indexOf('<![CDATA[', cursor);
+
+    let nextStart = -1;
+    let openLen = 0;
+    let closeToken = '';
+    let label = '';
+
+    if (commentStart !== -1 && (cdataStart === -1 || commentStart < cdataStart)) {
+      nextStart = commentStart;
+      openLen = 4;
+      closeToken = '-->';
+      label = 'XML comment';
+    } else if (cdataStart !== -1) {
+      nextStart = cdataStart;
+      openLen = 9;
+      closeToken = ']]>';
+      label = 'CDATA section';
+    } else {
       out += input.slice(cursor);
       break;
     }
-    out += input.slice(cursor, start);
-    const end = input.indexOf(close, start + open.length);
+
+    out += input.slice(cursor, nextStart);
+    const end = input.indexOf(closeToken, nextStart + openLen);
     if (end === -1) {
       throw new Error(`Invalid Sparkle appcast: unclosed ${label}`);
     }
-    cursor = end + close.length;
+    cursor = end + closeToken.length;
   }
 
   return out;
@@ -142,8 +160,7 @@ export function validateSparkleAppcast(bytes: Uint8Array): void {
     text = text.slice(1);
   }
 
-  let stripped = stripDelimitedBlocks(text, '<![CDATA[', ']]>', 'CDATA section');
-  stripped = stripDelimitedBlocks(stripped, '<!--', '-->', 'XML comment');
+  let stripped = stripCommentsAndCdata(text);
 
   if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(stripped)) {
     throw new Error('Invalid Sparkle appcast: DOCTYPE and ENTITY declarations are not allowed');
