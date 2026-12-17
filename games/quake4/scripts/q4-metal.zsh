@@ -5266,6 +5266,7 @@ PY
 
   cp -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$to/BarlowCondensed-OFL.txt"
   cp -f "$SHARED/applauncher/LICENSE" "$to/applauncher-LGPL-2.1.txt"
+  cp -f "$SHARED/kit/LICENSE" "$to/launcher-kit-MIT.txt"
   if [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]]; then
     if [[ -n "${Q4M_SPARKLE_LICENSE:-}" && -f "$Q4M_SPARKLE_LICENSE" ]]; then
       cp -f "$Q4M_SPARKLE_LICENSE" "$to/Sparkle-LICENSE.txt"
@@ -5502,8 +5503,8 @@ q4m_stage_firststart_resources() {
   local res="$app/Contents/Resources"
   mkdir -p "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-Bold.ttf" "$res/Fonts/"
-  cp -f "$ROOT/docs/design-assets/q4-steam-library-hero.jpg" "$res/Art/"
-  cp -f "$ROOT/docs/design-assets/q4-steam-logo.png" "$res/Art/"
+  cp -f "$ROOT/docs/design-assets/q4-background.jpg" "$res/Art/"
+  cp -f "$ROOT/docs/design-assets/q4-logo.png" "$res/Art/"
   cp -p "$ROOT/scripts/q4-metal.zsh" "$res/scripts/q4-metal.zsh"
   if [[ -f "$SHARED/scripts/common.zsh" ]]; then
     cp -p "$SHARED/scripts/common.zsh" "$res/scripts/common.zsh"
@@ -5609,7 +5610,7 @@ q4m_swift_stamp() (
       "$Q4M_DEPS_STAMP" "${Q4M_FEED_URL:-}" "${Q4M_ED_PUBLIC_KEY:-}"
     shasum -a 256 release/**/*(.) app/*.swift \
       app/{build.zsh,tools/*.swift} "$SHARED"/kit/Sources/*.swift \
-      "$SHARED"/kit/Resources/Fonts/*(.) docs/design-assets/q4-steam-* \
+      "$SHARED"/kit/Resources/Fonts/*(.) docs/design-assets/{q4-background.jpg,q4-logo.png} "$SHARED"/kit/{LICENSE,launcher-sources.list} \
       scripts/q4-metal.zsh "$SHARED"/scripts/{common,sparkle}.zsh "$SHARED"/applauncher/applauncher{.c,_handover.h}
     sha256_of "$sdl_dylib"
     sha256_of "$oal_dylib"

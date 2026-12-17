@@ -13,7 +13,7 @@ ENTITLEMENTS_MACHO=()
 
 PUBLIC_FILES=release
 PUBLIC_OWN=(q4 q4-metal quake4 quake4-native q4native)
-PUBLIC_ART=(docs/design-assets/q4-steam-library-hero.jpg docs/design-assets/q4-steam-logo.png)
+PUBLIC_ART=(docs/design-assets/q4-background.jpg docs/design-assets/q4-logo.png)
 PUBLIC_GLMT=0
 PUBLIC_PATHS=(
   .gitignore
@@ -78,6 +78,7 @@ LICENSES=(
   stb_vorbis.txt
   BarlowCondensed-OFL.txt
   applauncher-LGPL-2.1.txt
+  launcher-kit-MIT.txt
   MD4.txt
   KHRONOS-GLES-MIT.txt
 )
@@ -119,7 +120,7 @@ _q4n_check_bundle_common() {
   for f in Info.plist PkgInfo MacOS/launch \
            Resources/VERSION Resources/launcher.conf Resources/first-start.conf \
            Resources/scripts/q4-metal.zsh Resources/scripts/common.zsh \
-           Resources/Art/q4-steam-library-hero.jpg Resources/Art/q4-steam-logo.png \
+           Resources/Art/q4-background.jpg Resources/Art/q4-logo.png \
            Resources/Fonts/BarlowCondensed-Bold.ttf; do
     [[ -s "$app/Contents/$f" ]] || print -r -- "the bundle has no Contents/$f"
   done

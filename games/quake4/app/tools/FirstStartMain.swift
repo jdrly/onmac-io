@@ -1,34 +1,3 @@
-// FirstStart: the program a native game's bundle shows before the game when its data is not
-// there yet, or when Option is held at opening (glmt/host: the launcher's `window` line). It
-// asks which game files to play with, gets them through the game's script, and on Play becomes
-// the game by an exec in place (applauncher_handover.h).
-//
-// It lives in the game's bundle: Contents/MacOS/FirstStart, with in Contents/Resources
-//   first-start.conf   game=quake (or quake2), script=<the game's script> and, where the
-//                      bundle carries the shared backend, backend=<qom.zsh> for "Get It from
-//                      Steam"; both paths from Resources
-//   Fonts/, Art/       the kit's typeface and the game's two pictures
-// FIRSTSTART_GAME, FIRSTSTART_SCRIPT and FIRSTSTART_BACKEND (absolute paths) stand in for the
-// file, for a test.
-//
-// FirstStart --render <folder>: every state of the window for both games as PNGs, without
-// showing anything; a picture is named after its frame in the design file (not published).
-//
-// FirstStart --drive steam|folder|free: without a window, what a press on Play does with that
-// source chosen: the script's `use`, its status followed, and then the hand-over. When it works
-// this process is the launcher from there on; it comes back, with exit code 3 and the reason,
-// only when it did not. With `folder`, FIRSTSTART_FOLDER is the folder Choose… would have
-// given, and it is looked at first.
-// FirstStart --drive old: Download on Steam beside a QL on Mac 0.1.0 install: the question and its
-// answers, and the download going on by itself after "Start with a New Steam".
-// FirstStart --drive get: what a press on Download on Steam does, to its end: exit 0 when the
-// choices are back with Steam's copy the game's source, 3 with the reason otherwise.
-// Both for test-handover.zsh.
-//
-// FirstStart --check-updates: asks the app's update feed without showing anything and leaves a
-// file for the launcher when there is an update (FirstStartUpdates.swift). The launcher starts
-// it beside the game, at most once a day.
-
 import AppKit
 import CoreGraphics
 import SwiftUI
@@ -74,50 +43,30 @@ final class FirstStartDelegate: NSObject, NSApplicationDelegate {
 
 struct FirstStartApp: App {
   @NSApplicationDelegateAdaptor(FirstStartDelegate.self) private var delegate
-  @StateObject private var model = FirstStartSetup.model()
-  @StateObject private var q4Native = FirstStartSetup.q4NativeModel()
-  private let isQ4Native = FirstStartSetup.isQ4Native
-
-  private var windowTitle: String {
-    if isQ4Native { return Q4NativeArt.name }
-    return model.game.name
-  }
+  @StateObject private var model = FirstStartSetup.q4NativeModel()
+  @ObservedObject private var updates = FirstStartUpdates.state
 
   var body: some Scene {
-    Window(windowTitle, id: "first-start") {
-      Group {
-        if isQ4Native {
-          Q4NativeOnboardingWindow(model: q4Native)
-            .underTitleBar()
-            .containerBackground(Theme.q4.bg, for: .window)
-            .preferredColorScheme(.dark)
-            .onAppear {
-              q4Native.start()
-              FirstStartUpdates.windowOpened()
-            }
-            .onDisappear {
-              q4Native.stop()
-            }
-        } else {
-          FirstStartWindow(model: model)
-            .underTitleBar()
-            .containerBackground(model.game.theme.bg, for: .window)
-            .preferredColorScheme(.dark)
-            .onAppear {
-              model.start()
-              FirstStartUpdates.windowOpened()   // the offer, when an update is why the window came
-            }
+    Window(Q4NativeArt.name, id: "first-start") {
+      Q4NativeOnboardingWindow(model: model)
+        .launcherWindow()
+        .containerBackground(LauncherProfile.q4.palette.base, for: .window)
+        .preferredColorScheme(.dark)
+        .onAppear {
+          model.start()
+          FirstStartUpdates.windowOpened()
         }
-      }
+        .onDisappear { model.stop() }
     }
     .windowStyle(.hiddenTitleBar)
+    .defaultSize(width: LauncherShellMetrics.referenceWidth, height: LauncherShellMetrics.referenceHeight)
     .windowResizability(.contentSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
       CommandGroup(after: .appInfo) {
         Button("Check for Updates…") { FirstStartUpdates.checkNow() }
-          .disabled(!FirstStartUpdates.hasFeed)
+          .disabled(!FirstStartUpdates.hasFeed || updates.checking)
       }
     }
   }
@@ -252,153 +201,108 @@ enum FirstStartRender {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     guard Kit.registerFonts() else { fail("the display face (\(Kit.displayFont)) is not in \(Kit.resources.path)/Fonts") }
 
-    // per game: the frames' ids, the sample folder and the sample amounts the frames use
-    let games: [(NativeGame, [String], String, (Int, Int), (Int, Int))] = [
-      (.quake, ["Flsxz", "F4XKP2", "FCKEu", "xyUv0", "IzeS5", "Kzg0o"], "/Volumes/QUAKE/id1", (38, 95), (212, 468)),
-      (.quake2, ["jL181", "zsLkp", "pCM3L", "iUSYM", "pw0ip", "C6gaKF"], "/Volumes/QUAKE2/baseq2", (210, 525), (21, 39)),
-    ]
-    var count = 0
-    var drawn = 0
-    for (game, ids, sampleFolder, steamMB, freeMB) in games {
-      // a tree with one game's pictures (that game's own repository) draws that game only
-      let files = [game.header.hero.file, game.header.logo.file]
-      let missing = files.filter { Kit.art($0) == nil }
-      if missing.count == files.count {
-        print("left out: \(game.name) (its pictures are not in \(Kit.resources.path)/Art)")
-        continue
-      }
-      if let file = missing.first { fail("\(file) is not in \(Kit.resources.path)/Art") }
-      drawn += 1
-      // statuses as the real script prints them (read from scripts/q1.zsh on 2026-11-24)
-      let absent = ["ready": "0", "source": "", "steam": "absent", "folder_state": "none", "free": "absent", "busy": ""]
-      let installing = absent.merging(["steam": "installing", "steam_bytes": String(steamMB.0 << 20), "steam_total": String(steamMB.1 << 20)]) { $1 }
-      let found = absent.merging(["steam": "found"]) { $1 }
-      let downloading = ["free": "downloading", "free_bytes": String(freeMB.0 << 20), "free_total": String(freeMB.1 << 20), "busy": "use-free"]
-      // a folder that was chosen and taken: the script makes it the game's source at once
-      let taken = absent.merging(["folder": sampleFolder, "folder_state": "ok", "folder_message": "\(game.folderFile) found.",
-                                   "free": "ready", "ready": "1", "source": "folder"]) { $1 }
-      typealias M = FirstStartModel
-      let states: [(String, FirstStartModel)] = [
-        // the design's frames
-        ("\(ids[0])-steams-copy-found", M(game: game, status: found)),
-        ("\(ids[1])-not-in-steam-yet", M(game: game, status: absent)),
-        ("\(ids[2])-getting-it-from-steam", M(game: game, status: installing, gettingFromSteam: true)),
-        ("\(ids[3])-a-folder-chosen", M(game: game, status: taken)),
-        ("\(ids[4])-the-free-version-first-download", M(game: game, status: absent.merging(downloading) { $1 }, choice: .free, playing: .free)),
-        // the four of the frame "Other states", each as the whole window
-        ("\(ids[5])-1-folder-without-the-file",
-         M(game: game, status: absent.merging(["folder": "/Users/you/Downloads", "folder_state": "missing",
-                                               "folder_message": "No \(game.folderFile) in that folder."]) { $1 }, choice: .folder)),
-        ("\(ids[5])-2-steam-is-installing", M(game: game, status: installing)),
-        ("\(ids[5])-3-a-download-failed",
-         M(game: game, status: absent.merging(["free": "failed", "free_message": "The download stopped. Check the network connection."]) { $1 }, choice: .free)),
-        ("\(ids[5])-4-opened-again-in-use", M(game: game, status: found.merging(["source": "steam", "ready": "1", "free": "ready"]) { $1 }, openedOn: .steam)),
-        // states without a frame
-        ("x-\(game.id)-getting-wine-first", M(game: game, status: absent.merging(["steam": "no-engine"]) { $1 }, gettingFromSteam: true)),
-        ("x-\(game.id)-waiting-for-the-sign-in", M(game: game, status: absent, gettingFromSteam: true)),
-        ("x-\(game.id)-steams-files-being-copied", M(game: game, status: found.merging(downloading) { $1 }, gettingFromSteam: true)),
-        ("x-\(game.id)-a-chosen-folder-fetches-the-free-files",
-         M(game: game, status: absent.merging(["folder": sampleFolder, "folder_state": "ok", "folder_message": "\(game.folderFile) found."]) { $1 }
-            .merging(downloading) { $1 }, choice: .folder)),
-        ("x-\(game.id)-the-free-version-chosen", M(game: game, status: absent, choice: .free)),
-        ("x-\(game.id)-free-in-use", M(game: game, status: absent.merging(["free": "ready", "source": "free", "ready": "1"]) { $1 }, openedOn: .free)),
-        ("x-\(game.id)-a-wrong-file-in-the-folder",
-         M(game: game, status: absent.merging(["folder": "/Users/you/Downloads", "folder_state": "missing",
-                                               "folder_message": "That \(game.folderFile) is not the full game's."]) { $1 }, choice: .folder)),
-        ("x-\(game.id)-steam-not-in-this-build",
-         M(game: game, status: absent, problem: "Getting \(game.name) from Steam is not in this build yet. Use a folder with \(game.folderFile), or \(game.freeTitle.lowercased()).")),
-        // QL on Mac 0.1.0 has a Steam of its own: the question before Download on Steam (the pack's frame CLXwa, in this width)
-        ("x-\(game.id)-ql-on-mac-found", M(game: game, status: absent, oldInstall: true)),
-        ("x-\(game.id)-ql-on-mac-found-a-new-steam-chosen", { let m = M(game: game, status: absent, oldInstall: true)
-                                                               m.old.way = .newSteam
-                                                               return m }()),
-        ("x-\(game.id)-could-not-start", M(game: game, status: found, problem: "\(game.name) could not be started: No such file or directory.")),
-      ]
-      for (name, model) in states {
-        KitPicture.write(FirstStartWindow(model: model), background: game.theme.bg, to: folder.appendingPathComponent("\(name).png"))
-        count += 1
-      }
-    }
-    let q4Files = [Q4NativeArt.header.hero.file, Q4NativeArt.header.logo.file]
-    let q4Missing = q4Files.filter { Kit.art($0) == nil }
-    if q4Missing.isEmpty {
-      drawn += 1
-      let homeCfg = "/Users/you/Library/Application Support/Quakes on Mac/games/quake4/home/baseoq4"
-      let depotDir = "/Users/you/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2210"
-      let crossoverDir = "/Users/you/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Quake 4"
-      let empty = [
-        "ready": "0",
-        "source": "",
-        "depot": "absent",
-        "depot_dir": depotDir,
-        "steam": "absent",
-        "folder_state": "none",
-        "home_config_present": "no",
-        "home_config_dir": homeCfg,
-        "openq4_commit": "0416c1e5",
-        "bundle_source_dir": "/Applications/Quake 4 Native.app/Contents/Resources/source",
-        "pref_metal_hud": "0",
-        "pref_fps": "240",
-        "pref_skip_launcher": "0",
-        "pref_debug_logging": "0",
-        "busy": "",
-      ]
-      let readyDepot = empty.merging([
-        "ready": "1",
-        "source": "depot",
-        "data": "/Users/you/Library/Application Support/Quakes on Mac/games/quake4/data/current",
-        "in_use_path": depotDir,
-        "in_use_label": "Steam (macOS)",
-        "depot": "found",
-        "depot_copied": "1",
-        "data_lang_pak": "1",
-      ]) { $1 }
-      let readyDebug = readyDepot.merging([
-        "home_config_present": "yes",
-        "imported_config_from": "\(crossoverDir)/q4base",
-        "pref_metal_hud": "1",
-        "pref_fps": "240",
-        "pref_skip_launcher": "1",
-        "pref_debug_logging": "1",
-      ]) { $1 }
-      let bottle = empty.merging([
-        "steam": "found",
-        "steam_dir": crossoverDir,
-        "bottle_source": "CrossOver (Steam)",
-        "detected_config_dir": "\(crossoverDir)/q4base",
-        "detected_config_label": "CrossOver (Steam)",
-        "detected_config_count": "2",
-      ]) { $1 }
-      let watchingSnap = Q4NativeDepotSnapshot(
-        depotExists: true,
-        corePaksFound: 14,
-        corePaksValid: 14,
-        coreBytes: 1_850_000_000,
-        coreStable: false,
-        langPakName: "zpak_english.pk4",
-        langBytes: 240_000_000,
-        langValid: false,
-        langStable: false,
-        hasTempFiles: false,
-        coreOnlyStableSeconds: 0
-      )
-      typealias Q4 = Q4NativeOnboardingModel
-      let q4States: [(String, Q4NativeOnboardingModel)] = [
-        ("q4n-1-first-launch-depot", Q4(status: empty, choice: .depot, phase: .choices, steamApp: .running)),
-        ("q4n-2-depot-guide-watching", Q4(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedTarget: .core)),
-        ("q4n-3-ready-depot", Q4(status: readyDepot, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)),
-        ("q4n-4-crossover-bottle-found", Q4(status: bottle, choice: .steam, phase: .choices, steamApp: .running)),
-        ("q4n-5-launch-options-debug-logging", Q4(status: readyDebug, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ]
-      for (name, model) in q4States {
-        KitPicture.write(Q4NativeOnboardingWindow(model: model), background: Theme.q4.bg, to: folder.appendingPathComponent("\(name).png"))
-        count += 1
-      }
-    } else if q4Missing.count < q4Files.count, let file = q4Missing.first {
+    let art = LauncherProfile.q4.artwork
+    for file in [art.backgroundResource, art.logoResource] where Kit.art(file) == nil {
       fail("\(file) is not in \(Kit.resources.path)/Art")
     }
-    if drawn == 0 { fail("no game's pictures are in \(Kit.resources.path)/Art") }
-    print("rendered \(count) pictures into \(folder.path)")
+    let homeCfg = "/Users/you/Library/Application Support/Quakes on Mac/games/quake4/home/baseoq4"
+    let depotDir = "/Users/you/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2210"
+    let crossoverDir = "/Users/you/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Quake 4"
+    let empty = [
+      "ready": "0",
+      "source": "",
+      "depot": "absent",
+      "depot_dir": depotDir,
+      "steam": "absent",
+      "folder_state": "none",
+      "home_config_present": "no",
+      "home_config_dir": homeCfg,
+      "openq4_commit": "0416c1e5",
+      "bundle_source_dir": "/Applications/Quake 4 Native.app/Contents/Resources/source",
+      "pref_metal_hud": "0",
+      "pref_fps": "240",
+      "pref_skip_launcher": "0",
+      "pref_debug_logging": "0",
+      "busy": "",
+    ]
+    let readyDepot = empty.merging([
+      "ready": "1",
+      "source": "depot",
+      "data": "/Users/you/Library/Application Support/Quakes on Mac/games/quake4/data/current",
+      "in_use_path": depotDir,
+      "in_use_label": "Steam (macOS)",
+      "depot": "found",
+      "depot_copied": "1",
+      "data_lang_pak": "1",
+    ]) { $1 }
+    let readyDebug = readyDepot.merging([
+      "home_config_present": "yes",
+      "imported_config_from": "\(crossoverDir)/q4base",
+      "pref_metal_hud": "1",
+      "pref_fps": "240",
+      "pref_skip_launcher": "1",
+      "pref_debug_logging": "1",
+    ]) { $1 }
+    let bottle = empty.merging([
+      "steam": "found",
+      "steam_dir": crossoverDir,
+      "bottle_source": "CrossOver (Steam)",
+      "detected_config_dir": "\(crossoverDir)/q4base",
+      "detected_config_label": "CrossOver (Steam)",
+      "detected_config_count": "2",
+    ]) { $1 }
+    let watchingSnap = Q4NativeDepotSnapshot(
+      depotExists: true,
+      corePaksFound: 14,
+      corePaksValid: 14,
+      coreBytes: 1_850_000_000,
+      coreStable: false,
+      langPakName: "zpak_english.pk4",
+      langBytes: 240_000_000,
+      langValid: false,
+      langStable: false,
+      hasTempFiles: false,
+      coreOnlyStableSeconds: 0
+    )
+    typealias Q4 = Q4NativeOnboardingModel
+    let ready = Q4(status: readyDebug)
+    let menu = LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
+    menu.settingsMenuID = "fps"
+    let language = Q4NativeDepotSnapshot(depotExists: true, corePaksFound: 22, corePaksValid: 22,
+                                          coreStable: true, coreOnlyStableSeconds: 12)
+    let link = LauncherProfile.q4.releasesFallbackURL
+    let notes = LauncherReleasesModel(state: .loaded(entries: [
+      .init(id: "2", tagName: "quake4-v1.0.1", version: "1.0.1", title: "Quake 4 update", badge: .available,
+            url: link, blocks: LauncherReleaseMarkdownParser.parse("## Steam\n- Retry a download after an import fails.")),
+      .init(id: "1", tagName: "quake4-v1.0.0", version: "1.0.0", title: "Quake 4", badge: .installed,
+            url: link, blocks: LauncherReleaseMarkdownParser.parse("## Launcher\n- Steam and folder setup")),
+    ]), installedVersion: "1.0.0", offeredVersion: "1.0.1", githubURL: link)
+    var states: [(String, Q4NativeOnboardingWindow)] = [
+      ("welcome", .init(model: Q4(status: empty))),
+      ("setup", .init(model: Q4(status: empty), choosing: true)),
+      ("guide", .init(model: Q4(status: empty, phase: .depotGuide, depotSnapshot: watchingSnap, copiedTarget: .core))),
+      ("language", .init(model: Q4(status: empty, phase: .depotGuide, depotSnapshot: language))),
+      ("menu", .init(model: ready, navigation: menu)),
+      ("ready", .init(model: Q4(status: readyDepot))),
+      ("bottle", .init(model: Q4(status: bottle, choice: .steam), choosing: true)),
+      ("folder", .init(model: Q4(status: empty, choice: .folder), choosing: true)),
+      ("import", .init(model: Q4(status: empty, using: true))),
+      ("legal", .init(model: ready, navigation: .init(activeDrawer: .legal))),
+      ("license", .init(model: ready, navigation: .init(activeDrawer: .legal, selectedLicenseID: "launcher-kit-MIT.txt"))),
+      ("social", .init(model: ready, navigation: .init(activeDrawer: .social))),
+      ("offer", .init(model: ready, releases: notes)),
+      ("notes", .init(model: ready, navigation: .init(activeDrawer: .patchNotes), releases: notes)),
+    ]
+    for tab in ["graphics", "config", "game", "updates", "recovery"] {
+      states.append((tab, .init(model: ready, navigation: .init(activeDrawer: .settings, selectedSettingsTabID: tab))))
+    }
+    for (name, view) in states {
+      KitPicture.write(
+        view.frame(width: LauncherShellMetrics.referenceWidth, height: LauncherShellMetrics.referenceHeight),
+        background: LauncherProfile.q4.palette.base, to: folder.appendingPathComponent("q4-\(name).png")
+      )
+    }
+    print("rendered \(states.count) pictures into \(folder.path)")
   }
 
   private static func fail(_ message: String) -> Never {
@@ -411,6 +315,16 @@ enum FirstStartRender {
 enum FirstStartDrive {
   static func run(source name: String) {
     NSApplication.shared.setActivationPolicy(.prohibited)
+    if name == "update-offer" {
+      FirstStartUpdates.windowOpened()
+      let state = FirstStartUpdates.state
+      guard state.showOffer, wait(10, until: { !state.checking }) else { exit(5) }
+      guard state.showOffer == (state.offeredVersion != nil) else { exit(6) }
+      state.offerDismissed = true
+      guard !state.showOffer else { exit(7) }
+      print(state.offeredVersion ?? "none")
+      exit(0)
+    }
     if FirstStartSetup.isQ4Native {
       runQ4Native(mode: name)
     }
@@ -444,7 +358,7 @@ enum FirstStartDrive {
       model.look(at: folder) { looked = true }
       _ = wait(15, until: { looked })
       print("looked at the folder: \(model.folderState), \(model.folderMessage)")
-      fflush(stdout)   // (the exec that follows takes what is still in the buffer with it)
+      fflush(nil)   // (the exec that follows takes what is still in the buffer with it)
     }
     guard model.canPlay else {
       print("not handed over: Play is not available with this source as it is")
@@ -536,7 +450,7 @@ enum FirstStartDrive {
         let optionHeld = env["FIRSTSTART_OPTION_HELD"] == "1"
         let updatePending = env["FIRSTSTART_UPDATE_PENDING"] == "1"
         let expectNoExec = optionHeld || updatePending || env["FIRSTSTART_EXPECT_NO_EXEC"] == "1"
-        fflush(stdout)
+        fflush(nil)
         Q4NativeFastPath.tryImmediateHandover(optionHeld: optionHeld, updatePending: updatePending)
         if expectNoExec {
           print("ok    fast-path did not exec when guarded")
@@ -583,12 +497,15 @@ enum FirstStartDrive {
       check("opened steam://open/console", openedURLs == [Q4NativeArt.steamConsoleURL.absoluteString])
       check("activateWindow not called while waiting in depotGuide", activatedCount == 0)
 
+      check("absent depot is waiting", model.depotSnapshot.checks.allSatisfy { $0.state == .pending })
       model.cancelDepotGuide()
       check("cancelDepotGuide returns to choices and calls activateWindow", model.phase == .choices && model.problem == nil && activatedCount == 1)
 
       model.startSteamDepotGuide()
       try? FileManager.default.createDirectory(at: coreDir, withIntermediateDirectories: true)
       try? FileManager.default.createDirectory(at: langDir, withIntermediateDirectories: true)
+      check("empty depot is waiting", wait(3) { model.depotSnapshot.depotExists } &&
+            model.depotSnapshot.checks.allSatisfy { $0.state == .pending })
       func writeZip(_ url: URL) {
         var bytes = Data([0x50, 0x4B, 0x03, 0x04])
         bytes.append(Data(repeating: 0, count: 22))
@@ -597,17 +514,43 @@ enum FirstStartDrive {
         bytes.append(eocd)
         FileManager.default.createFile(atPath: url.path, contents: bytes)
       }
-      for i in 1...Q4NativeArt.requiredCorePakCount {
+      let first = coreDir.appendingPathComponent("pak001.pk4")
+      func noFailures() -> Bool { !model.depotSnapshot.checks.contains { $0.state == .failed } }
+      try? Data().write(to: first)
+      check("empty file is pending", wait(3) { model.depotSnapshot.corePaksFound == 1 } && noFailures())
+      try? Data(repeating: 1, count: 48).write(to: first)
+      check("partial set cannot fail", !wait(1.6) { !noFailures() } && model.depotSnapshot.coreBytes == 48)
+      for i in 2...Q4NativeArt.requiredCorePakCount {
         writeZip(coreDir.appendingPathComponent(String(format: "pak%03d.pk4", i)))
       }
       let langURL = langDir.appendingPathComponent("zpak_english.pk4")
-      writeZip(langURL)
+      check("unstable core set is downloading", wait(3) { model.depotSnapshot.corePaksFound == 22 } && noFailures())
+      check("stable damaged archive fails", wait(4) { model.depotSnapshot.checks.first?.state == .failed })
+      var partial = Data([0x50, 0x4B, 0x03, 0x04])
+      partial.append(Data(repeating: 0, count: 60))
+      try? partial.write(to: first)
+      check("unfinished ZIP clears error", wait(3) { model.depotSnapshot.coreBytes == 21 * 48 + 64 } &&
+            !wait(1.6) { !noFailures() || model.using })
+      writeZip(first)
+      try? Data(repeating: 0, count: 48).write(to: langURL)
+      check("stable damaged language pack fails", wait(4) { model.depotSnapshot.checks.last?.state == .failed })
       let partURL = langDir.appendingPathComponent("zpak_english.pk4.part")
       FileManager.default.createFile(atPath: partURL.path, contents: Data([1, 2, 3, 4]))
+      check("temporary files clear errors", wait(3) { model.depotSnapshot.hasTempFiles } && noFailures())
+      writeZip(langURL)
       _ = wait(1.5, until: { model.autoCloned || model.using })
       check(".part temp file blocks auto-clone", !model.autoCloned && !model.using && model.phase == .depotGuide && activatedCount == 1)
 
       try? FileManager.default.removeItem(at: partURL)
+      if ProcessInfo.processInfo.environment["FIRSTSTART_RETRY"] == "1" {
+        let failed = wait(10, until: { model.problem != nil })
+        check("failed auto-import stays in guide", failed && !model.using && model.phase == .depotGuide)
+        try? FileManager.default.removeItem(at: langURL)
+        check("watcher follows changes after failed import", wait(3, until: { !model.depotSnapshot.langReady }))
+        writeZip(langURL)
+        check("retry waits for stable files", wait(5, until: { model.depotSnapshot.allReady && !model.using }))
+        model.importDepotAvailable()
+      }
       let cloned = wait(15, until: { model.autoCloned && model.readyOn == .depot && model.phase == .choices })
       check("live watcher auto-clones once 22 core paks + zpak_english.pk4 stabilize", cloned)
       check("activateWindow called when depot auto-import returns to choices", activatedCount == 2)
@@ -656,7 +599,7 @@ enum FirstStartDrive {
         print("not handed over: Play is not available")
         exit(4)
       }
-      fflush(stdout)
+      fflush(nil)
       model.play()
       _ = wait(30, until: { model.problem != nil })
       print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
