@@ -18,6 +18,7 @@ import {
 import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
 import GameplayGallery from '@onmac/shared/components/GameplayGallery.tsx';
 import MobileDock from '@onmac/shared/components/MobileDock.tsx';
+import BrandHead from '@onmac/shared/components/BrandHead.astro';
 import StructuredData from '@onmac/shared/components/StructuredData.astro';
 import { modes, questions, siteDescription, siteTitle } from '../data.ts';
 
@@ -109,14 +110,15 @@ const sections: [string, string][] = [
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{siteTitle}</title>
     <meta name="description" content={siteDescription} />
-    <link rel="icon" href="/art/mark.svg" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://quake.onmac.io/" />
     <meta property="og:title" content={siteTitle} />
     <meta property="og:description" content={siteDescription} />
-    <meta property="og:image" content="https://quake.onmac.io/art/five-worlds-4k.webp" />
-    <meta name="twitter:card" content="summary_large_image" />
     <AgentMeta siteUrl={QUAKE_HUB_URL} robots={robots} />
+    <BrandHead
+      themeColor="#0b0b0c"
+      imageAlt="Quake on Mac: five native Metal ports for Apple silicon, from Quake to Quake Live."
+    />
     <StructuredData
       siteName="Quake on Mac"
       siteDescription={siteDescription}

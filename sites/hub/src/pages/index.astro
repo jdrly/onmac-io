@@ -1,4 +1,5 @@
 ---
+import BrandHead from '@onmac/shared/components/BrandHead.astro';
 import '../styles/global.css';
 import {
   AUTHOR_EMAIL,
@@ -28,6 +29,14 @@ const robots = readSiteRobotsMeta('hub');
       siteDescription={siteDescription}
       siteUrl={ONMAC_HUB_URL}
       breadcrumbs={[{ name: 'onmac.io', url: `${ONMAC_HUB_URL}/` }]}
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://onmac.io/" />
+    <meta property="og:title" content="onmac.io - Native Mac Game Ports" />
+    <meta property="og:description" content={siteDescription} />
+    <BrandHead
+      themeColor="#0b0b0c"
+      imageAlt="onmac.io: my favorite PC games ported to macOS, starting with the Quake series."
     />
   </head>
   <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
