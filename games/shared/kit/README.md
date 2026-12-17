@@ -34,14 +34,28 @@ in a bundle), and the pack's window (`../games/pack`; drawn and driven in a sand
 | `Sources/LauncherSettings.swift` | Data-driven Settings drawer with equal-width tabs, uniform action button widths across idle/busy/applied/disabled labels, toggles, menus, value rows, and custom row slots. |
 | `Sources/LauncherCommunity.swift` | Social drawer rendering each profile's Discord and website links with uniform Join/Open pills. |
 | `Sources/LauncherLegal.swift` | Legal info drawer, nested License reader with scroll preservation, and bundle `Licenses/` loader. |
-| `Sources/LauncherReleases.swift` | Patch notes drawer, Markdown-to-native-block parser, and loading/loaded/stale/empty/error models ready for GitHub Releases integration. |
+| `Sources/LauncherReleases.swift` | Patch notes drawer and Markdown-to-native-block parser. |
+| `Sources/LauncherReleaseClient.swift` | Read-only public GitHub release history with per-game disk cache. |
 | `launcher-sources.list` | Ordered list of shipping flat `Launcher*.swift` source files for per-game `app/build.zsh` integration (excludes preview fixtures and Prototype Director). |
-| `tools/LauncherFixtures.swift` | Deterministic fixture provider and preview-only Prototype Director catalog, compiled only with `-D LAUNCHER_PREVIEW` in `render.zsh`. |
+| `tools/LauncherFixtures.swift` | Deterministic fixture provider and preview-only Prototype Director catalog, compiled only with `-D LAUNCHER_PREVIEW` in `render.zsh` and `test-releases.zsh`. |
 | `tools/ShellRenderMain.swift` | Sparkle-free standalone `--render` harness for `LauncherShellView` fixtures. |
 | `Resources/Fonts/` | Barlow Condensed Bold, the display face, under the SIL Open Font License (its text is beside it). |
 | `scripts/tokens.py` | `pen` reads the variables out of the pen file, `swift` writes `Tokens.swift`, `check` fails if either is stale. |
 | `render.zsh` | Compiles the kit alone and draws the gallery in every theme (on a Mac, nothing shown). |
 | `test-cancel.zsh` | Measures how a command is stopped (on a Mac; it starts only zsh and sleep). |
+
+## Patch notes
+
+Pass `.github(profile: profile, offeredVersion: Q1NativeUpdates.availableVersion)` as the
+snapshot's `releases` value in the Q1 adapter. Use the equivalent Sparkle display version
+in other games. The drawer reads `CFBundleShortVersionString` and loads history only while
+open. Closing or changing versions cancels the request. The adapter owns the pending
+offer and both actions. Reserve `checkNow()` for Update now and avoid the automatic
+`windowOpened()` prompt while presenting the custom offer.
+
+On a Mac, run `zsh games/shared/kit/test-releases.zsh` from the repository root.
+Pass an output folder to also render the Q1 offer and drawer fixtures. The Q1 macOS
+job saves these in the `patch-notes` artifact.
 
 ## How an app uses it
 
