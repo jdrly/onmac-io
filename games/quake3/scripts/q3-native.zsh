@@ -3601,6 +3601,7 @@ DEFAULTS
   fi
   rm -f "$tmp_defaults"
   mv -f "$tmp_out" "$cfg" || { rm -f "$tmp_out"; die "Could not save the updated config."; }
+  kv_set "$Q3N_CONFIG_CONF" pro_defaults 1
   say "applied pro defaults to $cfg"
 }
 
@@ -4665,6 +4666,7 @@ data_status() {
   print -r -- "detected_config_label=$DETECTED_CONFIG_LABEL"
   print -r -- "detected_config_count=$DETECTED_CONFIG_COUNT"
   print -r -- "imported_config_from=$(kv_get "$Q3N_CONFIG_CONF" config_source)"
+  print -r -- "pro_defaults_applied=$(kv_get "$Q3N_CONFIG_CONF" pro_defaults)"
   print -r -- "pref_fps=$(pref_get fps)"
   print -r -- "pref_metal_hud=$(pref_get metal_hud)"
   print -r -- "pref_skip_launcher=$(pref_get skip_launcher)"
@@ -4729,7 +4731,9 @@ put_firststart() {
   mkdir -p "$bin" "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "the first-start window does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
-  for f in "$from"/Resources/Art/q3-*(N.); do cp -f "$f" "$res/Art/"; done
+  for f in q3-background.jpg q3-logo.png; do
+    [[ ! -f "$from/Resources/Art/$f" ]] || cp -f "$from/Resources/Art/$f" "$res/Art/$f"
+  done
   cp -p "$here/q3-native.zsh" "$res/scripts/q3-native.zsh" || die "scripts/q3-native.zsh does not copy into the bundle"
   local csrc="$here/common.zsh"; [[ -f "$csrc" ]] || csrc="$SHARED/scripts/common.zsh"
   cp -p "$csrc" "$res/scripts/common.zsh" || die "scripts/common.zsh does not copy into the bundle"
@@ -4931,9 +4935,10 @@ q3n_bundle_template_stamp() (
   cd "$ROOT"
   local -a files=(
     app/*.swift(N) app/build.zsh
-    ../shared/kit/Sources/*.swift(N) ../shared/kit/Resources/Fonts/*(N.)
-    ../shared/applauncher/applauncher*(N.) release/AppIcon.icon/**/*(N.)
-    docs/design-assets/q3-steam-*(N.) ../shared/scripts/platform.zsh ../shared/scripts/sparkle.zsh
+    app/Resources/Art/q3-background.jpg(N.) app/Resources/Art/q3-logo.png(N.)
+    ../shared/kit/Sources/*.swift(N) ../shared/kit/launcher-sources.list(N.) ../shared/kit/Resources/Fonts/*(N.)
+    ../shared/applauncher/applauncher*(N.) ../shared/applauncher/LICENSE(N.) release/AppIcon.icon/**/*(N.)
+    ../shared/scripts/platform.zsh ../shared/scripts/sparkle.zsh
     "$Q3N_APP/Contents/Info.plist" "$Q3N_APP/Contents/Resources"/{launcher,first-start}.conf
   )
   if [[ -n "${Q3N_FIRSTSTART:-}" ]]; then
@@ -6224,7 +6229,7 @@ cmd_verify() {
     requested=(source)
     for f in "${(@f)changes}"; do
       case "$f" in
-        app/*|docs/design-assets/q3-steam-*) requested+=(ui bundle) ;;
+        app/*) requested+=(ui bundle) ;;
         q3mtl/*|patches/quake3e/*|scripts/check-q3mtl-*) requested+=(engine renderer) ;;
         scripts/q3-native.zsh)
           requested+=(engine bundle release)

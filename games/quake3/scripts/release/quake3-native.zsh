@@ -12,7 +12,7 @@ ENTITLEMENTS_APP=0
 
 PUBLIC_FILES=release
 PUBLIC_OWN=(q3 q3-native quake3 quake3-native)
-PUBLIC_ART=(docs/design-assets/q3-steam-library-hero.jpg docs/design-assets/q3-steam-logo.png)
+PUBLIC_ART=(app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png docs/design-assets/q3-steam-library-hero.jpg docs/design-assets/q3-steam-logo.png)
 PUBLIC_GLMT=0
 PUBLIC_PATHS=(
   .gitignore
@@ -118,9 +118,11 @@ release_check() {
            Resources/q3mtl.metallib Resources/Assets.car Resources/AppIcon.icns \
            Resources/VERSION Resources/launcher.conf Resources/first-start.conf \
            Resources/scripts/q3-native.zsh Resources/scripts/common.zsh \
-           Resources/Art/q3-steam-library-hero.jpg Resources/Art/q3-steam-logo.png; do
+           Resources/Art/q3-background.jpg Resources/Art/q3-logo.png; do
     [[ -s "$app/Contents/$f" ]] || print -r -- "the bundle has no Contents/$f"
   done
+  local -a art_files=("$app"/Contents/Resources/Art/*(N.:t))
+  [[ "${(j:,:)${(o@)art_files}}" == "q3-background.jpg,q3-logo.png" ]] || print -r -- "unexpected Contents/Resources/Art contents: ${art_files[*]:-none}"
   local -a stale=("$app"/Contents/MacOS/*libglmt*(N) "$app"/Contents/MacOS/*opengl*(N) \
                   "$app"/Contents/MacOS/*libSDL*(N) "$app"/Contents/MacOS/*vulkan*(N) "$app"/Contents/MacOS/*MoltenVK*(N) \
                   "$app"/Contents/Frameworks/*libglmt*(N) "$app"/Contents/Frameworks/*opengl*(N) \
