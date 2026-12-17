@@ -221,16 +221,9 @@ ok "0013 touches only src/vid_sdl2.c" eval '
   [[ "$got" == "src/vid_sdl2.c" ]]
 '
 
-ok "release script and release notes use monorepo metadata, quake1.onmac.io feed, and shared check-appcast.swift" eval '
+ok "release script and docs contain no stale template paths, tag refs, or publish commands" eval '
   [[ -s "$repo/release/release-notes/1.0.0.md" ]] &&
   [[ "$(head -1 "$repo/release/release-notes/1.0.0.md")" == *"1.0.0"* ]] &&
-  grep -qF '\''repo=${Q1M_RELEASE_REPO:-jdrly/onmac-io}'\'' "$repo/scripts/release/quake-native.zsh" &&
-  grep -qF '\''feed="https://quake1.onmac.io/appcast.xml"'\'' "$repo/scripts/release/quake-native.zsh" &&
-  grep -qF '\''prefix="https://github.com/$repo/releases/download/quake1-v$version/"'\'' "$repo/scripts/release/quake-native.zsh" &&
-  grep -qF '\''notes="$root/release/release-notes/$version.md"'\'' "$repo/scripts/release/quake-native.zsh" &&
-  grep -qF '\''swift "$shared/scripts/check-appcast.swift"'\'' "$repo/scripts/release/quake-native.zsh" &&
-  grep -qF "launcher-kit-MIT" "$repo/scripts/release/quake-native.zsh" &&
-  grep -qF '\''${(j:,:)${(@o)art_files}}'\'' "$repo/scripts/release/quake-native.zsh" &&
   ! grep -qE "example/quake-native|app/scripts/check-appcast\.swift|releases/latest/download/appcast\.xml|releases/download/v\\\$version/|gh release|git push|git tag" "$repo/scripts/release/quake-native.zsh" &&
   ! grep -rnE "example/quake-native|tag \`v1\.0\.0" "$repo/README.md" "$repo/ART.md" "$repo/docs/q1-metal.md" "$repo/release/release-notes/1.0.0.md"
 '

@@ -518,6 +518,7 @@ Run all commands below from `games/quake/` on an idle Apple Silicon Mac (no game
   - Apple notarization accepted, DMG stapled and validated (`xcrun stapler validate`), Gatekeeper checks passing on both DMG and `.app` (`spctl --assess`).
   - Bundled `Art` exact pair (`q1-background.jpg,q1-logo.png`), `Licenses/` complete (`ezQuake-GPL-2.0.txt`, `applauncher-LGPL-2.1.txt`, `launcher-kit-MIT.txt`, `SDL2-zlib.txt`, `Sparkle-LICENSE.txt`, `BarlowCondensed-OFL.txt`, `README.txt`), and zero host-path leakage (`../shared/scripts/check-bundle.zsh`).
   - `appcast.xml` verified by `../shared/scripts/check-appcast.swift`, pointing to `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg` with embedded notes from `release/release-notes/1.0.0.md`.
+- [ ] **Expose `https://quake1.onmac.io/appcast.xml` publicly (`area:web` prerequisite):** Today `quake1.onmac.io` sits behind Cloudflare Access and `sites/quake/` does not yet serve `appcast.xml`. Before cutting the public `1.0.0` release (so installed copies do not hit an Access login redirect on update checks), land the `area:web` change that serves `https://quake1.onmac.io/appcast.xml` publicly outside Cloudflare Access (either a Cloudflare Redirect Rule via `cf` to `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/appcast.xml` or a public Pages asset).
 - [ ] **Tag and publish `quake1-v1.0.0` (only after explicit release approval):**
   ```zsh
   SHA=$(git rev-parse HEAD)
@@ -532,4 +533,4 @@ Run all commands below from `games/quake/` on an idle Apple Silicon Mac (no game
     work/release/quake-native/1.0.0/Quake-Native-1.0.0.dmg \
     work/release/quake-native/1.0.0/appcast.xml
   ```
-  Review the draft release on GitHub, publish it, confirm `https://quake1.onmac.io/appcast.xml` serves the published `appcast.xml`, compare the downloaded `Quake-Native-1.0.0.dmg` SHA-256 against `shasum -a 256 work/release/quake-native/1.0.0/Quake-Native-1.0.0.dmg`, and test first launch and update checks on a clean Apple Silicon Mac.
+  Review the draft release on GitHub, publish it, verify `curl -fsSL https://quake1.onmac.io/appcast.xml | xmllint --noout -` returns valid XML (no Cloudflare Access redirect), compare the downloaded `Quake-Native-1.0.0.dmg` SHA-256 against `shasum -a 256 work/release/quake-native/1.0.0/Quake-Native-1.0.0.dmg`, and test first launch and update checks on a clean Apple Silicon Mac.

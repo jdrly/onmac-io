@@ -102,9 +102,9 @@ art_files=("$res"/Art/*(N.:t))
 [[ "${(j:,:)${(@o)art_files}}" == "q1-background.jpg,q1-logo.png" ]] || fail "unexpected Art contents: ${art_files[*]:-none}"
 codesign --verify --deep --strict "$app"
 for bin in "$app/Contents/MacOS/ezquake" "$app/Contents/MacOS/launch" "$app/Contents/MacOS/FirstStart" "$app"; do
-  ent_xml=$(codesign -d --entitlements - --xml "$bin" 2>/dev/null || true)
+  rel="${bin#$app}"; rel="${rel#/}"; rel="${rel:-$name.app}"
+  ent_xml=$(codesign -d --entitlements - --xml "$bin" 2>/dev/null) || fail "codesign -d failed on $rel"
   if [[ -n "$ent_xml" ]]; then
-    rel="${bin#$app}"; rel="${rel#/}"; rel="${rel:-$name.app}"
     python3 -B - "$ent_xml" "$rel" <<'PY' || fail "unexpected entitlements on $rel"
 import plistlib, sys
 raw = sys.argv[1].encode("utf-8")
@@ -144,6 +144,6 @@ cast="$tmp/feed/appcast.xml"
 xmllint --noout "$cast"
 swift "$shared/scripts/check-appcast.swift" "$cast" "$tmp/feed" "$key"
 grep -Fq "url=\"$prefix${dmg:t}\"" "$cast" || fail "appcast enclosure URL does not match $prefix${dmg:t}"
-grep -Fq "<description>" "$cast" || fail "appcast missing embedded release notes"
+grep -Eq '<description[ >]' "$cast" || fail "appcast missing embedded release notes"
 mv -f "$image" "$cast" "$out/"
 print -r -- "Verified $dmg and $out/appcast.xml"
