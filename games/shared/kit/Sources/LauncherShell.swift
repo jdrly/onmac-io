@@ -25,7 +25,10 @@ enum LauncherFocusTarget: Hashable, Sendable {
 
 @MainActor
 final class LauncherNavigationState: ObservableObject {
-  @Published var activeDrawer: LauncherDrawerKind?
+  @Published var activeDrawer: LauncherDrawerKind? {
+    didSet { if activeDrawer != .settings { settingsMenuID = nil } }
+  }
+  @Published var settingsMenuID: String?
   @Published var selectedSettingsTabID: String?
   @Published var selectedLicenseID: String?
   @Published var legalReturnScrollID: String?
@@ -137,6 +140,10 @@ final class LauncherNavigationState: ObservableObject {
       return .topDirector
     }
 #endif
+    if settingsMenuID != nil {
+      settingsMenuID = nil
+      return nil
+    }
     if activeDrawer == .legal, selectedLicenseID != nil {
       return closeLicense()
     }
@@ -305,6 +312,16 @@ struct LauncherSnapshot {
   }
 }
 
+extension View {
+  func launcherWindow() -> some View {
+    let visible = NSScreen.main?.visibleFrame.size
+    let width = LauncherShellMetrics.referenceWidth
+    let height = LauncherShellMetrics.referenceHeight
+    return frame(width: min(width, visible?.width ?? width), height: min(height, visible?.height ?? height))
+      .underTitleBar()
+  }
+}
+
 struct LauncherShellView: View {
   let profile: LauncherProfile
   let snapshot: LauncherSnapshot
@@ -318,7 +335,6 @@ struct LauncherShellView: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
   @FocusState private var focusedTarget: LauncherFocusTarget?
-  @State private var parallaxOffset: CGFloat = 0
 
   private var directorOverlayActive: Bool {
 #if LAUNCHER_PREVIEW
@@ -357,8 +373,7 @@ struct LauncherShellView: View {
       ZStack(alignment: .topLeading) {
         LauncherBackdropView(
           profile: profile,
-          canvasSize: CGSize(width: width, height: height),
-          parallaxOffset: reduceMotion || chrome == .picture ? 0 : parallaxOffset
+          canvasSize: CGSize(width: width, height: height)
         )
 
         if chrome == .picture {
@@ -400,21 +415,28 @@ struct LauncherShellView: View {
           .zIndex(3)
 
         if let activeDrawer = navigation.activeDrawer {
-          Color(rgba: reduceTransparency ? 0x00000066 : 0x00000035)
-            .frame(width: width, height: height)
-            .contentShape(Rectangle())
-            .onTapGesture {
-              if let restored = navigation.closeDrawer() {
-                focusedTarget = restored
-              }
+          Button {
+            if let restored = navigation.closeDrawer() {
+              focusedTarget = restored
             }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Dismiss panel")
-            .zIndex(4)
+          } label: {
+            Color(rgba: reduceTransparency ? 0x00000066 : 0x00000035)
+              .frame(width: width, height: height)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Dismiss panel")
+          .transition(.opacity)
+          .zIndex(4)
 
-          drawerView(for: activeDrawer, width: drawerWidth, height: drawerHeight)
-            .offset(x: drawerX, y: LauncherShellMetrics.drawerY)
-            .zIndex(5)
+          ZStack {
+            drawerView(for: activeDrawer, width: drawerWidth, height: drawerHeight)
+              .id(activeDrawer)
+              .transition(.opacity)
+          }
+          .offset(x: drawerX, y: LauncherShellMetrics.drawerY)
+          .transition(reduceMotion ? .identity : .move(edge: .trailing).combined(with: .opacity))
+          .zIndex(5)
         }
 
 #if LAUNCHER_PREVIEW
@@ -477,26 +499,23 @@ struct LauncherShellView: View {
         }
       }
       .frame(width: width, height: height, alignment: .topLeading)
-      .clipped()
-      .onContinuousHover { phase in
-        guard !reduceMotion,
-              chrome == .window,
-              !stageBlocked else {
-          if parallaxOffset != 0 {
-            parallaxOffset = 0
+      .overlayPreferenceValue(LauncherMenuAnchor.self) { menu in
+        if let menu, navigation.settingsMenuID == menu.id, snapshot.modal == nil {
+          GeometryReader { proxy in
+            Button {
+              navigation.settingsMenuID = nil
+            } label: {
+              Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss menu")
+            LauncherSettingsMenuPanel(menu: menu, trigger: proxy[menu.bounds], height: proxy.size.height)
           }
-          return
-        }
-        switch phase {
-        case .active(let location):
-          let normalized = ((location.x / max(width, 1)) - 0.5) * 2
-          let maxShift = min(10, profile.artwork.availableHorizontalOverscan)
-          parallaxOffset = -normalized * maxShift
-        case .ended:
-          parallaxOffset = 0
         }
       }
+      .clipped()
     }
+    .environmentObject(navigation)
     .frame(
       minWidth: LauncherShellMetrics.minimumWidth,
       idealWidth: LauncherShellMetrics.referenceWidth,
@@ -507,7 +526,7 @@ struct LauncherShellView: View {
     .foregroundStyle(profile.palette.textPrimary)
     .environment(\.launcherPalette, profile.palette)
     .preferredColorScheme(.dark)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: navigation.activeDrawer)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: navigation.activeDrawer)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: snapshot.modal?.id)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: snapshot.notice?.id)
     .onChange(of: navigation.activeDrawer) { _, newValue in
@@ -522,6 +541,7 @@ struct LauncherShellView: View {
     }
     .onChange(of: snapshot.modal?.id) { _, newValue in
       if newValue != nil {
+        navigation.settingsMenuID = nil
         focusedTarget = .modalPrimary
       }
     }
@@ -637,7 +657,6 @@ struct LauncherShellView: View {
 private struct LauncherBackdropView: View {
   let profile: LauncherProfile
   let canvasSize: CGSize
-  let parallaxOffset: CGFloat
 
   var body: some View {
     let scale = max(
@@ -647,7 +666,7 @@ private struct LauncherBackdropView: View {
     let artRect = profile.artwork.backgroundRect
     let scaledWidth = artRect.width * scale
     let scaledHeight = artRect.height * scale
-    let scaledX = artRect.minX * scale + parallaxOffset
+    let scaledX = artRect.minX * scale
     let scaledY = artRect.minY * scale
 
     ZStack(alignment: .topLeading) {

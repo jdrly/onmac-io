@@ -62,11 +62,6 @@ enum Q2NativeFrameCap: String, CaseIterable, Hashable, Sendable {
 
 struct Q2NativeDepotSnapshot: Equatable, Sendable {
   var depotExists = false
-  var expectedPaks = 3
-  var validPaks = 0
-  var presentPaks = 0
-  var requiredReady = false
-  var hasInvalidPaks = false
   var totalBytes: Int64 = 0
   var hasTempFiles = false
   var stable = false
@@ -74,15 +69,16 @@ struct Q2NativeDepotSnapshot: Equatable, Sendable {
   var extrasComplete: [String] = []
   var extrasPending: [String] = []
   var extrasBytes: Int64 = 0
-  var pak0Present: Bool? = nil
-  var pak0Valid: Bool? = nil
-  var pak1Present: Bool? = nil
-  var pak1Valid: Bool? = nil
-  var pak2Present: Bool? = nil
-  var pak2Valid: Bool? = nil
+  var packs: [LauncherPackState] = [.absent, .absent, .absent]
+
+  var presentPaks: Int { packs.count { $0 != .absent } }
+  var validPaks: Int { hasTempFiles ? 0 : packs.count { $0 == .verified } }
+  var packRows: [LauncherFileCheckRow] {
+    LauncherPackState.rows(packs, prefix: "baseq2/", hasTempFiles: hasTempFiles, stable: stable)
+  }
 
   var filesReady: Bool {
-    expectedPaks > 0 && requiredReady && !hasInvalidPaks && !hasTempFiles
+    validPaks == packs.count && !packs.isEmpty
   }
 
   var allReady: Bool {
@@ -90,11 +86,10 @@ struct Q2NativeDepotSnapshot: Equatable, Sendable {
   }
 
   var fraction: Double {
-    guard expectedPaks > 0 else { return 0 }
+    guard !packs.isEmpty else { return 0 }
     if allReady { return 1 }
     if validPaks == 0 && presentPaks == 0 && !hasTempFiles { return 0 }
-    let target = max(expectedPaks, presentPaks)
-    return min(max(Double(validPaks) / Double(target), 0.05), 0.96)
+    return min(max(Double(validPaks) / Double(packs.count), 0.05), 0.96)
   }
 
   var hasExtrasActivity: Bool {
@@ -110,11 +105,6 @@ struct Q2NativeDepotSnapshot: Equatable, Sendable {
 }
 
 private final class Q2NativeDepotWatcher: @unchecked Sendable {
-  private struct CandidateState {
-    var lastStamp: [(Int64, TimeInterval)]?
-    var firstStableAt: Date?
-  }
-
   private let depotURLs: [URL]
   private let expectedPak0Size: Int64
   private let stabilitySeconds: TimeInterval
@@ -123,7 +113,7 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
   private var pollTimer: Timer?
   private var fsSources: [DispatchSourceFileSystemObject] = []
   private var watchedPaths: Set<String> = []
-  private var candidateStates: [String: CandidateState] = [:]
+  private var candidateStates: [String: LauncherPackStability] = [:]
 
   init(
     depotURLs: [URL],
@@ -246,7 +236,6 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
   private func pollCandidate(_ depotURL: URL, now: Date) -> Q2NativeDepotSnapshot {
     let fm = FileManager.default
     let key = depotURL.path
-    var state = candidateStates[key] ?? CandidateState()
     var snap = Q2NativeDepotSnapshot()
     var isDir: ObjCBool = false
     snap.depotExists = fm.fileExists(atPath: depotURL.path, isDirectory: &isDir) && isDir.boolValue
@@ -262,45 +251,16 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
     snap.hasTempFiles = containsTempFiles(in: depotURL) || (baseDir.map { containsTempFiles(in: $0) } ?? false)
 
     var stamps: [(Int64, TimeInterval)] = []
-    var validCount = 0
-    var presentCount = 0
-    var invalidCount = 0
-    var totalBytes: Int64 = 0
 
     for idx in 0..<3 {
       let fileName = "pak\(idx).pak"
-      let present: Bool
-      let valid: Bool
       if let pakURL = locateFile(named: fileName, in: searchDirs),
          let info = statInfo(pakURL) {
-        present = true
-        presentCount += 1
-        totalBytes += info.size
+        snap.totalBytes += info.size
         stamps.append((info.size, info.mtime))
-        let requiredSize: Int64? = (idx == 0) ? expectedPak0Size : nil
-        if Self.hasCompletePak(pakURL, fileSize: info.size, expectedSize: requiredSize) {
-          valid = true
-          validCount += 1
-        } else {
-          valid = false
-          invalidCount += 1
-        }
+        snap.packs[idx] = Self.checkPack(pakURL, fileSize: info.size, expectedSize: idx == 0 ? expectedPak0Size : nil)
       } else {
-        present = false
-        valid = false
         stamps.append((-1, -1))
-      }
-      let effectiveValid = snap.hasTempFiles ? false : valid
-      switch idx {
-      case 0:
-        snap.pak0Present = present
-        snap.pak0Valid = effectiveValid
-      case 1:
-        snap.pak1Present = present
-        snap.pak1Valid = effectiveValid
-      default:
-        snap.pak2Present = present
-        snap.pak2Valid = effectiveValid
       }
     }
 
@@ -317,7 +277,7 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
       for pakURL in extraPaks {
         if let info = statInfo(pakURL) {
           extrasBytes += info.size
-          if !Self.hasCompletePak(pakURL, fileSize: info.size, expectedSize: nil) {
+          if Self.checkPack(pakURL, fileSize: info.size, expectedSize: nil) != .verified {
             allValid = false
           }
         } else {
@@ -331,33 +291,15 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
       }
     }
 
-    snap.presentPaks = presentCount
-    snap.totalBytes = totalBytes
-    snap.validPaks = snap.hasTempFiles ? 0 : validCount
-    snap.hasInvalidPaks = invalidCount > 0
-    snap.requiredReady = validCount == 3
     snap.extrasComplete = completeExtras
     snap.extrasPending = pendingExtras
     snap.extrasBytes = extrasBytes
 
-    let allValid = snap.filesReady
-    if allValid, let prev = state.lastStamp, stampsEqual(prev, stamps) {
-      if state.firstStableAt == nil { state.firstStableAt = now }
-    } else {
-      state.firstStableAt = allValid ? now : nil
-    }
-    state.lastStamp = stamps
-    snap.stable = state.firstStableAt.map { now.timeIntervalSince($0) >= stabilitySeconds } ?? false
-    candidateStates[key] = state
+    snap.stable = candidateStates[key, default: LauncherPackStability()].update(
+      stamps: stamps, packs: snap.packs, hasTempFiles: snap.hasTempFiles,
+      now: now, interval: stabilitySeconds
+    )
     return snap
-  }
-
-  private func stampsEqual(_ a: [(Int64, TimeInterval)], _ b: [(Int64, TimeInterval)]) -> Bool {
-    guard a.count == b.count else { return false }
-    for i in 0..<a.count {
-      if a[i].0 != b[i].0 || a[i].1 != b[i].1 { return false }
-    }
-    return true
   }
 
   private func locateSubdir(named target: String, in root: URL) -> URL? {
@@ -431,41 +373,40 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
       | (UInt32(bytes[offset + 3]) << 24)
   }
 
-  static func hasCompletePak(_ url: URL, fileSize: Int64, expectedSize: Int64? = nil) -> Bool {
-    guard fileSize >= 12 else { return false }
-    if let expectedSize, fileSize != expectedSize { return false }
-    guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+  private static func checkPack(_ url: URL, fileSize: Int64, expectedSize: Int64?) -> LauncherPackState {
+    guard fileSize >= 12 else { return .incomplete }
+    if let expectedSize, fileSize != expectedSize { return .incomplete }
+    guard let handle = try? FileHandle(forReadingFrom: url) else { return .incomplete }
     defer { try? handle.close() }
-    guard let head = try? handle.read(upToCount: 12), head.count == 12 else { return false }
+    guard let head = try? handle.read(upToCount: 12), head.count == 12 else { return .incomplete }
     let hb = [UInt8](head)
-    guard hb[0] == 0x50, hb[1] == 0x41, hb[2] == 0x43, hb[3] == 0x4B else { return false }
+    guard hb.contains(where: { $0 != 0 }) else { return .incomplete }
+    guard hb[0] == 0x50, hb[1] == 0x41, hb[2] == 0x43, hb[3] == 0x4B else { return .invalid }
     let dirofs = Int64(readUInt32LE(hb, offset: 4))
     let dirlen = Int64(readUInt32LE(hb, offset: 8))
     let limit: Int64 = 0x8000_0000
-    guard dirofs >= 12, dirofs < limit, dirlen > 0, dirlen < limit, dirlen % 64 == 0,
-          dirofs + dirlen <= fileSize else {
-      return false
+    guard dirlen > 0, dirofs + dirlen <= fileSize else { return .incomplete }
+    guard dirofs >= 12, dirofs < limit, dirlen < limit, dirlen % 64 == 0 else {
+      return .invalid
     }
 
-    func validEntry(at offset: Int64) -> Bool {
+    func checkEntry(at offset: Int64) -> LauncherPackState {
       do {
         try handle.seek(toOffset: UInt64(offset))
-        guard let raw = try handle.read(upToCount: 64), raw.count == 64 else { return false }
+        guard let raw = try handle.read(upToCount: 64), raw.count == 64 else { return .incomplete }
         let eb = [UInt8](raw)
-        guard eb[0] != 0 else { return false }
+        guard eb[0] != 0 else { return .incomplete }
         let fpos = Int64(readUInt32LE(eb, offset: 56))
         let flen = Int64(readUInt32LE(eb, offset: 60))
-        return fpos < limit && flen < limit && fpos + flen <= dirofs
+        return fpos < limit && flen < limit && fpos + flen <= dirofs ? .verified : .invalid
       } catch {
-        return false
+        return .incomplete
       }
     }
 
-    guard validEntry(at: dirofs) else { return false }
-    if dirlen > 64 {
-      guard validEntry(at: dirofs + dirlen - 64) else { return false }
-    }
-    return true
+    let first = checkEntry(at: dirofs)
+    guard first == .verified, dirlen > 64 else { return first }
+    return checkEntry(at: dirofs + dirlen - 64)
   }
 }
 

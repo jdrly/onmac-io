@@ -31,23 +31,21 @@ enum Q1NativeFrameCap: String, CaseIterable, Hashable, Sendable {
 
 struct Q1NativeDepotSnapshot: Equatable, Sendable {
   var depotExists = false
-  var expectedPaks = 2
-  var validPaks = 0
-  var presentPaks = 0
-  var requiredReady = false
-  var hasInvalidPaks = false
   var totalBytes: Int64 = 0
   var hasTempFiles = false
   var modified: [TimeInterval] = []
   var stable = false
   var depotURL: URL? = nil
-  var pak0Present: Bool? = nil
-  var pak0Valid: Bool? = nil
-  var pak1Present: Bool? = nil
-  var pak1Valid: Bool? = nil
+  var packs: [LauncherPackState] = [.absent, .absent]
+
+  var presentPaks: Int { packs.count { $0 != .absent } }
+  var validPaks: Int { hasTempFiles ? 0 : packs.count { $0 == .verified } }
+  var packRows: [LauncherFileCheckRow] {
+    LauncherPackState.rows(packs, prefix: "", hasTempFiles: hasTempFiles, stable: stable)
+  }
 
   var filesReady: Bool {
-    expectedPaks > 0 && requiredReady && !hasInvalidPaks && !hasTempFiles
+    validPaks == packs.count && !packs.isEmpty
   }
 
   var allReady: Bool {
@@ -55,20 +53,14 @@ struct Q1NativeDepotSnapshot: Equatable, Sendable {
   }
 
   var fraction: Double {
-    guard expectedPaks > 0 else { return 0 }
+    guard !packs.isEmpty else { return 0 }
     if allReady { return 1 }
     if validPaks == 0 && presentPaks == 0 && !hasTempFiles { return 0 }
-    let target = max(expectedPaks, presentPaks)
-    return min(max(Double(validPaks) / Double(target), 0.08), 0.96)
+    return min(max(Double(validPaks) / Double(packs.count), 0.08), 0.96)
   }
 }
 
 final class Q1NativeDepotWatcher: @unchecked Sendable {
-  private struct CandidateState {
-    var lastStamp: [(Int64, TimeInterval)]?
-    var firstStableAt: Date?
-  }
-
   private let depotURLs: [URL]
   private let stabilitySeconds: TimeInterval
   private let onUpdate: @MainActor @Sendable (Q1NativeDepotSnapshot) -> Void
@@ -76,7 +68,7 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
   private var pollTimer: Timer?
   private var fsSources: [DispatchSourceFileSystemObject] = []
   private var watchedPaths: Set<String> = []
-  private var candidateStates: [String: CandidateState] = [:]
+  private var candidateStates: [String: LauncherPackStability] = [:]
 
   init(
     depotURLs: [URL],
@@ -194,7 +186,6 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
   private func pollCandidate(_ depotURL: URL, now: Date) -> Q1NativeDepotSnapshot {
     let fm = FileManager.default
     let key = depotURL.path
-    var state = candidateStates[key] ?? CandidateState()
     var snap = Q1NativeDepotSnapshot()
     var isDir: ObjCBool = false
     snap.depotExists = fm.fileExists(atPath: depotURL.path, isDirectory: &isDir) && isDir.boolValue
@@ -218,70 +209,29 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
     snap.hasTempFiles = tempCheckDirs.contains { Self.containsTempFiles(in: $0) }
 
     var stamps: [(Int64, TimeInterval)] = []
-    var validCount = 0
-    var presentCount = 0
-    var invalidCount = 0
-    var totalBytes: Int64 = 0
 
     let targets: [(name: String, requireEntry: String?)] = [
       ("pak0.pak", nil),
       ("pak1.pak", "maps/e2m1.bsp"),
     ]
     for (index, target) in targets.enumerated() {
-      let present: Bool
-      let valid: Bool
       if let pakURL = Self.locateFile(named: target.name, in: searchDirs),
          let info = Self.statInfo(pakURL) {
-        present = true
-        presentCount += 1
-        totalBytes += info.size
+        snap.totalBytes += info.size
         stamps.append((info.size, info.mtime))
-        if Self.isValidQuakePack(pakURL, fileSize: info.size, requireEntry: target.requireEntry) {
-          valid = true
-          validCount += 1
-        } else {
-          valid = false
-          invalidCount += 1
-        }
+        snap.packs[index] = Self.checkPack(pakURL, fileSize: info.size, requireEntry: target.requireEntry)
       } else {
-        present = false
-        valid = false
         stamps.append((-1, -1))
-      }
-      if index == 0 {
-        snap.pak0Present = present
-        snap.pak0Valid = snap.hasTempFiles ? false : valid
-      } else {
-        snap.pak1Present = present
-        snap.pak1Valid = snap.hasTempFiles ? false : valid
       }
     }
 
     snap.modified = stamps.map { $0.1 }
-    snap.presentPaks = presentCount
-    snap.totalBytes = totalBytes
-    snap.validPaks = snap.hasTempFiles ? 0 : validCount
-    snap.hasInvalidPaks = invalidCount > 0
-    snap.requiredReady = validCount == snap.expectedPaks
 
-    let allValid = snap.filesReady
-    if allValid, let prev = state.lastStamp, stampsEqual(prev, stamps) {
-      if state.firstStableAt == nil { state.firstStableAt = now }
-    } else {
-      state.firstStableAt = allValid ? now : nil
-    }
-    state.lastStamp = stamps
-    snap.stable = state.firstStableAt.map { now.timeIntervalSince($0) >= stabilitySeconds } ?? false
-    candidateStates[key] = state
+    snap.stable = candidateStates[key, default: LauncherPackStability()].update(
+      stamps: stamps, packs: snap.packs, hasTempFiles: snap.hasTempFiles,
+      now: now, interval: stabilitySeconds
+    )
     return snap
-  }
-
-  private func stampsEqual(_ a: [(Int64, TimeInterval)], _ b: [(Int64, TimeInterval)]) -> Bool {
-    guard a.count == b.count else { return false }
-    for i in 0..<a.count {
-      if a[i].0 != b[i].0 || a[i].1 != b[i].1 { return false }
-    }
-    return true
   }
 
   static func locateSubdir(named target: String, in root: URL) -> URL? {
@@ -333,30 +283,30 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
   }
 
   static func isValidQuakePack(_ url: URL, fileSize: Int64? = nil, requireEntry: String? = nil) -> Bool {
-    let resolvedSize: Int64
-    if let fileSize {
-      resolvedSize = fileSize
-    } else if let info = statInfo(url) {
-      resolvedSize = info.size
-    } else {
-      return false
-    }
-    guard resolvedSize >= 12, let handle = try? FileHandle(forReadingFrom: url) else { return false }
+    guard let size = fileSize ?? statInfo(url)?.size else { return false }
+    return checkPack(url, fileSize: size, requireEntry: requireEntry) == .verified
+  }
+
+  private static func checkPack(_ url: URL, fileSize: Int64, requireEntry: String?) -> LauncherPackState {
+    guard fileSize >= 12, let handle = try? FileHandle(forReadingFrom: url) else { return .incomplete }
     defer { try? handle.close() }
-    guard let head = try? handle.read(upToCount: 12), head.count == 12 else { return false }
+    guard let head = try? handle.read(upToCount: 12), head.count == 12 else { return .incomplete }
     let b = [UInt8](head)
-    guard b[0] == 0x50 && b[1] == 0x41 && b[2] == 0x43 && b[3] == 0x4B else { return false }
+    guard b.contains(where: { $0 != 0 }) else { return .incomplete }
+    guard b[0] == 0x50 && b[1] == 0x41 && b[2] == 0x43 && b[3] == 0x4B else { return .invalid }
     let dirOffset = UInt64(b[4]) | (UInt64(b[5]) << 8) | (UInt64(b[6]) << 16) | (UInt64(b[7]) << 24)
     let dirSize = UInt64(b[8]) | (UInt64(b[9]) << 8) | (UInt64(b[10]) << 16) | (UInt64(b[11]) << 24)
-    guard dirOffset >= 12, dirSize > 0, dirSize % 64 == 0, dirOffset + dirSize <= UInt64(resolvedSize) else {
-      return false
+    guard dirSize > 0, dirOffset + dirSize <= UInt64(fileSize) else { return .incomplete }
+    guard dirOffset >= 12, dirSize % 64 == 0 else {
+      return .invalid
     }
-    guard let required = requireEntry?.lowercased() else { return true }
-    guard dirSize < 1_048_576 else { return false }
+    guard let required = requireEntry?.lowercased() else { return .verified }
+    guard dirSize < 1_048_576 else { return .invalid }
     do {
       try handle.seek(toOffset: dirOffset)
-      guard let dirData = try handle.read(upToCount: Int(dirSize)), dirData.count == Int(dirSize) else { return false }
+      guard let dirData = try handle.read(upToCount: Int(dirSize)), dirData.count == Int(dirSize) else { return .incomplete }
       let bytes = [UInt8](dirData)
+      guard bytes[0] != 0 else { return .incomplete }
       let count = bytes.count / 64
       for idx in 0..<count {
         let base = idx * 64
@@ -367,14 +317,14 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
         if len > 0 {
           let name = String(decoding: bytes[base..<(base + len)], as: UTF8.self)
           if name.lowercased() == required {
-            return true
+            return .verified
           }
         }
       }
     } catch {
-      return false
+      return .incomplete
     }
-    return false
+    return .invalid
   }
 }
 

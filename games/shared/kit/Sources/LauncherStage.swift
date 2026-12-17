@@ -74,6 +74,50 @@ struct LauncherCommandBox {
   }
 }
 
+struct LauncherPackStability {
+  private var lastStamp: [(Int64, TimeInterval)] = []
+  private var lastPacks: [LauncherPackState] = []
+  private var unchangedSince: Date?
+
+  mutating func update(
+    stamps: [(Int64, TimeInterval)], packs: [LauncherPackState], hasTempFiles: Bool,
+    now: Date, interval: TimeInterval
+  ) -> Bool {
+    guard !hasTempFiles, !packs.contains(.absent), !packs.contains(.incomplete) else {
+      unchangedSince = nil
+      return false
+    }
+    guard let unchangedSince, packs == lastPacks, stamps.elementsEqual(lastStamp, by: ==) else {
+      lastStamp = stamps
+      lastPacks = packs
+      self.unchangedSince = now
+      return false
+    }
+    return now.timeIntervalSince(unchangedSince) >= interval
+  }
+}
+
+enum LauncherPackState: Sendable {
+  case absent, incomplete, invalid, verified
+
+  static func rows(_ packs: [Self], prefix: String, hasTempFiles: Bool, stable: Bool) -> [LauncherFileCheckRow] {
+    packs.enumerated().map { index, pack in
+      let id = "pak\(index)"
+      let filename = "\(prefix)\(id).pak"
+      switch pack {
+      case .absent where !hasTempFiles && (index == 0 || packs[index - 1] != .verified):
+        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Waiting", state: .pending)
+      case .verified where !hasTempFiles:
+        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Verified", state: .done)
+      case .invalid where stable && !hasTempFiles:
+        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Invalid", state: .failed)
+      default:
+        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Downloading", state: .current)
+      }
+    }
+  }
+}
+
 struct LauncherFileCheckRow: Identifiable, Equatable, Hashable, Sendable {
   let id: String
   let filename: String
@@ -309,12 +353,10 @@ struct LauncherStageColumnView: View {
     }
   }
 
-  private var bodyTopY: CGFloat {
+  private var headerSpacing: CGFloat {
     switch stage.header {
-    case .logo:
-      return LauncherShellMetrics.logoY + profile.artwork.logoBox.height + LauncherShellMetrics.bodyOffsetBelowLogo
-    case .heading:
-      return LauncherShellMetrics.headingY + 60
+    case .logo: return LauncherShellMetrics.bodyOffsetBelowLogo
+    case .heading: return 14
     }
   }
 
@@ -324,17 +366,18 @@ struct LauncherStageColumnView: View {
         .frame(width: stageWidth, height: LauncherShellMetrics.statusHeight, alignment: .leading)
         .offset(y: LauncherShellMetrics.statusY)
 
-      headerView
-        .frame(width: stageWidth, alignment: .leading)
-        .offset(y: headerTopY)
-
       ScrollView(.vertical, showsIndicators: false) {
-        stageBodyContent
-          .frame(width: stageWidth, alignment: .leading)
-          .padding(.bottom, 12)
+        VStack(alignment: .leading, spacing: headerSpacing) {
+          headerView
+            .frame(width: stageWidth, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+          stageBodyContent
+            .frame(width: stageWidth, alignment: .leading)
+        }
+        .padding(.bottom, 12)
       }
-      .frame(width: stageWidth, height: max(80, actionY - bodyTopY - 12), alignment: .topLeading)
-      .offset(y: bodyTopY)
+      .frame(width: stageWidth, height: actionY - headerTopY - 12, alignment: .topLeading)
+      .offset(y: headerTopY)
 
       LauncherActionBarView(actions: actions)
         .frame(width: stageWidth, height: LauncherShellMetrics.actionsHeight, alignment: .leading)
@@ -369,6 +412,7 @@ struct LauncherStageColumnView: View {
           Text(trailingMetric)
             .font(.custom(Kit.displayFont, fixedSize: 28))
             .monospacedDigit()
+            .fixedSize()
             .foregroundStyle(palette.textPrimary)
         }
       }
@@ -425,7 +469,7 @@ struct LauncherStageColumnView: View {
           .foregroundStyle(stage.bodyTone.color(in: palette))
           .fixedSize(horizontal: false, vertical: true)
           .padding(.bottom, 14)
-          .frame(minHeight: isOffer ? LauncherShellMetrics.patchNotesButtonY - bodyTopY - 8 : nil, alignment: .topLeading)
+          .frame(minHeight: isOffer ? LauncherShellMetrics.patchNotesCopyHeight : nil, alignment: .topLeading)
       }
 
       if let footnoteText = stage.footnoteText {

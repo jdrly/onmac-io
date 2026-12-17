@@ -83,7 +83,7 @@ struct FirstStartApp: App {
       Group {
         if isQLNative {
           QLNativeOnboardingWindow(model: qlNative)
-            .underTitleBar()
+            .launcherWindow()
             .containerBackground(LauncherProfile.ql.palette.base, for: .window)
             .preferredColorScheme(.dark)
             .onAppear {
@@ -110,7 +110,7 @@ struct FirstStartApp: App {
       width: LauncherShellMetrics.referenceWidth,
       height: LauncherShellMetrics.referenceHeight
     )
-    .windowResizability(isQLNative ? .contentMinSize : .contentSize)
+    .windowResizability(.contentSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
