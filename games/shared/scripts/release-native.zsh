@@ -6,9 +6,16 @@ cd "$ROOT"
 fail() { print -u2 -r -- "$*"; exit 1; }
 say() { print -r -- "[release] $*"; }
 release_valid_feed_url() {
-  local feed=$1 repo=$2
-  [[ "$feed" == "https://github.com/$repo/releases/latest/download/appcast.xml" ]] ||
-    [[ "$feed" =~ '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?\.onmac\.io/appcast\.xml$' ]]
+  local feed=$1 repo=$2 prefix=${3:-v}
+  if [[ "$prefix" == v ]]; then
+    [[ "$feed" == "https://github.com/$repo/releases/latest/download/appcast.xml" ]]
+    return
+  fi
+  local subdomain=""
+  [[ "$prefix" == *-v ]] || return 1
+  subdomain="${prefix%-v}"
+  [[ "$subdomain" =~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' ]] || return 1
+  [[ "$feed" == "https://${subdomain}.onmac.io/appcast.xml" ]]
 }
 release_tag_name() {
   print -r -- "${1}${2}"
@@ -18,7 +25,7 @@ release_url_prefix() {
 }
 release_latest_for_prefix() {
   local repo=$1 prefix=$2 releases_json
-  releases_json=$(gh release list --repo "$repo" --limit 100 --json tagName,isDraft,isPrerelease) || return 1
+  releases_json=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft,isPrerelease) || return 1
   python3 -B -c '
 import json, re, sys
 
@@ -87,8 +94,8 @@ for name in release_build release_commit release_macho release_check; do
 done
 [[ "$APP_VERSION" == <->.<->.<-> ]] || fail "APP_VERSION is not a version: $APP_VERSION"
 [[ "$TAG_PREFIX" =~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' ]] || fail "TAG_PREFIX is invalid: $TAG_PREFIX"
-release_valid_feed_url "$FEED_URL" "$REPO" ||
-  fail "the feed ($FEED_URL) is not $REPO's latest release or an onmac.io game feed: installs would read another place"
+release_valid_feed_url "$FEED_URL" "$REPO" "$TAG_PREFIX" ||
+  fail "the feed ($FEED_URL) does not match $REPO and TAG_PREFIX=$TAG_PREFIX: installs would read another place"
 
 WORK="${QL_WORK:-$ROOT/work}"
 BASE="$WORK/release/$GAME"
@@ -309,4 +316,8 @@ fi
 say "creating the draft GitHub release $RELEASE_TAG on $head"
 gh release create "$RELEASE_TAG" --repo "$REPO" --draft --target "$head" --title "$APP_NAME $VERSION" \
   --notes-file "$NOTES" "$DMG" "$OUT/appcast.xml"
-say "draft $RELEASE_TAG created with $DMG ($(du -h "$DMG" | cut -f1)) and the feed; publishing it makes the update live"
+if [[ "$FEED_URL" == "https://github.com/$REPO/releases/latest/download/appcast.xml" ]]; then
+  say "draft $RELEASE_TAG created with $DMG ($(du -h "$DMG" | cut -f1)) and the feed; publishing it makes the update live"
+else
+  say "draft $RELEASE_TAG created with $DMG ($(du -h "$DMG" | cut -f1)) and the feed; publish it and verify $FEED_URL serves the new appcast.xml before announcing"
+fi

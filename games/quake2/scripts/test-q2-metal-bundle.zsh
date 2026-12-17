@@ -812,11 +812,14 @@ ok "release-native.zsh validates feeds, TAG_PREFIX defaults, URL_PREFIX, and pre
       eval "$(sed -n "/^${fn}()/,/^}/p" "$rel_script")"
     done
 
-    release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io"
-    release_valid_feed_url "https://quake-live.onmac.io/appcast.xml" "jdrly/onmac-io"
-    release_valid_feed_url "https://q.onmac.io/appcast.xml" "jdrly/onmac-io"
-    release_valid_feed_url "https://github.com/jdrly/quake3-on-mac/releases/latest/download/appcast.xml" "jdrly/quake3-on-mac"
-    release_valid_feed_url "https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml" "jdrly/onmac-io"
+    release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io" "quake2-v"
+    release_valid_feed_url "https://quake-live.onmac.io/appcast.xml" "jdrly/onmac-io" "quake-live-v"
+    release_valid_feed_url "https://q.onmac.io/appcast.xml" "jdrly/onmac-io" "q-v"
+    release_valid_feed_url "https://github.com/jdrly/quake3-on-mac/releases/latest/download/appcast.xml" "jdrly/quake3-on-mac" "v"
+    ! release_valid_feed_url "https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml" "jdrly/onmac-io" "quake2-v"
+    ! release_valid_feed_url "https://quake3.onmac.io/appcast.xml" "jdrly/onmac-io" "quake2-v"
+    ! release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io" "v"
+    ! release_valid_feed_url "https://quake2.onmac.io/appcast.xml" "jdrly/onmac-io" "quake2"
     for bad_feed in \
       "http://quake2.onmac.io/appcast.xml" \
       "https://github.com/other/repo/releases/latest/download/appcast.xml" \
@@ -829,18 +832,14 @@ ok "release-native.zsh validates feeds, TAG_PREFIX defaults, URL_PREFIX, and pre
       "https://QUAKE2.onmac.io/appcast.xml" \
       "https://quake2.onmac.io/other.xml" \
       "https://quake2.onmac.io/appcast.xml?x=1"; do
-      ! release_valid_feed_url "$bad_feed" "jdrly/onmac-io"
+      ! release_valid_feed_url "$bad_feed" "jdrly/onmac-io" "quake2-v"
+      ! release_valid_feed_url "$bad_feed" "jdrly/onmac-io" "v"
     done
 
-    TAG_PREFIX=""
-    TAG_PREFIX="${TAG_PREFIX:-v}"
-    [[ "$TAG_PREFIX" == "v" ]]
-    [[ "$(release_tag_name "$TAG_PREFIX" "1.0.0")" == "v1.0.0" ]]
-    [[ "$(release_url_prefix "jdrly/quake3-on-mac" "$TAG_PREFIX" "1.0.0")" == "https://github.com/jdrly/quake3-on-mac/releases/download/v1.0.0/" ]]
-
-    TAG_PREFIX="quake2-v"
-    [[ "$(release_tag_name "$TAG_PREFIX" "1.0.0")" == "quake2-v1.0.0" ]]
-    [[ "$(release_url_prefix "jdrly/onmac-io" "$TAG_PREFIX" "1.0.0")" == "https://github.com/jdrly/onmac-io/releases/download/quake2-v1.0.0/" ]]
+    [[ "$(release_tag_name "v" "1.0.0")" == "v1.0.0" ]]
+    [[ "$(release_url_prefix "jdrly/quake3-on-mac" "v" "1.0.0")" == "https://github.com/jdrly/quake3-on-mac/releases/download/v1.0.0/" ]]
+    [[ "$(release_tag_name "quake2-v" "1.0.0")" == "quake2-v1.0.0" ]]
+    [[ "$(release_url_prefix "jdrly/onmac-io" "quake2-v" "1.0.0")" == "https://github.com/jdrly/onmac-io/releases/download/quake2-v1.0.0/" ]]
 
     mkdir -p "$scratch/bin"
     cat >"$scratch/bin/gh" <<'\''GH'\''
@@ -928,6 +927,14 @@ release_check() { :; }
 CFG
     out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" badfeed 2>&1 || true)
     [[ "$out" == *"the feed (https://evil.example/appcast.xml)"* ]]
+
+    sed "s|https://evil.example/appcast.xml|https://quake3.onmac.io/appcast.xml|" "$bad_root/scripts/release/badfeed.zsh" >"$bad_root/scripts/release/wronggame.zsh"
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" wronggame 2>&1 || true)
+    [[ "$out" == *"the feed (https://quake3.onmac.io/appcast.xml)"* ]]
+
+    sed "s|https://evil.example/appcast.xml|https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml|" "$bad_root/scripts/release/badfeed.zsh" >"$bad_root/scripts/release/latestmono.zsh"
+    out=$(PATH="$scratch/bin:$PATH" RELEASE_ROOT="$bad_root" zsh "$rel_script" latestmono 2>&1 || true)
+    [[ "$out" == *"the feed (https://github.com/jdrly/onmac-io/releases/latest/download/appcast.xml)"* ]]
 
     cat >"$bad_root/scripts/release/badtag.zsh" <<'\''CFG'\''
 REPO=jdrly/onmac-io
