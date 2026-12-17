@@ -31,8 +31,13 @@ while IFS= read -r src; do
   launcher_sources+=("$here/Sources/$src")
 done < "$here/launcher-sources.list"
 
+swiftc -parse-as-library -typecheck -target arm64-apple-macos26.5 \
+  -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
+  "${launcher_sources[@]}"
+
 swiftc -parse-as-library -O -target arm64-apple-macos26.5 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
+  -D LAUNCHER_PREVIEW \
   -o "$build/kit-shell-render" \
-  "${launcher_sources[@]}" "$here/tools/ShellRenderMain.swift"
+  "${launcher_sources[@]}" "$here/tools/LauncherFixtures.swift" "$here/tools/ShellRenderMain.swift"
 QUAKE_KIT_RESOURCES="$resources" "$build/kit-shell-render" --render "${out:A}" --profile "${KIT_RENDER_PROFILE:-all}"

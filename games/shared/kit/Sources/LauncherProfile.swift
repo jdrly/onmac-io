@@ -14,8 +14,6 @@ enum LauncherShellMetrics {
   static let headingY: CGFloat = 172
   static let logoY: CGFloat = 176
   static let bodyOffsetBelowLogo: CGFloat = 18
-  static let summaryY: CGFloat = 269
-  static let patchNotesButtonY: CGFloat = 336
   static let patchNotesButtonHeight: CGFloat = 36
   static let actionsY: CGFloat = 520
   static let actionsHeight: CGFloat = 52
@@ -29,23 +27,17 @@ enum LauncherShellMetrics {
   static let topUtilitySize: CGFloat = 40
   static let topUtilityGap: CGFloat = 10
 
-  static let drawerX: CGFloat = 576
   static let drawerY: CGFloat = 12
   static let drawerWidth: CGFloat = 512
   static let drawerHeight: CGFloat = 676
   static let drawerRadius: CGFloat = 28
   static let drawerMargin: CGFloat = 22
-  static let drawerBodyWidth: CGFloat = 468
   static let drawerHeaderY: CGFloat = 15
   static let drawerHeaderHeight: CGFloat = 38
   static let drawerCloseSize: CGFloat = 30
   static let drawerFooterDividerY: CGFloat = 631
   static let drawerTabsX: CGFloat = 10
-  static let drawerTabsY: CGFloat = 65
-  static let drawerTabsWidth: CGFloat = 492
   static let drawerTabsHeight: CGFloat = 64
-  static let drawerSettingsBodyY: CGFloat = 150
-  static let drawerPlainBodyY: CGFloat = 88
   static let drawerSectionGap: CGFloat = 20
   static let drawerSectionHeaderGap: CGFloat = 9
 

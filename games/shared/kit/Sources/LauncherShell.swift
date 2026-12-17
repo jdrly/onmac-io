@@ -9,13 +9,16 @@ enum LauncherDrawerKind: String, Equatable, Hashable, Sendable {
 }
 
 enum LauncherFocusTarget: Hashable, Sendable {
+#if LAUNCHER_PREVIEW
   case topDirector
+#endif
   case topSocial
   case topSettings
   case footerLegal
   case stagePatchNotes
   case drawerClose
   case licenseBack
+  case licenseRow(String)
   case modalPrimary
   case modalSecondary
 }
@@ -26,9 +29,12 @@ final class LauncherNavigationState: ObservableObject {
   @Published var selectedSettingsTabID: String?
   @Published var selectedLicenseID: String?
   @Published var legalReturnScrollID: String?
+#if LAUNCHER_PREVIEW
   @Published var showDirector: Bool
+#endif
   @Published var lastOpener: LauncherFocusTarget?
 
+#if LAUNCHER_PREVIEW
   init(
     activeDrawer: LauncherDrawerKind? = nil,
     selectedSettingsTabID: String? = nil,
@@ -41,6 +47,18 @@ final class LauncherNavigationState: ObservableObject {
     self.legalReturnScrollID = selectedLicenseID
     self.showDirector = showDirector
   }
+#else
+  init(
+    activeDrawer: LauncherDrawerKind? = nil,
+    selectedSettingsTabID: String? = nil,
+    selectedLicenseID: String? = nil
+  ) {
+    self.activeDrawer = activeDrawer
+    self.selectedSettingsTabID = selectedSettingsTabID
+    self.selectedLicenseID = selectedLicenseID
+    self.legalReturnScrollID = selectedLicenseID
+  }
+#endif
 
   func openDrawer(_ kind: LauncherDrawerKind, from opener: LauncherFocusTarget? = nil) {
     if let opener {
@@ -49,7 +67,9 @@ final class LauncherNavigationState: ObservableObject {
     if kind != .legal {
       selectedLicenseID = nil
     }
+#if LAUNCHER_PREVIEW
     showDirector = false
+#endif
     activeDrawer = kind
   }
 
@@ -73,8 +93,14 @@ final class LauncherNavigationState: ObservableObject {
     selectedLicenseID = id
   }
 
-  func closeLicense() {
+  @discardableResult
+  func closeLicense() -> LauncherFocusTarget {
+    let previousID = selectedLicenseID ?? legalReturnScrollID
     selectedLicenseID = nil
+    if let previousID {
+      return .licenseRow(previousID)
+    }
+    return .drawerClose
   }
 
   @discardableResult
@@ -86,6 +112,7 @@ final class LauncherNavigationState: ObservableObject {
     return opener
   }
 
+#if LAUNCHER_PREVIEW
   func toggleDirector() {
     if showDirector {
       showDirector = false
@@ -96,6 +123,7 @@ final class LauncherNavigationState: ObservableObject {
       showDirector = true
     }
   }
+#endif
 
   @discardableResult
   func dismissForemostLayer(hasModal: Bool, dismissModal: () -> Void) -> LauncherFocusTarget? {
@@ -103,13 +131,14 @@ final class LauncherNavigationState: ObservableObject {
       dismissModal()
       return activeDrawer != nil ? .drawerClose : lastOpener
     }
+#if LAUNCHER_PREVIEW
     if showDirector {
       showDirector = false
       return .topDirector
     }
+#endif
     if activeDrawer == .legal, selectedLicenseID != nil {
-      selectedLicenseID = nil
-      return .drawerClose
+      return closeLicense()
     }
     if activeDrawer != nil {
       return closeDrawer()
@@ -210,6 +239,7 @@ struct LauncherModal {
   }
 }
 
+#if LAUNCHER_PREVIEW
 struct LauncherDirectorPreset: Identifiable {
   let id: String
   let title: String
@@ -242,6 +272,7 @@ struct LauncherDirectorConfig {
     self.quickActions = quickActions
   }
 }
+#endif
 
 struct LauncherSnapshot {
   let stage: LauncherStageState
@@ -278,7 +309,9 @@ struct LauncherShellView: View {
   let profile: LauncherProfile
   let snapshot: LauncherSnapshot
   @ObservedObject var navigation: LauncherNavigationState
+#if LAUNCHER_PREVIEW
   var director: LauncherDirectorConfig? = nil
+#endif
 
   @Environment(\.kitChrome) private var chrome
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -287,8 +320,20 @@ struct LauncherShellView: View {
   @FocusState private var focusedTarget: LauncherFocusTarget?
   @State private var parallaxOffset: CGFloat = 0
 
+  private var directorOverlayActive: Bool {
+#if LAUNCHER_PREVIEW
+    director != nil && navigation.showDirector
+#else
+    false
+#endif
+  }
+
   private var hasDismissibleLayer: Bool {
-    snapshot.modal != nil || (director != nil && navigation.showDirector) || navigation.activeDrawer != nil
+    snapshot.modal != nil || directorOverlayActive || navigation.activeDrawer != nil
+  }
+
+  private var stageBlocked: Bool {
+    navigation.activeDrawer != nil || snapshot.modal != nil || directorOverlayActive
   }
 
   private var openURLAction: @MainActor (URL) -> Void {
@@ -343,28 +388,16 @@ struct LauncherShellView: View {
           }
         )
         .offset(x: stageX, y: 0)
-        .allowsHitTesting(navigation.activeDrawer == nil && snapshot.modal == nil && !(director != nil && navigation.showDirector))
+        .allowsHitTesting(!stageBlocked)
+        .disabled(stageBlocked)
 
-        LauncherTopUtilityBar(
-          hasDirector: director != nil,
-          activeDrawer: navigation.activeDrawer,
-          directorOpen: director != nil && navigation.showDirector,
-          focus: $focusedTarget,
-          onDirector: {
-            navigation.toggleDirector()
-          },
-          onSocial: {
-            navigation.toggleDrawer(.social, from: .topSocial)
-          },
-          onSettings: {
-            navigation.toggleDrawer(.settings, from: .topSettings)
-          }
-        )
-        .frame(width: width, alignment: .topTrailing)
-        .padding(.top, LauncherShellMetrics.topUtilityY)
-        .padding(.trailing, LauncherShellMetrics.topUtilityRightInset)
-        .allowsHitTesting(snapshot.modal == nil)
-        .zIndex(3)
+        topUtilityBar
+          .padding(.top, LauncherShellMetrics.topUtilityY)
+          .padding(.trailing, LauncherShellMetrics.topUtilityRightInset)
+          .frame(width: width, alignment: .topTrailing)
+          .allowsHitTesting(snapshot.modal == nil)
+          .disabled(snapshot.modal != nil)
+          .zIndex(3)
 
         if let activeDrawer = navigation.activeDrawer {
           Color(rgba: reduceTransparency ? 0x00000066 : 0x00000035)
@@ -384,6 +417,7 @@ struct LauncherShellView: View {
             .zIndex(5)
         }
 
+#if LAUNCHER_PREVIEW
         if let director, navigation.showDirector {
           Color(rgba: 0x00000048)
             .frame(width: width, height: height)
@@ -406,6 +440,7 @@ struct LauncherShellView: View {
           .padding(.top, 24)
           .zIndex(7)
         }
+#endif
 
         if let modal = snapshot.modal {
           Color(rgba: reduceTransparency ? 0x0000008A : 0x00000059)
@@ -446,9 +481,7 @@ struct LauncherShellView: View {
       .onContinuousHover { phase in
         guard !reduceMotion,
               chrome == .window,
-              navigation.activeDrawer == nil,
-              snapshot.modal == nil,
-              !(director != nil && navigation.showDirector) else {
+              !stageBlocked else {
           if parallaxOffset != 0 {
             parallaxOffset = 0
           }
@@ -482,11 +515,48 @@ struct LauncherShellView: View {
         focusedTarget = .drawerClose
       }
     }
+    .onChange(of: navigation.selectedLicenseID) { _, newValue in
+      if newValue != nil {
+        focusedTarget = .licenseBack
+      }
+    }
     .onChange(of: snapshot.modal?.id) { _, newValue in
       if newValue != nil {
         focusedTarget = .modalPrimary
       }
     }
+  }
+
+  @ViewBuilder
+  private var topUtilityBar: some View {
+#if LAUNCHER_PREVIEW
+    LauncherTopUtilityBar(
+      hasDirector: director != nil,
+      activeDrawer: navigation.activeDrawer,
+      directorOpen: directorOverlayActive,
+      focus: $focusedTarget,
+      onDirector: {
+        navigation.toggleDirector()
+      },
+      onSocial: {
+        navigation.toggleDrawer(.social, from: .topSocial)
+      },
+      onSettings: {
+        navigation.toggleDrawer(.settings, from: .topSettings)
+      }
+    )
+#else
+    LauncherTopUtilityBar(
+      activeDrawer: navigation.activeDrawer,
+      focus: $focusedTarget,
+      onSocial: {
+        navigation.toggleDrawer(.social, from: .topSocial)
+      },
+      onSettings: {
+        navigation.toggleDrawer(.settings, from: .topSettings)
+      }
+    )
+#endif
   }
 
   @ViewBuilder
@@ -534,7 +604,7 @@ struct LauncherShellView: View {
             if let newValue {
               navigation.openLicense(newValue)
             } else {
-              navigation.closeLicense()
+              focusedTarget = navigation.closeLicense()
             }
           }
         ),
@@ -607,16 +677,23 @@ private struct LauncherBackdropView: View {
 }
 
 private struct LauncherTopUtilityBar: View {
+#if LAUNCHER_PREVIEW
   let hasDirector: Bool
+#endif
   let activeDrawer: LauncherDrawerKind?
+#if LAUNCHER_PREVIEW
   let directorOpen: Bool
+#endif
   let focus: FocusState<LauncherFocusTarget?>.Binding
+#if LAUNCHER_PREVIEW
   let onDirector: @MainActor () -> Void
+#endif
   let onSocial: @MainActor () -> Void
   let onSettings: @MainActor () -> Void
 
   var body: some View {
     HStack(spacing: LauncherShellMetrics.topUtilityGap) {
+#if LAUNCHER_PREVIEW
       if hasDirector {
         LauncherUtilityCircleButton(
           symbolName: "film",
@@ -626,6 +703,7 @@ private struct LauncherTopUtilityBar: View {
         )
         .focused(focus, equals: .topDirector)
       }
+#endif
 
       LauncherUtilityCircleButton(
         symbolName: "person.2",
@@ -833,6 +911,7 @@ private struct LauncherModalDialogView: View {
   }
 }
 
+#if LAUNCHER_PREVIEW
 private struct LauncherDirectorOverlayView: View {
   let config: LauncherDirectorConfig
   let maxWidth: CGFloat
@@ -925,3 +1004,4 @@ private struct LauncherDirectorOverlayView: View {
     .shadow(color: Color(rgba: 0x00000080), radius: 24, x: 0, y: 12)
   }
 }
+#endif

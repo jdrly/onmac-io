@@ -463,17 +463,17 @@ enum LauncherFixtures {
                 LauncherSettingsRow(
                   id: "default-config",
                   title: "Default config",
-                  kind: .action(label: "Open Folder", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Open Folder"), onTap: {})
                 ),
                 LauncherSettingsRow(
                   id: "import-config",
                   title: "Import config",
-                  kind: .action(label: "Import...", widthCandidates: ["Importing..."], onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Import...", busy: "Importing..."), onTap: {})
                 ),
                 LauncherSettingsRow(
                   id: "detected-config",
                   title: "nQuake config found",
-                  kind: .action(label: "Import Config", widthCandidates: ["Importing..."], onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Import Config", busy: "Importing..."), onTap: {})
                 ),
               ]
             ),
@@ -485,7 +485,10 @@ enum LauncherFixtures {
                   id: "pro-defaults",
                   title: "Pro Defaults",
                   subtitle: "FOV 110, bright green enemy model and standard online netcode settings.",
-                  kind: .action(label: "Apply", widthCandidates: ["Applying...", "Applied"], onTap: {})
+                  kind: .action(
+                    labels: LauncherActionLabels(idle: "Apply", busy: "Applying...", applied: "Applied"),
+                    onTap: {}
+                  )
                 ),
               ]
             ),
@@ -509,12 +512,12 @@ enum LauncherFixtures {
                 LauncherSettingsRow(
                   id: "game-data",
                   title: "\(profile.displayName) data",
-                  kind: .action(label: "Open Folder", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Open Folder"), onTap: {})
                 ),
                 LauncherSettingsRow(
                   id: "game-source",
                   title: "Game source",
-                  kind: .action(label: "Change...", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Change..."), onTap: {})
                 ),
               ]
             ),
@@ -544,7 +547,7 @@ enum LauncherFixtures {
                 LauncherSettingsRow(
                   id: "current-version",
                   title: "\(profile.displayName) 1.0.0",
-                  kind: .action(label: "Check now", widthCandidates: ["Checking..."], onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Check now", busy: "Checking..."), onTap: {})
                 ),
                 LauncherSettingsRow(
                   id: "auto-checks",
@@ -560,7 +563,7 @@ enum LauncherFixtures {
                 LauncherSettingsRow(
                   id: "rollback",
                   title: "Restore \(profile.displayName) 0.9.9",
-                  kind: .action(label: "Roll back...", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Roll back..."), onTap: {})
                 ),
               ]
             ),
@@ -584,7 +587,7 @@ enum LauncherFixtures {
                 LauncherSettingsRow(
                   id: "collect-logs",
                   title: "Diagnostic logs",
-                  kind: .action(label: "Collect logs...", widthCandidates: ["Collecting..."], onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Collect logs...", busy: "Collecting..."), onTap: {})
                 ),
               ]
             ),
@@ -595,17 +598,17 @@ enum LauncherFixtures {
                 LauncherSettingsRow(
                   id: "repair",
                   title: "Repair installation",
-                  kind: .action(label: "Repair...", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Repair..."), onTap: {})
                 ),
                 LauncherSettingsRow(
                   id: "start-fresh",
                   title: "Start fresh",
-                  kind: .action(label: "Start fresh...", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Start fresh..."), onTap: {})
                 ),
                 LauncherSettingsRow(
                   id: "remove",
                   title: "Remove installation",
-                  kind: .action(label: "Remove...", onTap: {})
+                  kind: .action(labels: LauncherActionLabels(idle: "Remove..."), onTap: {})
                 ),
               ]
             ),

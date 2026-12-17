@@ -131,55 +131,59 @@ struct LauncherLegalDrawerView: View {
       focus: focus,
       onClose: onClose,
       bodyContent: {
-        if let notice = selectedNotice {
-          LauncherLicenseReaderBody(
-            notice: notice,
-            focus: focus,
-            onBack: { selectedLicenseID = nil }
-          )
-        } else {
-          ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: LauncherShellMetrics.drawerSectionGap) {
-              VStack(alignment: .leading, spacing: LauncherShellMetrics.drawerSectionHeaderGap) {
-                LauncherDrawerSectionHeader(title: model.sectionTitle)
-                LauncherDrawerCard {
-                  VStack(alignment: .leading, spacing: 6) {
-                    Text(profile.legalDisclaimerTitle)
-                      .font(.system(size: 15, weight: .semibold))
-                      .foregroundStyle(palette.textPrimary)
-                    Text(profile.legalDisclaimerBody)
-                      .font(.system(size: 13, weight: .regular))
-                      .lineSpacing(3)
-                      .foregroundStyle(palette.textMuted)
-                      .fixedSize(horizontal: false, vertical: true)
-                  }
-                  .padding(.horizontal, LauncherShellMetrics.cardInset)
-                  .padding(.vertical, 14)
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                }
-              }
-
-              if !model.notices.isEmpty {
+        Group {
+          if let notice = selectedNotice {
+            LauncherLicenseReaderBody(
+              notice: notice,
+              focus: focus,
+              onBack: { selectedLicenseID = nil }
+            )
+          } else {
+            ScrollViewReader { proxy in
+              VStack(alignment: .leading, spacing: LauncherShellMetrics.drawerSectionGap) {
                 VStack(alignment: .leading, spacing: LauncherShellMetrics.drawerSectionHeaderGap) {
-                  LauncherDrawerSectionHeader(title: "Open source licenses")
+                  LauncherDrawerSectionHeader(title: model.sectionTitle)
                   LauncherDrawerCard {
-                    ForEach(model.notices) { notice in
-                      LauncherLegalNoticeRow(notice: notice) {
-                        selectedLicenseID = notice.id
+                    VStack(alignment: .leading, spacing: 6) {
+                      Text(profile.legalDisclaimerTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                      Text(profile.legalDisclaimerBody)
+                        .font(.system(size: 13, weight: .regular))
+                        .lineSpacing(3)
+                        .foregroundStyle(palette.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, LauncherShellMetrics.cardInset)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                  }
+                }
+
+                if !model.notices.isEmpty {
+                  VStack(alignment: .leading, spacing: LauncherShellMetrics.drawerSectionHeaderGap) {
+                    LauncherDrawerSectionHeader(title: "Open source licenses")
+                    LauncherDrawerCard {
+                      ForEach(model.notices) { notice in
+                        LauncherLegalNoticeRow(notice: notice) {
+                          selectedLicenseID = notice.id
+                        }
+                        .focused(focus, equals: .licenseRow(notice.id))
+                        .id(notice.id)
                       }
-                      .id(notice.id)
                     }
                   }
                 }
               }
-            }
-            .onAppear {
-              if let returnScrollID {
-                proxy.scrollTo(returnScrollID, anchor: .center)
+              .onAppear {
+                if let returnScrollID {
+                  proxy.scrollTo(returnScrollID, anchor: .center)
+                }
               }
             }
           }
         }
+        .id(selectedLicenseID ?? "legal-list")
       },
       footerTrailing: {
         LauncherDrawerFooterButton(

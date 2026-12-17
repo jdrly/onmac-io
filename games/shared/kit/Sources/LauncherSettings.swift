@@ -12,11 +12,44 @@ struct LauncherMenuOption: Identifiable, Equatable, Hashable, Sendable {
   }
 }
 
-enum LauncherRowActionState: Equatable, Hashable, Sendable {
+struct LauncherActionLabels: Equatable, Hashable, Sendable {
+  let idle: String
+  let busy: String?
+  let applied: String?
+  let disabled: String?
+
+  init(
+    idle: String,
+    busy: String? = nil,
+    applied: String? = nil,
+    disabled: String? = nil
+  ) {
+    self.idle = idle
+    self.busy = busy
+    self.applied = applied
+    self.disabled = disabled
+  }
+
+  var measurements: [LauncherButtonMeasurement] {
+    var items: [LauncherButtonMeasurement] = [LauncherButtonMeasurement(label: idle)]
+    if let busy {
+      items.append(LauncherButtonMeasurement(label: busy, extraContentWidth: 18))
+    }
+    if let applied {
+      items.append(LauncherButtonMeasurement(label: applied))
+    }
+    if let disabled {
+      items.append(LauncherButtonMeasurement(label: disabled))
+    }
+    return items
+  }
+}
+
+enum LauncherRowActionPhase: Equatable, Hashable, Sendable {
   case idle
-  case busy(String)
-  case applied(String)
-  case disabled(String? = nil)
+  case busy
+  case applied
+  case disabled
 }
 
 struct LauncherSettingsRow: Identifiable {
@@ -29,9 +62,8 @@ struct LauncherSettingsRow: Identifiable {
       onSelect: @MainActor (String) -> Void
     )
     case action(
-      label: String,
-      state: LauncherRowActionState = .idle,
-      widthCandidates: [String] = [],
+      labels: LauncherActionLabels,
+      phase: LauncherRowActionPhase = .idle,
       onTap: @MainActor () -> Void
     )
     case value(text: String? = nil, symbolName: String? = nil, tone: LauncherTone = .accent)
@@ -61,19 +93,10 @@ struct LauncherSettingsRow: Identifiable {
     self.kind = kind
   }
 
-  var actionLabelsForWidth: [String] {
+  var actionMeasurements: [LauncherButtonMeasurement] {
     switch kind {
-    case .action(let label, let state, let widthCandidates, _):
-      var labels = [label] + widthCandidates
-      switch state {
-      case .idle:
-        break
-      case .busy(let text), .applied(let text):
-        labels.append(text)
-      case .disabled(let text):
-        if let text { labels.append(text) }
-      }
-      return labels
+    case .action(let labels, _, _):
+      return labels.measurements
     case .toggle, .menu, .value, .custom:
       return []
     }
@@ -113,9 +136,9 @@ struct LauncherSettingsTab: Identifiable {
     self.sections = sections
   }
 
-  var allActionLabels: [String] {
+  var allActionMeasurements: [LauncherButtonMeasurement] {
     sections.flatMap { section in
-      section.rows.flatMap(\.actionLabelsForWidth)
+      section.rows.flatMap(\.actionMeasurements)
     }
   }
 }
@@ -156,6 +179,7 @@ struct LauncherSettingsDrawerView: View {
       footerCaption: model.footerCaption,
       width: width,
       height: height,
+      bodyTopPadding: 20,
       focus: focus,
       onClose: onClose,
       headerExtra: {
@@ -168,7 +192,7 @@ struct LauncherSettingsDrawerView: View {
       bodyContent: {
         if let activeTab {
           let buttonWidth = LauncherButtonWidthMeasurer.uniformWidth(
-            for: activeTab.allActionLabels,
+            for: activeTab.allActionMeasurements,
             minimum: activeTab.minimumButtonWidth
           )
           VStack(alignment: .leading, spacing: LauncherShellMetrics.drawerSectionGap) {
@@ -315,8 +339,8 @@ private struct LauncherSettingsRowView: View {
         onSelect: onSelect
       )
 
-    case .action(let label, let state, _, let onTap):
-      actionButton(label: label, state: state, onTap: onTap)
+    case .action(let labels, let phase, let onTap):
+      actionButton(labels: labels, phase: phase, onTap: onTap)
 
     case .value(let text, let symbolName, let tone):
       HStack(spacing: 8) {
@@ -342,32 +366,32 @@ private struct LauncherSettingsRowView: View {
 
   @ViewBuilder
   private func actionButton(
-    label: String,
-    state: LauncherRowActionState,
+    labels: LauncherActionLabels,
+    phase: LauncherRowActionPhase,
     onTap: @escaping @MainActor () -> Void
   ) -> some View {
-    switch state {
+    switch phase {
     case .idle:
-      Button(label, action: onTap)
+      Button(labels.idle, action: onTap)
         .buttonStyle(LauncherDrawerPillButtonStyle(width: actionButtonWidth))
 
-    case .busy(let busyLabel):
+    case .busy:
       Button(action: {}) {
         HStack(spacing: 6) {
           LauncherSpinnerView(size: 12, color: palette.accent)
-          Text(busyLabel)
+          Text(labels.busy ?? labels.idle)
         }
       }
       .buttonStyle(LauncherDrawerPillButtonStyle(width: actionButtonWidth))
       .disabled(true)
 
-    case .applied(let appliedLabel):
-      Button(appliedLabel, action: {})
+    case .applied:
+      Button(labels.applied ?? labels.idle, action: {})
         .buttonStyle(LauncherDrawerPillButtonStyle(width: actionButtonWidth))
         .disabled(true)
 
-    case .disabled(let disabledLabel):
-      Button(disabledLabel ?? label, action: {})
+    case .disabled:
+      Button(labels.disabled ?? labels.idle, action: {})
         .buttonStyle(LauncherDrawerPillButtonStyle(width: actionButtonWidth))
         .disabled(true)
     }

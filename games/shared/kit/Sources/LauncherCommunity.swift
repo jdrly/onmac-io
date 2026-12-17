@@ -10,11 +10,12 @@ struct LauncherCommunityDrawerView: View {
   let onOpenLegal: @MainActor () -> Void
 
   private var buttonWidth: CGFloat {
-    let labels = (profile.discordLinks + profile.websiteLinks).map(\.actionLabel)
+    let items = (profile.discordLinks + profile.websiteLinks).map {
+      LauncherButtonMeasurement(label: $0.actionLabel, extraContentWidth: 17)
+    }
     return LauncherButtonWidthMeasurer.uniformWidth(
-      for: labels,
-      minimum: 115,
-      trailingIconWidth: 11
+      for: items,
+      minimum: 115
     )
   }
 

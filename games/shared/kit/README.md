@@ -35,8 +35,8 @@ in a bundle), and the pack's window (`../games/pack`; drawn and driven in a sand
 | `Sources/LauncherCommunity.swift` | Social drawer rendering each profile's Discord and website links with uniform Join/Open pills. |
 | `Sources/LauncherLegal.swift` | Legal info drawer, nested License reader with scroll preservation, and bundle `Licenses/` loader. |
 | `Sources/LauncherReleases.swift` | Patch notes drawer, Markdown-to-native-block parser, and loading/loaded/stale/empty/error models ready for GitHub Releases integration. |
-| `Sources/LauncherFixtures.swift` | Deterministic fixture provider and preview-only Prototype Director catalog for standalone rendering and QA. |
-| `launcher-sources.list` | Ordered list of flat `Launcher*.swift` source files for per-game `app/build.zsh` integration and standalone Swift 6 builds. |
+| `launcher-sources.list` | Ordered list of shipping flat `Launcher*.swift` source files for per-game `app/build.zsh` integration (excludes preview fixtures and Prototype Director). |
+| `tools/LauncherFixtures.swift` | Deterministic fixture provider and preview-only Prototype Director catalog, compiled only with `-D LAUNCHER_PREVIEW` in `render.zsh`. |
 | `tools/ShellRenderMain.swift` | Sparkle-free standalone `--render` harness for `LauncherShellView` fixtures. |
 | `Resources/Fonts/` | Barlow Condensed Bold, the display face, under the SIL Open Font License (its text is beside it). |
 | `scripts/tokens.py` | `pen` reads the variables out of the pen file, `swift` writes `Tokens.swift`, `check` fails if either is stale. |

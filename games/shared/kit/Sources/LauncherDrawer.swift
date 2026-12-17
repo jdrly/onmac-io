@@ -1,25 +1,34 @@
 import AppKit
 import SwiftUI
 
+struct LauncherButtonMeasurement: Equatable, Hashable, Sendable {
+  let label: String
+  let extraContentWidth: CGFloat
+
+  init(label: String, extraContentWidth: CGFloat = 0) {
+    self.label = label
+    self.extraContentWidth = extraContentWidth
+  }
+}
+
 @MainActor
 enum LauncherButtonWidthMeasurer {
   static func uniformWidth(
-    for labels: [String],
-    minimum: CGFloat = 92,
-    trailingIconWidth: CGFloat = 0
+    for items: [LauncherButtonMeasurement],
+    minimum: CGFloat = 92
   ) -> CGFloat {
     let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
     let attributes: [NSAttributedString.Key: Any] = [.font: font]
-    var widest: CGFloat = 0
-    for label in labels where !label.isEmpty {
-      let measured = (label as NSString).size(withAttributes: attributes).width
-      if measured > widest {
-        widest = measured
+    let horizontalInset = LauncherShellMetrics.settingsButtonHorizontalInset * 2
+    var widest: CGFloat = minimum
+    for item in items where !item.label.isEmpty {
+      let textWidth = (item.label as NSString).size(withAttributes: attributes).width
+      let candidate = (textWidth + item.extraContentWidth + horizontalInset).rounded(.up)
+      if candidate > widest {
+        widest = candidate
       }
     }
-    let horizontalInset = LauncherShellMetrics.settingsButtonHorizontalInset * 2
-    let iconAllowance = trailingIconWidth > 0 ? trailingIconWidth + 6 : 0
-    return max(minimum, (widest + horizontalInset + iconAllowance).rounded(.up))
+    return widest
   }
 }
 
@@ -29,6 +38,7 @@ struct LauncherDrawerShell<HeaderExtra: View, BodyContent: View, FooterTrailing:
   let footerCaption: String?
   let width: CGFloat
   let height: CGFloat
+  var bodyTopPadding: CGFloat = 22
   let focus: FocusState<LauncherFocusTarget?>.Binding
   let onClose: @MainActor () -> Void
   @ViewBuilder let headerExtra: () -> HeaderExtra
@@ -81,7 +91,8 @@ struct LauncherDrawerShell<HeaderExtra: View, BodyContent: View, FooterTrailing:
         bodyContent()
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, LauncherShellMetrics.drawerMargin)
-          .padding(.vertical, 22)
+          .padding(.top, bodyTopPadding)
+          .padding(.bottom, 22)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
 
