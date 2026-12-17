@@ -64,11 +64,12 @@ for f in "$NOTES" "$PUBLIC_FILES"/AppIcon.icon/{icon.json,Assets/{crescent,numer
 done
 
 patches=("$repo"/patches/q2pro-metal/*.patch(N))
-is "exactly eighteen Q2PRO Metal patches" "$#patches" 18
+is "exactly nineteen Q2PRO Metal patches" "$#patches" 19
 ok "0015 macOS icon patch exists" test -s "$repo/patches/q2pro-metal/0015-macos-preserve-app-icon.patch"
 ok "0016 bundled OpenAL patch exists" test -s "$repo/patches/q2pro-metal/0016-openal-bundled-hrtf.patch"
 ok "0017 hit markers patch exists" test -s "$repo/patches/q2pro-metal/0017-hitmarker-sound-and-game-events.patch"
 ok "export requires the Start Server picker" test "${PUBLIC_NEED[(Ie)patches/q2pro-metal/0018-startserver-mod-picker.patch]}" -gt 0
+ok "export requires the in_enable 0 input guard patch" test "${PUBLIC_NEED[(Ie)patches/q2pro-metal/0019-input-guard-in-enable-zero.patch]}" -gt 0
 ok "0001-metal-build-sdl-video.patch exists" test -f "$repo/patches/q2pro-metal/0001-metal-build-sdl-video.patch"
 ok "0002-sdl-raw-mouse-macos.patch exists" test -f "$repo/patches/q2pro-metal/0002-sdl-raw-mouse-macos.patch"
 ok "0003-refresh-metal-hooks.patch exists" test -f "$repo/patches/q2pro-metal/0003-refresh-metal-hooks.patch"
@@ -734,6 +735,168 @@ int main(void)
 C
     cc -std=c11 -Wall -Wextra -Werror -Wno-missing-field-initializers "$box/crosshair.c" -lm -o "$box/crosshair"
     ok "hidden and centered weapon IDs, weapon bar, speed offsets, weapon slots, defaults, inheritance, skin bits and scaled crosshairs/marker" "$box/crosshair"
+
+    cat >"$box/input.c" <<'C'
+#include <assert.h>
+#include <math.h>
+#include <stdbool.h>
+#include <string.h>
+
+typedef struct cvar_s {
+    int integer;
+    float value;
+    void (*changed)(struct cvar_s *);
+} cvar_t;
+
+enum { ACT_MINIMIZED, ACT_RESTORED, ACT_ACTIVATED };
+enum { KEY_MENU = 1, KEY_CONSOLE = 2 };
+enum { QVF_FULLSCREEN = 1 };
+enum { ca_disconnected, ca_active };
+enum { PM_NORMAL, PM_FREEZE };
+enum { K_SHIFT = 1 };
+enum { PITCH, YAW };
+
+static struct {
+    int active;
+    int key_dest;
+    int state;
+    struct { bool playback; } demo;
+} cls;
+static struct { unsigned flags; } r_config;
+static struct {
+    struct { struct { struct { int pm_type; } pmove; } ps; } frame;
+    float fov_x, fov_y;
+    float mousemove[2];
+    float viewangles[2];
+} cl;
+
+static cvar_t sv_paused_var, in_enable_var, in_grab_var, zero_var, sens_var = { .value = 1.0f };
+static cvar_t *sv_paused = &sv_paused_var;
+static cvar_t *m_filter = &zero_var, *m_accel = &zero_var, *m_autosens = &zero_var;
+static cvar_t *sensitivity = &sens_var, *lookstrafe = &zero_var, *freelook = &sens_var;
+static cvar_t *m_side = &sens_var, *m_yaw = &sens_var, *m_pitch = &sens_var, *m_forward = &sens_var;
+static float autosens_x, autosens_y;
+static struct { int state; } in_strafe;
+static bool in_mlooking;
+
+static bool init_result = true;
+static int init_calls, shutdown_calls, grab_calls, warp_calls, motion_calls;
+static bool last_grab;
+static int last_warp_x, last_warp_y;
+
+static bool fake_init_mouse(void) { init_calls++; return init_result; }
+static void fake_shutdown_mouse(void) { shutdown_calls++; }
+static void fake_grab_mouse(bool grab) { grab_calls++; last_grab = grab; }
+static void fake_warp_mouse(int x, int y) { warp_calls++; last_warp_x = x; last_warp_y = y; }
+static bool fake_get_mouse_motion(int *dx, int *dy) { motion_calls++; *dx = 4; *dy = -2; return true; }
+
+typedef struct {
+    bool (*init_mouse)(void);
+    void (*shutdown_mouse)(void);
+    void (*grab_mouse)(bool grab);
+    void (*warp_mouse)(int x, int y);
+    bool (*get_mouse_motion)(int *dx, int *dy);
+} vid_driver_t;
+
+static const vid_driver_t fake_vid = {
+    .init_mouse = fake_init_mouse,
+    .shutdown_mouse = fake_shutdown_mouse,
+    .grab_mouse = fake_grab_mouse,
+    .warp_mouse = fake_warp_mouse,
+    .get_mouse_motion = fake_get_mouse_motion,
+};
+static const vid_driver_t *vid = &fake_vid;
+
+static bool Key_IsDown(int key) { (void)key; return false; }
+static void Com_Printf(const char *fmt, ...) { (void)fmt; }
+static float Cvar_ClampValue(cvar_t *v, float lo, float hi) { return fminf(hi, fmaxf(lo, v->value)); }
+
+static cvar_t *Cvar_Get(const char *name, const char *val, int flags)
+{
+    (void)val;
+    (void)flags;
+    if (!strcmp(name, "in_enable"))
+        return &in_enable_var;
+    if (!strcmp(name, "in_grab"))
+        return &in_grab_var;
+    assert(!"unexpected Cvar_Get");
+    return NULL;
+}
+
+static void Cvar_Set(const char *name, const char *val)
+{
+    assert(!strcmp(name, "in_enable"));
+    in_enable_var.integer = val[0] - '0';
+    if (in_enable_var.changed)
+        in_enable_var.changed(&in_enable_var);
+}
+
+void IN_Init(void);
+void IN_Shutdown(void);
+C
+    sed -n \
+      -e '1,/^static in_state_t/ { /^typedef struct {$/,/^} in_state_t;/p; }' \
+      -e '/^static in_state_t/,/^void IN_Init(void)/ { /^void IN_Init(void)/!p; }' \
+      -e '/^void IN_Init(void)/,/^}/p' \
+      -e '/^static void CL_MouseMove(void)/,/^}/p' \
+      "$box/clean/src/client/input.c" >>"$box/input.c"
+    cat >>"$box/input.c" <<'C'
+int main(void)
+{
+    cls.active = ACT_ACTIVATED;
+    cls.state = ca_active;
+    in_grab_var.integer = 1;
+
+    IN_Activate();
+    IN_WarpMouse(10, 20);
+    CL_MouseMove();
+    IN_Shutdown();
+    assert(!init_calls && !shutdown_calls && !grab_calls && !warp_calls && !motion_calls);
+
+    in_enable_var.integer = 0;
+    IN_Init();
+    assert(!init_calls && !grab_calls && !in_grab);
+    IN_Activate();
+    r_config.flags = QVF_FULLSCREEN;
+    IN_Activate();
+    r_config.flags = 0;
+    IN_WarpMouse(12, 34);
+    CL_MouseMove();
+    IN_Shutdown();
+    assert(!init_calls && !shutdown_calls && !grab_calls && !warp_calls && !motion_calls);
+
+    in_enable_var.integer = 1;
+    init_result = false;
+    IN_Init();
+    assert(init_calls == 1 && in_enable_var.integer == 0 && !grab_calls);
+    IN_Activate();
+    IN_WarpMouse(1, 2);
+    CL_MouseMove();
+    IN_Frame();
+    assert(init_calls == 1 && !shutdown_calls && !grab_calls && !warp_calls && !motion_calls);
+
+    init_result = true;
+    Cvar_Set("in_enable", "1");
+    IN_Frame();
+    assert(init_calls == 2 && !shutdown_calls && grab_calls == 1 && last_grab);
+    IN_WarpMouse(55, 66);
+    assert(warp_calls == 1 && last_warp_x == 55 && last_warp_y == 66);
+    CL_MouseMove();
+    assert(motion_calls == 1);
+
+    Cvar_Set("in_enable", "0");
+    IN_Frame();
+    assert(shutdown_calls == 1 && !in_grab->changed);
+    IN_Activate();
+    IN_WarpMouse(77, 88);
+    CL_MouseMove();
+    IN_Shutdown();
+    assert(shutdown_calls == 1 && grab_calls == 1 && warp_calls == 1 && motion_calls == 1);
+    return 0;
+}
+C
+    cc -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter "$box/input.c" -lm -o "$box/input"
+    ok "IN_Activate and sibling input entry points stay guarded when in_enable is 0" "$box/input"
 
     for preset in default starter; do
       Q2M_WORK="$box/work" Q2M_HOME="$box/work/home" zsh "$repo/scripts/q2-metal.zsh" apply-defaults "$preset"
