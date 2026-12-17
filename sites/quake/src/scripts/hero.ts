@@ -14,6 +14,8 @@ const poster = scene?.querySelector<HTMLImageElement>('.poster-art');
 
 if (scene && canvas && ctx && poster) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const narrow = window.matchMedia('(max-width: 767px)');
+  const canAnimate = () => !reduced.matches && !narrow.matches;
   const { rects, w, h, pad } = QUAKE_SCENE;
   const sky = new Image();
   const parts = new Image();
@@ -69,7 +71,7 @@ if (scene && canvas && ctx && poster) {
     };
 
     const resize = () => {
-      if (!ready || reduced.matches) return;
+      if (!ready || !canAnimate()) return;
       density = window.devicePixelRatio;
       const scale =
         Math.max(canvas.clientWidth / w, canvas.clientHeight / h) * Math.max(1.5, density);
@@ -81,7 +83,7 @@ if (scene && canvas && ctx && poster) {
     };
 
     const frame = (now: number) => {
-      if (reduced.matches) {
+      if (!canAnimate()) {
         sync();
         return;
       }
@@ -99,7 +101,7 @@ if (scene && canvas && ctx && poster) {
     const sync = () => {
       window.cancelAnimationFrame(task);
       last = 0;
-      const active = ready && !reduced.matches;
+      const active = ready && canAnimate();
       if (canvas.hidden && active) {
         canvas.hidden = false;
         resize();
@@ -117,7 +119,7 @@ if (scene && canvas && ctx && poster) {
     }).observe(scene);
 
     const prepare = async () => {
-      if (ready || loading || reduced.matches) return;
+      if (ready || loading || !canAnimate()) return;
       loading = true;
       sky.src = '/art/bridge-4k.webp';
       parts.src = '/art/rune-iron.webp';
@@ -136,10 +138,12 @@ if (scene && canvas && ctx && poster) {
       }
     };
 
-    reduced.addEventListener('change', () => {
-      if (!ready) void prepare();
+    const onMediaChange = () => {
+      if (!ready && canAnimate()) void prepare();
       sync();
-    });
+    };
+    reduced.addEventListener('change', onMediaChange);
+    narrow.addEventListener('change', onMediaChange);
     void prepare();
   }
 }

@@ -16,7 +16,10 @@ export {
   type ReleaseItem,
 } from './releases.ts';
 export {
+  AUTHOR_EMAIL,
   AUTHOR_NAME,
+  AUTHOR_WEBSITE_URL,
+  AUTHOR_X_URL,
   GITHUB_PROFILE_URL,
   ONMAC_HUB_URL,
   QUAKE_GAMES,
@@ -24,10 +27,33 @@ export {
   QUAKE_LIST,
   QUAKE_MONOREPO,
   SUPPORT_DISCORD_URL,
+  getQuakeInstallPaths,
   type QuakeFaqItem,
   type QuakeFeature,
   type QuakeGame,
   type QuakeId,
+  type QuakeInstallPath,
   type QuakeStep,
 } from './quake-catalog.ts';
 export { createSitemapResponse } from './sitemap.ts';
+export { parseRobotsMeta, readSiteRobotsMeta, type RobotsDirective } from './robots.ts';
+export {
+  buildStructuredData,
+  serializeStructuredData,
+  type BreadcrumbItem,
+  type StructuredDataInput,
+} from './structured-data.ts';
+export {
+  createHubLlmsResponse,
+  createMarkdownResponse,
+  createQuakeGameLlmsResponse,
+  createQuakeHubLlmsResponse,
+  htmlToMarkdown,
+  renderHubLlms,
+  renderQuakeGameLlms,
+  renderQuakeHubLlms,
+  type LlmsVariant,
+  type QuakeGameLlmsOptions,
+  type QuakeHubLlmsOptions,
+  type QuakeLaunchPreview,
+} from './llms.ts';

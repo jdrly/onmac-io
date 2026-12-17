@@ -1,182 +1,14 @@
 import { useState } from 'react';
-import type { QuakeId } from '../quake-catalog.ts';
+import { QUAKE_GAMES, getQuakeInstallPaths, type QuakeId } from '../quake-catalog.ts';
 
 export interface QuakeInstallProps {
   game?: QuakeId;
 }
 
-interface InstallPath {
-  key: string;
-  label: string;
-  needs: [string, string];
-  steps: [string, string][];
-}
-
-const TITLES: Record<QuakeId, string> = {
-  quake1: 'Quake',
-  quake2: 'Quake II',
-  quake3: 'Quake III Arena',
-  quake4: 'Quake 4',
-  quakelive: 'Quake Live',
-};
-
-const INSTALL_STEP: [string, string] = [
-  'Install the app',
-  'Open the DMG. Drag the app to Applications, then launch it.',
-];
-
-function pathsFor(game: QuakeId): InstallPath[] {
-  const sequel = game === 'quake2';
-  const steamPath: InstallPath = {
-    key: 'steam',
-    label: 'Steam',
-    needs: ['Steam for Mac, signed in', 'Game in your Steam library'],
-    steps: [
-      INSTALL_STEP,
-      [
-        'Copy the command',
-        'In the launcher, click “Download via macOS Steam” to copy the command.',
-      ],
-      [
-        'Download the game',
-        'In the Steam console, press ⌘V, then Return to start the download.',
-      ],
-      [
-        'Start playing',
-        sequel
-          ? 'The launcher imports the original game files. Click Play.'
-          : 'The launcher imports the files automatically. Click Play.',
-      ],
-    ],
-  };
-
-  if (game === 'quakelive') {
-    return [
-      steamPath,
-      {
-        key: 'folder',
-        label: 'Own files',
-        needs: ['Quake Live game files', 'Steam for online play'],
-        steps: [
-          INSTALL_STEP,
-          ['Choose a source', 'Select “Existing Quake Live folder” in the launcher.'],
-          ['Find your files', 'Choose the game folder, baseq3 or pak00.pk3.'],
-          ['Start playing', 'Click Import & Play. The original files stay in place.'],
-        ],
-      },
-    ];
-  }
-
-  if (game === 'quake4') {
-    return [
-      steamPath,
-      {
-        key: 'folder',
-        label: 'Own files',
-        needs: ['Quake 4 game folder', 'Retail q4base files'],
-        steps: [
-          INSTALL_STEP,
-          ['Choose a source', 'Select “Existing Quake 4 folder” and click Choose.'],
-          ['Find your files', 'Select your Quake 4 folder, q4base or pak001.pk4.'],
-          [
-            'Start playing',
-            'When the launcher says your game files are ready, click Play.',
-          ],
-        ],
-      },
-    ];
-  }
-
-  if (game === 'quake3') {
-    return [
-      steamPath,
-      {
-        key: 'folder',
-        label: 'Own files',
-        needs: ['Quake III Arena folder', 'baseq3 with pak0.pk3 to pak8.pk3'],
-        steps: [
-          INSTALL_STEP,
-          ['Choose a source', 'Select “Existing Quake III Arena folder” in the launcher.'],
-          ['Find your files', 'Choose the game folder, baseq3 or pak0.pk3.'],
-          ['Start playing', 'Click Import & Play. Your original files stay in place.'],
-        ],
-      },
-      {
-        key: 'mods',
-        label: 'Mods',
-        needs: ['Quake III Arena installed', 'Internet connection'],
-        steps: [
-          ['Open the launcher', 'Find Install mod in the Quake III Arena launcher.'],
-          ['Pick a mod', 'Choose CPMA, OSP or DeFRaG from the list.'],
-          ['Get the files', 'Click Download and wait for the install to finish.'],
-          ['Start playing', 'Select the mod under Game / Mod, then click Play.'],
-        ],
-      },
-    ];
-  }
-
-  if (sequel) {
-    return [
-      steamPath,
-      {
-        key: 'folder',
-        label: 'Own files',
-        needs: ['Quake II folder or CD', 'Original baseq2 files'],
-        steps: [
-          INSTALL_STEP,
-          ['Choose a source', 'Select “Existing Quake II folder” in the launcher.'],
-          ['Find your files', 'Click Choose and select Quake II, baseq2 or pak0.pak.'],
-          ['Start playing', 'Click Import & Play to start the game.'],
-        ],
-      },
-      {
-        key: 'free',
-        label: 'Free demo',
-        needs: ['Internet connection', 'No Steam account needed'],
-        steps: [
-          INSTALL_STEP,
-          ['Select the demo', 'Choose “Free 1998 Demo” in the launcher.'],
-          ['Get the files', 'Click Download & Play. The launcher checks the download.'],
-          ['Start playing', 'Play the three demo maps offline.'],
-        ],
-      },
-    ];
-  }
-
-  return [
-    steamPath,
-    {
-      key: 'folder',
-      label: 'Own files',
-      needs: ['Your Quake folder', 'Original pak1.pak file'],
-      steps: [
-        INSTALL_STEP,
-        ['Choose a source', 'Select “Existing Quake folder” in the launcher.'],
-        ['Find your files', 'Choose your Quake folder or select pak1.pak inside id1.'],
-        ['Start playing', 'Click Import & Play. Your original files stay in place.'],
-      ],
-    },
-    {
-      key: 'free',
-      label: 'Shareware',
-      needs: ['Internet connection', 'No Steam account needed'],
-      steps: [
-        INSTALL_STEP,
-        ['Choose shareware', 'Select “nQuake Free (Shareware)” in the launcher.'],
-        ['Get the files', 'Click Download & Play. The launcher fetches the free game data.'],
-        [
-          'Start playing',
-          'Play Episode One or join an online QuakeWorld server.',
-        ],
-      ],
-    },
-  ];
-}
-
 export default function QuakeInstall({ game = 'quake1' }: QuakeInstallProps) {
-  const paths = pathsFor(game);
+  const paths = getQuakeInstallPaths(game);
   const [selectedKey, setSelectedKey] = useState(paths[0].key);
-  const title = TITLES[game];
+  const { title, operatingSystem } = QUAKE_GAMES[game];
 
   return (
     <section id="install" className="wrap" aria-labelledby="install-title">
@@ -222,7 +54,7 @@ export default function QuakeInstall({ game = 'quake1' }: QuakeInstallProps) {
                     <rect x="2" y="3" width="20" height="14" rx="2" />
                     <path d="M8 21h8m-4-4v4" />
                   </svg>
-                  <span>macOS {game === 'quake4' ? '15' : '26.5'} or later</span>
+                  <span>{operatingSystem}</span>
                 </li>
                 <li>
                   <svg aria-hidden="true">

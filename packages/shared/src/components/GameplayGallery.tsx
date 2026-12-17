@@ -24,6 +24,8 @@ export default function GameplayGallery({
   const [active, setActive] = useState<GameplayCapture | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const clipRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const pendingFocusIndex = useRef<number | null>(null);
   const total = captures.length;
 
   useEffect(() => {
@@ -37,29 +39,49 @@ export default function GameplayGallery({
     }
   }, [active]);
 
+  useEffect(() => {
+    const target = pendingFocusIndex.current;
+    if (target === null) return;
+    pendingFocusIndex.current = null;
+    clipRefs.current[target]?.focus({ preventScroll: true });
+  }, [slideIndex]);
+
   const closeViewer = () => setActive(null);
-  const goTo = (index: number) => setSlideIndex(((index % total) + total) % total);
+  const goTo = (index: number, focusClip = false) => {
+    const nextIndex = ((index % total) + total) % total;
+    if (focusClip) {
+      if (nextIndex === slideIndex) {
+        clipRefs.current[nextIndex]?.focus({ preventScroll: true });
+      } else {
+        pendingFocusIndex.current = nextIndex;
+      }
+    }
+    setSlideIndex(nextIndex);
+  };
 
   const onSliderKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (total <= 1) return;
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      goTo(slideIndex - 1);
+      goTo(slideIndex - 1, true);
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
-      goTo(slideIndex + 1);
+      goTo(slideIndex + 1, true);
     } else if (event.key === 'Home') {
       event.preventDefault();
-      goTo(0);
+      goTo(0, true);
     } else if (event.key === 'End') {
       event.preventDefault();
-      goTo(total - 1);
+      goTo(total - 1, true);
     }
   };
 
-  const renderClipButton = (capture: GameplayCapture, isCurrent: boolean) => (
+  const renderClipButton = (capture: GameplayCapture, isCurrent: boolean, index: number) => (
     <button
       key={capture.title}
+      ref={(el) => {
+        clipRefs.current[index] = el;
+      }}
       type="button"
       className="clip"
       data-video={capture.video || ''}
@@ -151,8 +173,9 @@ export default function GameplayGallery({
                       aria-roledescription="slide"
                       aria-label={`${index + 1} of ${total}: ${capture.title}`}
                       aria-hidden={!isCurrent}
+                      inert={!isCurrent}
                     >
-                      {renderClipButton(capture, isCurrent)}
+                      {renderClipButton(capture, isCurrent, index)}
                     </div>
                   );
                 })}
@@ -186,7 +209,7 @@ export default function GameplayGallery({
       ) : (
         <section className="wrap" id="gameplay" aria-labelledby="gameplay-title">
           <h2 id="gameplay-title">{heading}</h2>
-          {captures.map((capture) => renderClipButton(capture, true))}
+          {captures.map((capture, index) => renderClipButton(capture, true, index))}
         </section>
       )}
 
