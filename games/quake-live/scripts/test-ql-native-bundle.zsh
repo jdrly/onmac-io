@@ -672,7 +672,6 @@ backup="$qln/backups/config-2026-12-12-123456"
 mkdir -p "$backup"
 print keep >"$backup/qzconfig.cfg"
 imp_out=$(PATH="$box/no-runtimes:$PATH" QLN_STEAM_QL_DIR="$steam_ql_box" q import-config)
-rm "$box/no-runtimes/date"
 ok "import-config preserves previous backups and saves original config and UI before replacement" eval '
   grep -qx keep "$backup/qzconfig.cfg" &&
   grep -qx old "$backup-1/qzconfig.cfg" &&
@@ -693,6 +692,41 @@ ok "import-config stripped legacy glmt/OpenGL renderer keys" eval '
 is "after import-config: home_config_present is yes" "$(QLN_STEAM_QL_DIR="$steam_ql_box" q status | sed -n 's/^home_config_present=//p')" "yes"
 is "after import-config: config.conf records config_source" "$(sed -n 's/^config_source=//p' "$qln/config.conf")" "$cfg_new"
 is "after import-config: status reports imported_config_from" "$(QLN_STEAM_QL_DIR="$steam_ql_box" q status | sed -n 's/^imported_config_from=//p')" "$cfg_new"
+
+starter="$qln/home/baseq3"
+print 'set CG_FOV 95' >>"$starter/qzconfig.cfg"
+printf '%s\n' 'cg_forceEnemySkin sport' 'cg_fov 85' 'bind x "+attack"' >"$starter/autoexec.cfg"
+print 'seta com_maxfps "125"' >>"$starter/repconfig.cfg"
+for f in qzconfig.cfg autoexec.cfg repconfig.cfg; do cp "$starter/$f" "$box/$f"; done
+ok "Starter Config refuses a failed backup without changing settings" eval '
+  ! QLN_WORK="$box/blocked" QLN_HOME="$qln/home" q apply-defaults &&
+  cmp "$box/qzconfig.cfg" "$starter/qzconfig.cfg" &&
+  cmp "$box/autoexec.cfg" "$starter/autoexec.cfg"'
+ok "Starter Config backs up all three files and preserves binds and sensitivity across repeat applications" eval '
+  PATH="$box/no-runtimes:$PATH" q apply-defaults &&
+  cmp "$box/qzconfig.cfg" "$backup-2/qzconfig.cfg" &&
+  cmp "$box/autoexec.cfg" "$backup-2/autoexec.cfg" &&
+  cmp "$box/repconfig.cfg" "$backup-2/repconfig.cfg" &&
+  PATH="$box/no-runtimes:$PATH" q apply-defaults &&
+  cmp "$backup-3/qzconfig.cfg" "$starter/qzconfig.cfg" &&
+  [[ $(grep -ic cg_fov "$starter/qzconfig.cfg") == 1 ]] &&
+  grep -qxF "seta sensitivity \"2.75\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "bind x \"+attack\"" "$starter/autoexec.cfg" &&
+  ! grep -Ei "cg_fov|cg_forceEnemySkin" "$starter/autoexec.cfg" &&
+  ! grep -qi com_maxfps "$starter/repconfig.cfg" &&
+  [[ -z "$(value imported_config_from)" ]]'
+rm "$box/no-runtimes/date"
+
+starter="$box/starter home/baseq3"
+ok "Starter Config works on a clean home without perl or python" eval '
+  PATH="$box/no-runtimes:$PATH" QLN_HOME="${starter:h}" q apply-defaults &&
+  grep -qxF "seta cg_fov \"110\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "seta com_maxfps \"250\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "seta in_mouse \"2\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "seta cg_forceEnemyModel \"keel\"" "$starter/qzconfig.cfg" &&
+  grep -qxF "seta cg_forceEnemySkin \"bright\"" "$starter/qzconfig.cfg" &&
+  [[ $(grep -Ec "^seta cg_enemy(Head|Upper|Lower)Color \"0x00FF00FF\"$" "$starter/qzconfig.cfg") == 3 ]] &&
+  grep -qxF "seta cg_hitBeep \"2\"" "$starter/qzconfig.cfg"'
 
 is "prefs defaults in status" "$(q status | sed -n 's/^pref_//p' | tr '\n' '|')" "metal_hud=0|fps=config|skip_launcher=0|debug_logging=0|"
 ok "prefs set updates prefs.conf (zero perl/python)" eval 'PATH="$box/no-runtimes:$PATH" q prefs set metal_hud=1 fps=125 skip_launcher=1 debug_logging=1'

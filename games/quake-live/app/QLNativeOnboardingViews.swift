@@ -438,7 +438,7 @@ struct QLNativeOnboardingWindow: View {
       }
     }
 
-    let canPlay = (model.readyOn.map { model.canPlay($0) && model.looked == nil } ?? model.canPlaySelected) && !model.importingConfig
+    let canPlay = (model.readyOn.map { model.canPlay($0) && model.looked == nil } ?? model.canPlaySelected) && model.configAction == nil
     let actions = LauncherActionBar(
       primary: .button("Play", icon: LauncherActionIcon("play", placement: .leading), enabled: canPlay) {
         if let active = model.readyOn, model.choice != active {
@@ -954,7 +954,7 @@ struct QLNativeOnboardingWindow: View {
 
   private func buildSettings() -> LauncherSettingsModel {
     let controlsEnabled = model.loaded && !isBusy
-    let configActionsEnabled = model.loaded && !model.importingConfig && !isBusy
+    let configActionsEnabled = model.loaded && model.configAction == nil && !isBusy
 
     let graphicsTab = LauncherSettingsTab(
       id: "graphics",
@@ -1031,12 +1031,26 @@ struct QLNativeOnboardingWindow: View {
         )
       ),
       LauncherSettingsRow(
+        id: "starter-config",
+        title: "Starter Config",
+        subtitle: "110 FOV, 250 FPS and bright enemies. Backs up existing settings first.",
+        kind: .action(
+          labels: LauncherActionLabels(idle: "Apply", busy: "Applying..."),
+          phase: model.configAction == .applyingStarter ? .busy : (configActionsEnabled ? .idle : .disabled),
+          onTap: {
+            model.applyStarterConfig { ok in
+              if ok { showSavedNotice("Starter Config applied") }
+            }
+          }
+        )
+      ),
+      LauncherSettingsRow(
         id: "import-config",
         title: "Import config",
         subtitle: model.homeConfigPresent ? "Current config is backed up before replacing." : nil,
         kind: .action(
           labels: LauncherActionLabels(idle: "Import...", busy: "Importing..."),
-          phase: model.importingConfig ? .busy : (configActionsEnabled ? .idle : .disabled),
+          phase: model.configAction == .importing ? .busy : (configActionsEnabled ? .idle : .disabled),
           onTap: { model.chooseConfigFolder() }
         )
       ),
@@ -1056,7 +1070,7 @@ struct QLNativeOnboardingWindow: View {
           subtitle: detectedSubtitle,
           kind: .action(
             labels: LauncherActionLabels(idle: "Import Config", busy: "Importing..."),
-            phase: model.importingConfig ? .busy : (configActionsEnabled ? .idle : .disabled),
+            phase: model.configAction == .importing ? .busy : (configActionsEnabled ? .idle : .disabled),
             onTap: { model.importDetectedConfig() }
           )
         )

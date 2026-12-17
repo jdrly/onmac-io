@@ -557,6 +557,83 @@ resolve_config_dir() {
   die "no .cfg files found in $resolved"
 }
 
+backup_config() {
+  local dst="$1"
+  local -a existing=("$dst"/*.(#i)cfg(ND-.) "$dst"/ui(N-/))
+  if (( $#existing )); then
+    local stamp backup
+    local -i suffix=0
+    stamp=$(date +%Y-%m-%d-%H%M%S) || die "could not date config backup"
+    backup="$QLN_WORK/backups/config-$stamp"
+    mkdir -p "$QLN_WORK/backups" || die "could not create config backup folder"
+    until mkdir "$backup" 2>/dev/null; do
+      [[ -e "$backup" || -L "$backup" ]] || die "could not create $backup"
+      backup="$QLN_WORK/backups/config-$stamp-$(( ++suffix ))"
+    done
+    cp -RpH "${existing[@]}" "$backup/" || die "could not back up config to $backup"
+    say "backed up existing config to $backup"
+  fi
+}
+
+apply_defaults() {
+  ioql_running && die "Quake Live is running. Close the game before changing its config."
+  [[ -z "$(busy_now)" ]] || die "Another operation is still running. Wait for it to finish first."
+  local dst="$QLN_HOME/baseq3" stage file src
+  mkdir -p "$dst"
+  for file in qzconfig.cfg repconfig.cfg autoexec.cfg; do
+    [[ ! -L "$dst/$file" && ( ! -e "$dst/$file" || -f "$dst/$file" ) ]] || die "Cannot replace $file safely."
+  done
+  backup_config "$dst"
+  stage=$(mktemp -d "$dst/.starter.XXXXXXXX") || die "Could not stage Starter Config."
+  {
+    cat >"$stage/defaults" <<'DEFAULTS'
+seta in_mouse "2"
+seta cl_mouseAccel "0"
+seta m_filter "0"
+seta cg_fov "110"
+seta com_maxfps "250"
+seta r_swapInterval "0"
+seta r_picmip "0"
+seta r_textureMode "GL_LINEAR_MIPMAP_LINEAR"
+seta r_ext_max_anisotropy "16"
+seta r_ext_multisample "4"
+seta r_enableBloom "0"
+seta cg_forceEnemyModel "keel"
+seta cg_forceEnemySkin "bright"
+seta cg_fullbright "0"
+seta cg_enemyUpperColor "0x00FF00FF"
+seta cg_enemyLowerColor "0x00FF00FF"
+seta cg_enemyHeadColor "0x00FF00FF"
+seta cg_hitBeep "2"
+seta cg_drawFPS "0"
+seta cg_drawGun "0"
+seta cg_drawRewards "0"
+DEFAULTS
+    for file in qzconfig.cfg repconfig.cfg autoexec.cfg; do
+      src="$dst/$file"
+      [[ -f "$src" || "$file" == qzconfig.cfg ]] || continue
+      [[ -f "$src" ]] || src=/dev/null
+      LC_ALL=C awk -v file="$file" '
+        NR == FNR { keys[tolower($2)] = 1; defaults[++n] = $0; next }
+        {
+          key = tolower($1)
+          if (key == "seta" || key == "set") key = tolower($2)
+          if (key in keys && $0 !~ /;/) next
+          print
+        }
+        END { if (file == "qzconfig.cfg") for (i = 1; i <= n; i++) print defaults[i] }
+      ' "$stage/defaults" "$src" >"$stage/$file" || die "Could not update $file."
+    done
+    for file in "$stage"/*.cfg(N); do
+      cmp -s "$file" "$dst/${file:t}" || mv -f "$file" "$dst/" || die "Could not save ${file:t}."
+    done
+  } always {
+    rm -rf "$stage"
+  }
+  kv_set "$QLN_CONFIG_CONF" config_source ""
+  say "Applied Starter Config to $dst/qzconfig.cfg"
+}
+
 import_config() {
   local src_dir="" dst="$QLN_HOME/baseq3" f
   local -a cfgs=()
@@ -572,20 +649,7 @@ import_config() {
   cfgs=("$src_dir"/*.(#i)cfg(N.))
   (( $#cfgs > 0 )) || die "no .cfg files found in $src_dir"
   mkdir -p "$dst"
-  local -a existing=("$dst"/*.(#i)cfg(ND-.) "$dst"/ui(N-/))
-  if (( $#existing )); then
-    local stamp backup
-    local -i suffix=0
-    stamp=$(date +%Y-%m-%d-%H%M%S) || die "could not date config backup"
-    backup="$QLN_WORK/backups/config-$stamp"
-    mkdir -p "$QLN_WORK/backups" || die "could not create config backup folder"
-    until mkdir "$backup" 2>/dev/null; do
-      [[ -e "$backup" || -L "$backup" ]] || die "could not create $backup"
-      backup="$QLN_WORK/backups/config-$stamp-$(( ++suffix ))"
-    done
-    cp -RpH "${existing[@]}" "$backup/" || die "could not back up config to $backup"
-    say "backed up existing config to $backup"
-  fi
+  backup_config "$dst"
   for f in "${cfgs[@]}"; do
     cp -f "$f" "$dst/${f:t}" || die "could not copy ${f:t} from $src_dir"
   done
@@ -3696,6 +3760,9 @@ case "${1:-}" in
   check)
     [[ "${2:-}" == folder ]] || die "usage: ql-native.zsh check folder <dir>"
     check_folder "${3:-}" ;;
+  apply-defaults)
+    (( $# == 1 )) || die "usage: ql-native.zsh apply-defaults"
+    apply_defaults ;;
   import-config)
     shift
     (( $# <= 1 )) || die "usage: ql-native.zsh import-config [dir]"
@@ -4201,5 +4268,5 @@ PY
     ioql_running && say "ioquakelive: running" || say "ioquakelive: not running"
     data_status ;;
   *)
-    die "usage: ql-native.zsh verify [--scope auto|full|areas] [--base ref] [--dry-run] | fetch | build | bundle [--fast] | install | bundle-conf | bundle-window <bundle> | play | debug | shot | timedemo <demo> | parity <glmt.app> | feature-check | restart-test | status | logs | stop | source | use depot|steam|folder <dir>|none | check folder <dir> | import-config [dir] | prefs [get [key] | set key=val ...] | collect-logs [dest_dir]" ;;
+    die "usage: ql-native.zsh verify [--scope auto|full|areas] [--base ref] [--dry-run] | fetch | build | bundle [--fast] | install | bundle-conf | bundle-window <bundle> | play | debug | shot | timedemo <demo> | parity <glmt.app> | feature-check | restart-test | status | logs | stop | source | use depot|steam|folder <dir>|none | check folder <dir> | apply-defaults | import-config [dir] | prefs [get [key] | set key=val ...] | collect-logs [dest_dir]" ;;
 esac

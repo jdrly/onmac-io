@@ -71,9 +71,9 @@ From the launcher and its Settings drawer you can:
   click, or click **Open Mods Folder** to drop in custom mods. When Team Arena or any installed mod
   (`cpma`, `osp`, `defrag`, `threewave`, `excessiveplus`, `freeze`, or custom mod folders with
   valid `.pk3` files) is found, pick it from the **Game / Mod** menu.
-- **Import config, Pro Defaults, and Sync to Mods.** Never silently copies configs from old
+- **Import config, Starter Config, and Sync to Mods.** Never silently copies configs from old
   installs. Click **Import config** to import `q3config.cfg` and `autoexec.cfg` (stale OpenGL
-  renderer cvars are stripped automatically and `q3key` is never copied), **Pro Defaults** to apply
+  renderer cvars are stripped automatically and `q3key` is never copied), **Starter Config** to apply
   competitive online defaults while preserving your binds and sensitivity, or **Sync to Mods** to
   copy your binds and core settings from `baseq3` into installed mods while preserving mod-specific
   HUD settings.
