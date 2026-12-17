@@ -318,7 +318,10 @@ enum FirstStartDrive {
     if name == "update-offer" {
       FirstStartUpdates.windowOpened()
       let state = FirstStartUpdates.state
-      guard wait(10, until: { !state.checking }) else { exit(5) }
+      guard state.showOffer, wait(10, until: { !state.checking }) else { exit(5) }
+      guard state.showOffer == (state.offeredVersion != nil) else { exit(6) }
+      state.offerDismissed = true
+      guard !state.showOffer else { exit(7) }
       print(state.offeredVersion ?? "none")
       exit(0)
     }

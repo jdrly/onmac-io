@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       launcher: ${{ steps.diff.outputs.launcher }}
+      bundle: ${{ steps.diff.outputs.bundle }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
     steps:
@@ -51,23 +52,42 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           TIP: ${{ github.event.pull_request.head.sha }}
         run: |
-          files=$(git diff --name-only --no-renames "$BASE...$TIP")
+          base=$(git merge-base "$BASE" "$TIP")
+          files=$(git diff --name-only --no-renames "$base" "$TIP")
+          engine_workflow() {
+            git show "$1:.github/workflows/q4-metal.yml" | sed -E '
+              /^  scope:$/,/^  linux:$/d
+              /^      - name: Build (FirstStart|Swift 6) launcher /,/^          otool -L app\/\.build\/FirstStart /d'
+          }
           launcher=false
+          bundle=false
           while IFS= read -r file; do
             case "$file" in
               games/shared/kit/*|games/quake4/app/*) launcher=true ;;
-              games/quake4/docs/design-assets/q4-background.jpg|games/quake4/docs/design-assets/q4-logo.png) launcher=true ;;
-              .github/workflows/q4-metal.yml) ;;
+              games/quake4/docs/design-assets/q4-background.jpg|games/quake4/docs/design-assets/q4-logo.png)
+                launcher=true
+                bundle=true
+                ;;
+              .github/workflows/q4-metal.yml)
+                before=$(engine_workflow "$base")
+                after=$(engine_workflow "$TIP")
+                [[ "$before" == "$after" ]] || exit 0
+                ;;
               games/quake4/scripts/q4-metal.zsh|games/quake4/scripts/release/quake4-native.zsh)
-                changes=$(git diff --unified=0 "$BASE...$TIP" -- "$file" | sed -n '/^@@/,$ { /^[+-]/p; }')
-                if [[ -z "$changes" ]] || grep -Ev 'q4-(steam-|background[.]jpg|logo[.]png)|launcher-kit-MIT[.]txt' <<< "$changes"; then
-                  exit 0
-                fi
+                git diff --quiet "$base" "$TIP" --no-renames \
+                  -I '^  cp -f "[$]ROOT/docs/design-assets/q4-[-a-z.]*" "[$]res/Art/"$' \
+                  -I '^  cp -f "[$]SHARED/kit/LICENSE" "[$]to/launcher-kit-MIT.txt"$' \
+                  -I '^      "[$]SHARED"/kit/Resources/Fonts/\*\(\.\) docs/design-assets/[-a-z4*.,{}]+( "[$]SHARED"/kit/\{LICENSE,launcher-sources.list\})? \\$' \
+                  -I '^PUBLIC_ART=\(docs/design-assets/q4-[-a-z.]* docs/design-assets/q4-[-a-z.]*\)$' \
+                  -I '^           Resources/Art/q4-[-a-z.]* Resources/Art/q4-[-a-z.]* \\$' \
+                  -I '^  launcher-kit-MIT.txt$' -- "$file" || exit 0
+                bundle=true
                 ;;
               *) exit 0 ;;
             esac
           done <<< "$files"
           echo "launcher=$launcher" >> "$GITHUB_OUTPUT"
+          echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
       - id: keys
         name: Fingerprint pins, patches, and build settings
         working-directory: .
@@ -78,6 +98,20 @@ jobs:
           echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
           renderer=$(git rev-parse HEAD:games/quake4/q4mtl)
           echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+
+  launcher-bundle:
+    needs: scope
+    if: needs.scope.outputs.launcher == 'true' && needs.scope.outputs.bundle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache zsh cmake ninja-build meson pkg-config zip rsync
+          zsh scripts/q4-metal.zsh fetch
+          zsh scripts/q4-metal.zsh deps
+          zsh scripts/test-q4-native-bundle.zsh
 
   linux:
     needs: scope

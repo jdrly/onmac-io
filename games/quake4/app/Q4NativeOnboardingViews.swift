@@ -1,6 +1,65 @@
 import AppKit
 import SwiftUI
 
+private struct Q4NativeWindowLevel: NSViewRepresentable {
+  let floating: Bool
+
+  func makeNSView(context: Context) -> LevelView {
+    let view = LevelView()
+    view.floating = floating
+    return view
+  }
+
+  func updateNSView(_ view: LevelView, context: Context) {
+    view.floating = floating
+    view.applyLevel()
+  }
+
+  static func dismantleNSView(_ view: LevelView, coordinator: Coordinator) {
+    view.resetLevel()
+  }
+
+  final class LevelView: NSView {
+    var floating = false
+    private weak var lastWindow: NSWindow?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+      super.viewWillMove(toWindow: newWindow)
+      if newWindow !== window {
+        resetLevel()
+      }
+    }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      applyLevel()
+    }
+
+    func applyLevel() {
+      guard let window else { return }
+      lastWindow = window
+      let target: NSWindow.Level = floating ? .floating : .normal
+      if window.level != target {
+        let wasFloating = window.level == .floating
+        window.level = target
+        if wasFloating && !floating {
+          window.orderFrontRegardless()
+          if NSApp?.isActive == true {
+            window.makeKey()
+          }
+        }
+      }
+    }
+
+    func resetLevel() {
+      if let targetWindow = window ?? lastWindow, targetWindow.level != .normal {
+        targetWindow.level = .normal
+      }
+      lastWindow = nil
+    }
+  }
+}
+
 @MainActor
 struct Q4NativeOnboardingWindow: View {
   @ObservedObject var model: Q4NativeOnboardingModel
@@ -47,6 +106,14 @@ struct Q4NativeOnboardingWindow: View {
       ),
       navigation: navigation
     )
+    .background(
+      Q4NativeWindowLevel(floating: model.phase == .depotGuide)
+        .frame(width: 0, height: 0)
+        .allowsHitTesting(false)
+    )
+    .onChange(of: model.readyOn) { _, source in
+      if source != nil { choosing = false }
+    }
     .onChange(of: model.autoCloned) { _, cloned in
       if cloned { choosing = false }
     }
@@ -78,16 +145,17 @@ struct Q4NativeOnboardingWindow: View {
       return (stage, .init(primary: .busy("Importing…")))
     }
     if model.phase == .depotGuide { return guide }
-    if let version = releases.offeredVersion {
+    if updates.showOffer || previewReleases?.offeredVersion != nil {
+      let version = releases.offeredVersion
       let stage = LauncherStageState(
         status: .init(indicator: .dash, label: "Launcher update", badge: version),
         header: .heading("Update available"),
-        bodyText: "Quake 4 \(version) is available. Quake 4 will restart to finish the update.",
+        bodyText: "Quake 4 will restart to finish the update.",
         inlinePill: .init(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes)
       )
-      return (stage, .init(primary: .button("Update now", icon: .init("arrow.right", placement: .trailing)) {
+      return (stage, .init(primary: .button("Update now", icon: .init("arrow.right", placement: .trailing), enabled: !updates.checking) {
         FirstStartUpdates.checkNow()
-      }, secondary: .init(title: "Later") { updates.offeredVersion = nil }))
+      }, secondary: .init(title: "Later") { updates.offerDismissed = true }))
     }
     if choosing { return sources }
     if let active = model.readyOn {
@@ -208,7 +276,7 @@ struct Q4NativeOnboardingWindow: View {
   }
 
   private var settings: LauncherSettingsModel {
-    let enabled = model.loaded && releases.offeredVersion == nil && !busy && model.phase == .choices
+    let enabled = model.loaded && !updates.showOffer && !busy && model.phase == .choices
     let phase: LauncherRowActionPhase = enabled ? .idle : .disabled
     let graphics = LauncherSettingsTab(id: "graphics", title: "Graphics", symbolName: "display", sections: [
       .init(id: "display", title: "Display", rows: [

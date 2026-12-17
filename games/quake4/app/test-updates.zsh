@@ -114,6 +114,8 @@ probe "$with_feed" "$box/feed/appcast.xml/marker"
 ok "an unwritable marker reports failure" eval '[[ $code == 1 && "$said" == "failed: update 2.0,"* ]]'
 
 feed 1.0
+offer=$(APPLAUNCHER_WINDOW_IF="$marker" QOM_UPDATE_AVAILABLE="$box/removed" "$with_feed" --drive update-offer)
+ok "a silent check with no newer version dismisses the pending offer" test "$offer" = none
 probe "$with_feed" "$marker"
 ok "no update in the feed: said, and ended with 0" eval '[[ "$said" == none && $code == 0 ]]'
 ok "the marker of before is taken away" eval '[[ ! -e "$marker" ]]'

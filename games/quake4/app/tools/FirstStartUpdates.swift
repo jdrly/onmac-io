@@ -32,6 +32,11 @@ final class FirstStartUpdateEvents: NSObject, SPUUpdaterDelegate {
 final class FirstStartUpdateState: ObservableObject {
   @Published var offeredVersion: String?
   @Published var checking = false
+  @Published var offerDismissed = false
+
+  var showOffer: Bool {
+    !offerDismissed && (offeredVersion != nil || checking)
+  }
 }
 
 @MainActor
@@ -143,6 +148,12 @@ enum FirstStartUpdates {
         state.checking = false
       }
     }
+    events.notFound = {
+      Task { @MainActor in
+        state.offerDismissed = true
+        state.checking = false
+      }
+    }
     events.finished = { _ in
       Task { @MainActor in state.checking = false }
     }
@@ -151,7 +162,8 @@ enum FirstStartUpdates {
 
   static func checkNow() {
     guard !state.checking, let controller = started() else { return }
-    state.offeredVersion = nil
+    state.offerDismissed = true
+    events.notFound = {}
     events.found = { _ in }
     events.finished = { _ in }
     controller.checkForUpdates(nil)
