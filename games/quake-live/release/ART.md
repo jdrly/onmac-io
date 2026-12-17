@@ -1,6 +1,6 @@
 # Artwork in this repository that is not under its licence
 
-The code here is under the GPL ([`LICENSE`](LICENSE)), and `applauncher` in `../shared/applauncher/` is under the LGPL (`applauncher-LGPL-2.1.txt`). The files below are under neither. Quake Live's wordmark, emblem, and game imagery are the property of id Software LLC (Bethesda Softworks publishes the game), and the artwork files are here only because the launcher window and README show the game it starts. Nothing in this repository grants any right to them. Quake Live is a trademark of id Software LLC.
+The code in `games/quake-live/` is under the GPL ([`LICENSE`](LICENSE)), `applauncher` in `../shared/applauncher/` is under the LGPL ([`games/shared/applauncher/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/applauncher/LICENSE)), and the shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License ([`games/shared/kit/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)). The files below are under none of these code licences. Quake Live's wordmark, emblem, and game imagery are the property of id Software LLC (Bethesda Softworks publishes the game), and the artwork files are here only because the launcher window and README show the game it starts. Nothing in this repository grants any right to them. Quake Live is a trademark of id Software LLC.
 
 ## Launcher artwork (bundled in `QuakeLive.app` / `Quake Live Native.app`)
 

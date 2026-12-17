@@ -1297,6 +1297,7 @@ put_licenses() {
   [[ ! -f "$QLN_SRC/COPYING.txt" ]] || cp "$QLN_SRC/COPYING.txt" "$to/ioquakezero-GPL-2.0.txt"
   [[ ! -f "$QLN_SRC/code/SDL3/LICENSE.txt" ]] || cp "$QLN_SRC/code/SDL3/LICENSE.txt" "$to/SDL3-zlib.txt"
   [[ ! -f "$SHARED/applauncher/LICENSE" ]] || cp "$SHARED/applauncher/LICENSE" "$to/applauncher-LGPL-2.1.txt"
+  [[ ! -f "$SHARED/kit/LICENSE" ]] || cp "$SHARED/kit/LICENSE" "$to/launcher-kit-MIT.txt"
   [[ -z "${SPARKLE_LICENSE:-}" || ! -f "$SPARKLE_LICENSE" ]] || cp "$SPARKLE_LICENSE" "$to/Sparkle-LICENSE.txt"
   for f in "$SHARED"/kit/Resources/Fonts/*OFL*.txt(N[1]); do
     [[ ! -d "$QLN_APP_RES/Fonts" ]] || cp "$f" "$to/BarlowCondensed-OFL.txt"
@@ -1310,6 +1311,7 @@ put_licenses() {
     print -r -- "Contents/MacOS/libSDL3*.dylib"
     print -r -- "  SDL3 at commit $IOQL_SDL3_COMMIT (built with -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=ON): SDL3-zlib.txt."
     [[ ! -f "$to/applauncher-LGPL-2.1.txt" ]] || print -r -- "Contents/MacOS/launch: applauncher (GNU Lesser General Public License, version 2.1 or later: applauncher-LGPL-2.1.txt)."
+    [[ ! -f "$to/launcher-kit-MIT.txt" ]] || print -r -- "Contents/MacOS/FirstStart: shared SwiftUI launcher kit (MIT License: launcher-kit-MIT.txt)."
     [[ ! -f "$to/BarlowCondensed-OFL.txt" ]] || print -r -- "Contents/Resources/Fonts: Barlow Condensed (BarlowCondensed-OFL.txt)."
     [[ ! -d "$QLN_APP/Contents/Frameworks/Sparkle.framework" ]] || print -r -- "Contents/Frameworks/Sparkle.framework: Sparkle (Sparkle-LICENSE.txt)."
   } >"$to/README.txt"
@@ -1453,7 +1455,7 @@ audit_no_glmt_bins() {
 bundle_stamp() {
   local -a inputs=(
     "$SHARED"/kit/Sources/*.swift(N) "$SHARED"/kit/Resources/Fonts/*(N.)
-    "$SHARED"/kit/launcher-sources.list(N.)
+    "$SHARED"/kit/launcher-sources.list(N.) "$SHARED"/kit/LICENSE(N.)
     "$ROOT"/app/{*.swift,tools/*.swift,build.zsh}(N)
     "$ROOT"/app/Resources/Art/ql-background.jpg(N.)
     "$ROOT"/app/Resources/Art/ql-logo.png(N.)

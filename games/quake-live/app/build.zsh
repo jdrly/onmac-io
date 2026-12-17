@@ -10,6 +10,7 @@ mkdir -p "$build/Resources/Fonts" "$build/Resources/Art" "$build/Resources/Licen
 cp "$shared"/kit/Resources/Fonts/*.ttf "$build/Resources/Fonts/"
 [[ ! -f "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] || cp "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$build/Resources/Licenses/BarlowCondensed-OFL.txt"
 [[ ! -f "$shared/applauncher/LICENSE" ]] || cp "$shared/applauncher/LICENSE" "$build/Resources/Licenses/applauncher-LGPL-2.1.txt"
+[[ ! -f "$shared/kit/LICENSE" ]] || cp "$shared/kit/LICENSE" "$build/Resources/Licenses/launcher-kit-MIT.txt"
 [[ ! -f "$repo/work/ql-native/src/ioquakezero/COPYING.txt" ]] || cp "$repo/work/ql-native/src/ioquakezero/COPYING.txt" "$build/Resources/Licenses/ioquakezero-GPL-2.0.txt"
 [[ ! -f "$repo/work/ql-native/src/ioquakezero/code/SDL3/LICENSE.txt" ]] || cp "$repo/work/ql-native/src/ioquakezero/code/SDL3/LICENSE.txt" "$build/Resources/Licenses/SDL3-zlib.txt"
 

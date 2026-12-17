@@ -1,9 +1,10 @@
 GAME=quakelive-native
-REPO=jdrly/ql-on-mac
+REPO=jdrly/onmac-io
+TAG_PREFIX=quakelive-v
 APP_NAME="Quake Live Native"
 BUNDLE_ID=cz.jandrly.quakeliveonmac
 APP_VERSION=1.0.0
-FEED_URL=https://github.com/$REPO/releases/latest/download/appcast.xml
+FEED_URL=https://quakelive.onmac.io/appcast.xml
 MACOS_MIN=26.5
 NEEDS_COMPONENTS=0
 ENTITLEMENTS=scripts/release/quakelive-native.entitlements.plist
@@ -14,8 +15,8 @@ PUBLIC_OWN=(ql-native quakelive quakelive-native)
 PUBLIC_ART=(app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png)
 PUBLIC_GLMT=0
 PUBLIC_PATHS=(
-  .gitignore
-  .github/workflows/ql-native.yml
+  ../../.gitignore
+  ../../.github/workflows/ql-native.yml
   renderermtl
   patches/ioquakezero
   ../shared/applauncher/applauncher.c
@@ -42,15 +43,24 @@ PUBLIC_PATHS=(
   release
 )
 PUBLIC_NEED=(
-  .github/workflows/ql-native.yml
+  ../../.github/workflows/ql-native.yml
   renderermtl/README.md
   renderermtl/mtl_vk.h
   renderermtl/shaders.mk
   patches/ioquakezero/0001-renderermtl-build.patch
+  patches/ioquakezero/0002-macos-platform.patch
+  patches/ioquakezero/0003-disable-upstream-updater.patch
+  patches/ioquakezero/0004-smooth-default-cfg.patch
+  patches/ioquakezero/0005-allow-cg-shadows-stencil.patch
+  patches/ioquakezero/0006-gate-version-watermark.patch
   ../shared/applauncher/LICENSE
   ../shared/applauncher/applauncher.c
   ../shared/applauncher/applauncher_handover.h
   ../shared/applauncher/flipread.py
+  ../shared/kit/LICENSE
+  ../shared/kit/launcher-sources.list
+  ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf
+  ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt
   scripts/ql-native.zsh
   ../shared/scripts/common.zsh
   ../shared/scripts/platform.zsh
@@ -59,10 +69,17 @@ PUBLIC_NEED=(
   scripts/release/quakelive-native.entitlements.plist
   ../shared/scripts/sparkle.zsh
   app/build.zsh
+  app/test-handover.zsh
   app/Resources/Art/ql-background.jpg
   app/Resources/Art/ql-logo.png
   release/release-notes/$APP_VERSION.md
+  release/README.md
+  release/ART.md
+  release/LICENSE
   release/AppIcon.icon/icon.json
+  release/AppIcon.icon/Assets/medallion.svg
+  release/AppIcon.icon/Assets/crescent.svg
+  release/AppIcon.icon/Assets/spike.svg
   release/images/quake-live.jpg
   release/images/window.png
 )
@@ -74,6 +91,7 @@ LICENSES=(
   Sparkle-LICENSE.txt
   BarlowCondensed-OFL.txt
   applauncher-LGPL-2.1.txt
+  launcher-kit-MIT.txt
 )
 
 release_build() {
@@ -110,13 +128,17 @@ release_check() {
   [[ "${(j:,:)${(@o)art_files}}" == "ql-background.jpg,ql-logo.png" ]] || print -r -- "the bundle's Contents/Resources/Art has unexpected files: ${art_files[*]:-none}"
   local -a sdls=("$app"/Contents/MacOS/libSDL3*.dylib(N.))
   (( $#sdls >= 1 )) && [[ -s "$sdls[1]" ]] || print -r -- "the bundle has no Contents/MacOS/libSDL3*.dylib"
-  local -a stale=("$app"/Contents/MacOS/*libglmt*(N) "$app"/Contents/MacOS/*opengl1*(N) \
-                  "$app"/Contents/Frameworks/*libglmt*(N) "$app"/Contents/Frameworks/*opengl1*(N))
-  (( $#stale == 0 )) || print -r -- "the bundle carries forbidden glmt/opengl1 binaries: ${stale#$app/}"
+  local -a stale=("$app"/Contents/MacOS/*libglmt*(N) "$app"/Contents/MacOS/*opengl*(N) \
+                  "$app"/Contents/MacOS/*vulkan*(N) "$app"/Contents/MacOS/*MoltenVK*(N) \
+                  "$app"/Contents/Frameworks/*libglmt*(N) "$app"/Contents/Frameworks/*opengl*(N) \
+                  "$app"/Contents/Frameworks/*vulkan*(N) "$app"/Contents/Frameworks/*MoltenVK*(N))
+  (( $#stale == 0 )) || print -r -- "the bundle carries forbidden glmt/opengl/vulkan binaries: ${stale#$app/}"
+  grep -q -x 'run ioquakelive.arm64' "$conf" 2>/dev/null || print -r -- "its launcher.conf does not run ioquakelive.arm64"
   grep -q -x 'window FirstStart' "$conf" 2>/dev/null || print -r -- "its launcher.conf has no first-start window"
   grep -q -x 'env APPLAUNCHER_WINDOW=1' "$conf" 2>/dev/null || print -r -- "its launcher.conf does not enter FirstStart"
   ! grep -q '^gate ' "$conf" 2>/dev/null || print -r -- "its launcher.conf still gates FirstStart"
   ! grep -q '^env QLM_STATS=' "$conf" 2>/dev/null || print -r -- "its launcher.conf sets QLM_STATS"
+  ! grep -q '^env QLM_DEBUG=' "$conf" 2>/dev/null || print -r -- "its launcher.conf sets QLM_DEBUG"
   grep -q -x 'args-env QLN_LAUNCH_ARGS' "$conf" 2>/dev/null || print -r -- "its launcher.conf has no args-env QLN_LAUNCH_ARGS"
   ! grep -q -x 'arg com_maxfps' "$conf" 2>/dev/null || print -r -- "its launcher.conf hardcodes com_maxfps"
   grep -q -x 'game=quakelive' "$app/Contents/Resources/first-start.conf" 2>/dev/null || print -r -- "its first-start.conf is not for quakelive"
