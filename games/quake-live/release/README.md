@@ -111,7 +111,7 @@ Set these environment variables in front of `scripts/ql-native.zsh play` or `deb
 | `QLM_PRESENT` | `async` | Presentation mode: `async` (dedicated presenter thread with hardware DMA blit), `tear`, `mailbox`, or `wait`. |
 | `QLM_ONE_ON_ITS_WAY` | `1` | Keeps at most one composited frame in flight when macOS leaves direct scanout. |
 | `QLM_STATS` | unset | Prints frame, GPU, submit, and Metal memory stats every `N` frames. |
-| `QLM_FLIP_TRACE` | unset | Writes a flip trace readable by `glmt/tools/flipread.py`. |
+| `QLM_FLIP_TRACE` | unset | Writes a flip trace readable by `../shared/applauncher/flipread.py`. |
 
 ## How it works
 
@@ -132,7 +132,7 @@ Metal 3
   output pass, and the presenter thread hands completed frames to the `CAMetalLayer` drawable
   through a pure `MTLBlitCommandEncoder` copy.
 - **Game Mode and native Steam:** The bundle's executable (`Contents/MacOS/launch`) is a small C
-  launcher (`glmt/host/applauncher.c`) so macOS recognizes the process as a game and turns Game
+  launcher (`../shared/applauncher/applauncher.c`) so macOS recognizes the process as a game and turns Game
   Mode on. Online auth, VAC, and Workshop downloads go straight through Valve's native arm64
   `steamclient.dylib` from the running macOS Steam client.
 
@@ -159,22 +159,28 @@ Metal 3
 | `scripts/ql-native.zsh` | Build, data import, bundle assembly, play, debug, and off-screen test commands. |
 | `scripts/test-ql-native-*.zsh`, `scripts/check-mtl-*.zsh`, `scripts/ql-ab.zsh` | Source, bundle, shader manifest, shim sync, and 4K A/B verification scripts. |
 | `scripts/release-native.zsh`, `scripts/release/` | Release build, hardened-runtime signing, notarization, DMG packaging, and Sparkle appcast generation. |
-| `app/kit/`, `app/games/firststart/` | SwiftUI first-start setup window (`QLNativeOnboardingModel.swift`, `QLNativeOnboardingViews.swift`). |
-| `glmt/host/`, `glmt/tools/flipread.py` | Bundle C launcher (`applauncher.c`), handover header, and flip-trace reader from [jdrly/glmt](https://github.com/jdrly/glmt). |
-| `release/quakelive-native/` | Release notes, Liquid Glass macOS app icon (`AppIcon.icon`), and screenshots. |
+| `../shared/kit/`, `app/` | Shared SwiftUI launcher kit and Quake Live setup window (`QLNativeOnboardingModel.swift`, `QLNativeOnboardingViews.swift`). |
+| `../shared/applauncher/` | Bundle C launcher (`applauncher.c`), handover header (`applauncher_handover.h`), and flip-trace reader (`flipread.py`). |
+| `release/` | Release notes, Liquid Glass macOS app icon (`AppIcon.icon`), and screenshots. |
 
 ## Licence
 
-The code in this repository is under the GNU General Public License, version 2 or later
-([`LICENSE`](LICENSE)), matching [ioquakezero](https://github.com/foressssst/ioquakezero) and id
-Software's [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) source.
+The game port code in `games/quake-live/` is under the GNU General Public License, version 2 or
+later ([`LICENSE`](LICENSE)), matching [ioquakezero](https://github.com/foressssst/ioquakezero) and
+id Software's [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) source.
 
-`glmt/host/applauncher.c`, `glmt/host/applauncher_handover.h`, and `glmt/tools/flipread.py` are
-under the GNU Lesser General Public License, version 2.1 or later ([`glmt/LICENSE`](glmt/LICENSE)).
+`../shared/applauncher/applauncher.c`, `../shared/applauncher/applauncher_handover.h`, and
+`../shared/applauncher/flipread.py` are under the GNU Lesser General Public License, version 2.1 or
+later ([`games/shared/applauncher/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/applauncher/LICENSE)).
 
-Game artwork in this repository is not under either licence. [`ART.md`](ART.md) documents each
+The shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License
+([`games/shared/kit/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)).
+
+Game artwork in this repository is not under these code licences. [`ART.md`](ART.md) documents each
 asset and its source. Third-party licences for components bundled inside the app (ioquakezero,
 SDL3, Sparkle, Barlow Condensed, and applauncher) are included in `Contents/Resources/Licenses`.
+See [`LICENSING.md`](https://github.com/jdrly/onmac-io/blob/main/LICENSING.md) for full monorepo
+licensing details.
 
 ## Thanks
 

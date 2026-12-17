@@ -37,6 +37,7 @@ in a bundle), and the pack's window (`../games/pack`; drawn and driven in a sand
 | `Sources/LauncherReleases.swift` | Patch notes drawer and Markdown-to-native-block parser. |
 | `Sources/LauncherReleaseClient.swift` | Read-only public GitHub release history with per-game disk cache. |
 | `launcher-sources.list` | Ordered list of shipping flat `Launcher*.swift` source files for per-game `app/build.zsh` integration (excludes preview fixtures and Prototype Director). |
+| `LICENSE` | MIT License for the launcher kit source code and tooling. |
 | `tools/LauncherFixtures.swift` | Deterministic fixture provider and preview-only Prototype Director catalog, compiled only with `-D LAUNCHER_PREVIEW` in `render.zsh` and `test-releases.zsh`. |
 | `tools/ShellRenderMain.swift` | Sparkle-free standalone `--render` harness for `LauncherShellView` fixtures. |
 | `Resources/Fonts/` | Barlow Condensed Bold, the display face, under the SIL Open Font License (its text is beside it). |
@@ -133,3 +134,15 @@ itself once QL on Mac has moved its bottle or a shared Steam exists (the backend
 
 "Open QL on Mac" opens the app by its bundle id and does nothing else. No app but QL on Mac
 itself moves or uses that bottle.
+
+## Licensing
+
+The SwiftUI launcher kit source code and tooling in `games/shared/kit/` are licensed under the MIT
+License ([`LICENSE`](LICENSE)), Copyright (c) 2026 Jan Drlý. This keeps the kit GPL-2.0-compatible
+when compiled into the Quake app launchers while allowing reuse across future non-GPL macOS ports.
+
+The bundled font file `Resources/Fonts/BarlowCondensed-Bold.ttf` is third-party font software
+licensed separately under the SIL Open Font License, Version 1.1
+([`Resources/Fonts/BarlowCondensed-OFL.txt`](Resources/Fonts/BarlowCondensed-OFL.txt)).
+
+See [`../../../LICENSING.md`](../../../LICENSING.md) for full monorepo licensing details.
