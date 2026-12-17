@@ -799,17 +799,22 @@ struct Q2NativeOnboardingWindow: View {
     let heading: String
     if snap.allReady {
       heading = "Files verified"
+    } else if snap.hasExtrasActivity {
+      heading = model.steamApp == .running ? "Keep Steam open" : "Waiting for Steam"
     } else if snap.presentPaks > 0 || snap.hasTempFiles {
       heading = "Waiting for Steam"
     } else {
       heading = "Run the command"
     }
 
-    let bodyText: String
+    let bodyText: String?
     let bodyTone: LauncherTone
     if let problem = model.problem {
       bodyText = problem
       bodyTone = .danger
+    } else if snap.hasExtrasActivity {
+      bodyText = nil
+      bodyTone = .muted
     } else if snap.allReady {
       bodyText = "All three baseq2 files are verified. Quake II is ready to import them."
       bodyTone = .muted
