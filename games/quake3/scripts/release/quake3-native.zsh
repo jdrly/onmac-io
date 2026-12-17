@@ -1,9 +1,10 @@
 GAME=quake3-native
-REPO=jdrly/quake3-on-mac
+REPO=jdrly/onmac-io
+TAG_PREFIX=quake3-v
 APP_NAME="Quake III Native"
 BUNDLE_ID=cz.jandrly.quake3onmac
 APP_VERSION=1.0.0
-FEED_URL=https://github.com/$REPO/releases/latest/download/appcast.xml
+FEED_URL=https://quake3.onmac.io/appcast.xml
 MACOS_MIN=26.5
 NEEDS_COMPONENTS=0
 ENTITLEMENTS=scripts/release/quake3-native.entitlements.plist
@@ -15,8 +16,8 @@ PUBLIC_OWN=(q3 q3-native quake3 quake3-native)
 PUBLIC_ART=(app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png docs/design-assets/q3-steam-library-hero.jpg docs/design-assets/q3-steam-logo.png)
 PUBLIC_GLMT=0
 PUBLIC_PATHS=(
-  .gitignore
-  .github/workflows/q3-native.yml
+  ../../.gitignore
+  ../../.github/workflows/q3-native.yml
   q3mtl
   patches/quake3e
   tests/q3vm/vmtest.c
@@ -45,7 +46,7 @@ PUBLIC_PATHS=(
   release
 )
 PUBLIC_NEED=(
-  .github/workflows/q3-native.yml
+  ../../.github/workflows/q3-native.yml
   q3mtl/README.md
   q3mtl/mtl_vk.h
   q3mtl/shaders.mk
@@ -60,6 +61,10 @@ PUBLIC_NEED=(
   ../shared/applauncher/applauncher.c
   ../shared/applauncher/applauncher_handover.h
   ../shared/applauncher/flipread.py
+  ../shared/kit/LICENSE
+  ../shared/kit/launcher-sources.list
+  ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf
+  ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt
   scripts/q3-native.zsh
   scripts/q3-native-fixture.py
   ../shared/scripts/common.zsh
@@ -75,8 +80,16 @@ PUBLIC_NEED=(
   ../shared/scripts/sparkle.zsh
   app/build.zsh
   app/test-handover.zsh
+  app/Resources/Art/q3-background.jpg
+  app/Resources/Art/q3-logo.png
   release/release-notes/$APP_VERSION.md
+  release/README.md
+  release/ART.md
+  release/LICENSE
   release/AppIcon.icon/icon.json
+  release/AppIcon.icon/Assets/medallion.svg
+  release/AppIcon.icon/Assets/crescent.svg
+  release/AppIcon.icon/Assets/spikes.svg
   release/images/quake3.jpg
   release/images/window.png
 )
@@ -88,6 +101,7 @@ LICENSES=(
   Sparkle-LICENSE.txt
   BarlowCondensed-OFL.txt
   applauncher-LGPL-2.1.txt
+  launcher-kit-MIT.txt
 )
 
 release_build() {
@@ -138,7 +152,7 @@ release_check() {
   grep -q -x 'game=quake3' "$app/Contents/Resources/first-start.conf" 2>/dev/null || print -r -- "its first-start.conf is not for quake3"
   grep -q -x 'script=scripts/q3-native.zsh' "$app/Contents/Resources/first-start.conf" 2>/dev/null || print -r -- "its first-start.conf does not name scripts/q3-native.zsh"
   ! grep -q -E 'GLMT_|opengl1|libglmt' "$conf" 2>/dev/null || print -r -- "its launcher.conf references glmt or opengl1"
-  ! grep -q -E '(^|[=| ])/(Users|private|tmp|var)/' "$conf" 2>/dev/null || print -r -- "its launcher.conf names a folder of the build machine"
+  ! grep -q -E '(^|[=| ])/(Users|home|private|tmp|var)/' "$conf" "$app/Contents/Resources/first-start.conf" 2>/dev/null || print -r -- "its launcher.conf or first-start.conf names a folder of the build machine"
   return 0
 }
 

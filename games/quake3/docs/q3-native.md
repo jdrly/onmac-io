@@ -2,7 +2,7 @@
 
 Native Apple Silicon Quake III Arena (and optional Team Arena) built on pinned [`ec-/Quake3e`](https://github.com/ec-/Quake3e) with an isolated Metal 3 renderer (`q3mtl/`), statically linked SDL3, and zero Wine, Rosetta, OpenGL, Mesa/Zink, Vulkan, or MoltenVK dependencies.
 
-All work lands on integration branch `quake/q3-metal` while keeping Quake Live Native (`renderermtl/`, `glmt/`, `app/kit/`, `app/games/firststart/`, and QL scripts) untouched.
+All Quake III Arena port code lives under `games/quake3/` in `jdrly/onmac-io`, consuming shared launcher and release tooling from `games/shared/` while keeping `games/quake-live/renderermtl/` untouched.
 
 ## Upstream Choice (`Quake3e` vs `ioq3`)
 
@@ -64,16 +64,16 @@ Slice #5 ports `code/sdl/sdl_glimp.c`, `code/sdl/sdl_input.c`, and `code/sdl/sdl
 
 ## Bundle Layout and Data Pipeline (Slice #8)
 
-- `scripts/q3-native.zsh bundle` (and `bundle-conf` / `bundle-window`) assembles `Quake3Native.app` with `applauncher` (compiled read-only from `glmt/host/applauncher.c`) as `CFBundleExecutable` for `LSSupportsGameMode`, the single static `quake3e.aarch64` Mach-O, `q3mtl.metallib`, `Info.plist`, `PkgInfo`, `launcher.conf`, optional `FirstStart` + `first-start.conf` + Sparkle hooks, and bundled licenses.
+- `scripts/q3-native.zsh bundle` (and `bundle-conf` / `bundle-window`) assembles `Quake3Native.app` (or `Quake III Native.app` in standalone `app` release mode) with `applauncher` (compiled from `../shared/applauncher/applauncher.c`) as `CFBundleExecutable` for `LSSupportsGameMode`, the single static `quake3e.aarch64` Mach-O, `q3mtl.metallib`, `Info.plist`, `PkgInfo`, `launcher.conf`, optional `FirstStart` + `first-start.conf` + Sparkle hooks, and bundled licenses.
 - On macOS arm64, `bundle` signs `quake3e.aarch64` with `scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only), signs `launch` (`applauncher`), `FirstStart`, and the outer `.app` bundle with zero entitlements, and runs `codesign --verify --deep --strict`.
 - `collect-logs [dest_dir]` builds a redacted `Quake-III-Native-logs-*.zip` archive (zero `perl`/`python`), stripping home paths, usernames, hostnames, player names, chat, Steam IDs, IPv4/IPv6, emails, passwords, tokens, and `q3key`/`cl_cdkey`/`cl_guid` CD keys, and runs an automated fail-closed leak check on every file before archiving.
 
-## Onboarding Launcher (`app/games/q3native/`, Slice #9)
+## Unified SwiftUI Launcher (`app/`, `../shared/kit/`)
 
-- `app/games/q3native/` provides the standalone `760 pt` two-column `FirstStart` onboarding launcher (`Q3Theme.swift`, `Q3NativeOnboardingModel.swift`, `Q3NativeOnboardingViews.swift`, `Q3NativeUpdates.swift`, `Q3NativeMain.swift`, `build.zsh`, and `test-handover.zsh`), reusing `app/kit/Sources/` and `BarlowCondensed-Bold.ttf` read-only with zero edits to `app/kit/` or `app/games/firststart/`. `build.zsh` compiles with `-strict-concurrency=complete` and fails on any warning in `app/games/q3native/*.swift` (keeping global language mode at Swift 5 because read-only `app/kit/Sources/{Window,Rows,Controls}.swift` contain Swift 5 closures that cannot be edited under the isolation boundary; `Q3N_SWIFT6=1` enables `-swift-version 6 -warnings-as-errors`).
+- `app/` provides the Quake III Arena `FirstStart` launcher (`Q3Theme.swift`, `Q3NativeOnboardingModel.swift`, `Q3NativeOnboardingViews.swift`, `Q3NativeUpdates.swift`, `Q3NativeMain.swift`, `build.zsh`, and `test-handover.zsh`), sharing the unified SwiftUI launcher shell in `../shared/kit/` (`launcher-sources.list`, `Sources/`, `BarlowCondensed-Bold.ttf`, and MIT `LICENSE`). `build.zsh` compiles with `-strict-concurrency=complete`, fails on any warning in `app/*.swift`, and supports `Q3N_SWIFT6=1` (`-swift-version 6 -warnings-as-errors`, enforced in macOS CI).
 - Watches Steam depots `2200`/`2201` (Quake III Arena `baseq3/pak0.pk3..pak8.pk3`) and optional `2350`/`2351` (Team Arena `missionpack/pak0.pk3`, plus optional `pak1.pk3..pak3.pk3` if present), auto-copies the `download_depot` command, floats above Steam during depot download, and brings the launcher forward (`NSApp.activate` + `makeKeyAndOrderFront`) once auto-import completes.
-- Shows transparent source paths, renders official Steam App 2200 hero and logo artwork (`docs/design-assets/q3-steam-library-hero.jpg` and `docs/design-assets/q3-steam-logo.png`), keeps config import explicit (**Import Config**) alongside **Pro Defaults** and **Sync to Mods**, provides a built-in **Install mod** picker (`CPMA 1.53`, `CPMA Mappack`, `OSP 1.03a`, `DeFRaG 1.91.27`, with installed badges, busy progress state, duplicate-download refusal, and inline errors) right beside **Open Mods Folder**, displays a **Game / Mod** selector when Team Arena or any installed mod (`cpma`, `osp`, `defrag`, `threewave`, `excessiveplus`, `freeze`, or custom mod folders with valid `.pk3`s) is detected, offers **FPS Cap** (`125 (classic)` or `Uncapped`), **Metal Performance HUD**, **Skip launcher on startup**, **Debug logging**, and **Collect Logs…**, and hands over directly to `applauncher` in place to preserve macOS Game Mode and honor every saved setting on Finder launches.
-- `scripts/q3-native.zsh bundle` compiles and embeds `app/games/q3native/.build/FirstStart` automatically on macOS (unless `Q3N_FIRSTSTART=0` or an explicit `Q3N_FIRSTSTART` path is given).
+- Shows transparent source paths, renders the bundled Quake III Arena launcher artwork (`app/Resources/Art/q3-background.jpg` and `app/Resources/Art/q3-logo.png`), keeps config import explicit (**Import config**) alongside **Pro Defaults** and **Sync to Mods**, provides a built-in **Install mod** picker (`CPMA 1.53`, `CPMA Mappack`, `OSP 1.03a`, `DeFRaG 1.91.27`, with installed badges, busy progress state, duplicate-download refusal, and inline errors) right beside **Open Mods Folder**, displays a **Game / Mod** selector when Team Arena or any installed mod (`cpma`, `osp`, `defrag`, `threewave`, `excessiveplus`, `freeze`, or custom mod folders with valid `.pk3`s) is detected, offers **FPS cap** (`125 (classic)` or `Uncapped`), **Performance HUD**, **Skip launcher on startup**, **Debug logging**, **Collect logs...**, **Updates** (`https://quake3.onmac.io/appcast.xml`), and the **Legal** info drawer (all six bundled license notices), and hands over directly to `applauncher` in place to preserve macOS Game Mode and honor every saved setting on Finder launches.
+- `scripts/q3-native.zsh bundle` compiles and embeds `app/.build/FirstStart` automatically on macOS (unless `Q3N_FIRSTSTART=0` or an explicit `Q3N_FIRSTSTART` path is given).
 
 ## macOS Platform Behaviour and Authentic Defaults (Slice #7)
 
@@ -81,12 +81,11 @@ Slice #5 ports `code/sdl/sdl_glimp.c`, `code/sdl/sdl_input.c`, and `code/sdl/sdl
 - `patches/quake3e/0005-q3mac-defaults.patch` locks `r_fbo 1` (`CVAR_ROM`) and defaults `r_ext_multisample 4`, `r_textureMode GL_LINEAR_MIPMAP_LINEAR`, `r_ext_max_anisotropy 16`, client `com_hunkMegs 256`, `ui_cdkeychecked 1` (`CVAR_ARCHIVE`, skipping the 1999 CD Key prompt while respecting any `q3key` file), prepends `baseq3` / `"Quake III Arena"` in `FS_GetModList` only for `missionpack` or mods providing `ui/menus.txt` in their own loaded paks or loose files (avoiding duplicate `"Quake III Arena"` entries in `q3_ui` mods like OSP while keeping Return to Base Game in Team Arena), enables `r_fovAspectAdjust 1` (`CVAR_ARCHIVE`, range `0..1`, engine-side Hor+ widescreen FOV projection in `RE_RenderScene` with a 160-degree horizontal clamp while leaving 4:3 viewports and normal `RDF_NOWORLDMODEL` HUD/menu scenes untouched), and corrects legacy unscaled `UI_DrawPlayer` `RDF_NOWORLDMODEL` scenes (such as 1999 retail `pak8.pk3` and 2002 OSP `ui.qvm` overflowing `fov_x` to 202 deg at 4K) by recomputing scaled `fov_x`/`fov_y` and shifting camera `vieworg[0]` (and `parms.or.origin`/`parms.pvsOrigin`) so the player model preview frames cleanly without touching `.pk3` files under `USE_METAL_API`, complementing Quake3e's `r_picmip 0`, `r_vertexLight 0`, `r_fastsky 0`, `r_overBrightBits 1`, `r_swapInterval 0`, `in_mouse 1`, `com_maxfps 125`, `cl_renderer metal` (`CVAR_ROM`), `protocol 68` with Protocol 71 auto-compat, `rate 25000`, `snaps 40`, `cl_maxpackets 125`, and `cl_allowDownload 1`. When no `q3config.cfg` exists on disk, `Com_ApplyQ3MacFirstRunDefaults()` also seeds competitive first-run defaults (`cg_fov 110`, which expands via `r_fovAspectAdjust 1` to `124.59` deg on 16:9 and `119.47` deg on 16:10, `cg_trueLightning 1`, `cg_enemyModel tankjr/pm`, `cg_enemyColors iiiii`, `cg_forceColors 1`, `cg_teamRails 2`, `rate 25000`, `snaps 40`, `cl_maxpackets 125`, `cl_timeNudge 0`, `cg_smoothClients 0`, `cg_predictItems 0`, `cl_allowDownload 1`, zero view bob/run, `cg_drawTimer 1`, `cg_crosshairHealth 0`, `cg_crosshairSize 20`) while leaving `model`/`headmodel` untouched (stock `sarge`) and never setting `cg_forceModel 1`, across all launch paths (Finder, FirstStart, Skip Launcher, CLI, and fresh mods) without ever overwriting an existing or imported `q3config.cfg` or adding any `.pk3` to `baseq3/`.
 - `q3mtl/mtl_device.m` and `q3mtl/mtl_null.c` gate verbose init/shutdown telemetry behind `Q3M_DEBUG` or `Q3M_STATS` (otherwise `PRINT_DEVELOPER`), keeping default startup console output clean (80 lines on headless Linux, 0 `Q3M_` debug lines).
 
-## Release Assets, Signing, and CI (Slice #10)
+## Release Assets, Signing, and CI
 
-- `release/quake3-native/` holds the public v1.0.0 release files: `AppIcon.icon/` (3-layer vector Liquid Glass icon with `spikes.svg`, `crescent.svg`, and `medallion.svg` in `icon.json`, compiled by `xcrun actool` into `Assets.car` + `AppIcon.icns`), GNU GPL v2 `LICENSE`, `ART.md`, public `README.md`, and `release-notes/1.0.0.md`. The public README embeds the Apple Silicon gameplay and setup screenshots in `release/quake3-native/images/`. The export requires both files.
-- `scripts/release/quake3-native.zsh` wires Quake III Native into `scripts/release-native.zsh` and `scripts/release/sparkle.zsh` (`--sign-only`, `--no-notarize`, full notarization + stapling, and Sparkle `appcast.xml` generation) with `ENTITLEMENTS_APP=0` so `Contents/MacOS/quake3e.aarch64` is signed with `--options runtime --entitlements scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only) while `applauncher` (`Contents/MacOS/launch`) and `FirstStart` are signed with `--options runtime` and zero entitlements, verified by `release_verify_signed`.
-- `scripts/export-public.zsh <dir> quake3-native` exports the standalone GPL v2 public repository tree and `scripts/test-release.zsh quake3-native` validates the export, entitlements, icon, docs, workflow, and signing hooks without affecting `quakelive-native`.
-- `.github/workflows/q3-native.yml` runs zero-secret CI across `ubuntu-latest` (Linux x86_64 null backend, fixture, JIT, bundle, and release audits), `ubuntu-24.04-arm` (aarch64 QVM JIT parity and speedup), and `macos-26` (arm64 Metal build, `mtlshadercheck` 75/75, Hardened Runtime `MAP_JIT`, offscreen `shot`/`feature-check`/`restart-test`/`defaults-check`, `FirstStart`, `actool` + signed bundle audit, and `test-release.zsh quake3-native`).
+- `release/` holds the public 1.0.0 release files: `AppIcon.icon/` (3-layer vector Liquid Glass icon with `spikes.svg`, `crescent.svg`, and `medallion.svg` in `icon.json`, compiled by `xcrun actool` into `Assets.car` + `AppIcon.icns`), GNU GPL v2 `LICENSE`, `ART.md`, public `README.md`, `images/` (`quake3.jpg` and `window.png`), and `release-notes/1.0.0.md`.
+- `scripts/release/quake3-native.zsh` wires Quake III Native (`REPO=jdrly/onmac-io`, `TAG_PREFIX=quake3-v`, `APP_NAME="Quake III Native"`, `BUNDLE_ID=cz.jandrly.quake3onmac`, `APP_VERSION=1.0.0`, `FEED_URL=https://quake3.onmac.io/appcast.xml`, six `LICENSES` including `launcher-kit-MIT.txt`) into `../shared/scripts/release-native.zsh` and `../shared/scripts/sparkle.zsh` (`build`, `--sign-only`, `--no-notarize`, full notarization + stapling, Sparkle `appcast.xml` generation, and `--draft`) with `ENTITLEMENTS_APP=0` so `Contents/MacOS/quake3e.aarch64` is signed with `--options runtime --entitlements scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only) while `applauncher` (`Contents/MacOS/launch`), `FirstStart`, and the outer `.app` bundle are signed with `--options runtime` and zero entitlements, verified by `release_verify_signed`.
+- `../../.github/workflows/q3-native.yml` runs zero-secret CI across `ubuntu-latest` (`q3-metal Linux x86_64`), `ubuntu-24.04-arm` (`q3-metal Linux aarch64`), and `macos-26` (`q3-metal macOS arm64`: Metal build, `mtlshadercheck` 75/75, Hardened Runtime `MAP_JIT`, offscreen `shot`/`feature-check`/`restart-test`/`defaults-check`, Swift 6 `FirstStart` + handover suite, `actool` + signed bundle audit, and `allow-jit`-only entitlement checks).
 
 ## Shared build cache
 
@@ -190,7 +189,7 @@ Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy nice -n 19 zsh scri
 
 # Run 3D feature parity suite on q3m_box (all 10 renderer features + single-pass frame budget)
 # Linux verifies mtl_null per-feature draw/pass/upload/stencil/flare/wireframe/screenmap/readback/inplace counters;
-# macOS runs under MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=10 with Q3M_FLIP_TRACE parsed by glmt/tools/flipread.py,
+# macOS runs under MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q3M_STATS=10 with Q3M_FLIP_TRACE parsed by ../shared/applauncher/flipread.py,
 # per-feature TGA->PNG orientation/pixel checks, pso_after_frame1=0, present_pass=0, present_inplace>0,
 # present_color_allocs=0, frames <= render_encoders <= frames + 1 (Render Encoder CPU: 1), and in-place vs fallback gamma parity
 Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy nice -n 19 zsh scripts/q3-native.zsh feature-check
@@ -259,10 +258,10 @@ zsh scripts/q3-native.zsh set-debug-logging 0
 zsh scripts/q3-native.zsh set-mod baseq3
 zsh scripts/q3-native.zsh launch
 
-# Build the Quake 3 Native FirstStart onboarding launcher on macOS (and render state PNGs / run handover tests)
-zsh app/games/q3native/build.zsh
-zsh app/games/q3native/build.zsh --render work/q3-firststart-renders
-zsh app/games/q3native/test-handover.zsh
+# Build the Quake III Native FirstStart launcher on macOS (and render state PNGs / run handover tests)
+zsh app/build.zsh
+zsh app/build.zsh --render work/q3-firststart-renders
+zsh app/test-handover.zsh
 
 # Collect redacted, leak-checked troubleshooting archive (zero perl/python)
 zsh scripts/q3-native.zsh collect-logs
@@ -285,12 +284,9 @@ zsh scripts/check-q3mtl-shaders.zsh
 # Verify zero unintended drift between q3mtl/ and renderermtl/ across the 10 shared files (with intentional deltas in q3mtl/DELTA.md)
 zsh scripts/check-q3mtl-drift.zsh
 
-# Validate public export, release notes, icon document, allow-jit-only entitlements, and release hooks
-nice -n 19 zsh scripts/test-release.zsh quake3-native
-
 # Build and sign the release DMG on Apple Silicon (no notarization rehearsal; full notarization omits --no-notarize)
-scripts/release-native.zsh quake3-native build
-scripts/release-native.zsh quake3-native --no-notarize
+../shared/scripts/release-native.zsh quake3-native build
+../shared/scripts/release-native.zsh quake3-native --no-notarize
 ```
 
 Without retail `pak0.pk3` through `pak8.pk3` installed, unpatched `Quake3e` runs `FS_CheckIdPaks()` whenever `fs_basegame` is `baseq3` or `demoq3` and fails fatally when `fs_game` is empty, `baseq3`, or `missionpack`. The synthetic fixture is packaged under `work/q3-native/fixture/q3m_fixture/z_q3m.pk3` (and `work/q3-native/fixture/vmtest/z_vmtest.pk3` for `vmtest.qvm`) and run with `+set fs_basegame q3m_fixture` so retail `baseq3` and `missionpack` checks stay untouched.
@@ -327,3 +323,74 @@ After #19 merges, rebuild FirstStart with strict concurrency, run `test-handover
 | #17 | #207 | Pro Defaults & first-run `cg_fov 110`, crisp QL graphics parity, keep player `model`/`headmodel` untouched, and verified bright-green TankJr (`iiiii`, `cg_forceColors 1`, `cg_teamRails 2`) | Verified on Apple Silicon |
 | #18 | #211 | Fix 4K legacy `UI_DrawPlayer` FOV overflow + camera shift, gate `FS_GetModList` prepend to `missionpack`/`ui/menus.txt`, add macOS `NSActivityLatencyCritical` activity token, and update README Hor+ FOV example | Verified on Apple Silicon |
 | #19 | #267 | Active mod menu detection, MD3 draw comparison, Team Arena folder and watcher checks, v1.0.0 screenshots and export checks | Apple Silicon captures verified, final build pending |
+
+## 1.0.0 Mac Release Checklist (Signing, Notarization, DMG Verification, and Tagging)
+
+Never tag or publish a release without explicit approval. Run every command below on an Apple Silicon Mac (macOS 26.5+) from `games/quake3/` on a clean `origin/main` checkout with no game process running.
+
+### 1. Prerequisites
+
+- Confirm `../shared/scripts/release-native.zsh` includes `TAG_PREFIX` and subdomain `FEED_URL` support (`#11`) on `origin/main`, and that all three `Q3 Native (q3-metal)` CI jobs (`Linux x86_64`, `Linux aarch64`, and `macOS arm64`) are green on the commit being released.
+- Verify a clean `origin/main` tree, Developer ID Application signing identity, `notarytool` keychain profile, and Sparkle EdDSA keychain key:
+
+```zsh
+cd "$(git rev-parse --show-toplevel)/games/quake3"
+git fetch origin main
+git status --short --branch
+security find-identity -v -p codesigning
+export IDENTITY="Developer ID Application: <name> (<team-id>)"
+export NOTARY_PROFILE="<notarytool-keychain-profile>"
+```
+
+### 2. Build the release candidate app bundle
+
+```zsh
+../shared/scripts/release-native.zsh quake3-native build
+```
+
+This fetches pinned Quake3e/ioq3/SDL3, builds static `libSDL3.a`, `quake3e.aarch64`, `q3mtl.metallib`, and `FirstStart`, and stages `work/release/quake3-native/dist/Quake III Native.app` with `APP_VERSION=1.0.0`, `BUNDLE_ID=cz.jandrly.quake3onmac`, `SUFeedURL=https://quake3.onmac.io/appcast.xml`, `SUPublicEDKey` from the Sparkle keychain key, compiled `release/AppIcon.icon`, all six license files under `Contents/Resources/Licenses/`, and `Sparkle.framework`.
+
+### 3. Sign, notarize, staple, package DMG, and generate appcast (local only)
+
+For a local signing rehearsal before notarization, pass `--sign-only` or `--no-notarize`. For the full notarized local build (without touching GitHub):
+
+```zsh
+../shared/scripts/release-native.zsh quake3-native
+```
+
+This runs `../shared/scripts/check-bundle.zsh` (zero host paths, stripped Mach-O binaries, `cz.jandrly.quake3onmac`), `release_check` (required binaries/resources, exact `q3-background.jpg,q3-logo.png` art pair, `launcher.conf` / `first-start.conf` invariants, zero `glmt`/`opengl`/`vulkan`/`MoltenVK`/dynamic-SDL binaries), verifies all six `LICENSES` and `release_macho` binaries, signs `Contents/MacOS/quake3e.aarch64` with `scripts/release/quake3-native.entitlements.plist` (`com.apple.security.cs.allow-jit` only) and `Contents/MacOS/launch`, `Contents/MacOS/FirstStart`, `Sparkle.framework`, and the outer `.app` bundle with zero entitlements (`ENTITLEMENTS_APP=0`), runs `release_verify_signed`, builds and notarizes `Quake-III-Native-1.0.0.dmg`, staples the ticket, checks `spctl`, and generates and verifies `appcast.xml` via `generate_appcast`, `xmllint`, and `../shared/scripts/check-appcast.swift`.
+
+### 4. Verify the signed bundle, DMG, and appcast
+
+```zsh
+OUT="work/release/quake3-native/1.0.0"
+APP="$OUT/Quake III Native.app"
+DMG="$OUT/Quake-III-Native-1.0.0.dmg"
+
+codesign --verify --deep --strict --verbose=2 "$APP"
+codesign -d --entitlements - --xml "$APP/Contents/MacOS/quake3e.aarch64"
+codesign -d --entitlements - --xml "$APP/Contents/MacOS/launch"
+codesign -d --entitlements - --xml "$APP/Contents/MacOS/FirstStart"
+xcrun stapler validate "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+spctl --assess --type execute --verbose=2 "$APP"
+plutil -p "$APP/Contents/Info.plist" | grep -E 'CFBundleName|CFBundleDisplayName|CFBundleShortVersionString|CFBundleVersion|CFBundleIdentifier|SUFeedURL|SUPublicEDKey'
+ls -la "$APP/Contents/Resources/Licenses"
+cat "$OUT/appcast.xml"
+```
+
+Confirm `quake3e.aarch64` reports only `com.apple.security.cs.allow-jit` while `launch` and `FirstStart` have no entitlements. Mount `$DMG`, copy `Quake III Native.app` to `/Applications` (or a scratch folder), launch it, check the Legal info drawer (all six license notices), and smoke-test launching Quake III Arena (and Team Arena / a mod if installed).
+
+### 5. Create draft release and tag `quake3-v1.0.0` (only after explicit approval)
+
+Do not run this step until explicitly approved to cut the release. Always use the shared release script's `--draft` mode so all release guards (clean `origin/main` commit, no duplicate `quake3-v1.0.0` tag or release, verified notarized DMG, and EdDSA-signed `appcast.xml`) run before anything is uploaded:
+
+```zsh
+QUAKE_ON_MAC_PUBLISH=1 ../shared/scripts/release-native.zsh quake3-native --draft
+```
+
+Inspect the draft release on `jdrly/onmac-io` (`quake3-v1.0.0`, `Quake-III-Native-1.0.0.dmg`, `appcast.xml`, and `release/release-notes/1.0.0.md`) before publishing. Publishing `quake3-v1.0.0` triggers a rebuild only for sites listed in `LIVE_SITES` in `.github/workflows/deploy.yml` (currently `hub` only); `quake3` (and `quake`) must be added to `LIVE_SITES` or deployed via `workflow_dispatch` for `https://quake3.onmac.io/appcast.xml` to go live.
+
+### 6. Web feed verification (`https://quake3.onmac.io/appcast.xml`)
+
+`SUFeedURL` is baked into `1.0.0` as `https://quake3.onmac.io/appcast.xml`, while step 5 uploads `appcast.xml` to the `quake3-v1.0.0` GitHub release. `sites/quake3/` serves `/appcast.xml` directly from `quake3-v*` GitHub Releases once `quake3` is enabled in `.github/workflows/deploy.yml`; confirm `https://quake3.onmac.io/appcast.xml` returns the signed feed before shipping `1.0.1`.

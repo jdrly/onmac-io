@@ -1251,24 +1251,29 @@ ok "collect-logs trims >5MB q3-native.log while preserving header and tail" eval
 lic_app="$box/lic-test/Quake3Native.app"
 lic_q3e="$box/lic-q3e"
 lic_sdl="$box/lic-sdl"
-mkdir -p "$lic_app/Contents/Resources/Fonts" "$lic_q3e" "$lic_sdl"
+mkdir -p "$lic_app/Contents/Resources/Fonts" "$lic_app/Contents/Frameworks/Sparkle.framework" "$lic_q3e" "$lic_sdl"
 print -r -- "GPL2" >"$lic_q3e/COPYING.txt"
 print -r -- "ZLIB" >"$lic_sdl/LICENSE.txt"
-ok "put_licenses stages Quake3e, SDL3, applauncher, and BarlowCondensed licenses" eval '
+print -r -- "SPARKLE" >"$box/sparkle-lic.txt"
+ok "put_licenses stages all release LICENSES including applauncher-LGPL-2.1.txt and launcher-kit-MIT.txt" eval '
   ROOT="$repo" SHARED="$shared" Q3N_APP="$lic_app" Q3N_Q3E_SRC="$lic_q3e" Q3N_SDL3_SRC="$lic_sdl" \
   Q3N_CLIENT_EXE="$EXE" Q3_URL="https://example.invalid/q3e" Q3_COMMIT="deadbeef" \
-  Q3_SDL3_URL="https://example.invalid/sdl" Q3_SDL3_COMMIT="cafebabe" \
+  Q3_SDL3_URL="https://example.invalid/sdl" Q3_SDL3_COMMIT="cafebabe" SPARKLE_LICENSE="$box/sparkle-lic.txt" \
   zsh -c '\''
     set -euo pipefail
     eval "$(sed -n "/^put_licenses()/,/^}/p" "'"$here"'/q3-native.zsh")"
     put_licenses
+    source "'"$repo"'/scripts/release/quake3-native.zsh"
+    for f in "${LICENSES[@]}"; do
+      [[ -s "$Q3N_APP/Contents/Resources/Licenses/$f" ]] || { print -u2 -r -- "missing staged license: $f"; exit 1; }
+    done
   '\'' &&
-  [[ -s "$lic_app/Contents/Resources/Licenses/Quake3e-GPL-2.0.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/SDL3-zlib.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/BarlowCondensed-OFL.txt" ]] &&
   cmp -s "$shared/applauncher/LICENSE" "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
-  grep -qF "Contents/MacOS/launch" "$lic_app/Contents/Resources/Licenses/README.txt"'
+  cmp -s "$shared/kit/LICENSE" "$lic_app/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
+  grep -qF "Contents/MacOS/launch" "$lic_app/Contents/Resources/Licenses/README.txt" &&
+  grep -qF "applauncher-LGPL-2.1.txt" "$lic_app/Contents/Resources/Licenses/README.txt" &&
+  grep -qF "Contents/MacOS/FirstStart" "$lic_app/Contents/Resources/Licenses/README.txt" &&
+  grep -qF "launcher-kit-MIT.txt" "$lic_app/Contents/Resources/Licenses/README.txt"'
 
 lk_dir="$cl_box/leak-unit"
 mkdir -p "$lk_dir"
@@ -1586,6 +1591,59 @@ rm -f "$mi_work/data/busy"
 ok "no leftover .q3n-mod staging directories remain after success or rejection" eval '
   [[ -z "$(print -l "$mi_home"/.q3n-mod.*(N) "$mi_sec_home"/.q3n-mod.*(N))" ]]'
 ok "zero perl/python calls during mod-catalog and install-mod runs" test ! -e "$box/runtime.calls"
+
+rel_app="$box/release-check/Quake III Native.app"
+ok "standalone 1.0.0 release app bundle passes release_check with zero host paths and rejects forbidden binaries/art/debug/host-paths" zsh -c '
+  set -euo pipefail
+  repo=$1 here=$2 fs=$3 app=$4 box=$5
+  env -u Q3N_BUNDLE_ID -u Q3N_BUNDLE_NAME Q3N_BUNDLE=app Q3N_FIRSTSTART="$fs" \
+    Q3N_APP="$app" Q3N_APP_VERSION=1.0.0 \
+    Q3N_FEED_URL=https://quake3.onmac.io/appcast.xml \
+    Q3N_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== \
+    "$here/q3-native.zsh" bundle-conf
+  sed -E "s|^run quake3e\..*|run quake3e.aarch64|" "$app/Contents/Resources/launcher.conf" >"$app/Contents/Resources/launcher.conf.tmp"
+  mv "$app/Contents/Resources/launcher.conf.tmp" "$app/Contents/Resources/launcher.conf"
+  print -r -- game >"$app/Contents/MacOS/quake3e.aarch64"
+  print -r -- MTLB >"$app/Contents/Resources/q3mtl.metallib"
+  print -r -- car >"$app/Contents/Resources/Assets.car"
+  print -r -- icns >"$app/Contents/Resources/AppIcon.icns"
+  print -r -- "commit deadbeef" >"$app/Contents/Resources/VERSION"
+  grep -q "<key>CFBundleName</key><string>Quake III Native</string>" "$app/Contents/Info.plist"
+  grep -q "<key>CFBundleIdentifier</key><string>cz.jandrly.quake3onmac</string>" "$app/Contents/Info.plist"
+  grep -q "<key>CFBundleShortVersionString</key><string>1.0.0</string>" "$app/Contents/Info.plist"
+  grep -q "<key>CFBundleVersion</key><string>1.0.0</string>" "$app/Contents/Info.plist"
+  grep -q "<key>SUFeedURL</key><string>https://quake3.onmac.io/appcast.xml</string>" "$app/Contents/Info.plist"
+  ! grep -q -F -e "$box" -e "$repo" -e "$HOME" "$app/Contents/Info.plist" "$app/Contents/Resources/launcher.conf" "$app/Contents/Resources/first-start.conf"
+  cd "$repo"
+  source scripts/release/quake3-native.zsh
+  [[ "$(release_commit "$app")" == "deadbeef" ]]
+  [[ "$(release_macho "$app" | tr "\n" ",")" == "Contents/MacOS/quake3e.aarch64,Contents/MacOS/FirstStart," ]]
+  [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/quake3e.aarch64" && "$ENTITLEMENTS_APP" == "0" ]]
+  wrong=$(release_check "$app")
+  [[ -z "$wrong" ]] || { print -u2 -r -- "unexpected release_check errors: $wrong"; exit 1; }
+  for bad_bin in libglmt.dylib libvulkan.dylib libSDL3.dylib; do
+    print -r -- bad >"$app/Contents/MacOS/$bad_bin"
+    [[ "$(release_check "$app")" == *"forbidden glmt/opengl/vulkan/dynamic-SDL binaries"* ]]
+    rm -f "$app/Contents/MacOS/$bad_bin"
+  done
+  print -r -- extra >"$app/Contents/Resources/Art/extra.png"
+  [[ "$(release_check "$app")" == *"unexpected Contents/Resources/Art contents"* ]]
+  rm -f "$app/Contents/Resources/Art/extra.png"
+  conf="$app/Contents/Resources/launcher.conf"
+  cp "$conf" "$conf.orig"
+  print -r -- "env Q3M_DEBUG=1" >>"$conf"
+  [[ "$(release_check "$app")" == *"sets Q3M_DEBUG"* ]]
+  cp "$conf.orig" "$conf"
+  print -r -- "env Q3M_STATS=10" >>"$conf"
+  [[ "$(release_check "$app")" == *"sets Q3M_STATS"* ]]
+  cp "$conf.orig" "$conf"
+  print -r -- "env BAD_HOST=""/Users/""builder/work" >>"$conf"
+  [[ "$(release_check "$app")" == *"names a folder of the build machine"* ]]
+  cp "$conf.orig" "$conf"
+  print -r -- "env BAD_HOST=""/home/""builder/work" >>"$conf"
+  [[ "$(release_check "$app")" == *"names a folder of the build machine"* ]]
+  mv "$conf.orig" "$conf"
+' _ "$repo" "$here" "$fs" "$rel_app" "$box"
 
 print -r -- "$checks checks, $failures failures"
 [[ -n "${1:-}" ]] || rm -rf "$box"
