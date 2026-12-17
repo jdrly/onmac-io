@@ -81,11 +81,8 @@ ok "Q3 docs contain no em-dashes or en-dashes" eval '
   )
   [[ ! -f "$repo/docs/q3-native.md" ]] || doc_files+=("$repo/docs/q3-native.md")
   for rf in README.md ART.md; do
-    if [[ -f "$repo/release/$rf" ]]; then
-      doc_files+=("$repo/release/$rf")
-    else
-      doc_files+=("$repo/$rf")
-    fi
+    [[ ! -f "$repo/$rf" ]] || doc_files+=("$repo/$rf")
+    [[ ! -f "$repo/release/$rf" ]] || doc_files+=("$repo/release/$rf")
   done
   for df in "${doc_files[@]}"; do
     [[ -s "$df" ]] || return 1
@@ -1039,6 +1036,78 @@ if [[ -x "$repo/scripts/check-q3-isolation.zsh" ]]; then
     '
   done
 fi
+
+ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.0 release metadata, functions, paths, and licenses" zsh -c '
+  set -euo pipefail
+  repo=$1
+  cd "$repo"
+  source scripts/release/quake3-native.zsh
+  [[ "$GAME" == "quake3-native" ]]
+  [[ "$REPO" == "jdrly/onmac-io" ]]
+  [[ "$TAG_PREFIX" == "quake3-v" ]]
+  [[ "$APP_NAME" == "Quake III Native" ]]
+  [[ "$BUNDLE_ID" == "cz.jandrly.quake3onmac" ]]
+  [[ "$APP_VERSION" == "1.0.0" ]]
+  [[ "$FEED_URL" == "https://quake3.onmac.io/appcast.xml" ]]
+  [[ "$MACOS_MIN" == "26.5" ]]
+  [[ "$NEEDS_COMPONENTS" == "0" ]]
+  [[ "$ENTITLEMENTS" == "scripts/release/quake3-native.entitlements.plist" ]]
+  [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/quake3e.aarch64" ]]
+  [[ "$ENTITLEMENTS_APP" == "0" ]]
+  [[ "$NOTES" == "release/release-notes/1.0.0.md" && -s "$NOTES" ]]
+  [[ "$(head -n 1 "$NOTES")" == *"$APP_VERSION"* ]]
+  for fn in release_build release_commit release_macho release_check release_verify_signed; do
+    (( $+functions[$fn] ))
+  done
+  [[ "$(print -rl -- "${LICENSES[@]}" | LC_ALL=C sort | tr "\n" ",")" == "BarlowCondensed-OFL.txt,Quake3e-GPL-2.0.txt,SDL3-zlib.txt,Sparkle-LICENSE.txt,applauncher-LGPL-2.1.txt,launcher-kit-MIT.txt," ]]
+  for p in "${PUBLIC_PATHS[@]}" "${PUBLIC_NEED[@]}" "${PUBLIC_ART[@]}"; do
+    [[ -e "$p" ]] || { print -u2 -r -- "missing release path: $p"; exit 1; }
+  done
+  for req in ../../.github/workflows/q3-native.yml ../shared/kit/LICENSE ../shared/kit/launcher-sources.list \
+             ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt \
+             app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png \
+             release/release-notes/1.0.0.md release/README.md release/ART.md release/LICENSE \
+             release/AppIcon.icon/icon.json release/AppIcon.icon/Assets/medallion.svg \
+             release/AppIcon.icon/Assets/crescent.svg release/AppIcon.icon/Assets/spikes.svg \
+             release/images/quake3.jpg release/images/window.png; do
+    (( ${PUBLIC_NEED[(Ie)$req]} )) || { print -u2 -r -- "PUBLIC_NEED missing: $req"; exit 1; }
+  done
+  for art in app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png \
+             docs/design-assets/q3-steam-library-hero.jpg docs/design-assets/q3-steam-logo.png; do
+    (( ${PUBLIC_ART[(Ie)$art]} )) || { print -u2 -r -- "PUBLIC_ART missing: $art"; exit 1; }
+  done
+  for lic in "${LICENSES[@]}"; do
+    grep -qF "$lic" app/build.zsh || { print -u2 -r -- "app/build.zsh missing $lic"; exit 1; }
+    grep -qF "$lic" app/Q3NativeOnboardingModel.swift || { print -u2 -r -- "Q3NativeOnboardingModel.swift missing $lic"; exit 1; }
+  done
+' _ "$repo"
+
+ok "release config and docs have zero jdrly/quake3-on-mac leftovers, valid paths, and synced mirrors" eval '
+  ! grep -nF "jdrly/quake3-on-mac" \
+    "$repo/scripts/release/quake3-native.zsh" \
+    "$repo/README.md" "$repo/release/README.md" \
+    "$repo/ART.md" "$repo/release/ART.md" \
+    "$repo/release/release-notes/1.0.0.md" \
+    "$repo/docs/q3-native.md" &&
+  ! grep -nE "(^|[^/])release/quake3-native/" \
+    "$repo/README.md" "$repo/release/README.md" \
+    "$repo/ART.md" "$repo/release/ART.md" \
+    "$repo/release/release-notes/1.0.0.md" \
+    "$repo/docs/q3-native.md" &&
+  ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
+  grep -qF "../shared/scripts/release-native.zsh" "$repo/README.md" &&
+  grep -qF "../shared/scripts/release-native.zsh" "$repo/docs/q3-native.md" &&
+  grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/README.md" &&
+  grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/release/release-notes/1.0.0.md" &&
+  grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/docs/q3-native.md" &&
+  grep -qF "quake3-v1.0.0" "$repo/README.md" &&
+  grep -qF "quake3-v1.0.0" "$repo/docs/q3-native.md" &&
+  ! grep -nF "Metal Performance HUD" "$repo/release/release-notes/1.0.0.md" "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
+  cmp -s "$repo/README.md" "$repo/release/README.md" &&
+  cmp -s "$repo/ART.md" "$repo/release/ART.md" &&
+  cmp -s "$repo/LICENSE" "$repo/release/LICENSE" &&
+  [[ -s "$repo/release/images/quake3.jpg" && -s "$repo/release/images/window.png" ]]
+'
 
 rm -rf "$box"
 print -r -- "$pass checks, $failed failures"

@@ -32,6 +32,12 @@ enum Q3NativeBundleMetadata {
       filenames: ["applauncher-LGPL-2.1.txt"]
     ),
     LauncherLicenseSpec(
+      id: "kit",
+      title: "Launcher Kit",
+      subtitle: "MIT License",
+      filenames: ["launcher-kit-MIT.txt"]
+    ),
+    LauncherLicenseSpec(
       id: "sparkle",
       title: "Sparkle",
       subtitle: "Updater notices",

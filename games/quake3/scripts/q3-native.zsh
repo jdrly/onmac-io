@@ -4799,6 +4799,7 @@ put_licenses() {
   [[ ! -f "$Q3N_Q3E_SRC/COPYING.txt" ]] || cp "$Q3N_Q3E_SRC/COPYING.txt" "$to/Quake3e-GPL-2.0.txt"
   [[ ! -f "$Q3N_SDL3_SRC/LICENSE.txt" ]] || cp "$Q3N_SDL3_SRC/LICENSE.txt" "$to/SDL3-zlib.txt"
   [[ ! -f "$SHARED/applauncher/LICENSE" ]] || cp "$SHARED/applauncher/LICENSE" "$to/applauncher-LGPL-2.1.txt"
+  [[ ! -f "$SHARED/kit/LICENSE" ]] || cp "$SHARED/kit/LICENSE" "$to/launcher-kit-MIT.txt"
   [[ -z "${SPARKLE_LICENSE:-}" || ! -f "$SPARKLE_LICENSE" ]] || cp "$SPARKLE_LICENSE" "$to/Sparkle-LICENSE.txt"
   for f in "$SHARED"/kit/Resources/Fonts/*OFL*.txt(N[1]); do
     [[ ! -d "$res/Fonts" ]] || cp "$f" "$to/BarlowCondensed-OFL.txt"
@@ -4811,6 +4812,7 @@ put_licenses() {
     print -r -- "  GNU General Public License, version 2 or later: Quake3e-GPL-2.0.txt."
     print -r -- "  Statically linked SDL3 ($Q3_SDL3_URL) at commit $Q3_SDL3_COMMIT (Metal-only): SDL3-zlib.txt."
     [[ ! -f "$to/applauncher-LGPL-2.1.txt" ]] || print -r -- "Contents/MacOS/launch: applauncher (GNU Lesser General Public License, version 2.1 or later: applauncher-LGPL-2.1.txt)."
+    [[ ! -f "$to/launcher-kit-MIT.txt" ]] || print -r -- "Contents/MacOS/FirstStart: shared SwiftUI launcher kit (MIT License: launcher-kit-MIT.txt)."
     [[ ! -f "$to/BarlowCondensed-OFL.txt" ]] || print -r -- "Contents/Resources/Fonts: Barlow Condensed (BarlowCondensed-OFL.txt)."
     [[ ! -d "$Q3N_APP/Contents/Frameworks/Sparkle.framework" ]] || print -r -- "Contents/Frameworks/Sparkle.framework: Sparkle (Sparkle-LICENSE.txt)."
   } >"$to/README.txt"
@@ -4936,7 +4938,7 @@ q3n_bundle_template_stamp() (
   local -a files=(
     app/*.swift(N) app/build.zsh
     app/Resources/Art/q3-background.jpg(N.) app/Resources/Art/q3-logo.png(N.)
-    ../shared/kit/Sources/*.swift(N) ../shared/kit/launcher-sources.list(N.) ../shared/kit/Resources/Fonts/*(N.)
+    ../shared/kit/Sources/*.swift(N) ../shared/kit/launcher-sources.list(N.) ../shared/kit/LICENSE(N.) ../shared/kit/Resources/Fonts/*(N.)
     ../shared/applauncher/applauncher*(N.) ../shared/applauncher/LICENSE(N.) release/AppIcon.icon/**/*(N.)
     ../shared/scripts/platform.zsh ../shared/scripts/sparkle.zsh
     "$Q3N_APP/Contents/Info.plist" "$Q3N_APP/Contents/Resources"/{launcher,first-start}.conf
