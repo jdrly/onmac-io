@@ -113,7 +113,7 @@ jobs:
           path: ~/.cache/q1-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
-      - name: Fetch ezQuake 3.6.6 and run source, patch, shader, and bundle invariant tests
+      - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
         run: |
           zsh scripts/q1-metal.zsh fetch
           zsh scripts/test-q1-metal-source.zsh
@@ -240,7 +240,7 @@ jobs:
           path: ~/.cache/q1-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
-      - name: Fetch ezQuake 3.6.6 and run source, patch, shader, and bundle invariant tests
+      - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh fetch

@@ -1,6 +1,6 @@
-# q1mtl — Native Metal Renderer for ezQuake 3.6.6
+# q1mtl - Native Metal Renderer for ezQuake 3.6.9
 
-`q1mtl` is the native Apple Silicon Metal renderer (`RENDERER_OPTION_METAL`) for pinned `ezQuake 3.6.6`. It mirrors ezQuake's modern renderer (`glm_*` data model: texture arrays, static VBO/IBO, UBO/storage buffers) behind ezQuake's own `renderer_api_t`, `api_buffers_t`, `hud_api_t`, and `R_*` state seams, with zero OpenGL, zero `glmt`, zero Vulkan, zero MoltenVK, and zero Rosetta.
+`q1mtl` is the native Apple Silicon Metal renderer (`RENDERER_OPTION_METAL`) for pinned `ezQuake 3.6.9`. It mirrors ezQuake's modern renderer (`glm_*` data model: texture arrays, static VBO/IBO, UBO/storage buffers) behind ezQuake's own `renderer_api_t`, `api_buffers_t`, `hud_api_t`, and `R_*` state seams, with zero OpenGL, zero `glmt`, zero Vulkan, zero MoltenVK, and zero Rosetta.
 
 ## License
 

@@ -40,11 +40,15 @@ fragment float4 outline_fs(
 	int2 dims = int2(int(normal_texture.get_width()), int(normal_texture.get_height()));
 	int2 coords = int2(int(in.texCoord.x * float(fc.r_width)), int(in.texCoord.y * float(fc.r_height)));
 
+	int scale = max(1, int(u.outline_scale));
+	int2 offset_x = int2(scale, 0);
+	int2 offset_y = int2(0, scale);
+
 	float4 center = q1m_texel_fetch_zero(normal_texture, coords, dims);
-	float4 left   = q1m_texel_fetch_zero(normal_texture, coords - int2(1, 0), dims);
-	float4 right  = q1m_texel_fetch_zero(normal_texture, coords + int2(1, 0), dims);
-	float4 up     = q1m_texel_fetch_zero(normal_texture, coords - int2(0, 1), dims);
-	float4 down   = q1m_texel_fetch_zero(normal_texture, coords + int2(0, 1), dims);
+	float4 left   = q1m_texel_fetch_zero(normal_texture, coords - offset_x, dims);
+	float4 right  = q1m_texel_fetch_zero(normal_texture, coords + offset_x, dims);
+	float4 up     = q1m_texel_fetch_zero(normal_texture, coords - offset_y, dims);
+	float4 down   = q1m_texel_fetch_zero(normal_texture, coords + offset_y, dims);
 
 	bool ignore = (center.a == left.a) && (center.a == right.a) && (center.a == up.a) && (center.a == down.a);
 	if (ignore || center.a == 0.0f) {

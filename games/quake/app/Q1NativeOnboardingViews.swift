@@ -128,7 +128,7 @@ private enum Q1NativeBundleMetadata {
         }
       }
     }
-    return "ezQuake 3.6.6"
+    return "ezQuake 3.6.9"
   }()
 
   static var installedAppVersion: String? {

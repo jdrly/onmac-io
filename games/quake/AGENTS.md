@@ -1,6 +1,6 @@
 # Quake 1 (`games/quake`)
 
-Native Apple Silicon Metal port of Quake (ezQuake 3.6.6 + `q1mtl/`). Run commands from `games/quake/`.
+Native Apple Silicon Metal port of Quake (ezQuake 3.6.9 + `q1mtl/`). Run commands from `games/quake/`.
 
 - Renderer: `q1mtl/`
 - Patches: `patches/ezquake-metal/` + `patches/ezquake/{0003..0005}`

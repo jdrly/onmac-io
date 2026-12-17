@@ -6,6 +6,7 @@
 #ifndef Q1MTL_GLTYPES_H
 #define Q1MTL_GLTYPES_H
 
+typedef char           GLchar;
 typedef unsigned int   GLenum;
 typedef unsigned char  GLboolean;
 typedef int            GLint;

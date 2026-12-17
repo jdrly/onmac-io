@@ -682,7 +682,10 @@ void q1m_fb_draw_world_outlines(Q1MRuntime *m)
 		u.outline_color.x = (float)gl_outline_color_world.color[0] / 255.0f;
 		u.outline_color.y = (float)gl_outline_color_world.color[1] / 255.0f;
 		u.outline_color.z = (float)gl_outline_color_world.color[2] / 255.0f;
-		u.outline_scale = 1.0f;
+		float fb_scale_x = (glConfig.vidWidth > 0) ? ((float)VID_ScaledWidth3D() / (float)glConfig.vidWidth) : 1.0f;
+		float fb_scale_y = (glConfig.vidHeight > 0) ? ((float)VID_ScaledHeight3D() / (float)glConfig.vidHeight) : 1.0f;
+		float fb_scale = max(fb_scale_x, fb_scale_y);
+		u.outline_scale = bound(1.0f, fb_scale, 4.0f);
 		u.outline_depth_threshold = bound(1.0f, gl_outline_world_depth_threshold.value, 16.0f);
 		u.outline_normal_threshold = bound(0.0f, gl_outline_world_normal_threshold.value, 0.999f);
 

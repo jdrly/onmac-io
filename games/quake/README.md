@@ -2,7 +2,7 @@
 
 ![Quake](docs/design-assets/q1-steam-library-hero.jpg)
 
-Play classic 1996 [Quake](https://store.steampowered.com/app/2310/) and QuakeWorld on an Apple silicon Mac running macOS 26.5 or later. [ezQuake](https://github.com/QW-Group/ezquake-source) 3.6.6 runs as a native arm64 app with [`q1mtl`](q1mtl/README.md), a direct Metal 3 renderer built into the engine, paired with a native SwiftUI launcher (`app/`). No OpenGL, `glmt`, Vulkan, MoltenVK, Wine, FEX, or Rosetta.
+Play classic 1996 [Quake](https://store.steampowered.com/app/2310/) and QuakeWorld on an Apple silicon Mac running macOS 26.5 or later. [ezQuake](https://github.com/QW-Group/ezquake-source) 3.6.9 runs as a native arm64 app with [`q1mtl`](q1mtl/README.md), a direct Metal 3 renderer built into the engine, paired with a native SwiftUI launcher (`app/`). No OpenGL, `glmt`, Vulkan, MoltenVK, Wine, FEX, or Rosetta.
 
 This is an unofficial fan project. It is not made, endorsed, or supported by id Software LLC, ZeniMax Media Inc., or Bethesda Softworks LLC. Quake is a trademark of id Software LLC, Steam of Valve Corporation, and Mac of Apple Inc. This repository and app contain no retail game data.
 
@@ -41,7 +41,7 @@ zsh scripts/q1-metal.zsh build
 Q1M_BUNDLE=app zsh scripts/q1-metal.zsh install
 ```
 
-This fetches pinned ezQuake 3.6.6 and static Metal-only [SDL2](https://github.com/libsdl-org/SDL) 2.32.10, compiles `q1mtl.metallib`, builds the SwiftUI launcher, and stages `work/q1-metal/dist/Quake Native.app` with an ad hoc signature and no Sparkle update feed. Full architecture notes, verification scopes, and the signed release checklist live in [`docs/q1-metal.md`](docs/q1-metal.md).
+This fetches pinned ezQuake 3.6.9 and static Metal-only [SDL2](https://github.com/libsdl-org/SDL) 2.32.10, compiles `q1mtl.metallib`, builds the SwiftUI launcher, and stages `work/q1-metal/dist/Quake Native.app` with an ad hoc signature and no Sparkle update feed. Full architecture notes, verification scopes, and the signed release checklist live in [`docs/q1-metal.md`](docs/q1-metal.md).
 
 ## Licensing
 
