@@ -255,6 +255,7 @@ struct Q3NativeDepotSnapshot: Equatable, Sendable {
   var hasInvalidPaks = false
   var totalBytes: Int64 = 0
   var hasTempFiles = false
+  var modified: [TimeInterval] = []
   var stable = false
   var depotURL: URL? = nil
 
@@ -446,6 +447,7 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
       }
     }
 
+    snap.modified = stamps.map { $0.1 }
     snap.presentPaks = presentCount
     snap.totalBytes = totalBytes
     snap.validPaks = snap.hasTempFiles ? 0 : validCount
@@ -663,6 +665,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
   private var workspaceObservers: [NSObjectProtocol] = []
   private var watcher: Q3NativeDepotWatcher?
   private var taWatcher: Q3NativeDepotWatcher?
+  private var watcherToken = 0
   private var refreshing = false
   private var asked = 0
   private var verdictFrom: Int?
@@ -1014,6 +1017,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
     timer = nil
     copyResetTask?.cancel()
     copyResetTask = nil
+    watcherToken += 1
     watcher?.stop()
     watcher = nil
     taWatcher?.stop()
@@ -1596,6 +1600,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
   }
 
   func cancelDepotGuide() {
+    watcherToken += 1
     watcher?.stop()
     watcher = nil
     taWatcher?.stop()
@@ -1616,6 +1621,8 @@ final class Q3NativeOnboardingModel: ObservableObject {
   }
 
   private func startDepotWatcher(for kind: Q3NativeDepotKind, afterFailure failed: Q3NativeDepotSnapshot? = nil) {
+    watcherToken += 1
+    let token = watcherToken
     watcher?.stop()
     watcher = nil
     taWatcher?.stop()
@@ -1624,10 +1631,11 @@ final class Q3NativeOnboardingModel: ObservableObject {
     switch kind {
     case .baseq3:
       let primary = Q3NativeDepotWatcher(kind: .baseq3, depotURLs: depotCandidateURLs) { [weak self] snapshot in
-        guard let self, self.watcher != nil else { return }
+        guard let self, self.watcherToken == token else { return }
         self.depotSnapshot = snapshot
         if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.using {
           self.autoCloneTriggered = true
+          self.watcherToken += 1
           self.watcher?.stop()
           self.watcher = nil
           self.taWatcher?.stop()
@@ -1651,7 +1659,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       primary.start()
 
       let secondary = Q3NativeDepotWatcher(kind: .missionpack, depotURLs: taDepotCandidateURLs) { [weak self] snapshot in
-        guard let self, self.taWatcher != nil else { return }
+        guard let self, self.watcherToken == token else { return }
         self.taDepotSnapshot = snapshot
       }
       taWatcher = secondary
@@ -1659,10 +1667,11 @@ final class Q3NativeOnboardingModel: ObservableObject {
 
     case .missionpack:
       let taOnly = Q3NativeDepotWatcher(kind: .missionpack, depotURLs: taDepotCandidateURLs) { [weak self] snapshot in
-        guard let self, self.taWatcher != nil else { return }
+        guard let self, self.watcherToken == token else { return }
         self.taDepotSnapshot = snapshot
         if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.importingTeamArena {
           self.autoCloneTriggered = true
+          self.watcherToken += 1
           self.taWatcher?.stop()
           self.taWatcher = nil
           self.importTeamArena(depotOverride: snapshot.depotURL) { [weak self] ok in
