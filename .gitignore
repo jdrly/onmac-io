@@ -17,3 +17,7 @@ node_modules/
 
 # Local design workspace & handoff artifacts (synced out-of-band, never committed)
 /docs/designs/
+
+# Local media capture & rendered video outputs
+/media/raw/
+/media/out/
