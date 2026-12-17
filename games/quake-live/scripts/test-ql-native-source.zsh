@@ -499,6 +499,67 @@ done
 ceil_out=$("$repo/scripts/ql-ab.zsh" --parse-dir "$ab_ceil" 2>&1)
 is "ql-ab.zsh --parse-dir names 10 fps minMsec=1 clamp tolerance in verdict" "$(print -r -- "$ceil_out" | grep -c 'minMsec=1 tick clamp')" 1
 
+ok "scripts/release/quakelive-native.zsh passes zsh -n" zsh -n "$repo/scripts/release/quakelive-native.zsh"
+ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.0 release metadata, functions, paths, and licenses" zsh -c '
+  set -euo pipefail
+  repo=$1
+  cd "$repo"
+  source scripts/release/quakelive-native.zsh
+  [[ "$GAME" == "quakelive-native" ]]
+  [[ "$REPO" == "jdrly/onmac-io" ]]
+  [[ "$TAG_PREFIX" == "quakelive-v" ]]
+  [[ "$APP_NAME" == "Quake Live Native" ]]
+  [[ "$BUNDLE_ID" == "cz.jandrly.quakeliveonmac" ]]
+  [[ "$APP_VERSION" == "1.0.0" ]]
+  [[ "$FEED_URL" == "https://quakelive.onmac.io/appcast.xml" ]]
+  [[ "$MACOS_MIN" == "26.5" ]]
+  [[ "$NEEDS_COMPONENTS" == "0" ]]
+  [[ "$ENTITLEMENTS" == "scripts/release/quakelive-native.entitlements.plist" ]]
+  [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/ioquakelive.arm64" ]]
+  [[ "$NOTES" == "release/release-notes/1.0.0.md" && -s "$NOTES" ]]
+  [[ "$(head -n 1 "$NOTES")" == *"$APP_VERSION"* ]]
+  for fn in release_build release_commit release_macho release_check release_sign_extra; do
+    (( $+functions[$fn] ))
+  done
+  [[ "$(print -rl -- "${LICENSES[@]}" | LC_ALL=C sort | tr "\n" ",")" == "BarlowCondensed-OFL.txt,SDL3-zlib.txt,Sparkle-LICENSE.txt,applauncher-LGPL-2.1.txt,ioquakezero-GPL-2.0.txt,launcher-kit-MIT.txt," ]]
+  for p in "${PUBLIC_PATHS[@]}" "${PUBLIC_NEED[@]}" "${PUBLIC_ART[@]}"; do
+    [[ -e "$p" ]] || { print -u2 -r -- "missing release path: $p"; exit 1; }
+  done
+  for req in ../shared/kit/LICENSE ../shared/kit/launcher-sources.list \
+             release/release-notes/1.0.0.md app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png \
+             release/AppIcon.icon/icon.json release/AppIcon.icon/Assets/medallion.svg \
+             release/AppIcon.icon/Assets/crescent.svg release/AppIcon.icon/Assets/spike.svg; do
+    (( ${PUBLIC_NEED[(Ie)$req]} )) || { print -u2 -r -- "PUBLIC_NEED missing: $req"; exit 1; }
+  done
+  for lic in "${LICENSES[@]}"; do
+    grep -qF "$lic" app/build.zsh || { print -u2 -r -- "app/build.zsh missing $lic"; exit 1; }
+    grep -qF "$lic" app/QLNativeOnboardingViews.swift || { print -u2 -r -- "QLNativeOnboardingViews.swift missing $lic"; exit 1; }
+  done
+' _ "$repo"
+
+ok "release config and docs have zero jdrly/ql-on-mac leftovers, valid paths, and synced mirrors" eval '
+  ! grep -nF "jdrly/ql-on-mac" \
+    "$repo/scripts/release/quakelive-native.zsh" \
+    "$repo/README.md" "$repo/release/README.md" \
+    "$repo/ART.md" "$repo/release/ART.md" \
+    "$repo/release/release-notes/1.0.0.md" \
+    "$repo/docs/ql-native.md" "$repo/renderermtl/README.md" &&
+  ! grep -nF "release/quakelive-native/" \
+    "$repo/README.md" "$repo/release/README.md" \
+    "$repo/ART.md" "$repo/release/ART.md" \
+    "$repo/release/release-notes/1.0.0.md" &&
+  ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/release/README.md" &&
+  grep -qF "../shared/scripts/release-native.zsh" "$repo/README.md" &&
+  grep -qF "https://quakelive.onmac.io/appcast.xml" "$repo/README.md" &&
+  grep -qF "quakelive-v1.0.0" "$repo/README.md" &&
+  grep -qF "quakelive-v1.0.0" "$repo/docs/ql-native.md" &&
+  ! grep -nF "Metal Performance HUD" "$repo/release/release-notes/1.0.0.md" "$repo/README.md" "$repo/release/README.md" &&
+  cmp -s "$repo/README.md" "$repo/release/README.md" &&
+  cmp -s "$repo/ART.md" "$repo/release/ART.md" &&
+  cmp -s "$repo/LICENSE" "$repo/release/LICENSE" &&
+  [[ -s "$repo/release/images/quake-live.jpg" && -s "$repo/release/images/window.png" ]]
+'
+
 rm -rf "$box"
 print -r -- "$pass checks, $failed failures"
 (( failed == 0 ))

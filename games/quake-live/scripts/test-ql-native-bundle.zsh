@@ -890,7 +890,7 @@ mkdir -p "$lic_app/Contents/Resources/Fonts" "$lic_app/Contents/Frameworks/Spark
 print -r -- "GPL2" >"$lic_src/COPYING.txt"
 print -r -- "ZLIB" >"$lic_src/code/SDL3/LICENSE.txt"
 print -r -- "SPARKLE" >"$box/sparkle-lic.txt"
-ok "put_licenses stages all bundled licenses including applauncher-LGPL-2.1.txt" eval '
+ok "put_licenses stages all release LICENSES including applauncher-LGPL-2.1.txt and launcher-kit-MIT.txt" eval '
   ROOT="$repo" SHARED="$shared" QLN_APP="$lic_app" QLN_APP_RES="$lic_app/Contents/Resources" QLN_SRC="$lic_src" \
   QLN_EXE="ioquakelive.arm64" QLN_REF="metalarm64.dylib" IOQL_URL="https://example.invalid" \
   IOQL_COMMIT="deadbeef" IOQL_SDL3_COMMIT="cafebabe" SPARKLE_LICENSE="$box/sparkle-lic.txt" \
@@ -898,15 +898,17 @@ ok "put_licenses stages all bundled licenses including applauncher-LGPL-2.1.txt"
     set -euo pipefail
     eval "$(sed -n "/^put_licenses()/,/^}/p" "'"$here"'/ql-native.zsh")"
     put_licenses
+    source "'"$repo"'/scripts/release/quakelive-native.zsh"
+    for f in "${LICENSES[@]}"; do
+      [[ -s "$QLN_APP_RES/Licenses/$f" ]] || { print -u2 -r -- "missing staged license: $f"; exit 1; }
+    done
   '\'' &&
-  [[ -s "$lic_app/Contents/Resources/Licenses/ioquakezero-GPL-2.0.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/SDL3-zlib.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/Sparkle-LICENSE.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/BarlowCondensed-OFL.txt" &&
-     -s "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" ]] &&
   cmp -s "$shared/applauncher/LICENSE" "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
+  cmp -s "$shared/kit/LICENSE" "$lic_app/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
   grep -qF "Contents/MacOS/launch" "$lic_app/Contents/Resources/Licenses/README.txt" &&
-  grep -qF "applauncher-LGPL-2.1.txt" "$lic_app/Contents/Resources/Licenses/README.txt"'
+  grep -qF "applauncher-LGPL-2.1.txt" "$lic_app/Contents/Resources/Licenses/README.txt" &&
+  grep -qF "Contents/MacOS/FirstStart" "$lic_app/Contents/Resources/Licenses/README.txt" &&
+  grep -qF "launcher-kit-MIT.txt" "$lic_app/Contents/Resources/Licenses/README.txt"'
 
 rot_logs="$box/rot-logs"
 mkdir -p "$rot_logs"
@@ -1263,6 +1265,45 @@ print changed >>"$fs/FirstStart"
 ok "FirstStart input change rebuilds bundle" eval 'mac_stage && cmp -s "$fs/FirstStart" "$fast_app/MacOS/FirstStart"'
 print checkout >"$fast_app/Resources/launcher.conf"
 ok "changed launcher mode forces shared rewrite" eval 'mac_stage && grep -qx "window FirstStart" "$fast_app/Resources/launcher.conf"'
+
+rel_app="$box/release-check/Quake Live Native.app"
+ok "release app bundle passes quakelive-native.zsh metadata, release_commit, release_macho, and release_check" zsh -c '
+  set -euo pipefail
+  repo=$1 fs=$2 app=$3
+  cd "$repo"
+  source scripts/release/quakelive-native.zsh
+  env -u QLN_BUNDLE_ID -u QLN_BUNDLE_NAME QLN_BUNDLE=app QLN_FIRSTSTART="$fs" \
+    QLN_APP="$app" QLN_APP_VERSION="$APP_VERSION" QLN_BUNDLE_ID="$BUNDLE_ID" QLN_BUNDLE_NAME="$APP_NAME" \
+    QLN_FEED_URL="$FEED_URL" QLN_ED_PUBLIC_KEY="AAAAC3NzaC1lZDI1NTE5AAAAIA==" \
+    scripts/ql-native.zsh bundle-conf >/dev/null
+  plist="$app/Contents/Info.plist"
+  grep -qF "<key>CFBundleShortVersionString</key><string>1.0.0</string>" "$plist"
+  grep -qF "<key>CFBundleVersion</key><string>1.0.0</string>" "$plist"
+  grep -qF "<key>CFBundleIdentifier</key><string>cz.jandrly.quakeliveonmac</string>" "$plist"
+  grep -qF "<key>SUFeedURL</key><string>https://quakelive.onmac.io/appcast.xml</string>" "$plist"
+  mkdir -p "$app/Contents/Resources/baseq3"
+  for f in MacOS/ioquakelive.arm64 MacOS/metalarm64.dylib MacOS/libSDL3.0.dylib \
+           Resources/renderermtl.metallib Resources/Assets.car Resources/AppIcon.icns \
+           Resources/baseq3/iobin.pk3 Resources/baseq3/pak01.pk3; do
+    print -r -- stub >"$app/Contents/$f"
+  done
+  printf "ioquakezero test\ncommit abc12345\n" >"$app/Contents/Resources/VERSION"
+  [[ "$(release_commit "$app")" == "abc12345" ]]
+  machos=("${(@f)$(release_macho "$app")}")
+  [[ "${machos[*]}" == "Contents/MacOS/libSDL3.0.dylib Contents/MacOS/metalarm64.dylib Contents/MacOS/ioquakelive.arm64 Contents/MacOS/FirstStart" ]]
+  sed -i.bak "s/^run ioquakelive[.][^ ]*/run ioquakelive.arm64/" "$app/Contents/Resources/launcher.conf"
+  rm -f "$app/Contents/Resources/launcher.conf.bak"
+  wrong=$(release_check "$app")
+  [[ -z "$wrong" ]] || { print -u2 -r -- "unexpected release_check errors: $wrong"; exit 1; }
+  print -r -- bad >"$app/Contents/MacOS/libvulkan.dylib"
+  [[ "$(release_check "$app")" == *"forbidden glmt/opengl/vulkan binaries"* ]]
+  rm -f "$app/Contents/MacOS/libvulkan.dylib"
+  print -r -- extra >"$app/Contents/Resources/Art/extra.png"
+  [[ "$(release_check "$app")" == *"unexpected files"* ]]
+  rm -f "$app/Contents/Resources/Art/extra.png"
+  print -r -- "env QLM_DEBUG=1" >>"$app/Contents/Resources/launcher.conf"
+  [[ "$(release_check "$app")" == *"QLM_DEBUG"* ]]
+' _ "$repo" "$fs" "$rel_app"
 
 [[ "$(uname -s)" != Darwin ]] || defaults delete "$QLN_BUNDLE_ID" >/dev/null 2>&1 || true
 print -r -- "$checks checks, $failures failures"

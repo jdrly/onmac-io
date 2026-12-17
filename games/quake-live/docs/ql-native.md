@@ -25,9 +25,9 @@ Native Apple Silicon Quake Live powered by the direct Metal renderer (`metalarm6
    - Home/config: `work/ql-native/home` (`QLN_HOME`)
    - Logs: `work/logs/ql-native*.log`
    - Renderer runtime env vars (`renderermtl/*.m`): `QLM_PRESENT=async|tear|mailbox|wait`, `QLM_ONE_ON_ITS_WAY=1|0`, `QLM_STATS`, `QLM_FLIP_TRACE`, `QLM_OFFSCREEN`, `QLM_INPLACE_GAMMA`, `QLM_MEMORYLESS_DEPTH`, `QLM_FORCE_PRESENT_PASS`, `QLM_METALLIB`, `QLM_DEBUG`.
-   - macOS bundle: `work/ql-native/QuakeLive.app` (`CFBundleDisplayName` = `Quake Live Native`, `cz.jandrly.quakeonmac.quakelive`) with `applauncher` (`Contents/MacOS/launch`), `LSSupportsGameMode`, `launcher.conf` (`QLM_PRESENT=async`, `QLM_ONE_ON_ITS_WAY=1`, `+set cl_renderer metal +set com_maxfps $QLN_FPS +set r_swapInterval 0 +set r_fullscreen 2 +set r_mode -2`), staged `metalarm64.dylib` + prebuilt `renderermtl.metallib` + `libSDL3.0.dylib`, `@rpath`/`@loader_path` fixups, strip, zero-OpenGL/zero-Vulkan/zero-MoltenVK/zero-`glmt`/zero-`_vk` audits, and ad-hoc (`-`) or Developer ID (`QLN_SIGN_IDENTITY` with `scripts/release/quakelive-native.entitlements.plist` `com.apple.security.cs.disable-library-validation` + re-signed `iobin.pk3` gamecode dylibs) `codesign --verify --deep --strict`.
+   - macOS bundle: `work/ql-native/QuakeLive.app` (`CFBundleDisplayName` = `Quake Live Native`, `cz.jandrly.quakeonmac.quakelive`) with `applauncher` (`Contents/MacOS/launch`), `LSSupportsGameMode`, `launcher.conf` (`QLM_PRESENT=async`, `QLM_ONE_ON_ITS_WAY=1`, `args-env QLN_LAUNCH_ARGS`, `+set cl_renderer metal +set r_swapInterval 0 +set r_fullscreen 2 +set r_mode -2`), staged `metalarm64.dylib` + prebuilt `renderermtl.metallib` + `libSDL3.0.dylib`, `@rpath`/`@loader_path` fixups, strip, zero-OpenGL/zero-Vulkan/zero-MoltenVK/zero-`glmt`/zero-`_vk` audits, and ad-hoc (`-`) or Developer ID (`QLN_SIGN_IDENTITY` with `scripts/release/quakelive-native.entitlements.plist` `com.apple.security.cs.disable-library-validation` + re-signed `iobin.pk3` gamecode dylibs) `codesign --verify --deep --strict`.
    - Bundle modes (`QLN_BUNDLE=checkout|shared|pack|app`): `checkout` uses this checkout's folders, `shared` expands `${HOME}/Library/Application Support/Quakes on Mac/games/quakelive` with zero build-host paths, `pack` omits `FirstStart`/Sparkle under `cz.jandrly.quakeonmac.quakelive.pack`, and `app` produces a standalone release bundle under `work/ql-native/dist/Quake Live Native.app` (`cz.jandrly.quakeliveonmac`) with optional Sparkle feed (`QLN_FEED_URL` + `QLN_ED_PUBLIC_KEY`).
-   - Zero-Wine `FirstStart` onboarding (`app/games/firststart/QLNativeOnboardingModel.swift`, `QLNativeOnboardingViews.swift`, `scripts/ql-native.zsh source|use|check`): auto-detects native macOS Steam depot (`~/Library/Application Support/Steam/steamapps/content/app_282440/depot_282441/`), existing Wine/CrossOver bottles (read-only), and manual folder/file selection; provides a guided "Download via macOS Steam" flow that copies `download_depot 282440 282441` and opens `steam://open/console`, live-watches the depot directory with partial-write safety (`PK\x03\x04` + ZIP EOCD `PK\x05\x06` in the final 64 KB + exact 962,052,238-byte size for `baseq3/pak00.pk3`, ZIP header + EOCD + non-zero size for `baseq3/bin.pk3` required by `ioquakezero`'s `FS_ModulePakPureChecksum()` for `sv_pure 1` public servers, non-zero `web.pak` header, no `.part`/`.tmp`/`.download` files, and 1.0 s elapsed-time stability) and automatically APFS-clones (`cp -c` with fallback) all three files into `QLN_STORE` (`use depot [--no-webpak] [--no-binpk3]` lets "Import Anyway" or offline workflows bypass missing optional/online files with a clear `sv_pure 1` warning). Checks native macOS Steam running state when `FirstStart` opens (first start, Option-held relaunch, or `APPLAUNCHER_WINDOW=1`) with an inline "Open Steam" / "Continue Offline" prompt on Play; once `pak00.pk3` is imported and `gate` is open, `applauncher` launches `ioquakelive.arm64` directly (preserving Game Mode and Sparkle `daily`). All SwiftUI transitions respect `@Environment(\.accessibilityReduceMotion)`.
+   - Zero-Wine `FirstStart` onboarding (`app/QLNativeOnboardingModel.swift`, `app/QLNativeOnboardingViews.swift`, `../shared/kit/`, `scripts/ql-native.zsh source|use|check`): unified SwiftUI launcher that auto-detects native macOS Steam depot (`~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_282440/depot_282441/` and legacy `~/Library/Application Support/Steam/steamapps/content/app_282440/depot_282441/`), existing Wine/CrossOver bottles (read-only), and manual folder/file selection; provides a guided "Download via Steam" flow that copies `download_depot 282440 282441` and opens `steam://open/console`, live-watches the depot directory with partial-write safety (`PK\x03\x04` + ZIP EOCD `PK\x05\x06` in the final 64 KB + exact 962,052,238-byte size for `baseq3/pak00.pk3`, ZIP header + EOCD + non-zero size for `baseq3/bin.pk3` required by `ioquakezero`'s `FS_ModulePakPureChecksum()` for `sv_pure 1` public servers, non-zero `web.pak` header, no `.part`/`.tmp`/`.download` files, and 1.0 s elapsed-time stability) and automatically APFS-clones (`cp -c` with fallback) all three files into `QLN_STORE` (`use depot [--no-webpak] [--no-binpk3]` lets offline workflows bypass missing optional/online files with a clear `sv_pure 1` warning). Checks native macOS Steam running state with an "Open Steam" / "Continue offline" prompt on Play; opens by default via `window FirstStart` + `env APPLAUNCHER_WINDOW=1` (no `gate` line), supports `Skip launcher on startup` (hold Option while opening to show the launcher again), exposes Settings (Graphics, Config, Game, Updates, Recovery), Patch notes, Community, and Legal info drawers, and hands over to `ioquakelive.arm64` via `APPLAUNCHER_PLAY=1` (preserving Game Mode and Sparkle `daily`). All SwiftUI transitions respect `@Environment(\.accessibilityReduceMotion)`.
 
 ## Steam Integration & Trade-offs
 
@@ -58,11 +58,11 @@ scripts/ql-native.zsh build
 scripts/ql-native.zsh install
 QLN_BUNDLE=shared scripts/ql-native.zsh install
 scripts/ql-native.zsh bundle-conf
-QLN_FIRSTSTART=app/games/firststart/.build scripts/ql-native.zsh bundle-window work/ql-native/QuakeLive.app
+QLN_FIRSTSTART=app/.build scripts/ql-native.zsh bundle-window work/ql-native/QuakeLive.app
 
 # Build & render FirstStart SwiftUI onboarding states on macOS
-app/games/firststart/build.zsh --render work/firststart-renders
-app/games/firststart/test-handover.zsh
+app/build.zsh --render work/firststart-renders
+app/test-handover.zsh
 
 # Launch on macOS (fullscreen at native pixels by default, QLM_* renderer env passthrough)
 scripts/ql-native.zsh play
@@ -224,9 +224,9 @@ Actual signing, Metal compilation and Mac timings remain unverified.
 | #4 Pipelines, samplers, textures, dynamic ring -> 2D UI, fonts, console, cinematics | #24 | Done | `renderermtl/mtl_pipeline.m`, `mtl_image.m`, `mtl_buffers.m`, `mtl_draw.m`; eager PSO pre-creation, UMA static uploads + triple-buffered font/video staging ring, 4 MB->32 MB dynamic ring, pending-clear folding. |
 | #5 3D world: static VBO/IBO, lightmaps, entities, depth ranges, sky, fog, dlights | #25 | Done | Static private untracked VBO/IBO (`vk_alloc_vbo`, `vk_draw_indexed`), fog/dlight/skybox/fog-collapse PSOs, reversed depth ranges, synthetic IBSP v47 `qlm_box` fixture. Verified on Apple M5 Max (`MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` 0 errors, `pso_after_frame1=0`, 0.59% MAE vs `glmt`). |
 | #6 Portals/mirrors, stencil shadows, visibility-result flares, QL bloom/post, MSAA, screenshots | #26 | Done | `renderermtl/mtl_post.m`, hardware `MTLVisibilityResultModeBoolean` flare ring, `MTLStoreActionUnknown` deferred store actions, `0004-smooth-default-cfg.patch` (originally `0004-enable-ql-bloom-default.patch`), `0005-allow-cg-shadows-stencil.patch`, 6-pass `feature-check`. Verified on Apple M5 Max with `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` 0 errors. |
-| #7 Signed bundle, zero-Wine FirstStart onboarding, linkage/codesign audits, 5-map parity vs `glmt` | #27 | Verified (ad-hoc + off-screen); Developer ID & live FirstStart walkthrough pending Jan | `QLN_BUNDLE=checkout\|shared\|pack\|app`, zero-Wine `source`/`use depot\|steam\|folder\|none`/`check folder`, ZIP EOCD + temp-file depot guards, `applauncher` + `LSSupportsGameMode` + Sparkle hooks, `sign_iobin_pk3` + `scripts/release/quakelive-native.entitlements.plist`, `FirstStart` SwiftUI onboarding, 5-map + menu parity vs `glmt` PASS. |
-| #8 4K 250 fps tuning, 4K A/B benchmark vs `glmt`, and live Mac runbook | #28 | Off-screen 4K A/B & validation Done; live display gates Ready for Jan | `MTLStorageModeMemoryless` depth-stencil (-41.7 MB at 4K), untracked static textures/buffers, zero-pass-split video swap, `.metallib` load timer (`0.17-0.20 ms` cold / `0.04-0.07 ms` cached), `scripts/ql-ab.zsh` 4K interleaved A/B harness. |
-| #9 Hardware blit presenter, neutral bypass, menu GPU diagnosis | #37 | Headless validation & sandbox tests Done; live display re-test pending Jan | `layer.framebufferOnly = NO`, `[dev newCommandQueue]`, non-neutral gamma/bloom/scale into lazy `presentColor[3]` in game CB with zero-pass neutral bypass, pure DMA `MTLBlitCommandEncoder` presenter. |
+| #7 Signed bundle, zero-Wine FirstStart onboarding, linkage/codesign audits, 5-map parity vs `glmt` | #27 | Verified (ad-hoc + off-screen); Developer ID & live FirstStart walkthrough pending | `QLN_BUNDLE=checkout\|shared\|pack\|app`, zero-Wine `source`/`use depot\|steam\|folder\|none`/`check folder`, ZIP EOCD + temp-file depot guards, `applauncher` + `LSSupportsGameMode` + Sparkle hooks, `sign_iobin_pk3` + `scripts/release/quakelive-native.entitlements.plist`, `FirstStart` SwiftUI onboarding, 5-map + menu parity vs `glmt` PASS. |
+| #8 4K 250 fps tuning, 4K A/B benchmark vs `glmt`, and live Mac runbook | #28 | Off-screen 4K A/B & validation Done; live display gates ready | `MTLStorageModeMemoryless` depth-stencil (-41.7 MB at 4K), untracked static textures/buffers, zero-pass-split video swap, `.metallib` load timer (`0.17-0.20 ms` cold / `0.04-0.07 ms` cached), `scripts/ql-ab.zsh` 4K interleaved A/B harness. |
+| #9 Hardware blit presenter, neutral bypass, menu GPU diagnosis | #37 | Headless validation & sandbox tests Done; live display re-test pending | `layer.framebufferOnly = NO`, `[dev newCommandQueue]`, non-neutral gamma/bloom/scale into lazy `presentColor[3]` in game CB with zero-pass neutral bypass, pure DMA `MTLBlitCommandEncoder` presenter. |
 | #10 In-place Apple Silicon tile gamma (`[[color(0)]]`) | #39 | Headless validation, 4K A/B, parity, and sandbox tests Done | 81st shader variant `gamma_inplace_frag_spv` on `MTLGPUFamilyApple1+` (`QLM_INPLACE_GAMMA=0` override): `-97.12 MB` Metal RAM, `-1.000` render encoder/frame, `gpu_avg` `0.72 -> 0.23 ms` at 4K `aerowalk` `r_gamma 1.5`, bit-exact parity (`MAE=0.000000/255`). |
 | #11 Retail `baseq3/bin.pk3` import & live depot watch for `sv_pure 1` public servers | #41 | Verified live on public `sv_pure 1` server & CI | APFS-clone + ZIP EOCD validation for `baseq3/bin.pk3` alongside `pak00.pk3` and `web.pak`, `--no-binpk3` escape hatch, live `FirstStart` watcher support. |
 | #12 Gate bottom-left `ioquakezero` watermark behind `cg_drawVersion` (default `0`) | #42 | Done | `patches/ioquakezero/0006-gate-version-watermark.patch` (`cg_drawVersion` default `"0"`, `COM_QLMAC_CONFIG_VERSION` bumped to `2`). |
@@ -271,7 +271,7 @@ Notes from the benchmark audit:
 
 `r_smp 1` is a **safe no-op** in `renderermtl` on macOS (`GLimp_SpawnRenderThread()` returns `qfalse` on `__APPLE__` / `USE_METAL_API` in `code/sdl/sdl_glimp.c`), and `r_smp 0` stays the default. `renderermtl` already encodes 4K frames in `0.07-0.10 ms` CPU time, triple-buffers 3 frames in flight, and presents on a dedicated `QOS_CLASS_USER_INTERACTIVE` async presenter thread (`qlm present`).
 
-## Live Mac Verification Runbook (Ready for Jan, Live Display)
+## Live Mac Verification Runbook (Live Display)
 
 All headless off-screen gates above are complete. The interactive display checks below require a live Mac display and Steam session:
 
@@ -281,14 +281,14 @@ If upgrading a checkout that previously ran the earlier `glmt` `ql-native` track
 - To keep a `glmt` reference bundle for `parity` or `scripts/ql-ab.zsh`, move `work/ql-native/QuakeLive.app` aside (or build tag `ql-native-glmt-working` into a separate `QL_WORK`) before running `scripts/ql-native.zsh build`, which replaces `work/ql-native/QuakeLive.app` and removes legacy `libglmt.*` / `opengl1*` binaries from it.
 - Run `scripts/ql-native.zsh use depot` once so `work/ql-native/data/current/baseq3/bin.pk3` is present for `sv_pure 1` public servers.
 
-In a scratch clone from `origin` (leaves your main checkout untouched; run steps 2 to 5 in this same terminal from `/tmp/qom-qln-live`):
+In a scratch clone from `origin` (leaves the main checkout untouched; run steps 2 to 5 in this same terminal from `/tmp/onmac-qln-live/games/quake-live`, or point `QL_WORK` at your main checkout's `games/quake-live/work` to reuse an existing data store):
 
 ```zsh
-rm -rf /tmp/qom-qln-live
-git clone "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-qln-live
-cd /tmp/qom-qln-live
-export QL_WORK=~/Development/personal/ql-on-mac/work
+rm -rf /tmp/onmac-qln-live
+git clone https://github.com/jdrly/onmac-io /tmp/onmac-qln-live
+cd /tmp/onmac-qln-live/games/quake-live
 scripts/ql-native.zsh build
+scripts/ql-native.zsh use depot
 ```
 
 ### 2. 4K 250 fps 5-minute check + `flipread.py` + Game Mode + Retina + input hygiene
@@ -307,7 +307,7 @@ While in-game at native 4K fullscreen (`3840x2160`, 5 minutes in a live match or
 - After exiting, inspect the trace and stats:
 
 ```zsh
-python3 glmt/tools/flipread.py "${QL_WORK:-work}/logs/qln-flip-250.trace"
+python3 ../shared/applauncher/flipread.py "${QL_WORK:-work}/logs/qln-flip-250.trace"
 grep -E 'renderermtl: (init complete|stats |shutdown complete)' "${QL_WORK:-work}/logs/ql-native.log" | tail -20
 grep -iE 'sendAction:|NSEventModifierFlagFunction' "${QL_WORK:-work}/logs/ql-native.log" || echo "0 AppKit repeat spam lines"
 ```
@@ -319,7 +319,7 @@ Pass criteria: locked 250 fps Direct, `dropped=0`, `frame_p99 <= 4.2 ms`, `pso_a
 ```zsh
 QLN_FPS=125 QLM_STATS=125 QLM_FLIP_TRACE="${QL_WORK:-work}/logs/qln-flip-125.trace" \
   scripts/ql-native.zsh play
-python3 glmt/tools/flipread.py "${QL_WORK:-work}/logs/qln-flip-125.trace"
+python3 ../shared/applauncher/flipread.py "${QL_WORK:-work}/logs/qln-flip-125.trace"
 ```
 
 Pass criteria: steady 125 fps, `dropped=0`.
@@ -339,4 +339,74 @@ Pass criteria: `alloc=` stays flat across the 30-minute session (no monotonic gr
 APPLAUNCHER_WINDOW=1 open "${QL_WORK:-work}/ql-native/QuakeLive.app"
 ```
 
-Verify the native Steam depot detection / `Copy command & open Steam Console` / live watcher / `Open Steam` vs `Continue Offline` prompt and direct handover into `ioquakelive.arm64` on subsequent normal launch.
+Verify the native Steam depot detection / `Open Steam Console` / live watcher / `Open Steam` vs `Continue offline` prompt, Settings drawers (`Performance HUD`, `FPS cap`, `Skip launcher on startup`, `Import config`, `Debug logging`, `Collect logs...`), Legal info notices, and handover into `ioquakelive.arm64`.
+
+## 1.0.0 Mac Release Checklist (Signing, Notarization, DMG Verification, and Tagging)
+
+Never tag or publish a release without explicit approval. Run every command below on an Apple Silicon Mac (macOS 26.5+) from `games/quake-live/` on a clean `origin/main` checkout with no game or Wine process running.
+
+### 1. Prerequisites
+
+- Confirm `../shared/scripts/release-native.zsh` includes `TAG_PREFIX` and custom `FEED_URL` support (`#11`) on `origin/main`, and that `QL Native (renderermtl)` CI is green on the commit being released.
+- Verify a clean `origin/main` tree, Developer ID Application signing identity, `notarytool` keychain profile, and Sparkle EdDSA keychain key:
+
+```zsh
+cd games/quake-live
+git fetch origin main
+git status --short --branch
+scripts/ql-native.zsh stop
+security find-identity -v -p codesigning
+export IDENTITY="Developer ID Application: <name> (<team-id>)"
+export NOTARY_PROFILE="<notarytool-keychain-profile>"
+```
+
+### 2. Build the release candidate app bundle
+
+```zsh
+../shared/scripts/release-native.zsh quakelive-native build
+```
+
+This builds `work/release/quakelive-native/dist/Quake Live Native.app` with `APP_VERSION=1.0.0`, `BUNDLE_ID=cz.jandrly.quakeliveonmac`, `SUFeedURL=https://quakelive.onmac.io/appcast.xml`, `SUPublicEDKey` from the Sparkle keychain key, compiled `release/AppIcon.icon`, all six license files under `Contents/Resources/Licenses/`, and `Sparkle.framework`.
+
+### 3. Sign, notarize, staple, package DMG, and generate appcast (local only)
+
+For a local signing check before notarization, pass `--sign-only` or `--no-notarize`. For the full notarized local build (without touching GitHub):
+
+```zsh
+../shared/scripts/release-native.zsh quakelive-native
+```
+
+This runs `../shared/scripts/check-bundle.zsh` (zero host paths, stripped Mach-O, `cz.jandrly.quakeliveonmac`), `release_check` (all required files, exact `ql-background.jpg,ql-logo.png` art pair, `launcher.conf` / `first-start.conf` invariants, zero `glmt`/`opengl`/`vulkan`/`MoltenVK`), verifies all six `LICENSES` and `release_macho` binaries, signs `ioquakelive.arm64` and the bundle with `scripts/release/quakelive-native.entitlements.plist` (`com.apple.security.cs.disable-library-validation`), re-signs gamecode dylibs inside `Contents/Resources/baseq3/iobin.pk3` via `release_sign_extra`, builds and notarizes `Quake-Live-Native-1.0.0.dmg`, staples the ticket, checks `spctl`, and generates and verifies `appcast.xml` via `generate_appcast`, `xmllint`, and `../shared/scripts/check-appcast.swift`.
+
+### 4. Verify the signed bundle, DMG, and appcast
+
+```zsh
+OUT="work/release/quakelive-native/1.0.0"
+APP="$OUT/Quake Live Native.app"
+DMG="$OUT/Quake-Live-Native-1.0.0.dmg"
+
+codesign --verify --deep --strict --verbose=2 "$APP"
+codesign -d --entitlements - --xml "$APP/Contents/MacOS/ioquakelive.arm64"
+xcrun stapler validate "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+spctl --assess --type execute --verbose=2 "$APP"
+plutil -p "$APP/Contents/Info.plist" | grep -E 'CFBundleShortVersionString|CFBundleVersion|CFBundleIdentifier|SUFeedURL|SUPublicEDKey'
+ls -la "$APP/Contents/Resources/Licenses"
+cat "$OUT/appcast.xml"
+```
+
+Mount `$DMG`, copy `Quake Live Native.app` to `/Applications` (or a scratch folder), launch it, check the Legal info drawer (all six license notices), and smoke-test launching a match.
+
+### 5. Create draft release and tag `quakelive-v1.0.0` (only after explicit approval)
+
+Do not run this step until explicitly approved to cut the release. Always use the shared release script's `--draft` mode so all release guards (clean `origin/main` commit, no duplicate tag or release, verified notarized DMG, and EdDSA-signed `appcast.xml`) run before anything is uploaded:
+
+```zsh
+QUAKE_ON_MAC_PUBLISH=1 ../shared/scripts/release-native.zsh quakelive-native --draft
+```
+
+Inspect the draft release on GitHub (`quakelive-v1.0.0`, `Quake-Live-Native-1.0.0.dmg`, `appcast.xml`, and `release/release-notes/1.0.0.md`) before publishing. Publishing `quakelive-v1.0.0` triggers the site rebuild for `quakelive`, `quake`, and `hub`.
+
+### 6. Web feed follow-up (`https://quakelive.onmac.io/appcast.xml`)
+
+`SUFeedURL` is baked into `1.0.0` as `https://quakelive.onmac.io/appcast.xml`, while step 5 uploads `appcast.xml` to the GitHub release. Publishing `appcast.xml` at `https://quakelive.onmac.io/appcast.xml` (and enabling `quakelive` in `sites/quake/` / `.github/workflows/deploy.yml` on Cloudflare Pages) is owned by the web lane (`area:web-app`) and must be live before `1.0.1` so Sparkle update checks resolve to the signed feed.

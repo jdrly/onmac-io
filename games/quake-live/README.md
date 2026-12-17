@@ -6,7 +6,7 @@ with [ioquakezero](https://github.com/foressssst/ioquakezero) and
 
 On an M5 Max it holds the game's cap of 250 fps at 3840x2160 with Game Mode and 4x MSAA.
 
-![Quake Live running natively at 3840x2160 on Apple silicon at 250 fps](release/quakelive-native/images/quake-live.jpg)
+![Quake Live running natively at 3840x2160 on Apple silicon at 250 fps](release/images/quake-live.jpg)
 
 > Quake Live Native is an unofficial fan project. id Software and Bethesda don't make, endorse,
 > or support it. It contains no game data. You bring your own copy of Quake Live from Steam.
@@ -36,31 +36,36 @@ count on something.
 ## Install and play
 
 Download `Quake-Live-Native-1.0.0.dmg` from the
-[latest release](https://github.com/jdrly/ql-on-mac/releases/latest), open it, and drag Quake
-Live Native to Applications. The app is signed with my Developer ID and notarized by Apple.
+[Quake Live Native 1.0.0 release](https://github.com/jdrly/onmac-io/releases/tag/quakelive-v1.0.0)
+(or browse all releases on [jdrly/onmac-io](https://github.com/jdrly/onmac-io/releases)), open it,
+and drag Quake Live Native to Applications. The app is signed with my Developer ID and notarized by
+Apple.
 
-The first time you open it, a setup window asks where to get Quake Live's game files.
+The first time you open it, the launcher asks where to get Quake Live's game files.
 
-<img src="release/quakelive-native/images/window.png" width="680" alt="Quake Live Native setup window showing Steam (macOS) game files ready, Steam running, and Play">
+<img src="release/images/window.png" width="680" alt="Quake Live Native launcher window showing game files ready, Steam status, and Play">
 
-- **Download via macOS Steam.** Copies `download_depot 282440 282441` and opens the Steam
-  console (`steam://open/console`). The window watches Steam's depot folder, checks that
+- **Download via Steam.** Copies `download_depot 282440 282441` and opens the Steam
+  console (`steam://open/console`). The launcher watches Steam's depot folder, checks that
   `baseq3/pak00.pk3`, `baseq3/bin.pk3`, and `web.pak` are complete, and copies them into
   the app's store once the download finishes.
 - **Import from an existing install.** If you already have Quake Live in a local Wine or
   CrossOver Steam bottle, the launcher copies the files and leaves the original install untouched.
-- **Choose a folder or file.** Point the window at any Quake Live folder, its `baseq3` folder,
+- **Choose a folder or file.** Point the launcher at any Quake Live folder, its `baseq3` folder,
   or `pak00.pk3` directly. The app validates the files and copies them without modifying your
   original folder.
 
-Before launching, the window checks whether native macOS Steam is running and offers Open Steam
-or Continue Offline. From the launcher you can pick a frame cap, toggle Metal Performance HUD, enable Skip
-launcher on startup (hold Option while opening to show the launcher again), or turn on Debug
-logging and Collect Logs for bug reports. The game launches fullscreen at your display's native
-pixels with macOS Game Mode enabled.
+Before launching, the launcher checks whether native macOS Steam is running and offers Open Steam
+or Continue offline (or Get Steam if Steam is not installed). From Settings in the launcher you can
+pick an FPS cap, toggle Performance HUD, enable Skip launcher on startup (hold Option when opening
+Quake Live to show the launcher again), import an existing config (backing up your current config
+first), or turn on Debug logging and Collect logs under Recovery for bug reports. The launcher also
+provides Patch notes, Community links, and Legal info drawers. The game launches fullscreen at your
+display's native pixels with macOS Game Mode enabled.
 
-The app checks for updates with [Sparkle](https://sparkle-project.org) at most once a day in the
-background and offers them in the setup window at the next start, never during a match.
+The app checks for updates at `https://quakelive.onmac.io/appcast.xml` with
+[Sparkle](https://sparkle-project.org) at most once a day in the background and offers them in the
+launcher at the next start, never during a match.
 
 ### Where everything is
 
@@ -80,8 +85,8 @@ command line tools, [Homebrew](https://brew.sh) with [CMake](https://cmake.org) 
 [Ninja](https://ninja-build.org), and about 4 GB of free space for the build tree.
 
 ```sh
-git clone https://github.com/jdrly/ql-on-mac
-cd ql-on-mac
+git clone https://github.com/jdrly/onmac-io
+cd onmac-io/games/quake-live
 scripts/ql-native.zsh build        # fetches pinned ioquakezero, compiles SDL3, renderermtl, and QuakeLive.app
 scripts/ql-native.zsh use depot    # copies pak00.pk3, bin.pk3, and web.pak from native macOS Steam
 scripts/ql-native.zsh play         # starts the game fullscreen at 250 fps
@@ -158,7 +163,7 @@ Metal 3
 | `patches/ioquakezero/` | Six patches on pinned `ioquakezero` for the Metal build, macOS Retina/input handling, updater gating, default config, stencil shadows, and watermark default. |
 | `scripts/ql-native.zsh` | Build, data import, bundle assembly, play, debug, and off-screen test commands. |
 | `scripts/test-ql-native-*.zsh`, `scripts/check-mtl-*.zsh`, `scripts/ql-ab.zsh` | Source, bundle, shader manifest, shim sync, and 4K A/B verification scripts. |
-| `scripts/release-native.zsh`, `scripts/release/` | Release build, hardened-runtime signing, notarization, DMG packaging, and Sparkle appcast generation. |
+| `../shared/scripts/release-native.zsh`, `scripts/release/` | Release build, hardened-runtime signing, notarization, DMG packaging, and Sparkle appcast generation. |
 | `../shared/kit/`, `app/` | Shared SwiftUI launcher kit and Quake Live setup window (`QLNativeOnboardingModel.swift`, `QLNativeOnboardingViews.swift`). |
 | `../shared/applauncher/` | Bundle C launcher (`applauncher.c`), handover header (`applauncher_handover.h`), and flip-trace reader (`flipread.py`). |
 | `release/` | Release notes, Liquid Glass macOS app icon (`AppIcon.icon`), and screenshots. |
@@ -177,8 +182,9 @@ The shared SwiftUI launcher kit in `../shared/kit/` is under the MIT License
 ([`games/shared/kit/LICENSE`](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)).
 
 Game artwork in this repository is not under these code licences. [`ART.md`](ART.md) documents each
-asset and its source. Third-party licences for components bundled inside the app (ioquakezero,
-SDL3, Sparkle, Barlow Condensed, and applauncher) are included in `Contents/Resources/Licenses`.
+asset and its source. Licences for components bundled inside the app (ioquakezero, SDL3, Sparkle,
+Barlow Condensed, applauncher, and the shared launcher kit) are included in
+`Contents/Resources/Licenses`.
 See [`LICENSING.md`](https://github.com/jdrly/onmac-io/blob/main/LICENSING.md) for full monorepo
 licensing details.
 
