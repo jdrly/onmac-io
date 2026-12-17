@@ -9,6 +9,7 @@ the Free Software Foundation; either version 2 of the License, or
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
 
 #include <math.h>
 #include <stdbool.h>
@@ -2720,6 +2721,180 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
     return ok;
 }
 
+static bool scene_layer_retina_init_and_resize(void)
+{
+    const float blue[4] = { 34.0f / 255.0f, 102.0f / 255.0f, 204.0f / 255.0f, 1.0f };
+    const float green[4] = { 51.0f / 255.0f, 187.0f / 255.0f, 85.0f / 255.0f, 1.0f };
+    const char *origDriver = getenv("SDL_VIDEODRIVER");
+    char savedDriver[64];
+    bool hadDriver = false;
+    bool ok = true;
+
+    if (origDriver && *origDriver) {
+        snprintf(savedDriver, sizeof(savedDriver), "%s", origDriver);
+        hadDriver = true;
+    }
+
+    q2m_cmd_shutdown();
+    q2m_device_shutdown();
+    unsetenv("Q2M_OFFSCREEN");
+    unsetenv("SDL_VIDEODRIVER");
+
+    @autoreleasepool {
+        CAMetalLayer *layer = [CAMetalLayer layer];
+        layer.bounds = CGRectMake(0.0, 0.0, 1280.0, 720.0);
+        layer.contentsScale = 2.0;
+        layer.drawableSize = CGSizeMake(2560.0, 1440.0);
+
+        if (!q2m_device_init((__bridge void *)layer, 0, 0, 1)) {
+            fprintf(stderr, "FAIL layer_retina_init_and_resize: init failed\n");
+            ok = false;
+        } else {
+            q2m_cmd_init(1);
+            q2m_set_swap_interval(1);
+            q2m_variant_cfg_t cfg = { .fog = false, .bloom = false, .samples = 1 };
+            q2m_pso_precreate(&cfg, false);
+
+            CGSize ds = layer.drawableSize;
+            if (fabs((double)ds.width - 2560.0) > 0.5 ||
+                fabs((double)ds.height - 1440.0) > 0.5 ||
+                fabs((double)layer.contentsScale - 2.0) > 0.001) {
+                fprintf(stderr, "FAIL layer_retina_init_and_resize (init): drawable=%.0fx%.0f scale=%.3f\n",
+                        (double)ds.width, (double)ds.height, (double)layer.contentsScale);
+                ok = false;
+            }
+
+            if (ok) {
+                uint8_t px[4] = { 0 };
+                q2m_frame_begin();
+                q2m_cmd_frame_begin();
+                q2m_clear_quad(true, true, true, blue);
+                q2m_frame_submit(q2m_cmd_frame_end());
+
+                if (q2m_read_pixels(2559, 1439, 1, 1, 4, false, px) != 0 ||
+                    q2m_read_pixels(2560, 1439, 1, 1, 4, false, px) == 0 ||
+                    !check_rgba_near(px, 4u, 0, 0, 34, 102, 204, 2)) {
+                    fprintf(stderr, "FAIL layer_retina_init_and_resize (init readback): got=(%u,%u,%u)\n",
+                            px[0], px[1], px[2]);
+                    ok = false;
+                }
+            }
+
+            if (ok) {
+                uint8_t px[4] = { 0 };
+                layer.bounds = CGRectMake(0.0, 0.0, 800.0, 600.0);
+                q2m_device_resize(1600, 1200);
+                ds = layer.drawableSize;
+                if (fabs((double)ds.width - 1600.0) > 0.5 ||
+                    fabs((double)ds.height - 1200.0) > 0.5 ||
+                    fabs((double)layer.contentsScale - 2.0) > 0.001) {
+                    fprintf(stderr, "FAIL layer_retina_init_and_resize (resize): drawable=%.0fx%.0f scale=%.3f\n",
+                            (double)ds.width, (double)ds.height, (double)layer.contentsScale);
+                    ok = false;
+                } else {
+                    q2m_frame_begin();
+                    q2m_cmd_frame_begin();
+                    q2m_clear_quad(true, true, true, green);
+                    q2m_frame_submit(q2m_cmd_frame_end());
+
+                    if (q2m_read_pixels(1599, 1199, 1, 1, 4, false, px) != 0 ||
+                        q2m_read_pixels(1600, 1199, 1, 1, 4, false, px) == 0 ||
+                        !check_rgba_near(px, 4u, 0, 0, 51, 187, 85, 2)) {
+                        fprintf(stderr, "FAIL layer_retina_init_and_resize (resize readback): got=(%u,%u,%u)\n",
+                                px[0], px[1], px[2]);
+                        ok = false;
+                    }
+                }
+            }
+
+            if (ok) {
+                uint8_t px[4] = { 0 };
+                layer.drawableSize = CGSizeMake(640.0, 480.0);
+                layer.contentsScale = 1.0;
+
+                q2m_frame_begin();
+                ds = layer.drawableSize;
+                if (fabs((double)ds.width - 1600.0) > 0.5 ||
+                    fabs((double)ds.height - 1200.0) > 0.5 ||
+                    fabs((double)layer.contentsScale - 2.0) > 0.001) {
+                    fprintf(stderr, "FAIL layer_retina_init_and_resize (drift): drawable=%.0fx%.0f scale=%.3f\n",
+                            (double)ds.width, (double)ds.height, (double)layer.contentsScale);
+                    ok = false;
+                }
+                q2m_cmd_frame_begin();
+                q2m_clear_quad(true, true, true, blue);
+                q2m_frame_submit(q2m_cmd_frame_end());
+
+                if (ok && (q2m_read_pixels(1599, 1199, 1, 1, 4, false, px) != 0 ||
+                           !check_rgba_near(px, 4u, 0, 0, 34, 102, 204, 2) ||
+                           q2m_take_error("layer_retina_drift"))) {
+                    fprintf(stderr, "FAIL layer_retina_init_and_resize (drift readback)\n");
+                    ok = false;
+                }
+            }
+
+            q2m_cmd_shutdown();
+            q2m_device_shutdown();
+        }
+
+        if (ok) {
+            CAMetalLayer *boundsOnly = [CAMetalLayer layer];
+            boundsOnly.bounds = CGRectMake(0.0, 0.0, 640.0, 360.0);
+            boundsOnly.contentsScale = 2.0;
+            boundsOnly.drawableSize = CGSizeZero;
+
+            if (!q2m_device_init((__bridge void *)boundsOnly, 0, 0, 1)) {
+                fprintf(stderr, "FAIL layer_retina_init_and_resize (bounds init): init failed\n");
+                ok = false;
+            } else {
+                q2m_cmd_init(1);
+                q2m_set_swap_interval(1);
+                q2m_variant_cfg_t cfg = { .fog = false, .bloom = false, .samples = 1 };
+                q2m_pso_precreate(&cfg, false);
+
+                CGSize ds = boundsOnly.drawableSize;
+                uint8_t px[4] = { 0 };
+                q2m_frame_begin();
+                q2m_cmd_frame_begin();
+                q2m_clear_quad(true, true, true, green);
+                q2m_frame_submit(q2m_cmd_frame_end());
+
+                if (fabs((double)ds.width - 1280.0) > 0.5 ||
+                    fabs((double)ds.height - 720.0) > 0.5 ||
+                    fabs((double)boundsOnly.contentsScale - 2.0) > 0.001 ||
+                    q2m_read_pixels(1279, 719, 1, 1, 4, false, px) != 0 ||
+                    q2m_read_pixels(1280, 719, 1, 1, 4, false, px) == 0 ||
+                    !check_rgba_near(px, 4u, 0, 0, 51, 187, 85, 2) ||
+                    q2m_take_error("layer_retina_bounds")) {
+                    fprintf(stderr, "FAIL layer_retina_init_and_resize (bounds): drawable=%.0fx%.0f scale=%.3f\n",
+                            (double)ds.width, (double)ds.height, (double)boundsOnly.contentsScale);
+                    ok = false;
+                }
+
+                q2m_cmd_shutdown();
+                q2m_device_shutdown();
+            }
+        }
+    }
+
+    if (q2m_present_active_thread_count() != 0) {
+        fprintf(stderr, "FAIL layer_retina_init_and_resize: threads=%d\n",
+                q2m_present_active_thread_count());
+        ok = false;
+    }
+
+    setenv("Q2M_OFFSCREEN", "1", 1);
+    if (hadDriver)
+        setenv("SDL_VIDEODRIVER", savedDriver, 1);
+
+    if (!q2m_device_init(NULL, 64, 64, 1))
+        return false;
+    q2m_cmd_init(1);
+    q2m_variant_cfg_t coreCfg = { .fog = false, .bloom = false, .samples = 1 };
+    q2m_pso_precreate(&coreCfg, false);
+    return ok;
+}
+
 int main(int argc, char **argv)
 {
     @autoreleasepool {
@@ -2768,6 +2943,7 @@ int main(int argc, char **argv)
             { "post_bloom_mrt_and_clear",     scene_post_bloom_mrt_and_clear,     false },
             { "post_tile_gamma_and_bypass",   scene_post_tile_gamma_and_bypass,   false },
             { "post_msaa_4x_resolve_and_gamma", scene_post_msaa_4x_resolve_and_gamma, false },
+            { "layer_retina_init_and_resize",   scene_layer_retina_init_and_resize,   false },
         };
 
         const int total = (int)(sizeof(scenes) / sizeof(scenes[0]));

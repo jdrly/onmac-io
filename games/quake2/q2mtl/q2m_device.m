@@ -459,21 +459,111 @@ static BOOL q2m_alloc_attachments(Q2mRuntime *m)
     return YES;
 }
 
+static bool q2m_resolve_layer_size(double draw_w, double draw_h,
+                                   double bounds_w, double bounds_h,
+                                   double scale, uint32_t *out_w, uint32_t *out_h)
+{
+    if (isfinite(draw_w) && isfinite(draw_h) &&
+        draw_w >= 1.0 && draw_h >= 1.0 &&
+        draw_w <= 16384.0 && draw_h <= 16384.0) {
+        if (out_w)
+            *out_w = (uint32_t)llround(draw_w);
+        if (out_h)
+            *out_h = (uint32_t)llround(draw_h);
+        return true;
+    }
+
+    if (isfinite(bounds_w) && isfinite(bounds_h) &&
+        bounds_w >= 1.0 && bounds_h >= 1.0) {
+        double eff_scale = (isfinite(scale) && scale > 0.0) ? scale : 1.0;
+        double pw = bounds_w * eff_scale;
+        double ph = bounds_h * eff_scale;
+        if (isfinite(pw) && isfinite(ph) &&
+            pw >= 1.0 && ph >= 1.0 &&
+            pw <= 16384.0 && ph <= 16384.0) {
+            if (out_w)
+                *out_w = (uint32_t)llround(pw);
+            if (out_h)
+                *out_h = (uint32_t)llround(ph);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool q2m_layer_needs_sync(uint32_t target_w, uint32_t target_h,
+                                 double draw_w, double draw_h,
+                                 double bounds_h, double cur_scale,
+                                 double *out_scale)
+{
+    uint32_t w = target_w > 0 ? target_w : 1u;
+    uint32_t h = target_h > 0 ? target_h : 1u;
+    double want_scale = cur_scale;
+    bool scale_mismatch = false;
+
+    if (isfinite(bounds_h) && bounds_h > 0.0) {
+        double computed = (double)h / bounds_h;
+        if (isfinite(computed) && computed > 0.0) {
+            want_scale = computed;
+            if (!isfinite(cur_scale) || fabs(cur_scale - computed) > 0.001)
+                scale_mismatch = true;
+        }
+    } else if (!isfinite(cur_scale) || cur_scale <= 0.0) {
+        want_scale = 1.0;
+        scale_mismatch = true;
+    }
+
+    if (out_scale)
+        *out_scale = want_scale;
+
+    bool size_mismatch = !isfinite(draw_w) || !isfinite(draw_h) ||
+                         fabs(draw_w - (double)w) > 0.5 ||
+                         fabs(draw_h - (double)h) > 0.5;
+    return size_mismatch || scale_mismatch;
+}
+
 void q2m_update_layer_geometry(Q2mRuntime *m)
 {
     if (!m || !m->layer)
         return;
 
-    uint32_t w = m->width > 0 ? m->width : 1;
-    uint32_t h = m->height > 0 ? m->height : 1;
-    m->layer.drawableSize = CGSizeMake((CGFloat)w, (CGFloat)h);
-    if (m->layer.bounds.size.height > 0.0) {
-        CGFloat scale = (CGFloat)h / m->layer.bounds.size.height;
-        if (scale > 0.0)
-            m->layer.contentsScale = scale;
-    } else if (m->layer.contentsScale <= 0.0) {
-        m->layer.contentsScale = 1.0;
-    }
+    uint32_t w = m->width > 0 ? m->width : 1u;
+    uint32_t h = m->height > 0 ? m->height : 1u;
+    double wantScale = 1.0;
+    CGSize curSize = m->layer.drawableSize;
+    CGSize bounds = m->layer.bounds.size;
+    CGFloat curScale = m->layer.contentsScale;
+
+    if (!q2m_layer_needs_sync(w, h, (double)curSize.width, (double)curSize.height,
+                              (double)bounds.height, (double)curScale, &wantScale))
+        return;
+
+    if (!isfinite((double)curScale) || fabs((double)curScale - wantScale) > 0.001)
+        m->layer.contentsScale = (CGFloat)wantScale;
+
+    CGSize afterScale = m->layer.drawableSize;
+    if (!isfinite((double)afterScale.width) || !isfinite((double)afterScale.height) ||
+        fabs((double)afterScale.width - (double)w) > 0.5 ||
+        fabs((double)afterScale.height - (double)h) > 0.5)
+        m->layer.drawableSize = CGSizeMake((CGFloat)w, (CGFloat)h);
+}
+
+static void q2m_sync_layer_geometry(Q2mRuntime *m)
+{
+    if (!m || m->offscreen || !m->layer)
+        return;
+
+    CGSize curSize = m->layer.drawableSize;
+    CGSize bounds = m->layer.bounds.size;
+    if (!q2m_layer_needs_sync(m->width, m->height,
+                              (double)curSize.width, (double)curSize.height,
+                              (double)bounds.height, (double)m->layer.contentsScale, NULL))
+        return;
+
+    q2m_present_pause(m);
+    q2m_update_layer_geometry(m);
+    q2m_present_resume(m);
 }
 
 void q2m_wait_idle(Q2mRuntime *m)
@@ -546,8 +636,6 @@ bool q2m_device_init(void *ca_metal_layer, int width, int height, int samples)
         m->colorFormat = MTLPixelFormatBGRA8Unorm;
         m->depthFormat = MTLPixelFormatDepth32Float_Stencil8;
         m->msaaSamples = q2m_pick_samples(dev, samples);
-        m->width = (uint32_t)(width > 0 ? width : 640);
-        m->height = (uint32_t)(height > 0 ? height : 480);
         m->frameSem = dispatch_semaphore_create((long)Q2M_FRAME_SLOTS);
         m->frameSemHeld = NO;
 
@@ -573,6 +661,24 @@ bool q2m_device_init(void *ca_metal_layer, int width, int height, int samples)
             m->layer.maximumDrawableCount = 3;
             m->layer.presentsWithTransaction = NO;
         }
+
+        uint32_t initW = width > 0 ? (uint32_t)width : 0u;
+        uint32_t initH = height > 0 ? (uint32_t)height : 0u;
+        if ((initW == 0u || initH == 0u) && m->layer) {
+            CGSize ds = m->layer.drawableSize;
+            CGSize bounds = m->layer.bounds.size;
+            uint32_t layerW = 0u, layerH = 0u;
+            if (q2m_resolve_layer_size((double)ds.width, (double)ds.height,
+                                       (double)bounds.width, (double)bounds.height,
+                                       (double)m->layer.contentsScale, &layerW, &layerH)) {
+                if (initW == 0u)
+                    initW = layerW;
+                if (initH == 0u)
+                    initH = layerH;
+            }
+        }
+        m->width = initW > 0u ? initW : 640u;
+        m->height = initH > 0u ? initH : 480u;
 
         g_q2m = m;
         q2m_resources_init(m);
@@ -740,7 +846,7 @@ void q2m_device_resize(int width, int height)
 
     @autoreleasepool {
         if ((uint32_t)width == m->width && (uint32_t)height == m->height) {
-            q2m_update_layer_geometry(m);
+            q2m_sync_layer_geometry(m);
             return;
         }
 
@@ -777,6 +883,8 @@ void q2m_frame_begin(void)
         dispatch_semaphore_wait(m->frameSem, DISPATCH_TIME_FOREVER);
         m->frameSemHeld = YES;
     }
+
+    q2m_sync_layer_geometry(m);
 
     m->frameBeginTime = CACurrentMediaTime();
     m->frameSlot = (uint32_t)(m->frameSerial % Q2M_FRAME_SLOTS);
