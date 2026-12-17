@@ -1,32 +1,5 @@
-// The update side of a native game's own app (Quake, Quake II). Such an app has no window of
-// its own while it is played: the launcher becomes the game. So an update is looked for beside
-// the game and offered before it, never over it (glmt/host/README.md, "What a start does beside
-// the game"). The launcher's three lines in a bundle with a feed:
-//
-//   env QOM_UPDATE_AVAILABLE=<a file in the user's Caches>     the marker
-//   window-if ${QOM_UPDATE_AVAILABLE}                           the window comes when it exists
-//   daily <stamp>|FirstStart --check-updates                    at most once a day, beside the game
-//
-// This file is the program's two halves of that:
-//
-// FirstStart --check-updates   asks the feed, without a window, a Dock icon or a sound, and
-//   leaves the marker (one line, the version that is offered) when there is an update, or takes
-//   a stale marker away when there is none. Nothing is downloaded but the feed, nothing is
-//   offered. It ends by itself in 12 seconds at the latest (the launcher ends it after 15). It
-//   prints one line and ends with 0 (an update, or none), 1 (the feed could not be asked) or
-//   2 (this build has no feed, or the launcher gave no marker).
-//
-// The window, when the launcher brought it for the marker (APPLAUNCHER_WINDOW_IF is set then, and
-// the launcher has removed the file already): Sparkle is started and shows its own offer over
-// the first-start window. Install and Relaunch replaces the app and starts it again; anything
-// else leaves the window, and Play goes on to the game. The app's menu has Check for Updates…
-// for asking by hand.
-//
-// Sparkle's own schedule is never used (the daily line is the schedule), and it never asks
-// whether it may check. A version the person chose to skip is not found by either check that
-// runs by itself; Check for Updates… finds it again, as Sparkle has it.
-
 import AppKit
+import Combine
 import Sparkle
 
 // What Sparkle reports, handed on as closures. Not bound to the main actor: Sparkle calls on
@@ -56,7 +29,15 @@ final class FirstStartUpdateEvents: NSObject, SPUUpdaterDelegate {
 }
 
 @MainActor
+final class FirstStartUpdateState: ObservableObject {
+  @Published var offeredVersion: String?
+  @Published var checking = false
+}
+
+@MainActor
 enum FirstStartUpdates {
+  static let state = FirstStartUpdateState()
+
   // A build has updates when its bundle names a feed and the feed's key
   static var hasFeed: Bool {
     let info = Bundle.main
@@ -145,15 +126,34 @@ enum FirstStartUpdates {
     return controller
   }
 
-  // When the window comes up: the offer, if an update is why the window is here. A check that
-  // finds nothing, or cannot ask, says nothing: the window is there and Play goes on.
   static func windowOpened() {
+    guard hasFeed else { return }
+    if let marker, let raw = try? String(contentsOf: marker, encoding: .utf8) {
+      let version = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !version.isEmpty {
+        state.offeredVersion = version
+        return
+      }
+    }
     guard broughtForAnUpdate, controller == nil, let controller = started() else { return }
-    controller.updater.checkForUpdatesInBackground()
+    state.checking = true
+    events.found = { version in
+      Task { @MainActor in
+        state.offeredVersion = version
+        state.checking = false
+      }
+    }
+    events.finished = { _ in
+      Task { @MainActor in state.checking = false }
+    }
+    controller.updater.checkForUpdateInformation()
   }
 
-  // Check for Updates… in the app's menu: Sparkle's own check, with its "up to date" too
   static func checkNow() {
-    started()?.checkForUpdates(nil)
+    guard !state.checking, let controller = started() else { return }
+    state.offeredVersion = nil
+    events.found = { _ in }
+    events.finished = { _ in }
+    controller.checkForUpdates(nil)
   }
 }

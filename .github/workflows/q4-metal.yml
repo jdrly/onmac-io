@@ -52,13 +52,22 @@ jobs:
           TIP: ${{ github.event.pull_request.head.sha }}
         run: |
           files=$(git diff --name-only --no-renames "$BASE...$TIP")
+          launcher=false
           while IFS= read -r file; do
             case "$file" in
-              games/shared/kit/*|games/quake4/app/*) ;;
+              games/shared/kit/*|games/quake4/app/*) launcher=true ;;
+              games/quake4/docs/design-assets/q4-background.jpg|games/quake4/docs/design-assets/q4-logo.png) launcher=true ;;
+              .github/workflows/q4-metal.yml) ;;
+              games/quake4/scripts/q4-metal.zsh|games/quake4/scripts/release/quake4-native.zsh)
+                changes=$(git diff --unified=0 "$BASE...$TIP" -- "$file" | sed -n '/^@@/,$ { /^[+-]/p; }')
+                if [[ -z "$changes" ]] || grep -Ev 'q4-(steam-|background[.]jpg|logo[.]png)|launcher-kit-MIT[.]txt' <<< "$changes"; then
+                  exit 0
+                fi
+                ;;
               *) exit 0 ;;
             esac
           done <<< "$files"
-          echo "launcher=true" >> "$GITHUB_OUTPUT"
+          echo "launcher=$launcher" >> "$GITHUB_OUTPUT"
       - id: keys
         name: Fingerprint pins, patches, and build settings
         working-directory: .
@@ -242,9 +251,14 @@ jobs:
           path: ~/.cache/q4-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
-      - name: Build FirstStart launcher and run handover tests
+      - name: Build Swift 6 launcher and verify renders, handover and updates
         run: |
-          zsh app/build.zsh | tee "$RUNNER_TEMP/q4n-firststart-build.out"
+          zsh app/build.zsh --render "$RUNNER_TEMP/renders" | tee "$RUNNER_TEMP/q4n-firststart-build.out"
+          for image in "$RUNNER_TEMP"/renders/q4-*.png; do
+            size=$(sips -g pixelWidth -g pixelHeight "$image" | awk '/pixelWidth:|pixelHeight:/ {print $2}' | paste -sd x -)
+            test "$size" = 2200x1400
+          done
+          zsh app/test-updates.zsh
           zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q4n-firststart-handover.out"
           otool -L app/.build/FirstStart | tee "$RUNNER_TEMP/q4n-firststart-otool.out"
       - name: Fetch pinned openQ4 + verify patches, shaders, and config tests
