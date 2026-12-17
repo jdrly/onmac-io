@@ -821,11 +821,7 @@ struct Q2NativeOnboardingWindow: View {
       bodyTone = .muted
     }
 
-    var fileChecks: [LauncherFileCheckRow] = [
-      depotFileRow(id: "pak0", filename: "baseq2/pak0.pak", present: snap.pak0Present, valid: snap.pak0Valid, fallbackIndex: 1, snap: snap),
-      depotFileRow(id: "pak1", filename: "baseq2/pak1.pak", present: snap.pak1Present, valid: snap.pak1Valid, fallbackIndex: 2, snap: snap),
-      depotFileRow(id: "pak2", filename: "baseq2/pak2.pak", present: snap.pak2Present, valid: snap.pak2Valid, fallbackIndex: 3, snap: snap),
-    ]
+    var fileChecks = snap.packRows
     if snap.hasExtrasActivity {
       let allExtrasDone = snap.extrasComplete.count == Q2NativeArt.extrasOrder.count && snap.extrasPending.isEmpty
       let extrasStatus = allExtrasDone
@@ -888,33 +884,6 @@ struct Q2NativeOnboardingWindow: View {
       }
     )
     return (stage, actions)
-  }
-
-  private func depotFileRow(
-    id: String,
-    filename: String,
-    present: Bool?,
-    valid: Bool?,
-    fallbackIndex: Int,
-    snap: Q2NativeDepotSnapshot
-  ) -> LauncherFileCheckRow {
-    if snap.allReady || valid == true || (valid == nil && snap.validPaks >= fallbackIndex) {
-      return LauncherFileCheckRow(id: id, filename: filename, statusText: "Verified", state: .done)
-    }
-    let isPresent = present ?? (snap.presentPaks >= fallbackIndex)
-    if isPresent {
-      if snap.hasTempFiles {
-        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Downloading", state: .current)
-      }
-      if snap.hasInvalidPaks && valid != true {
-        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Invalid", state: .failed)
-      }
-      return LauncherFileCheckRow(id: id, filename: filename, statusText: snap.filesReady ? "Verifying" : "Downloading", state: .current)
-    }
-    if fallbackIndex > 1 && (snap.hasTempFiles || snap.validPaks >= fallbackIndex - 1) {
-      return LauncherFileCheckRow(id: id, filename: filename, statusText: "Downloading", state: .current)
-    }
-    return LauncherFileCheckRow(id: id, filename: filename, statusText: "Waiting", state: .pending)
   }
 
   private func busyStageAndActions(forceBadge: String? = nil) -> (LauncherStageState, LauncherActionBar) {

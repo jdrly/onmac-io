@@ -43,7 +43,7 @@ struct Q2NativeApp: App {
   var body: some Scene {
     Window(Q2NativeArt.name, id: "first-start") {
       Q2NativeOnboardingWindow(model: model)
-        .underTitleBar()
+        .launcherWindow()
         .containerBackground(LauncherProfile.q2.palette.base, for: .window)
         .preferredColorScheme(.dark)
         .onAppear {
@@ -59,7 +59,7 @@ struct Q2NativeApp: App {
       width: LauncherShellMetrics.referenceWidth,
       height: LauncherShellMetrics.referenceHeight
     )
-    .windowResizability(.contentMinSize)
+    .windowResizability(.contentSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
@@ -309,42 +309,24 @@ enum Q2NativeRender {
 
     let watchingSnap = Q2NativeDepotSnapshot(
       depotExists: true,
-      expectedPaks: 3,
-      validPaks: 2,
-      presentPaks: 3,
-      requiredReady: false,
       totalBytes: 192_000_000,
       hasTempFiles: false,
       stable: false,
       extrasComplete: ["rogue"],
       extrasPending: ["xatrix"],
       extrasBytes: 112_000_000,
-      pak0Present: true,
-      pak0Valid: true,
-      pak1Present: true,
-      pak1Valid: true,
-      pak2Present: true,
-      pak2Valid: false
+      packs: [.verified, .verified, .incomplete]
     )
 
     let readySnap = Q2NativeDepotSnapshot(
       depotExists: true,
-      expectedPaks: 3,
-      validPaks: 3,
-      presentPaks: 3,
-      requiredReady: true,
       totalBytes: 206_500_000,
       hasTempFiles: false,
       stable: true,
       extrasComplete: ["rogue", "xatrix", "ctf"],
       extrasPending: [],
       extrasBytes: 225_000_000,
-      pak0Present: true,
-      pak0Valid: true,
-      pak1Present: true,
-      pak1Valid: true,
-      pak2Present: true,
-      pak2Valid: true
+      packs: [.verified, .verified, .verified]
     )
 
     let samplePatchNotes = LauncherReleasesModel(
@@ -565,18 +547,39 @@ enum Q2NativeDrive {
       check("copied download_depot 2320 2321 command", state.copied == [Q2NativeArt.depotCommand] && model.copiedFeedback)
       check("opened steam://open/console", state.openedURLs == [Q2NativeArt.steamConsoleURL.absoluteString])
 
+      check("absent depot waits", model.depotSnapshot.packRows.allSatisfy { $0.statusText == "Waiting" })
       try? FileManager.default.createDirectory(at: baseq2, withIntermediateDirectories: true)
+      let lastPack = baseq2.appendingPathComponent("pak2.pak")
+      try? Data().write(to: lastPack)
+      check("empty file is downloading", wait(2, until: {
+        model.depotSnapshot.packRows.last?.statusText == "Downloading"
+      }))
+      try? FileManager.default.removeItem(at: lastPack)
       writePack(baseq2.appendingPathComponent("pak0.pak"), size: pak0Size, validDirectory: true)
       writePack(baseq2.appendingPathComponent("pak1.pak"), size: 256, validDirectory: true)
       _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("partial depot has no failed rows", !model.depotSnapshot.packRows.contains { $0.state == .failed })
       check("partial depot (pak0..pak1) does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
+      try? Data(repeating: 42, count: 256).write(to: lastPack)
+      check("newly written pack waits for stability", wait(2, until: {
+        model.depotSnapshot.packs.last == .invalid && model.depotSnapshot.packRows.last?.statusText == "Downloading"
+      }))
+      check("unchanged corrupt pack fails validation", wait(3, until: {
+        model.depotSnapshot.packRows.last?.statusText == "Invalid"
+      }))
+      let downloadingURL = baseq2.appendingPathComponent("pak2.pak.downloading")
+      FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
+      check("temporary file suppresses failure", wait(2, until: {
+        model.depotSnapshot.hasTempFiles && model.depotSnapshot.packRows.last?.statusText == "Downloading"
+      }))
+      try? FileManager.default.removeItem(at: downloadingURL)
       writePack(baseq2.appendingPathComponent("pak2.pak"), size: 256, validDirectory: false)
       _ = wait(1.5, until: { model.autoCloned || model.using })
+      check("preallocated pack is still downloading", model.depotSnapshot.packRows.last?.statusText == "Downloading")
       check("preallocated pak2.pak (zero directory) does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writePack(baseq2.appendingPathComponent("pak2.pak"), size: 256, validDirectory: true)
-      let downloadingURL = baseq2.appendingPathComponent("pak2.pak.downloading")
       FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
       _ = wait(1.5, until: { model.autoCloned || model.using })
       check("baseq2/.downloading temp file blocks import", !model.autoCloned && !model.using && model.phase == .depotGuide)

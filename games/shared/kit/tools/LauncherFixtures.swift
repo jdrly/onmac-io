@@ -7,11 +7,13 @@ enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
   case folderVerified = "folder-verified"
   case folderMissing = "folder-missing"
   case steamConsole = "steam-console"
+  case downloading = "downloading-wrapped"
   case importing = "importing"
   case ready = "ready"
   case sharewareReady = "shareware-ready"
   case playing = "playing"
   case updateAvailable = "update-available"
+  case fpsMenu = "fps-menu"
   case settingsGraphics = "settings-graphics"
   case settingsConfig = "settings-config"
   case settingsGame = "settings-game"
@@ -39,11 +41,13 @@ enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
     case .folderVerified: return "Verified"
     case .folderMissing: return "Missing file"
     case .steamConsole: return "Console"
+    case .downloading: return "Downloading"
     case .importing: return "Installing"
     case .ready: return "Ready"
     case .sharewareReady: return "Shareware"
     case .playing: return "Playing"
     case .updateAvailable: return "Update"
+    case .fpsMenu: return "FPS cap"
     case .settingsGraphics: return "Graphics"
     case .settingsConfig: return "Config"
     case .settingsGame: return "Game"
@@ -68,6 +72,10 @@ enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
 enum LauncherFixtures {
   static func navigation(for screen: LauncherFixtureScreen) -> LauncherNavigationState {
     switch screen {
+    case .fpsMenu:
+      let navigation = LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
+      navigation.settingsMenuID = "fps-cap"
+      return navigation
     case .settingsGraphics, .settingsSavedNotice:
       return LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
     case .settingsConfig, .configErrorModal:
@@ -187,10 +195,12 @@ enum LauncherFixtures {
       .folderMissing,
       .steamConsole,
       .importing,
+      .downloading,
       .ready,
       .playing,
       .updateAvailable,
       .settingsGraphics,
+      .fpsMenu,
       .settingsConfig,
       .settingsGame,
       .settingsUpdates,
@@ -275,6 +285,22 @@ enum LauncherFixtures {
         ]
       )
 
+    case .downloading:
+      return LauncherStageState(
+        status: LauncherStageStatus(indicator: .dash, label: "Shareware", badge: "nQuake"),
+        header: .heading("Downloading\nnQuake", trailingMetric: "86%"),
+        bodyText: "Keep Quake open while the game files download.",
+        progress: LauncherProgressBlock(
+          fraction: 0.86,
+          steps: [
+            LauncherProgressStep(id: "prepare", title: "Prepare the game folder", state: .done),
+            LauncherProgressStep(id: "download", title: "Download nQuake", state: .current),
+            LauncherProgressStep(id: "verify", title: "Verify shareware files", state: .pending),
+            LauncherProgressStep(id: "engine", title: "Prepare QuakeWorld", state: .pending),
+          ]
+        )
+      )
+
     case .importing, .installLogModal:
       return LauncherStageState(
         status: LauncherStageStatus(indicator: .dash, label: "Setup", badge: "Steam"),
@@ -316,7 +342,7 @@ enum LauncherFixtures {
         inlinePill: LauncherInlinePill(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes, action: {})
       )
 
-    case .ready, .settingsGraphics, .settingsConfig, .settingsGame, .settingsUpdates, .settingsRecovery,
+    case .ready, .fpsMenu, .settingsGraphics, .settingsConfig, .settingsGame, .settingsUpdates, .settingsRecovery,
          .settingsSavedNotice, .configErrorModal, .repairConfirmModal, .social, .legal, .licenseReader, .director:
       let fpsText = screen == .settingsSavedNotice ? "231 FPS" : "308 FPS"
       return LauncherStageState(
@@ -362,7 +388,7 @@ enum LauncherFixtures {
         secondary: LauncherSecondaryAction(title: "Back") {}
       )
 
-    case .importing, .installLogModal:
+    case .downloading, .importing, .installLogModal:
       return LauncherActionBar(
         primary: .button("Pause", icon: LauncherActionIcon("pause", placement: .leading)) {},
         secondary: LauncherSecondaryAction(title: "Show log") {}
