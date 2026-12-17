@@ -17,15 +17,18 @@ sites/
   hub/         onmac.io (live)
   quake/       quake.onmac.io + quake1..quakelive.onmac.io (gated off in deploy.yml until launch)
 social/        Launch posts, release announcements, and marketing drafts (see social/AGENTS.md)
+media/         Video production scripts, shotlists, and capture pipeline on Mac (see media/AGENTS.md)
 ```
 
-Each game under `games/<game>/` has its own `AGENTS.md`, `README.md`, renderer, patches, `app/` launcher, `release/` assets, `scripts/`, and GitHub Actions workflow under `.github/workflows/`. Websites and social follow `sites/AGENTS.md` and `social/AGENTS.md`.
+Each game under `games/<game>/` has its own `AGENTS.md`, `README.md`, renderer, patches, `app/` launcher, `release/` assets, `scripts/`, and GitHub Actions workflow under `.github/workflows/`. Websites, social, and video media follow `sites/AGENTS.md`, `social/AGENTS.md`, and `media/AGENTS.md`.
 
 ## Issue labels (Zeron dispatch lanes)
 
-- Game lanes: `game:quake1`, `game:quake2`, `game:quake3`, `game:quake-live` (optional `area:games` for cross-game tracking; `area:shared` for `games/shared/**`, which runs serialized because it triggers all four game CIs).
-- Web & Social lane: `area:web-social` (plus `area:web` or `area:social` sub-labels).
+- Game dev & releases (one dispatcher per game on `jd-ai-server`): `game:quake1`, `game:quake2`, `game:quake3`, `game:quake-live` (with `area:games`). Game dispatchers own engine/port dev and control 1.0.0+ releases.
+- Web & App dev (one dispatcher on `jd-ai-server`): `area:web-app` (sub-labels `area:web` for `sites/**`/`packages/**`, `area:launcher` + `area:shared` for the unified SwiftUI launcher across `games/shared/**` and `games/*/app/**`). Does not cut game releases.
+- Media creation (one dispatcher on MacBook Pro): `area:media` (with `area:social` for `media/**` and `social/**` video production & launch assets).
 - Workflow skip labels: `ready-for-human`, `needs-info`, `needs-triage`, `wontfix`.
+- Inter-dispatcher coordination: dispatchers talk to each other only when strictly necessary; rely on GitHub issues/PRs and `dispatch-wait` otherwise.
 
 ## Shared drivers stay external
 
