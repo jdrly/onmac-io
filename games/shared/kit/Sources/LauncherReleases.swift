@@ -1,0 +1,367 @@
+import Foundation
+import SwiftUI
+
+enum LauncherReleaseBadge: Equatable, Hashable, Sendable {
+  case available
+  case installed
+  case custom(String)
+
+  var title: String {
+    switch self {
+    case .available: return "AVAILABLE"
+    case .installed: return "INSTALLED"
+    case .custom(let label): return label.uppercased()
+    }
+  }
+
+  var isAccent: Bool {
+    if case .available = self { return true }
+    return false
+  }
+}
+
+struct LauncherReleaseNoteBlock: Identifiable, Equatable, Hashable, Sendable {
+  enum Kind: Equatable, Hashable, Sendable {
+    case heading(String)
+    case bullet(String)
+    case paragraph(String)
+  }
+
+  let id: Int
+  let kind: Kind
+}
+
+struct LauncherReleaseEntry: Identifiable, Equatable, Hashable, Sendable {
+  let id: String
+  let tagName: String
+  let version: String
+  let title: String
+  let badge: LauncherReleaseBadge?
+  let publishedAt: Date?
+  let url: URL
+  let blocks: [LauncherReleaseNoteBlock]
+
+  init(
+    id: String,
+    tagName: String,
+    version: String,
+    title: String,
+    badge: LauncherReleaseBadge? = nil,
+    publishedAt: Date? = nil,
+    url: URL,
+    blocks: [LauncherReleaseNoteBlock]
+  ) {
+    self.id = id
+    self.tagName = tagName
+    self.version = version
+    self.title = title
+    self.badge = badge
+    self.publishedAt = publishedAt
+    self.url = url
+    self.blocks = blocks
+  }
+}
+
+enum LauncherReleaseMarkdownParser {
+  static func parse(_ markdown: String) -> [LauncherReleaseNoteBlock] {
+    var blocks: [LauncherReleaseNoteBlock] = []
+    var paragraphLines: [String] = []
+    var nextID = 0
+
+    func flushParagraph() {
+      guard !paragraphLines.isEmpty else { return }
+      let joined = paragraphLines.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+      paragraphLines.removeAll()
+      if !joined.isEmpty {
+        blocks.append(LauncherReleaseNoteBlock(id: nextID, kind: .paragraph(cleanInline(joined))))
+        nextID += 1
+      }
+    }
+
+    for rawLine in markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
+      let line = rawLine.trimmingCharacters(in: .whitespaces)
+      if line.isEmpty {
+        flushParagraph()
+        continue
+      }
+      if line.hasPrefix("#") {
+        flushParagraph()
+        let heading = line.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)
+        if !heading.isEmpty {
+          blocks.append(LauncherReleaseNoteBlock(id: nextID, kind: .heading(cleanInline(heading))))
+          nextID += 1
+        }
+        continue
+      }
+      if let bulletText = stripBulletPrefix(line) {
+        flushParagraph()
+        if !bulletText.isEmpty {
+          blocks.append(LauncherReleaseNoteBlock(id: nextID, kind: .bullet(cleanInline(bulletText))))
+          nextID += 1
+        }
+        continue
+      }
+      paragraphLines.append(line)
+    }
+    flushParagraph()
+    return blocks
+  }
+
+  private static func stripBulletPrefix(_ line: String) -> String? {
+    for prefix in ["- ", "* ", "\u{2022} "] {
+      if line.hasPrefix(prefix) {
+        return String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+      }
+    }
+    return nil
+  }
+
+  private static func cleanInline(_ text: String) -> String {
+    var result = text
+    result = result.replacingOccurrences(of: "**", with: "")
+    result = result.replacingOccurrences(of: "__", with: "")
+    result = result.replacingOccurrences(of: "`", with: "")
+    return result
+  }
+}
+
+enum LauncherReleasesState: Equatable, Sendable {
+  case idle
+  case loading(cached: [LauncherReleaseEntry] = [])
+  case loaded(entries: [LauncherReleaseEntry], stale: Bool = false)
+  case empty
+  case failed(message: String, cached: [LauncherReleaseEntry] = [])
+}
+
+struct LauncherReleasesModel {
+  let state: LauncherReleasesState
+  let installedVersion: String?
+  let offeredVersion: String?
+  let githubURL: URL
+  let onRetry: (@MainActor () -> Void)?
+
+  init(
+    state: LauncherReleasesState,
+    installedVersion: String? = nil,
+    offeredVersion: String? = nil,
+    githubURL: URL,
+    onRetry: (@MainActor () -> Void)? = nil
+  ) {
+    self.state = state
+    self.installedVersion = installedVersion
+    self.offeredVersion = offeredVersion
+    self.githubURL = githubURL
+    self.onRetry = onRetry
+  }
+}
+
+struct LauncherReleasesDrawerView: View {
+  let profile: LauncherProfile
+  let model: LauncherReleasesModel
+  let width: CGFloat
+  let height: CGFloat
+  let focus: FocusState<LauncherFocusTarget?>.Binding
+  let onOpenURL: @MainActor (URL) -> Void
+  let onClose: @MainActor () -> Void
+
+  @Environment(\.launcherPalette) private var palette
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  private var footerCaption: String? {
+    guard let installed = model.installedVersion, !installed.isEmpty else { return nil }
+    return "Installed version \(installed)"
+  }
+
+  var body: some View {
+    LauncherDrawerShell(
+      title: "Patch notes",
+      headerBadge: profile.displayName,
+      footerCaption: footerCaption,
+      width: width,
+      height: height,
+      focus: focus,
+      onClose: onClose,
+      bodyContent: {
+        VStack(alignment: .leading, spacing: 20) {
+          switch model.state {
+          case .idle:
+            loadingBanner("Loading release notes...")
+
+          case .loading(let cached):
+            loadingBanner(cached.isEmpty ? "Loading release notes..." : "Refreshing release notes...")
+            if !cached.isEmpty {
+              releasesList(cached)
+            }
+
+          case .loaded(let entries, let stale):
+            if stale {
+              statusBanner(
+                symbolName: "clock.arrow.circlepath",
+                tone: .warning,
+                text: "Showing cached release notes.",
+                retry: model.onRetry
+              )
+            }
+            if entries.isEmpty {
+              emptyState
+            } else {
+              releasesList(entries)
+            }
+
+          case .empty:
+            emptyState
+
+          case .failed(let message, let cached):
+            statusBanner(
+              symbolName: "exclamationmark.triangle",
+              tone: .danger,
+              text: message,
+              retry: model.onRetry
+            )
+            if !cached.isEmpty {
+              releasesList(cached)
+            }
+          }
+        }
+      },
+      footerTrailing: {
+        LauncherDrawerFooterButton(
+          title: "View on GitHub",
+          symbolName: "arrow.up.right",
+          action: { onOpenURL(model.githubURL) }
+        )
+      }
+    )
+  }
+
+  private func loadingBanner(_ message: String) -> some View {
+    HStack(spacing: 10) {
+      LauncherSpinnerView(size: 14, color: palette.accent)
+      Text(message)
+        .font(.system(size: 13.5, weight: .medium))
+        .foregroundStyle(palette.textMuted)
+    }
+    .padding(.vertical, 8)
+  }
+
+  private var emptyState: some View {
+    LauncherDrawerCard {
+      VStack(alignment: .leading, spacing: 12) {
+        Text("No release notes available for \(profile.displayName) yet.")
+          .font(.system(size: 13.5, weight: .regular))
+          .foregroundStyle(palette.textMuted)
+          .fixedSize(horizontal: false, vertical: true)
+        if let onRetry = model.onRetry {
+          Button("Try again", action: onRetry)
+            .buttonStyle(LauncherDrawerPillButtonStyle())
+        }
+      }
+      .padding(LauncherShellMetrics.cardInset)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func statusBanner(
+    symbolName: String,
+    tone: LauncherTone,
+    text: String,
+    retry: (@MainActor () -> Void)?
+  ) -> some View {
+    LauncherDrawerCard {
+      HStack(alignment: .center, spacing: 12) {
+        Image(systemName: symbolName)
+          .font(.system(size: 15, weight: .medium))
+          .foregroundStyle(tone.color(in: palette))
+          .accessibilityHidden(true)
+        Text(text)
+          .font(.system(size: 13, weight: .regular))
+          .lineSpacing(2)
+          .foregroundStyle(palette.textPrimary)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if let retry {
+          Button("Try again", action: retry)
+            .buttonStyle(LauncherDrawerPillButtonStyle())
+        }
+      }
+      .padding(LauncherShellMetrics.cardInset)
+    }
+  }
+
+  private func releasesList(_ entries: [LauncherReleaseEntry]) -> some View {
+    VStack(alignment: .leading, spacing: 20) {
+      ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+        if index > 0 {
+          Rectangle()
+            .fill(palette.hairline(increasedContrast: contrast == .increased))
+            .frame(height: 1)
+        }
+        LauncherReleaseEntryView(entry: entry)
+      }
+    }
+  }
+}
+
+private struct LauncherReleaseEntryView: View {
+  let entry: LauncherReleaseEntry
+
+  @Environment(\.launcherPalette) private var palette
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(entry.title)
+          .font(.custom(Kit.displayFont, fixedSize: 24))
+          .foregroundStyle(palette.textPrimary)
+          .accessibilityAddTraits(.isHeader)
+
+        if let badge = entry.badge {
+          Text(badge.title)
+            .font(.custom(Kit.displayFont, fixedSize: 13))
+            .tracking(1.1)
+            .foregroundStyle(badge.isAccent ? palette.accent : palette.textMuted)
+        }
+      }
+
+      if entry.blocks.isEmpty {
+        Text("No details provided for this release.")
+          .font(.system(size: 13.5, weight: .regular))
+          .foregroundStyle(palette.textMuted)
+      } else {
+        VStack(alignment: .leading, spacing: 9) {
+          ForEach(entry.blocks) { block in
+            switch block.kind {
+            case .heading(let heading):
+              Text(heading)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
+                .padding(.top, 4)
+            case .bullet(let text):
+              HStack(alignment: .top, spacing: 10) {
+                Circle()
+                  .fill(palette.accent)
+                  .frame(width: 4.5, height: 4.5)
+                  .padding(.top, 7)
+                  .accessibilityHidden(true)
+                Text(text)
+                  .font(.system(size: 13.5, weight: .regular))
+                  .lineSpacing(3)
+                  .foregroundStyle(palette.textMuted)
+                  .fixedSize(horizontal: false, vertical: true)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            case .paragraph(let text):
+              Text(text)
+                .font(.system(size: 13.5, weight: .regular))
+                .lineSpacing(3)
+                .foregroundStyle(palette.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+          }
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
