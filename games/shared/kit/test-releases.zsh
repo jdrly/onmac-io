@@ -4,6 +4,9 @@ set -euo pipefail
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 if (( $# )); then set -- "${1:A}"; fi
 cd "${0:A:h}"
+zsh ../applauncher/test-session.zsh
+zsh ../applauncher/test-recovery.zsh
+python3 ../applauncher/tests/transfer.py
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 sources=(Sources/{Backend,Controls,Rows,Theme,Tokens,Window}.swift)

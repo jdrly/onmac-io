@@ -94,7 +94,7 @@ struct Gallery: View {
         VStack(alignment: .leading, spacing: 16) {
           Panel {
             StepRow(title: "Wine, to run Windows programs", detail: "126 MB download", state: .done)
-            StepRow(title: "Graphics on Metal", state: .current, progress: (62 << 20, 126 << 20))
+            StepRow(title: "Graphics", state: .current, progress: (62 << 20, 126 << 20))
             StepRow(title: "Steam, from Valve", state: .failed,
                     failure: "Steam's installer could not be downloaded. Check the network connection.")
             StepRow(title: "The game, in Steam", detail: "You sign in and install it there", state: .pending)
