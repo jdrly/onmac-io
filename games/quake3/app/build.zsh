@@ -11,7 +11,7 @@ cp "$shared"/kit/Resources/Fonts/*.ttf "$build/Resources/Fonts/"
 [[ ! -f "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] || cp "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$build/Resources/Licenses/BarlowCondensed-OFL.txt"
 [[ ! -f "$shared/applauncher/LICENSE" ]] || cp "$shared/applauncher/LICENSE" "$build/Resources/Licenses/applauncher-LGPL-2.1.txt"
 [[ ! -f "$repo/work/q3-native/src/quake3e/COPYING.txt" ]] || cp "$repo/work/q3-native/src/quake3e/COPYING.txt" "$build/Resources/Licenses/Quake3e-GPL-2.0.txt"
-[[ ! -f "$repo/work/q3-native/src/sdl3/LICENSE.txt" ]] || cp "$repo/work/q3-native/src/sdl3/LICENSE.txt" "$build/Resources/Licenses/SDL3-zlib.txt"
+[[ ! -f "$repo/work/q3-native/src/SDL/LICENSE.txt" ]] || cp "$repo/work/q3-native/src/SDL/LICENSE.txt" "$build/Resources/Licenses/SDL3-zlib.txt"
 
 bg="$here/Resources/Art/q3-background.jpg"
 logo="$here/Resources/Art/q3-logo.png"

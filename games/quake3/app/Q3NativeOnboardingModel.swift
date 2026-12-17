@@ -10,7 +10,6 @@ enum Q3NativeArt {
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
   static let steamBundleID = "com.valvesoftware.steam"
-  static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake III Arena is a trademark of id Software LLC."
 }
 
 @MainActor
@@ -1385,9 +1384,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       let result = await Backend.run(script: script, arguments: ["import-config", sourceDir], environment: env)
       importingConfig = false
       let ok = (result.code == 0)
-      if ok {
-        configNotice = "Imported"
-      } else {
+      if !ok {
         configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
       }
       let generation = prefsGeneration

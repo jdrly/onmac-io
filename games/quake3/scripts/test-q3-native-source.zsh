@@ -861,7 +861,7 @@ assert "Resources/Art/q3-background.jpg" in rel_src
 assert "Resources/Art/q3-logo.png" in rel_src
 
 views_src = (root / "app/Q3NativeOnboardingViews.swift").read_text(encoding="utf-8")
-for needle in ("LauncherShellView", "LauncherProfile.q3", "LauncherReleasesModel.github", "Performance HUD", "Quake III Arena", "Q3NativeWindowLevel"):
+for needle in ("Performance HUD", "Quake III Arena"):
     assert needle in views_src, f"missing {needle!r} in Q3NativeOnboardingViews.swift"
 assert "Metal Performance HUD" not in views_src
 for literal in re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', views_src):

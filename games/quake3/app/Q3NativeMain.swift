@@ -577,6 +577,13 @@ enum Q3NativeDrive {
       check("activateWindow not called while waiting in depotGuide", state.activatedCount == 0)
 
       try? FileManager.default.removeItem(at: downloadingURL)
+      if ProcessInfo.processInfo.environment["FIRSTSTART_FAIL_DEPOT_ONCE"] == "1" {
+        let failed = wait(10, until: { model.problem != nil && !model.using })
+        check("failed depot import stays in depotGuide with problem set", failed && model.phase == .depotGuide(.baseq3) && !model.autoCloned)
+        _ = wait(1.5, until: { model.using || model.autoCloned })
+        check("afterFailure guard prevents immediate retry loop on unchanged depot", !model.using && !model.autoCloned && model.phase == .depotGuide(.baseq3))
+        model.retryDepotImport(for: .baseq3)
+      }
       let cloned = wait(15, until: { model.autoCloned && model.readyOn == .depot && model.phase == .choices })
       check("live watcher auto-clones once all 9 valid ZIP paks stabilize", cloned)
       check("activateWindow called once when depot auto-import returns to choices", state.activatedCount == 1)
@@ -915,6 +922,13 @@ enum Q3NativeDrive {
           Q3NativeFastPath.evaluate(status: legacy250Skip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: false, frameCap: .fps125, mod: "baseq3", debugLogging: false))
     check("skip_launcher=1 falls back to baseq3 when saved mod is no longer installed",
           Q3NativeFastPath.evaluate(status: uninstalledModSkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: false, frameCap: .uncapped, mod: "baseq3", debugLogging: false))
+    check("Q3 profile retains displayName, gameID, and releasePrefix",
+          Q3NativeBundleMetadata.profile.displayName == "Quake III Arena" &&
+            Q3NativeBundleMetadata.profile.gameID == "quake3" &&
+            Q3NativeBundleMetadata.profile.releasePrefix == "quake3-v")
+    check("proDefaultsApplied reflects saved backend state",
+          !Q3NativeOnboardingModel(status: [:]).proDefaultsApplied &&
+            Q3NativeOnboardingModel(status: ["pro_defaults_applied": "1"]).proDefaultsApplied)
 
     let cpmaProbeDir = FileManager.default.temporaryDirectory
       .appendingPathComponent("q3n-cpma-hud-\(ProcessInfo.processInfo.processIdentifier)")
