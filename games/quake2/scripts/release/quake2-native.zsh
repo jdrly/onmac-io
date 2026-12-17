@@ -12,7 +12,7 @@ ENTITLEMENTS_APP=0
 
 PUBLIC_FILES=release
 PUBLIC_OWN=(q2 q2-metal q2-native quake2 quake2-native)
-PUBLIC_ART=(docs/design-assets/q2-steam-library-hero.jpg docs/design-assets/q2-steam-logo.png)
+PUBLIC_ART=(app/Resources/Art/q2-background.jpg app/Resources/Art/q2-logo.png docs/design-assets/q2-steam-library-hero.jpg docs/design-assets/q2-steam-logo.png)
 PUBLIC_GLMT=0
 PUBLIC_PATHS=(
   .gitignore
@@ -102,6 +102,8 @@ PUBLIC_NEED=(
   ../shared/scripts/sparkle.zsh
   app/build.zsh
   app/test-handover.zsh
+  app/Resources/Art/q2-background.jpg
+  app/Resources/Art/q2-logo.png
   release/release-notes/$APP_VERSION.md
   release/AppIcon.icon/icon.json
   release/AppIcon.icon/Assets/crescent.svg
@@ -169,9 +171,12 @@ release_check() {
            Resources/Assets.car Resources/AppIcon.icns \
            Resources/VERSION Resources/launcher.conf Resources/first-start.conf \
            Resources/scripts/q2-metal.zsh Resources/scripts/common.zsh Resources/scripts/platform.zsh \
-           Resources/Art/q2-steam-library-hero.jpg Resources/Art/q2-steam-logo.png; do
+           Resources/Art/q2-background.jpg Resources/Art/q2-logo.png; do
     [[ -s "$app/Contents/$f" ]] || print -r -- "the bundle has no Contents/$f"
   done
+  local -a art_files=("$app"/Contents/Resources/Art/*(N.:t))
+  [[ "${(j:,:)${(@o)art_files}}" == "q2-background.jpg,q2-logo.png" ]] ||
+    print -r -- "unexpected Contents/Resources/Art contents: ${art_files[*]:-none}"
   for f in $LICENSES; do
     [[ -s "$app/Contents/Resources/Licenses/$f" ]] || print -r -- "the bundle has no Contents/Resources/Licenses/$f"
   done

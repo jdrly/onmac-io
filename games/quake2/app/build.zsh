@@ -6,19 +6,24 @@ shared="${repo:h}/shared"
 [[ "$(uname -s)" == Darwin ]] || { print -u2 "this builds on a Mac"; exit 1; }
 build="$here/.build"
 rm -rf "$build/Resources"
-mkdir -p "$build/Resources/Fonts" "$build/Resources/Art"
+mkdir -p "$build/Resources/Fonts" "$build/Resources/Art" "$build/Resources/Licenses"
 cp "$shared"/kit/Resources/Fonts/*.ttf "$build/Resources/Fonts/"
+[[ ! -f "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] || cp "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$build/Resources/Licenses/BarlowCondensed-OFL.txt"
+[[ ! -f "$shared/applauncher/LICENSE" ]] || cp "$shared/applauncher/LICENSE" "$build/Resources/Licenses/applauncher-LGPL-2.1.txt"
+[[ ! -f "$repo/LICENSE" ]] || cp "$repo/LICENSE" "$build/Resources/Licenses/Q2PRO-GPL-2.0.txt"
+[[ ! -f "$repo/assets/q2-hud/fonts/OFL.txt" ]] || cp "$repo/assets/q2-hud/fonts/OFL.txt" "$build/Resources/Licenses/NotoSansMono-OFL.txt"
+for f in ChakraPetch RussoOne Rajdhani; do
+  [[ ! -f "$repo/assets/q2-hud/fonts/${f}-OFL.txt" ]] || cp "$repo/assets/q2-hud/fonts/${f}-OFL.txt" "$build/Resources/Licenses/${f}-OFL.txt"
+done
 
-hero="$repo/docs/design-assets/q2-steam-library-hero.jpg"
-logo="$repo/docs/design-assets/q2-steam-logo.png"
-art_status="typographic header"
-if [[ -f "$hero" && -f "$logo" ]]; then
-  cp "$hero" "$logo" "$build/Resources/Art/"
-  art_status="q2 art"
-elif [[ -f "$hero" || -f "$logo" ]]; then
-  print -u2 "docs/design-assets has one of q2's two pictures and not the other"
+bg="$here/Resources/Art/q2-background.jpg"
+logo="$here/Resources/Art/q2-logo.png"
+[[ -f "$bg" && -f "$logo" ]] || {
+  print -u2 "missing Q2 launcher artwork in $here/Resources/Art (expected q2-background.jpg and q2-logo.png)"
   exit 1
-fi
+}
+cp "$bg" "$logo" "$build/Resources/Art/"
+art_status="q2 art"
 
 if [[ -n "${Q2N_SPARKLE:-}" ]]; then
   sparkle="$Q2N_SPARKLE"
@@ -34,6 +39,7 @@ fi
   print -u2 "no Sparkle.framework in $sparkle: set Q2N_SPARKLE=<unpacked archive> or run scripts/release/sparkle.zsh"
   exit 1
 }
+[[ ! -f "$sparkle/LICENSE" ]] || cp "$sparkle/LICENSE" "$build/Resources/Licenses/Sparkle-LICENSE.txt"
 
 rm -rf "$build/Frameworks"
 mkdir -p "$build/Frameworks"
@@ -52,6 +58,18 @@ if [[ "${Q2N_SWIFT6:-1}" != 0 ]]; then
   swift_flags+=(-swift-version 6 -warnings-as-errors)
 fi
 
+kit_sources=(
+  "$shared/kit/Sources/Backend.swift"
+  "$shared/kit/Sources/Controls.swift"
+  "$shared/kit/Sources/Rows.swift"
+  "$shared/kit/Sources/Theme.swift"
+  "$shared/kit/Sources/Tokens.swift"
+  "$shared/kit/Sources/Window.swift"
+)
+while IFS= read -r src; do
+  [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
+done < "$shared/kit/launcher-sources.list"
+
 build_log="$build/swiftc.log"
 swiftc "${swift_flags[@]}" \
   -import-objc-header "$shared/applauncher/applauncher_handover.h" \
@@ -59,12 +77,7 @@ swiftc "${swift_flags[@]}" \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   -o "$build/FirstStart" \
-  "$shared/kit/Sources/Backend.swift" \
-  "$shared/kit/Sources/Controls.swift" \
-  "$shared/kit/Sources/Rows.swift" \
-  "$shared/kit/Sources/Theme.swift" \
-  "$shared/kit/Sources/Tokens.swift" \
-  "$shared/kit/Sources/Window.swift" \
+  "${kit_sources[@]}" \
   "$here/Q2NativeUpdates.swift" \
   "$here/Q2NativeOnboardingModel.swift" \
   "$here/Q2NativeOnboardingViews.swift" \

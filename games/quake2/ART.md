@@ -1,21 +1,32 @@
 # Quake II Native artwork
 
-The [GPL](LICENSE) and [LGPL](glmt/LICENSE) cover code. They grant no rights to the artwork
-or trademarks below. Quake II is a trademark of id Software LLC. Bethesda Softworks publishes
-the game. This project is unofficial.
+The code in this repository is under its open source licences (Q2PRO under [GPL-2.0](LICENSE)
+and `applauncher` under [LGPL-2.1](../shared/applauncher/LICENSE)). Those licences grant no
+rights to the artwork or trademarks below. Quake II is a trademark of id Software LLC.
+Bethesda Softworks publishes the game. This project is unofficial and is not made, endorsed,
+or supported by id Software or Bethesda.
 
-## Setup window
+## Launcher artwork (bundled in `Quake II Native.app`)
 
-The [setup window build](app/games/q2native/build.zsh) stages two unchanged Steam library
-assets for Quake II (app 2320) in `Contents/Resources/Art`. They belong to id Software LLC
-and were retrieved from Steam on 2026-11-24.
+The [launcher build](app/build.zsh) copies only `q2-background.jpg` and `q2-logo.png` into
+`app/.build/Resources/Art/`, and [`scripts/q2-metal.zsh`](scripts/q2-metal.zsh) stages only
+that pair into `Contents/Resources/Art/`. Neither file is under this repository's open source
+licences.
 
-| File | What it is | Where it came from |
+| File | What it is | Origin & SHA-256 |
 |---|---|---|
-| `docs/design-assets/q2-steam-library-hero.jpg` | Steam's library picture for Quake II (app 2320), 1920 by 620. The window's header shows a crop of it. | `https://shared.steamstatic.com/store_item_assets/steam/apps/2320/library_hero.jpg`, fetched 2026-11-24, unchanged |
-| `docs/design-assets/q2-steam-logo.png` | Steam's library logo for Quake II, 1280 by 720. The wordmark in the window's header. | `https://shared.steamstatic.com/store_item_assets/steam/apps/2320/logo_2x.png`, fetched 2026-11-24, unchanged |
+| `app/Resources/Art/q2-background.jpg` | Full-bleed Quake II launcher painting (`01-impact-on-stroggos.jpg`). | `docs/designs/quake-ii-art-studies/01-impact-on-stroggos.jpg`, SHA-256 `0814a575578bebc11a13244503a9ce23aba073f5d2fcf2111033c9e4a7075d7f` |
+| `app/Resources/Art/q2-logo.png` | Transparent Quake II title wordmark (`q2-title.png`). | `docs/designs/preview/public/art/q2-title.png`, SHA-256 `d816172ad52c601240b7d9d6146932009bebabbfb92f68502012f22c39fb62bb` |
 
-The README also uses the library picture.
+## Retained reference Steam assets (not bundled by the launcher)
+
+Two unchanged Steam library assets for Quake II (app 2320) belong to id Software LLC and are
+kept in the repository for reference (the README uses the library picture).
+
+| File | What it is | Origin & SHA-256 |
+|---|---|---|
+| `docs/design-assets/q2-steam-library-hero.jpg` | Steam's library picture for Quake II (app 2320), 1920 by 620. Used in `README.md`. | `https://shared.steamstatic.com/store_item_assets/steam/apps/2320/library_hero.jpg`, fetched 2026-11-24, unchanged, SHA-256 `fcd199ad3926801f0b0ca61d4a17e856692b39d9b8ee77b177c64bb52118887e` |
+| `docs/design-assets/q2-steam-logo.png` | Steam's library logo for Quake II, 1280 by 720. | `https://shared.steamstatic.com/store_item_assets/steam/apps/2320/logo_2x.png`, fetched 2026-11-24, unchanged, SHA-256 `22d3c5fb79d0f6f46bf67d9957d766d3c348aebf4233e6c4d48656559c4a4ff1` |
 
 ## App icon
 

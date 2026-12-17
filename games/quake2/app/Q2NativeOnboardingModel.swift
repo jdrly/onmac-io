@@ -12,23 +12,6 @@ enum Q2NativeArt {
   static let pak0FullSize: Int64 = 183_997_730
   static let depotDownloadBytes: Int64 = 3_957_274_288
   static let extrasOrder = ["rogue", "xatrix", "ctf"]
-
-  /// Measured from docs/design-assets: q2-steam-library-hero.jpg is 1920x620 (cover-fit into 760x176),
-  /// q2-steam-logo.png is 1280x720 with non-transparent bounds 74,305..1213,428 (1140x124) scaled to 28pt height.
-  static let header = HeaderArt(
-    name: name,
-    hero: ArtPlacement(
-      file: "q2-steam-library-hero.jpg",
-      box: CGRect(x: 0, y: 0, width: 760, height: 176),
-      image: CGRect(x: 0, y: -34.708, width: 760, height: 245.417)
-    ),
-    logo: ArtPlacement(
-      file: "q2-steam-logo.png",
-      box: CGRect(x: 24, y: 118, width: 257.419, height: 28),
-      image: CGRect(x: -16.710, y: -68.871, width: 289.032, height: 162.581)
-    )
-  )
-
   static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake II is a trademark of id Software LLC."
 
   static func extraDisplayName(for id: String) -> String {
@@ -91,6 +74,12 @@ struct Q2NativeDepotSnapshot: Equatable, Sendable {
   var extrasComplete: [String] = []
   var extrasPending: [String] = []
   var extrasBytes: Int64 = 0
+  var pak0Present: Bool? = nil
+  var pak0Valid: Bool? = nil
+  var pak1Present: Bool? = nil
+  var pak1Valid: Bool? = nil
+  var pak2Present: Bool? = nil
+  var pak2Valid: Bool? = nil
 
   var filesReady: Bool {
     expectedPaks > 0 && requiredReady && !hasInvalidPaks && !hasTempFiles
@@ -280,19 +269,38 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
 
     for idx in 0..<3 {
       let fileName = "pak\(idx).pak"
+      let present: Bool
+      let valid: Bool
       if let pakURL = locateFile(named: fileName, in: searchDirs),
          let info = statInfo(pakURL) {
+        present = true
         presentCount += 1
         totalBytes += info.size
         stamps.append((info.size, info.mtime))
         let requiredSize: Int64? = (idx == 0) ? expectedPak0Size : nil
         if Self.hasCompletePak(pakURL, fileSize: info.size, expectedSize: requiredSize) {
+          valid = true
           validCount += 1
         } else {
+          valid = false
           invalidCount += 1
         }
       } else {
+        present = false
+        valid = false
         stamps.append((-1, -1))
+      }
+      let effectiveValid = snap.hasTempFiles ? false : valid
+      switch idx {
+      case 0:
+        snap.pak0Present = present
+        snap.pak0Valid = effectiveValid
+      case 1:
+        snap.pak1Present = present
+        snap.pak1Valid = effectiveValid
+      default:
+        snap.pak2Present = present
+        snap.pak2Valid = effectiveValid
       }
     }
 
@@ -856,6 +864,8 @@ final class Q2NativeOnboardingModel: ObservableObject {
   var detectedConfigLabel: String? { nonEmpty(status["detected_config_label"]) }
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
+  var gameDataDir: String? { nonEmpty(status["data"]) }
+  var hasScript: Bool { script != nil || preview }
 
   func start() {
     guard !preview else { return }
@@ -1154,8 +1164,27 @@ final class Q2NativeOnboardingModel: ObservableObject {
   }
 
   func importDetectedConfig(completion: (@MainActor (Bool) -> Void)? = nil) {
-    guard !preview, !isConfigBusy, !fetching, playing == nil, let script,
-          let sourceDir = detectedConfigDir else {
+    guard let sourceDir = detectedConfigDir else {
+      completion?(false)
+      return
+    }
+    importConfig(from: sourceDir, completion: completion)
+  }
+
+  func chooseConfigFolder() {
+    guard !preview, !isConfigBusy, !fetching, playing == nil else { return }
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.message = "Choose a Quake II config folder or .cfg file."
+    panel.prompt = "Import"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    importConfig(from: url.path)
+  }
+
+  private func importConfig(from sourceDir: String, completion: (@MainActor (Bool) -> Void)? = nil) {
+    guard !preview, !isConfigBusy, !fetching, playing == nil, let script else {
       completion?(false)
       return
     }
@@ -1264,6 +1293,12 @@ final class Q2NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func selectSourceOnly(_ source: Source) {
+    guard playing == nil, !fetching else { return }
+    choice = source
+    problem = nil
+  }
+
   func select(_ source: Source) {
     guard playing == nil, !fetching else { return }
     choice = source
@@ -1351,6 +1386,14 @@ final class Q2NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func showSteamApp() {
+    guard !preview else { return }
+    problem = nil
+    if !openSteamApp() {
+      problem = "Steam was not found in Applications. Install Steam first."
+    }
+  }
+
   func triggerOpenSteam() {
     guard !preview else { return }
     problem = nil
@@ -1358,6 +1401,25 @@ final class Q2NativeOnboardingModel: ObservableObject {
     if !openSteamApp() {
       openingSteam = false
       problem = "Steam was not found in Applications. Install Steam first."
+    }
+  }
+
+  func retryDepotImport() {
+    guard !preview, phase == .depotGuide, depotSnapshot.allReady, !using, !fetching else { return }
+    autoCloneTriggered = true
+    watcher?.stop()
+    watcher = nil
+    runImport(.depot, depotOverride: depotSnapshot.depotURL) { [weak self] ok in
+      guard let self else { return }
+      if ok {
+        self.depotSnapshot = Q2NativeDepotSnapshot()
+        self.openedOn = .depot
+        self.autoCloned = true
+        self.phase = .choices
+        self.activateWindow()
+      } else {
+        self.autoCloneTriggered = false
+      }
     }
   }
 

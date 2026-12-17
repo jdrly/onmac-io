@@ -280,7 +280,7 @@ jobs:
       - name: Sandboxed bundle, launcher, cfg parity, and work/q2 isolation tests
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/test-q2-metal-bundle.zsh | tee "$RUNNER_TEMP/q2m-bundle-test.out"
-      - name: "Build FirstStart Swift 6 window (zero warnings), render 13 PNGs, and verify 1520px width"
+      - name: "Build FirstStart Swift 6 window (zero warnings), render 23 PNGs, and verify 2200px width"
         run: |
           zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
           expected=(
@@ -297,13 +297,23 @@ jobs:
             q2n-11-launch-options-debug-and-imported-config
             q2n-12-importing-and-problems
             q2n-13-config-applied
+            q2n-14-welcome
+            q2n-15-settings-config
+            q2n-16-settings-game
+            q2n-17-settings-updates
+            q2n-18-settings-recovery
+            q2n-19-social
+            q2n-20-legal
+            q2n-21-license-reader
+            q2n-22-update-available
+            q2n-23-patch-notes
           )
           for name in "${expected[@]}"; do
             png="$RUNNER_TEMP/q2n-renders/${name}.png"
             test -s "$png"
             w=$(sips -g pixelWidth "$png" | awk '/pixelWidth:/ { print $2 }')
             echo "${name}.png: width=${w}"
-            test "$w" = "1520"
+            test "$w" = "2200"
           done
       - name: Upload FirstStart render PNGs (CI artefact only)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -558,7 +568,7 @@ jobs:
               "$res/Licenses/zlib-ng-LICENSE.md" "$res/Licenses/libpng-LICENSE.txt" \
               "$res/Licenses/applauncher-LGPL-2.1.txt" "$res/Licenses/BarlowCondensed-OFL.txt" \
               "$res/Licenses/Sparkle-LICENSE.txt" \
-              "$res/Art/q2-steam-library-hero.jpg" "$res/Art/q2-steam-logo.png"; do
+              "$res/Art/q2-background.jpg" "$res/Art/q2-logo.png"; do
               test -s "$f" || { echo "MISSING: $f" >&2; exit 1; }
             done
             test -d "$app/Contents/Frameworks/Sparkle.framework"

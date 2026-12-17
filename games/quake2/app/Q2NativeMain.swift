@@ -44,7 +44,7 @@ struct Q2NativeApp: App {
     Window(Q2NativeArt.name, id: "first-start") {
       Q2NativeOnboardingWindow(model: model)
         .underTitleBar()
-        .containerBackground(Theme.q2.bg, for: .window)
+        .containerBackground(LauncherProfile.q2.palette.base, for: .window)
         .preferredColorScheme(.dark)
         .onAppear {
           model.start()
@@ -55,7 +55,11 @@ struct Q2NativeApp: App {
         }
     }
     .windowStyle(.hiddenTitleBar)
-    .windowResizability(.contentSize)
+    .defaultSize(
+      width: LauncherShellMetrics.referenceWidth,
+      height: LauncherShellMetrics.referenceHeight
+    )
+    .windowResizability(.contentMinSize)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandGroup(replacing: .newItem) {}
@@ -314,7 +318,13 @@ enum Q2NativeRender {
       stable: false,
       extrasComplete: ["rogue"],
       extrasPending: ["xatrix"],
-      extrasBytes: 112_000_000
+      extrasBytes: 112_000_000,
+      pak0Present: true,
+      pak0Valid: true,
+      pak1Present: true,
+      pak1Valid: true,
+      pak2Present: true,
+      pak2Valid: false
     )
 
     let readySnap = Q2NativeDepotSnapshot(
@@ -328,30 +338,149 @@ enum Q2NativeRender {
       stable: true,
       extrasComplete: ["rogue", "xatrix", "ctf"],
       extrasPending: [],
-      extrasBytes: 225_000_000
+      extrasBytes: 225_000_000,
+      pak0Present: true,
+      pak0Valid: true,
+      pak1Present: true,
+      pak1Valid: true,
+      pak2Present: true,
+      pak2Valid: true
+    )
+
+    let samplePatchNotes = LauncherReleasesModel(
+      state: .loaded(entries: [
+        LauncherReleaseEntry(
+          id: "quake2-v1.0.1",
+          tagName: "quake2-v1.0.1",
+          version: "1.0.1",
+          title: "Quake II 1.0.1",
+          badge: .available,
+          url: LauncherProfile.q2.releasesFallbackURL,
+          blocks: LauncherReleaseMarkdownParser.parse(
+            "- Find Drop Slugs, Q2Stats and Q2Servers in Social.\n- See your FPS cap and active preset before launching Quake II.\n- Read patch notes before installing an update."
+          )
+        ),
+        LauncherReleaseEntry(
+          id: "quake2-v1.0.0",
+          tagName: "quake2-v1.0.0",
+          version: "1.0.0",
+          title: "Quake II 1.0.0",
+          badge: .installed,
+          url: LauncherProfile.q2.releasesFallbackURL,
+          blocks: LauncherReleaseMarkdownParser.parse(
+            "- Import Quake II from Steam or an existing folder.\n- Play the free 1998 demo or import Ground Zero, The Reckoning and CTF.\n- Run Q2PRO natively on Apple silicon.\n- Set the frame cap to 240, 125 FPS or Uncapped."
+          )
+        ),
+      ]),
+      installedVersion: "1.0.0",
+      offeredVersion: "1.0.1",
+      githubURL: LauncherProfile.q2.releasesFallbackURL
     )
 
     typealias M = Q2NativeOnboardingModel
-    let states: [(String, Q2NativeOnboardingModel)] = [
-      ("q2n-1-first-launch-depot", M(status: empty, choice: .depot, phase: .choices, steamApp: .running)),
-      ("q2n-2-depot-guide-watching", M(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)),
-      ("q2n-3-depot-guide-copying", M(status: copyingDepot, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: readySnap, using: true)),
-      ("q2n-4-ready-depot", M(status: readyDepot.merging(["home_config_present": "yes", "pref_config_preset": "default"]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)),
-      ("q2n-5-ready-with-extras", M(status: readyWithExtras, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ("q2n-6-extras-found", M(status: extrasFound, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ("q2n-7-existing-install-found", M(status: existingInstallFound, choice: .steam, phase: .choices, steamApp: .running)),
-      ("q2n-8-folder-missing-pak", M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No Quake II files (baseq2/pak0.pak) in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running)),
-      ("q2n-9-steam-absent", M(status: empty, choice: .depot, phase: .choices, steamApp: .absent)),
-      ("q2n-10-free-demo-downloading", M(status: freeDemoDownloading, choice: .free, phase: .choices, steamApp: .running)),
-      ("q2n-11-launch-options-debug-and-imported-config", M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
-      ("q2n-12-importing-and-problems", M(status: existingInstallFound, choice: .steam, phase: .choices, steamApp: .absent, importingConfig: true, collectingLogs: true, problem: "Steam is not installed on this Mac. Install Steam first, then open Steam's console.", configProblem: "Config could not be imported.", prefsProblem: "Launch options could not be saved.")),
-      ("q2n-13-config-applied", M(status: readyDepot.merging(["home_config_present": "yes", "pref_config_preset": "starter"]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)),
+    let readyDepotModel = M(status: readyDepot.merging(["home_config_present": "yes", "pref_config_preset": "default"]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, autoCloned: true, openedOn: .depot)
+    let readyExtrasModel = M(status: readyWithExtras, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)
+    let readyConfigModel = M(status: readyDebugAndConfig, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)
+
+    let states: [(String, Q2NativeOnboardingWindow)] = [
+      ("q2n-1-first-launch-depot", Q2NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q2n-2-depot-guide-watching", Q2NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: watchingSnap, copiedFeedback: true)
+      )),
+      ("q2n-3-depot-guide-copying", Q2NativeOnboardingWindow(
+        model: M(status: copyingDepot, choice: .depot, phase: .depotGuide, steamApp: .running, depotSnapshot: readySnap, using: true)
+      )),
+      ("q2n-4-ready-depot", Q2NativeOnboardingWindow(model: readyDepotModel)),
+      ("q2n-5-ready-with-extras", Q2NativeOnboardingWindow(model: readyExtrasModel)),
+      ("q2n-6-extras-found", Q2NativeOnboardingWindow(
+        model: M(status: extrasFound, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)
+      )),
+      ("q2n-7-existing-install-found", Q2NativeOnboardingWindow(
+        model: M(status: existingInstallFound, choice: .steam, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q2n-8-folder-missing-pak", Q2NativeOnboardingWindow(
+        model: M(status: empty.merging(["folder": "~/Downloads", "folder_state": "missing", "folder_message": "No Quake II files (baseq2/pak0.pak) in that folder."]) { $1 }, choice: .folder, phase: .choices, steamApp: .running),
+        setupStep: .chooseSource
+      )),
+      ("q2n-9-steam-absent", Q2NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .absent),
+        setupStep: .steamAction
+      )),
+      ("q2n-10-free-demo-downloading", Q2NativeOnboardingWindow(
+        model: M(status: freeDemoDownloading, choice: .free, phase: .choices, steamApp: .running)
+      )),
+      ("q2n-11-launch-options-debug-and-imported-config", Q2NativeOnboardingWindow(
+        model: readyConfigModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "graphics")
+      )),
+      ("q2n-12-importing-and-problems", Q2NativeOnboardingWindow(
+        model: M(status: existingInstallFound, choice: .steam, phase: .choices, steamApp: .absent, importingConfig: true, collectingLogs: true, problem: "Steam is not installed on this Mac. Install Steam first, then open Steam's console.", configProblem: "Config could not be imported.", prefsProblem: "Launch options could not be saved."),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "config"),
+        setupStep: .chooseSource
+      )),
+      ("q2n-13-config-applied", Q2NativeOnboardingWindow(
+        model: M(status: readyDepot.merging(["home_config_present": "yes", "pref_config_preset": "starter"]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot)
+      )),
+      ("q2n-14-welcome", Q2NativeOnboardingWindow(
+        model: M(status: empty, choice: .depot, phase: .choices, steamApp: .running),
+        setupStep: .welcome
+      )),
+      ("q2n-15-settings-config", Q2NativeOnboardingWindow(
+        model: M(status: readyDepot.merging([
+          "detected_config_dir": "\(bottleDir)/baseq2",
+          "detected_config_label": "Steam (Quakes on Mac bottle)",
+          "detected_config_count": "2",
+        ]) { $1 }, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "config")
+      )),
+      ("q2n-16-settings-game", Q2NativeOnboardingWindow(
+        model: M(status: extrasFound, choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot),
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+      )),
+      ("q2n-17-settings-updates", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "updates")
+      )),
+      ("q2n-18-settings-recovery", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "recovery")
+      )),
+      ("q2n-19-social", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        navigation: LauncherNavigationState(activeDrawer: .social)
+      )),
+      ("q2n-20-legal", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        navigation: LauncherNavigationState(activeDrawer: .legal)
+      )),
+      ("q2n-21-license-reader", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        navigation: LauncherNavigationState(activeDrawer: .legal, selectedLicenseID: "gpl2")
+      )),
+      ("q2n-22-update-available", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
+      ("q2n-23-patch-notes", Q2NativeOnboardingWindow(
+        model: readyDepotModel,
+        navigation: LauncherNavigationState(activeDrawer: .patchNotes),
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
     ]
 
-    for (name, model) in states {
+    for (name, view) in states {
       KitPicture.write(
-        Q2NativeOnboardingWindow(model: model),
-        background: Theme.q2.bg,
+        view.frame(
+          width: LauncherShellMetrics.referenceWidth,
+          height: LauncherShellMetrics.referenceHeight
+        ),
+        background: LauncherProfile.q2.palette.base,
         to: folder.appendingPathComponent("\(name).png")
       )
     }
