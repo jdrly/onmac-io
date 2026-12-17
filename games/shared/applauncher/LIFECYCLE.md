@@ -35,7 +35,7 @@ pause a Steam transfer. The older PlatformGame backend is a different contract.
 | Action | Shared operation | Shipping window |
 | --- | --- | --- |
 | Launch, import cancellation, diagnostics, manual update checks | Existing per-game operations | Existing controls |
-| Playing, Focus Game, End session, held update | Needs a supervised child and exit signal | QA only |
+| Playing, Focus Game, End session, held update | Supervised child, verified PID and deferred presentation | QA only |
 | Pause and resume | Needs verified resumable bytes | QA only, omit for Steam and imports |
 | Repair, Start fresh | Needs bounded replacement and reset with backup | QA only |
 | Rollback, general migration, removal | No common signed version history, migration plan or ownership manifest | Omit, retain existing previews and specialized backend flows |
@@ -44,3 +44,20 @@ Do not enable preview actions merely because a shared operation exists.
 Each adapter must opt in, serialize against imports and preference writes,
 confirm destructive actions, surface failures, and prove its real game,
 update and data ownership on macOS before exposing controls.
+
+## Opt-in session contract
+
+Compile kit/Sources/LauncherSession.swift with applauncher_session.h in the
+bridging header. Retain one main-actor owner for the window's lifetime.
+After import and prefs succeed, pass the trusted absolute game executable to
+launch(game:) from the launcher window with its launch environment prepared.
+Keep the window alive and poll on the main actor until poll() returns a
+status (exit code, 128 + signal or -1 for lost ownership). This owner must
+be the only reaper. Block launch, mutation and window termination while busy,
+including startup and shutdown. Only playing verifies the child's executable.
+Focus can fail before AppKit registers the process. End requests SIGTERM
+only for the verified child. Neither action discovers processes by name.
+Route update presentation through offerUpdate with a weak capture. The
+latest offer replaces earlier ones until exit. Adapters still own Sparkle
+installation policy. Verify activation, Game Mode and bundle signing before
+switching any shipping game from exec. Run `zsh test-session.zsh` here.

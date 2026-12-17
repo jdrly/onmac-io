@@ -120,7 +120,7 @@ class PlatformGame: ObservableObject, SteamGame {
     }
     let all = [
       step(1, "Wine, to run Windows programs", "engine", "126 MB download"),
-      step(2, "Graphics for \(gameName) on Metal", "components"),
+      step(2, "Graphics for \(gameName)", "components"),
       step(3, "A Windows environment for the game", "bottle"),
       step(4, "Steam, from Valve", "steam"),
       InstallStep(id: 5, title: "\(gameName), in Steam", detail: "You sign in and install it there"),
