@@ -1,0 +1,57 @@
+diff --git a/src/client/input.c b/src/client/input.c
+index fb558661..a7c4d3e2 100644
+--- a/src/client/input.c
++++ b/src/client/input.c
+@@ -61,6 +61,7 @@ INPUT SUBSYSTEM
+ */
+ 
+ typedef struct {
++    bool        initialized;
+     bool        modified;
+     int         old_dx;
+     int         old_dy;
+@@ -109,7 +110,7 @@ IN_Activate
+ */
+ void IN_Activate(void)
+ {
+-    if (vid && vid->grab_mouse) {
++    if (input.initialized && vid && vid->grab_mouse) {
+         vid->grab_mouse(IN_GetCurrentGrab());
+     }
+ }
+@@ -144,7 +145,7 @@ IN_WarpMouse
+ */
+ void IN_WarpMouse(int x, int y)
+ {
+-    if (vid && vid->warp_mouse) {
++    if (input.initialized && vid && vid->warp_mouse) {
+         vid->warp_mouse(x, y);
+     }
+ }
+@@ -160,7 +161,7 @@ void IN_Shutdown(void)
+         in_grab->changed = NULL;
+     }
+ 
+-    if (vid && vid->shutdown_mouse) {
++    if (input.initialized && vid && vid->shutdown_mouse) {
+         vid->shutdown_mouse();
+     }
+ 
+@@ -199,6 +200,8 @@ void IN_Init(void)
+     in_grab = Cvar_Get("in_grab", "1", 0);
+     in_grab->changed = in_changed_soft;
+ 
++    input.initialized = true;
++
+     IN_Activate();
+ }
+ 
+@@ -450,7 +453,7 @@ static void CL_MouseMove(void)
+     float mx, my;
+     float speed;
+ 
+-    if (!vid || !vid->get_mouse_motion) {
++    if (!input.initialized || !vid || !vid->get_mouse_motion) {
+         return;
+     }
+     if (cls.key_dest & (KEY_MENU | KEY_CONSOLE)) {
