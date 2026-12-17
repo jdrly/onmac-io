@@ -1107,10 +1107,11 @@ for s in build.zsh test-handover.zsh; do
   ok "app/$s exists and passes zsh -n" eval "[[ -f '$repo/app/$s' ]] && zsh -n '$repo/app/$s'"
 done
 
-q2native_guard_out=$(python3 - "$repo/app" <<'PY'
-import os, re, sys
+q2native_guard_out=$(python3 - "$repo/app" "$shared/kit" <<'PY'
+import hashlib, os, re, sys
 
 root = sys.argv[1]
+kit_root = sys.argv[2]
 required_swift = [
     "Q2NativeMain.swift",
     "Q2NativeOnboardingModel.swift",
@@ -1126,7 +1127,25 @@ if swift_files != sorted(required_swift):
     print(f"unexpected swift files in app: {swift_files}")
     sys.exit(1)
 
-forbidden = re.compile(r"(Q3Native|baseq3|cpma|missionpack|pk3|DepotDownloader|password|SecureField)", re.I)
+expected_art = {
+    "q2-background.jpg": "0814a575578bebc11a13244503a9ce23aba073f5d2fcf2111033c9e4a7075d7f",
+    "q2-logo.png": "d816172ad52c601240b7d9d6146932009bebabbfb92f68502012f22c39fb62bb",
+}
+art_dir = os.path.join(root, "Resources", "Art")
+if not os.path.isdir(art_dir):
+    print("missing app/Resources/Art directory")
+    sys.exit(1)
+actual_art = sorted(f for f in os.listdir(art_dir) if not f.startswith("."))
+if actual_art != sorted(expected_art):
+    print(f"unexpected app/Resources/Art files: {actual_art}")
+    sys.exit(1)
+for name, want_sha in expected_art.items():
+    got_sha = hashlib.sha256(open(os.path.join(art_dir, name), "rb").read()).hexdigest()
+    if got_sha != want_sha:
+        print(f"art checksum mismatch for {name}: got {got_sha}, expected {want_sha}")
+        sys.exit(1)
+
+forbidden = re.compile(r"(Q3Native|baseq3|cpma|missionpack|pk3|DepotDownloader|password|SecureField|LAUNCHER_PREVIEW)", re.I)
 found_depot_cmd = False
 for fname in required_swift:
     text = open(os.path.join(root, fname), encoding="utf-8").read()
@@ -1142,11 +1161,30 @@ if not found_depot_cmd:
     print("missing download_depot 2320 2321 in app/*.swift")
     sys.exit(1)
 
+views_src = open(os.path.join(root, "Q2NativeOnboardingViews.swift"), encoding="utf-8").read()
+for required_tok in ("Q2NativeWindowLevel", "Performance HUD"):
+    if required_tok not in views_src:
+        print(f"Q2NativeOnboardingViews.swift missing required token: {required_tok}")
+        sys.exit(1)
+if "Metal Performance HUD" in views_src:
+    print("Q2NativeOnboardingViews.swift still contains redundant 'Metal Performance HUD' copy")
+    sys.exit(1)
+
 build_src = open(os.path.join(root, "build.zsh"), encoding="utf-8").read()
 for flag in ("-swift-version 6", "-warnings-as-errors", "-file-prefix-map", "-debug-prefix-map"):
     if flag not in build_src:
         print(f"build.zsh missing required flag: {flag}")
         sys.exit(1)
+
+if "Resources/Art/q2-background.jpg" not in build_src or "Resources/Art/q2-logo.png" not in build_src:
+    print("build.zsh missing staged Q2 Resources/Art inputs")
+    sys.exit(1)
+if "docs/design-assets" in build_src or "docs/designs" in build_src:
+    print("build.zsh still references docs/design-assets or docs/designs")
+    sys.exit(1)
+if "launcher-sources.list" not in build_src:
+    print("build.zsh missing shared launcher-sources.list inclusion")
+    sys.exit(1)
 
 kit_refs = re.findall(r'\$shared/kit/Sources/([A-Za-z0-9_]+\.swift)', build_src)
 expected_kit = ["Backend.swift", "Controls.swift", "Rows.swift", "Theme.swift", "Tokens.swift", "Window.swift"]
@@ -1154,10 +1192,30 @@ if kit_refs != expected_kit:
     print(f"build.zsh kit sources mismatch: got {kit_refs}, expected {expected_kit}")
     sys.exit(1)
 
+list_path = os.path.join(kit_root, "launcher-sources.list")
+listed_kit = [line.strip() for line in open(list_path, encoding="utf-8") if line.strip()]
+expected_launcher_kit = [
+    "LauncherProfile.swift",
+    "LauncherShell.swift",
+    "LauncherStage.swift",
+    "LauncherDrawer.swift",
+    "LauncherSettings.swift",
+    "LauncherCommunity.swift",
+    "LauncherLegal.swift",
+    "LauncherReleases.swift",
+    "LauncherReleaseClient.swift",
+]
+if listed_kit != expected_launcher_kit:
+    print(f"launcher-sources.list mismatch: got {listed_kit}, expected {expected_launcher_kit}")
+    sys.exit(1)
+if set(kit_refs) & set(listed_kit):
+    print("duplicate kit source between build.zsh and launcher-sources.list")
+    sys.exit(1)
+
 print("OK")
 PY
 )
-is "app static hygiene, zero Q3/credential leakage, Theme.q2 reuse, and Swift 6 build flags" "$q2native_guard_out" "OK"
+is "app static hygiene, Q2 art checksums, shared shell wiring, zero Q3/credential leakage, Theme.q2 reuse, and Swift 6 build flags" "$q2native_guard_out" "OK"
 
 brightskin_test_c="$box/test_brightskin.c"
 brightskin_test_bin="$box/test_brightskin"

@@ -561,8 +561,9 @@ echo "Q2M_FPS=$Q2M_FPS"
 FSSTUB
 chmod +x "$fake_fs/FirstStart"
 print -r -- "font-bytes" >"$fake_fs/Resources/Fonts/BarlowCondensed-Bold.ttf"
-print -r -- "hero-bytes" >"$fake_fs/Resources/Art/q2-steam-library-hero.jpg"
-print -r -- "logo-bytes" >"$fake_fs/Resources/Art/q2-steam-logo.png"
+print -r -- "bg-bytes" >"$fake_fs/Resources/Art/q2-background.jpg"
+print -r -- "logo-bytes" >"$fake_fs/Resources/Art/q2-logo.png"
+print -r -- "stray-bytes" >"$fake_fs/Resources/Art/q2-steam-library-hero.jpg"
 
 fs_app="$box/fs-checkout/q2-metal/Q2PROMetal.app"
 mkdir -p "$box/fs-checkout/q2-metal/data/own/baseq2"
@@ -572,16 +573,46 @@ ok "fake Q2M_FIRSTSTART bundle-conf stages FirstStart, Fonts, Art, scripts, and 
   env Q2M_WORK="$box/fs-checkout/q2-metal" Q2M_APP="$fs_app" Q2M_FIRSTSTART="$fake_fs" zsh "$here/q2-metal.zsh" bundle-conf
 fs_plist="$fs_app/Contents/Info.plist"
 fs_conf="$fs_app/Contents/Resources/launcher.conf"
-ok "put_firststart copied FirstStart, Fonts, Art, byte-identical scripts, and first-start.conf" eval '
+ok "put_firststart copied FirstStart, Fonts, exact Q2 Art pair, byte-identical scripts, and first-start.conf" eval '
+  art_files=("$fs_app"/Contents/Resources/Art/*(N.:t))
   [[ -x "$fs_app/Contents/MacOS/FirstStart" &&
      -f "$fs_app/Contents/Resources/Fonts/BarlowCondensed-Bold.ttf" &&
-     -f "$fs_app/Contents/Resources/Art/q2-steam-library-hero.jpg" &&
-     -f "$fs_app/Contents/Resources/Art/q2-steam-logo.png" &&
+     -f "$fs_app/Contents/Resources/Art/q2-background.jpg" &&
+     -f "$fs_app/Contents/Resources/Art/q2-logo.png" &&
+     "${(j:,:)${(@o)art_files}}" == "q2-background.jpg,q2-logo.png" &&
      -f "$fs_app/Contents/Resources/first-start.conf" ]] &&
   cmp -s "$repo/scripts/q2-metal.zsh" "$fs_app/Contents/Resources/scripts/q2-metal.zsh" &&
   cmp -s "$shared/scripts/common.zsh" "$fs_app/Contents/Resources/scripts/common.zsh" &&
   cmp -s "$shared/scripts/platform.zsh" "$fs_app/Contents/Resources/scripts/platform.zsh" &&
   [[ "$(<"$fs_app/Contents/Resources/first-start.conf")" == $'\''game=quake2-native\nscript=scripts/q2-metal.zsh'\'' ]]'
+ok "launcher_stamp invalidates when Q2 launcher artwork changes" eval '
+  stamp_root="$box/stamp-tree/quake2"
+  mkdir -p "$stamp_root/app/Resources/Art" "$stamp_root/assets/q2-hud/fonts" "$stamp_root/release/AppIcon.icon" "$stamp_root/scripts"
+  ln -s "$shared" "$box/stamp-tree/shared"
+  cp "$repo/app/build.zsh" "$stamp_root/app/"
+  cp "$repo/app"/*.swift "$stamp_root/app/"
+  cp "$repo/app/Resources/Art/q2-background.jpg" "$repo/app/Resources/Art/q2-logo.png" "$stamp_root/app/Resources/Art/"
+  cp "$repo/assets/q2-hud/fonts"/*OFL.txt "$stamp_root/assets/q2-hud/fonts/"
+  cp "$repo/scripts/q2-metal.zsh" "$stamp_root/scripts/"
+  stamp_fn() {
+    zsh -c "
+      set -euo pipefail
+      ROOT=\$1
+      Q2M_BUNDLE=checkout Q2M_RELEASE=0 Q2M_APP_VERSION=1.0.0 Q2M_BUNDLE_NAME=Q2 Q2M_BUNDLE_ID=test
+      Q2PRO_COMMIT=dev SDL2_SHA256=s OPENAL_SHA256=o MACOSX_DEPLOYMENT_TARGET=26.5 Q2N_SWIFT6=1
+      write_bundle() { :; }
+      put_icon() { :; }
+      put_licenses() { :; }
+      launcher_conf() { print conf; }
+      sha256_of() { shasum -a 256 \"\$@\" | awk \"{print \\\$1}\"; }
+      eval \"\$(sed -n \"/^launcher_stamp() ($/,/^)$/p\" \"\$1/scripts/q2-metal.zsh\")\"
+      launcher_stamp
+    " _ "$stamp_root"
+  }
+  s1=$(stamp_fn)
+  print -n "x" >>"$stamp_root/app/Resources/Art/q2-background.jpg"
+  s2=$(stamp_fn)
+  [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
 is "FirstStart bundle Info.plist bumps LSMinimumSystemVersion to 26.5" "$(pl LSMinimumSystemVersion "$fs_plist")" "26.5"
 is "no icon keys without staged assets" "$(grep -c CFBundleIcon "$fs_plist")" 0
 touch "$fs_app/Contents/Resources/"{AppIcon.icns,Assets.car}
