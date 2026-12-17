@@ -1870,6 +1870,8 @@ put_licenses() {
   done
   [[ ! -d "$app/Contents/Resources/Fonts" || ! -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] ||
     cp -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$to/BarlowCondensed-OFL.txt"
+  [[ ! -f "$app/Contents/MacOS/FirstStart" || ! -f "$SHARED/kit/LICENSE" ]] ||
+    cp -f "$SHARED/kit/LICENSE" "$to/launcher-kit-MIT.txt"
   [[ -z "${SPARKLE_LICENSE:-}" || ! -f "$SPARKLE_LICENSE" ]] || cp -f "$SPARKLE_LICENSE" "$to/Sparkle-LICENSE.txt"
   {
     print -r -- "What is in this app, and under which licence."
@@ -1881,6 +1883,7 @@ put_licenses() {
       print -r -- "${${f:t}%-copyright.txt}: ${f:t}"
     done
     [[ ! -f "$to/applauncher-LGPL-2.1.txt" ]] || print -r -- "applauncher: GNU LGPL, version 2.1. applauncher-LGPL-2.1.txt"
+    [[ ! -f "$to/launcher-kit-MIT.txt" ]] || print -r -- "Shared SwiftUI launcher kit: MIT License. launcher-kit-MIT.txt"
     [[ ! -f "$to/BarlowCondensed-OFL.txt" ]] || print -r -- "Barlow Condensed: SIL Open Font License 1.1. BarlowCondensed-OFL.txt"
     [[ ! -f "$to/Sparkle-LICENSE.txt" ]] || print -r -- "Sparkle: Sparkle-LICENSE.txt"
   } >"$to/README.txt"

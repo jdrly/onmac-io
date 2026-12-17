@@ -11,15 +11,28 @@ case "$mode" in
   *) fail "usage: $0 [--dry-run | --sign-only | --no-notarize]" ;;
 esac
 (( $# <= 1 )) || fail "expected at most one option"
-[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "requires an Apple Silicon Mac"
 version=1.0.0
 name="Quake Native"
 identifier=cz.jandrly.quakenative
 work=${QL_WORK:-$root/work}
 out="$work/release/quake-native/$version"
 identity=-
-repo=example/quake-native
+repo=${Q1M_RELEASE_REPO:-jdrly/onmac-io}
+[[ $repo =~ '^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?/[a-zA-Z0-9._-]+$' && $repo != */. && $repo != */.. ]] || fail "invalid owner/repository: $repo"
 shared="${root:h}/shared"
+entitlements="$root/scripts/release/quake-native.entitlements.plist"
+notes="$root/release/release-notes/$version.md"
+[[ -f "$entitlements" ]] || fail "missing entitlements: $entitlements"
+python3 -B - "$entitlements" <<'PY' || fail "entitlements must be an empty plist dict: $entitlements"
+import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    data = plistlib.load(f)
+if not isinstance(data, dict) or data:
+    sys.exit(1)
+PY
+[[ -s "$notes" ]] || fail "missing or empty release notes: $notes"
+[[ "$(head -1 "$notes")" == *"$version"* ]] || fail "release notes first line does not mention $version: $notes"
+[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "requires an Apple Silicon Mac"
 if [[ $mode == --dry-run ]]; then
   out="$out-dry-run"
 elif [[ $mode == --sign-only || $mode == --no-notarize ]]; then
@@ -28,24 +41,22 @@ fi
 if [[ $mode != --dry-run ]]; then
   identity=${IDENTITY:?set IDENTITY to the approved Developer ID Application identity}
   [[ $identity == "Developer ID Application: "* ]] || fail "expected a Developer ID Application identity"
-  repo=${Q1M_RELEASE_REPO:?set Q1M_RELEASE_REPO to the approved owner/repository}
-  [[ $repo =~ '^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$' ]] || fail "invalid owner/repository"
   [[ -n $mode || -n ${NOTARY_PROFILE:-} ]] || fail "set NOTARY_PROFILE for notarization"
   git rev-parse --verify HEAD >/dev/null
   [[ -z $(git status --porcelain) ]] || fail "commit changes before signing"
 fi
-feed="https://github.com/$repo/releases/latest/download/appcast.xml"
-prefix="https://github.com/$repo/releases/download/v$version/"
+feed="https://quake1.onmac.io/appcast.xml"
+prefix="https://github.com/$repo/releases/download/quake1-v$version/"
 app="$out/$name.app"
 dmg="$out/Quake-Native-$version.dmg"
 source "$shared/scripts/sparkle.zsh"
-sparkle=$(sparkle_dir "${root:h}/shared/.cache")
+sparkle=$(sparkle_dir "$shared/.cache")
 driver="$root/scripts/q1-metal.zsh"
 "$driver" build
 lock=${Q1M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}
 mkdir "$lock" || fail "another build holds $lock"
 trap 'rmdir "$lock"' EXIT
-if pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|openq4|wine|wine64|wineserver'; then
+if pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|openq4|wine|wine64|wineserver' >/dev/null; then
   fail "a game or Wine is running"
 fi
 mkdir -p "$out"
@@ -66,23 +77,49 @@ else
 fi
 Q1M_BUILD_LOCK="$tmp/install.lock" Q1M_BUNDLE=app Q1M_APP="$app" Q1M_APP_VERSION="$version" \
   Q1M_BUNDLE_ID="$identifier" Q1M_BUNDLE_NAME="$name" Q1N_SWIFT6=1 Q1M_SPARKLE="$sparkle" \
-  Q1M_SIGN_IDENTITY="$identity" Q1M_ENTITLEMENTS="$root/scripts/release/quake-native.entitlements.plist" \
+  Q1M_SIGN_IDENTITY="$identity" Q1M_ENTITLEMENTS="$entitlements" \
   Q1M_FEED_URL="$feed" Q1M_ED_PUBLIC_KEY="$key" "$driver" install
-BUNDLE_ID="$identifier" "$shared/scripts/check-bundle.zsh" "$app" release
+BUNDLE_ID="$identifier" QL_WORK="$work" "$shared/scripts/check-bundle.zsh" "$app" release
 plist="$app/Contents/Info.plist"
 res="$app/Contents/Resources"
-[[ $(plutil -extract CFBundleVersion raw "$plist") == "$version" &&
+[[ $(plutil -extract CFBundleShortVersionString raw "$plist") == "$version" &&
+   $(plutil -extract CFBundleVersion raw "$plist") == "$version" &&
+   $(plutil -extract CFBundleIdentifier raw "$plist") == "$identifier" &&
+   $(plutil -extract CFBundleName raw "$plist") == "$name" &&
+   $(plutil -extract LSMinimumSystemVersion raw "$plist") == "26.5" &&
    $(plutil -extract SUPublicEDKey raw "$plist") == "$key" &&
    $(plutil -extract SUFeedURL raw "$plist") == "$feed" ]] || fail "wrong release metadata"
+[[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || fail "missing Sparkle.framework"
 [[ $(otool -L "$app/Contents/MacOS/FirstStart") == *Sparkle.framework* ]] || fail "launcher has no updater"
-grep -q '^daily .*--check-updates' "$res/launcher.conf"
-grep -q '^window-if ' "$res/launcher.conf"
-for license in ezQuake-GPL-2.0 applauncher-LGPL-2.1 SDL2-zlib Sparkle-LICENSE BarlowCondensed-OFL; do
+grep -q '^daily .*--check-updates' "$res/launcher.conf" || fail "launcher.conf missing daily update check"
+grep -q '^window-if ' "$res/launcher.conf" || fail "launcher.conf missing window-if"
+grep -qx 'game=quake-metal' "$res/first-start.conf" && grep -qx 'script=scripts/q1-metal.zsh' "$res/first-start.conf" || fail "wrong first-start.conf"
+for license in ezQuake-GPL-2.0 applauncher-LGPL-2.1 launcher-kit-MIT SDL2-zlib Sparkle-LICENSE BarlowCondensed-OFL; do
   [[ -s "$res/Licenses/$license.txt" ]] || fail "missing $license"
 done
+[[ -s "$res/Licenses/README.txt" ]] || fail "missing Licenses/README.txt"
 art_files=("$res"/Art/*(N.:t))
-[[ "${(j:,:)${(o)art_files}}" == "q1-background.jpg,q1-logo.png" ]] || fail "unexpected Art contents: ${art_files[*]:-none}"
+[[ "${(j:,:)${(@o)art_files}}" == "q1-background.jpg,q1-logo.png" ]] || fail "unexpected Art contents: ${art_files[*]:-none}"
 codesign --verify --deep --strict "$app"
+for bin in "$app/Contents/MacOS/ezquake" "$app/Contents/MacOS/launch" "$app/Contents/MacOS/FirstStart" "$app"; do
+  rel="${bin#$app}"; rel="${rel#/}"; rel="${rel:-$name.app}"
+  ent_xml=$(codesign -d --entitlements - --xml "$bin" 2>/dev/null) || fail "codesign -d failed on $rel"
+  if [[ -n "$ent_xml" ]]; then
+    python3 -B - "$ent_xml" "$rel" <<'PY' || fail "unexpected entitlements on $rel"
+import plistlib, sys
+raw = sys.argv[1].encode("utf-8")
+rel = sys.argv[2]
+start = raw.find(b"<?xml")
+if start < 0:
+    start = raw.find(b"<plist")
+if start < 0:
+    sys.exit(f"unreadable entitlements output for {rel}")
+data = plistlib.loads(raw[start:])
+if data:
+    sys.exit(f"{rel} must have empty entitlements, got: {data!r}")
+PY
+  fi
+done
 [[ $mode != --sign-only ]] || exit 0
 
 mkdir "$tmp/image" "$tmp/feed"
@@ -101,10 +138,12 @@ if [[ -z $mode ]]; then
   spctl --assess --type open --context context:primary-signature "$image"
   spctl --assess --type execute "$app"
 fi
-print -r -- "Quake Native $version brings native Apple silicon rendering, Steam depot import, online server discovery and local KTX bot matches." >"${image:r}.md"
+cp "$notes" "${image:r}.md"
 "$sparkle/bin/generate_appcast" "${keyargs[@]}" --maximum-versions 1 --embed-release-notes --download-url-prefix "$prefix" "$tmp/feed"
 cast="$tmp/feed/appcast.xml"
-swift app/scripts/check-appcast.swift "$cast" "$tmp/feed" "$key"
-grep -Fq "url=\"$prefix${dmg:t}\"" "$cast"
+xmllint --noout "$cast"
+swift "$shared/scripts/check-appcast.swift" "$cast" "$tmp/feed" "$key"
+grep -Fq "url=\"$prefix${dmg:t}\"" "$cast" || fail "appcast enclosure URL does not match $prefix${dmg:t}"
+grep -Eq '<description[ >]' "$cast" || fail "appcast missing embedded release notes"
 mv -f "$image" "$cast" "$out/"
 print -r -- "Verified $dmg and $out/appcast.xml"

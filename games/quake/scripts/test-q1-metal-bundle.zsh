@@ -841,6 +841,104 @@ if [[ "$(uname -s)" != Darwin ]]; then
   ok "check <bundle> rejects invalid q1mtl.metallib header" eval '! q check "$aud"'
 fi
 
+lic_root="$box/lic-sandbox"
+lic_app="$lic_root/Quake Native.app"
+mkdir -p "$lic_app/Contents/MacOS" "$lic_app/Contents/Resources/Fonts" \
+  "$lic_root/src" "$lic_root/sdl" "$lic_root/build/q1m-vcpkg/arm64-osx/share/libpng"
+: >"$lic_app/Contents/MacOS/FirstStart"
+print -r -- "ezquake gpl2" >"$lic_root/src/LICENSE"
+print -r -- "sdl2 zlib" >"$lic_root/sdl/LICENSE.txt"
+print -r -- "sparkle mit" >"$lic_root/sparkle-LICENSE"
+print -r -- "libpng notice" >"$lic_root/build/q1m-vcpkg/arm64-osx/share/libpng/copyright"
+run_put_licenses() {
+  local target_app="$1"
+  zsh -c '
+    set -euo pipefail
+    Q1M_SRC="$1"; Q1M_SDL="$2"; Q1M_BUILD="$3"; SHARED="$4"; SPARKLE_LICENSE="$5"
+    EZQUAKE_VERSION=3.6.6; EZQUAKE_COMMIT=baab4dfd; SDL2_VERSION=2.32.10
+    eval "$(sed -n "/^put_licenses() {$/,/^}$/p" "$6")"
+    put_licenses "$7"
+  ' _ "$lic_root/src" "$lic_root/sdl" "$lic_root/build" "$shared" "$lic_root/sparkle-LICENSE" "$here/q1-metal.zsh" "$target_app"
+}
+ok "put_licenses stages launcher-kit-MIT.txt and all bundled licenses when FirstStart is present" eval '
+  run_put_licenses "$lic_app" &&
+  [[ -s "$lic_app/Contents/Resources/Licenses/ezQuake-GPL-2.0.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/SDL2-zlib.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/BarlowCondensed-OFL.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/Sparkle-LICENSE.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/libpng-copyright.txt" &&
+     -s "$lic_app/Contents/Resources/Licenses/README.txt" ]] &&
+  cmp -s "$shared/kit/LICENSE" "$lic_app/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
+  cmp -s "$shared/applauncher/LICENSE" "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
+  grep -qF "launcher-kit-MIT.txt" "$lic_app/Contents/Resources/Licenses/README.txt" &&
+  grep -qF "Shared SwiftUI launcher kit: MIT License." "$lic_app/Contents/Resources/Licenses/README.txt"'
+
+lic_pack="$lic_root/Pack.app"
+mkdir -p "$lic_pack/Contents/MacOS" "$lic_pack/Contents/Resources"
+ok "put_licenses omits launcher-kit-MIT.txt and BarlowCondensed-OFL.txt when FirstStart and Fonts are absent" eval '
+  run_put_licenses "$lic_pack" &&
+  [[ -s "$lic_pack/Contents/Resources/Licenses/ezQuake-GPL-2.0.txt" &&
+     -s "$lic_pack/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
+     -s "$lic_pack/Contents/Resources/Licenses/SDL2-zlib.txt" &&
+     ! -e "$lic_pack/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
+     ! -e "$lic_pack/Contents/Resources/Licenses/BarlowCondensed-OFL.txt" ]] &&
+  ! grep -qF "launcher-kit-MIT.txt" "$lic_pack/Contents/Resources/Licenses/README.txt"'
+
+rel_script="$here/release/quake-native.zsh"
+ok "quake-native.zsh rejects unknown option and extra arguments" eval '
+  ! zsh "$rel_script" --bogus &&
+  ! zsh "$rel_script" --dry-run extra'
+for bad_repo in "bad" "a/b/c" "../evil" "jdrly/.." "https://github.com/jdrly/onmac-io" "bad repo/name"; do
+  out=$(Q1M_RELEASE_REPO="$bad_repo" zsh "$rel_script" --dry-run 2>&1 || true)
+  ok "quake-native.zsh rejects invalid Q1M_RELEASE_REPO ($bad_repo)" eval '
+    ! Q1M_RELEASE_REPO="$bad_repo" zsh "$rel_script" --dry-run &&
+    has "$out" "invalid owner/repository"'
+done
+if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
+  out=$(env -u Q1M_RELEASE_REPO zsh "$rel_script" --dry-run 2>&1 || true)
+  ok "quake-native.zsh passes repo, entitlements, and release notes checks before Darwin gate" eval '
+    ! env -u Q1M_RELEASE_REPO zsh "$rel_script" --dry-run &&
+    has "$out" "requires an Apple Silicon Mac"'
+else
+  out=$(env -u Q1M_RELEASE_REPO -u IDENTITY zsh "$rel_script" --sign-only 2>&1 || true)
+  ok "quake-native.zsh passes repo, entitlements, and release notes checks before IDENTITY gate on Darwin" eval '
+    ! env -u Q1M_RELEASE_REPO -u IDENTITY zsh "$rel_script" --sign-only &&
+    has "$out" "Developer ID Application"'
+fi
+
+rel_box="$box/rel-sandbox/games/quake"
+mkdir -p "$rel_box/scripts/release" "$rel_box/release/release-notes"
+cp "$rel_script" "$rel_box/scripts/release/quake-native.zsh"
+cp "$here/release/quake-native.entitlements.plist" "$rel_box/scripts/release/quake-native.entitlements.plist"
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+ok "quake-native.zsh fails when release-notes/1.0.0.md is missing" eval '
+  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
+  has "$out" "missing or empty release notes"'
+: >"$rel_box/release/release-notes/1.0.0.md"
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+ok "quake-native.zsh fails when release-notes/1.0.0.md is empty" eval '
+  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
+  has "$out" "missing or empty release notes"'
+print -r -- "## Quake Native" >"$rel_box/release/release-notes/1.0.0.md"
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+ok "quake-native.zsh fails when release-notes/1.0.0.md first line omits version" eval '
+  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
+  has "$out" "first line does not mention 1.0.0"'
+cp "$repo/release/release-notes/1.0.0.md" "$rel_box/release/release-notes/1.0.0.md"
+cat >"$rel_box/scripts/release/quake-native.entitlements.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict><key>com.apple.security.cs.allow-jit</key><true/></dict>
+</plist>
+PLIST
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+ok "quake-native.zsh fails when entitlements plist is non-empty" eval '
+  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
+  has "$out" "empty plist dict"'
+
 print -r -- "$checks checks, $failures failures"
 [[ -n "${1:-}" ]] || rm -rf "$box"
 (( failures == 0 ))

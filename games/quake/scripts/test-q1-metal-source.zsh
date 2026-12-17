@@ -221,6 +221,13 @@ ok "0013 touches only src/vid_sdl2.c" eval '
   [[ "$got" == "src/vid_sdl2.c" ]]
 '
 
+ok "release script and docs contain no stale template paths, tag refs, or publish commands" eval '
+  [[ -s "$repo/release/release-notes/1.0.0.md" ]] &&
+  [[ "$(head -1 "$repo/release/release-notes/1.0.0.md")" == *"1.0.0"* ]] &&
+  ! grep -qE "example/quake-native|app/scripts/check-appcast\.swift|releases/latest/download/appcast\.xml|releases/download/v\\\$version/|gh release|git push|git tag" "$repo/scripts/release/quake-native.zsh" &&
+  ! grep -rnE "example/quake-native|tag \`v1\.0\.0" "$repo/README.md" "$repo/ART.md" "$repo/docs/q1-metal.md" "$repo/release/release-notes/1.0.0.md"
+'
+
 if git -C "$repo" rev-parse --verify origin/quake/q1-metal >/dev/null 2>&1; then
   ok "all changed files vs origin/quake/q1-metal stay strictly inside allowed Q1 Metal paths" eval '
     bad=$({ git -C "$repo" diff --name-only origin/quake/q1-metal...HEAD; git -C "$repo" diff --name-only HEAD; git -C "$repo" ls-files --others --exclude-standard; } | sort -u | grep -vE "^(app/|q1mtl/|patches/ezquake-metal/|scripts/q1-metal(-ab)?\.zsh$|scripts/release/quake-native\.(entitlements\.plist|zsh)$|scripts/test-q1-metal-|docs/games/q1-metal\.md$|\.github/workflows/q1-metal\.yml$)" || true)
