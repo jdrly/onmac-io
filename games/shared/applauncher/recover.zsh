@@ -31,12 +31,12 @@ if [[ $2 == repair ]]; then
   chmod 700 "$stage/new"
 fi
 print -r -- '@ready'
-read -r decision && [[ $decision == commit ]] || exit 130
+IFS= read -r decision && [[ $decision == commit ]] || exit 130
 if [[ $2 == reset ]]; then
-  mv "$target" "$stage/$target"
+  mv -f "$target" "$stage/$target"
 else
   if [[ -f $target ]]; then cp -p "$target" "$stage/$target"; fi
-  mv "$stage/new" "$target"
+  mv -f "$stage/new" "$target"
 fi
 if [[ -f "$stage/$target" ]]; then print -r -- "@backup $stage/$target"; fi
 print -r -- '@done'

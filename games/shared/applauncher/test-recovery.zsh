@@ -26,6 +26,7 @@ reject() {
 reject 65 reset <<< commit
 touch .launcher-managed
 reject 130 reset </dev/null
+reject 130 reset <<< " commit "
 reject 130 "${repair[@]}" <<< cancel
 reject 66 repair "$repair[2]" "$(printf %064d 0)" <<< commit
 [[ $(<engine) == old && $(<prefs.conf) == settings ]]

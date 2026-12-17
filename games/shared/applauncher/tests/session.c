@@ -23,6 +23,7 @@ int main(int argc, char **argv)
     assert(argc == 2);
     applauncher_session session = {0};
     char *args[] = {"window", "30", NULL};
+    assert(applauncher_start(&session, getenv("APPLAUNCHER_EXECUTABLE"), args) == EINVAL);
     assert(applauncher_start(&session, argv[1], args) == 0);
     assert(!getenv("APPLAUNCHER_PLAY"));
     assert(applauncher_start(&session, argv[1], args) == EBUSY);

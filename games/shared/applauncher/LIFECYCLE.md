@@ -47,7 +47,7 @@ update and data ownership on macOS before exposing controls.
 
 ## Opt-in session contract
 
-Compile kit/Sources/LauncherSession.swift with applauncher_session.h in the
+Compile kit/Lifecycle/LauncherSession.swift with applauncher_session.h in the
 bridging header. Retain one main-actor owner for the window's lifetime.
 After import and prefs succeed, pass the trusted absolute game executable to
 launch(game:) from the launcher window with its launch environment prepared.
@@ -66,7 +66,7 @@ switching any shipping game from exec. Run `zsh test-session.zsh` here.
 
 Use a private launcher-owned scratch directory as cwd, with one writer per
 digest. Run `zsh -f transfer.zsh fetch SHA256 URL` for trusted HTTPS assets
-with a known lowercase SHA-256 and Range support (loopback HTTP for tests).
+with a known lowercase SHA-256 and Range support (loopback HTTP only with APPLAUNCHER_ALLOW_LOOPBACK_HTTP=1 for tests).
 The process becomes curl. Pause by terminating that task and waiting for it.
 Resume with the same command. A server ignoring Range fails the resume.
 On successful transfer run `verify SHA256` through the same script. Only the

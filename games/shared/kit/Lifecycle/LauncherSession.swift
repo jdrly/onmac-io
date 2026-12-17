@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class LauncherSession {
   private var session = applauncher_session()
-  private var heldUpdate: (() -> Void)?
+  private var heldUpdate: (@MainActor () -> Void)?
 
   var busy: Bool { session.child != 0 }
   var playing: Bool { applauncher_playing(&session) != 0 }
@@ -16,7 +16,8 @@ final class LauncherSession {
   func focus() -> Bool {
     let pid = applauncher_playing(&session)
     guard pid > 0, let app = NSRunningApplication(processIdentifier: pid) else { return false }
-    return app.activate(options: [])
+    NSApp?.yieldActivation(to: app)
+    return app.activate(from: .current)
   }
 
   func end() throws {
@@ -24,7 +25,7 @@ final class LauncherSession {
     if code != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
   }
 
-  func offerUpdate(_ show: @escaping () -> Void) {
+  func offerUpdate(_ show: @escaping @MainActor () -> Void) {
     if busy { heldUpdate = show } else { show() }
   }
 

@@ -4,7 +4,7 @@ import Foundation
 struct SessionTests {
   @MainActor static func main() throws {
     alarm(15)
-    let game = URL(fileURLWithPath: String(cString: getenv("HOME"))).appendingPathComponent("MacOS/game")
+    let game = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("MacOS/game")
     let owner = LauncherSession()
     var offers: [Int] = []
     owner.offerUpdate { offers.append(1) }
@@ -14,7 +14,10 @@ struct SessionTests {
       precondition(owner.poll() == nil)
       usleep(10000)
     }
-    owner.offerUpdate { offers.append(3) }
+    owner.offerUpdate {
+      precondition(!owner.busy)
+      offers.append(3)
+    }
     precondition(offers == [1])
     try owner.end()
     precondition(owner.busy)

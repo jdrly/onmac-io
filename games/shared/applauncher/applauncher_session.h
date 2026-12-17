@@ -31,10 +31,12 @@ static inline int applauncher_start(applauncher_session *session, const char *ga
 #else
     char **environment = environ;
 #endif
+    char executable[PATH_MAX];
+    if (!session || !game || !argv || !argv[0]) return EINVAL;
     if (session->child) return EBUSY;
     if (!launcher || *launcher != '/' || *game != '/') return EINVAL;
-    if (!realpath(game, session->game)) return errno;
-    if (!strcmp(session->game, launcher)) return EINVAL;
+    if (!realpath(launcher, executable) || !realpath(game, session->game)) return errno;
+    if (!strcmp(session->game, executable)) return EINVAL;
 
     size_t count = 0;
     while (environment[count]) count++;
@@ -46,7 +48,7 @@ static inline int applauncher_start(applauncher_session *session, const char *ga
             copy[next++] = environment[i];
     copy[next] = "APPLAUNCHER_PLAY=1";
     pid_t child;
-    int error = posix_spawn(&child, launcher, NULL, NULL, argv, copy);
+    int error = posix_spawn(&child, executable, NULL, NULL, argv, copy);
     free(copy);
     if (!error) session->child = child;
     return error;

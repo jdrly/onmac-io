@@ -15,7 +15,7 @@ case ${1:-} in
   fetch)
     [[ ! -e $digest ]] || exit 65
     protocols=https
-    if [[ ${3:-} == http://127.0.0.1:<->/* ]]; then protocols=http; fi
+    if [[ ${APPLAUNCHER_ALLOW_LOOPBACK_HTTP:-} == 1 && ${3:-} == http://127.0.0.1:<->/* ]]; then protocols=http; fi
     exec /usr/bin/curl -q -gfsSL --proto "=$protocols" --proto-redir '=https' \
       --connect-timeout 20 --continue-at - --output "$part" -- "${3:?missing URL}"
     ;;

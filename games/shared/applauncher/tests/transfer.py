@@ -1,3 +1,4 @@
+from os import environ
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -40,6 +41,9 @@ with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Download) as serv
     def transfer(action, *args):
         return run(["zsh", "-f", script, action, digest, *args], cwd=tmp, timeout=10).returncode
 
+    environ.pop("APPLAUNCHER_ALLOW_LOOPBACK_HTTP", None)
+    assert transfer("fetch", url + "/data") != 0 and not offsets
+    environ["APPLAUNCHER_ALLOW_LOOPBACK_HTTP"] = "1"
     with Popen(["zsh", "-f", script, "fetch", digest, url + "/data"], cwd=tmp) as fetch:
         try:
             deadline = monotonic() + 10
