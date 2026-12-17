@@ -1,13 +1,67 @@
 @import "tailwindcss";
+@source "../../../../packages/shared/src/components";
+@import "@onmac/shared/styles/landing.css";
+@import "@onmac/shared/styles/game-landing.css";
 
-:root {
-  --c-bg: #0b0a09;
-  --c-surface: #151311;
-  --c-fg: #f4f1ec;
-  --c-fg-2: #b9b1a5;
-  --c-fg-3: #837a6f;
-  --c-accent: #e04f33;
-  --c-accent-soft: color-mix(in srgb, var(--c-accent) 16%, transparent);
-  --c-line: rgba(244, 241, 236, 0.1);
-  --c-line-strong: rgba(244, 241, 236, 0.22);
+.arena {
+  --bg:#131011;--panel:#211b1c;--accent:#f26d52;--ink:#f4efeb;
+  --soft:#c4b6b4;--rule:#835b5677;--flare:#ff6144;
+  background:linear-gradient(#110e10cc,#110e10cc),var(--bg) var(--ground) repeat;
+}
+.arena :is(.brand,.dock-toggle) img {filter:none;object-fit:contain}
+.arena nav {background-color:#191415cb}
+.arena .scene {background-color:var(--bg)}
+.arena .scene::after {
+  background:linear-gradient(90deg,#0a0606c9,#0a060699 24%,#0a060665 40%,transparent 60%);
+}
+.arena .scene canvas.furnace {object-fit:fill;pointer-events:none;mix-blend-mode:screen}
+.arena .hero h1 {margin:0 0 15px -4px;width:min(38.5vw,645px)}
+.arena h1 img {filter:drop-shadow(0 3px 14px #0006)}
+.arena .hero p {color:#e8dedb}
+.arena .btn,.arena .sources button {--heat:var(--accent);color:var(--ink);text-shadow:0 1px 3px #1a0808}
+.arena .hot,.arena .sources button[aria-pressed=true] {color:#fff8f5}
+.arena .hero .hot::before {filter:drop-shadow(0 0 11px #ea341648)}
+.arena .btn:is(:hover,:focus-visible)::before,
+.arena .discord-invite:is(:hover,:focus-visible) .btn::before {
+  filter:brightness(1.19) drop-shadow(0 0 9px #ea341688);
+}
+.arena a.btn:not(.hot):is(:hover,:focus-visible) {color:var(--accent)}
+.arena .spark {background:#fff0db;box-shadow:0 0 3px #ffa06e,0 0 7px #ec3416}
+.arena .mode:first-child img {object-position:19% center}
+.arena .mode p {max-width:45ch}
+.arena .mode::before {background:linear-gradient(transparent 28%,#100c0ddd 74%,#100c0d)}
+.arena :is(.mode,.discord-invite,.community-sites) p {color:#eae1df}
+.arena .requirements,.arena .release-log .record {background-color:var(--panel)}
+.arena .requirements h3,.arena .notes {border-color:var(--rule)}
+.arena .install-steps li::after {filter:hue-rotate(-12deg)}
+.arena :is(.notes,.install-steps p,.record p,.requirements ul) {color:#e3dad7}
+.arena .discord-invite {background-color:#100b0c;z-index:0}
+.arena .discord-invite::before {background:linear-gradient(90deg,#100b0cfa,#100b0ccf 34%,transparent 76%)}
+.arena .discord-invite img {object-position:15% center}
+.arena .discord-invite p {max-width:45%}
+.arena .poster svg {background-color:#211b1cee}
+.arena .record .version {text-wrap:balance}
+@media(min-width:768px) and (max-width:1060px) {
+  .arena .scene {--framing:71% top}
+  .arena .hero h1 {width:43vw}
+  .arena #setup h2 {font-size:clamp(26px,3.55vw,36px)}
+  .arena .source-heading .sources button {min-width:0;padding:0 23px}
+  .arena nav .brand {font-size:15px}
+}
+@media(max-width:767px) {
+  .arena .scene img {object-position:81.5% center}
+  .arena .scene::after {background:none}
+  .arena .hero h1 {margin:8px 0 9px -2px;width:min(69vw,340px)}
+  .arena .hero p {font-size:clamp(14px,4vw,16px)}
+  .arena .dock-toggle {font-size:clamp(15px,4.6vw,19px)}
+  .arena .dock-toggle[aria-expanded=true] + #dock-links {
+    background:linear-gradient(145deg,#312425fa,#211b1cfc 72%);
+  }
+  .arena .discord-invite p {max-width:48%}
+  .arena .discord-invite img {object-position:left center}
+  .arena .version {font-size:clamp(16px,5.1vw,23px)}
+  .arena .record summary {gap:10px}
+  .arena .record summary::after {top:22px}
+  .arena .sources button:nth-child(n) {font-size:clamp(12px,3.7vw,16px)}
+  .arena #install-title {font-size:clamp(24px,7.7vw,34px)}
 }

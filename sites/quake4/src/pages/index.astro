@@ -1,14 +1,122 @@
 ---
 import '../styles/global.css';
+import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
-import { QUAKE_GAMES, sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
-import QuakeGameShell from '@onmac/shared/components/QuakeGameShell.astro';
+import { sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
+import GameLanding from '@onmac/shared/components/GameLanding.astro';
 
-const game = QUAKE_GAMES.quake4;
 const entries = await getCollection('releases');
 const releases: ReleaseItem[] = sortReleasesDesc(
   entries.map((e) => ({ id: e.id, ...e.data })),
 );
+const video = existsSync(new URL('../../public/clips/quake4.mp4', import.meta.url))
+  ? '/clips/quake4.mp4'
+  : '';
+
+const launch = {
+  version: '1.0.0',
+  changes: [
+    {
+      heading: 'Launcher',
+      notes: [
+        'Use Steam or import a local Quake 4 folder.',
+        'Bring your settings over with Import .cfg.',
+      ],
+    },
+    {
+      heading: 'Metal renderer',
+      notes: [
+        'Run OpenQ4 natively on Apple silicon with Metal 3.',
+        'Press Shift + F10 to toggle the Metal Performance HUD.',
+      ],
+    },
+  ],
+};
+
+const questions: [string, string][] = [
+  [
+    'Do I need to own Quake 4?',
+    'Yes. The app is free. Download Quake 4 from your Steam library or choose your existing game folder.',
+  ],
+  [
+    'How do I find a multiplayer match?',
+    'Check QuakeHub for live servers or ask for a game in the PlayQ4 Discord. Check the server’s mod before joining. Some require Q4Max.',
+  ],
+  [
+    'Can I keep my existing settings?',
+    'Yes. Under Player config, click Import .cfg and choose your configuration file. Use Open Folder to find the copy the app uses.',
+  ],
+];
+
+const modes: [string, string, string, string][] = [
+  [
+    '/art/q4-nexus.webp',
+    'Single player',
+    'Campaign',
+    'Survive capture as Corporal Kane and turn Strogg technology against the Makron.',
+  ],
+  [
+    '/art/q4-heartless.webp',
+    'Online play',
+    'Multiplayer',
+    'Duel in The Fragging Yard, steal the flag on Heartless or jump into a free-for-all.',
+  ],
+];
+
+const resources: [string, string, string, string][] = [
+  ['PlayQ4.net', 'Follow community events and tournaments.', 'https://playq4-net.webflow.io/', 'trophy'],
+  ['Mod DB', 'Explore custom maps and add-ons.', 'https://www.moddb.com/games/quake-4/addons', 'map'],
+  ['QuakeHub', 'Find a live server and see who’s playing.', 'https://quakehub.net/quake-4-servers', 'radio'],
+];
 ---
 
-<QuakeGameShell game={game} releases={releases} />
+<GameLanding
+  id="quake4"
+  {releases}
+  {video}
+  {questions}
+  {resources}
+  {launch}
+  {modes}
+  intro="Quake 4, native on Apple silicon"
+  offer="Take the fight to the Strogg with Rhino Squad."
+  art={{
+    title: '/art/q4-title.webp',
+    hero: '/art/q4-medical.webp',
+    invite: '/art/q4-duel.webp',
+    poster: '/art/q4-day.webp',
+    mark: '/art/q4-mark.svg',
+  }}
+  discord={{
+    name: 'PlayQ4',
+    url: 'https://discord.com/invite/HYfMHJXSM7',
+    text: 'Find a duel or get a team together for Capture the Flag.',
+  }}
+>
+  <Fragment slot="materials">
+    <style is:inline>
+      :root {
+        --forge: url('/art/q4-sun.webp');
+        --iron: url('/art/q4-iron.webp');
+        --rail: url('/art/q4-rail.webp');
+        --dock: url('/art/q4-dock.webp');
+        --monitor: url('/art/q4-video.webp');
+        --monitor-key: url('/art/q4-key.webp');
+        --surround: url('/art/q4-frame.webp');
+        --record: url('/art/q4-record.webp');
+        --small-record: url('/art/q4-record-small.webp');
+        --requirements: url('/art/q4-requirements.webp');
+        --requirements-compact: url('/art/q4-compact.webp');
+        --sky: url('/art/q4-medical.webp');
+      }
+    </style>
+  </Fragment>
+  <Fragment slot="atmosphere">
+    <canvas class="tanks"></canvas>
+  </Fragment>
+  <Fragment slot="motion">
+    <script>
+      import '../scripts/medical.ts';
+    </script>
+  </Fragment>
+</GameLanding>

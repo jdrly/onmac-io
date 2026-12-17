@@ -40,6 +40,7 @@ export const QUAKE_HUB_URL = 'https://quake.onmac.io';
 export const AUTHOR_NAME = 'Jan Drlý';
 export const GITHUB_PROFILE_URL = 'https://github.com/jdrly';
 export const QUAKE_MONOREPO = 'jdrly/onmac-io';
+export const SUPPORT_DISCORD_URL = 'https://discord.gg/AnV3fZWz2b';
 
 export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
   quake1: {
@@ -57,7 +58,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Original 1996 Quake ported directly to Metal on Apple Silicon.',
     description:
       'Native arm64 macOS app running Quake directly on Metal—no Rosetta, no OpenGL deprecation warnings, and full support for your existing Steam, GOG, or original PAK files.',
-    requirements: 'Apple Silicon (M1–M4) · macOS 15+',
+    requirements: 'Apple Silicon · macOS 26.5+',
     features: [
       {
         title: 'Direct to Metal',
@@ -126,7 +127,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake II ported directly to Metal for Apple Silicon Macs.',
     description:
       'Native arm64 macOS build of Quake II running directly on Metal with crisp Retina rendering, high-FPS frame pacing, and support for your own baseq2 game data.',
-    requirements: 'Apple Silicon (M1–M4) · macOS 15+',
+    requirements: 'Apple Silicon · macOS 26.5+',
     features: [
       {
         title: 'Native Metal renderer',
@@ -195,7 +196,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake III Arena running natively on Apple Silicon Metal.',
     description:
       'Direct-to-Metal arm64 macOS port of Quake III Arena engineered for locked 125/250 FPS movement physics, crisp Retina visuals, and minimal input latency.',
-    requirements: 'Apple Silicon (M1–M4) · macOS 15+',
+    requirements: 'Apple Silicon · macOS 26.5+',
     features: [
       {
         title: 'Direct Metal id Tech 3 path',
@@ -264,7 +265,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake 4 ported directly to Metal for Apple Silicon Macs.',
     description:
       'Native Apple Silicon macOS port of Quake 4 bringing id Tech 4’s stencil shadows, lighting, and campaign directly to Metal—no 32-bit Rosetta blockers.',
-    requirements: 'Apple Silicon (M1–M4) · macOS 15+',
+    requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
         title: '64-bit arm64 & Metal',
@@ -333,7 +334,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake Live on Apple Silicon rendered straight to Metal.',
     description:
       'Play Steam Quake Live on Apple Silicon Macs with direct-to-Metal rendering, locked 125/250 FPS frame pacing, and clean macOS app packaging.',
-    requirements: 'Apple Silicon (M1–M4) · macOS 15+ · Steam copy of Quake Live',
+    requirements: 'Apple Silicon · macOS 26.5+ · Steam copy of Quake Live',
     features: [
       {
         title: 'Direct-to-Metal rendering',
