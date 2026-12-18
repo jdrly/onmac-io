@@ -4,6 +4,8 @@
 @import "@onmac/shared/styles/game-landing.css";
 
 .stroggos {
+  --frame-clip:polygon(3.3% 1.5%,96.7% 1.5%,99.2% 6.4%,99.2% 93.6%,96.7% 98.5%,3.3% 98.5%,.8% 93.6%,.8% 6.4%);
+  --monitor-clip:polygon(1.7% .9%,98.3% .9%,99.5% 3%,99.5% 97%,98.3% 99.1%,1.7% 99.1%,.5% 97%,.5% 3%);
   --bg:#0a100e;--panel:#101a17;--accent:#80c8ae;--ink:#e9f1ee;
   --soft:#abc1ba;--rule:#39534a88;--flare:#9fddc5;
   background:linear-gradient(#08100ecc,#08100ecc),var(--bg) var(--ground) repeat;
@@ -29,17 +31,17 @@
 }
 .stroggos a.btn:not(.hot):is(:hover,:focus-visible) {color:var(--accent)}
 .stroggos .spark {background:#d1ffea;box-shadow:0 0 3px #8ddbb9,0 0 7px #48a580}
-.stroggos .mode::before {background:linear-gradient(transparent 28%,#080f0cdd 74%,#080f0c)}
+.stroggos .mode picture::after {background:linear-gradient(transparent 28%,#080f0cdd 74%,#080f0c)}
 .stroggos :is(.mode,.discord-invite,.community-sites) p {color:#d3ded9}
 .stroggos .requirements,.stroggos .release-log .record {background-color:var(--panel)}
 .stroggos .requirements h3,.stroggos .notes {border-color:var(--rule)}
 .stroggos .install-steps li::after {filter:hue-rotate(133deg) saturate(.44) brightness(1.35)}
 .stroggos :is(.notes,.install-steps p,.record p,.requirements ul) {color:#d7e2de}
-.stroggos .discord-invite {background-color:#0b1411;z-index:0}
+.stroggos .discord-invite picture {background-color:#0b1411}
 .stroggos .discord-invite img {
   left:auto;width:61%;object-position:center 11%;mask-image:linear-gradient(90deg,transparent,#000 46%);
 }
-.stroggos .discord-invite::before {background:linear-gradient(90deg,#0b1411 29%,transparent 67%)}
+.stroggos .discord-invite picture::after {background:linear-gradient(90deg,#0b1411 29%,transparent 67%)}
 .stroggos .discord-invite p {max-width:45%}
 .stroggos .poster svg {background-color:#101a17ee}
 .stroggos .record .version {text-wrap:balance}

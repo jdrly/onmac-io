@@ -2,3 +2,8 @@
 @source "../../../../packages/shared/src/components";
 @import "@onmac/shared/styles/landing.css";
 @import "@onmac/shared/styles/game-landing.css";
+
+.slipgate {
+  --frame-clip:inset(1.8% 1%);
+  --monitor-clip:var(--frame-clip);
+}

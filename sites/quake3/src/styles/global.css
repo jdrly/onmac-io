@@ -4,6 +4,8 @@
 @import "@onmac/shared/styles/game-landing.css";
 
 .arena {
+  --frame-clip:inset(4% 1.1% 2.5%);
+  --monitor-clip:inset(2% .625% 1.2%);
   --bg:#131011;--panel:#211b1c;--accent:#f26d52;--ink:#f4efeb;
   --soft:#c4b6b4;--rule:#835b5677;--flare:#ff6144;
   background:linear-gradient(#110e10cc,#110e10cc),var(--bg) var(--ground) repeat;
@@ -29,14 +31,14 @@
 .arena .spark {background:#fff0db;box-shadow:0 0 3px #ffa06e,0 0 7px #ec3416}
 .arena .mode:first-child img {object-position:19% center}
 .arena .mode p {max-width:45ch}
-.arena .mode::before {background:linear-gradient(transparent 28%,#100c0ddd 74%,#100c0d)}
+.arena .mode picture::after {background:linear-gradient(transparent 28%,#100c0ddd 74%,#100c0d)}
 .arena :is(.mode,.discord-invite,.community-sites) p {color:#eae1df}
 .arena .requirements,.arena .release-log .record {background-color:var(--panel)}
 .arena .requirements h3,.arena .notes {border-color:var(--rule)}
 .arena .install-steps li::after {filter:hue-rotate(-12deg)}
 .arena :is(.notes,.install-steps p,.record p,.requirements ul) {color:#e3dad7}
-.arena .discord-invite {background-color:#100b0c;z-index:0}
-.arena .discord-invite::before {background:linear-gradient(90deg,#100b0cfa,#100b0ccf 34%,transparent 76%)}
+.arena .discord-invite picture {background-color:#100b0c}
+.arena .discord-invite picture::after {background:linear-gradient(90deg,#100b0cfa,#100b0ccf 34%,transparent 76%)}
 .arena .discord-invite img {object-position:15% center}
 .arena .discord-invite p {max-width:45%}
 .arena .poster svg {background-color:#211b1cee}

@@ -4,6 +4,8 @@
 @import "@onmac/shared/styles/game-landing.css";
 
 .live {
+  --frame-clip:polygon(3.4% 2.5%,96.6% 2.5%,98.75% 6.6%,98.75% 93.4%,96.6% 97.5%,3.4% 97.5%,1.25% 93.4%,1.25% 6.6%);
+  --monitor-clip:polygon(1.7% .9%,98.3% .9%,99.5% 3%,99.5% 97%,98.3% 99.1%,1.7% 99.1%,.5% 97%,.5% 3%);
   --bg:#121214;--panel:#1a1b1e;--accent:#ff6958;--ink:#f2f0ec;
   --soft:#b9b6b0;--rule:#67697070;--flare:#ff4936;
   background:linear-gradient(#121214b3,#121214b3),var(--bg) var(--ground) repeat;
@@ -29,15 +31,15 @@
 .live a.btn:not(.hot):is(:hover,:focus-visible) {color:#ff9785}
 .live .spark {background:white;box-shadow:0 0 3px #ffc4ac,0 0 7px var(--flare)}
 .live .mode p {max-width:48ch}
-.live .mode::before {background:linear-gradient(transparent 27%,#08090cdb 75%,#08090c)}
+.live .mode picture::after {background:linear-gradient(transparent 27%,#08090cdb 75%,#08090c)}
 .live :is(.mode,.discord-invite,.community-sites) p {color:#e6e5e3}
 .live .requirements,.live .release-log .record {background-color:var(--panel)}
 .live .requirements h3,.live .notes {border-color:var(--rule)}
 .live .install-steps li::after {filter:hue-rotate(-18deg)}
 .live :is(.notes,.install-steps p,.record p,.requirements ul) {color:#dedee0}
 .live .sources button:nth-child(n) {min-width:164px}
-.live .discord-invite {background-color:#0a0a0e;z-index:0}
-.live .discord-invite::before {background:linear-gradient(90deg,#08090df7,#08090dcc 36%,transparent 74%)}
+.live .discord-invite picture {background-color:#0a0a0e}
+.live .discord-invite picture::after {background:linear-gradient(90deg,#08090df7,#08090dcc 36%,transparent 74%)}
 .live .discord-invite img {object-position:86% 45%}
 .live .discord-invite p {max-width:45%}
 .live .discord-invite .btn {width:min(206px,100%)}
