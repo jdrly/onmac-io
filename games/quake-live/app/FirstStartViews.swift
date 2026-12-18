@@ -1,9 +1,3 @@
-// The first-start window of Quake and Quake II on the launcher kit: "Play with" and its three
-// sources, the one main action under them, and while the game is fetched from Steam the steps
-// of that in the choices' place.
-//
-// The frames are "4 · Quake" and "4 · Quake II" in the design file (not published).
-
 import SwiftUI
 
 struct FirstStartWindow: View {
@@ -12,7 +6,6 @@ struct FirstStartWindow: View {
   var body: some View {
     LauncherWindow(art: model.game.header) {
       if model.old.isOpen {
-        // QL on Mac 0.1.0 has a Steam of its own: which way to go, before Download on Steam makes another
         OldInstallColumn(gate: model.old)
       } else if model.gettingFromSteam {
         FirstStartFetching(model: model)
@@ -24,8 +17,6 @@ struct FirstStartWindow: View {
     .theme(model.game.theme)
   }
 }
-
-// MARK: - The choices
 
 struct FirstStartChoices: View {
   @ObservedObject var model: FirstStartModel
@@ -44,7 +35,6 @@ struct FirstStartChoices: View {
   }
 }
 
-// The three sources, as rows for a panel: the first-start window's, and the game's stage in the pack
 struct FirstStartRows: View {
   @ObservedObject var model: FirstStartModel
   @Environment(\.theme) private var theme
@@ -57,7 +47,6 @@ struct FirstStartRows: View {
 
   private var game: NativeGame { model.game }
 
-  // Steam's copy: found, being downloaded by Steam, or not there yet
   private var steamRow: some View {
     ChoiceRow(title: game.steamTitle, detail: model.steamMessage.isEmpty ? steamDetail : model.steamMessage, problem: !model.steamMessage.isEmpty,
               selected: model.choice == .steam, select: { model.select(.steam) }) {
@@ -80,7 +69,6 @@ struct FirstStartRows: View {
     }
   }
 
-  // A folder of one's own: where it is, whether the file is in it, and Choose…
   private var folderRow: some View {
     ChoiceRow(title: game.folderTitle, detail: folderDetail, problem: model.folderState == "missing", path: model.folder,
               selected: model.choice == .folder, select: { model.select(.folder) }) {
@@ -98,7 +86,6 @@ struct FirstStartRows: View {
     }
   }
 
-  // The free version: there, or downloaded by Play; a failed download says so and can be tried again
   private var freeRow: some View {
     ChoiceRow(title: game.freeTitle, detail: model.free == "failed" && !model.freeMessage.isEmpty ? model.freeMessage : game.freeDetail,
               problem: model.free == "failed", selected: model.choice == .free, select: { model.select(.free) }) {
@@ -115,9 +102,6 @@ struct FirstStartRows: View {
   }
 }
 
-// The one main action: Play, or Download on Steam while Steam's copy is chosen and not there.
-// While the script fetches or copies (after Play, or after a folder was chosen), its place
-// says what, with the amount where one is measured.
 struct FirstStartAction: View {
   @ObservedObject var model: FirstStartModel
 
@@ -144,8 +128,6 @@ struct FirstStartAction: View {
   }
 }
 
-// MARK: - Getting it from Steam
-
 struct FirstStartFetching: View {
   @ObservedObject var model: FirstStartModel
 
@@ -163,9 +145,6 @@ struct FirstStartFetching: View {
   }
 }
 
-// MARK: - The footer
-
-// How to get this window back, and that the app is unofficial
 struct FirstStartFooter: View {
   let game: NativeGame
   @Environment(\.theme) private var theme
