@@ -227,6 +227,7 @@ typeset -a Q4M_PATCH_ALLOWLIST=(
   src/game/MultiplayerGame.cpp
   src/game/Player.cpp
   src/game/Projectile.cpp
+  src/game/Weapon.cpp
   src/game/gamesys/SysCvar.cpp
   src/game/gamesys/SysCvar.h
   src/game/mp/Duel.cpp

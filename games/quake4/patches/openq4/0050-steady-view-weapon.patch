@@ -1,0 +1,70 @@
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index 9260e1f..7590516 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -15332,6 +15332,11 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis, const idVec
+ 	int			delta;
+ 
+ 	// CalculateRenderView must have been called first
++	const renderView_t *view = GetSteadyWeaponView();
++	if ( view && gameLocal.GetDemoState() == DEMO_PLAYING ) {
++		viewOriginOverride = &view->vieworg;
++		viewAxisOverride = &view->viewaxis;
++	}
+ 	const idVec3 &viewOrigin = ( viewOriginOverride != NULL ) ? *viewOriginOverride : firstPersonViewOrigin;
+ 	const idMat3 &viewAxis = ( viewAxisOverride != NULL ) ? *viewAxisOverride : firstPersonViewAxis;
+ 
+@@ -18135,12 +18140,19 @@ same place in front of that eye once late look has turned it.
+ ===============
+ */
+ void idPlayer::ApplyPresentationLookToEyeAttachment( const idVec3 &eyeOrigin, const idMat3 &eyeAxis, idVec3 &origin, idMat3 &axis ) const {
+-	if ( !presentationLookActive || !gameLocal.IsPresentationSceneActive() ) {
+-		return;
++	idVec3 drawnEyeOrigin;
++	idMat3 drawnEyeAxis;
++	if ( const renderView_t *view = GetSteadyWeaponView() ) {
++		drawnEyeOrigin = view->vieworg;
++		drawnEyeAxis = view->viewaxis;
++	} else {
++		if ( !presentationLookActive || !gameLocal.IsPresentationSceneActive() ) {
++			return;
++		}
++		drawnEyeOrigin = eyeOrigin;
++		drawnEyeAxis = eyeAxis;
++		ApplyPresentationLookToView( drawnEyeOrigin, drawnEyeAxis );
+ 	}
+-	idVec3 drawnEyeOrigin = eyeOrigin;
+-	idMat3 drawnEyeAxis = eyeAxis;
+-	ApplyPresentationLookToView( drawnEyeOrigin, drawnEyeAxis );
+ 	const idMat3 worldToEye = eyeAxis.Transpose();
+ 	origin = drawnEyeOrigin + ( ( origin - eyeOrigin ) * worldToEye ) * drawnEyeAxis;
+ 	axis = axis * worldToEye * drawnEyeAxis;
+diff --git a/src/game/Player.h b/src/game/Player.h
+index 58e7e7c..7cdcbba 100644
+--- a/src/game/Player.h
++++ b/src/game/Player.h
+@@ -743,6 +743,7 @@ public:
+ 	bool					IsPresentationViewInterpolated( void ) const;
+ 	float					GetPresentationViewBlendFraction( void ) const;
+ 	float					GetPresentationFov( void );
++	const renderView_t *	GetSteadyWeaponView( void ) const { return steadyPresentation && renderView && renderView->viewID == entityNumber + 1 ? renderView : NULL; }
+ 	void					PresentAlternateView( int kind, const idEntity *source );
+ 	bool					AllowsPresentationLook( void ) const;
+ 	bool					GetPresentationLookDiagnostic( float &inputYaw, float &correctionYaw ) const;
+diff --git a/src/game/Weapon.cpp b/src/game/Weapon.cpp
+index 90203d8..0c6df74 100644
+--- a/src/game/Weapon.cpp
++++ b/src/game/Weapon.cpp
+@@ -2086,6 +2086,12 @@ void rvWeapon::GetPresentationEye( idVec3 &origin, idMat3 &axis ) const {
+ 		owner->GetPresentationViewPos( origin, axis );
+ 		return;
+ 	}
++	const renderView_t *view = owner ? owner->GetSteadyWeaponView() : NULL;
++	if ( view ) {
++		origin = view->vieworg;
++		axis = view->viewaxis;
++		return;
++	}
+ 	origin = playerViewOrigin;
+ 	axis = playerViewAxis;
+ 	if ( owner != NULL ) {
