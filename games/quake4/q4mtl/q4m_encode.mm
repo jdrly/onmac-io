@@ -857,4 +857,4 @@ bool Q4M_Backend_ReadPixels( const q4m_cmd_list_t *pendingList, int x, int y, in
 	}
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

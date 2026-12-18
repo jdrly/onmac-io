@@ -69,11 +69,6 @@ static BOOL q4m_binarchive_env_enabled( void ) {
 	if ( env && *env && strcmp( env, "0" ) == 0 ) {
 		return NO;
 	}
-	// macOS Metal shader validation (MTLGPUDebugDevice) expects instrumented
-	// AIRNT validation scripts and crashes in -[_MTLBinaryArchive
-	// getScriptsWithAIRNTObject:] if it opens a non-validation archive. Skip
-	// binary archive persistence whenever shader validation is active so debug
-	// runs neither crash on production caches nor poison them.
 	const char *shaderVal = getenv( "MTL_SHADER_VALIDATION" );
 	if ( shaderVal && *shaderVal && strcmp( shaderVal, "0" ) != 0 ) {
 		return NO;
@@ -1095,4 +1090,4 @@ id<MTLDepthStencilState> q4m_pipeline_get_dss( Q4MRuntime *m, uint32_t packedDss
 	return created;
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

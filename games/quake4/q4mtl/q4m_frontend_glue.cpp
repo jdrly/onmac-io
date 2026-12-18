@@ -888,4 +888,4 @@ void Q4M_RegisterCommands( void ) {
 	Q4M_RegisterTestSceneCommand();
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

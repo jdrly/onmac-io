@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unit and compiled production C++ tests for #197 RetainedUI competitive settings and cl_gunBob."""
 
 from __future__ import annotations
 

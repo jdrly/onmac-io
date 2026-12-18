@@ -358,4 +358,4 @@ void q4m_rt_encode_copy_render( Q4MRuntime *m, id<MTLCommandBuffer> cb, const q4
 	}
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

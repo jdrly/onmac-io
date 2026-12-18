@@ -81,7 +81,6 @@ static_assert( sizeof( GLuint64 ) == 8, "GLuint64 ABI size mismatch" );
 static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" );
 #endif
 
-/* Verified GL_* constants referenced by compiled openQ4 translation units. */
 #define GL_ACTIVE_TEXTURE 0x84E0
 #define GL_ALL_ATTRIB_BITS 0x000fffff
 #define GL_ALPHA_BITS 0x0D55
@@ -282,7 +281,6 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_VIEWPORT 0x0BA2
 #define GL_VIEWPORT_BIT 0x00000800
 
-/* Disabled GLEW feature-flag compatibility macros (zero GLEW symbols). */
 #define GLEW_OK 0
 #define GLEW_ARB_draw_buffers 0
 #define GLEW_ARB_framebuffer_object 0
@@ -309,7 +307,6 @@ static inline const GLubyte *q4m_glewGetErrorString( GLenum err ) { (void)err; r
 #define glewInit q4m_glewInit
 #define glewGetErrorString q4m_glewGetErrorString
 
-/* Core GL 1.1 entry points renamed to q4m_gl* (implemented in q4m_glcompat.cpp). */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -446,7 +443,6 @@ void q4m_glViewport(GLint x, GLint y, GLsizei width, GLsizei height);
 #define glVertexPointer q4m_glVertexPointer
 #define glViewport q4m_glViewport
 
-/* GL extension entry points renamed to null q4m_gl* pointers (matches glew_dedicated_dep). */
 typedef void (GLAPIENTRY * PFNGLACTIVETEXTUREARBPROC)(GLenum texture);
 typedef void (GLAPIENTRY * PFNGLATTACHOBJECTARBPROC)(GLhandleARB containerObj, GLhandleARB obj);
 typedef void (GLAPIENTRY * PFNGLATTACHSHADERPROC)(GLuint program, GLuint shader);
@@ -844,4 +840,4 @@ static PFNGLVERTEXATTRIBPOINTERARBPROC const q4m_glVertexAttribPointerARB = NULL
 #define glUseProgramObjectARB q4m_glUseProgramObjectARB
 #define glVertexAttribPointerARB q4m_glVertexAttribPointerARB
 
-#endif /* !__Q4M_GLTYPES_H__ */
+#endif

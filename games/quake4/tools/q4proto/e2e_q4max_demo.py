@@ -1,4 +1,3 @@
-"""Play a Q4Max 0.82 Duel recording and reject corrupt copies in an isolated save."""
 import argparse
 import os
 from pathlib import Path

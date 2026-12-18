@@ -15,7 +15,6 @@ cp "$shared/kit/LICENSE" "$licenses/launcher-kit-MIT.txt"
 cp "$shared/applauncher/LICENSE" "$licenses/applauncher-LGPL-2.1.txt"
 cp "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$licenses/"
 cp "$repo/LICENSE" "$licenses/"
-# Sparkle, by its pin
 if [[ -n "${FIRSTSTART_SPARKLE:-}" ]]; then sparkle="$FIRSTSTART_SPARKLE"
 elif [[ -f "$shared/scripts/sparkle.zsh" ]]; then
   source "$shared/scripts/sparkle.zsh"
@@ -43,13 +42,10 @@ kit_sources=(
 while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
 done < "$shared/kit/launcher-sources.list"
-# (the program looks for Sparkle in its bundle's Frameworks, and beside itself where it is
-# run from this build folder: the renders, test-handover.zsh)
 swiftc -j 4 -swift-version 6 -strict-concurrency=complete -warnings-as-errors -parse-as-library -O -target arm64-apple-macos15.0 -import-objc-header "$shared/applauncher/applauncher_handover.h" \
   -F "$sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   -o "$build/FirstStart" "${kit_sources[@]}" "$here"/*.swift "$here/tools/FirstStartMain.swift" "$here/tools/FirstStartUpdates.swift"
-# (no debug map in it: that names every object file by its path on this Mac)
 strip -x "$build/FirstStart"
 print "built $build/FirstStart"
 if [[ "${1:-}" == --render ]]; then

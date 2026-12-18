@@ -301,4 +301,4 @@ id<MTLTexture> q4m_post_encode_fallback_gamma( Q4MRuntime *m, id<MTLCommandBuffe
                                                const q4m_cmd_list_t *list, uint32_t slot,
                                                id<MTLTexture> srcTex );
 
-#endif /* !__Q4M_METAL_H__ */
+#endif

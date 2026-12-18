@@ -913,4 +913,4 @@ int Q4M_Backend_RecommendedVideoMemoryMB( void ) {
 	return 4096;
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

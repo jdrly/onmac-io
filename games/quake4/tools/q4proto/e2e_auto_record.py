@@ -1,4 +1,3 @@
-"""Loopback match recording and optional retail demo checks against a built client."""
 import argparse
 import os
 from pathlib import Path

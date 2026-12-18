@@ -442,4 +442,4 @@ bool GLimp_SpawnRenderThread( void ( *function )( void ) ) {
 	return false;
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

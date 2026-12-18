@@ -57,7 +57,7 @@ In client snapshots and live captures, `SERVER_RELIABLE_MESSAGE_GAME` (engine ID
 
 ## 2. Verified vanilla `1.4.2` (`q4mp`) baseline
 
-Measured read-only on `Jan's MacBook Pro` against Steam `depot_2211/q4base` (`1,804` entityDefs, `entityDefBits = 12`) and `depot_2211/q4mp/demos/{id_perftest,id_serverdemo}.ndmo85` using `tools/q4proto/q4max_diff.py`:
+Measured read-only on Apple Silicon macOS against Steam `depot_2211/q4base` (`1,804` entityDefs, `entityDefBits = 12`) and `depot_2211/q4mp/demos/{id_perftest,id_serverdemo}.ndmo85` using `tools/q4proto/q4max_diff.py`:
 
 | Metric | `id_perftest.ndmo85` (client demo) | `id_serverdemo.ndmo85` (server demo) |
 |---|---|---|
