@@ -1,6 +1,9 @@
 {
+  "id": "/",
+  "lang": "en",
   "name": "Quake 4 on Mac",
   "short_name": "Quake 4",
+  "description": "Native 64-bit Metal 3 port of Quake 4 for Apple silicon Macs on macOS 15+.",
   "start_url": "/",
   "display": "browser",
   "background_color": "#0b1009",
@@ -10,13 +13,13 @@
       "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

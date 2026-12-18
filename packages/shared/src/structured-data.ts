@@ -14,25 +14,98 @@ export interface BreadcrumbItem {
   url: string;
 }
 
+export interface StructuredDataApp {
+  game: QuakeGame;
+  latest?: ReleaseItem;
+  screenshot?: string;
+}
+
+export interface StructuredDataListItem {
+  name: string;
+  url: string;
+  description?: string;
+}
+
 export interface StructuredDataInput {
   siteName: string;
   siteDescription: string;
   siteUrl: string;
-  apps?: Array<{ game: QuakeGame; latest?: ReleaseItem }>;
+  pageTitle?: string;
+  pageType?: 'WebPage' | 'CollectionPage';
+  imageAlt?: string;
+  dateModified?: Date | string;
+  apps?: StructuredDataApp[];
+  itemList?: StructuredDataListItem[];
+  itemListName?: string;
   faq?: QuakeFaqItem[];
   breadcrumbs?: BreadcrumbItem[];
+}
+
+function formatOperatingSystem(game: QuakeGame): string {
+  const version = game.minMacOS.includes('.') ? game.minMacOS : `${game.minMacOS}.0`;
+  return `macOS ${version} or later`;
+}
+
+function formatDateModified(value: Date | string | undefined): string | undefined {
+  if (!value) return undefined;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+  }
+  const trimmed = value.trim();
+  return trimmed || undefined;
 }
 
 export function buildStructuredData({
   siteName,
   siteDescription,
   siteUrl,
+  pageTitle,
+  pageType = 'WebPage',
+  imageAlt,
+  dateModified,
   apps = [],
+  itemList = [],
+  itemListName,
   faq = [],
   breadcrumbs = [],
 }: StructuredDataInput): Record<string, unknown> {
   const home = new URL('/', siteUrl).href;
   const author = { '@id': `${home}#author` };
+  const ogImageUrl = new URL('/og.png', home).href;
+  const resolvedDateModified = formatDateModified(dateModified);
+  const hasExplicitItems = itemList.length > 0;
+  const hasAppList = !hasExplicitItems && pageType === 'CollectionPage' && apps.length > 0;
+  const hasItemList = hasExplicitItems || hasAppList;
+
+  const mainEntityRef = hasItemList
+    ? { '@id': `${home}#itemlist` }
+    : apps.length === 1
+      ? { '@id': `${home}#${apps[0].game.id}` }
+      : undefined;
+
+  const primaryImage: Record<string, unknown> = {
+    '@type': 'ImageObject',
+    '@id': `${home}#primaryimage`,
+    url: ogImageUrl,
+    contentUrl: ogImageUrl,
+    width: 1200,
+    height: 630,
+    ...(imageAlt && { caption: imageAlt }),
+  };
+
+  const webPageNode: Record<string, unknown> = {
+    '@type': pageType,
+    '@id': `${home}#webpage`,
+    url: home,
+    name: pageTitle ?? siteName,
+    description: siteDescription,
+    inLanguage: 'en',
+    isPartOf: { '@id': `${home}#website` },
+    primaryImageOfPage: primaryImage,
+    ...(mainEntityRef && { about: mainEntityRef, mainEntity: mainEntityRef }),
+    ...(breadcrumbs.length > 0 && { breadcrumb: { '@id': `${home}#breadcrumb` } }),
+    ...(resolvedDateModified && { dateModified: resolvedDateModified }),
+  };
 
   const graph: Record<string, unknown>[] = [
     {
@@ -52,30 +125,73 @@ export function buildStructuredData({
       email: `mailto:${AUTHOR_EMAIL}`,
       sameAs: [AUTHOR_WEBSITE_URL, GITHUB_PROFILE_URL, AUTHOR_X_URL],
     },
-    ...apps.map(({ game, latest }) => ({
-      '@type': 'SoftwareApplication',
-      '@id': `${home}#${game.id}`,
-      name: game.name,
-      url: `${game.url}/`,
-      description: `${game.tagline} ${game.description}`,
-      applicationCategory: 'GameApplication',
-      applicationSubCategory: 'First-Person Shooter',
-      operatingSystem: `${game.operatingSystem}, ${game.processorRequirements}`,
-      processorRequirements: game.processorRequirements,
-      softwareRequirements: game.requirements,
-      featureList: game.features.map((f) => `${f.title}: ${f.body}`),
-      isAccessibleForFree: true,
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-      author,
-      sameAs: [`https://github.com/${game.repo}`],
-      ...(latest && {
-        softwareVersion: latest.version,
-        datePublished: latest.publishedAt.toISOString(),
-        releaseNotes: latest.url,
-        ...(hasDirectDmg(latest) && { downloadUrl: latest.dmgUrl }),
-      }),
-    })),
+    webPageNode,
+    ...apps.map(({ game, latest, screenshot }) => {
+      const gameHome = `${game.url}/`;
+      const gameOgImage = new URL('/og.png', gameHome).href;
+      const screenshotUrl = screenshot ? new URL(screenshot, gameHome).href : gameOgImage;
+      return {
+        '@type': 'SoftwareApplication',
+        '@id': `${home}#${game.id}`,
+        name: game.name,
+        url: gameHome,
+        description: `${game.tagline} ${game.description}`,
+        image: gameOgImage,
+        screenshot: screenshotUrl,
+        applicationCategory: 'GameApplication',
+        applicationSubCategory: 'First-Person Shooter',
+        operatingSystem: formatOperatingSystem(game),
+        processorRequirements: game.processorRequirements,
+        softwareRequirements: game.requirements,
+        featureList: game.features.map((f) => `${f.title}: ${f.body}`),
+        keywords: game.keywords,
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author,
+        creator: author,
+        publisher: author,
+        softwareHelp: `https://github.com/${game.repo}/issues`,
+        license: `https://github.com/${game.repo}/blob/main/${game.licensePath}`,
+        sameAs: [`https://github.com/${game.repo}`],
+        ...(latest && {
+          softwareVersion: latest.version,
+          datePublished: latest.publishedAt.toISOString(),
+          releaseNotes: latest.url,
+          ...(hasDirectDmg(latest) && { downloadUrl: latest.dmgUrl }),
+        }),
+      };
+    }),
   ];
+
+  if (hasExplicitItems) {
+    graph.push({
+      '@type': 'ItemList',
+      '@id': `${home}#itemlist`,
+      name: itemListName ?? siteName,
+      numberOfItems: itemList.length,
+      itemListElement: itemList.map((entry, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: entry.name,
+        url: new URL(entry.url, home).href,
+        ...(entry.description && { description: entry.description }),
+      })),
+    });
+  } else if (hasAppList) {
+    graph.push({
+      '@type': 'ItemList',
+      '@id': `${home}#itemlist`,
+      name: itemListName ?? siteName,
+      numberOfItems: apps.length,
+      itemListElement: apps.map(({ game }, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: game.name,
+        url: `${game.url}/`,
+        item: { '@id': `${home}#${game.id}` },
+      })),
+    });
+  }
 
   if (breadcrumbs.length > 0) {
     graph.push({

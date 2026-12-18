@@ -17,9 +17,14 @@ import {
 import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
 import StructuredData from '@onmac/shared/components/StructuredData.astro';
 
+const pageTitle = 'onmac.io - My favorite PC games ported to macOS';
 const siteDescription =
-  'Jan Drlý’s Mac game ports and launchers for Quake, Guild Wars 2, Star Wars: The Old Republic and Star Wars Galaxies: Legends.';
+  'Mac game ports and Metal launchers for Apple silicon by Jan Drlý: Quake, Guild Wars 2, Star Wars: The Old Republic, and Star Wars Galaxies: Legends.';
+const imageAlt = 'onmac.io: my favorite PC games ported to macOS.';
 const robots = readSiteRobotsMeta('hub');
+const livePorts = games.flatMap(({ title, url, description }) =>
+  url ? [{ name: title, url, description: description.replaceAll('\n', ' ') }] : [],
+);
 ---
 
 <!doctype html>
@@ -28,22 +33,28 @@ const robots = readSiteRobotsMeta('hub');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <title>onmac.io - My favorite PC games ported to macOS</title>
+    <link rel="preload" href={studio.src} as="image" fetchpriority="high" />
+    <title>{pageTitle}</title>
     <meta name="description" content={siteDescription} />
     <AgentMeta siteUrl={ONMAC_HUB_URL} robots={robots} />
     <StructuredData
       siteName="onmac.io"
+      pageTitle={pageTitle}
+      pageType="CollectionPage"
       siteDescription={siteDescription}
       siteUrl={ONMAC_HUB_URL}
+      imageAlt={imageAlt}
+      itemListName="Games on Mac"
+      itemList={livePorts}
       breadcrumbs={[{ name: 'onmac.io', url: `${ONMAC_HUB_URL}/` }]}
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://onmac.io/" />
-    <meta property="og:title" content="onmac.io - My favorite PC games ported to macOS" />
-    <meta property="og:description" content={siteDescription} />
     <BrandHead
+      siteName="onmac.io"
+      title={pageTitle}
+      description={siteDescription}
+      url={`${ONMAC_HUB_URL}/`}
       themeColor="#0b0b0c"
-      imageAlt="onmac.io: my favorite PC games ported to macOS."
+      imageAlt={imageAlt}
     />
   </head>
   <body id="home">
@@ -63,7 +74,7 @@ const robots = readSiteRobotsMeta('hub');
         <p>I’m Jan Drlý. In my spare time, I bring the games I love to Macs with Apple silicon.</p>
         <a href="#games" class="button primary">Explore games <Icon name="down" size={18} /></a>
         <img class="studio" src={studio.src} width={studio.width} height={studio.height} alt=""
-          fetchpriority="high" />
+          fetchpriority="high" decoding="async" />
       </section>
       <section id="games" aria-labelledby="games-title">
         <h2 id="games-title">Games on Mac</h2>
@@ -72,7 +83,7 @@ const robots = readSiteRobotsMeta('hub');
             const Card = url ? 'a' : 'article';
             return (
               <Card href={url}>
-                <img src={image.src} alt="" width={image.width} height={image.height} loading="lazy" />
+                <img src={image.src} alt="" width={image.width} height={image.height} loading="lazy" decoding="async" />
                 <h3>{title}{url && <Icon size={24} />}</h3>
                 <p>{description}</p>
               </Card>
@@ -82,7 +93,7 @@ const robots = readSiteRobotsMeta('hub');
       </section>
       <section id="about" aria-labelledby="about-title">
         <div class="portrait">
-          <img src={jan.src} alt="Illustrated portrait of Jan Drlý" width="345" height="345" loading="lazy" />
+          <img src={jan.src} alt="Illustrated portrait of Jan Drlý" width="345" height="345" loading="lazy" decoding="async" />
         </div>
         <div>
           <h2 id="about-title">Hi, I’m Jan Drlý.</h2>

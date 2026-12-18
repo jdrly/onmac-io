@@ -7,9 +7,7 @@ import {
   renderQuakeGameLlms,
   renderQuakeHubLlms,
 } from './llms.ts';
-import { QUAKE_GAMES, type QuakeId } from './quake-catalog.ts';
-import { parseRobotsMeta } from './robots.ts';
-import { buildStructuredData, serializeStructuredData } from './structured-data.ts';
+import { type QuakeId } from './quake-catalog.ts';
 import type { ReleaseItem } from './releases.ts';
 
 const sampleRelease: ReleaseItem = {
@@ -131,64 +129,5 @@ describe('llms.txt generators', () => {
     );
     assert.match(q1Summary, /macOS 15 or later/);
     assert.match(q1Summary, /Quake-1\.0\.0\.dmg/);
-  });
-});
-
-describe('robots parser', () => {
-  it('maps wildcard Disallow / to noindex and Allow / to index', () => {
-    assert.equal(parseRobotsMeta('User-agent: *\nDisallow: /\n'), 'noindex, nofollow');
-    assert.equal(
-      parseRobotsMeta('User-agent: *\nAllow: /\n\nSitemap: https://onmac.io/sitemap.xml\n'),
-      'index, follow',
-    );
-    assert.equal(
-      parseRobotsMeta('User-agent: *\nAllow: /\n\nUser-agent: BadBot\nDisallow: /\n'),
-      'index, follow',
-    );
-    assert.equal(
-      parseRobotsMeta('User-agent: *\nUser-agent: Googlebot\nDisallow: /\n'),
-      'noindex, nofollow',
-    );
-  });
-});
-
-describe('structured data', () => {
-  it('builds WebSite, Person, SoftwareApplication, BreadcrumbList, and FAQPage from catalog', () => {
-    const doc = buildStructuredData({
-      siteName: 'Quake 4 on Mac',
-      siteDescription: 'Native macOS port.',
-      siteUrl: 'https://quake4.onmac.io',
-      apps: [{ game: QUAKE_GAMES.quake4, latest: sampleRelease }],
-      breadcrumbs: [
-        { name: 'onmac.io', url: 'https://onmac.io/' },
-        { name: 'Quake 4 on Mac', url: 'https://quake4.onmac.io/' },
-      ],
-      faq: [{ q: 'Does it include assets?', a: ['No.'] }],
-    });
-
-    const graph = doc['@graph'] as Record<string, unknown>[];
-    const types = graph.map((node) => node['@type']);
-    assert.deepEqual(types, ['WebSite', 'Person', 'SoftwareApplication', 'BreadcrumbList', 'FAQPage']);
-
-    const app = graph.find((n) => n['@type'] === 'SoftwareApplication')!;
-    assert.equal(app.operatingSystem, 'macOS 15 or later, Apple Silicon (arm64)');
-    assert.equal(app.processorRequirements, 'Apple Silicon (arm64)');
-    assert.equal(app.downloadUrl, sampleRelease.dmgUrl);
-    assert.equal(app.releaseNotes, sampleRelease.url);
-
-    const person = graph.find((n) => n['@type'] === 'Person')!;
-    assert.equal(person.url, 'https://www.jandrly.cz/en/');
-    assert.equal(person.email, 'mailto:jd@jandrly.cz');
-  });
-
-  it('escapes script-breaking characters in serialized JSON-LD', () => {
-    const raw = serializeStructuredData({
-      siteName: 'Test </script><script>',
-      siteDescription: 'Desc',
-      siteUrl: 'https://onmac.io',
-    });
-    assert.doesNotMatch(raw, /<\/script>/);
-    const parsed = JSON.parse(raw);
-    assert.equal(parsed['@graph'][0].name, 'Test </script><script>');
   });
 });

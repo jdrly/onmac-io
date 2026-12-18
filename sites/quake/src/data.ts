@@ -1,8 +1,8 @@
 import type { QuakeId } from '@onmac/shared';
 
-export const siteTitle = 'Quake on Mac - Native Apple silicon ports';
+export const siteTitle = 'Quake on Mac - Native Metal ports for Apple silicon';
 export const siteDescription =
-  'From Quake to Quake Live. Play natively on Apple silicon.';
+  'Play Quake through Quake Live natively on Apple silicon Macs with direct Metal rendering on macOS 15+, high-refresh Retina pacing, and your own game files.';
 
 export const modes: Record<QuakeId, string> = {
   quake1: 'Campaign + Multiplayer',

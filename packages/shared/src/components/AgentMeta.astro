@@ -1,4 +1,7 @@
 ---
+import { AUTHOR_NAME } from '../quake-catalog.ts';
+import { INDEX_ROBOTS_DIRECTIVE } from '../robots.ts';
+
 interface Props {
   siteUrl: string;
   path?: string;
@@ -10,7 +13,7 @@ interface Props {
 const {
   siteUrl,
   path = '/',
-  robots = 'index, follow',
+  robots = INDEX_ROBOTS_DIRECTIVE,
   summaryTitle = 'LLM Summary',
   fullTitle = 'Full Markdown Documentation',
 } = Astro.props;
@@ -19,7 +22,10 @@ const canonicalUrl = new URL(path, siteUrl).href;
 ---
 
 <link rel="canonical" href={canonicalUrl} />
+<link rel="alternate" hreflang="en" href={canonicalUrl} />
+<link rel="alternate" hreflang="x-default" href={canonicalUrl} />
 <meta name="robots" content={robots} />
+<meta name="author" content={AUTHOR_NAME} />
 <link rel="alternate" type="text/markdown" href="/llms.txt" title={summaryTitle} />
 <link rel="alternate" type="text/markdown" href="/llms-full.txt" title={fullTitle} />
 <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
