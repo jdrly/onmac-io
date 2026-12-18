@@ -2,7 +2,7 @@
 
 ![Quake](docs/design-assets/q1-steam-library-hero.jpg)
 
-Play classic 1996 [Quake](https://store.steampowered.com/app/2310/) and QuakeWorld on an Apple silicon Mac running macOS 26.5 or later. [ezQuake](https://github.com/QW-Group/ezquake-source) 3.6.9 runs as a native arm64 app with [`q1mtl`](q1mtl/README.md), a direct Metal 3 renderer built into the engine, paired with a native SwiftUI launcher (`app/`). No OpenGL, `glmt`, Vulkan, MoltenVK, Wine, FEX, or Rosetta.
+Play classic 1996 [Quake](https://store.steampowered.com/app/2310/) and QuakeWorld on an Apple silicon Mac running macOS 15.0 or later. [ezQuake](https://github.com/QW-Group/ezquake-source) 3.6.9 runs as a native arm64 app with [`q1mtl`](q1mtl/README.md), a direct Metal 3 renderer built into the engine, paired with a native SwiftUI launcher (`app/`). No OpenGL, `glmt`, Vulkan, MoltenVK, Wine, FEX, or Rosetta.
 
 This is an unofficial fan project. It is not made, endorsed, or supported by id Software LLC, ZeniMax Media Inc., or Bethesda Softworks LLC. Quake is a trademark of id Software LLC, Steam of Valve Corporation, and Mac of Apple Inc. This repository and app contain no retail game data.
 

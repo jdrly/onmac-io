@@ -27,7 +27,7 @@ count on something.
 
 ## What you need
 
-- A Mac with Apple silicon and macOS 26.5 or later. I have only run it on macOS 27.
+- A Mac with Apple silicon and macOS 15.0 or later. I have only run it on macOS 27.
 - [Quake Live](https://store.steampowered.com/app/282440/Quake_Live/) on your Steam account.
 - Native macOS [Steam](https://store.steampowered.com/about/) for online play (`sv_pure 1`,
   Workshop maps, and VAC) and for downloading the game depot.
@@ -151,7 +151,7 @@ Metal 3
   work with `pak00.pk3` alone, and the setup window can import without `bin.pk3`, while public
   `sv_pure 1` servers reject clients missing the retail `bin.pk3` checksum.
 - **Other Macs and macOS versions:** Only tested on an M5 Max running macOS 27 at 4K. Other Apple
-  silicon Macs, displays, and macOS 26.5 builds have not been verified in real play yet.
+  silicon Macs, displays, and macOS 15.0 builds have not been verified in real play yet.
 - **Background polling apps can drop a frame:** Menu bar utilities that wake on short timers can
   cost a frame during play. Close tools you don't need while playing.
 

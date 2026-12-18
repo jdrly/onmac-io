@@ -46,7 +46,6 @@ typedef uint64_t glStateBits_t;
 #define TAB_SIN(x)  gl_static.sintab[(x) & 255]
 #define TAB_COS(x)  gl_static.sintab[((x) + 64) & 255]
 
-// auto textures
 #define NUM_AUTO_TEXTURES       13
 #define AUTO_TEX(n)             gl_static.texnums[n]
 
@@ -201,7 +200,6 @@ typedef struct {
 
 extern statCounters_t c;
 
-// regular variables
 extern cvar_t *gl_partscale;
 extern cvar_t *gl_partstyle;
 extern cvar_t *gl_beamstyle;
@@ -232,7 +230,6 @@ extern cvar_t *gl_damageblend_frac;
 extern cvar_t *gl_waterwarp;
 extern cvar_t *gl_bloom;
 
-// development variables
 extern cvar_t *gl_znear;
 extern cvar_t *gl_drawsky;
 extern cvar_t *gl_showtris;
@@ -286,9 +283,6 @@ static inline void GL_AdvanceValue(float *restrict val, float target, float spee
     }
 }
 
-/*
- * models.c
- */
 #define MOD_MAXSIZE_GPU     0x1000000
 #define MOD_MAXSIZE_CPU     0x800000
 
@@ -426,9 +420,6 @@ void MOD_Shutdown(void);
 model_t *MOD_ForHandle(qhandle_t h);
 qhandle_t R_RegisterModel(const char *name);
 
-/*
- * surf.c
- */
 #define LIGHT_STYLE(i) \
     &glr.fd.lightstyles[gl_static.lightstylemap[(i)]]
 
@@ -711,9 +702,6 @@ void GL_InitState(void);
 void GL_ShutdownState(void);
 void GL_UpdateBlur(void);
 
-/*
- * draw.c
- */
 typedef struct {
     color_t     colors[2];
     bool        scissor;
@@ -724,9 +712,6 @@ extern drawStatic_t draw;
 
 void GL_Blend(void);
 
-/*
- * q2m_texture.c
- */
 void Scrap_Upload(void);
 void GL_InitImages(void);
 void GL_ShutdownImages(void);
@@ -734,9 +719,6 @@ bool GL_InitFramebuffers(void);
 void GL_UpdateGammaRamp(void);
 extern cvar_t *gl_intensity;
 
-/*
- * q2m_tess.c
- */
 #define TESS_MAX_VERTICES   6144
 #define TESS_MAX_INDICES    (3 * TESS_MAX_VERTICES)
 
@@ -771,31 +753,19 @@ void GL_DrawAlphaFaces(void);
 void GL_DrawSolidFaces(void);
 void GL_ClearSolidFaces(void);
 
-/*
- * world.c
- */
 void GL_DrawBspModel(mmodel_t *model);
 void GL_DrawWorld(void);
 void GL_SampleLightPoint(vec3_t color);
 void GL_LightPoint(const vec3_t origin, vec3_t color);
 
-/*
- * sky.c
- */
 void R_AddSkySurface(const mface_t *surf);
 void R_ClearSkyBox(void);
 void R_DrawSkyBox(void);
 void R_RotateForSky(void);
 void R_SetSky(const char *name, float rotate, bool autorotate, const vec3_t axis);
 
-/*
- * q2m_mesh.c
- */
 void GL_DrawAliasModel(const model_t *model);
 
-/*
- * hq2x.c
- */
 void HQ2x_Render(uint32_t *output, const uint32_t *input, int width, int height);
 void HQ4x_Render(uint32_t *output, const uint32_t *input, int width, int height);
 void HQ2x_Init(void);

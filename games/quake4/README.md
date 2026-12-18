@@ -3,7 +3,7 @@
 ![Quake 4](docs/design-assets/q4-steam-library-hero.jpg)
 
 Play [Quake 4](https://store.steampowered.com/app/2210/) natively on an Apple silicon Mac running
-macOS 26.5 or later. Pinned [openQ4](https://github.com/themuffinator/openQ4) runs as a native
+macOS 15.0 or later. Pinned [openQ4](https://github.com/themuffinator/openQ4) runs as a native
 arm64 app with [q4mtl](q4mtl/README.md), a direct Metal 3 renderer with all shader variants
 precompiled into `q4mtl.metallib` at build time. It runs without OpenGL, `glmt`, Vulkan or
 MoltenVK, ANGLE, Wine, or Rosetta.

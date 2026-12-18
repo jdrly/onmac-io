@@ -1,8 +1,4 @@
 #!/bin/zsh
-# Source, patch, pin-parity, Tier-B hook hygiene, and isolation tests for q2-metal.
-# Runs on Linux or macOS without Wine or game data.
-#
-#   scripts/test-q2-metal-source.zsh [q2pro-src]
 set -euo pipefail
 
 repo="${0:A:h:h}"

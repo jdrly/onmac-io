@@ -36,6 +36,7 @@ if [[ "$UNAME_S" == Linux ]]; then
   Q4M_MOD_EXT="so"
   Q4M_DEFAULT_BACKEND="null"
 elif [[ "$UNAME_S" == Darwin ]]; then
+  export MACOSX_DEPLOYMENT_TARGET=15.0
   Q4M_PLATFORM="darwin-${UNAME_M}"
   Q4M_ARCH_TAG="arm64"
   [[ "$UNAME_M" == x86_64 ]] && Q4M_ARCH_TAG="x64"
@@ -51,6 +52,7 @@ Q4M_SRC="${Q4M_SRC:-$Q4M_WORK/src}"
 Q4M_CACHE_DIR="${Q4M_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/q4-metal}"
 Q4M_CACHE_DIR="${Q4M_CACHE_DIR:A}"
 Q4M_DEPS_STAMP="platform=${Q4M_PLATFORM};sdl3=${SDL3_VER}:${SDL3_SHA256};openal=${OPENAL_VER}:${OPENAL_SHA256}"
+[[ "$UNAME_S" != Darwin ]] || Q4M_DEPS_STAMP+=";macos=$MACOSX_DEPLOYMENT_TARGET"
 Q4M_DEPS_TARBALLS="$Q4M_CACHE_DIR/tarballs"
 Q4M_DEPS_BUILD="$Q4M_WORK/deps/build-${Q4M_PLATFORM}"
 case "${1:-}" in
@@ -102,7 +104,7 @@ else
   Q4M_STEAM_DEPOT=""
 fi
 if [[ "$UNAME_S" == Darwin ]]; then
-  Q4M_LAUNCHER_ARCH="-arch arm64"
+  Q4M_LAUNCHER_ARCH="-arch arm64 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
 else
   Q4M_LAUNCHER_ARCH=""
 fi
@@ -690,7 +692,7 @@ build_deps() {
         -DCMAKE_INSTALL_PREFIX="$Q4M_DEPS" \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DCMAKE_OSX_ARCHITECTURES=arm64 \
-        -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+        -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
         -DSDL_SHARED=ON \
         -DSDL_STATIC=OFF \
         -DSDL_OPENGL=OFF \
@@ -720,7 +722,7 @@ SH
       say "preparing macOS OpenAL Soft ${OPENAL_VER} via upstream script into $oal_root"
       CXX="$oal_cxx" bash "$Q4M_SRC/tools/build/prepare_macos_openal_soft.sh" \
         --architecture "$Q4M_ARCH_TAG" \
-        --deployment-target 26.0 \
+        --deployment-target "$MACOSX_DEPLOYMENT_TARGET" \
         --output-root "$oal_root"
     fi
 
@@ -874,7 +876,7 @@ cmd_build() {
   fi
   local pkg_cfg
   pkg_cfg="$(q4m_pkg_config_path)"
-  local cache_key="ccache=${commands[ccache]:-}"
+  local cache_key="ccache=${commands[ccache]:-}${MACOSX_DEPLOYMENT_TARGET:+|macos=$MACOSX_DEPLOYMENT_TARGET}"
   local conf_key="${(j: :)meson_args}|bot-sources=5|pkg=${pkg_cfg}|$cache_key"
   local previous="$(cat "$Q4M_BUILD/.q4m-conf" 2>/dev/null || true)"
 
@@ -2813,7 +2815,7 @@ PY
     [[ "$vk_head" == "$OPENQ4_COMMIT" ]] || die "ab: vk-src HEAD mismatch ($vk_head != $OPENQ4_COMMIT)"
 
     local vk_sdl_stamp="$vk_deps/.sdl3-vk-stamp"
-    local want_sdl_stamp="sdl3=${SDL3_VER}:${SDL3_SHA256};vulkan=1"
+    local want_sdl_stamp="sdl3=${SDL3_VER}:${SDL3_SHA256};vulkan=1;macos=$MACOSX_DEPLOYMENT_TARGET"
     if [[ "$(cat "$vk_sdl_stamp" 2>/dev/null || true)" != "$want_sdl_stamp" ]]; then
       local sdl_tgz="$Q4M_DEPS_TARBALLS/SDL3-${SDL3_VER}.tar.gz"
       fetch_tarball "$SDL3_URL" "$sdl_tgz" "$SDL3_SHA256"
@@ -2828,7 +2830,7 @@ PY
         -DCMAKE_INSTALL_PREFIX="$vk_deps" \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DCMAKE_OSX_ARCHITECTURES=arm64 \
-        -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+        -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
         -DSDL_SHARED=ON \
         -DSDL_STATIC=OFF \
         -DSDL_OPENGL=OFF \
@@ -5526,7 +5528,7 @@ q4m_write_info_plist() {
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>$short</string>
   <key>CFBundleVersion</key><string>$number</string>
-  <key>LSMinimumSystemVersion</key><string>26.5</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.action-games</string>
   <key>LSSupportsGameMode</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -5643,7 +5645,7 @@ q4m_put_icon() {
   mkdir -p "$Q4M_LOGS"
   rm -rf "$out"
   mkdir -p "$out"
-  xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 26.5 \
+  xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist "$out/partial.plist" \
     >"$Q4M_LOGS/q4m-build-icon.log" 2>&1 || {
       cat "$Q4M_LOGS/q4m-build-icon.log" >&2
@@ -5843,6 +5845,7 @@ cmd_bundle() {
   q4m_write_version_file "$app"
   q4m_sign_item "$app"
 
+  check_macos_target "$app"
   codesign --verify --deep --strict "$app" || die "codesign verification failed for $app"
   plutil -lint -s "$app/Contents/Info.plist" || die "plutil -lint failed for $app/Contents/Info.plist"
   if [[ -n "$stamp" || "${1:-}" == --fast ]]; then
