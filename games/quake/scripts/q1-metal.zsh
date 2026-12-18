@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Native Quake 1 on Metal (ezQuake 3.6.6 + q1mtl): fetch, build, install, bundle-conf, bundle-window, source, use, check, play, debug, shot, feature-check, timedemo, parity, restart-test, status, logs, stop.
+# Native Quake 1 on Metal (ezQuake 3.6.9 + q1mtl): fetch, build, install, bundle-conf, bundle-window, source, use, check, play, debug, shot, feature-check, timedemo, parity, restart-test, status, logs, stop.
 set -euo pipefail
 setopt extendedglob
 zmodload -F zsh/stat b:zstat 2>/dev/null || true
@@ -91,10 +91,10 @@ else
 fi
 
 EZQUAKE_REPO=https://github.com/QW-Group/ezquake-source
-EZQUAKE_VERSION=3.6.6
-EZQUAKE_COMMIT=baab4dfd7c586a982d80f3caed153b3f93e8db28
+EZQUAKE_VERSION=3.6.9
+EZQUAKE_COMMIT=b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb
 EZQUAKE_QWPROT=dd5165c1b702efeaee391b94f491cd1220018691
-EZQUAKE_VCPKG=de99811b2bb81797dd77729cb97b7ccf9cdc6284
+EZQUAKE_VCPKG=65e691fcff8fbffe91a3cb7277074bd187b54779
 
 SDL2_VERSION=2.32.10
 SDL2_URL=https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-$SDL2_VERSION.tar.gz

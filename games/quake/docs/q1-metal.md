@@ -1,6 +1,6 @@
 # Quake 1 on Native Metal (`q1mtl`)
 
-Native Apple Silicon Metal renderer (`q1mtl/`, `RENDERER_OPTION_METAL`) inside pinned [`QW-Group/ezquake-source`](https://github.com/QW-Group/ezquake-source) 3.6.6 (`baab4dfd7c586a982d80f3caed153b3f93e8db28`, submodules `src/qwprot` `dd5165c1b702efeaee391b94f491cd1220018691` and `vcpkg` `de99811b2bb81797dd77729cb97b7ccf9cdc6284`) on branch `quake/q1-metal`.
+Native Apple Silicon Metal renderer (`q1mtl/`, `RENDERER_OPTION_METAL`) inside pinned [`QW-Group/ezquake-source`](https://github.com/QW-Group/ezquake-source) 3.6.9 (`b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb`, submodules `src/qwprot` `dd5165c1b702efeaee391b94f491cd1220018691` and `vcpkg` `65e691fcff8fbffe91a3cb7277074bd187b54779`) on branch `quake/q1-metal`.
 
 ## Isolation Rules
 
@@ -66,7 +66,7 @@ zsh scripts/test-q1-metal-bundle.zsh
 # Headless A/B harness, parity, and pngcheck PSNR/correlation sandbox tests (Linux or macOS)
 zsh scripts/test-q1-metal-ab.zsh
 
-# Fetch pinned ezQuake 3.6.6 + submodules, apply patches 0003-0005 & 0010-0015, sync q1mtl/
+# Fetch pinned ezQuake 3.6.9 + submodules, apply patches 0003-0005 & 0010-0015, sync q1mtl/
 zsh scripts/q1-metal.zsh fetch
 
 # Full build (pinned static SDL2 2.32.10 + ezQuake RENDERER_METAL=ON + q1mtl.metallib + audits)
