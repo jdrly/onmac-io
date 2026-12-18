@@ -2,7 +2,7 @@
 
 Cross-game integration QA report for the unified macOS SwiftUI launcher kit (`games/shared/kit/`) and the four shipping game adapters:
 
-- **Q1** (`games/quake/`, `quake-metal`, `quake1-v*`): ezQuake 3.6.6
+- **Q1** (`games/quake/`, `quake-metal`, `quake1-v*`): ezQuake 3.6.9
 - **Q2** (`games/quake2/`, `quake2-native`, `quake2-v*`): Q2PRO
 - **Q3** (`games/quake3/`, `quake3`, `quake3-v*`): Quake3e
 - **QL** (`games/quake-live/`, `quakelive`, `quakelive-v*`): ioquakezero

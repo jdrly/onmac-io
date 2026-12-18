@@ -17,7 +17,7 @@ export const siteData: Omit<QuakeGameLlmsOptions, 'releases'> = {
       {
         heading: 'Native renderer',
         notes: [
-          'Run ezQuake 3.6.6 natively on Apple silicon.',
+          'Run ezQuake 3.6.9 natively on Apple silicon.',
           'Set the frame cap to 154, 231, 308 FPS or Uncapped.',
         ],
       },
