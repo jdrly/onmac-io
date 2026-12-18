@@ -2,19 +2,21 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 Subject: [PATCH 3/3] client: disable upstream GitHub/Quake Club auto-updater
  under USE_QLMAC
 
-Under USE_QLMAC, lock cl_checkUpdates to 0 (CVAR_ROM) and disable upstream
+I disable the upstream launcher handoff and join polling in sys_unix.c.
+Under USE_QLMAC, I lock cl_checkUpdates to 0 (CVAR_ROM) and disable upstream
 GitHub/Quake Club update checks, downloads, and exit-time binary replacement so
 upstream Apple OpenGL / MoltenVK releases can never overwrite a renderermtl
 build or signed app bundle. Keeps exported symbols (including randombytes for
 tweetnacl) intact.
 
-Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c37aa4b08.
 ---
- code/client/cl_update.c | 54 +++++++++++++++++++++++++++++++++++++++++
- 1 file changed, 54 insertions(+)
+ code/client/cl_update.c | 54 +++++++++++++++++++++++++++++++++++++++++++++++++
+ code/sys/sys_unix.c     | 21 +++++++++++++++++++
+ 2 files changed, 75 insertions(+)
 
 diff --git a/code/client/cl_update.c b/code/client/cl_update.c
-index b03daad..05523ad 100644
+index ccffd60..cfd5d6c 100644
 --- a/code/client/cl_update.c
 +++ b/code/client/cl_update.c
 @@ -1,4 +1,57 @@
@@ -77,6 +79,44 @@ index b03daad..05523ad 100644
  #include "tweetnacl.h"
 @@ -1547,3 +1600,4 @@ void CL_UpdateFrame(void) {
      Cvar_Set("cl_updateAuto", clUpdateAsset[0] && clUpdateDir[0] ? "1" : "0");
-     Com_Printf("A new version of ioquakezero is available: %s\n%s\n", version, url);
+     Com_Printf("A new version of Quake Zero is available: %s\n%s\n", version, url);
  }
 +#endif
+diff --git a/code/sys/sys_unix.c b/code/sys/sys_unix.c
+index 52e0cf6..3708144 100644
+--- a/code/sys/sys_unix.c
++++ b/code/sys/sys_unix.c
+@@ -1279,6 +1279,25 @@ qboolean Sys_DllExtension(const char* name) {
+     return qfalse;
+ }
+
++#ifdef USE_QLMAC
++qboolean Sys_LauncherHandoff(int argc, char** argv) {
++    (void)argc;
++    (void)argv;
++    return qfalse;
++}
++
++void Sys_GameLock(void) {
++}
++
++void Sys_ReturnToLauncher(void) {
++}
++
++qboolean Sys_LauncherJoin(char* out, int size) {
++    (void)out;
++    (void)size;
++    return qfalse;
++}
++#else
+ #define LAUNCHER_WAIT_MS 2000
+
+ static qboolean Sys_LauncherAt(const char* dir, char* launcher, size_t size) {
+@@ -1447,5 +1466,7 @@ qboolean Sys_LauncherJoin(char* out, int size) {
+     return qtrue;
+ }
+
++#endif
++
+ void Sys_CrashInit(void) {
+ }

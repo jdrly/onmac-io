@@ -1,4 +1,5 @@
 #include "mtl_local.h"
+#include "../renderercommon/tr_colorblind.h"
 
 @interface MtlPostPsoSet : NSObject {
 @public
@@ -42,6 +43,10 @@ static void mtl_build_post_key( MtlRuntime *m, MtlPostKey *key ) {
 
 	key->gamma = ( r_gamma && r_gamma->value > 0.0f ) ? ( 1.0f / r_gamma->value ) : 1.0f;
 	key->contrast = r_contrast ? r_contrast->value : 1.0f;
+	if ( r_colorBlind && r_colorBlind->integer && r_colorBlindStrength && r_colorBlindStrength->value > 0.0f ) {
+		key->colorBlind = r_colorBlind->integer;
+		key->colorBlindStrength = r_colorBlindStrength->value;
+	}
 	key->greyscale = r_greyscale ? r_greyscale->value : 0.0f;
 	key->identityLight = ( tr.identityLight > 0.0f ) ? tr.identityLight : 1.0f;
 	key->dither = r_dither ? r_dither->integer : 0;
@@ -116,6 +121,12 @@ static MTLFunctionConstantValues *mtl_make_post_constants( const MtlPostKey *key
 	[fc setConstantValue:&sceneSaturation type:MTLDataTypeFloat atIndex:13];
 	[fc setConstantValue:&sceneIntensity  type:MTLDataTypeFloat atIndex:14];
 	[fc setConstantValue:&roundBias       type:MTLDataTypeFloat atIndex:15];
+	if ( key->colorBlind ) {
+		float rows[3][3];
+		int mode = R_ColorBlindRows( key->colorBlind, key->colorBlindStrength, rows );
+		[fc setConstantValue:&mode type:MTLDataTypeInt atIndex:16];
+		[fc setConstantValues:rows type:MTLDataTypeFloat withRange:NSMakeRange(17, 9)];
+	}
 	return fc;
 }
 
@@ -508,7 +519,7 @@ BOOL mtl_present_pass_needed( MtlRuntime *m, BOOL neutral, BOOL bloomFused ) {
 	     fabsf( effOb - 1.0f ) > 1e-5f ||
 	     fabsf( effGrey ) > 1e-5f ||
 	     fabsf( effContrast - 1.0f ) > 1e-5f ||
-	     effDither != 0 ) {
+	     m->postPsoKey.colorBlind || effDither != 0 ) {
 		return YES;
 	}
 	return NO;

@@ -7,19 +7,19 @@ CG_DrawVersion() call in code/cgame/cg_draw.c with if (cg_drawVersion.integer),
 but defaults it to "1". Change the default to "0" so the faint bottom-left
 version watermark is hidden by default, and bump COM_QLMAC_CONFIG_VERSION to 2
 to migrate existing saved configs once from "1" to "0". Setting cg_drawVersion 1
-restores the watermark; ioql and CONSOLE_PRODUCT_VERSION stay untouched.
+restores the watermark; qz and CONSOLE_PRODUCT_VERSION stay untouched.
 
-Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c37aa4b08.
 ---
  code/cgame/cg_main.c  | 2 +-
  code/qcommon/common.c | 9 ++++++++-
  2 files changed, 9 insertions(+), 2 deletions(-)
 
 diff --git a/code/cgame/cg_main.c b/code/cgame/cg_main.c
-index eed5639..e6beb1e 100644
+index 4b3bc7b..0ecec3c 100644
 --- a/code/cgame/cg_main.c
 +++ b/code/cgame/cg_main.c
-@@ -900,7 +900,7 @@ static cvarTable_t cvarTable[] = {
+@@ -961,7 +961,7 @@ static cvarTable_t cvarTable[] = {
      {&cg_weaponPrimary, "cg_weaponPrimary", "", CVAR_ROM},
  
      {&cg_drawDemoHUD, "cg_drawDemoHUD", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
@@ -29,10 +29,10 @@ index eed5639..e6beb1e 100644
      {&cg_followKiller, "cg_followKiller", "0", CVAR_VM_CREATED, "0", "1"},
      {&cg_followPowerup, "cg_followPowerup", "0", CVAR_VM_CREATED, "0", "2"},
 diff --git a/code/qcommon/common.c b/code/qcommon/common.c
-index c5ed235..57856bd 100644
+index 1525796..8fcb004 100644
 --- a/code/qcommon/common.c
 +++ b/code/qcommon/common.c
-@@ -1926,7 +1926,7 @@ static void Com_MigrateConfig(void) {
+@@ -1941,7 +1941,7 @@ static void Com_MigrateConfig(void) {
  }
  
  #ifdef USE_QLMAC
@@ -41,7 +41,7 @@ index c5ed235..57856bd 100644
  
  static void Com_MigrateQlmacConfig(void) {
      cvar_t* version = Cvar_Get("com_qlmacConfigVersion", "0", CVAR_ARCHIVE);
-@@ -1938,6 +1938,13 @@ static void Com_MigrateQlmacConfig(void) {
+@@ -1953,6 +1953,13 @@ static void Com_MigrateQlmacConfig(void) {
          }
      }
  

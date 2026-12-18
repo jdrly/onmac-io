@@ -118,7 +118,7 @@ release_check() {
   local app=$1 f conf="$1/Contents/Resources/launcher.conf"
   for f in MacOS/launch MacOS/ioquakelive.arm64 MacOS/metalarm64.dylib MacOS/FirstStart \
            Resources/renderermtl.metallib Resources/Assets.car Resources/AppIcon.icns \
-           Resources/baseq3/iobin.pk3 Resources/baseq3/pak01.pk3 Resources/VERSION \
+           Resources/baseq3/qzbin.pk3 Resources/baseq3/pak01.pk3 Resources/VERSION \
            Resources/launcher.conf Resources/first-start.conf \
            Resources/scripts/ql-native.zsh Resources/scripts/common.zsh \
            Resources/Art/ql-background.jpg Resources/Art/ql-logo.png; do
@@ -153,14 +153,14 @@ release_sign_extra() {
   setopt localtraps pipefail nounset
   local app=${1:-} identity=${2:-}
   [[ -n "$app" && -n "$identity" ]] || { print -u2 -r -- "release_sign_extra: missing app or signing identity"; return 1; }
-  local pk3="$app/Contents/Resources/baseq3/iobin.pk3"
+  local pk3="$app/Contents/Resources/baseq3/qzbin.pk3"
   [[ -f "$pk3" ]] || { print -u2 -r -- "release_sign_extra: missing $pk3"; return 1; }
   pk3="${pk3:A}"
 
   local tmp staged d
-  tmp=$(mktemp -d "${${TMPDIR:-/tmp}%/}/ql-iobin.XXXXXX") || return 1
+  tmp=$(mktemp -d "${${TMPDIR:-/tmp}%/}/ql-qzbin.XXXXXX") || return 1
   tmp="${tmp:A}"
-  staged=$(mktemp -d "${pk3:h}/.iobin-stage.XXXXXX") || { rm -rf -- "$tmp"; return 1; }
+  staged=$(mktemp -d "${pk3:h}/.qzbin-stage.XXXXXX") || { rm -rf -- "$tmp"; return 1; }
   trap "rm -rf -- ${(q)tmp} ${(q)staged}" EXIT
   trap "rm -rf -- ${(q)tmp} ${(q)staged}; exit 130" INT
   trap "rm -rf -- ${(q)tmp} ${(q)staged}; exit 143" TERM
@@ -176,7 +176,7 @@ release_sign_extra() {
     codesign --force --timestamp --options runtime --sign "$identity" "$d" || return 1
   done
 
-  ( cd "$tmp" && zip -q -X -r "$staged/iobin.pk3" . ) || return 1
-  chmod 0644 "$staged/iobin.pk3" || return 1
-  mv -f "$staged/iobin.pk3" "$pk3" || return 1
+  ( cd "$tmp" && zip -q -X -r "$staged/qzbin.pk3" . ) || return 1
+  chmod 0644 "$staged/qzbin.pk3" || return 1
+  mv -f "$staged/qzbin.pk3" "$pk3" || return 1
 }

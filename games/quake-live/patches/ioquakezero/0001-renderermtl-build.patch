@@ -7,7 +7,9 @@ sharing the upstream code/renderervk/ frontend byte-identical behind
 renderermtl/mtl_vk.h, without compiling vk.c, opening any Vulkan header,
 linking -framework OpenGL, or referencing SDL_GL_*/SDL_Vulkan_* symbols.
 
-Changes:
+I keep the native baseq3 data and config layout in q_shared.h and reuse
+compatible SDL windows on vid_restart through ri.KeepWindow.
+
 - Makefile: add USE_METAL=1 -> BUILD_RENDERER_METAL=1, disable
   OPENGL1/OPENGL2/VULKAN, replace -framework OpenGL on Darwin with
   Foundation/Metal/QuartzCore/CoreGraphics/CoreVideo, add
@@ -32,16 +34,17 @@ Changes:
   QLM_OFFSCREEN=1 and dummy video driver support, and keep rendering
   single-threaded.
 
-Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c37aa4b08.
 ---
- Makefile                   | 162 +++++++++++++++++++++++-
+ Makefile                   | 165 +++++++++++++++++++++-
  code/client/cl_main.c      |  12 ++
+ code/qcommon/q_shared.h    |   5 +
  code/renderervk/tr_local.h |   4 +
- code/sdl/sdl_glimp.c       | 309 ++++++++++++++++++++++++++++++++++++++++++++-
- 4 files changed, 482 insertions(+), 5 deletions(-)
+ code/sdl/sdl_glimp.c       | 344 ++++++++++++++++++++++++++++++++++++++++++++-
+ 5 files changed, 525 insertions(+), 5 deletions(-)
 
 diff --git a/Makefile b/Makefile
-index 08c25cc..f11b543 100644
+index d1f5c60..4aed886 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -34,6 +34,10 @@ ifndef BUILD_RENDERER_VULKAN
@@ -63,7 +66,7 @@ index 08c25cc..f11b543 100644
  CMDIR=$(MOUNT_DIR)/qcommon
  SDLDIR=$(MOUNT_DIR)/sdl
  SYSDIR=$(MOUNT_DIR)/sys
-@@ -457,7 +462,11 @@ ifeq ($(PLATFORM),darwin)
+@@ -458,7 +463,11 @@ ifeq ($(PLATFORM),darwin)
  
    CLIENT_LIBS += -framework IOKit
    CLIENT_LIBS += -framework UniformTypeIdentifiers
@@ -76,7 +79,7 @@ index 08c25cc..f11b543 100644
  
    ifneq ($(SDL_CFLAGS),)
      BASE_CFLAGS += $(SDL_CFLAGS)
-@@ -885,6 +894,22 @@ ifneq ($(HAVE_VM_COMPILED),true)
+@@ -886,6 +895,22 @@ ifneq ($(HAVE_VM_COMPILED),true)
    BASE_CFLAGS += -DNO_VM_COMPILED
  endif
  
@@ -99,7 +102,7 @@ index 08c25cc..f11b543 100644
  TARGETS =
  
  ifndef FULLBINEXT
-@@ -910,6 +935,12 @@ ifneq ($(BUILD_CLIENT),0)
+@@ -911,6 +936,12 @@ ifneq ($(BUILD_CLIENT),0)
      ifneq ($(BUILD_RENDERER_VULKAN),0)
        TARGETS += $(B)/vulkan$(SHLIBNAME)
      endif
@@ -112,7 +115,7 @@ index 08c25cc..f11b543 100644
    else
      ifneq ($(BUILD_RENDERER_OPENGL2),0)
        TARGETS += $(B)/$(CLIENTBIN)_opengl2$(FULLBINEXT)
-@@ -1119,6 +1150,16 @@ $(echo_cmd) "REFVK_CC $<"
+@@ -1120,6 +1151,16 @@ $(echo_cmd) "REFVK_CC $<"
  $(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(CLIENT_CFLAGS) $(OPTIMIZE) -DGLIMP_EXTERNAL_QGL -DUSE_VULKAN_API -o $@ -c $<
  endef
  
@@ -129,7 +132,7 @@ index 08c25cc..f11b543 100644
  define DO_REF_STR
  $(echo_cmd) "REF_STR $<"
  $(Q)rm -f $@
-@@ -1284,6 +1325,9 @@ makedirs:
+@@ -1285,6 +1326,9 @@ makedirs:
  	@$(MKDIR) $(B)/renderergl2/glsl
  	@$(MKDIR) $(B)/renderergl1
  	@$(MKDIR) $(B)/renderervk
@@ -139,7 +142,7 @@ index 08c25cc..f11b543 100644
  	@$(MKDIR) $(B)/tools
  	@$(MKDIR) $(B)/$(BASEGAME)/cgame
  	@$(MKDIR) $(B)/$(BASEGAME)/game
-@@ -1620,6 +1664,68 @@ ifneq ($(USE_RENDERER_DLOPEN), 0)
+@@ -1621,6 +1665,68 @@ ifneq ($(USE_RENDERER_DLOPEN), 0)
      $(B)/renderervk/q_math.o
  endif
  
@@ -208,7 +211,7 @@ index 08c25cc..f11b543 100644
  ifneq ($(USE_RENDERER_DLOPEN), 0)
    Q3R2OBJ += \
      $(B)/renderergl2/q_shared.o \
-@@ -2039,6 +2144,11 @@ $(B)/vulkan$(SHLIBNAME): $(Q3RVKOBJ) $(JPGOBJ)
+@@ -2040,6 +2146,11 @@ $(B)/vulkan$(SHLIBNAME): $(Q3RVKOBJ) $(JPGOBJ)
  	$(echo_cmd) "LD $@"
  	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3RVKOBJ) $(JPGOBJ) \
  		$(THREAD_LIBS) $(LIBSDLMAIN) $(RENDERER_LIBS) $(LIBS)
@@ -220,7 +223,7 @@ index 08c25cc..f11b543 100644
  else
  $(B)/$(CLIENTBIN)_opengl2$(FULLBINEXT): $(Q3OBJ) $(Q3R2OBJ) $(Q3R2STRINGOBJ) $(JPGOBJ) $(LIBSDLMAIN)
  	$(echo_cmd) "LD $@"
-@@ -2205,7 +2315,7 @@ PAK01_FILES = $(shell find $(PAK01_SRCDIR) -type f 2>/dev/null)
+@@ -2208,7 +2319,7 @@ PAK01_FILES = $(shell find $(PAK01_SRCDIR) -type f 2>/dev/null)
  $(PAK01_PK3): $(PAK01_FILES)
  	$(echo_cmd) "PK3 $@"
  	@rm -f $@
@@ -229,7 +232,7 @@ index 08c25cc..f11b543 100644
  
  $(B)/client/%.o: $(CDIR)/%.c
  	$(DO_CC)
-@@ -2322,6 +2432,48 @@ $(B)/renderervk/%.o: $(RCOMMONDIR)/%.c
+@@ -2325,6 +2436,48 @@ $(B)/renderervk/%.o: $(RCOMMONDIR)/%.c
  $(B)/renderervk/%.o: $(RVKDIR)/%.c
  	$(DO_REFVK_CC)
  
@@ -278,7 +281,7 @@ index 08c25cc..f11b543 100644
  ifeq ($(USE_GIT),1)
    $(B)/client/cl_console.o : .git
    $(B)/client/common.o : .git
-@@ -2353,7 +2505,7 @@ $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
+@@ -2356,7 +2509,7 @@ $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
  	$(echo_cmd) "CP $@"
  	$(Q)cp $< $@
  
@@ -287,7 +290,7 @@ index 08c25cc..f11b543 100644
    $(Q3GOBJ) $(Q3CGOBJ) $(Q3UIOBJ)
  STRINGOBJ = $(Q3R2STRINGOBJ)
  
-@@ -2380,6 +2532,12 @@ ifneq ($(BUILD_CLIENT),0)
+@@ -2383,6 +2536,12 @@ ifneq ($(BUILD_CLIENT),0)
      ifneq ($(BUILD_RENDERER_VULKAN),0)
  	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/vulkan$(SHLIBNAME) $(COPYBINDIR)/vulkan$(SHLIBNAME)
      endif
@@ -301,10 +304,10 @@ index 08c25cc..f11b543 100644
      ifneq ($(BUILD_RENDERER_OPENGL2),0)
  	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(CLIENTBIN)_opengl2$(FULLBINEXT) $(COPYBINDIR)/$(CLIENTBIN)_opengl2$(FULLBINEXT)
 diff --git a/code/client/cl_main.c b/code/client/cl_main.c
-index 1dea051..ccc3423 100644
+index 731a00c..402cb34 100644
 --- a/code/client/cl_main.c
 +++ b/code/client/cl_main.c
-@@ -3418,6 +3418,17 @@ void CL_InitRef(void) {
+@@ -3466,6 +3466,17 @@ void CL_InitRef(void) {
      Com_Printf("----- Initializing Renderer ----\n");
  
  #ifdef USE_RENDERER_DLOPEN
@@ -322,7 +325,7 @@ index 1dea051..ccc3423 100644
      cl_renderer = Cvar_Get("cl_renderer", "opengl1", CVAR_ARCHIVE | CVAR_LATCH);
  
      {
-@@ -3462,6 +3473,7 @@ void CL_InitRef(void) {
+@@ -3510,6 +3521,7 @@ void CL_InitRef(void) {
          Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
          Com_Error(ERR_FATAL, "Failed to load renderer");
      }
@@ -330,8 +333,26 @@ index 1dea051..ccc3423 100644
  
      GetRefAPI = Sys_LoadFunction(rendererLib, "GetRefAPI");
      if (!GetRefAPI) {
+diff --git a/code/qcommon/q_shared.h b/code/qcommon/q_shared.h
+index ed88c56..d78cbaf 100644
+--- a/code/qcommon/q_shared.h
++++ b/code/qcommon/q_shared.h
+@@ -24,8 +24,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+
+ #define PRODUCT_NAME            "quakezero"
+ #define PRODUCT_NAME_LEGACY     "ioquakelive"
++#ifdef USE_QLMAC
++#define BASEGAME                "baseq3"
++#define BASEGAME_DIR            BASEGAME
++#else
+ #define BASEGAME                "baseqz"
+ #define BASEGAME_DIR            "baseqz"
++#endif
+ #define BASEGAME_DIR_RETAIL     "baseq3"
+ #define CLIENT_WINDOW_TITLE     "Quake Zero"
+ #define HOMEPATH_NAME_UNIX      ".quakezero"
 diff --git a/code/renderervk/tr_local.h b/code/renderervk/tr_local.h
-index 3486cc5..f98fe5e 100644
+index 1b93a75..80dd93a 100644
 --- a/code/renderervk/tr_local.h
 +++ b/code/renderervk/tr_local.h
 @@ -52,7 +52,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
@@ -347,7 +368,7 @@ index 3486cc5..f98fe5e 100644
  	GL_NEAREST,
  	GL_LINEAR,
 diff --git a/code/sdl/sdl_glimp.c b/code/sdl/sdl_glimp.c
-index 6e4bf89..45173d0 100644
+index 788d454..6131031 100644
 --- a/code/sdl/sdl_glimp.c
 +++ b/code/sdl/sdl_glimp.c
 @@ -26,7 +26,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
@@ -366,7 +387,7 @@ index 6e4bf89..45173d0 100644
  #include "../sys/sys_local.h"
  #include "sdl_icon.h"
  
-@@ -49,7 +57,13 @@ typedef enum {
+@@ -49,13 +57,20 @@ typedef enum {
  } rserr_t;
  
  SDL_Window* SDL_window = NULL;
@@ -380,7 +401,21 @@ index 6e4bf89..45173d0 100644
  
  #ifdef USE_VULKAN_API
  static qboolean glimp_vulkan;
-@@ -61,6 +75,7 @@ cvar_t* r_centerWindow;
+ static PFN_vkGetInstanceProcAddr qvkGetInstanceProcAddr;
+ #endif
+
++#ifndef USE_METAL_API
+ static void GLimp_ClearProcAddresses(void);
+
+ static int GLimp_Api(void) {
+@@ -66,12 +81,14 @@ static int GLimp_Api(void) {
+ #endif
+     return 1;
+ }
++#endif
+
+ cvar_t* r_allowSoftwareGL;
+ cvar_t* r_centerWindow;
  cvar_t* r_sdlDriver;
  cvar_t* r_preferOpenGLES;
  
@@ -388,7 +423,7 @@ index 6e4bf89..45173d0 100644
  int qglMajorVersion, qglMinorVersion;
  int qglesMajorVersion, qglesMinorVersion;
  
-@@ -94,13 +109,35 @@ QGL_ARB_framebuffer_object_PROCS;
+@@ -105,23 +122,41 @@ QGL_ARB_framebuffer_object_PROCS;
  QGL_ARB_vertex_array_object_PROCS;
  QGL_EXT_direct_state_access_PROCS;
  #undef GLE
@@ -397,18 +432,24 @@ index 6e4bf89..45173d0 100644
  void GLimp_Shutdown(void) {
      ri.IN_Shutdown();
  
-+#ifdef USE_METAL_API
-+#ifdef __APPLE__
++#if defined(USE_METAL_API) && defined(__APPLE__)
 +    if (SDL_metalView != NULL) {
 +        SDL_Metal_DestroyView(SDL_metalView);
 +        SDL_metalView = NULL;
 +    }
 +#endif
-+    if (SDL_window != NULL) {
-+        SDL_DestroyWindow(SDL_window);
-+        SDL_window = NULL;
-+    }
+     if (SDL_window && ri.KeepWindow && ri.KeepWindow()) {
++#ifndef USE_METAL_API
+         if (SDL_glContext != NULL) {
+             GLimp_ClearProcAddresses();
+             SDL_GL_DestroyContext(SDL_glContext);
+             SDL_glContext = NULL;
+         }
 +#endif
+         SDL_window = NULL;
+         return;
+     }
+
 +
      SDL_QuitSubSystem(SDL_INIT_VIDEO);
  }
@@ -424,7 +465,7 @@ index 6e4bf89..45173d0 100644
  void GLimp_Minimize(void) {
      SDL_MinimizeWindow(SDL_window);
  }
-@@ -205,6 +242,7 @@ static void GLimp_DetectAvailableModes(void) {
+@@ -226,6 +261,7 @@ static void GLimp_DetectAvailableModes(void) {
      SDL_free(modes);
  }
  
@@ -432,15 +473,15 @@ index 6e4bf89..45173d0 100644
  static void APIENTRY GLimp_GLES_ClearDepth(GLclampd depth) {
      qglClearDepthf(depth);
  }
-@@ -340,6 +378,7 @@ static void GLimp_ClearProcAddresses(void) {
+@@ -361,6 +397,7 @@ static void GLimp_ClearProcAddresses(void) {
  
  #undef GLE
  }
 +#endif
  
- static void GLimp_PlaceWindow(qboolean center) {
-     SDL_Rect usable;
-@@ -424,6 +463,194 @@ static qboolean GLimp_SoftwarePixelFormat(void) {
+ static qboolean GLimp_PointOnDisplay(const SDL_Point* point) {
+     int count = 0, i;
+@@ -472,6 +509,231 @@ static qboolean GLimp_SoftwarePixelFormat(void) {
  #endif
  
  static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean fixedFunction) {
@@ -458,6 +499,7 @@ index 6e4bf89..45173d0 100644
 +    int aspectRatio;
 +    int drawW = 0, drawH = 0;
 +
++    qboolean reused = qfalse;
 +    (void)fixedFunction;
 +
 +#ifdef __APPLE__
@@ -476,6 +518,18 @@ index 6e4bf89..45173d0 100644
 +        (void*)CLIENT_WINDOW_ICON.pixel_data,
 +        CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width);
 +#endif
++
++    if (!SDL_window && ri.KeepWindow && ri.KeepWindow()) {
++        int count, i;
++        SDL_Window** windows = SDL_GetWindows(&count);
++        for (i = 0; windows && i < count; ++i) {
++            if (SDL_GetNumberProperty(SDL_GetWindowProperties(windows[i]), "qz.api", 0) == 3) {
++                SDL_window = windows[i];
++                break;
++            }
++        }
++        SDL_free(windows);
++    }
 +
 +    if (SDL_window != NULL) {
 +        SDL_DisplayID current = SDL_GetDisplayForWindow(SDL_window);
@@ -529,6 +583,17 @@ index 6e4bf89..45173d0 100644
 +    if (r_centerWindow->integer && !fullscreen && desktopMode.w > 0 && desktopMode.h > 0) {
 +        x = (desktopMode.w / 2) - (glConfig.vidWidth / 2);
 +        y = (desktopMode.h / 2) - (glConfig.vidHeight / 2);
++    } else if (!fullscreen) {
++        const cvar_t* xpos = ri.Cvar_Get("vid_xpos", "0", CVAR_ARCHIVE);
++        const cvar_t* ypos = ri.Cvar_Get("vid_ypos", "0", CVAR_ARCHIVE);
++        SDL_Point saved;
++
++        saved.x = xpos->integer;
++        saved.y = ypos->integer;
++        if ((saved.x || saved.y) && GLimp_PointOnDisplay(&saved)) {
++            x = saved.x;
++            y = saved.y;
++        }
 +    }
 +
 +#ifdef __APPLE__
@@ -539,10 +604,20 @@ index 6e4bf89..45173d0 100644
 +#endif
 +
 +    if (SDL_window != NULL) {
-+        SDL_GetWindowPosition(SDL_window, &x, &y);
-+        ri.Printf(PRINT_DEVELOPER, "Existing window at %dx%d before being destroyed\n", x, y);
-+        SDL_DestroyWindow(SDL_window);
-+        SDL_window = NULL;
++        SDL_WindowFlags current = SDL_GetWindowFlags(SDL_window);
++        int currentMode = (current & SDL_WINDOW_FULLSCREEN) ? (SDL_GetWindowFullscreenMode(SDL_window) ? 1 : 2) : 0;
++        if (currentMode == fullscreen && (fullscreen || !!(current & SDL_WINDOW_BORDERLESS) == !!noborder)) {
++            int w, h;
++            reused = qtrue;
++            if (!fullscreen && SDL_GetWindowSize(SDL_window, &w, &h) && (w != glConfig.vidWidth || h != glConfig.vidHeight)) {
++                SDL_SetWindowSize(SDL_window, glConfig.vidWidth, glConfig.vidHeight);
++            }
++            ri.Printf(PRINT_ALL, "...keeping the window\n");
++        } else {
++            SDL_GetWindowPosition(SDL_window, &x, &y);
++            SDL_DestroyWindow(SDL_window);
++            SDL_window = NULL;
++        }
 +    }
 +
 +    if (offscreen) {
@@ -559,7 +634,7 @@ index 6e4bf89..45173d0 100644
 +    } else {
 +        if (noborder)
 +            flags |= SDL_WINDOW_BORDERLESS;
-+        if (getenv("IOQL_DEMOWINDOW") && *getenv("IOQL_DEMOWINDOW"))
++        if (getenv("QZ_DEMOWINDOW") && *getenv("QZ_DEMOWINDOW"))
 +            flags |= SDL_WINDOW_HIDDEN;
 +
 +        glConfig.isFullscreen = qfalse;
@@ -567,7 +642,7 @@ index 6e4bf89..45173d0 100644
 +
 +    glConfig.stereoEnabled = qfalse;
 +
-+    {
++    if (!reused) {
 +        SDL_PropertiesID props = SDL_CreateProperties();
 +
 +        SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, CLIENT_WINDOW_TITLE);
@@ -598,7 +673,10 @@ index 6e4bf89..45173d0 100644
 +        GLimp_PlaceWindow(qfalse);
 +    }
 +
-+    SDL_SetWindowIcon(SDL_window, icon);
++    if (!reused) {
++        SDL_SetNumberProperty(SDL_GetWindowProperties(SDL_window), "qz.api", 3);
++        SDL_SetWindowIcon(SDL_window, icon);
++    }
 +    SDL_DestroySurface(icon);
 +
 +#ifdef __APPLE__
@@ -620,7 +698,7 @@ index 6e4bf89..45173d0 100644
 +        ri.Cvar_Set("r_aspectRatio", va("%d", R_AspectRatioOf(drawW, drawH)));
 +    }
 +
-+    glConfig.colorBits = 24;
++    glConfig.colorBits = 32;
 +    glConfig.depthBits = 24;
 +    glConfig.stencilBits = 8;
 +
@@ -635,7 +713,7 @@ index 6e4bf89..45173d0 100644
      struct GLimp_ContextType {
          int profileMask;
          int majorVersion;
-@@ -842,6 +1069,7 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
+@@ -969,6 +1231,7 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
      ri.Printf(PRINT_ALL, "GL_RENDERER: %s\n", glstring);
  
      return RSERR_OK;
@@ -643,7 +721,7 @@ index 6e4bf89..45173d0 100644
  }
  
  #if defined(__APPLE__) && defined(USE_VULKAN_API)
-@@ -912,7 +1140,7 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, int fullscreen, qboolean n
+@@ -1038,7 +1301,7 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, int fullscreen, qboolean n
      return qtrue;
  }
  
@@ -652,7 +730,7 @@ index 6e4bf89..45173d0 100644
  static void GLimp_InitExtensions(qboolean fixedFunction) {
      if (!r_allowExtensions->integer) {
          ri.Printf(PRINT_ALL, "* IGNORING OPENGL EXTENSIONS *\n");
-@@ -1113,6 +1341,9 @@ qboolean GLimp_ApplyVideoMode(int* width, int* height) {
+@@ -1239,6 +1502,9 @@ qboolean GLimp_ApplyVideoMode(int* width, int* height) {
  }
  
  void GLimp_Init(qboolean fixedFunction) {
@@ -662,7 +740,7 @@ index 6e4bf89..45173d0 100644
      int mode;
  
      ri.Printf(PRINT_DEVELOPER, "Glimp_Init( )\n");
-@@ -1192,10 +1423,16 @@ success:
+@@ -1318,10 +1584,16 @@ success:
      ri.Cvar_Get("r_availableModes", "", CVAR_ROM);
  
      ri.IN_Init(SDL_window);
@@ -679,7 +757,7 @@ index 6e4bf89..45173d0 100644
  }
  
  enum { SMP_NOBODY, SMP_FRONTEND, SMP_RENDERER };
-@@ -1204,7 +1441,9 @@ static SDL_Thread* smpThread = NULL;
+@@ -1330,7 +1602,9 @@ static SDL_Thread* smpThread = NULL;
  static SDL_ThreadID smpThreadId;
  static SDL_Mutex* smpMutex = NULL;
  static SDL_Condition* smpCond = NULL;
@@ -689,7 +767,7 @@ index 6e4bf89..45173d0 100644
  static void* volatile smpData;
  static qboolean smpBusy;
  static qboolean smpQuit;
-@@ -1222,14 +1461,16 @@ static void GLimp_DestroyRenderSync(void) {
+@@ -1348,14 +1622,16 @@ static void GLimp_DestroyRenderSync(void) {
      }
  }
  
@@ -707,7 +785,7 @@ index 6e4bf89..45173d0 100644
      (void)function;
      return qfalse;
  #else
-@@ -1280,9 +1521,11 @@ void GLimp_ShutdownRenderThread(void) {
+@@ -1406,9 +1682,11 @@ void GLimp_ShutdownRenderThread(void) {
      smpThread = NULL;
  
      if (smpOwner != SMP_FRONTEND) {
@@ -719,7 +797,7 @@ index 6e4bf89..45173d0 100644
          smpOwner = SMP_FRONTEND;
      }
  
-@@ -1304,9 +1547,11 @@ void* GLimp_RendererSleep(void) {
+@@ -1430,9 +1708,11 @@ void* GLimp_RendererSleep(void) {
      for (;;) {
          if (smpRelease) {
              if (smpOwner == SMP_RENDERER) {
@@ -731,7 +809,7 @@ index 6e4bf89..45173d0 100644
                  smpOwner = SMP_NOBODY;
              }
              smpRelease = qfalse;
-@@ -1320,9 +1565,11 @@ void* GLimp_RendererSleep(void) {
+@@ -1446,9 +1726,11 @@ void* GLimp_RendererSleep(void) {
  
      if (smpQuit) {
          if (smpOwner == SMP_RENDERER) {
@@ -743,7 +821,7 @@ index 6e4bf89..45173d0 100644
              smpOwner = SMP_NOBODY;
          }
          SDL_BroadcastCondition(smpCond);
-@@ -1335,9 +1582,11 @@ void* GLimp_RendererSleep(void) {
+@@ -1461,9 +1743,11 @@ void* GLimp_RendererSleep(void) {
      smpBusy = qtrue;
  
      if (smpOwner != SMP_RENDERER) {
@@ -755,7 +833,7 @@ index 6e4bf89..45173d0 100644
          smpOwner = SMP_RENDERER;
      }
  
-@@ -1368,6 +1617,7 @@ void GLimp_FrontEndAcquire(void) {
+@@ -1494,6 +1778,7 @@ void GLimp_FrontEndAcquire(void) {
      while (smpData || smpBusy) {
          SDL_WaitCondition(smpCond, smpMutex);
      }
@@ -763,7 +841,7 @@ index 6e4bf89..45173d0 100644
      if (SDL_glContext) {
          if (smpOwner == SMP_RENDERER) {
              smpRelease = qtrue;
-@@ -1378,6 +1628,7 @@ void GLimp_FrontEndAcquire(void) {
+@@ -1504,6 +1789,7 @@ void GLimp_FrontEndAcquire(void) {
          }
          SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
      }
@@ -771,7 +849,7 @@ index 6e4bf89..45173d0 100644
      smpOwner = SMP_FRONTEND;
      SDL_UnlockMutex(smpMutex);
  }
-@@ -1385,9 +1636,11 @@ void GLimp_FrontEndAcquire(void) {
+@@ -1511,9 +1797,11 @@ void GLimp_FrontEndAcquire(void) {
  void GLimp_WakeRenderer(void* data) {
      SDL_LockMutex(smpMutex);
      if (smpOwner == SMP_FRONTEND) {
@@ -783,7 +861,7 @@ index 6e4bf89..45173d0 100644
          smpOwner = SMP_NOBODY;
      }
      smpData = data;
-@@ -1425,6 +1678,7 @@ void GLimp_UpdateFullscreen(void) {
+@@ -1551,6 +1839,7 @@ void GLimp_UpdateFullscreen(void) {
  }
  
  void GLimp_EndFrame(void) {
@@ -791,7 +869,7 @@ index 6e4bf89..45173d0 100644
      if (Q_stricmp(r_drawBuffer->string, "GL_FRONT") != 0) {
          SDL_GL_SwapWindow(SDL_window);
      }
-@@ -1436,12 +1690,63 @@ void GLimp_EndFrame(void) {
+@@ -1562,12 +1851,63 @@ void GLimp_EndFrame(void) {
              ri.Printf(PRINT_DEVELOPER, "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError());
          }
      }

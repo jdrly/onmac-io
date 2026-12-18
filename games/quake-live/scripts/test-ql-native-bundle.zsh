@@ -824,12 +824,12 @@ ok "purge_stale_glmt_bins removes legacy glmt/opengl1 binaries and keeps metal b
      ! -e "$stale_bin/opengl1arm64.dylib" && ! -e "$stale_bin/opengl1x86_64.so" &&
      -f "$stale_bin/metalarm64.dylib" && -f "$stale_bin/ioquakelive.arm64" ]]'
 
-sign_box="$box/sign iobin"
+sign_box="$box/sign qzbin"
 mkdir -p "$sign_box"/{tmp,src/__MACOSX,src/vm}
 touch "$sign_box/src/__MACOSX/junk.dylib" "$sign_box/src/vm/.DS_Store"
 print original >"$sign_box/src/vm/game.dylib"
-( cd "$sign_box/src" && zip -qr ../iobin.pk3 . )
-run_sign_iobin() (
+( cd "$sign_box/src" && zip -qr ../qzbin.pk3 . )
+run_sign_qzbin() (
   set -euo pipefail
   export TMPDIR="$sign_box/tmp" QLN_SIGN_IDENTITY="Test Identity"
   die() { exit 1; }
@@ -843,20 +843,20 @@ run_sign_iobin() (
     print -r -- "$@" >"$sign_box/zip.args"
     command zip "$@"
   }
-  eval "$(sed -n '/^sign_iobin_pk3()/,/^}/p' "$here/ql-native.zsh")"
-  sign_iobin_pk3 "$sign_box/iobin.pk3"
+  eval "$(sed -n '/^sign_qzbin_pk3()/,/^}/p' "$here/ql-native.zsh")"
+  sign_qzbin_pk3 "$sign_box/qzbin.pk3"
 )
-cp "$sign_box/iobin.pk3" "$sign_box/original"
-ok "failed signing leaves original iobin and cleans staging" eval '
-  ! FAIL_SIGN=1 run_sign_iobin && cmp "$sign_box/original" "$sign_box/iobin.pk3" &&
-  [[ -z "$(ls -A "$sign_box/tmp")" && -z "$(print -l "$sign_box"/.iobin-*(N))" ]]'
+cp "$sign_box/qzbin.pk3" "$sign_box/original"
+ok "failed signing leaves original qzbin and cleans staging" eval '
+  ! FAIL_SIGN=1 run_sign_qzbin && cmp "$sign_box/original" "$sign_box/qzbin.pk3" &&
+  [[ -z "$(ls -A "$sign_box/tmp")" && -z "$(print -l "$sign_box"/.qzbin-*(N))" ]]'
 : >"$sign_box/sign.args"
-ok "iobin signing uses hardened runtime, timestamp and zip -X, omitting Finder metadata" eval '
-  run_sign_iobin &&
+ok "qzbin signing uses hardened runtime, timestamp and zip -X, omitting Finder metadata" eval '
+  run_sign_qzbin &&
   grep -q "^--force --timestamp --options runtime --sign Test Identity .*game.dylib$" "$sign_box/sign.args" &&
   grep -q " -X " "$sign_box/zip.args" &&
-  [[ "$(unzip -p "$sign_box/iobin.pk3" vm/game.dylib)" == signed ]] &&
-  ! unzip -Z1 "$sign_box/iobin.pk3" | grep -E "__MACOSX|[.]DS_Store"'
+  [[ "$(unzip -p "$sign_box/qzbin.pk3" vm/game.dylib)" == signed ]] &&
+  ! unzip -Z1 "$sign_box/qzbin.pk3" | grep -E "__MACOSX|[.]DS_Store"'
 
 run_put_icon() {
   local stub_path=$1 rel=$2 app_dir=$3 root_dir=${4:-$repo}
@@ -976,7 +976,7 @@ cl_diag="$cl_box/diag"
 cl_dest="$cl_box/desktop out"
 cl_app="$cl_box/Quake Live Native.app"
 mkdir -p "$cl_logs" "$cl_home/baseq3" "$cl_work/data" "$cl_diag" "$cl_app/Contents/Resources" "$cl_app/Contents/MacOS"
-print -r -- "ioquakezero a66d8d41, SDL3 fa2c02bb, renderermtl test123" >"$cl_app/Contents/Resources/VERSION"
+print -r -- "ioquakezero f38a5be1, SDL3 fa2c02bb, renderermtl test123" >"$cl_app/Contents/Resources/VERSION"
 cat >"$cl_app/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>
@@ -1285,7 +1285,7 @@ mac_stage() {
 }
 fast_out="$qln/build/ioquakezero/release-darwin-arm64"
 mkdir -p "$fast_out"/{renderermtl,baseq3}
-for f in ioquakelive.arm64 metalarm64.dylib renderermtl.metallib baseq3/{iobin,pak01}.pk3 renderermtl/test.d; do
+for f in ioquakelive.arm64 metalarm64.dylib renderermtl.metallib baseq3/{qzbin,pak01}.pk3 renderermtl/test.d; do
   print MTLB >"$fast_out/$f"
 done
 chmod +x "$fast_out/ioquakelive.arm64"
@@ -1318,7 +1318,7 @@ ok "release app bundle passes quakelive-native.zsh metadata, release_commit, rel
   mkdir -p "$app/Contents/Resources/baseq3"
   for f in MacOS/ioquakelive.arm64 MacOS/metalarm64.dylib MacOS/libSDL3.0.dylib \
            Resources/renderermtl.metallib Resources/Assets.car Resources/AppIcon.icns \
-           Resources/baseq3/iobin.pk3 Resources/baseq3/pak01.pk3; do
+           Resources/baseq3/qzbin.pk3 Resources/baseq3/pak01.pk3; do
     print -r -- stub >"$app/Contents/$f"
   done
   printf "ioquakezero test\ncommit abc12345\n" >"$app/Contents/Resources/VERSION"

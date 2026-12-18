@@ -704,7 +704,7 @@ void vk_release_resources( void ) {
 	}
 	vk_wait_idle();
 
-	mtl_draw_reset_frame_state( g_mtl );
+	mtl_discard_frame( g_mtl );
 	mtl_pipeline_release_world( g_mtl );
 	g_mtl->vboBuf = nil;
 	g_mtl->vboBytes = 0;

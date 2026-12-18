@@ -71,7 +71,7 @@ QLN_EXE="ioquakelive.$QLN_ARCH"
 QLN_REF="metal$QLN_ARCH.$QLN_SHLIBEXT"
 
 IOQL_URL=https://github.com/foressssst/ioquakezero
-IOQL_COMMIT=a66d8d41d830768b1cd4ca4a624f533137546d88
+IOQL_COMMIT=f38a5be12db770c7eac12105a776bd6c37aa4b08
 IOQL_SDL3_COMMIT=fa2c02bb6e21974a89ea9824bc53c9932abe5f9c
 IOQL_OGG_COMMIT=e1774cd77f471443541596e09078e78fdc342e4f
 IOQL_VORBIS_COMMIT=0657aee69dec8508a0011f47f3b69d7538e9d262
@@ -991,7 +991,7 @@ use_source() {
 
 built() {
   [[ -x "$QLN_BIN/$QLN_EXE" && -f "$QLN_BIN/$QLN_REF" && \
-     -f "$QLN_APP_RES/baseq3/iobin.pk3" && -f "$QLN_APP_RES/baseq3/pak01.pk3" ]] || return 1
+     -f "$QLN_APP_RES/baseq3/qzbin.pk3" && -f "$QLN_APP_RES/baseq3/pak01.pk3" ]] || return 1
   [[ "$UNAME_S" != Darwin || -f "$QLN_APP_RES/renderermtl.metallib" ]]
 }
 need_built() { built || die "ioquakezero is not built: scripts/ql-native.zsh build"; }
@@ -1122,7 +1122,7 @@ fetch_ioquakezero() {
     url=$(git config -f "$src/.gitmodules" "submodule.$sub.url")
     checkout_pin "$src/$sub" "$url" "$expected"
   done
-  grep -q '^#define IOQL_BUILD_KEY ""$' "$src/code/qcommon/official_key.h" || die "code/qcommon/official_key.h does not define empty IOQL_BUILD_KEY"
+  grep -q '^#define QZ_BUILD_KEY ""$' "$src/code/qcommon/official_key.h" || die "code/qcommon/official_key.h does not define empty QZ_BUILD_KEY"
   local rvk_changed
   rvk_changed=$(git -C "$src" diff --name-only HEAD -- code/renderervk/)
   [[ "$rvk_changed" == "code/renderervk/tr_local.h" ]] || die "unexpected diff in code/renderervk/: $rvk_changed"
@@ -1175,8 +1175,6 @@ build_ioquakezero() {
   no_game
   say "3/4 ioquakezero at ${IOQL_COMMIT[1,8]} (USE_METAL=1, shared renderervk frontend + renderermtl)"
   local map="-ffile-prefix-map=${QLN_SRC:h}/= -ffile-prefix-map=$ROOT/="
-  local extra_cflags="$map"
-  [[ "$UNAME_S" == Darwin ]] || extra_cflags="$extra_cflags -Wno-error=incompatible-pointer-types"
   {
     export PKG_CONFIG_LIBDIR="$QLN_SDL/lib/pkgconfig"
     unset PKG_CONFIG_PATH
@@ -1185,6 +1183,7 @@ build_ioquakezero() {
       PLATFORM="$QLN_PLATFORM" \
       ARCH="$QLN_ARCH" \
       USE_METAL=1 \
+      CLIENTBIN=ioquakelive BASEGAME=baseq3 \
       BUILD_CLIENT=1 \
       BUILD_GAME_SO=1 \
       BUILD_BASEGAME=1 \
@@ -1194,7 +1193,7 @@ build_ioquakezero() {
       BUILD_RENDERER_VULKAN=0 \
       USE_CURL=0 \
       USE_MUMBLE=0 \
-      CFLAGS="$extra_cflags" \
+      CFLAGS="$map" \
       release
   } >"$LOGS/ql-native-build-ioql.log" 2>&1 || { tail -40 "$LOGS/ql-native-build-ioql.log" >&2; die "ioquakezero does not build: $LOGS/ql-native-build-ioql.log"; }
 }
@@ -1296,12 +1295,12 @@ sign_item() {
   codesign "${args[@]}" "$target"
 }
 
-sign_iobin_pk3() {
+sign_qzbin_pk3() {
   [[ "$QLN_SIGN_IDENTITY" != "-" ]] || return 0
   setopt localtraps
   local pk3=${1:A} tmp staged d
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/qln-iobin.XXXXXX") || return 1
-  staged=$(mktemp -d "${pk3:h}/.iobin-stage.XXXXXX") || { rm -rf -- "$tmp"; return 1; }
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/qln-qzbin.XXXXXX") || return 1
+  staged=$(mktemp -d "${pk3:h}/.qzbin-stage.XXXXXX") || { rm -rf -- "$tmp"; return 1; }
   trap "rm -rf -- ${(q)tmp} ${(q)staged}" EXIT
   trap "rm -rf -- ${(q)tmp} ${(q)staged}; exit 130" INT
   trap "rm -rf -- ${(q)tmp} ${(q)staged}; exit 143" TERM
@@ -1315,9 +1314,9 @@ sign_iobin_pk3() {
     strip -S "$d" >/dev/null 2>&1 || true
     codesign --force --timestamp --options runtime --sign "$QLN_SIGN_IDENTITY" "$d" || return 1
   done
-  ( cd "$tmp" && zip -q -X -r "$staged/iobin.pk3" . ) || return 1
-  chmod 0644 "$staged/iobin.pk3" || return 1
-  mv -f "$staged/iobin.pk3" "$pk3"
+  ( cd "$tmp" && zip -q -X -r "$staged/qzbin.pk3" . ) || return 1
+  chmod 0644 "$staged/qzbin.pk3" || return 1
+  mv -f "$staged/qzbin.pk3" "$pk3"
 }
 
 SPARKLE_LICENSE=
@@ -1369,7 +1368,7 @@ put_licenses() {
   {
     print -r -- "What is in this app, and under which licence"
     print -r -- ""
-    print -r -- "Contents/MacOS/$QLN_EXE, Contents/MacOS/$QLN_REF, Contents/Resources/renderermtl.metallib, Contents/Resources/baseq3/iobin.pk3, pak01.pk3"
+    print -r -- "Contents/MacOS/$QLN_EXE, Contents/MacOS/$QLN_REF, Contents/Resources/renderermtl.metallib, Contents/Resources/baseq3/qzbin.pk3, pak01.pk3"
     print -r -- "  ioquakezero ($IOQL_URL) at commit $IOQL_COMMIT, with patches/ioquakezero and renderermtl (native Metal backend)."
     print -r -- "  GNU General Public License, version 2 or later: ioquakezero-GPL-2.0.txt."
     print -r -- "Contents/MacOS/libSDL3*.dylib"
@@ -1550,12 +1549,12 @@ install_ioquakezero() {
   local out="$QLN_BUILD/ioquakezero/release-$QLN_PLATFORM-$QLN_ARCH" f r
   say "4/4 staging into $QLN_BIN and auditing linkage/symbols/-MD depfiles"
   ioql_running && die "ioquakelive runs from $QLN_BIN: scripts/ql-native.zsh stop first"
-  [[ -x "$out/$QLN_EXE" && -f "$out/$QLN_REF" && -f "$out/baseq3/iobin.pk3" && -f "$out/baseq3/pak01.pk3" ]] ||
+  [[ -x "$out/$QLN_EXE" && -f "$out/$QLN_REF" && -f "$out/baseq3/qzbin.pk3" && -f "$out/baseq3/pak01.pk3" ]] ||
     die "missing build outputs in $out: $LOGS/ql-native-build-ioql.log"
 
   audit_depfiles
 
-  local -a files=("$QLN_EXE" "$QLN_REF" baseq3/iobin.pk3 baseq3/pak01.pk3) changed
+  local -a files=("$QLN_EXE" "$QLN_REF" baseq3/qzbin.pk3 baseq3/pak01.pk3) changed
   if [[ "$UNAME_S" == Darwin ]]; then
     check_sign_prereqs
     [[ -f "$out/renderermtl.metallib" ]] || die "missing prebuilt $out/renderermtl.metallib: $LOGS/ql-native-build-ioql.log"
@@ -1585,6 +1584,7 @@ install_ioquakezero() {
 
   mkdir -p "$QLN_BIN" "$QLN_APP_RES/baseq3"
   purge_stale_glmt_bins
+  rm -f "$QLN_APP_RES/baseq3/iobin.pk3"
   local dst
   (( fast )) || changed=("$files[@]")
   for f in $changed; do
@@ -1595,8 +1595,8 @@ install_ioquakezero() {
   done
 
   if [[ "$UNAME_S" == Darwin ]]; then
-    if (( ${changed[(Ie)baseq3/iobin.pk3]} )); then
-      sign_iobin_pk3 "$QLN_APP_RES/baseq3/iobin.pk3" || die "failed to sign gamecode dylibs inside iobin.pk3"
+    if (( ${changed[(Ie)baseq3/qzbin.pk3]} )); then
+      sign_qzbin_pk3 "$QLN_APP_RES/baseq3/qzbin.pk3" || die "failed to sign gamecode dylibs inside qzbin.pk3"
     fi
     [[ "$(LC_ALL=C head -c 4 "$QLN_APP_RES/renderermtl.metallib")" == "MTLB" ]] ||
       die "$QLN_APP_RES/renderermtl.metallib does not have MTLB header"
@@ -1786,7 +1786,7 @@ rotate_logs() {
 ensure_linux_paks() {
   [[ "$UNAME_S" != Darwin ]] || return 0
   mkdir -p "$1/baseq3"
-  ln -sf "$QLN_APP_RES/baseq3/iobin.pk3" "$1/baseq3/iobin.pk3"
+  ln -sf "$QLN_APP_RES/baseq3/qzbin.pk3" "$1/baseq3/qzbin.pk3"
   ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$1/baseq3/pak01.pk3"
 }
 
@@ -1826,6 +1826,16 @@ launch() {
   ( cd "$QLN_HOME" && env "${E[@]}" nohup "$QLN_BIN/$QLN_EXE" +set fs_basepath "$DATA" +set fs_homepath "$QLN_HOME" "$@" </dev/null >>"$LOGS/ql-native.log" 2>&1 & )
 }
 
+finish_probe_fixture() {
+  local fix=$1
+  mkdir -p "$fix/baseq3/fonts"
+  unzip -p "$QLN_APP_RES/baseq3/pak01.pk3" fonts/notosans-latinext.ttf >"$fix/baseq3/fonts/handelgothic.ttf"
+  ( cd "$fix/baseq3" && zip -q pak00.pk3 fonts/handelgothic.ttf && rm fonts/handelgothic.ttf )
+  ln -sf "$QLN_APP_RES/baseq3/qzbin.pk3" "$fix/baseq3/qzbin.pk3"
+  ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$fix/baseq3/pak01.pk3"
+  print -r -- "$fix"
+}
+
 prepare_probe_fixture() {
   local fix="$QLN_OFFSCREEN_HOME/probe-data"
   rm -rf "$fix"
@@ -1843,9 +1853,7 @@ white
 }
 SHADER
   ( cd "$fix/baseq3" && zip -q9 -r pak00.pk3 default.cfg scripts && rm -rf default.cfg scripts )
-  ln -sf "$QLN_APP_RES/baseq3/iobin.pk3" "$fix/baseq3/iobin.pk3"
-  ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$fix/baseq3/pak01.pk3"
-  print -r -- "$fix"
+  finish_probe_fixture "$fix"
 }
 
 prepare_3d_probe_fixture() {
@@ -2105,9 +2113,7 @@ with zipfile.ZipFile(out_pk3, "w", zipfile.ZIP_DEFLATED) as zf:
     ]:
         zf.writestr(f"env/qlm_sky_{suf}.tga", make_tga(16, 16, *col))
 PY
-  ln -sf "$QLN_APP_RES/baseq3/iobin.pk3" "$fix/baseq3/iobin.pk3"
-  ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$fix/baseq3/pak01.pk3"
-  print -r -- "$fix"
+  finish_probe_fixture "$fix"
 }
 
 offscreen() {
@@ -2130,7 +2136,7 @@ offscreen() {
   ( cd "$homedir" && exec env "${env_vars[@]}" "$QLN_BIN/$QLN_EXE" \
       +set fs_basepath "$basedir" +set fs_homepath "$homedir" \
       +set cl_renderer metal +set com_maxfps "$QLN_FPS" +set r_swapInterval 0 \
-      +set r_fullscreen 0 +set r_windowedMode -1 \
+      +set cl_skipIntro 1 +set r_fullscreen 0 +set r_windowedMode -1 \
       +set r_windowedWidth "${size%x*}" +set r_windowedHeight "${size#*x}" \
       +set logfile 2 "$@" </dev/null >>"$LOGS/ql-native.log" 2>&1 ) &
   pid=$!
@@ -3901,6 +3907,7 @@ case "${1:-}" in
         grep -qE 'Trying to load "metal[^"]*\.(so|dylib)"' "$LOGS/ql-native.log" || die "metal renderer DLL was not loaded: $LOGS/ql-native.log"
         grep -qE '"cl_renderer" is:"metal(\^7)?"' "$LOGS/ql-native.log" || die "cl_renderer is not locked to metal: $LOGS/ql-native.log"
         grep -q 'renderermtl-null' "$LOGS/ql-native.log" || die "renderermtl-null did not report in log: $LOGS/ql-native.log"
+        ! grep -q 'R_InitFonts: default font .* missing' "$LOGS/ql-native.log" || die "default font missing in UI shot"
         say "headless renderermtl shot passed ($LOGS/ql-native.log)"
         grep -E 'Trying to load "metal|cl_renderer|VK_VENDOR:|VK_RENDERER:|VK_VERSION:|renderermtl' "$LOGS/ql-native.log" | head -12 || true
       fi
@@ -3940,7 +3947,7 @@ case "${1:-}" in
       say "feature-check 1/6: QL bloom (fused) + mirror/flares + TGA/JPG/PNG/levelshot/video capture"
       QLM_FORCE_PRESENT_PASS=1 offscreen 120 "$basedir" "$QLN_OFFSCREEN_HOME" \
         +set r_vbo 1 +set r_enablePostProcess 1 +set r_enableBloom 1 +set r_ext_multisample 0 \
-        +set r_flares 1 +set cl_aviFrameRate 30 +set g_synchronousClients 1 "${p1_extra[@]}" \
+        +set r_colorBlind 2 +set r_flares 1 +set cl_aviFrameRate 30 +set g_synchronousClients 1 "${p1_extra[@]}" \
         +devmap "$map" "$factory" +wait "$wait_load" \
         +screenshot qlm_feat_tga +wait 2 \
         +screenshotJPEG qlm_feat_jpg +wait 2 \
@@ -4008,14 +4015,17 @@ case "${1:-}" in
       verify_png_basic "$sdir/qlm_feat_scale.png" 640 360 0 || die "feature-check 4/6 renderScale PNG failed"
       verify_feature_log "$LOGS/ql-native.log" 1 0 0 0 0 0 3 || die "feature-check 4/6 metrics failed"
 
-      rm -f "$QLN_OFFSCREEN_HOME/baseq3/qzconfig.cfg" "$QLN_OFFSCREEN_HOME/baseq3/repconfig.cfg"
-      say "feature-check 5/6: neutral 1:1 present bypass (zero present fragment pass)"
-      QLM_FORCE_PRESENT_PASS=1 offscreen 120 "$basedir" "$QLN_OFFSCREEN_HOME" \
-        +set r_vbo 1 +set r_enablePostProcess 0 +set r_enableBloom 0 +set r_overBrightBits 0 +set r_gamma 1.0 +set r_greyscale 0 \
-        +devmap "$map" "$factory" +wait "$wait_load" \
-        +screenshotPNG qlm_feat_neutral +wait 4 +quit
-      verify_png_basic "$sdir/qlm_feat_neutral.png" "$w" "$h" 0 || die "feature-check 5/6 neutral PNG failed"
-      verify_feature_log "$LOGS/ql-native.log" 0 0 0 0 0 0 -1 || die "feature-check 5/6 metrics failed"
+      local strength shot_name present_mode
+      for strength shot_name present_mode in 0 neutral -1 100 color 2; do
+        rm -f "$QLN_OFFSCREEN_HOME/baseq3/qzconfig.cfg" "$QLN_OFFSCREEN_HOME/baseq3/repconfig.cfg"
+        say "feature-check 5/6: 1:1 present with color filter strength $strength"
+        QLM_FORCE_PRESENT_PASS=1 offscreen 120 "$basedir" "$QLN_OFFSCREEN_HOME" \
+          +set r_vbo 1 +set r_enablePostProcess 0 +set r_enableBloom 0 +set r_overBrightBits 0 +set r_gamma 1.0 +set r_greyscale 0 \
+          +set r_colorBlind 1 +set r_colorBlindStrength "$strength" +devmap "$map" "$factory" +wait "$wait_load" \
+          +screenshotPNG "qlm_feat_$shot_name" +wait 4 +quit
+        verify_png_basic "$sdir/qlm_feat_$shot_name.png" "$w" "$h" 0 || die "feature-check 5/6 $shot_name PNG failed"
+        verify_feature_log "$LOGS/ql-native.log" 0 0 0 0 0 0 "$present_mode" || die "feature-check 5/6 $shot_name metrics failed"
+      done
 
       rm -f "$QLN_OFFSCREEN_HOME/baseq3/qzconfig.cfg" "$QLN_OFFSCREEN_HOME/baseq3/repconfig.cfg"
       say "feature-check 6/6: r_enablePostProcess 0 + r_gamma 1.5 + r_overBrightBits 1 + r_greyscale 1 (in-place vs fallback parity)"
@@ -4066,6 +4076,8 @@ case "${1:-}" in
     done
     restart_args+=(+quit)
     offscreen 180 "$basedir" "$QLN_OFFSCREEN_HOME" "${restart_args[@]}"
+    local kept=$(grep -cF '...keeping the window' "$LOGS/ql-native.log" || true)
+    (( kept == 20 )) || die "expected 20 window reuses across 20 restarts, got $kept: $LOGS/ql-native.log"
     if [[ "$UNAME_S" == Darwin ]]; then
       verify_restart_log "$LOGS/ql-native.log" 20 || die "20x vid_restart verification failed: $LOGS/ql-native.log"
     else
