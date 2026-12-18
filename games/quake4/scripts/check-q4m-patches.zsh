@@ -33,6 +33,12 @@ pin = sys.argv[4]
 
 # Declared per-patch file allowlists (exact set of files each patch may touch).
 DECLARED_PATCHES = {
+    "0051-mvd-seek-weapon.patch": {
+        "src/framework/async/MultiViewDemo.cpp",
+        "src/game/Game_network.cpp",
+        "src/game/Player.cpp",
+        "src/game/Player.h",
+    },
     "0050-steady-view-weapon.patch": {
         "src/game/Player.cpp",
         "src/game/Player.h",
@@ -894,6 +900,7 @@ with tempfile.TemporaryDirectory(prefix="q4m-patch-check-") as tmp:
             run_git(wt, "apply", "--index", str(pfile))
             print(f"[check-q4m-patches] ok: {name} ({len(touched)} files)")
 
+        subprocess.run([sys.executable, str(q4_script.with_name("test-q4-mvd-weapon.py")), str(wt)], check=True)
         gen = subprocess.run(
             [sys.executable, str(wt / "tools" / "ui" / "build_retained_screens.py")],
             text=True,
