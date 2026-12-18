@@ -128,7 +128,7 @@ Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates 
 ## App Bundle, Signing & Linkage Audits, `MTLBinaryArchive` & 4K A/B (Slice #8)
 
 - **`Q2PROMetal.app` bundle (`scripts/q2-metal.zsh install`, `bundle-conf`, `home`):**
-  - Staged into `work/q2-metal/Q2PROMetal.app` with `CFBundleIdentifier = cz.jandrly.quakeonmac.q2pro.metal`, `LSSupportsGameMode = true`, `LSApplicationCategoryType = public.app-category.action-games`, `NSHighResolutionCapable = true`, `LSMinimumSystemVersion = 26.0`.
+  - Staged into `work/q2-metal/Q2PROMetal.app` with `CFBundleIdentifier = cz.jandrly.quakeonmac.q2pro.metal`, `LSSupportsGameMode = true`, `LSApplicationCategoryType = public.app-category.action-games`, `NSHighResolutionCapable = true`, `LSMinimumSystemVersion = 15.0`.
   - `Contents/MacOS/launch` is compiled read-only from `glmt/host/applauncher.c` (never modified, never linked into `q2pro`), paired with stripped arm64 `Contents/MacOS/q2pro`, `Contents/MacOS/baseq2/gamearm64.dylib`, prebuilt `Contents/Resources/q2pro.metallib`, `Contents/Resources/q2pro.menu`, and `Contents/Resources/VERSION`.
   - `Contents/Resources/launcher.conf` sets `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1`, `Q2M_PRESENT=async`, `Q2M_ONE_ON_ITS_WAY=1`, `${APPLAUNCHER_FOLDER}`-relative default folders (or `${HOME}/Library/...` under `Q2M_BUNDLE=shared`), and `+set vid_modelist desktop +set vid_fullscreen 1 +set gl_swapinterval 0 +set r_maxfps ${Q2M_FPS:-240} +exec quakeonmac.cfg` with zero build-host paths anywhere in the bundle.
   - Data store `Q2M_STORE=work/q2-metal/data` with read-only fallback to `work/q2/data/current` (never writes into `work/q2/`); `Q2M_HOME=work/q2-metal/home`; logs in `work/logs/q2-metal*.log`.

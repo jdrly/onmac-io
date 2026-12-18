@@ -461,7 +461,7 @@ is "Info.plist CFBundleIdentifier" "$(pl CFBundleIdentifier "$plist")" "cz.jandr
 is "Info.plist CFBundleExecutable" "$(pl CFBundleExecutable "$plist")" "launch"
 is "Info.plist CFBundleShortVersionString" "$(pl CFBundleShortVersionString "$plist")" "r3834-dev"
 is "Info.plist LSApplicationCategoryType" "$(pl LSApplicationCategoryType "$plist")" "public.app-category.action-games"
-is "Info.plist LSMinimumSystemVersion" "$(pl LSMinimumSystemVersion "$plist")" "26.0"
+is "Info.plist LSMinimumSystemVersion" "$(pl LSMinimumSystemVersion "$plist")" "15.0"
 is "Info.plist NSDesktopFolderUsageDescription" "$(pl NSDesktopFolderUsageDescription "$plist")" "Collect Logs saves its zip file to your Desktop."
 ok "Info.plist has LSSupportsGameMode, NSHighResolutionCapable, and no Sparkle feed keys" eval '
   grep -q "<key>LSSupportsGameMode</key><true/>" "$plist" &&
@@ -599,7 +599,7 @@ ok "launcher_stamp invalidates when Q2 launcher artwork changes" eval '
       set -euo pipefail
       ROOT=\$1
       Q2M_BUNDLE=checkout Q2M_RELEASE=0 Q2M_APP_VERSION=1.0.0 Q2M_BUNDLE_NAME=Q2 Q2M_BUNDLE_ID=test
-      Q2PRO_COMMIT=dev SDL2_SHA256=s OPENAL_SHA256=o MACOSX_DEPLOYMENT_TARGET=26.5 Q2N_SWIFT6=1
+      Q2PRO_COMMIT=dev SDL2_SHA256=s OPENAL_SHA256=o MACOSX_DEPLOYMENT_TARGET=15.0 Q2N_SWIFT6=1
       write_bundle() { :; }
       put_icon() { :; }
       put_licenses() { :; }
@@ -613,7 +613,7 @@ ok "launcher_stamp invalidates when Q2 launcher artwork changes" eval '
   print -n "x" >>"$stamp_root/app/Resources/Art/q2-background.jpg"
   s2=$(stamp_fn)
   [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
-is "FirstStart bundle Info.plist bumps LSMinimumSystemVersion to 26.5" "$(pl LSMinimumSystemVersion "$fs_plist")" "26.5"
+is "FirstStart bundle Info.plist sets LSMinimumSystemVersion to 15.0" "$(pl LSMinimumSystemVersion "$fs_plist")" "15.0"
 is "no icon keys without staged assets" "$(grep -c CFBundleIcon "$fs_plist")" 0
 touch "$fs_app/Contents/Resources/"{AppIcon.icns,Assets.car}
 ok "bundle-conf with staged icon" env Q2M_WORK="$box/fs-checkout/q2-metal" Q2M_APP="$fs_app" Q2M_FIRSTSTART="$fake_fs" zsh "$here/q2-metal.zsh" bundle-conf
@@ -720,7 +720,7 @@ ok "Q2M_BUNDLE=app writes dist/Quake II Native.app with release Info.plist keys,
   [[ "$(pl CFBundleIdentifier "$app_plist")" == "cz.jandrly.quake2onmac" ]] &&
   [[ "$(pl CFBundleShortVersionString "$app_plist")" == "1.0.0" ]] &&
   [[ "$(pl CFBundleVersion "$app_plist")" == "1.0.0" ]] &&
-  [[ "$(pl LSMinimumSystemVersion "$app_plist")" == "26.5" ]] &&
+  [[ "$(pl LSMinimumSystemVersion "$app_plist")" == "15.0" ]] &&
   [[ "$(pl CFBundleDevelopmentRegion "$app_plist")" == "en" ]] &&
   grep -q "<key>LSArchitecturePriority</key><array><string>arm64</string></array>" "$app_plist" &&
   grep -q "<key>NSHumanReadableCopyright</key>" "$app_plist" &&
@@ -741,7 +741,7 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     [[ "$BUNDLE_ID" == "cz.jandrly.quake2onmac" ]]
     [[ "$APP_VERSION" == "1.0.0" ]]
     [[ "$FEED_URL" == "https://quake2.onmac.io/appcast.xml" ]]
-    [[ "$MACOS_MIN" == "26.5" ]]
+    [[ "$MACOS_MIN" == "15.0" ]]
     [[ "$NEEDS_COMPONENTS" == "0" ]]
     [[ "$ENTITLEMENTS" == "scripts/release/quake2-native.entitlements.plist" ]]
     [[ "$ENTITLEMENTS_APP" == "0" && ${#ENTITLEMENTS_MACHO} == 0 ]]

@@ -146,6 +146,7 @@ VERSION=$(plutil -extract CFBundleShortVersionString raw "$plist")
 RELEASE_TAG=$(release_tag_name "$TAG_PREFIX" "$VERSION")
 [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$VERSION" ]] || fail "the built app's CFBundleVersion is not $VERSION: Sparkle compares that one"
 [[ "$(plutil -extract CFBundleName raw "$plist")" == "$APP_NAME" ]] || fail "the built app is not named $APP_NAME"
+[[ "$(plutil -extract LSMinimumSystemVersion raw "$plist")" == "$MACOS_MIN" ]] || fail "expected LSMinimumSystemVersion $MACOS_MIN, rebuild the app"
 IDENTITY="${IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 [[ -n "$IDENTITY" ]] || fail "no Developer ID Application identity in the keychain"
 

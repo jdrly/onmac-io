@@ -74,7 +74,7 @@ feed() { # <version>: the feed offers that version
 <channel><title>FirstStart update test</title>
 <item><title>$1</title>
 <sparkle:version>$1</sparkle:version><sparkle:shortVersionString>$1</sparkle:shortVersionString>
-<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
 <enclosure url="http://localhost:$port/nothing.zip" length="1" type="application/octet-stream" sparkle:edSignature="AAAA"/>
 </item></channel></rss>
 XML

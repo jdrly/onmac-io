@@ -3,7 +3,7 @@
 ![Quake II](docs/design-assets/q2-steam-library-hero.jpg)
 
 Play the original 1997 [Quake II](https://store.steampowered.com/app/2320/) on an Apple silicon
-Mac running macOS 26.5 or later. [Q2PRO](https://github.com/q2pro/q2pro) runs as a native arm64
+Mac running macOS 15.0 or later. [Q2PRO](https://github.com/q2pro/q2pro) runs as a native arm64
 app with [q2mtl](q2mtl/README.md), a Metal 3 renderer built directly into the engine.
 It runs without OpenGL, glmt translation, Vulkan, Wine or Rosetta.
 
