@@ -327,7 +327,7 @@ enum Q1NativeRender {
           badge: .installed,
           url: LauncherProfile.q1.releasesFallbackURL,
           blocks: LauncherReleaseMarkdownParser.parse(
-            "- Import Quake from Steam or an existing folder.\n- Download Episode One with nQuake Free.\n- Run ezQuake 3.6.6 natively on Apple silicon.\n- Set the frame cap to 154, 231, 308 FPS or Uncapped."
+            "- Import Quake from Steam or an existing folder.\n- Download Episode One with nQuake Free.\n- Run ezQuake 3.6.9 natively on Apple silicon.\n- Set the frame cap to 154, 231, 308 FPS or Uncapped."
           )
         ),
       ]),

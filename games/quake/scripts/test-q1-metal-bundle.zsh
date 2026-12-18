@@ -662,7 +662,7 @@ bind q "impulse 7"
 CFG
 print -r -- 'gl_loadlitfiles "1"' >"$q1m/game/qw/quakemetal-pro.cfg"
 is "before pro-defaults: pro_defaults_applied is empty" "$(q_no_rt source | sed -n 's/^pro_defaults_applied=//p')" ""
-ok "pro-defaults writes all verified ezQuake 3.6.6 competitive cvars, hooks autoexec.cfg, and preserves personal binds/settings" eval '
+ok "pro-defaults writes all verified ezQuake 3.6.9 competitive cvars, hooks autoexec.cfg, and preserves personal binds/settings" eval '
   q_no_rt pro-defaults &&
   grep -q "^gl_loadlitfiles .*0" "$q1m/game/qw/quakemetal-pro.cfg" &&
   [[ -f "$q1m/game/qw/quakemetal-pro.cfg" && -f "$q1m/game/qw/autoexec.cfg.bak" ]] &&
@@ -765,7 +765,7 @@ FragMaster: gg wp private line
 FragMaster entered the game
 EOF
 printf 'qconsole loaded from /Users/secretuser/Quake/qw\nrcon_password "qconsecret"\nFragMaster: console chat line\n(Mate): team chat line\nFragMaster rides rocket\n' >"$q1m/game/qw/qconsole.log"
-printf 'ezquake 3.6.6, q1mtl test-build\n' >"$q1m/bin/VERSION"
+printf 'ezquake 3.6.9, q1mtl test-build\n' >"$q1m/bin/VERSION"
 diag_zip="$box/diag/q1m-diag.zip"
 zip_out=$(Q1M_COLLECT_SKIP_SYS=1 Q1M_COLLECT_USER=secretuser Q1M_COLLECT_HOSTNAME=secretmac q_no_rt collect-logs "$diag_zip")
 is "collect-logs prints exact .zip path" "$zip_out" "$diag_zip"
@@ -831,7 +831,7 @@ if [[ "$(uname -s)" != Darwin ]]; then
   Q1M_BUNDLE=shared Q1M_APP="$aud" q bundle-conf >/dev/null
   install_standin "$aud"
   printf 'MTLB\0\0\0\0' >"$aud/Contents/Resources/q1mtl.metallib"
-  print -r -- "ezquake 3.6.6, q1mtl test" >"$aud/Contents/Resources/VERSION"
+  print -r -- "ezquake 3.6.9, q1mtl test" >"$aud/Contents/Resources/VERSION"
   : >"$aud/Contents/Resources/ezquake.icns"
   ok "check <bundle> passes clean shared bundle" q check "$aud"
   print -r -- "leaked=/Users/buildhost/repo" >>"$aud/Contents/Resources/launcher.conf"
@@ -855,7 +855,7 @@ run_put_licenses() {
   zsh -c '
     set -euo pipefail
     Q1M_SRC="$1"; Q1M_SDL="$2"; Q1M_BUILD="$3"; SHARED="$4"; SPARKLE_LICENSE="$5"
-    EZQUAKE_VERSION=3.6.6; EZQUAKE_COMMIT=baab4dfd; SDL2_VERSION=2.32.10
+    EZQUAKE_VERSION=3.6.9; EZQUAKE_COMMIT=b2d448f2; SDL2_VERSION=2.32.10
     eval "$(sed -n "/^put_licenses() {$/,/^}$/p" "$6")"
     put_licenses "$7"
   ' _ "$lic_root/src" "$lic_root/sdl" "$lic_root/build" "$shared" "$lic_root/sparkle-LICENSE" "$here/q1-metal.zsh" "$target_app"

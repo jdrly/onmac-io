@@ -238,11 +238,11 @@ else
 fi
 
 ez_src="${Q1M_SRC:-$repo/work/q1-metal/src/ezquake}"
-if [[ -d "$ez_src/.git" ]] && git -C "$ez_src" cat-file -e "baab4dfd7c586a982d80f3caed153b3f93e8db28^{commit}" 2>/dev/null; then
+if [[ -d "$ez_src/.git" ]] && git -C "$ez_src" cat-file -e "b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb^{commit}" 2>/dev/null; then
   tmp_ez="$box/ezquake-check"
   git clone --quiet --no-checkout "$ez_src" "$tmp_ez"
-  git -C "$tmp_ez" checkout --quiet --force --detach baab4dfd7c586a982d80f3caed153b3f93e8db28
-  ok "all 9 patches (0003-0005 + 0010-0015) apply cleanly to pinned ezQuake 3.6.6" git -C "$tmp_ez" apply \
+  git -C "$tmp_ez" checkout --quiet --force --detach b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb
+  ok "all 9 patches (0003-0005 + 0010-0015) apply cleanly to pinned ezQuake 3.6.9" git -C "$tmp_ez" apply \
     "$repo/patches/ezquake/0003-vcpkg-without-speex.patch" \
     "$repo/patches/ezquake/0004-osx-raw-mouse.patch" \
     "$repo/patches/ezquake/0005-zoom-cvars.patch" \

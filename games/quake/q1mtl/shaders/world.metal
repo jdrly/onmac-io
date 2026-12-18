@@ -30,7 +30,7 @@ struct WorldVertIn {
 
 struct WorldVaryings {
 	float4 position         [[position]];
-	float3 texCoordLightmap [[user(loc0)]];
+	float3 texCoordLightmap [[user(loc0), centroid_perspective]];
 	float3 textureCoord     [[user(loc1)]];
 	float3 textureLessCoord [[user(loc2)]];
 	float3 lumaCoord        [[user(loc3)]];
@@ -240,6 +240,9 @@ static inline float4 world_fs_core(
 		if ((in.flags & Q1M_EZQ_SURFACE_ALPHATEST) == Q1M_EZQ_SURFACE_ALPHATEST && texColor.a < 0.5f) {
 			discard_fragment();
 		}
+	}
+
+	if (useAlphaTest || fogMode != Q1M_FOG_NONE) {
 		texColor = float4(texColor.rgb, 1.0f);
 	}
 

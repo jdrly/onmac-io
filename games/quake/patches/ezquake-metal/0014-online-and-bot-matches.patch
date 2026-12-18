@@ -196,12 +196,13 @@ index 2a6acb5..59739b5 100644
  					{
  						char buf[32];
 diff --git a/src/cl_main.c b/src/cl_main.c
-index 9b1ff16..64f853f 100644
+index 4ce6b628..89d3e07b 100644
 --- a/src/cl_main.c
 +++ b/src/cl_main.c
-@@ -427,4 +427,5 @@ void CL_MakeActive(void)
- 		Con_ClearNotify ();
- 	}
+@@ -431,5 +431,6 @@ void CL_MakeActive(void)
+ 	// Reset safestrafe state on spawn
+ 	memset(&cl.safestrafe, 0, sizeof(cl.safestrafe));
+ 	
 +	M_StartLocalBots();
  	TP_ExecTrigger("f_spawn");
  }
@@ -272,12 +273,12 @@ index 12a2015..c8a64bd 100644
  	Settings_Page_Init(sbsettings, sbsettings_arr);
  	Settings_Page_Init(create_game_options, create_game_options_arr);
 diff --git a/vcpkg.json b/vcpkg.json
-index 853f980..c3efcd7 100644
+index d7caf211..0f84a6d8 100644
 --- a/vcpkg.json
 +++ b/vcpkg.json
 @@ -11,5 +11,5 @@
      { "name": "jansson", "default-features": false },
-     { "name": "curl", "default-features": false, "features": ["schannel"], "platform": "windows" },
+     { "name": "curl", "default-features": false, "features": ["ssl"], "platform": "windows" },
 -    { "name": "curl", "default-features": false, "features": ["mbedtls"], "platform": "linux, osx" },
 +    { "name": "curl", "default-features": false, "features": ["mbedtls"], "platform": "linux" },
      { "name": "libpng", "default-features": false },
