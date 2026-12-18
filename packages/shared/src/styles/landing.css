@@ -223,6 +223,7 @@ article .btn {width:100%}
 .slider-slide {flex:0 0 100%;min-width:0}
 .clip {position:relative;padding:var(--monitor-padding,1.55%)}
 .clip video {display:block;width:100%;aspect-ratio:16/9}
+.clip video:focus-visible {outline-offset:-8px}
 .slide-caption {margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .slider-indicators {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:18px}
 .slider-indicator {
