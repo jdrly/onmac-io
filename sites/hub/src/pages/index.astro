@@ -12,6 +12,7 @@ import {
   AUTHOR_X_URL,
   GITHUB_PROFILE_URL,
   ONMAC_HUB_URL,
+  SUPPORT_DISCORD_URL,
   readSiteRobotsMeta,
 } from '@onmac/shared';
 import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
@@ -65,6 +66,7 @@ const livePorts = games.flatMap(({ title, url, description }) =>
         <a href="#games">Games</a>
         <a href="#about">About</a>
         <a href="#support">Support</a>
+        <a href={SUPPORT_DISCORD_URL} target="_blank" rel="noopener noreferrer">Discord</a>
         <a class="button" href={`mailto:${AUTHOR_EMAIL}`}>Get in touch <Icon size={17} /></a>
       </nav>
     </header>
@@ -103,6 +105,7 @@ const livePorts = games.flatMap(({ title, url, description }) =>
             <a href={AUTHOR_WEBSITE_URL}>jandrly.cz <Icon /></a>
             <a href={GITHUB_PROFILE_URL}>GitHub <Icon /></a>
             <a href={AUTHOR_X_URL}>X <Icon /></a>
+            <a href={SUPPORT_DISCORD_URL} target="_blank" rel="noopener noreferrer">Discord <Icon /></a>
           </nav>
         </div>
       </section>
