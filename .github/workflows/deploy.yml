@@ -69,8 +69,7 @@ jobs:
             'quakelive',
           ];
 
-          // Only sites in LIVE_SITES auto-deploy on push/release. Add Quake sites here on launch day.
-          const LIVE_SITES = ['hub'];
+          const LIVE_SITES = ALL_SITES;
 
           const TAG_PREFIX_MAP = [
             { prefix: 'quake1-v', sites: ['quake1', 'quake', 'hub'] },

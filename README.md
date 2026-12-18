@@ -1,6 +1,6 @@
 # onmac.io
 
-Native Apple Silicon Metal ports for classic PC games, a shared SwiftUI launcher kit, and the `onmac.io` Astro websites.
+Native Apple Silicon Metal ports for classic PC games, a shared SwiftUI launcher kit, and the [onmac.io](https://onmac.io) Astro websites.
 
 ## Ports
 
