@@ -30,6 +30,25 @@ vertex PostVaryings MTL_ENTRY(uint vertex_id [[vertex_id]])
 #endif
 
 #if defined(MTL_SHADER_gamma_frag_spv) || defined(MTL_SHADER_gamma_inplace_frag_spv) || defined(MTL_SHADER_qlbloomgamma_frag_spv)
+MTL_FC_DECL(float, gamma, 0);
+MTL_FC_DECL(float, obScale, 1);
+MTL_FC_DECL(float, greyscale, 2);
+MTL_FC_DECL(int, ditherMode, 7);
+MTL_FC_DECL(int, depth_r, 8);
+MTL_FC_DECL(int, depth_g, 9);
+MTL_FC_DECL(int, depth_b, 10);
+MTL_FC_DECL(float, contrast, 11);
+MTL_FC_DECL(int, colorBlind, 16);
+MTL_FC_DECL(float, cb00, 17);
+MTL_FC_DECL(float, cb01, 18);
+MTL_FC_DECL(float, cb02, 19);
+MTL_FC_DECL(float, cb10, 20);
+MTL_FC_DECL(float, cb11, 21);
+MTL_FC_DECL(float, cb12, 22);
+MTL_FC_DECL(float, cb20, 23);
+MTL_FC_DECL(float, cb21, 24);
+MTL_FC_DECL(float, cb22, 25);
+
 constant float kBayerMatrix[64] = {
      0, 32,  8, 40,  2, 34, 10, 42,
     48, 16, 56, 24, 50, 18, 58, 26,
@@ -83,6 +102,13 @@ static inline float4 mtl_apply_gamma(
         out_color.rgb = mix(float3(0.5f), out_color.rgb, float3(c));
     }
 
+    if (MTL_FC_VAL(colorBlind, 0) != 0) {
+        float3 rRow = float3(MTL_FC_VAL(cb00, 1.0f), MTL_FC_VAL(cb01, 0.0f), MTL_FC_VAL(cb02, 0.0f));
+        float3 gRow = float3(MTL_FC_VAL(cb10, 0.0f), MTL_FC_VAL(cb11, 1.0f), MTL_FC_VAL(cb12, 0.0f));
+        float3 bRow = float3(MTL_FC_VAL(cb20, 0.0f), MTL_FC_VAL(cb21, 0.0f), MTL_FC_VAL(cb22, 1.0f));
+        out_color.rgb = float3(dot(rRow, out_color.rgb), dot(gRow, out_color.rgb), dot(bRow, out_color.rgb));
+    }
+
     if (dither_mode == 1) {
         out_color.rgb = mtl_dither(out_color.rgb, frag_xy, dr, dg, db);
     }
@@ -92,14 +118,6 @@ static inline float4 mtl_apply_gamma(
 #endif
 
 #ifdef MTL_SHADER_gamma_frag_spv
-MTL_FC_DECL(float, gamma, 0);
-MTL_FC_DECL(float, obScale, 1);
-MTL_FC_DECL(float, greyscale, 2);
-MTL_FC_DECL(int, ditherMode, 7);
-MTL_FC_DECL(int, depth_r, 8);
-MTL_FC_DECL(int, depth_g, 9);
-MTL_FC_DECL(int, depth_b, 10);
-MTL_FC_DECL(float, contrast, 11);
 
 fragment float4 MTL_ENTRY(
     PostVaryings in [[stage_in]],
@@ -121,14 +139,6 @@ fragment float4 MTL_ENTRY(
 #endif
 
 #ifdef MTL_SHADER_gamma_inplace_frag_spv
-MTL_FC_DECL(float, gamma, 0);
-MTL_FC_DECL(float, obScale, 1);
-MTL_FC_DECL(float, greyscale, 2);
-MTL_FC_DECL(int, ditherMode, 7);
-MTL_FC_DECL(int, depth_r, 8);
-MTL_FC_DECL(int, depth_g, 9);
-MTL_FC_DECL(int, depth_b, 10);
-MTL_FC_DECL(float, contrast, 11);
 
 fragment float4 MTL_ENTRY(
     PostVaryings in [[stage_in]],
@@ -345,15 +355,7 @@ fragment float4 MTL_ENTRY(
 #endif
 
 #ifdef MTL_SHADER_qlbloomgamma_frag_spv
-MTL_FC_DECL(float, gamma, 0);
-MTL_FC_DECL(float, obScale, 1);
-MTL_FC_DECL(float, greyscale, 2);
 MTL_FC_DECL(float, intensity, 4);
-MTL_FC_DECL(int, ditherMode, 7);
-MTL_FC_DECL(int, depth_r, 8);
-MTL_FC_DECL(int, depth_g, 9);
-MTL_FC_DECL(int, depth_b, 10);
-MTL_FC_DECL(float, contrast, 11);
 MTL_FC_DECL(float, saturation, 12);
 MTL_FC_DECL(float, roundBias, 15);
 

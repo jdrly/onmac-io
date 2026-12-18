@@ -3,10 +3,10 @@ so renderermtl/renderervk stencil shadow volumes (cg_shadows 2) can be enabled
 in-game. code/cgame/cg_players.c already handles values 0..3; default stays 1.
 
 diff --git a/code/cgame/cg_main.c b/code/cgame/cg_main.c
-index 95b6649..eed5639 100644
+index c655a51..4b3bc7b 100644
 --- a/code/cgame/cg_main.c
 +++ b/code/cgame/cg_main.c
-@@ -611,7 +611,7 @@ static cvarTable_t cvarTable[] = {
+@@ -637,7 +637,7 @@ static cvarTable_t cvarTable[] = {
      {&cg_zoomFov, "cg_zoomfov", "30", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "10", "130"},
      {&cg_fov, "cg_fov", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "10", "130"},
      {&cg_viewsize, "cg_viewsize", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "30", "100"},

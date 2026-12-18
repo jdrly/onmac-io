@@ -103,6 +103,8 @@ typedef struct {
 	float    gamma;
 	float    obScale;
 	float    contrast;
+	int      colorBlind;
+	float    colorBlindStrength;
 	float    greyscale;
 	float    identityLight;
 	float    bloomThreshold;
@@ -448,6 +450,7 @@ id<MTLSamplerState> mtl_image_desc_sampler( MtlRuntime *m, VkDescriptorSet desc 
 void                mtl_image_mark_desc_bound( MtlRuntime *m, VkDescriptorSet desc );
 
 void     mtl_buffers_init( MtlRuntime *m );
+void     mtl_discard_frame( MtlRuntime *m );
 void     mtl_buffers_shutdown( MtlRuntime *m );
 void     mtl_buffers_request_grow( MtlRuntime *m, uint64_t requiredBytes );
 void     mtl_buffers_grow_if_needed( MtlRuntime *m );
