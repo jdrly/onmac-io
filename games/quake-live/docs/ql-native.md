@@ -345,7 +345,7 @@ Verify the native Steam depot detection / `Open Steam Console` / live watcher / 
 
 ## 1.0.0 Mac Release Checklist (Signing, Notarization, DMG Verification, and Tagging)
 
-Never tag or publish a release without explicit approval. Run every command below on an Apple Silicon Mac (macOS 26.5+) from `games/quake-live/` on a clean `origin/main` checkout with no game or Wine process running.
+Never tag or publish a release without explicit approval. Run every command below on an Apple Silicon Mac (macOS 15.0+) from `games/quake-live/` on a clean `origin/main` checkout with no game or Wine process running.
 
 ### 1. Prerequisites
 

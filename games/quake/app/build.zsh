@@ -46,7 +46,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 swift_flags=(
   -parse-as-library
   -O
-  -target arm64-apple-macos26.5
+  -target arm64-apple-macos15.0
   -strict-concurrency=complete
 )
 if [[ "${Q1N_SWIFT6:-0}" == 1 ]]; then

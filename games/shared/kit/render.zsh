@@ -13,7 +13,7 @@ mkdir -p "$build" "$out"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 resources="${QUAKE_KIT_RESOURCES:-$here/Resources}"
 
-swiftc -parse-as-library -O -target arm64-apple-macos26.5 \
+swiftc -parse-as-library -O -target arm64-apple-macos15.0 \
   -o "$build/kit-gallery" \
   "$here"/Sources/*.swift "$here/tools/GalleryMain.swift"
 QUAKE_KIT_RESOURCES="$resources" "$build/kit-gallery" "${out:A}"
@@ -31,11 +31,11 @@ while IFS= read -r src; do
   launcher_sources+=("$here/Sources/$src")
 done < "$here/launcher-sources.list"
 
-swiftc -parse-as-library -typecheck -target arm64-apple-macos26.5 \
+swiftc -parse-as-library -typecheck -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   "${launcher_sources[@]}"
 
-swiftc -parse-as-library -O -target arm64-apple-macos26.5 \
+swiftc -parse-as-library -O -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   -D LAUNCHER_PREVIEW \
   -o "$build/kit-shell-render" \

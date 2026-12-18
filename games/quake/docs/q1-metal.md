@@ -512,7 +512,7 @@ Run all commands below from `games/quake/` on an idle Apple Silicon Mac (no game
     zsh scripts/release/quake-native.zsh
   ```
   Confirm the script exits 0 and produces `work/release/quake-native/1.0.0/{Quake Native.app,Quake-Native-1.0.0.dmg,appcast.xml}` with:
-  - `CFBundleShortVersionString` and `CFBundleVersion` equal to `1.0.0`, `CFBundleIdentifier` equal to `cz.jandrly.quakenative`, `LSMinimumSystemVersion` equal to `26.5`.
+  - `CFBundleShortVersionString` and `CFBundleVersion` equal to `1.0.0`, `CFBundleIdentifier` equal to `cz.jandrly.quakenative`, `LSMinimumSystemVersion` equal to `15.0`.
   - `SUFeedURL` equal to `https://quake1.onmac.io/appcast.xml` and `SUPublicEDKey` matching Keychain `generate_keys -p`.
   - Hardened Runtime signatures verified via `codesign --verify --deep --strict`, empty entitlements on `ezquake`, `launch`, `FirstStart`, and `Quake Native.app`.
   - Apple notarization accepted, DMG stapled and validated (`xcrun stapler validate`), Gatekeeper checks passing on both DMG and `.app` (`spctl --assess`).

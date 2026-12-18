@@ -51,7 +51,7 @@ while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
 done < "$shared/kit/launcher-sources.list"
 
-swiftc -parse-as-library -O -target arm64-apple-macos26.5 -import-objc-header "$shared/applauncher/applauncher_handover.h" \
+swiftc -j 4 -swift-version 6 -strict-concurrency=complete -warnings-as-errors -parse-as-library -O -target arm64-apple-macos15.0 -import-objc-header "$shared/applauncher/applauncher_handover.h" \
   -F "$sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   -o "$build/FirstStart" "${kit_sources[@]}" "$here"/*.swift "$here/tools/FirstStartMain.swift" "$here/tools/FirstStartUpdates.swift"

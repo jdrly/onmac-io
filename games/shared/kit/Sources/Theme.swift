@@ -136,8 +136,15 @@ enum KitWeight {
 
 extension View {
   // Body text. `line` is the design's line height; left out, it is Inter's own (1.21 em).
-  func kitText(_ size: CGFloat, _ weight: KitWeight = .regular, line: CGFloat? = nil) -> some View {
-    font(.system(size: size, weight: weight.font)).lineHeight(.exact(points: line ?? (size * 1.21).rounded()))
+  @ViewBuilder func kitText(_ size: CGFloat, _ weight: KitWeight = .regular, line: CGFloat? = nil) -> some View {
+    let text = font(.system(size: size, weight: weight.font))
+    let height = line ?? (size * 1.21).rounded()
+    if #available(macOS 26.0, *) {
+      text.lineHeight(.exact(points: height))
+    } else {
+      let font = NSFont.systemFont(ofSize: size)
+      text.lineSpacing(max(0, height - (font.ascender - font.descender + font.leading)))
+    }
   }
 
   // The display face: button labels and a window's name, in capitals with the design's spacing

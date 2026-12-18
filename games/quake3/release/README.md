@@ -30,7 +30,7 @@ preview now shows the full model at 4K.
 
 ## What you need
 
-- A Mac with Apple silicon and macOS 26.5 or later.
+- A Mac with Apple silicon and macOS 15.0 or later.
 - A legal copy of [Quake III Arena](https://store.steampowered.com/app/2200/Quake_III_Arena/)
   (`baseq3/pak0.pk3` through `pak8.pk3`), either on Steam or from an existing install.
 - Optional [Quake III: Team Arena](https://store.steampowered.com/app/2350/Quake_III_Team_Arena/)

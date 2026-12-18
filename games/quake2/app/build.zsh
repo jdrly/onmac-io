@@ -49,7 +49,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 swift_flags=(
   -parse-as-library
   -O
-  -target arm64-apple-macos26.5
+  -target arm64-apple-macos15.0
   -strict-concurrency=complete
   -file-prefix-map "${repo:h}/"=
   -debug-prefix-map "${repo:h}/"=

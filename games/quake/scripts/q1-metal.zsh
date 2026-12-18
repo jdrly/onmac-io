@@ -134,7 +134,8 @@ if [[ "$UNAME_S" == Darwin ]]; then
   Q1M_PLATFORM=darwin
   Q1M_JOBS="${Q1M_JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-$(sysctl -n hw.ncpu 2>/dev/null || print 4)}}"
   Q1M_NICE=()
-  LAUNCHER_ARCH=(-arch arm64 -mmacosx-version-min=11.0)
+  export MACOSX_DEPLOYMENT_TARGET=15.0
+  LAUNCHER_ARCH=(-arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET")
 else
   Q1M_PLATFORM=linux
   Q1M_JOBS="${Q1M_JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-4}}"
@@ -145,7 +146,7 @@ fi
 Q1M_EXE_NAME=ezquake
 Q1M_LOG="$LOGS/q1-metal.log"
 NO_BUILD_PATHS=file-prefix-map-1
-SDL_KEY="$SDL2_SHA256-$Q1M_PLATFORM-$Q1M_ARCH-$NO_BUILD_PATHS"
+SDL_KEY="$SDL2_SHA256-$Q1M_PLATFORM-$Q1M_ARCH-$NO_BUILD_PATHS${MACOSX_DEPLOYMENT_TARGET:+-$MACOSX_DEPLOYMENT_TARGET}"
 Q1M_SDL="${Q1M_SDL:-$Q1M_CACHE_DIR/deps/sdl2-$SDL_KEY}"
 
 RO_EZQUAKE_PATCHES=(
@@ -307,7 +308,7 @@ build_sdl2() {
   stage_cache sdl2 "${Q1M_SDL:h}"
   local src="$STAGE_DIR/SDL2-$SDL2_VERSION"
   local stamp="$Q1M_SDL/.q1m-sdl2-stamp"
-  local expected="$SDL2_SHA256 $Q1M_PLATFORM $Q1M_ARCH $NO_BUILD_PATHS"
+  local expected="$SDL_KEY"
 
   if [[ -f "$Q1M_SDL/lib/libSDL2.a" && "$(cat "$stamp" 2>/dev/null)" == "$expected" ]]; then
     say "2/4 SDL2 $SDL2_VERSION (static, -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=ON): built"
@@ -326,7 +327,7 @@ build_sdl2() {
   local map="-ffile-prefix-map=$src/="
   local -a extra=()
   if [[ "$UNAME_S" == Darwin ]]; then
-    extra+=(-DCMAKE_OBJC_FLAGS="$map" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0)
+    extra+=(-DCMAKE_OBJC_FLAGS="$map" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET")
   else
     extra+=(-DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF)
   fi
@@ -378,7 +379,7 @@ build_ezquake() {
   if [[ "$UNAME_S" == Darwin ]]; then
     [[ "$Q1M_SRC" != *[[:space:]]* ]] || die "source path contains whitespace, which vcpkg flags cannot carry: $Q1M_SRC"
     local triplet="$Q1M_SRC/cmake/triplets/arm64-osx.cmake" key
-    key=$({ print -r -- "$EZQUAKE_VCPKG $NO_BUILD_PATHS"; cat "$triplet" "$Q1M_SRC/vcpkg.json"; xcrun clang --version; } | "${SHA256[@]}" | cut -d' ' -f1)
+    key=$({ print -r -- "$EZQUAKE_VCPKG $NO_BUILD_PATHS $MACOSX_DEPLOYMENT_TARGET"; cat "$triplet" "$Q1M_SRC/vcpkg.json"; xcrun clang --version; } | "${SHA256[@]}" | cut -d' ' -f1)
     local deps="$Q1M_CACHE_DIR/deps/vcpkg-$key"
     stage_cache vcpkg "${deps:h}"
     if [[ ! -d "$deps" ]]; then
@@ -386,6 +387,7 @@ build_ezquake() {
       {
         cat "$triplet"
         print
+        print -r -- "set(VCPKG_OSX_DEPLOYMENT_TARGET $MACOSX_DEPLOYMENT_TARGET)"
         print -r -- "set(VCPKG_C_FLAGS \"-ffile-prefix-map=$Q1M_SRC/vcpkg/buildtrees/=\")"
         print -r -- "set(VCPKG_CXX_FLAGS \"-ffile-prefix-map=$Q1M_SRC/vcpkg/buildtrees/=\")"
       } >"$STAGE_DIR/triplets/arm64-osx.cmake"
@@ -446,7 +448,7 @@ PY
           -DVCPKG_APPLOCAL_DEPS=OFF \
           -DUSE_SYSTEM_LIBS=OFF \
           -DCMAKE_OSX_ARCHITECTURES=arm64 \
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+          -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
           -DSDL2_DIR="$Q1M_SDL/lib/cmake/SDL2" &&
       cmake --build "$Q1M_BUILD" -j "$Q1M_JOBS"
     } >"$LOGS/q1-metal-build-ezquake.log" 2>&1 || { tail -40 "$LOGS/q1-metal-build-ezquake.log" >&2; die "ezQuake (metal) does not build: $LOGS/q1-metal-build-ezquake.log"; }
@@ -1849,7 +1851,7 @@ put_icon() {
   local doc="$ROOT/release/AppIcon.icon" out="$Q1M_WORK/icon"
   [[ -f "$doc/icon.json" ]] || return 0
   rm -rf "$out"; mkdir -p "$out" "$LOGS"
-  xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 26.5 \
+  xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist "$out/partial.plist" >"$LOGS/q1-metal-build-icon.log" 2>&1 || true
   [[ -f "$out/Assets.car" && -f "$out/AppIcon.icns" ]] || return 0
   cp -f "$out/Assets.car" "$out/AppIcon.icns" "$1/Contents/Resources/" && print yes
@@ -1952,8 +1954,7 @@ write_bundle() {
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   ! put_firststart "$app" || window=1
 
-  local minimum=26.0
-  (( ! window )) || minimum=26.5
+  local minimum=15.0
 
   if [[ "$UNAME_S" == Darwin ]]; then
     if [[ "$(put_icon "$app")" == yes ]]; then
@@ -2096,6 +2097,7 @@ $bad"
       [[ -z "$bad" ]] || die "FirstStart links unexpected library:
 $bad"
     fi
+    check_macos_target "$app"
     codesign --verify --deep --strict "$app" >/dev/null 2>&1 || die "codesign --verify --deep --strict failed on $app"
   fi
 

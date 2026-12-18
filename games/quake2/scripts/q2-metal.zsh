@@ -142,7 +142,7 @@ Q2M_JOBS="${Q2M_JOBS:-4}"
 Q2M_SIZE="${Q2M_SIZE:-1280x720}"
 Q2M_LOG_DIR="${Q2M_LOGS:-${QOM_LOGS:-$LOGS}}"
 Q2M_BUILD_LOCK="${Q2M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}"
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 
 say() { print -r -- "[q2-metal] $*"; }
 die() { print -r -- "[q2-metal] $*" >&2; exit 1; }
@@ -511,6 +511,7 @@ compile_sdl2() {
   if [[ "$UNAME_S" == Darwin ]]; then
     cmake_args+=(
       -DCMAKE_OSX_ARCHITECTURES=arm64
+      -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET"
       -DSDL_METAL=ON
     )
   else
@@ -647,7 +648,7 @@ build_q2pro() {
   if [[ -n "$compiler_cache" ]]; then
     export CC="ccache $CC" OBJC="ccache $OBJC"
   fi
-  local conf="$Q2PRO_COMMIT|$UNAME_S|null=$use_null|sdl=$Q2M_SDL|openal=$openal:${Q2M_OPENAL:A}|cc=$CC|objc=$OBJC|flags=${CFLAGS:-}:${OBJCFLAGS:-}|curl=$curl|pfx=$pfx_str"
+  local conf="$Q2PRO_COMMIT|$UNAME_S|null=$use_null|sdl=$Q2M_SDL|openal=$openal:${Q2M_OPENAL:A}|cc=$CC|objc=$OBJC|flags=${CFLAGS:-}:${OBJCFLAGS:-}|curl=$curl|macos=$MACOSX_DEPLOYMENT_TARGET|pfx=$pfx_str"
   [[ "$(cat "$Q2M_BUILD/.q2m-conf" 2>/dev/null || true)" == "$conf" ]] || rm -rf "$Q2M_BUILD"
 
   mkdir -p "$Q2M_LOG_DIR"
@@ -2555,7 +2556,7 @@ put_icon() {
   fi
   mkdir -p "$Q2M_LOG_DIR"
   rm -rf "$out"; mkdir -p "$out"
-  if ! xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 26.5 \
+  if ! xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist "$out/partial.plist" >"$Q2M_LOG_DIR/q2-metal-build-icon.log" 2>&1 || \
     [[ ! -f "$out/Assets.car" || ! -f "$out/AppIcon.icns" ]]; then
     cat "$Q2M_LOG_DIR/q2-metal-build-icon.log" >&2
@@ -2576,8 +2577,8 @@ write_bundle() {
   stage_hud
   ! put_firststart "$Q2M_APP" || window=1
 
-  local minimum="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
-  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 26.5 )); then minimum=26.5; fi
+  local minimum="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 15.0 )); then minimum=15.0; fi
   local short="${Q2PRO_REV}-dev" number="${Q2PRO_COMMIT[1,8]}" more=""
   if (( Q2M_RELEASE )); then
     short="$Q2M_APP_VERSION" number="$Q2M_APP_VERSION"
@@ -2770,6 +2771,7 @@ audit_bundle() {
     [[ "$(LC_ALL=C head -c 4 "$Q2M_APP_RES/q2pro.metallib")" == "MTLB" ]] ||
       die "bundle q2pro.metallib missing MTLB magic header"
 
+    check_macos_target "$Q2M_APP"
     codesign --verify --deep --strict "$Q2M_APP" || die "codesign verification failed for $Q2M_APP"
 
     local audio="$Q2M_APP/Contents/Frameworks/libopenal.1.dylib"

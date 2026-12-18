@@ -160,7 +160,7 @@ ok "sdl3_cmake_flags enforces static Metal-only and aligned deployment target on
   darwin_custom=$(zsh -c "
     set -euo pipefail
     UNAME_S=Darwin
-    MACOSX_DEPLOYMENT_TARGET=15.0
+    MACOSX_DEPLOYMENT_TARGET=16.0
     eval \"\$(sed -n \"/^sdl3_cmake_flags()/,/^}/p\" \"$repo/scripts/q3-native.zsh\")\"
     sdl3_cmake_flags
   ") &&
@@ -170,10 +170,10 @@ ok "sdl3_cmake_flags enforces static Metal-only and aligned deployment target on
     eval \"\$(sed -n \"/^sdl3_cmake_flags()/,/^}/p\" \"$repo/scripts/q3-native.zsh\")\"
     sdl3_cmake_flags
   ") &&
-  for req in -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_TEST_LIBRARY=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0; do
+  for req in -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_TEST_LIBRARY=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0; do
     print -r -- "$darwin_flags" | grep -qxF -- "$req" || return 1
   done &&
-  print -r -- "$darwin_custom" | grep -qxF -- "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0" &&
+  print -r -- "$darwin_custom" | grep -qxF -- "-DCMAKE_OSX_DEPLOYMENT_TARGET=16.0" &&
   for req in -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=OFF -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF; do
     print -r -- "$linux_flags" | grep -qxF -- "$req" || return 1
   done
@@ -1049,7 +1049,7 @@ ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.0 release metadata, 
   [[ "$BUNDLE_ID" == "cz.jandrly.quake3onmac" ]]
   [[ "$APP_VERSION" == "1.0.0" ]]
   [[ "$FEED_URL" == "https://quake3.onmac.io/appcast.xml" ]]
-  [[ "$MACOS_MIN" == "26.5" ]]
+  [[ "$MACOS_MIN" == "15.0" ]]
   [[ "$NEEDS_COMPONENTS" == "0" ]]
   [[ "$ENTITLEMENTS" == "scripts/release/quake3-native.entitlements.plist" ]]
   [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/quake3e.aarch64" ]]
