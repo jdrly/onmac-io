@@ -4,6 +4,8 @@
 @import "@onmac/shared/styles/game-landing.css";
 
 .marine {
+  --frame-clip:polygon(3.4% 2.5%,96.6% 2.5%,98.75% 6.6%,98.75% 93.4%,96.6% 97.5%,3.4% 97.5%,1.25% 93.4%,1.25% 6.6%);
+  --monitor-clip:polygon(1.7% .9%,98.3% .9%,99.5% 3%,99.5% 97%,98.3% 99.1%,1.7% 99.1%,.5% 97%,.5% 3%);
   --bg:#0b1009;--panel:#131b11;--accent:#b8e13a;--ink:#eef3e6;
   --soft:#b5c2a8;--rule:#4b5d4188;--flare:#c5eb47;
   background:linear-gradient(#0b1009cb,#0b1009cb),var(--bg) var(--ground) repeat;
@@ -30,15 +32,15 @@
 .marine a.btn:not(.hot):is(:hover,:focus-visible) {color:var(--accent)}
 .marine .spark {background:#f4ffd8;box-shadow:0 0 3px #dafa78,0 0 7px #b8e13a}
 .marine .mode p {max-width:45ch}
-.marine .mode::before {background:linear-gradient(transparent 27%,#080e07d9 74%,#080e07)}
+.marine .mode picture::after {background:linear-gradient(transparent 27%,#080e07d9 74%,#080e07)}
 .marine :is(.mode,.discord-invite,.community-sites) p {color:#e6ede1}
 .marine .requirements,.marine .release-log .record {background-color:var(--panel)}
 .marine .requirements h3,.marine .notes {border-color:var(--rule)}
 .marine .install-steps li::after {filter:hue-rotate(60deg) brightness(1.18)}
 .marine :is(.notes,.install-steps p,.record p,.requirements ul) {color:#dee8d6}
 .marine .sources button:nth-child(n) {min-width:164px}
-.marine .discord-invite {background-color:#080d06;z-index:0}
-.marine .discord-invite::before {background:linear-gradient(90deg,#080d06fa,#080d06da 34%,transparent 74%)}
+.marine .discord-invite picture {background-color:#080d06}
+.marine .discord-invite picture::after {background:linear-gradient(90deg,#080d06fa,#080d06da 34%,transparent 74%)}
 .marine .discord-invite img {object-position:67% 9%}
 .marine .discord-invite p {max-width:45%}
 .marine .poster svg {background-color:#131b11ee}
