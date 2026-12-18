@@ -36,6 +36,7 @@ export {
 export {
   AUTHOR_EMAIL,
   AUTHOR_NAME,
+  AUTHOR_TWITTER_HANDLE,
   AUTHOR_WEBSITE_URL,
   AUTHOR_X_URL,
   GITHUB_PROFILE_URL,
@@ -53,13 +54,22 @@ export {
   type QuakeInstallPath,
   type QuakeStep,
 } from './quake-catalog.ts';
+export { parseWebpDimensions, readPublicImageSize, type ImageSize } from './media.ts';
 export { createSitemapResponse } from './sitemap.ts';
-export { parseRobotsMeta, readSiteRobotsMeta, type RobotsDirective } from './robots.ts';
+export {
+  INDEX_ROBOTS_DIRECTIVE,
+  NOINDEX_ROBOTS_DIRECTIVE,
+  parseRobotsMeta,
+  readSiteRobotsMeta,
+  type RobotsDirective,
+} from './robots.ts';
 export {
   buildStructuredData,
   serializeStructuredData,
   type BreadcrumbItem,
+  type StructuredDataApp,
   type StructuredDataInput,
+  type StructuredDataListItem,
 } from './structured-data.ts';
 export {
   createHubLlmsResponse,

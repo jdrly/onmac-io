@@ -1,0 +1,124 @@
+---
+import barlowBoldUrl from '../assets/BarlowCondensed-Bold.woff2?url';
+import BrandHead from './BrandHead.astro';
+
+interface Props {
+  siteName: string;
+  themeColor: string;
+  accent: string;
+  mark: string;
+}
+
+const { siteName, themeColor, accent, mark } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Page not found - {siteName}</title>
+    <meta name="description" content={`The requested page on ${siteName} could not be found.`} />
+    <meta name="robots" content="noindex, follow" />
+    <BrandHead themeColor={themeColor} />
+    <link rel="preload" href={barlowBoldUrl} as="font" type="font/woff2" crossorigin />
+    <style define:vars={{ bg: themeColor, accent }}>
+      @font-face {
+        font-family: "Barlow Condensed";
+        src: url("../assets/BarlowCondensed-Bold.woff2") format("woff2");
+        font-weight: 700;
+        font-display: swap;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        padding: 32px 24px;
+        background:
+          linear-gradient(rgba(9, 9, 10, 0.72), rgba(9, 9, 10, 0.72)),
+          var(--bg) url("../assets/charcoal.webp") repeat;
+        color: #f5f1e9;
+        font: 16px/1.55 Inter, system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: min(100%, 480px);
+        text-align: center;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 28px;
+        color: #f5f1e9;
+        text-decoration: none;
+        font: 700 22px/1 "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+      }
+      .code {
+        margin: 0 auto 8px;
+        color: var(--accent);
+        font: 700 18px/1.1 "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0;
+        font: 700 clamp(40px, 8vw, 60px)/1.05 "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+      p {
+        margin: 16px auto 32px;
+        max-width: 38ch;
+        color: #c2beb8;
+      }
+      .home-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        padding: 0 28px;
+        border-radius: 4px;
+        background: var(--accent);
+        color: #0b0b0c;
+        text-decoration: none;
+        font: 700 19px/1 "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        transition: filter 0.18s ease, transform 0.18s ease;
+      }
+      .home-link:hover,
+      .home-link:focus-visible {
+        filter: brightness(1.12);
+        transform: translateY(-1px);
+      }
+      a:focus-visible {
+        outline: 2px solid #f5f1e9;
+        outline-offset: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="brand" href="/">
+        <img src={mark} alt="" width="28" height="38" />
+        <span>{siteName}</span>
+      </a>
+      <p class="code">Error 404</p>
+      <h1>Page not found</h1>
+      <p>That link does not exist on {siteName}. Head back to the homepage for downloads, setup steps, and release notes.</p>
+      <a class="home-link" href="/">Back to {siteName}</a>
+    </main>
+  </body>
+</html>

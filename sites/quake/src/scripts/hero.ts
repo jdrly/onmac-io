@@ -169,6 +169,8 @@ if (scene && canvas && ctx && poster) {
       try {
         await Promise.all([sky.decode(), parts.decode(), heat.decode()]);
         sky.alt = '';
+        sky.width = sky.naturalWidth;
+        sky.height = sky.naturalHeight;
         canvas.classList.add('rune-layer');
         canvas.before(sky);
         ready = true;

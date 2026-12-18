@@ -1,0 +1,65 @@
+---
+import BrandHead from '@onmac/shared/components/BrandHead.astro';
+import { AUTHOR_EMAIL } from '@onmac/shared';
+import Icon from '../components/Icon.astro';
+import Wordmark from '../components/Wordmark.astro';
+import '../styles/global.css';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <title>Page not found - onmac.io</title>
+    <meta name="description" content="The requested page on onmac.io could not be found." />
+    <meta name="robots" content="noindex, follow" />
+    <BrandHead themeColor="#0b0b0c" />
+    <style>
+      body {
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+      }
+      .not-found {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 48px 0 72px;
+      }
+      .not-found-code {
+        margin: 0 0 12px;
+        color: var(--orange);
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .not-found p:last-of-type {
+        margin: 24px 0 36px;
+        max-width: 42ch;
+      }
+      .not-found .button {
+        width: fit-content;
+        padding: 0 28px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <Wordmark href="/" />
+    </header>
+    <main class="not-found">
+      <p class="not-found-code">Error 404</p>
+      <h1>Page not found<span>.</span></h1>
+      <p>The page you requested does not exist on onmac.io. Head back to the homepage to browse Mac game ports.</p>
+      <a href="/" class="button primary">Back to onmac.io</a>
+    </main>
+    <footer>
+      <Wordmark href="/" />
+      <a class="email" href={`mailto:${AUTHOR_EMAIL}`}>{AUTHOR_EMAIL} <Icon /></a>
+    </footer>
+  </body>
+</html>

@@ -1,6 +1,9 @@
 {
+  "id": "/",
+  "lang": "en",
   "name": "Quake III Arena on Mac",
   "short_name": "Quake III",
+  "description": "Native Metal port of Quake III Arena for Apple silicon Macs on macOS 15+.",
   "start_url": "/",
   "display": "browser",
   "background_color": "#131011",
@@ -10,13 +13,13 @@
       "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
