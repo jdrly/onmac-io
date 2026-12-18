@@ -128,6 +128,13 @@ describe('structured data', () => {
         [3, 'Star Wars Galaxies: Legends', 'https://swonmac.com/#swgl'],
       ],
     );
+    for (const item of items) {
+      assert.equal('item' in item, false);
+    }
+    assert.equal(
+      graph.some((n) => n['@type'] === 'SoftwareApplication'),
+      false,
+    );
 
     const serialized = JSON.stringify(doc);
     assert.doesNotMatch(serialized, /quake\d*\.onmac\.io|quakelive\.onmac\.io/i);

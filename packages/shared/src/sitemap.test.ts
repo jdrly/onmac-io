@@ -14,10 +14,10 @@ describe('sitemap response', () => {
     assert.match(xml, /<lastmod>2026-12-17T12:00:00\.000Z<\/lastmod>/);
   });
 
-  it('falls back to onmac.io and current UTC timestamp when site or date is missing or invalid', async () => {
+  it('omits lastmod when date is missing or invalid and defaults site to onmac.io', async () => {
     const res = createSitemapResponse(undefined, new Date('invalid'));
     const xml = await res.text();
     assert.match(xml, /<loc>https:\/\/onmac\.io\/<\/loc>/);
-    assert.match(xml, /<lastmod>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z<\/lastmod>/);
+    assert.doesNotMatch(xml, /<lastmod>/);
   });
 });

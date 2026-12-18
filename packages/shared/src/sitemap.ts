@@ -9,13 +9,14 @@ function escapeXml(value: string): string {
 
 export function createSitemapResponse(site: URL | undefined, lastmodDate?: Date): Response {
   const loc = escapeXml(new URL('/', site ?? 'https://onmac.io').href);
-  const validDate =
-    lastmodDate && !Number.isNaN(lastmodDate.getTime()) ? lastmodDate : new Date();
+  const lastmod =
+    lastmodDate && !Number.isNaN(lastmodDate.getTime())
+      ? `\n    <lastmod>${lastmodDate.toISOString()}</lastmod>`
+      : '';
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>${loc}</loc>
-    <lastmod>${validDate.toISOString()}</lastmod>
+    <loc>${loc}</loc>${lastmod}
   </url>
 </urlset>
 `;

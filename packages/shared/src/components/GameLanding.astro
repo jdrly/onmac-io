@@ -80,7 +80,7 @@ const structuredFaq: QuakeFaqItem[] = [
   {
     q: 'Where can I get help?',
     a: [
-      `We provide most support on Discord (${SUPPORT_DISCORD_URL}). You can also open a GitHub issue at ${repo}/issues.`,
+      `We provide most support on <a href="${SUPPORT_DISCORD_URL}">Discord</a>. You can also open a <a href="${repo}/issues">GitHub issue</a>.`,
     ],
   },
 ];
@@ -210,10 +210,9 @@ const sections: [string, string][] = [
           <h1>
             <img
               src={art.title}
-              alt={game.name}
+              alt={game.title}
               width={titleSize?.width}
               height={titleSize?.height}
-              fetchpriority="high"
             />
           </h1>
           <p>

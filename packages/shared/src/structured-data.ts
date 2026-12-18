@@ -169,25 +169,13 @@ export function buildStructuredData({
       '@id': `${home}#itemlist`,
       name: itemListName ?? siteName,
       numberOfItems: itemList.length,
-      itemListElement: itemList.map((entry, index) => {
-        const entryUrl = new URL(entry.url, home).href;
-        return {
-          '@type': 'ListItem',
-          position: index + 1,
-          name: entry.name,
-          url: entryUrl,
-          item: {
-            '@type': 'SoftwareApplication',
-            name: entry.name,
-            url: entryUrl,
-            ...(entry.description && { description: entry.description }),
-            applicationCategory: 'GameApplication',
-            operatingSystem: 'macOS',
-            processorRequirements: 'Apple Silicon (arm64)',
-            author,
-          },
-        };
-      }),
+      itemListElement: itemList.map((entry, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        name: entry.name,
+        url: new URL(entry.url, home).href,
+        ...(entry.description && { description: entry.description }),
+      })),
     });
   } else if (hasAppList) {
     graph.push({
