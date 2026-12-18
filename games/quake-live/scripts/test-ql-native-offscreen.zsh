@@ -8,6 +8,7 @@ sdl_path
 
 header="$QLN_SRC/code/renderercommon/tr_public.h"
 out="$QLN_BUILD/ioquakezero/release-$QLN_PLATFORM-$QLN_ARCH"
+[[ -f "$header" ]] || die "I could not find $header"
 sleep 1
 touch -c "$header"
 build_ioquakezero

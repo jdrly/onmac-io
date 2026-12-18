@@ -47,7 +47,7 @@ I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c3
  5 files changed, 530 insertions(+), 5 deletions(-)
 
 diff --git a/Makefile b/Makefile
-index d1f5c60..ad628be 100644
+index d1f5c60..ae015e3 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -34,6 +34,10 @@ ifndef BUILD_RENDERER_VULKAN
@@ -294,8 +294,8 @@ index d1f5c60..ad628be 100644
  STRINGOBJ = $(Q3R2STRINGOBJ)
 +
 +ifeq ($(USE_METAL),1)
-+  $(OBJ): Makefile
-+  $(OBJ): override CFLAGS += -MT $@
++  $(sort $(OBJ)): Makefile
++  $(sort $(OBJ)): override CFLAGS += -MT $@
 +endif
  
 @@ -2383,6 +2541,12 @@ ifneq ($(BUILD_CLIENT),0)
