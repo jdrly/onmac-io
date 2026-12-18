@@ -1,25 +1,9 @@
 #!/usr/bin/env python3
-"""Reads a GLMT_FLIP_TRACE of ordinary play: where the held flips are.
-
-    flipread.py trace.txt [glmt.log] [--window 250] [--from S] [--to S]
-
-A flip is "held" when it is on the display more than 7.5 ms after its present (an unsynced flip
-takes about 3.3 ms in the game), "composited" when more than 15 ms. The script answers three things:
-
-  - how many flips are held, second by second (stretches with few flips are listed);
-  - whether the held flips go with glmt's statistics window (--window frames, GLMT_STATS): the
-    share held by the frame's place in the window. With glmt.log the windows are found by their
-    lengths (250 / fps of each line); without it frame 0 is the trace's last swap, which is where a
-    line fell only if the file was copied while the game ran;
-  - how many are held outside the window's busy part and outside the slow stretches;
-  - how long nextDrawable took on the game's thread, if the trace has W lines (N lines: on glmt's
-    presenter thread, GLMT_PRESENT=async).
-
-Times in the output are seconds from the trace's first swap.
-"""
 import bisect
 import re
 import sys
+
+USAGE = "usage: flipread.py trace.txt [glmt.log] [--window 250] [--from S] [--to S]"
 
 
 def main():
@@ -33,7 +17,7 @@ def main():
         else:
             files.append(a)
     if not files:
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     window = int(opts["--window"])
 
     swaps, flips, waits, own = [], [], [], []
@@ -49,13 +33,12 @@ def main():
             elif f[0] == "F" and f[1] == "t" and float(f[3]) > float(f[2]):
                 flips.append((float(f[2]), float(f[3])))
         except (IndexError, ValueError):
-            pass  # a line cut off at the file's end
+            pass
     if len(swaps) < 4 * window or not flips:
         sys.exit("too few swaps or unsynced flips in %s" % files[0])
     t0 = swaps[0]
     lo, hi = t0 + opts["--from"], t0 + opts["--to"]
 
-    # the seconds that count: the game near its full rate (not a menu, not a load)
     per_s = {}
     for t in swaps:
         per_s[int(t - t0)] = per_s.get(int(t - t0), 0) + 1
@@ -64,7 +47,6 @@ def main():
     print("%d swaps, %d unsynced flips, %.0f s; %d s with the game at 60%% or more of %d swaps a second"
           % (len(swaps), len(flips), swaps[-1] - t0, len(playing), full))
 
-    # where a statistics line fell
     last = len(swaps) - 1
     how = "frame 0 is the trace's last swap (no log given)"
     if len(files) > 1:
@@ -105,8 +87,6 @@ def main():
     n_flips, n_held = sum(total), sum(held)
     print("held: %d of %d flips (%.1f%%); over 15 ms: %d" % (n_held, n_flips, 100.0 * n_held / n_flips, composited))
 
-    # the display's own hitches: how long the picture stood between two flips. Over 17 ms is a
-    # refresh of a 60 Hz display that got no new frame.
     times = sorted(f for p, f in flips if int(p - t0) in playing)
     gaps = [(b - a) * 1000.0 for a, b in zip(times, times[1:]) if b - a < 0.5]
     if gaps:
@@ -114,7 +94,6 @@ def main():
               % (sum(x > 12 for x in gaps), len(playing) / max(1, sum(x > 12 for x in gaps)), sum(x > 17 for x in gaps),
                  len(playing) / max(1, sum(x > 17 for x in gaps)), sum(x > 25 for x in gaps)))
 
-    # slow stretches: seconds with under 80% of the median's flips
     median = sorted(flips_s.values())[len(flips_s) // 2]
     slow = sorted(s for s in playing if flips_s.get(s, 0) < 0.8 * median)
     runs = []
@@ -130,14 +109,12 @@ def main():
     if len(starts) > 2:
         print("  their starts apart, s: %s" % " ".join(str(y - x) for x, y in zip(starts, starts[1:])))
 
-    # W lines (builds since 2026-11-21 23:55): what nextDrawable cost the game's thread
     w = sorted(ms for t, ms in waits if int(t - t0) in playing)
     if w:
         print("nextDrawable on the game's thread, ms: median %.2f, 99%% %.2f, longest %.2f; over 1 ms: %d (%.1f a second), "
               "over 4 ms: %d" % (w[len(w) // 2], w[int((len(w) - 1) * 0.99)], w[-1], sum(x > 1.0 for x in w),
                                  sum(x > 1.0 for x in w) / max(1, len(playing)), sum(x > 4.0 for x in w)))
 
-    # N lines (GLMT_PRESENT=async): the same call on glmt's presenter thread, where it holds nobody
     w = sorted(ms for t, ms in own if int(t - t0) in playing)
     if w:
         print("async: nextDrawable on glmt's own thread, ms: median %.2f, 99%% %.2f, longest %.2f; over 4 ms: %d; "

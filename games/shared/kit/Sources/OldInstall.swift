@@ -1,46 +1,25 @@
-// A QL on Mac 0.1.0 install on this Mac: it has Steam, with its login, and Quake Live in a
-// bottle of its own, and nothing is in the shared folder yet. Anything in any of the apps that
-// would now make a second Steam says so first and offers two ways (docs/platform.md): update QL
-// on Mac, whose update moves Steam and Quake Live to where the games share them, or start with
-// a new Steam and sign in again. No app but QL on Mac itself ever moves or uses that bottle.
-//
-// One place for all windows: the gate (what was asked, what waits behind the question) and its
-// views (the two rows, the buttons, and both with the heading for a launcher's window). The
-// frame is "5 · Quakes on Mac — QL on Mac 0.1.0 found" in the design file (not published); the other
-// windows show the same in their own width.
-
 import AppKit
 import SwiftUI
 
-// The question, for one run of an app. Nothing of it is stored: it stops being asked by itself
-// once QL on Mac has moved its bottle, or once a Steam of the shared folder is there.
 @MainActor
 final class OldInstallGate: ObservableObject {
   enum Way { case update, newSteam }
   enum Answer { case notNow, newSteam }
 
-  @Published var way: Way = .update              // the row that is chosen
-  @Published private(set) var answer: Answer?    // what the person said; nil while it is open
+  @Published var way: Way = .update
+  @Published private(set) var answer: Answer?
   @Published private(set) var problem: String?
-  // What the window's model hands in: whether such an install is there and no bottle is shared
-  // yet (the backend's status says), and how QL on Mac is opened (a test puts its own here:
-  // nothing opens).
   var thereNow: () -> Bool = { false }
   var open: () -> Bool = { OldInstall.open() }
-  private var waiting: (() -> Void)?             // what was asked for, behind the question
+  private var waiting: (() -> Void)?
 
   var there: Bool { thereNow() }
-  // the question is to be shown
   var isOpen: Bool { there && answer == nil }
-  // something that makes a Steam would be asked about first, also after "Not Now"
   var wouldAsk: Bool { there && answer != .newSteam }
   var somethingWaits: Bool { waiting != nil }
 
-  // The backend's word for it, from its status
   nonisolated static func there(in status: [String: String]) -> Bool { status["old_ql"] == "yes" && status["bottle"] != "ok" }
 
-  // Something is about to make a Steam in the shared folder. True: go ahead. False: the question
-  // is open (again, if it was put off), and `then` runs if the answer is a new Steam.
   func mayMakeSteam(then: (() -> Void)? = nil) -> Bool {
     guard wouldAsk else { return true }
     waiting = then
@@ -53,7 +32,6 @@ final class OldInstallGate: ObservableObject {
     problem = open() ? nil : "\(OldInstall.appName) was not found on this Mac. Open it from where you keep it."
   }
 
-  // "Start with a New Steam": a new Steam it is, and what waited behind the question goes on
   func startWithNewSteam() {
     let go = waiting
     waiting = nil
@@ -80,7 +58,6 @@ enum OldInstall {
   static let newSteamTitle = "Go on with a new Steam"
   static let newSteamDetail = "You sign in to Steam again here. QL on Mac keeps its own Steam and Quake Live, apart from these."
 
-  // Opens QL on Mac, where the person updates it. False when macOS knows no such app.
   @MainActor static func open() -> Bool {
     guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return false }
     NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
@@ -88,10 +65,9 @@ enum OldInstall {
   }
 }
 
-// The two ways, as the rows of one panel
 struct OldInstallWays: View {
   @ObservedObject var gate: OldInstallGate
-  var sharedBy = "all four games"   // who shares the folder: the pack says all four games
+  var sharedBy = "all four games"
   var fill: Color? = nil
 
   var body: some View {
@@ -104,10 +80,9 @@ struct OldInstallWays: View {
   }
 }
 
-// The main action for the chosen way, and "Not Now" under it
 struct OldInstallActions: View {
   @ObservedObject var gate: OldInstallGate
-  var compact = false   // in the pack's narrow column: the long label a size smaller, without its icon
+  var compact = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -127,7 +102,6 @@ struct OldInstallActions: View {
   }
 }
 
-// The whole question for a launcher's window (one column): the heading, the two ways, the buttons
 struct OldInstallColumn: View {
   @ObservedObject var gate: OldInstallGate
   var sharedBy = "the Quake games"

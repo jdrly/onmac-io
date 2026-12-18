@@ -1,12 +1,6 @@
-// The design's components (the "Components" frame of the design file (not published)), one view or style
-// each. Sizes, radii and spacing are the component's own numbers; colours are the theme's.
-// Every control here is a real Button or Toggle under its look, so that the keyboard, the
-// disabled state and VoiceOver work as they do for the system's controls.
-
 import AppKit
 import SwiftUI
 
-// The pointer is over the view: for the hover look of a style, which has no state of its own
 private struct Hovering<Content: View>: View {
   @State private var over = false
   @ViewBuilder let content: (Bool) -> Content
@@ -16,13 +10,10 @@ private struct Hovering<Content: View>: View {
   }
 }
 
-// MARK: - Button / Primary
-
-// The one main action of a window: the accent's gradient, the display face in capitals.
 struct PrimaryButton: View {
   let title: String
   var icon: KitIcon? = nil
-  var compact = false   // a long title in the pack's stage: the design sets it at 20 pt, 1 pt apart
+  var compact = false
   let action: () -> Void
   @Environment(\.theme) private var theme
 
@@ -30,7 +21,6 @@ struct PrimaryButton: View {
     Button(action: action) {
       HStack(spacing: 10) {
         if let icon { KitIconView(icon: icon) }
-        // (a long title in a narrow place, the pack's stage, shrinks before it is cut)
         Text(title.uppercased()).kitDisplayCentred(compact ? 20 : 22, tracking: compact ? 1 : 1.5).lineLimit(1).minimumScaleFactor(0.7)
       }
       .padding(.horizontal, 10)
@@ -61,20 +51,15 @@ struct PrimaryButtonStyle: ButtonStyle {
   }
 }
 
-// MARK: - Button / Busy
-
-// What stands in the main action's place while it is under way or done: a spinner or a dot, a
-// line of text, and under it how far a start with several stages is. It is a status, not a
-// button: nothing can be pressed while it shows.
 struct BusyStatus: View {
   enum Mark {
-    case spinner   // under way
-    case dot       // there: the game runs. Still, so that nothing redraws beside the game
+    case spinner
+    case dot
   }
 
   let label: String
   var mark: Mark = .spinner
-  var stage: Int? = nil      // the stage a start is at, from 1; nil draws no stages
+  var stage: Int? = nil
   var stages = 3
   @Environment(\.theme) private var theme
 
@@ -85,8 +70,6 @@ struct BusyStatus: View {
         case .spinner: Spinner()
         case .dot: StatusDot(color: theme.good, size: 8)
         }
-        // one line where there is room (a launcher's window); in a narrow place (the pack's
-        // stage) a long label shrinks a little, then takes a second line: it is never cut
         Text(label)
           .kitText(14, .semibold)
           .foregroundStyle(mark == .dot ? theme.fg : theme.fg2)
@@ -106,8 +89,6 @@ struct BusyStatus: View {
         }
       }
     }
-    // (the room under the label is the stage marks': without them the label is in the middle.
-    // The design's component keeps the 7 pt either way, which set a lone label 3.5 pt high.)
     .padding(EdgeInsets(top: 0, leading: 10, bottom: stage == nil ? 0 : 7, trailing: 10))
     .frame(maxWidth: .infinity, minHeight: 52, maxHeight: 52)
     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.surface))
@@ -117,7 +98,6 @@ struct BusyStatus: View {
   }
 }
 
-// Three quarters of a ring, turning. In a picture rendered without a window it stands still.
 struct Spinner: View {
   var size: CGFloat = 16
   @Environment(\.theme) private var theme
@@ -125,7 +105,7 @@ struct Spinner: View {
   @State private var turning = false
 
   var body: some View {
-    let width = size * 0.14   // the design's ring: inner radius 0.72 of the outer
+    let width = size * 0.14
     Circle()
       .inset(by: width / 2)
       .trim(from: 0, to: 0.75)
@@ -149,11 +129,6 @@ struct StatusDot: View {
   }
 }
 
-// MARK: - Button / Secondary, Menu, Popup
-
-// Every other action. `regular` is the one in a row or a footer, `small` the one inside a
-// choice or a game's box, `large` a full-width one under a list, `tall` one that stands beside
-// a primary button.
 struct SecondaryButtonStyle: ButtonStyle {
   enum Size {
     case small, regular, large, tall
@@ -184,7 +159,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 
   var size: Size = .regular
   var fullWidth = false
-  var leading: CGFloat? = nil     // side paddings other than the size's (the menu and popup buttons)
+  var leading: CGFloat? = nil
   var trailing: CGFloat? = nil
   var radius: CGFloat = 7
   @Environment(\.theme) private var theme
@@ -214,7 +189,6 @@ extension View {
   }
 }
 
-// One entry of a menu a button opens
 struct KitMenuItem {
   var title = ""
   var enabled = true
@@ -225,7 +199,6 @@ struct KitMenuItem {
   static var divider: KitMenuItem { KitMenuItem(separator: true) }
 }
 
-// The view a menu opens under, and what the open menu's entries call
 private final class MenuAnchor {
   weak var view: NSView?
   var targets: [MenuTarget] = []
@@ -249,8 +222,6 @@ private final class MenuTarget: NSObject {
   @objc func run() { action() }
 }
 
-// A button that opens the system's own menu under itself. The button wears the kit's look; the
-// menu is AppKit's, which already looks and behaves like the design's menu.
 struct MenuButtonCore<Label: View>: View {
   let items: () -> [KitMenuItem]
   @ViewBuilder let label: () -> Label
@@ -278,21 +249,16 @@ struct MenuButtonCore<Label: View>: View {
       entry.state = item.checked ? .on : .off
       menu.addItem(entry)
     }
-    // a menu item holds its target weakly: they live on the anchor until the next menu opens,
-    // also if AppKit sends the chosen entry's action after popUp has returned
     anchor.targets = targets
     if let view = anchor.view, view.window != nil {
-      // under the button, its left edge on the button's
       let origin = view.isFlipped ? NSPoint(x: 0, y: view.bounds.height + 4) : NSPoint(x: 0, y: -4)
       _ = menu.popUp(positioning: nil, at: origin, in: view)
     } else {
-      // the button's place is not known: the menu still opens, where the pointer is
       _ = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
   }
 }
 
-// Button / Menu: a name and a chevron, for the rare actions ("More")
 struct MenuButton: View {
   let title: String
   let items: () -> [KitMenuItem]
@@ -309,7 +275,6 @@ struct MenuButton: View {
   }
 }
 
-// Button / Popup: the current choice of a longer list, and the list as a menu
 struct PopupButton: View {
   let options: [String]
   @Binding var selection: String
@@ -333,7 +298,6 @@ struct PopupButton: View {
   }
 }
 
-// The square button beside a game's Play in the pack: that game's own menu
 struct IconMenuButton: View {
   let name: String
   let items: () -> [KitMenuItem]
@@ -348,7 +312,6 @@ struct IconMenuButton: View {
   }
 }
 
-// A link out of the app, in the accent's text colour
 struct LinkButton: View {
   let title: String
   let action: () -> Void
@@ -367,9 +330,6 @@ struct LinkButton: View {
   }
 }
 
-// MARK: - Toggle
-
-// Toggle / On, Off, Disabled. Use: Toggle(...).toggleStyle(KitToggleStyle()).labelsHidden()
 struct KitToggleStyle: ToggleStyle {
   @Environment(\.theme) private var theme
   @Environment(\.isEnabled) private var enabled
@@ -397,10 +357,6 @@ struct KitToggleStyle: ToggleStyle {
   }
 }
 
-// MARK: - Segmented
-
-// A choice between a few values, all visible. `segmentWidth` gives every option the same
-// width (numbers); without it an option is as wide as its label.
 struct Segmented<Value: Hashable>: View {
   struct Option {
     let label: String
@@ -444,10 +400,8 @@ struct Segmented<Value: Hashable>: View {
   }
 }
 
-// MARK: - Progress
-
 struct ProgressBar: View {
-  let fraction: Double   // 0 to 1
+  let fraction: Double
   @Environment(\.theme) private var theme
 
   var body: some View {
@@ -465,7 +419,6 @@ struct ProgressBar: View {
   }
 }
 
-// A measured amount: the bar and, under it, "62 of 126 MB"
 struct ProgressAmount: View {
   let done: Int64
   let total: Int64
@@ -482,14 +435,10 @@ struct ProgressAmount: View {
   }
 }
 
-// Whole megabytes, grouped the English way ("1,740") like the rest of the window's text
 func megabytes(_ bytes: Int64) -> String {
   (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0)).locale(Locale(identifier: "en_US")))
 }
 
-// MARK: - Markers
-
-// Where a step of a list stands
 enum StepState {
   case pending, current, done, failed
 }
@@ -515,7 +464,6 @@ struct Marker: View {
   }
 }
 
-// Radio / On, Off: the mark of one choice among a few rows
 struct RadioMark: View {
   let on: Bool
   @Environment(\.theme) private var theme
@@ -530,10 +478,6 @@ struct RadioMark: View {
   }
 }
 
-// MARK: - Traffic lights
-
-// The window's three buttons as the design draws them. macOS draws the real ones; these stand
-// in a picture that is rendered without a window.
 struct TrafficLights: View {
   var body: some View {
     HStack(spacing: 8) {

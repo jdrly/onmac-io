@@ -1,14 +1,9 @@
-# Shared paths and shell helpers for native onmac.io game scripts. Sourced, not run.
-#
-# Callers set ROOT (their game folder, or Contents/Resources inside a built .app bundle) before
-# sourcing this file; when unset, ROOT falls back to the directory above this script.
 SHARED="${SHARED:-${${(%):-%x}:A:h:h}}"
 ROOT="${ROOT:-${${(%):-%x}:A:h:h}}"
 WORK="${QL_WORK:-$ROOT/work}"
 DOWNLOADS="${QL_DOWNLOADS:-$WORK/downloads}"
 LOGS="${QL_LOGS:-$WORK/logs}"
 
-# Optional legacy import path defaults (read-only migration probes, never executed)
 BOTTLE="${BOTTLE:-$WORK/bottle}"
 STEAM_DIR="${STEAM_DIR:-$BOTTLE/drive_c/Program Files (x86)/Steam}"
 QL_DIR="${QL_DIR:-$STEAM_DIR/steamapps/common/Quake Live}"

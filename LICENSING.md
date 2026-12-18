@@ -16,7 +16,6 @@ This monorepo combines open-source native macOS game ports, a shared SwiftUI lau
 | `games/shared/kit/` | Shared SwiftUI launcher kit source code and build/render tooling (excludes bundled font) | MIT | [`games/shared/kit/LICENSE`](games/shared/kit/LICENSE) |
 | `sites/*/src/` | Website source code, Astro/React components, styles, and build config | MIT | [`sites/LICENSE`](sites/LICENSE) |
 | `packages/shared/` | Shared `@onmac/shared` package source code (excludes non-code assets and bundled font) | MIT | [`packages/shared/LICENSE`](packages/shared/LICENSE) |
-| `scripts/` | Root repository helper scripts (such as `scripts/cloudflare-check.sh`) | MIT | [`sites/LICENSE`](sites/LICENSE) |
 | Brand, site assets, media, social | `o.` mark, `onmac.io` brand, `sites/*/public/art/`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`, `packages/shared/src/assets/charcoal.webp`, `media/`, `social/` | All Rights Reserved (excluded from code licenses) | See below |
 | Per-game artwork, icons, screenshots, Steam assets | `games/*/app/Resources/Art/`, `games/*/release/AppIcon.icon`, `games/*/release/images/`, `games/*/docs/design-assets/` | Not under repo code licenses (third-party / unofficial fan art) | Each game's `ART.md` |
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Contributing Guidelines
+    url: https://github.com/jdrly/onmac-io/blob/main/CONTRIBUTING.md
+    about: Conventional Commits rules, build/test commands, and technical standards.
+  - name: Licensing & Legal
+    url: https://github.com/jdrly/onmac-io/blob/main/LICENSING.md
+    about: Component licenses, third-party notices, and trademark disclaimers.

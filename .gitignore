@@ -25,3 +25,9 @@ node_modules/
 # Local shared SwiftUI launcher kit build & render outputs
 games/shared/kit/.build/
 work/kit-renders/
+
+# Internal docs and ops scripts
+AGENTS.md
+**/AGENTS.md
+sites/CLOUDFLARE.md
+scripts/cloudflare-check.sh

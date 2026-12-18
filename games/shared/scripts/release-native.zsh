@@ -132,7 +132,6 @@ if [[ "$MODE" == build ]]; then
   fi
   rm -rf "$SRC"
   mkdir -p "${SRC:h}"
-  # (the game's own build keeps Sparkle's archive in its work folder; it is the same pin)
   release_build "$SRC" "$BASE/work" "$feed" "$key"
   [[ -f "$SRC/Contents/Info.plist" ]] || fail "the build made no $SRC"
   say "built $SRC ($(du -sh "$SRC" | cut -f1)), from $(release_commit "$SRC")"
@@ -150,8 +149,6 @@ RELEASE_TAG=$(release_tag_name "$TAG_PREFIX" "$VERSION")
 IDENTITY="${IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 [[ -n "$IDENTITY" ]] || fail "no Developer ID Application identity in the keychain"
 
-# What must not go out. Looked for in the built bundle, before anything is signed: the public
-# tree's guard reads the source only.
 say "looking through the bundle"
 BUNDLE_ID="$BUNDLE_ID" QL_WORK="$WORK" "$SHARED/scripts/check-bundle.zsh" "$SRC" release ||
   fail "the bundle has what must not go out (above): fix it and build again"
@@ -184,19 +181,14 @@ if [[ "$MODE" != --sign-only ]]; then
   feed=$(plutil -extract SUFeedURL raw "$plist" 2>/dev/null || true)
   [[ -n "$key" && -n "$feed" ]] || fail "updates are off in this build (RELEASE_NO_FEED): build again, or use --sign-only"
   [[ "$feed" == "$FEED_URL" ]] || fail "the app reads $feed and the release's feed is $FEED_URL"
-  # Something in the app has to read the feed: a feed in the Info.plist that no program of the
-  # bundle asks would be dead in every install of this version, for good. (Looked at before the
-  # keychain is: what the bundle alone can say comes first.)
   [[ -d "$fw" ]] || fail "the app has no Sparkle.framework"
   found=0
   for f in $macho "$main"; do
-    # (no grep -q behind a pipe: it ends at its first match and the program before it dies of that)
     [[ -z "$(otool -L "$SRC/$f" 2>/dev/null | grep 'Sparkle.framework' || true)" ]] || found=1
   done
   (( found )) || fail "no program of the app links Sparkle: its feed would never be read (the first-start window hosts the updates)"
   grep -q -E '^daily .*--check-updates' "$SRC/Contents/Resources/launcher.conf" && grep -q -E '^window-if ' "$SRC/Contents/Resources/launcher.conf" ||
     fail "the app's launcher.conf has no update check (daily, window-if): nobody would ever be offered an update"
-  # the key the app trusts must be the public half of the key the feed is signed with
   mine=$("$SPARKLE_BIN/generate_keys" -p)
   [[ "$mine" == "$key" ]] || fail "the app's SUPublicEDKey is not the keychain's Sparkle key ($mine)"
 fi
@@ -215,7 +207,6 @@ if [[ "$MODE" == --draft ]]; then
   git -C "$ROOT" merge-base --is-ancestor "$head" origin/main || fail "$head is not on origin/main: push it first"
   if tag=$(gh api "repos/$REPO/git/ref/tags/$RELEASE_TAG" 2>&1); then fail "tag $RELEASE_TAG already exists"
   elif [[ "$tag" != *"HTTP 404"* ]]; then fail "could not ask GitHub for the tag $RELEASE_TAG: $tag"; fi
-  # a later version than the one that is out, if one is
   latest=$(release_latest_for_prefix "$REPO" "$TAG_PREFIX") || fail "could not list releases for $REPO"
   release_version_newer "$latest" "$TAG_PREFIX" "$VERSION" ||
     fail "version $VERSION is not newer than the released $latest: installs would not update to it"
@@ -223,8 +214,6 @@ fi
 
 sign() { codesign --force --timestamp --options runtime --sign "$IDENTITY" "$@"; }
 
-# Submits $1 and asks Apple until it is processed (through network errors, up to an hour);
-# prints Apple's log and fails unless it was accepted.
 notarize() {
   local id state="" deadline=$(( SECONDS + 3600 ))
   id=$(xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --output-format json | plutil -extract id raw -)
@@ -292,9 +281,6 @@ else
   spctl --assess --type execute --verbose=2 "$APP"
 fi
 
-# The feed: one item, this version, the notes inside it. generate_appcast signs the disk image
-# with the keychain's EdDSA key. It runs on a folder of its own, so that it finds this disk image
-# and nothing else.
 say "building the update feed"
 feedir="$OUT/feed"
 rm -rf "$feedir"
@@ -305,7 +291,6 @@ cp "$NOTES" "$feedir/$DASHED-$VERSION.md"
 cp "$feedir/appcast.xml" "$OUT/appcast.xml"
 rm -rf "$feedir"
 xmllint --noout "$OUT/appcast.xml"
-# as Sparkle will: the length and the EdDSA signature against the app's public key
 say "checking the update feed"
 swift "$SHARED/scripts/check-appcast.swift" "$OUT/appcast.xml" "$OUT" "$key"
 grep -q "url=\"$URL_PREFIX${DMG:t}\"" "$OUT/appcast.xml" || fail "the feed does not point at $URL_PREFIX${DMG:t}"
