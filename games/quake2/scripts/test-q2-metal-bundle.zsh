@@ -1,8 +1,4 @@
 #!/bin/zsh
-# Sandboxed bundle, launcher, quakeonmac.cfg parity, Q2M_SRC guard, ab parser, and isolation tests for q2-metal.
-# Runs on Linux or macOS without real game data, network access, Wine, or a display.
-#
-#   scripts/test-q2-metal-bundle.zsh [scratch-dir]
 set -uo pipefail
 
 here="${0:A:h}"

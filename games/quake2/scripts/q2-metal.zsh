@@ -1,29 +1,4 @@
 #!/bin/zsh
-# Quake II Native Metal (q2-metal): fetch, build, install, audit, play, debug, stop, ab, verify.
-# Zero OpenGL, zero glmt, zero Vulkan, zero MoltenVK, zero Wine.
-#
-#   scripts/q2-metal.zsh fetch             clone/reset Q2PRO at pinned commit, apply patches/q2pro-metal, sync q2mtl/
-#   scripts/q2-metal.zsh build             fetch, build static SDL2 (no GL/Vulkan), build Q2PRO (USE_METAL=1), audit, install bundle
-#   scripts/q2-metal.zsh install           stage, strip, sign, and audit Q2PROMetal.app bundle
-#   scripts/q2-metal.zsh bundle-conf       write Info.plist, launcher.conf, quakeonmac.cfg, and compile applauncher
-#   scripts/q2-metal.zsh home              write quakeonmac.cfg and q2pro.menu into Q2M_HOME
-#   scripts/q2-metal.zsh audit             verify 0 GL headers (ninja -t deps), 0 GL symbols (nm), 0 GL libs, 0 GL strings, 0 newLibraryWithSource
-#   scripts/q2-metal.zsh shadercheck       macOS: run q2mshadercheck on prebuilt q2pro.metallib (8/8 functions, 3-tier PSOs, 384-byte UBO)
-#   scripts/q2-metal.zsh smoke             macOS: run standalone q2m_smoke Metal ABI harness (28 scenes)
-#   scripts/q2-metal.zsh demo              download pinned id Quake II demo (1998) into work/q2-metal/demo
-#   scripts/q2-metal.zsh play [args]       macOS: launch Q2PROMetal.app via Launch Services (Game Mode, fullscreen, 240 fps)
-#   scripts/q2-metal.zsh debug [args]      macOS: launch Q2PROMetal.app in debug (stats, Metal HUD, developer 1)
-#   scripts/q2-metal.zsh stop              stop a running Q2PROMetal process from this worktree
-#   scripts/q2-metal.zsh ab [options]      macOS: 3840x2160 off-screen 5-round interleaved A/B vs untouched glmt Q2PRO.app
-#   scripts/q2-metal.zsh shot [menu|<map>] [WxH]  off-screen PNG capture + pixel/metallib/world/PSO/flipread checks
-#   scripts/q2-metal.zsh fog-check [map] [WxH]    off-screen baseline vs q2m_test_fog mean luminance shift check
-#   scripts/q2-metal.zsh entity-check [map] [WxH] off-screen frozen cl_gun 1 vs 0, gl_shadows 1, gl_showtris 1 checks
-#   scripts/q2-metal.zsh feature-check [map]      off-screen 7-pass post-processing, tile gamma, MSAA, 4K screenshot check
-#   scripts/q2-metal.zsh restart-test [N]  off-screen Nx vid_restart leak test (default 20: threads=0, alloc drift <= 5%)
-#   scripts/q2-metal.zsh timedemo [name]   headless timedemo (default q2demo1) + stats/validation/keylog checks
-#   scripts/q2-metal.zsh soak              headless feature soak (showtris, shadows, cel, bloom, warp, fog, gamma) + 20x vid_restart
-#   scripts/q2-metal.zsh status            show build/bundle/data/log status (key=value)
-#   scripts/q2-metal.zsh logs              tail latest q2-metal logs
 set -euo pipefail
 
 [[ -z "${QOM_LOGS:-}" ]] || export QL_LOGS="$QOM_LOGS"

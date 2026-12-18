@@ -113,7 +113,7 @@ CPU-only / non-constant bits in `GLS_SHADER_MASK`: `GLS_MESH_MD2` (16, selects `
 - **Async bloom/waterwarp tier pre-creation (`q2m_main.c`):** Toggling `gl_bloom` or `gl_waterwarp` (and initial `R_Init` when either is enabled) triggers async post-tier PSO pre-creation (`cfg.bloom = true`) so bloom and underwater waterwarp run with `pso_after_frame1=0`.
 - **In-place Apple Silicon tile gamma + lazy fallback (`q2m_util.metal`, `q2m_encode.m`, `q2m_device.m`, `q2m_present.m`, `q2m_resources.m`):**
   - Identity LUT (`vid_gamma 1` / `vid_hwgamma 0`): zero overhead, `tile_gamma=0`, `bypass++`, `presentColor` never allocated.
-  - Non-identity LUT on `MTLGPUFamilyApple1` with `samples == 1` and `Q2M_INPLACE_GAMMA != 0`: `q2m_encode_inplace_tile_gamma` appends a 3-vertex `q2m_vs_fullscreen` + `q2m_fs_tile_gamma` (`float4 src [[color(0)]]`) draw at the end of the final `Q2M_TGT_FRAME` encoder — zero extra render encoders and zero extra 4K DRAM traffic.
+  - Non-identity LUT on `MTLGPUFamilyApple1` with `samples == 1` and `Q2M_INPLACE_GAMMA != 0`: `q2m_encode_inplace_tile_gamma` appends a 3-vertex `q2m_vs_fullscreen` + `q2m_fs_tile_gamma` (`float4 src [[color(0)]]`) draw at the end of the final `Q2M_TGT_FRAME` encoder: zero extra render encoders and zero extra 4K DRAM traffic.
   - Fallback (`Q2M_INPLACE_GAMMA=0`, non-Apple1 GPU, or `gl_multisamples > 1`): `q2m_encode_fallback_gamma` lazily allocates `presentColor[slot]` and runs a single `q2m_fs_gamma_fallback` pass into `presentColor[slot]`; `slotPresentTex[slot]` routes both `q2m_present_frame` and `q2m_read_pixels` to the final gamma-corrected texture.
   - SDL sets `QVF_GAMMARAMP` from `vid_hwgamma` and `R_ModeChanged` calls `GL_UpdateGammaRamp()`, so `+set vid_gamma 0.7` takes effect from frame 1.
 - **MSAA (`gl_multisamples`, 2x/4x/8x clamped to device support):** `q2m_device_init` allocates memoryless MSAA color targets (`msaaColor`, `postMsaaScene`, `postMsaaBloom`) on Apple Silicon (controlled by `Q2M_MEMORYLESS_DEPTH=0` alongside depth/stencil) with lazy `msaaColorPrivate` fallback only if multiple active `FRAME` segments occur in one frame; `q2m_main.c` queries `q2m_device_samples()` so recorded PSO keys match hardware-clamped sample counts.
@@ -446,7 +446,7 @@ audits. I also checked each Mac signature and the Sparkle licence.
 
 | Host | Cold once (s) | Five warm builds in order (s) | Median (range), s | Warm direct hits per run |
 |---|---:|---|---|---|
-| jd-ai-server, GCC 15.2, ccache 4.12.3 | 70.277 | 5.399, 5.398, 5.374, 5.391, 5.457 | 5.398 (5.374–5.457) | 244/244 |
+| Linux x86-64, GCC 15.2, ccache 4.12.3 | 70.277 | 5.399, 5.398, 5.374, 5.391, 5.457 | 5.398 (5.374–5.457) | 244/244 |
 | M5 Max, Apple clang 21, ccache 4.14.4 | 59.824 | 6.223, 6.067, 6.154, 6.137, 6.136 | 6.137 (6.067–6.223) | 252/252 |
 
 I used four jobs on both hosts. Linux ran at nice 19 and idle I/O priority
@@ -617,29 +617,25 @@ was part of this test.
 
 | Check | Status | Environment | Details |
 |---|---|---|---|
-| `test-q2-metal-source.zsh` | Passed | Linux (`jd-ai-server`) & macOS (`M5 Max`) | `38 checks` on Linux and `39` on macOS after build (patches, Tier B hygiene, 0002 parity, pin parity, pure-zsh runtime guard, Swift 6 & `quake2-native` release identity/entitlements checks, `gl_brightskin` C matcher/flag-exclusion unit test, Q1/Q2/Q3/Q4/QL/app/`release/quake2` isolation) |
-| `test-q2-metal-bundle.zsh` | Passed | Linux (`jd-ai-server`) & macOS (`M5 Max`) | `167 checks` on Linux and `173` on macOS (`Q2M_FIRSTSTART=0` exact `launcher.conf`, fake `FirstStart` staging, feed gating, `Q2M_BUNDLE=app` D2 identity, compiled `applauncher` window & handover, `scripts/release/quake2-native.zsh` validation, `pak_complete`, 51-key `source`, depot/`rerelease/` skip/extras/`remove-depot-download`, `folder`/`free`/`steam`, `busy`, `prefs`, `import-config`, `apply-defaults` incl. `gl_brightskin "1"`, redacted `collect-logs`, `daily-check`, Darwin BSD stat + APFS `cp -c` + `mv -h`, `work/q2` SHA-256 untouched) |
-| `check-q2m-forks.zsh` | Passed | Linux (`jd-ai-server`) & macOS (`M5 Max`) | `150 checks, 0 failures` (5 Tier C upstream SHA-256 pins, `q2m_gl.h` alignment, zero GL/Vulkan/glmt/`newLibraryWithSource`/capped-queue audit across all `q2mtl/*.[chm]` and `q2mtl/tools/*.m`) |
-| `check-q2m-shaders.zsh` | Passed | Linux (`jd-ai-server`) & macOS (`M5 Max`) | `71 checks, 0 failures`; `core=166 fog=592 bloom=496 all=1780 (0 duplicates)` |
-| `q2-metal.zsh build && audit` (Linux null) | Passed | Linux (`jd-ai-server`) | Static SDL2 `2.32.10` + Q2PRO `USE_METAL=1` (`-Wall -Wextra -Werror` on `q2mtl`, `-ffile-prefix-map`), staged `Q2PROMetal.app` + 6 licence texts; `audit: 0 GL headers, 0 GL symbols, 0 GL libraries`, 0 `newLibraryWithSource`, 0 build-host paths |
-| `timedemo q2demo1` + `soak` + `shot`/`fog`/`entity`/`feature-check` (Linux null) | Passed | Linux (`jd-ai-server`) | `timedemo`: 631 frames (`draws>=34910`, `strict-core 9/9`, `invalid=0`); `soak` (incl. `gl_brightskin` toggle): `inits=21 shutdowns=21 invalid=0`, `all-tiers` 0 unknown keys (`>=37`); `shot` (`demo1`/`demo2`), `fog-check`, `entity-check`, `bot-check`, `feature-check` (`3840x2160_byte_identical=1`) all green |
+| `test-q2-metal-source.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `38 checks` on Linux and `39` on macOS after build (patches, Tier B hygiene, 0002 parity, pin parity, pure-zsh runtime guard, Swift 6 & `quake2-native` release identity/entitlements checks, `gl_brightskin` C matcher/flag-exclusion unit test, Q1/Q2/Q3/Q4/QL/app/`release/quake2` isolation) |
+| `test-q2-metal-bundle.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `167 checks` on Linux and `173` on macOS (`Q2M_FIRSTSTART=0` exact `launcher.conf`, fake `FirstStart` staging, feed gating, `Q2M_BUNDLE=app` D2 identity, compiled `applauncher` window & handover, `scripts/release/quake2-native.zsh` validation, `pak_complete`, 51-key `source`, depot/`rerelease/` skip/extras/`remove-depot-download`, `folder`/`free`/`steam`, `busy`, `prefs`, `import-config`, `apply-defaults` incl. `gl_brightskin "1"`, redacted `collect-logs`, `daily-check`, Darwin BSD stat + APFS `cp -c` + `mv -h`, `work/q2` SHA-256 untouched) |
+| `check-q2m-forks.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `150 checks, 0 failures` (5 Tier C upstream SHA-256 pins, `q2m_gl.h` alignment, zero GL/Vulkan/glmt/`newLibraryWithSource`/capped-queue audit across all `q2mtl/*.[chm]` and `q2mtl/tools/*.m`) |
+| `check-q2m-shaders.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `71 checks, 0 failures`; `core=166 fog=592 bloom=496 all=1780 (0 duplicates)` |
+| `q2-metal.zsh build && audit` (Linux null) | Passed | Linux (x86-64) | Static SDL2 `2.32.10` + Q2PRO `USE_METAL=1` (`-Wall -Wextra -Werror` on `q2mtl`, `-ffile-prefix-map`), staged `Q2PROMetal.app` + 6 licence texts; `audit: 0 GL headers, 0 GL symbols, 0 GL libraries`, 0 `newLibraryWithSource`, 0 build-host paths |
+| `timedemo q2demo1` + `soak` + `shot`/`fog`/`entity`/`feature-check` (Linux null) | Passed | Linux (x86-64) | `timedemo`: 631 frames (`draws>=34910`, `strict-core 9/9`, `invalid=0`); `soak` (incl. `gl_brightskin` toggle): `inits=21 shutdowns=21 invalid=0`, `all-tiers` 0 unknown keys (`>=37`); `shot` (`demo1`/`demo2`), `fog-check`, `entity-check`, `bot-check`, `feature-check` (`3840x2160_byte_identical=1`) all green |
 | Slice #10–#11 FirstStart + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, `macOS 27.2.1 arm64`, isolated `/tmp/q2m-verify-220`) | `app/games/q2native/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`27/27`, `MTL_DEBUG_LAYER=1`); `install` checkout + `shared` + `app` (`Quake II Native.app`) bundles all pass `codesign --verify --deep --strict`, `audit_bundle` (0 host paths, 0 GL/Vulkan/glmt/SDL2, `FirstStart` allowlist, 0 `XPCServices`, all `Frameworks/` Mach-Os signed, `Assets.car` + `AppIcon.icns`, all 8 licences), `release_check` + `release_verify_signed`; `FirstStart --check-updates` exits `2` (`no feed`); bundled `FirstStart` `--drive watch` + `play` with bundled `q2-metal.zsh` green; `Contents/MacOS/launch` -> `q2pro` off-screen demo smoke green (`pso core=166 ms=9.28 archive=hit`, `threads=0 invalid=0`); `shot demo1`, `feature-check demo1` (7/7), `restart-test 20` (`drift=0.00%`), `MTLBinaryArchive` (`off=641.86ms`, `cold=215.23ms`, `warm=18.70ms`, `corrupt`/`stale` recovered) |
 | Slice #12 bright-skin + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, isolated `/tmp/q2m-verify-221`) | `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`28/28` incl. `entity_brightskin`, `MTL_DEBUG_LAYER=1`, `pso_after_frame1=0`, `invalid=0`); `shot demo1` (`1280x720`), `entity-check demo1` (`1280x720`, `shadow_draws=28`), `feature-check demo1` (7/7, `p3_mae=0.0000/255`, `3840x2160_byte_identical=1`), `restart-test 20` (`drift=0.00%`); `app/games/q2native/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `install` + `audit_bundle` + `codesign --verify --deep --strict` valid on disk (0 host paths, 0 GL/Vulkan/glmt/SDL2) |
-| GitHub Actions (`ubuntu-latest` + `macos-26`) | Paused (billing limit) | GitHub Actions | Workflow `.github/workflows/q2-metal.yml` updated for Slice #11; repo Actions spending limit is currently full so all Linux and macOS acceptance checks were verified directly on `jd-ai-server` and headless `Apple M5 Max` above |
-| Live interactive Mac display test, FirstStart UI & 4K M5 Max A/B | Ready for Jan | Jan's Mac | Opening `Q2PROMetal.app`, Steam console depot guide (`download_depot 2320 2321`), auto-import, Option-open, Skip-launcher, `CAMetalLayer` / `async` presenter / Game Mode / Direct scanout / 4K A/B vs `work/q2/Q2PRO.app` (see runbook below) |
+| GitHub Actions (`ubuntu-latest` + `macos-26`) | Automated | GitHub Actions | Workflow `.github/workflows/q2-metal.yml` runs the Linux null-backend and macOS arm64 native Metal suites |
+| Live interactive Mac display test, FirstStart UI & 4K A/B | Manual | Apple Silicon Mac | Opening `Q2PROMetal.app`, Steam console depot guide (`download_depot 2320 2321`), auto-import, Option-open, Skip-launcher, `CAMetalLayer` / `async` presenter / Game Mode / Direct scanout / 4K A/B (see runbook below) |
 
-## Live Mac Verification Runbook (Ready for Jan, Live Display)
+## Live Mac Verification Runbook (Interactive Display)
 
-All headless off-screen and bundle/signing/linkage gates are automated in Linux + `macos-26` CI. The interactive display checks and M5 Max 4K A/B below require Jan's Mac display and are **Ready for Jan**:
+All headless off-screen and bundle/signing/linkage gates are automated in Linux + `macos-26` CI. Run the interactive display checks below on an Apple Silicon Mac with a live display from `games/quake2/`:
 
-### 1. Build a fresh `Q2PROMetal.app` in a scratch clone
-
-Leaves your main checkout and `work/q2/` untouched (each step below is self-contained and clones into `/tmp/qom-q2m-live` if missing after a reboot):
+### 1. Build `Q2PROMetal.app`
 
 ```zsh
-[[ -d /tmp/qom-q2m-live/.git ]] || git clone --branch quake/q2-metal "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-q2m-live
-cd /tmp/qom-q2m-live && git fetch --quiet origin && git reset --hard origin/quake/q2-metal
-QL_WORK=~/Development/personal/ql-on-mac/work scripts/q2-metal.zsh build
+zsh scripts/q2-metal.zsh build
 ```
 
 Verify `work/q2-metal/Q2PROMetal.app` passes `codesign --verify --deep --strict`, `lipo -archs`, `otool -L`, `nm -m`, and zero build-host path checks (printed at the end of `build`).
@@ -647,7 +643,7 @@ Verify `work/q2-metal/Q2PROMetal.app` passes `codesign --verify --deep --strict`
 ### 2. First-start window, Steam depot download & handover
 
 ```zsh
-open ~/Development/personal/ql-on-mac/work/q2-metal/Q2PROMetal.app
+open work/q2-metal/Q2PROMetal.app
 ```
 
 - Click **Download via macOS Steam**: the window copies `download_depot 2320 2321`, opens Steam's console, and floats on top.
@@ -658,11 +654,9 @@ open ~/Development/personal/ql-on-mac/work/q2-metal/Q2PROMetal.app
 ### 3. 4K 240 fps 5-minute check + `flipread.py` + Game Mode + `m_raw 1` + tile gamma
 
 ```zsh
-[[ -d /tmp/qom-q2m-live/.git ]] || git clone --branch quake/q2-metal "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-q2m-live
-cd /tmp/qom-q2m-live
-QL_WORK=~/Development/personal/ql-on-mac/work Q2M_FPS=240 Q2M_STATS=250 \
-  Q2M_FLIP_TRACE=~/Development/personal/ql-on-mac/work/logs/q2m-flip-240.trace \
-  MTL_HUD_ENABLED=1 scripts/q2-metal.zsh debug
+Q2M_FPS=240 Q2M_STATS=250 \
+  Q2M_FLIP_TRACE=work/logs/q2m-flip-240.trace \
+  MTL_HUD_ENABLED=1 zsh scripts/q2-metal.zsh debug
 ```
 
 While playing for 5 minutes at native 4K fullscreen (`3840x2160`) in a map or online server:
@@ -673,8 +667,8 @@ While playing for 5 minutes at native 4K fullscreen (`3840x2160`) in a map or on
 - After quitting, inspect the trace and logs:
 
 ```zsh
-python3 /tmp/qom-q2m-live/glmt/tools/flipread.py ~/Development/personal/ql-on-mac/work/logs/q2m-flip-240.trace
-grep -E 'q2m: (init complete|pso core=|stats |shutdown complete)' ~/Development/personal/ql-on-mac/work/logs/q2-metal.log | tail -25
+python3 ../shared/applauncher/flipread.py work/logs/q2m-flip-240.trace
+grep -E 'q2m: (init complete|pso core=|stats |shutdown complete)' work/logs/q2-metal.log | tail -25
 ```
 
 Pass criteria: Metal HUD **Direct** at 240 fps, Game Mode active, `dropped=0`, `frame_p99 <= 4.2 ms`, `pso_after_frame1=0`, Cmd-Tab recovers to `C 0`, live `vid_gamma` works, `threads=0` and `invalid=0` on shutdown.
@@ -682,12 +676,10 @@ Pass criteria: Metal HUD **Direct** at 240 fps, Game Mode active, `dropped=0`, `
 ### 4. 125 fps cap check
 
 ```zsh
-[[ -d /tmp/qom-q2m-live/.git ]] || git clone --branch quake/q2-metal "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-q2m-live
-cd /tmp/qom-q2m-live
-QL_WORK=~/Development/personal/ql-on-mac/work Q2M_FPS=125 Q2M_STATS=125 \
-  Q2M_FLIP_TRACE=~/Development/personal/ql-on-mac/work/logs/q2m-flip-125.trace \
-  scripts/q2-metal.zsh debug
-python3 glmt/tools/flipread.py ~/Development/personal/ql-on-mac/work/logs/q2m-flip-125.trace
+Q2M_FPS=125 Q2M_STATS=125 \
+  Q2M_FLIP_TRACE=work/logs/q2m-flip-125.trace \
+  zsh scripts/q2-metal.zsh debug
+python3 ../shared/applauncher/flipread.py work/logs/q2m-flip-125.trace
 ```
 
 Pass criteria: steady 125 fps, `dropped=0`.
@@ -695,22 +687,18 @@ Pass criteria: steady 125 fps, `dropped=0`.
 ### 5. 30-minute Metal memory soak
 
 ```zsh
-[[ -d /tmp/qom-q2m-live/.git ]] || git clone --branch quake/q2-metal "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-q2m-live
-cd /tmp/qom-q2m-live
-QL_WORK=~/Development/personal/ql-on-mac/work Q2M_FPS=240 Q2M_STATS=2500 scripts/q2-metal.zsh debug
-grep 'q2m: stats ' ~/Development/personal/ql-on-mac/work/logs/q2-metal.log | awk '{for(i=1;i<=NF;i++) if($i~/^alloc=/) print $i}'
+Q2M_FPS=240 Q2M_STATS=2500 zsh scripts/q2-metal.zsh debug
+grep 'q2m: stats ' work/logs/q2-metal.log | awk '{for(i=1;i<=NF;i++) if($i~/^alloc=/) print $i}'
 ```
 
 Pass criteria: `alloc=` stays flat across the 30-minute session (no monotonic growth).
 
-### 6. Optional: 4K off-screen M5 Max A/B vs untouched `glmt` `work/q2/Q2PRO.app`
+### 6. Optional: 4K off-screen A/B
 
-Run with no game open (acquires `/tmp/quake-on-mac.build.lock`, hashes `work/q2/Q2PRO.app` before and after):
+Run with no game open:
 
 ```zsh
-[[ -d /tmp/qom-q2m-live/.git ]] || git clone --branch quake/q2-metal "$(git -C ~/Development/personal/ql-on-mac remote get-url origin)" /tmp/qom-q2m-live
-cd /tmp/qom-q2m-live
-QL_WORK=~/Development/personal/ql-on-mac/work scripts/q2-metal.zsh ab --demo q2demo1 --size 3840x2160 --runs 5
+zsh scripts/q2-metal.zsh ab --demo q2demo1 --size 3840x2160 --runs 5
 ```
 
 Reports 5-round interleaved medians (`fps`, `frame_p99`, `gpu_avg`, `gpu_p99`, Metal MB), `Q2M_MEMORYLESS_DEPTH=0/1` memory savings, `Q2M_BINARY_ARCHIVE=0/1` cold vs warm PSO startup time, and confirms `work/q2/Q2PRO.app` SHA-256 is unchanged.
