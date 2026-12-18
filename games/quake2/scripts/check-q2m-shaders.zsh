@@ -1,9 +1,4 @@
 #!/bin/zsh
-# Static MSL shader, uniform-layout, GLS-bit, and 3-tier variant manifest audit for q2-metal.
-#
-#   scripts/check-q2m-shaders.zsh
-#   scripts/check-q2m-shaders.zsh --keys <keylog> [--strict-core]
-#   scripts/check-q2m-shaders.zsh --keys-only [--strict-core] <keylog>
 set -euo pipefail
 
 repo="${0:A:h:h}"

@@ -1,8 +1,4 @@
 #!/bin/zsh
-# Verifies the 5 Tier C fork headers in q2mtl/ match the pinned upstream Q2PRO files
-# and checks q2m_gl.h struct/enum alignment and hygiene against upstream src/refresh/gl.h.
-#
-#   scripts/check-q2m-forks.zsh [path-to-q2pro-src]
 set -euo pipefail
 
 repo="${0:A:h:h}"
