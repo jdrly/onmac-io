@@ -47,7 +47,7 @@ const robots = readSiteRobotsMeta('hub');
     />
   </head>
   <body id="home">
-    <a class="sr-only focus:not-sr-only focus:fixed focus:z-20" href="#games">Skip to games</a>
+    <a class="sr-only focus:not-sr-only focus:fixed focus:z-20 focus:top-3 focus:left-3 focus:bg-[#0b0b0c] focus:px-4 focus:py-2" href="#games">Skip to games</a>
     <header>
       <Wordmark />
       <nav aria-label="Main">
@@ -102,11 +102,11 @@ const robots = readSiteRobotsMeta('hub');
         </div>
         <div class="actions">
           <a class="button primary" href={`mailto:${AUTHOR_EMAIL}?subject=Buy%20Me%20a%20Coffee%20link`}
-            aria-label="Buy Me a Coffee (request link by email)">
+            title="Request a Buy Me a Coffee link by email" aria-label="Buy Me a Coffee (request link by email)">
             <Icon name="coffee" size={20} /> Buy Me a Coffee <Icon size={18} />
           </a>
           <a class="button" href={`mailto:${AUTHOR_EMAIL}?subject=PayPal%20support%20link`}
-            aria-label="PayPal (request link by email)">
+            title="Request a PayPal link by email" aria-label="PayPal (request link by email)">
             PayPal <Icon size={18} />
           </a>
         </div>

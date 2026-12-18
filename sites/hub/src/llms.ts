@@ -13,7 +13,7 @@ import { games } from './games';
 export function hubOverview(variant: LlmsVariant) {
   const links = games.flatMap(({ title, url, description }) => {
     if (!url) return [];
-    const detail = variant === 'full' ? `: ${description.replace('\n', ' ')}` : '';
+    const detail = variant === 'full' ? `: ${description.replaceAll('\n', ' ')}` : '';
     return [`- [${title}](${url})${detail}`];
   });
 

@@ -91,7 +91,7 @@ p { font-size: clamp(17px, 1.39vw, 20px); font-weight: 400; line-height: 1.55; l
   right: -6.96%;
   top: calc(min(3.333vw, 48px) - 100px);
   width: 62.5%;
-  mask-image: linear-gradient(90deg, transparent, #0002 3.4%, black 12%),
+  mask-image: linear-gradient(90deg, transparent, #0002 3.4%, black 12% var(--fade-end, 100%), transparent),
     linear-gradient(transparent, black 14.5%, black 85.5%, transparent);
   mask-composite: intersect;
 }
@@ -147,6 +147,10 @@ h3 { gap: 8px; margin: 23px 0 13px; font-size: clamp(21px, 2vw, 28px); letter-sp
 footer { padding: 49px 0 62px; }
 .email { margin-left: auto; margin-right: 7.75%; font-size: 18px; letter-spacing: -0.55px; gap: 16px; }
 footer .button { width: 48px; min-height: 48px; border-color: #ffffff40; }
+
+@media (width > 1440px) {
+  .studio { --fade-end: 94%; }
+}
 
 @media (width < 55rem) {
   body { max-width: 540px; }
