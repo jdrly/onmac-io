@@ -1,12 +1,7 @@
-// What the launchers' windows are laid out with: a panel of rows, the three kinds of row, and
-// the two lines of text that go with a main action. From the frames of the design file (not published).
-
 import SwiftUI
 
-// A group of rows on one raised surface, a hairline between two rows. Rows that are not there
-// leave no line behind.
 struct Panel<Content: View>: View {
-  var fill: Color? = nil      // the theme's raised background; a panel on a raised stage takes bg
+  var fill: Color? = nil
   @ViewBuilder let content: () -> Content
   @Environment(\.theme) private var theme
 
@@ -26,14 +21,11 @@ struct Panel<Content: View>: View {
   }
 }
 
-// One setting: its name and, quieter, its current value on the left, the control on the right,
-// and a line under the name only where the control alone cannot say it. `dimmed` is a setting
-// that cannot be changed here; its hint says why.
 struct SettingRow<Control: View>: View {
   let label: String
   var value: String? = nil
   var hint: String? = nil
-  var problem: String? = nil   // why the setting could not be changed: it takes the hint's place
+  var problem: String? = nil
   var dimmed = false
   @ViewBuilder let control: () -> Control
   @Environment(\.theme) private var theme
@@ -47,8 +39,6 @@ struct SettingRow<Control: View>: View {
             Text(value).kitText(14).foregroundStyle(theme.fg3).monospacedDigit()
           }
         }
-        // the name and its value are never cut: a row that is too narrow for them and its
-        // control asks its panel for more room instead
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
         if let problem {
@@ -58,7 +48,6 @@ struct SettingRow<Control: View>: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      // a control keeps its size: the text beside it wraps before the control gives way
       HStack(spacing: 10) { control() }.fixedSize()
     }
     .padding(.horizontal, 14)
@@ -66,7 +55,6 @@ struct SettingRow<Control: View>: View {
   }
 }
 
-// A setting that is a switch and nothing else
 struct ToggleRow: View {
   let label: String
   var value: String? = nil
@@ -81,16 +69,13 @@ struct ToggleRow: View {
   }
 }
 
-// One step of an install
 struct InstallStep: Identifiable, Equatable {
   let id: Int
   let title: String
   let detail: String
-  var there = false   // already on this Mac before Install is pressed (another game's app put it there)
+  var there = false
 }
 
-// A step in a list: its marker, its name, and under the name what it will do, how far it is,
-// or why it failed.
 struct StepRow: View {
   let title: String
   var detail = ""
@@ -122,15 +107,12 @@ struct StepRow: View {
   }
 }
 
-// One choice among a few rows: the radio mark, a name, a line about it, and what belongs to
-// this choice alone on the right (a "Found", a Choose… button). `problem` turns the line into
-// what is wrong with the choice; `path` is the folder the choice stands for.
 struct ChoiceRow<Status: View>: View {
   let title: String
   var detail = ""
   var problem = false
   var path: String? = nil
-  var roomy = false   // a choice with a sentence or two under it: a little more air
+  var roomy = false
   let selected: Bool
   let select: () -> Void
   @ViewBuilder let status: () -> Status
@@ -170,7 +152,6 @@ struct ChoiceRow<Status: View>: View {
   }
 }
 
-// What a choice says on its right when it needs no control: a mark and a word ("Found", "In use")
 struct ChoiceMark: View {
   let text: String
   @Environment(\.theme) private var theme
@@ -183,7 +164,6 @@ struct ChoiceMark: View {
   }
 }
 
-// A row that opens or closes the rows under it ("Steam, display and updates")
 struct DisclosureRow: View {
   let label: String
   @Binding var open: Bool
@@ -204,8 +184,6 @@ struct DisclosureRow: View {
   }
 }
 
-// What went wrong with the main action, under it, in the danger colour; with the one action
-// that helps on its right where there is one.
 struct ProblemLine<Action: View>: View {
   let message: String
   @ViewBuilder let action: () -> Action
@@ -229,7 +207,6 @@ extension ProblemLine where Action == EmptyView {
   }
 }
 
-// What the person has to do while the main action waits for them, under it
 struct HintLine: View {
   let text: String
   @Environment(\.theme) private var theme
@@ -239,11 +216,9 @@ struct HintLine: View {
   }
 }
 
-// What the app's updater shows in a window: its row is the same in every launcher. The app
-// that owns the updater fills it in; the kit knows nothing of the updater itself.
 struct AppUpdates {
   var version: String
-  var available: Bool          // false in a build without an update feed
+  var available: Bool
   var automatic: Bool
   var setAutomatic: (Bool) -> Void
   var check: () -> Void

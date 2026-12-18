@@ -1,14 +1,4 @@
 #!/bin/zsh
-# Looks at a built app bundle for what must not go out with a release:
-#   - a folder of the machine it was built on in any of its files (the home folder, the checkout,
-#     the work folder; BUNDLE_GUARD_EXTRA adds an extended regular expression of one's own)
-#   - debug information in a program: a Mach-O file's debug map (it names every object file by
-#     its path on the build machine, and `strings` does not show it), a Windows file's DWARF
-#   - a build for trying things out: a folder of its own in the Info.plist (QOMTestRoot)
-# Prints what it finds, one line each, and ends with 1 if there is anything.
-#
-#   app/scripts/check-bundle.zsh <App.app> [release]     "release" also wants the given bundle id:
-#   BUNDLE_ID=cz.jandrly.qlonmac app/scripts/check-bundle.zsh <App.app> release
 set -uo pipefail
 app="${1:?usage: check-bundle.zsh <App.app> [release]}"
 mode="${2:-}"
@@ -17,12 +7,8 @@ repo="${0:A:h:h:h}"
 found=0
 say() { print -r -- "$*"; found=1; }
 
-# (each with its slash: a folder whose name only begins like the checkout's is another folder)
 places=("$HOME/" "${repo:A}/")
 [[ -z "${QL_WORK:-}" ]] || places+=("${QL_WORK:A}/")
-# A build for trying things out has its folder in the Info.plist, and that folder is as a rule
-# under the home folder: that is the one finding of the last lines here, not a second one. So
-# the Info.plist is read without that key.
 root=$(plutil -extract QOMTestRoot raw "$app/Contents/Info.plist" 2>/dev/null || true)
 plain=""
 if [[ -n "$root" ]]; then
@@ -44,7 +30,6 @@ if [[ -n "${BUNDLE_GUARD_EXTRA:-}" ]]; then
   for f in $hits; do say "matches the extra pattern: ${f#./}"; done
 fi
 
-# every program in it: Mach-O by its magic number, a Windows file by "MZ"
 while IFS= read -r f; do
   magic=$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')
   case "$magic" in

@@ -1,0 +1,70 @@
+name: Bug report
+description: Report a bug in a native macOS port, shared launcher, or website.
+title: "fix(<scope>): "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a Conventional Commits title: `fix(<scope>): <short summary>` (for example `fix(quake3): prevent crash on display unplug`).
+        Never attach copyrighted retail game archives (`.pak`, `.pk3`, `.pk4`).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Game or site
+      options:
+        - Quake (quake1)
+        - Quake II (quake2)
+        - Quake III Arena (quake3)
+        - Quake 4 (quake4)
+        - Quake Live (quake-live)
+        - Shared Launcher (launcher)
+        - Websites (web)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "e.g. macOS 15.4"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Apple Silicon model
+      placeholder: "e.g. MacBook Pro M4 Max (48 GB)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Release tag or commit
+      placeholder: "e.g. quake3-v1.0.0 or commit SHA"
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs actual behavior
+      placeholder: Describe what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and diagnostics
+      description: Paste relevant log lines from the launcher's Collect Logs archive or `~/Library/Logs/Quakes on Mac/`.
+      render: text
+    validations:
+      required: false

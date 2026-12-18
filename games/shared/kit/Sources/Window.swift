@@ -1,12 +1,6 @@
-// A launcher's window: the game's picture and wordmark across the top, the body under it, a
-// footer. And the stage: the same game inside the pack's window. Both from the frames of
-// the design file (not published); a game hands in its art and its views.
-
 import AppKit
 import SwiftUI
 
-// A picture in a box. `image` is where the whole picture lies in the box's own coordinates
-// (the design crops by drawing the picture larger than the box); nil fits it into the box.
 struct ArtPlacement {
   let file: String
   let box: CGRect
@@ -40,9 +34,8 @@ struct ArtView: View {
   }
 }
 
-// A game's header: the picture behind (its box is the header, 480 by 176), the wordmark on it.
 struct HeaderArt {
-  let name: String          // what the wordmark says, for VoiceOver
+  let name: String
   let hero: ArtPlacement
   let logo: ArtPlacement
 }
@@ -61,7 +54,6 @@ struct LauncherHeader: View {
   var body: some View {
     ZStack(alignment: .topLeading) {
       ArtView(art: art.hero)
-      // dark at the very top for the window's buttons, then into the window's colour at the bottom
       LinearGradient(stops: [
         .init(color: Color(rgba: 0x00000066), location: 0),
         .init(color: theme.bgClear, location: 0.30),
@@ -82,7 +74,6 @@ struct LauncherHeader: View {
   }
 }
 
-// The whole window of one game. Its height is what its content needs.
 struct LauncherWindow<Content: View>: View {
   let art: HeaderArt
   @ViewBuilder let content: () -> Content
@@ -103,11 +94,6 @@ struct LauncherWindow<Content: View>: View {
   }
 }
 
-// For a window without a title bar (.windowStyle(.hiddenTitleBar)) that is as high as its
-// content (.windowResizability(.contentSize)): the content starts at the window's top edge,
-// under the window's buttons. SwiftUI makes such a window as high as its content plus the
-// title bar it does not show (measured on macOS 27: 32 pt too high); this moves the content
-// up by that height, which takes it off the window's again.
 private struct UnderTitleBar: ViewModifier {
   @State private var titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
 
@@ -120,7 +106,6 @@ private struct UnderTitleBar: ViewModifier {
   }
 }
 
-// The title bar's height of the window the view is in, once it is in one
 private struct TitleBarProbe: NSViewRepresentable {
   let report: (CGFloat) -> Void
 
@@ -150,7 +135,6 @@ extension View {
   func underTitleBar() -> some View { modifier(UnderTitleBar()) }
 }
 
-// The last line of a window: that the app is unofficial, and on its right the rare actions.
 struct LauncherFooter<Trailing: View>: View {
   let text: String
   @ViewBuilder let trailing: () -> Trailing
@@ -174,14 +158,10 @@ extension LauncherFooter where Trailing == EmptyView {
   }
 }
 
-// MARK: - The stage
-
-// A game inside the pack's window: its wordmark and main action on the left, its settings on
-// the right, its picture faded behind. The game's theme has to be set on it.
 struct StageArt {
   let name: String
-  let logo: ArtPlacement      // its box's size is the wordmark's; the stage puts it at its top left
-  let backdrop: ArtPlacement  // its box is the stage
+  let logo: ArtPlacement
+  let backdrop: ArtPlacement
 }
 
 struct GameStage<Action: View, Settings: View>: View {
@@ -225,10 +205,6 @@ struct GameStage<Action: View, Settings: View>: View {
   }
 }
 
-// MARK: - Pictures without a window
-
-// Draws a view into a PNG at 2x without putting anything on screen: the view sits in a window
-// that is never shown. The window's buttons are the design's three dots (KitChrome.picture).
 @MainActor
 enum KitPicture {
   static func write<V: View>(_ view: V, background: Color, to file: URL) {
@@ -250,7 +226,6 @@ enum KitPicture {
     window.setContentSize(size)
     host.frame = CGRect(origin: .zero, size: size)
     host.layoutSubtreeIfNeeded()
-    // a turn of the run loop, so that views backed by AppKit have drawn themselves
     RunLoop.current.run(until: Date().addingTimeInterval(0.15))
 
     guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),

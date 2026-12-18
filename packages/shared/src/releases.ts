@@ -62,20 +62,11 @@ export function parseReleaseNotes(html: string): { summary: string; bodyHtml: st
 }
 
 export interface LoadReleasesOptions {
-  /** GitHub owner/repo, e.g. "jdrly/onmac-io" or "jdrly/ql-on-mac". */
   repo: string;
-  /** Human-readable game name, e.g. "Quake Live on Mac". */
   name: string;
-  /** Optional app key for multi-game feeds, e.g. "quakelive". */
   app?: string;
-  /** Optional short badge label for multi-game feeds, e.g. "QL". */
   appShort?: string;
-  /**
-   * Optional tag prefix to filter releases in a monorepo, e.g. "quakelive-v".
-   * When omitted, matches all stable releases and strips a leading "v".
-   */
   tagPrefix?: string;
-  /** Optional asset suffix filter (defaults to ".dmg"). */
   assetSuffix?: string;
   token?: string;
   strictRateLimit?: boolean;
@@ -255,10 +246,8 @@ export function sortReleasesDesc<T extends { publishedAt: Date }>(items: T[]): T
   return [...items].sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
 }
 
-/** "December 11, 2026" */
 export const formatDate = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
-/** "December 2026" */
 export const formatMonth = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });

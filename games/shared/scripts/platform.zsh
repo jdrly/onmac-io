@@ -1,8 +1,3 @@
-# Shared macOS data/cache/log directory layout for native Quakes on Mac apps. Sourced, not run.
-#
-#   QOM_ROOT=/abs/dir   sandbox: support/, downloads/ and logs/ under that folder
-#   QOM_SHARED=1        standard macOS user folders under ~/Library/{Application Support,Caches,Logs}/Quakes on Mac
-#   neither             development checkout: work/ (or QL_WORK)
 QOM_NAME="Quakes on Mac"
 QOM_LAYOUT=1
 if [[ -n "${QOM_ROOT:-}" ]]; then
