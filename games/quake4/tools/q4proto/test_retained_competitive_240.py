@@ -68,11 +68,11 @@ class TestRetainedCompetitive240(unittest.TestCase):
             self.skipTest(f"openQ4 source not fetched at {src_root}")
         return src_root
 
-    def test_compiled_production_cl_gunbob_scaling(self) -> None:
+    def test_compiled_production_cl_gunbob_scaling_and_steady_demo_pose(self) -> None:
         src_root = self._require_src_root()
         player_src = (src_root / "src/game/Player.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
-        start = player_src.index("\tconst float gunBobScale = idMath::ClampFloat( 0.0f, 1.0f, cl_gunBob.GetFloat() );")
-        end = player_src.index("\taxis = angles.ToMat3() * viewAxis;", start)
+        start = player_src.index("void idPlayer::CalculateViewWeaponPos(")
+        end = player_src.index("\n}", start) + 2
         prod_block = player_src[start:end]
         cpp_src = GUNBOB_FIXTURE.read_text(encoding="utf-8").replace("@PRODUCTION_GUNBOB_BLOCK@", prod_block)
         res = _compile_and_run(cpp_src, "cl_gunbob")

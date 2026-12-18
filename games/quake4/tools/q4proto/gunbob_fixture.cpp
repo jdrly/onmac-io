@@ -8,12 +8,14 @@ struct idVec3 {
     idVec3(float a, float b, float c) : x(a), y(b), z(c) {}
     idVec3 operator+(const idVec3 &o) const { return idVec3(x + o.x, y + o.y, z + o.z); }
     idVec3 operator*(float s) const { return idVec3(x * s, y * s, z * s); }
+    idVec3 &operator+=(const idVec3 &o) { x += o.x; y += o.y; z += o.z; return *this; }
     idVec3 &operator-=(const idVec3 &o) { x -= o.x; y -= o.y; z -= o.z; return *this; }
     float operator*(const idVec3 &o) const { return x * o.x + y * o.y + z * o.z; }
 };
 
 struct idMat3 {
-    idVec3 operator*(const idVec3 &v) const { return v; }
+    float pitch = 0, yaw = 0, roll = 0;
+    idMat3 operator*(const idMat3 &o) const { return {pitch + o.pitch, yaw + o.yaw, roll + o.roll}; }
 };
 static idVec3 operator*(const idVec3 &v, const idMat3 &) { return v; }
 
@@ -24,11 +26,13 @@ struct idAngles {
     idAngles operator*(float s) const { return idAngles(pitch * s, yaw * s, roll * s); }
     idAngles &operator*=(float s) { pitch *= s; yaw *= s; roll *= s; return *this; }
     idAngles &operator+=(const idAngles &o) { pitch += o.pitch; yaw += o.yaw; roll += o.roll; return *this; }
+    idMat3 ToMat3() const { return {pitch, yaw, roll}; }
     idVec3 ToForward() const { return idVec3(1.0f, 0.0f, 0.0f); }
 };
 
 struct FakeCVar {
     float val;
+    bool GetBool() const { return val != 0; }
     float GetFloat() const { return val; }
 };
 
@@ -41,12 +45,19 @@ static float Sin(float a) { return std::sin(a); }
 static float MS2SEC(int ms) { return static_cast<float>(ms) * 0.001f; }
 
 struct FakeWeapon {
+    idVec3 GetViewModelOffset() const { return {1, 2, -1}; }
     idAngles GetViewModelAngles() const { return idAngles(1.5f, -2.0f, 0.5f); }
 };
 struct FakePhysics {
     idVec3 GetGravityNormal() const { return idVec3(0.0f, 0.0f, -1.0f); }
 };
+struct idPlayer;
+enum DemoState { DEMO_NONE, DEMO_PLAYING };
 struct FakeGameLocal {
+    DemoState demo = DEMO_NONE;
+    DemoState GetDemoState() const { return demo; }
+    idPlayer *localPlayer = nullptr;
+    idPlayer *GetLocalPlayer() const { return localPlayer; }
     bool isMultiplayer = true;
     int time = 1570;
 };
@@ -74,15 +85,29 @@ static idAngles viewAngles(0.0f, 0.0f, 0.0f);
 static idVec3 GunAcceleratingOffset() { return idVec3(0.6f, -0.4f, 0.2f); }
 static idAngles GunTurningOffset() { return idAngles(1.2f, -1.8f, 0.9f); }
 
+static FakeCVar g_fov{90}, g_weaponFovEffect{}, g_gun_x{}, g_gun_y{}, g_gun_z{}, cl_gun_x{}, cl_gun_y{}, cl_gun_z{};
+struct RenderView {
+    idVec3 vieworg;
+    idMat3 viewaxis;
+    int viewID = 4;
+};
+struct idPlayer {
+    int entityNumber = 3, spectator = -1;
+    bool spectating = false, steadyPresentation = false;
+    idVec3 firstPersonViewOrigin{10, 20, 30};
+    idMat3 firstPersonViewAxis;
+    RenderView *renderView = nullptr;
+    void CalculateViewWeaponPos(idVec3 &, idMat3 &, const idVec3 *, const idMat3 *);
+};
+
+@PRODUCTION_GUNBOB_BLOCK@
+
 static void RunCalc(float bobCvar, idVec3 &origin, idAngles &angles) {
     cl_gunBob.val = bobCvar;
-    const idVec3 viewOrigin(10.0f, 20.0f, 30.0f);
-    const idMat3 viewAxis;
-    const idVec3 gunpos(1.0f, 2.0f, -1.0f);
-    float scale = 0.0f;
-    float fracsin = 0.0f;
-    int delta = 0;
-@PRODUCTION_GUNBOB_BLOCK@
+    idPlayer player;
+    idMat3 axis;
+    player.CalculateViewWeaponPos(origin, axis, &player.firstPersonViewOrigin, &player.firstPersonViewAxis);
+    angles = {axis.pitch, axis.yaw, axis.roll};
 }
 
 static void AssertNear(float actual, float expected, const char *label) {
@@ -128,6 +153,42 @@ int main() {
     AssertNear(aNeg.pitch, a0.pitch, "clamped low angles.pitch");
     AssertNear(oHigh.x, o1.x, "clamped high origin.x");
     AssertNear(aHigh.pitch, a1.pitch, "clamped high angles.pitch");
+
+    idPlayer player;
+    RenderView camera;
+    gameLocal.localPlayer = &player;
+    player.renderView = &camera;
+    player.steadyPresentation = true;
+    player.firstPersonViewAxis.pitch = 12;
+    gameLocal.demo = DEMO_PLAYING;
+    cl_gunBob.val = 1;
+    struct StairSample { float simulationZ, cameraZ; };
+    const StairSample torment[] = {
+        {-101.40f, -111.75f},
+        {-172.76f, -187.19f},
+        {-176.13f, -187.33f},
+        {-178.08f, -187.37f},
+    };
+    auto checkPose = [&](float eyeZ, float pitch) {
+        idVec3 origin;
+        idMat3 axis;
+        player.CalculateViewWeaponPos(origin, axis, &player.firstPersonViewOrigin, &player.firstPersonViewAxis);
+        AssertNear(origin.z - eyeZ, o1.z - 30, "gun height relative to camera");
+        AssertNear(axis.pitch - pitch, a1.pitch, "gun pitch relative to camera");
+    };
+    for (const auto &step : torment) {
+        player.firstPersonViewOrigin.z = step.simulationZ;
+        camera.vieworg.z = step.cameraZ;
+        checkPose(step.cameraZ, 0);
+    }
+    camera.viewID = 0;
+    checkPose(player.firstPersonViewOrigin.z, 12);
+    camera.viewID = player.entityNumber + 1;
+    player.steadyPresentation = false;
+    checkPose(player.firstPersonViewOrigin.z, 12);
+    player.steadyPresentation = true;
+    gameLocal.demo = DEMO_NONE;
+    checkPose(player.firstPersonViewOrigin.z, 12);
 
     std::printf("ok cl_gunBob-production-scaling\n");
     return 0;
