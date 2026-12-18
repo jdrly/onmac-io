@@ -371,6 +371,144 @@ ok "use folder imports sibling q4max/*.pk4 and accounts for mod bytes in import_
   total=$(grep -E "^import_total=" "$QL_WORK/q4m/data/source.conf" | cut -d= -f2) &&
   actual=$(cat "$QL_WORK/q4m/data/imported"/q4base/*.pk4 "$QL_WORK/q4m/data/imported"/q4max/*.pk4 | wc -c | tr -d " ") &&
   [[ "$total" == "$actual" ]]'
+starter_clean="$box/starter clean/baseoq4"
+ok "Starter Config works on a clean home with all 38 cvars (including ui_showGun 1) and zero python3/perl/shasum" eval '
+  Q4M_HOME="${starter_clean:h}" q apply-defaults &&
+  [[ "$(Q4M_HOME="${starter_clean:h}" q source | sed -n "s/^starter_config_applied=//p")" == 1 ]] &&
+  [[ "$(Q4M_HOME="${starter_clean:h}" q source | sed -n "s/^home_config_present=//p")" == yes ]] &&
+  [[ -z "$(Q4M_HOME="${starter_clean:h}" q source | sed -n "s/^imported_config_from=//p")" ]] &&
+  [[ "$(q prefs get fps)" == 240 ]] &&
+  grep -qxF '\''seta g_fov "105"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_viewKick "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta ui_showGun "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta ui_autoSwitch "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta ui_autoSwitchDefaultMigrated "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta ui_autoReload "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta ui_hitscanTint "30 1 1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_crosshairSize "24"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_crosshairColor "1 0 0.5 1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_crosshairCustom "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_hitFeedback "2"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_hitMarker "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_hitMarkerScale "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_hitSound "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_damageNumbers "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_damageNumberStyle "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_damageNumberScale "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_itemTimers "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_crosshairNames "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_crosshairHitFlash "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_crosshairAmmo "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_teamLocations "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta hud_scorePlums "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_forceModel "model_player_marine"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_forceStroggModel "model_player_tactical_transfer_bright"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta r_shadows "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta r_lightDetailLevel "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta r_swapInterval "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta r_gamma "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta r_brightness "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta com_maxfps "240"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta si_fps "240"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_matchProfile "competitive_q4max_240"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta m_filter "0"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta m_smooth "1"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta m_yaw "0.022"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta m_pitch "0.022"'\'' "$starter_clean/openQ4Config.cfg" &&
+  grep -qxF '\''seta m_invertLook "0"'\'' "$starter_clean/openQ4Config.cfg"'
+
+starter="$QL_WORK/q4m/home/baseoq4"
+mkdir -p "$starter"
+printf '%s\r\n' \
+  'bind "w" "+forward"' \
+  'bind "MOUSE1" "+attack"' \
+  'bind "k" "say g_fov test"' \
+  'seta sensitivity "2.75"' \
+  'seta ui_name "PlayerOne"' \
+  'seta ui_clan "TAG"' \
+  'seta password "SecretServerPw"' \
+  'seta g_password "SecretGamePw"' \
+  'seta net_serverRemoteConsolePassword "SecretRconPw"' \
+  'set G_FOV 95' \
+  'seta ui_showGun "0"' \
+  'seta com_maxfps "125"' \
+  'r_shadows 1' \
+  'seta "g_forceModel" "old_model"' \
+  >"$starter/openQ4Config.cfg"
+printf '%s\n' \
+  '// keep user autoexec comment' \
+  'g_fov 85' \
+  'set ui_showGun "0"' \
+  'seta g_forceStroggModel "old_strogg"' \
+  'bind "x" "+attack"' \
+  >"$starter/autoexec.cfg"
+cp "$starter/openQ4Config.cfg" "$box/starter-orig-openQ4Config.cfg"
+cp "$starter/autoexec.cfg" "$box/starter-orig-autoexec.cfg"
+q prefs set fps=125 >/dev/null
+
+print -r -- blocked >"$box/blocked-work"
+ok "Starter Config refuses a failed backup without changing settings" eval '
+  ! Q4M_WORK="$box/blocked-work" Q4M_HOME="$QL_WORK/q4m/home" q apply-defaults &&
+  cmp "$box/starter-orig-openQ4Config.cfg" "$starter/openQ4Config.cfg" &&
+  cmp "$box/starter-orig-autoexec.cfg" "$starter/autoexec.cfg"'
+
+mkdir -p "$box/fake-ps"
+printf '#!/bin/sh\necho "%s/Contents/MacOS/%s +map q4dm1"\n' "$app" "$EXE" >"$box/fake-ps/ps"
+chmod +x "$box/fake-ps/ps"
+ok "Starter Config refuses while Quake 4 client is running without modifying settings" eval '
+  ! PATH="$box/fake-ps:$RUNTIME_PATH" Q4M_APP="$app" "$here/q4-metal.zsh" apply-defaults >/dev/null 2>&1 &&
+  cmp "$box/starter-orig-openQ4Config.cfg" "$starter/openQ4Config.cfg" &&
+  cmp "$box/starter-orig-autoexec.cfg" "$starter/autoexec.cfg"'
+
+sym_home="$box/starter-sym"
+mkdir -p "$sym_home/baseoq4"
+print -r -- 'untouched' >"$box/sym-target.cfg"
+ln -s "$box/sym-target.cfg" "$sym_home/baseoq4/openQ4Config.cfg"
+ok "Starter Config refuses symlinked openQ4Config.cfg without touching target" eval '
+  ! Q4M_HOME="$sym_home" q apply-defaults &&
+  [[ "$(cat "$box/sym-target.cfg")" == untouched ]]'
+
+mkdir -p "$box/fixed-date"
+printf '#!/bin/sh\necho 2026-12-12-123456\n' >"$box/fixed-date/date"
+chmod +x "$box/fixed-date/date"
+starter_backup="$QL_WORK/q4m/backups/config-2026-12-12-123456"
+mkdir -p "$starter_backup"
+print -r -- keep >"$starter_backup/openQ4Config.cfg"
+ok "Starter Config backs up existing configs with collision suffixes, preserves player data, strips autoexec conflicts, syncs fps=240, and is idempotent on repeat apply" eval '
+  PATH="$box/fixed-date:$RUNTIME_PATH" "$here/q4-metal.zsh" apply-defaults >/dev/null 2>&1 &&
+  grep -qx keep "$starter_backup/openQ4Config.cfg" &&
+  cmp "$box/starter-orig-openQ4Config.cfg" "$starter_backup-1/openQ4Config.cfg" &&
+  cmp "$box/starter-orig-autoexec.cfg" "$starter_backup-1/autoexec.cfg" &&
+  [[ "$(q prefs get fps)" == 240 ]] &&
+  [[ "$(value starter_config_applied)" == 1 ]] &&
+  [[ -z "$(value imported_config_from)" ]] &&
+  PATH="$box/fixed-date:$RUNTIME_PATH" "$here/q4-metal.zsh" apply-defaults >/dev/null 2>&1 &&
+  cmp "$starter_backup-2/openQ4Config.cfg" "$starter/openQ4Config.cfg" &&
+  [[ "$(grep -iEc '\''^[[:space:]]*(seta|set|sets|setu)?[[:space:]]*"?g_fov"?[[:space:]]'\'' "$starter/openQ4Config.cfg")" == 1 ]] &&
+  [[ "$(grep -ic ui_showGun "$starter/openQ4Config.cfg")" == 1 ]] &&
+  grep -qxF '\''seta ui_showGun "1"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qxF '\''seta g_fov "105"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qxF '\''seta com_maxfps "240"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''bind "w" "+forward"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''bind "MOUSE1" "+attack"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''bind "k" "say g_fov test"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''seta sensitivity "2.75"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''seta ui_name "PlayerOne"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''seta ui_clan "TAG"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''seta password "SecretServerPw"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''seta g_password "SecretGamePw"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qF '\''seta net_serverRemoteConsolePassword "SecretRconPw"'\'' "$starter/openQ4Config.cfg" &&
+  grep -qxF '\''// keep user autoexec comment'\'' "$starter/autoexec.cfg" &&
+  grep -qxF '\''bind "x" "+attack"'\'' "$starter/autoexec.cfg" &&
+  ! grep -qiE "g_fov|ui_showGun|g_forceStroggModel" "$starter/autoexec.cfg" &&
+  q source >/dev/null &&
+  grep -qxF '\''seta g_forceModel "model_player_marine"'\'' "$starter/openQ4Config.cfg"'
+
+ok "import-config after Starter Config clears starter_config_applied" eval '
+  q import-config "$co_q4/q4base" &&
+  [[ "$(value starter_config_applied)" == 0 ]] &&
+  [[ "$(value imported_config_from)" == "$co_q4/q4base" ]]'
+
 ok "FirstStart backend commands invoked zero python3, perl, or shasum" eval '[[ ! -s "$box/forbidden-tools.calls" ]]'
 
 ok "release_check --dry passes" zsh "$repo/scripts/release/quake4-native.zsh" release_check --dry

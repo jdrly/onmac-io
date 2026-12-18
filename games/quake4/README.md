@@ -34,6 +34,9 @@ launcher when skip-on-startup is enabled.
 
 The app keeps game data, settings, and backups under
 `~/Library/Application Support/Quakes on Mac/games/quake4/`.
+From **Settings > Config**, you can open the config folder, apply **Starter Config** (backing up
+your existing config files first while keeping your binds, sensitivity, name, clan, and passwords),
+or import a `.cfg` file or folder.
 Logs go to `~/Library/Logs/Quakes on Mac/`.
 
 **Collect Logs** writes a local diagnostic ZIP to your Desktop with redacted paths, usernames,

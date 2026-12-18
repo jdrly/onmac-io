@@ -28,7 +28,9 @@ Applications and open it. The setup window imports your retail `q4base` files wi
 Click **Play**. The compiled C launcher (`Contents/MacOS/launch`) enables macOS Game Mode
 automatically and caches compiled Metal pipelines in `MTLBinaryArchive` under
 `~/Library/Caches/cz.jandrly.quake4native/`. Hold Option while opening the app to reopen the
-launcher when skip-on-startup is enabled.
+launcher when skip-on-startup is enabled. From **Settings > Config**, you can open the config
+folder, apply **Starter Config** (creating a dated backup of existing configs first), or import a
+`.cfg` file or folder.
 
 ## Licence
 
