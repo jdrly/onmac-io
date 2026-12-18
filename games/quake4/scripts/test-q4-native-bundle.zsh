@@ -675,5 +675,55 @@ ok "q4m_collect_leak_check fails closed on unredacted IPv6, Steam3, space-form s
     q4m_collect_leak_check "$d/clean.txt" "$d/empty" "$d/empty" "$d/empty" "" "$d/plong" "$d/empty" 1
   '\'''
 
+test_paravirtual_ci_gpu() (
+  set -euo pipefail
+  eval "$(sed -n '/^q4m_probe_field()/,/^}/p;/^q4m_is_paravirtual_ci_gpu()/,/^}/p' "$here/q4-metal.zsh")"
+  local real_m5 broken_real ci_paravirt ci_no_gpu ci_vm_metal3 ci_unknown_vm
+  real_m5=$'hv_vmm=0\ndevice=Apple M5 Max\nhas_device=1\nis_paravirtual=0\napple7=1\nmetal3=1\nbc=1\nmetal3_ready=1'
+  broken_real=$'hv_vmm=0\ndevice=nil\nhas_device=0\nis_paravirtual=0\napple7=0\nmetal3=0\nbc=0\nmetal3_ready=0'
+  ci_paravirt=$'hv_vmm=1\ndevice=Apple Paravirtual device\nhas_device=1\nis_paravirtual=1\napple7=0\nmetal3=0\nbc=1\nmetal3_ready=0'
+  ci_no_gpu=$'hv_vmm=1\ndevice=nil\nhas_device=0\nis_paravirtual=0\napple7=0\nmetal3=0\nbc=0\nmetal3_ready=0'
+  ci_vm_metal3=$'hv_vmm=1\ndevice=Apple Paravirtual device\nhas_device=1\nis_paravirtual=1\napple7=1\nmetal3=1\nbc=1\nmetal3_ready=1'
+  ci_unknown_vm=$'hv_vmm=1\ndevice=Custom GPU\nhas_device=1\nis_paravirtual=0\napple7=0\nmetal3=0\nbc=0\nmetal3_ready=0'
+  q4m_is_paravirtual_ci_gpu "$ci_paravirt" true
+  q4m_is_paravirtual_ci_gpu "$ci_no_gpu" true
+  ! q4m_is_paravirtual_ci_gpu "$real_m5" true
+  ! q4m_is_paravirtual_ci_gpu "$broken_real" true
+  ! q4m_is_paravirtual_ci_gpu "$ci_paravirt" ""
+  ! q4m_is_paravirtual_ci_gpu "$ci_vm_metal3" true
+  ! q4m_is_paravirtual_ci_gpu "$ci_unknown_vm" true
+)
+ok "q4m_is_paravirtual_ci_gpu classifies hosted VM paravirtual GPU and fails closed on real Apple Silicon" test_paravirtual_ci_gpu
+
+test_mac_verify_guards() (
+  set -euo pipefail
+  eval "$(sed -n '/^q4m_check_mac_verify_guards()/,/^}/p' "$here/q4-metal.zsh")"
+  local lock_file="$lk_dir/capture.lock"
+  rm -f "$lock_file"
+  export Q4M_MEDIA_LOCK="$lock_file"
+  local clean_ps busy
+  clean_ps=$'101 /bin/zsh -l\n202 /usr/bin/git status\n303 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder'
+  q4m_check_mac_verify_guards "$clean_ps"
+  for busy in \
+    "401 /Applications/Quake 4 Native.app/Contents/MacOS/openQ4-client_arm64 +map q4dm1" \
+    "402 /Applications/Quake 4 Native.app/Contents/MacOS/FirstStart" \
+    "403 /usr/local/bin/q2pro +demo q2demo1" \
+    "404 /opt/homebrew/bin/ffmpeg -f avfoundation -i 1 out.mp4" \
+    "405 /usr/sbin/screencapture -v /tmp/clip.mov" \
+    "406 /Applications/OBS.app/Contents/MacOS/OBS" \
+    "407 /bin/zsh /Users/dev/onmac-io/media/scripts/capture.zsh"; do
+    if q4m_check_mac_verify_guards "$busy" 2>/dev/null; then exit 1; fi
+  done
+  : >"$lock_file"
+  if q4m_check_mac_verify_guards "$clean_ps" 2>/dev/null; then exit 1; fi
+  Q4M_VERIFY_MAC_ALLOW_BUSY=1 q4m_check_mac_verify_guards "$clean_ps"
+  rm -f "$lock_file"
+)
+ok "q4m_check_mac_verify_guards blocks running games, Media Creation tools, and capture locks" test_mac_verify_guards
+
+if [[ "$(uname -s)" == Linux ]]; then
+  ok "verify-mac fails closed on Linux" eval '! "$here/q4-metal.zsh" verify-mac --dry-run >/dev/null 2>&1'
+fi
+
 print -r -- "$checks checks, $failures failures"
 (( failures == 0 ))
