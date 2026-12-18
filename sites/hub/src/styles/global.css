@@ -1,2 +1,204 @@
 @import "tailwindcss";
 @import "@onmac/shared/styles/lenis.css";
+
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/inter-latin-wght-normal.woff2) format("woff2");
+}
+
+:root {
+  --ink: #0b0b0c;
+  --orange: #ff642b;
+  color-scheme: dark;
+  background: var(--ink);
+  color: #f5f1e9;
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  width: min(87.78%, 1264px);
+  margin: auto;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color .2s, background-color .2s;
+}
+
+a:hover, h1 span, #about svg, .email svg { color: var(--orange); }
+a:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
+svg { flex-shrink: 0; }
+
+header, nav, footer, #support, h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+header { position: relative; z-index: 1; height: 100px; }
+header nav { width: min(55%, 469px); }
+nav a { min-height: 40px; }
+.wordmark { gap: 10px; font-size: 24px; font-weight: 700; line-height: 30px; letter-spacing: -1px; }
+
+.button {
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  border: 1px solid #ffffff50;
+  border-radius: 32px;
+  font-weight: 600;
+  letter-spacing: -0.18px;
+}
+
+.button:hover { background: #f5f1e9; color: var(--ink); }
+header .button { width: 152px; min-height: 48px; font-size: 15px; font-weight: 500; }
+.primary { background: var(--orange); color: var(--ink); border: none; letter-spacing: -0.35px; }
+.primary:hover { background: #ff814e; }
+
+h1, h2, h3 { font-weight: 600; }
+h1 { font-size: min(5.833vw, 84px); line-height: 1.015; letter-spacing: -.049em; }
+h1 span { margin-left: .06em; }
+h2 { font-size: min(4vw, 50px); line-height: 1.1; letter-spacing: -.05em; }
+p { font-size: clamp(17px, 1.39vw, 20px); font-weight: 400; line-height: 1.55; letter-spacing: -0.32px; color: #afaca8; }
+
+.hero {
+  position: relative;
+  padding-top: min(5.42vw, 78px);
+  min-height: calc(min(53.89vw, 776px) - 100px);
+  padding-bottom: 48px;
+}
+
+.hero p {
+  margin: min(2.3vw, 33px) 0 min(2.92vw, 42px) 2px;
+  max-width: min(46%, 22em);
+  font-size: clamp(17px, 1.46vw, 21px);
+  line-height: 1.52;
+  letter-spacing: -0.4px;
+}
+
+.hero .button { width: 194px; gap: 16px; margin-left: 2px; }
+
+.studio {
+  position: absolute;
+  z-index: -1;
+  right: -6.96%;
+  top: calc(min(3.333vw, 48px) - 100px);
+  width: 62.5%;
+  mask-image: linear-gradient(90deg, transparent, #0002 3.4%, black 12% var(--fade-end, 100%), transparent),
+    linear-gradient(transparent, black 14.5%, black 85.5%, transparent);
+  mask-composite: intersect;
+}
+
+section[id], footer { border-top: 1px solid #ffffff21; }
+#games { padding: 57px 0 59px; }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px 32px;
+  margin-top: 40px;
+}
+
+.cards a { display: block; }
+.cards img {
+  width: 100%;
+  aspect-ratio: 616 / 346;
+  border-radius: 16px;
+  object-fit: cover;
+}
+
+.cards article img { object-position: center 60%; }
+h3 { gap: 8px; margin: 23px 0 13px; font-size: clamp(21px, 2vw, 28px); letter-spacing: -.039em; line-height: 1.22; }
+.cards p { white-space: pre-line; font-size: 18px; letter-spacing: -0.24px; }
+
+#about {
+  display: grid;
+  grid-template-columns: 43.91% 1fr;
+  padding: 87px 0 81px;
+}
+
+.portrait {
+  display: flex;
+  align-items: end;
+  align-self: start;
+  gap: 0.5%;
+  margin: -4px 0 0 9.37%;
+  width: 62.16%;
+}
+
+.portrait img { border-radius: 50%; background: #282524; width: 100%; }
+.portrait::after { content: ""; flex: none; width: 23.5%; aspect-ratio: 1; background: var(--orange); border-radius: 50%; }
+#about h2 { font-size: min(4vw, 52px); letter-spacing: -.048em; }
+#about p { max-width: 630px; margin-top: 33px; }
+#about p + p { max-width: 618px; margin-top: 24px; }
+#about nav { max-width: 312px; margin-top: 42px; }
+
+#support { min-height: 260px; gap: 32px; padding: 36px 0 40px; }
+#support h2 { font-size: min(4vw, 48px); letter-spacing: -.052em; }
+#support p { margin-top: 23px; max-width: 636px; }
+.actions { display: grid; grid-template-columns: 242px 174px; gap: 16px; }
+
+footer { padding: 49px 0 62px; }
+.email { margin-left: auto; margin-right: 7.75%; font-size: 18px; letter-spacing: -0.55px; gap: 16px; }
+footer .button { width: 48px; min-height: 48px; border-color: #ffffff40; }
+
+@media (width > 1440px) {
+  .studio { --fade-end: 94%; }
+}
+
+@media (width < 55rem) {
+  body { max-width: 540px; }
+  header { height: 78px; }
+  header nav { width: 51%; font-size: 14px; letter-spacing: -0.25px; }
+  header .button { display: none; }
+  .hero { padding: 27px 0 3px; min-height: auto; }
+  h1 { font-size: min(12.82vw, 76px); line-height: 1.02; letter-spacing: -.05em; }
+  .hero p, p { font-size: 17px; line-height: 1.5; letter-spacing: -0.32px; }
+  .hero p { margin: 23px 0 27px; max-width: 23em; }
+  .hero .button { width: 182px; min-height: 50px; margin-left: 0; }
+  .studio {
+    position: static;
+    width: 113.92%;
+    max-width: none;
+    margin: -3px -6.96% 0;
+    mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
+  }
+
+  #games { padding: 39px 0 49px; }
+  h2, #about h2 { font-size: 36px; line-height: 1.2; letter-spacing: -1.7px; }
+  .cards { grid-template-columns: 1fr; gap: 36px; margin-top: 29px; }
+  .cards img { aspect-ratio: 342 / 212; border-radius: 14px; }
+  .cards article img { object-position: center; }
+  h3 { margin: 20px 0 11px; font-size: 21px; line-height: 1.2; letter-spacing: -0.78px; }
+  h3 svg { width: 20px; height: 20px; }
+  .cards p { white-space: normal; font-size: 16px; line-height: 1.5; }
+
+  #about { display: block; padding: 45px 0 40px; }
+  .portrait { width: 160px; margin: 0 0 39px; }
+  #about h2 { letter-spacing: -1.6px; }
+  #about p { margin-top: 28px; }
+  #about p + p { margin-top: 18px; }
+  #about nav { margin-top: 27px; max-width: 282px; }
+
+  #support { display: block; padding: 39px 0 44px; }
+  #support h2 { font-size: 34px; letter-spacing: -1.7px; }
+  #support p { margin-top: 20px; }
+  .actions { grid-template-columns: 1fr; gap: 12px; margin-top: 26.5px; }
+  .actions .button { min-height: 52px; }
+
+  footer { display: grid; grid-template-columns: 1fr auto; align-items: start; padding: 32px 0 47px; gap: 6px; }
+  footer .wordmark { margin-top: 3px; }
+  .email { grid-row: 2; margin: 0; font-size: 16px; letter-spacing: -0.3px; gap: 6px; }
+}
+
+@media (width < 360px) {
+  header { height: auto; padding-top: 16px; flex-direction: column; }
+  header nav { width: 100%; }
+  h2, #about h2, #support h2 { font-size: 8.6vw; }
+}
