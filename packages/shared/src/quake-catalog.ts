@@ -49,7 +49,12 @@ export interface QuakeGame {
 }
 
 export const ONMAC_HUB_URL = 'https://onmac.io';
+export const ONMAC_MEDIA_URL = 'https://media.onmac.io';
 export const QUAKE_HUB_URL = 'https://quake.onmac.io';
+
+export function quakeClipUrl(id: QuakeId): string {
+  return `${ONMAC_MEDIA_URL}/clips/${id}.mp4`;
+}
 export const AUTHOR_NAME = 'Jan Drlý';
 export const AUTHOR_WEBSITE_URL = 'https://www.jandrly.cz/en/';
 export const AUTHOR_EMAIL = 'jd@jandrly.cz';
