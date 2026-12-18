@@ -1,25 +1,29 @@
-# q1mtl - Native Metal Renderer for ezQuake 3.6.9
+# q1mtl - Native Metal 3 Renderer for ezQuake 3.6.9
 
-`q1mtl` is the native Apple Silicon Metal renderer (`RENDERER_OPTION_METAL`) for pinned `ezQuake 3.6.9`. It mirrors ezQuake's modern renderer (`glm_*` data model: texture arrays, static VBO/IBO, UBO/storage buffers) behind ezQuake's own `renderer_api_t`, `api_buffers_t`, `hud_api_t`, and `R_*` state seams, with zero OpenGL, zero `glmt`, zero Vulkan, zero MoltenVK, and zero Rosetta.
+Native Apple Silicon (`arm64`, `macOS 15.0+`) Metal 3 renderer (`RENDERER_OPTION_METAL`) for pinned `ezQuake 3.6.9`. Implements ezQuake's modern renderer seams (`renderer_api_t`, `api_buffers_t`, `hud_api_t`, `R_*`) with precompiled `-std=metal3.1` shaders and zero OpenGL, `glmt`, Vulkan, MoltenVK, or Rosetta.
+
+## Architecture & Build
+
+- `CMakeLists.q1mtl.cmake`: included when `-DRENDERER_METAL=ON`; builds Objective-C ARC sources (`-std=gnu11 -fobjc-arc -Wall -Wextra -Werror`, linking `Metal`, `QuartzCore`, `CoreVideo`, `CoreGraphics`), precompiles `q1mtl.metallib` (`xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror` + `metallib`), and builds `q1mtlshadercheck` on Darwin; compiles `mtl_null.c` + `mtl_shaders.c` on Linux (`-std=gnu11 -Wall -Wextra -Werror`), plus C99 tools `mkq1fixture` and `pngcheck`.
+- `q1mtl_gltypes.h`: plain-C scalar typedefs for `src/gl_local.h` under `RENDERER_OPTION_METAL` without system OpenGL headers.
+- `q1mtl_shared.h`: shared C/MSL uniform, vertex, binding, and function-constant definitions (`22` function constants) checked with `static_assert` on both sides.
+- `mtl_shaders.h` / `mtl_shaders.c`: manifest of all `23` prebuilt MSL entry points, `22` function constants, `11` upstream modern `r_program_id` mappings, and `2` Metal-only programs (`q1m_program_gamma_inplace`, `q1m_program_fxaa`).
+- `shaders/`: `q1_common.h`, `world.metal`, `alias.metal`, `sprite.metal`, `hud.metal`, `simple.metal`, `outline.metal`, `fxaa.metal`, `post.metal` (including in-tile `[[color(0)]]` `gamma_inplace_fs`), and `lighting.metal` (`lighting_cs` 4x4 compute kernel).
+
+## Runtime Modules & Tools
+
+- `mtl_main.m` / `mtl_local.h`: Darwin renderer API table, entry-point wiring, and internal `Q1MRuntime` state.
+- `mtl_device.m`: `MTLDevice`, uncapped `[dev newCommandQueue]`, cached `q1mtl.metallib` loader, 3-slot `dispatch_semaphore` color ring, `MTLStorageModeMemoryless` `Depth32Float_Stencil8` (with `Private` fallback), and `vid_restart` / `vid_reload` lifecycle.
+- `mtl_present.m`: `CAMetalLayer` (`framebufferOnly = NO`, `maximumDrawableCount = 3`), `QOS_CLASS_USER_INTERACTIVE` DMA blit-only async presenter (`Q1M_PRESENT=async|tear|mailbox|wait`, `Q1M_ONE_ON_ITS_WAY`), `CVDisplayLink` clock, `Q1M_STATS`, and `Q1M_FLIP_TRACE`.
+- `mtl_sdl.m`: `SDL_Metal_CreateView` / `GetLayer` / `DestroyView`, Retina backing-scale sync, and resize handling.
+- `mtl_buffers.m`, `mtl_texture.m`, `mtl_texture_arrays.m`, `mtl_lightmaps.m`: 3-slot untracked ring/static buffers, 2D/array/cubemap texture table, texture-array builder, and BGRA8 lightmaps with `r_dynamic 2` compute updates.
+- `mtl_state.m`, `mtl_pipeline.m`: `R_*` state tracking and process-wide PSO / depth-stencil / sampler caches from `q1mtl.metallib` (zero runtime `newLibraryWithSource`).
+- `mtl_world.m`, `mtl_aliasmodel.m`, `mtl_md3.m`, `mtl_sprite3d.m`, `mtl_draw.m`, `mtl_framebuffer.m`, `mtl_post.m`, `mtl_misc.m`: world/brush, MDL/MD3, sprite/particle, 2D HUD, offscreen/MSAA/HDR/MRT framebuffers, in-tile gamma and post-processing, GPU screenshot readback, and `MTL_PrintGfxInfo`.
+- `mtl_null.c`: Linux recording null backend implementing the full renderer/buffer/HUD APIs, stats, flip trace, readback, and restart leak tracking.
+- `tools/`: `q1mtlshadercheck.m` (Darwin metallib parity, PSO matrix, and reflection offset check), `mkq1fixture.c` (synthetic 2D/3D `pak0.pak` generator), and `pngcheck.c` (PNG verifier and PSNR/correlation tool).
 
 ## License
 
-- Files derived from ezQuake (`mtl_null.c`, `mtl_main.m`, `q1mtl_gltypes.h`, `q1mtl_shared.h`, `mtl_shaders.{h,c}`, `CMakeLists.q1mtl.cmake`, `tools/q1mtlshadercheck.m`, and `shaders/*.metal` except `fxaa.metal`): **GNU General Public License, version 2 or later (`GPL-2.0-or-later`)**.
-- `shaders/fxaa.metal`: MSL port of **NVIDIA FXAA 3.11** (Copyright (c) 2014-2015, NVIDIA CORPORATION, **BSD-3-Clause**, license preserved in file header).
-- Files forked from `renderermtl/` (`mtl_local.h`, `mtl_device.m`, `mtl_present.m` at commit `68ba090`): **GNU Lesser General Public License, version 2.1 or later (`LGPL-2.1-or-later`)**, with source file and commit provenance noted in the file header; combined into the `ezQuake` binary under `GPL-2.0-or-later`.
-
-## Layout
-
-- `CMakeLists.q1mtl.cmake` — included by patched `CMakeLists.txt` when `-DRENDERER_METAL=ON`; compiles `mtl_main.m`, `mtl_device.m`, `mtl_present.m`, `mtl_sdl.m`, `mtl_misc.m`, and `mtl_shaders.c` on Darwin (`-fobjc-arc -Wall -Wextra -Werror`, linking `Metal`, `QuartzCore`, `CoreVideo`, `CoreGraphics`), builds `q1mtl.metallib` at build time (`xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror` + `metallib`), builds `q1mtlshadercheck`, and compiles `mtl_null.c` + `mtl_shaders.c` on Linux (`-Wall -Wextra -Werror`).
-- `q1mtl_gltypes.h` — plain-C scalar typedefs and constants included by `src/gl_local.h` under `RENDERER_OPTION_METAL` so shared headers compile with zero system OpenGL headers.
-- `q1mtl_shared.h` — single C/MSL shared header defining `Q1M_FrameConstants` (`packed_float3`+scalar std140-safe layout), `Q1M_WorldDrawInfo`, `Q1M_SamplerMapping`, `Q1M_WorldVert`, `Q1M_AliasModelVert`, `Q1M_AliasModel`, `Q1M_ModelSurface`, sprite/HUD/post vertex structs, per-draw uniform structs, binding enums, and 22 function-constant IDs with `static_assert`s on both C and MSL sides.
-- `mtl_shaders.h` / `mtl_shaders.c` — manifest of all 23 prebuilt MSL entry points, 22 function-constant descriptors, and 1:1 mapping of all 11 upstream modern `r_program_id`s plus Metal-only programs.
-- `shaders/` — `q1_common.h`, `world.metal`, `alias.metal`, `sprite.metal`, `hud.metal`, `simple.metal`, `outline.metal`, `fxaa.metal`, `post.metal` (including Apple Silicon `[[color(0)]]` `gamma_inplace_fs`), and `lighting.metal` (`lighting_cs` 4×4 compute kernel).
-- `tools/q1mtlshadercheck.m` — standalone macOS verification tool checking `q1mtl.metallib` manifest parity, PSO & compute compilation matrix, and Metal reflection offsets against C `offsetof()`.
-- `mtl_local.h` — internal Darwin Objective-C runtime header (`Q1MRuntime`, lock hierarchy, and internal prototypes).
-- `mtl_device.m` — `MTLDevice`, uncapped `[dev newCommandQueue]`, cached prebuilt `q1mtl.metallib` loader, 3-slot `dispatch_semaphore` and off-screen color ring, `MTLStorageModeMemoryless` `Depth32Float_Stencil8` (with `Private` fallback), and `vid_restart` / `vid_reload` lifecycle.
-- `mtl_present.m` — `CAMetalLayer` (`framebufferOnly = NO`, `maximumDrawableCount = 3`), dedicated `QOS_CLASS_USER_INTERACTIVE` DMA blit-only async presenter (`Q1M_PRESENT=async|tear|mailbox|wait`, `Q1M_ONE_ON_ITS_WAY`), `CVDisplayLink` clock, `Q1M_STATS`, and `Q1M_FLIP_TRACE` (`glmt/tools/flipread.py` format).
-- `mtl_sdl.m` — `SDL_Metal_CreateView` / `GetLayer` / `DestroyView`, Retina backing-scale sync, and resize on `SDL_WINDOWEVENT_SIZE_CHANGED`.
-- `mtl_misc.m` — GPU blit `MTL_Screenshot` readback (BGRA8 -> RGB bottom-up), `MTL_PrintGfxInfo`, globals, and `WITH_RENDERING_TRACE` stubs.
-- `mtl_null.c` — Linux recording null backend implementing the complete `renderer_api_t`, `api_buffers_t`, `hud_api_t`, `R_*`, `MTL_*`, `Q1M_STATS`, `Q1M_FLIP_TRACE`, clear-color readback, and per-restart resource baseline tracking.
-- `mtl_main.m` — Darwin renderer API table and entry-point wiring to `mtl_device.m`, `mtl_present.m`, `mtl_sdl.m`, and `mtl_misc.m`.
+- ezQuake-derived sources, headers, CMake rules, tools, and MSL shaders (except `fxaa.metal`): `GPL-2.0-or-later`.
+- `shaders/fxaa.metal`: MSL port of NVIDIA FXAA 3.11 (`BSD-3-Clause`, copyright header preserved).
+- `mtl_local.h`, `mtl_device.m`, `mtl_present.m` (forked from `renderermtl/` at `68ba090`): `LGPL-2.1-or-later`, combined into `ezquake` under `GPL-2.0-or-later`.
