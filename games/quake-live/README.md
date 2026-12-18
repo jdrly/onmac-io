@@ -12,6 +12,7 @@ Native Apple Silicon macOS port of [Quake Live](https://store.steampowered.com/a
 - `macOS 15.0` Sequoia or later.
 - Retail copy of [Quake Live](https://store.steampowered.com/app/282440/Quake_Live/) on Steam (`baseq3/pak00.pk3`, `baseq3/bin.pk3`, and `web.pak`); zero copyrighted game assets are bundled.
 - Native macOS [Steam](https://store.steampowered.com/about/) for downloading the game depot and playing online (`sv_pure 1`, Workshop maps, and VAC).
+- Third-party client note: `ioquakezero` is an unofficial open-source replacement client rather than the unmodified retail Windows executable, so online play on VAC-protected servers carries some anti-cheat risk.
 - About 1.5 GB of free disk space for the app and imported game files.
 
 ## Install & Setup
@@ -52,7 +53,7 @@ zsh app/test-handover.zsh
 # Build a signed release app and DMG (macOS; requires Developer ID and notary profile)
 ../shared/scripts/release-native.zsh quakelive-native
 
-# Run offline source, bundle, shim, shader, and offscreen verification (Linux or macOS)
+# Run source, bundle, shim, shader, and offscreen verification (Linux or macOS; offscreen requires build)
 zsh scripts/test-ql-native-source.zsh
 zsh scripts/test-ql-native-bundle.zsh
 zsh scripts/ql-native.zsh fetch

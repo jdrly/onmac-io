@@ -10,6 +10,7 @@ Play [Quake Live](https://store.steampowered.com/app/282440/) natively on an App
 
 - Apple Silicon Mac (`arm64`) running `macOS 15.0` or later.
 - Retail copy of Quake Live on Steam and native macOS [Steam](https://store.steampowered.com/about/) for online play (`sv_pure 1`, Workshop maps, VAC) and depot downloads.
+- Third-party client note: `ioquakezero` is an unofficial open-source replacement client, so joining VAC-protected servers carries some anti-cheat risk.
 - About 1.5 GB of free disk space.
 
 ## Install & Play
