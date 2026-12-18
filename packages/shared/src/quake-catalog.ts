@@ -65,8 +65,8 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     year: 1996,
     originalDeveloper: 'id Software',
     engine: 'id Tech 2 (Quake engine), native macOS',
-    minMacOS: '26.5',
-    operatingSystem: 'macOS 26.5 or later',
+    minMacOS: '15',
+    operatingSystem: 'macOS 15 or later',
     processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake1.onmac.io',
     url: 'https://quake1.onmac.io',
@@ -76,7 +76,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Original 1996 Quake running natively on Apple silicon.',
     description:
       'Native arm64 macOS app running Quake directly on Apple silicon: no Rosetta, no deprecated OpenGL, and full support for your existing Steam, GOG, or original PAK files.',
-    requirements: 'Apple Silicon · macOS 26.5+',
+    requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
         title: 'Native on Apple silicon',
@@ -138,8 +138,8 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     year: 1997,
     originalDeveloper: 'id Software',
     engine: 'id Tech 2, native macOS',
-    minMacOS: '26.5',
-    operatingSystem: 'macOS 26.5 or later',
+    minMacOS: '15',
+    operatingSystem: 'macOS 15 or later',
     processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake2.onmac.io',
     url: 'https://quake2.onmac.io',
@@ -149,7 +149,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake II running natively on Apple silicon.',
     description:
       'Native arm64 macOS build of Quake II with crisp Retina rendering, high-FPS frame pacing, and support for your own baseq2 game data.',
-    requirements: 'Apple Silicon · macOS 26.5+',
+    requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
         title: 'Native macOS renderer',
@@ -211,8 +211,8 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     year: 1999,
     originalDeveloper: 'id Software',
     engine: 'id Tech 3, native macOS',
-    minMacOS: '26.5',
-    operatingSystem: 'macOS 26.5 or later',
+    minMacOS: '15',
+    operatingSystem: 'macOS 15 or later',
     processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake3.onmac.io',
     url: 'https://quake3.onmac.io',
@@ -222,7 +222,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake III Arena running natively on Apple silicon.',
     description:
       'Native arm64 macOS port of Quake III Arena engineered for locked 125/250 FPS movement physics, crisp Retina visuals, and minimal input latency.',
-    requirements: 'Apple Silicon · macOS 26.5+',
+    requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
         title: 'Native id Tech 3 renderer',
@@ -284,8 +284,8 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     year: 2005,
     originalDeveloper: 'Raven Software',
     engine: 'id Tech 4, native macOS',
-    minMacOS: '26.5',
-    operatingSystem: 'macOS 26.5 or later',
+    minMacOS: '15',
+    operatingSystem: 'macOS 15 or later',
     processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake4.onmac.io',
     url: 'https://quake4.onmac.io',
@@ -295,7 +295,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake 4 running natively on Apple silicon.',
     description:
       'Native Apple silicon macOS port of Quake 4 bringing id Tech 4’s stencil shadows, lighting, and campaign to modern Macs without 32-bit Rosetta blockers.',
-    requirements: 'Apple Silicon · macOS 26.5+',
+    requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
         title: 'Native 64-bit arm64',
@@ -357,8 +357,8 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     year: 2010,
     originalDeveloper: 'id Software',
     engine: 'Quake Live, native macOS',
-    minMacOS: '26.5',
-    operatingSystem: 'macOS 26.5 or later',
+    minMacOS: '15',
+    operatingSystem: 'macOS 15 or later',
     processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quakelive.onmac.io',
     url: 'https://quakelive.onmac.io',
@@ -368,7 +368,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake Live running natively on Apple silicon.',
     description:
       'Play Steam Quake Live natively on Apple silicon Macs with locked 125/250 FPS frame pacing and clean macOS app packaging.',
-    requirements: 'Apple Silicon · macOS 26.5+ · Steam copy of Quake Live',
+    requirements: 'Apple Silicon · macOS 15+ · Steam copy of Quake Live',
     features: [
       {
         title: 'Native macOS rendering',
