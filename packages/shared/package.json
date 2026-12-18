@@ -12,6 +12,7 @@
     "./appcast": "./src/appcast.ts",
     "./quake-catalog": "./src/quake-catalog.ts",
     "./sitemap": "./src/sitemap.ts",
+    "./media": "./src/media.ts",
     "./robots": "./src/robots.ts",
     "./llms": "./src/llms.ts",
     "./structured-data": "./src/structured-data.ts",
@@ -26,6 +27,7 @@
     "./components/GameReleases.astro": "./src/components/GameReleases.astro",
     "./components/GameplayGallery.tsx": "./src/components/GameplayGallery.tsx",
     "./components/MobileDock.tsx": "./src/components/MobileDock.tsx",
+    "./components/NotFoundPage.astro": "./src/components/NotFoundPage.astro",
     "./components/QuakeInstall.tsx": "./src/components/QuakeInstall.tsx",
     "./components/StructuredData.astro": "./src/components/StructuredData.astro"
   },

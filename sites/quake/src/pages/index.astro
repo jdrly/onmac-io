@@ -9,6 +9,7 @@ import {
   QUAKE_MONOREPO,
   SUPPORT_DISCORD_URL,
   hasDirectDmg,
+  readPublicImageSize,
   readSiteRobotsMeta,
   sortReleasesDesc,
   type QuakeFaqItem,
@@ -45,6 +46,15 @@ const covers: Record<QuakeId, string> = {
   quake4: '/art/q4-kane.webp',
   quakelive: '/art/ql-crash.webp',
 };
+
+const heroSrcSet =
+  '/art/five-worlds-768.webp 768w, /art/five-worlds-1280.webp 1280w, /art/five-worlds-1600.webp 1600w, /art/five-worlds-1920.webp 1920w, /art/five-worlds-2560.webp 2560w';
+const heroSize = readPublicImageSize('quake', '/art/five-worlds-1920.webp');
+const quakeWordmarkSize = readPublicImageSize('quake', '/art/quake.webp');
+const onMacWordmarkSize = readPublicImageSize('quake', '/art/on-mac.webp');
+const coverSizes = Object.fromEntries(
+  QUAKE_LIST.map((game) => [game.id, readPublicImageSize('quake', covers[game.id])]),
+) as Record<QuakeId, ReturnType<typeof readPublicImageSize>>;
 
 const captures = [
   {
@@ -92,7 +102,12 @@ const captures = [
     meta: '4K · 250 FPS',
     video: clipPath('quakelive'),
   },
-];
+].map((capture) => {
+  const size = readPublicImageSize('quake', capture.poster);
+  return { ...capture, width: size?.width, height: size?.height };
+});
+
+const imageAlt = 'Quake on Mac: five native Metal ports for Apple silicon, from Quake to Quake Live.';
 
 const hubFaq: QuakeFaqItem[] = questions.map(([q, a]) => ({ q, a: [a] }));
 const robots = readSiteRobotsMeta('quake');
@@ -111,20 +126,29 @@ const sections: [string, string][] = [
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{siteTitle}</title>
     <meta name="description" content={siteDescription} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://quake.onmac.io/" />
-    <meta property="og:title" content={siteTitle} />
-    <meta property="og:description" content={siteDescription} />
     <AgentMeta siteUrl={QUAKE_HUB_URL} robots={robots} />
     <BrandHead
+      siteName="Quake on Mac"
+      title={siteTitle}
+      description={siteDescription}
+      url={`${QUAKE_HUB_URL}/`}
       themeColor="#0b0b0c"
-      imageAlt="Quake on Mac: five native ports for Apple silicon, from Quake to Quake Live."
+      imageAlt={imageAlt}
     />
     <StructuredData
       siteName="Quake on Mac"
+      pageTitle={siteTitle}
+      pageType="CollectionPage"
       siteDescription={siteDescription}
       siteUrl={QUAKE_HUB_URL}
-      apps={QUAKE_LIST.map((game) => ({ game, latest: latestByGame[game.id] }))}
+      imageAlt={imageAlt}
+      dateModified={releases[0]?.publishedAt}
+      itemListName="Quake games on Mac"
+      apps={QUAKE_LIST.map((game, i) => ({
+        game,
+        latest: latestByGame[game.id],
+        screenshot: new URL(captures[i].poster, `${QUAKE_HUB_URL}/`).href,
+      }))}
       faq={hubFaq}
       breadcrumbs={[
         { name: 'onmac.io', url: `${ONMAC_HUB_URL}/` },
@@ -132,6 +156,14 @@ const sections: [string, string][] = [
       ]}
     />
     <link rel="preload" href={barlowBoldUrl} as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      as="image"
+      href="/art/five-worlds-1920.webp"
+      imagesrcset={heroSrcSet}
+      imagesizes="100vw"
+      fetchpriority="high"
+    />
     <style is:inline>
       :root {
         --forge: url('/art/forge.webp');
@@ -189,17 +221,32 @@ const sections: [string, string][] = [
           <img
             class="poster-art"
             src="/art/five-worlds-1920.webp"
-            srcset="/art/five-worlds-768.webp 768w, /art/five-worlds-1280.webp 1280w, /art/five-worlds-1600.webp 1600w, /art/five-worlds-1920.webp 1920w, /art/five-worlds-2560.webp 2560w"
+            srcset={heroSrcSet}
             sizes="100vw"
+            width={heroSize?.width}
+            height={heroSize?.height}
             fetchpriority="high"
+            decoding="async"
             alt=""
           />
           <canvas hidden></canvas>
         </div>
         <div class="wrap">
           <h1 class="flex">
-            <img src="/art/quake.webp" alt="Quake" />
-            <img src="/art/on-mac.webp" alt="on Mac" />
+            <img
+              src="/art/quake.webp"
+              alt="Quake"
+              width={quakeWordmarkSize?.width}
+              height={quakeWordmarkSize?.height}
+              fetchpriority="high"
+            />
+            <img
+              src="/art/on-mac.webp"
+              alt="on Mac"
+              width={onMacWordmarkSize?.width}
+              height={onMacWordmarkSize?.height}
+              fetchpriority="high"
+            />
           </h1>
           <p>From Quake to Quake Live. Play natively on Apple silicon.</p>
           <div class="actions">
@@ -226,7 +273,14 @@ const sections: [string, string][] = [
                 >
                   <a class="portrait" href={game.url}>
                     <span class="cover">
-                      <img src={covers[game.id]} alt="" loading={i > 0 ? 'lazy' : 'eager'} />
+                      <img
+                        src={covers[game.id]}
+                        width={coverSizes[game.id]?.width}
+                        height={coverSizes[game.id]?.height}
+                        alt=""
+                        loading={i > 0 ? 'lazy' : 'eager'}
+                        decoding="async"
+                      />
                     </span>
                     <h3>{game.title}</h3>
                     <p>
@@ -345,7 +399,7 @@ const sections: [string, string][] = [
     <footer>
       <div class="wrap flex">
         <a class="brand" href="#top">
-          <img src="/art/mark.svg" alt="" width="28" height="38" />
+          <img src="/art/mark.svg" alt="" width="28" height="38" loading="lazy" decoding="async" />
           Quake on Mac
         </a>
         <p>Unofficial fan ports. Quake is a trademark of id Software.</p>

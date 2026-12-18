@@ -8,6 +8,8 @@ export interface GameplayCapture {
   ariaLabel: string;
   meta?: string;
   video?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface GameplayGalleryProps {
@@ -92,8 +94,11 @@ export default function GameplayGallery({
       <span className="poster">
         <img
           loading="lazy"
+          decoding="async"
           src={capture.poster}
           alt={capture.alt}
+          width={capture.width}
+          height={capture.height}
         />
         <svg aria-hidden="true">
           <use href={capture.video ? '#play' : '#expand'} />
@@ -239,7 +244,14 @@ export default function GameplayGallery({
                 poster={active.poster}
               />
             ) : (
-              <img loading="eager" src={active.poster} alt={active.alt} />
+              <img
+                loading="eager"
+                decoding="async"
+                src={active.poster}
+                alt={active.alt}
+                width={active.width}
+                height={active.height}
+              />
             ))}
         </div>
       </dialog>

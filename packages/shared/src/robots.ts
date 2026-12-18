@@ -1,7 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export type RobotsDirective = 'index, follow' | 'noindex, nofollow';
+export const INDEX_ROBOTS_DIRECTIVE =
+  'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' as const;
+export const NOINDEX_ROBOTS_DIRECTIVE = 'noindex, nofollow' as const;
+
+export type RobotsDirective = typeof INDEX_ROBOTS_DIRECTIVE | typeof NOINDEX_ROBOTS_DIRECTIVE;
 
 export function parseRobotsMeta(robotsTxt: string): RobotsDirective {
   let inWildcard = false;
@@ -30,7 +34,7 @@ export function parseRobotsMeta(robotsTxt: string): RobotsDirective {
     }
   }
 
-  return disallowsRoot && !allowsRoot ? 'noindex, nofollow' : 'index, follow';
+  return disallowsRoot && !allowsRoot ? NOINDEX_ROBOTS_DIRECTIVE : INDEX_ROBOTS_DIRECTIVE;
 }
 
 export function readSiteRobotsMeta(site: string): RobotsDirective {

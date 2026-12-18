@@ -36,10 +36,12 @@ export interface QuakeGame {
   subdomain: `${QuakeId}.onmac.io`;
   url: `https://${QuakeId}.onmac.io`;
   repo: string;
+  licensePath: string;
   tagPrefix: string;
   accent: string;
   tagline: string;
   description: string;
+  keywords: string;
   requirements: string;
   features: QuakeFeature[];
   installSteps: QuakeStep[];
@@ -52,6 +54,8 @@ export const AUTHOR_NAME = 'Jan Drlý';
 export const AUTHOR_WEBSITE_URL = 'https://www.jandrly.cz/en/';
 export const AUTHOR_EMAIL = 'jd@jandrly.cz';
 export const AUTHOR_X_URL = 'https://x.com/jdrly_dev';
+const authorXSegment = new URL(AUTHOR_X_URL).pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
+export const AUTHOR_TWITTER_HANDLE = authorXSegment ? `@${authorXSegment}` : undefined;
 export const GITHUB_PROFILE_URL = 'https://github.com/jdrly';
 export const QUAKE_MONOREPO = 'jdrly/onmac-io';
 export const SUPPORT_DISCORD_URL = 'https://discord.gg/AnV3fZWz2b';
@@ -71,11 +75,13 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     subdomain: 'quake1.onmac.io',
     url: 'https://quake1.onmac.io',
     repo: QUAKE_MONOREPO,
+    licensePath: 'games/quake/LICENSE',
     tagPrefix: 'quake1-v',
     accent: '#c97b3a',
     tagline: 'Original 1996 Quake running natively on Apple silicon.',
     description:
-      'Native arm64 macOS app running Quake directly on Apple silicon: no Rosetta, no deprecated OpenGL, and full support for your existing Steam, GOG, or original PAK files.',
+      'Play original Quake natively on Apple silicon with direct Metal rendering on macOS 15+. No Rosetta or OpenGL; play Episode One free or import your PAK files.',
+    keywords: 'Quake, Quake on Mac, Apple Silicon, macOS, Metal, arm64, QuakeWorld, ezQuake',
     requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
@@ -144,11 +150,13 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     subdomain: 'quake2.onmac.io',
     url: 'https://quake2.onmac.io',
     repo: QUAKE_MONOREPO,
+    licensePath: 'games/quake2/LICENSE',
     tagPrefix: 'quake2-v',
     accent: '#d98a2b',
     tagline: 'Quake II running natively on Apple silicon.',
     description:
-      'Native arm64 macOS build of Quake II with crisp Retina rendering, high-FPS frame pacing, and support for your own baseq2 game data.',
+      'Play Quake II natively on Apple silicon with direct Metal rendering on macOS 15+. Crisp Retina scaling, free 1998 demo support, and your own baseq2 game files.',
+    keywords: 'Quake II, Quake 2 on Mac, Apple Silicon, macOS, Metal, arm64, Q2PRO, native port',
     requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
@@ -217,11 +225,14 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     subdomain: 'quake3.onmac.io',
     url: 'https://quake3.onmac.io',
     repo: QUAKE_MONOREPO,
+    licensePath: 'games/quake3/LICENSE',
     tagPrefix: 'quake3-v',
     accent: '#e04f33',
     tagline: 'Quake III Arena running natively on Apple silicon.',
     description:
-      'Native arm64 macOS port of Quake III Arena engineered for locked 125/250 FPS movement physics, crisp Retina visuals, and minimal input latency.',
+      'Play Quake III Arena natively on Apple silicon with direct Metal rendering on macOS 15+. Locked 125/250 FPS physics, CPMA/OSP/DeFRaG mods, and low latency.',
+    keywords:
+      'Quake III Arena, Quake 3 on Mac, Apple Silicon, macOS, Metal, arm64, Quake3e, CPMA, DeFRaG',
     requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
@@ -290,11 +301,13 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     subdomain: 'quake4.onmac.io',
     url: 'https://quake4.onmac.io',
     repo: QUAKE_MONOREPO,
+    licensePath: 'games/quake4/LICENSE',
     tagPrefix: 'quake4-v',
     accent: '#78b833',
     tagline: 'Quake 4 running natively on Apple silicon.',
     description:
-      'Native Apple silicon macOS port of Quake 4 bringing id Tech 4’s stencil shadows, lighting, and campaign to modern Macs without 32-bit Rosetta blockers.',
+      'Play Quake 4 natively on Apple silicon with a 64-bit Metal 3 renderer on macOS 15+. Full id Tech 4 dynamic lighting, stencil shadows, and your q4base files.',
+    keywords: 'Quake 4, Quake 4 on Mac, Apple Silicon, macOS, Metal 3, arm64, openQ4, id Tech 4',
     requirements: 'Apple Silicon · macOS 15+',
     features: [
       {
@@ -363,11 +376,13 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     subdomain: 'quakelive.onmac.io',
     url: 'https://quakelive.onmac.io',
     repo: QUAKE_MONOREPO,
+    licensePath: 'games/quake-live/LICENSE',
     tagPrefix: 'quakelive-v',
     accent: '#e53935',
     tagline: 'Quake Live running natively on Apple silicon.',
     description:
-      'Play Steam Quake Live natively on Apple silicon Macs with locked 125/250 FPS frame pacing and clean macOS app packaging.',
+      'Play Steam Quake Live natively on Apple silicon with direct Metal rendering on macOS 15+. Locked 125/250 FPS frame pacing, Workshop maps, and low latency.',
+    keywords: 'Quake Live, Quake Live on Mac, Apple Silicon, macOS, Metal, arm64, Steam, arena FPS',
     requirements: 'Apple Silicon · macOS 15+ · Steam copy of Quake Live',
     features: [
       {
