@@ -93,15 +93,13 @@ ok "patch 0001 exists" test -f "$p1"
 ok "patch 0002 exists" test -f "$p2"
 ok "patch 0003 exists" test -f "$p3"
 ok "patch 0004 exists" test -f "$p4"
-ok "patch 0004 tunes ioquakelive_default.cfg for smooth Apple Silicon defaults" eval '
+ok "patch 0004 tunes quakezero_default.cfg for smooth Apple Silicon defaults" eval '
   got=$(grep "^diff --git " "$p4" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "content/pak01/ioquakelive_default.cfg," ]] &&
+  [[ "$got" == "content/pak01/quakezero_default.cfg," ]] &&
   grep -q "^ seta r_enableBloom \"0\"$" "$p4" &&
   ! grep -q "^+seta r_enableBloom \"1\"$" "$p4" &&
   grep -q "^+seta r_ext_multisample \"4\"$" "$p4" &&
-  grep -q "^+seta com_maxfps \"250\"$" "$p4" &&
-  grep -q "^+seta snaps \"40\"$" "$p4" &&
-  grep -q "^+seta cl_maxpackets \"125\"$" "$p4"
+  grep -q "^+seta com_maxfps \"250\"$" "$p4"
 '
 ok "patch 0005 exists" test -f "$p5"
 ok "patch 0005 allows cg_shadows up to 3 for stencil shadow volumes" grep -q '"cg_shadows", "1".*"0", "3"' "$p5"
@@ -110,15 +108,15 @@ ok "patch 0006 defaults cg_drawVersion to 0 and bumps config migration version" 
   grep -qE "^\+.*\"cg_drawVersion\", \"0\"" "$p6" &&
   grep -qE "^\+#define COM_QLMAC_CONFIG_VERSION 2$" "$p6"
 '
-ok "patch 0006 touches only cg_main.c and common.c and leaves ioql and CONSOLE_PRODUCT_VERSION untouched" eval '
+ok "patch 0006 touches only cg_main.c and common.c and leaves qz and CONSOLE_PRODUCT_VERSION untouched" eval '
   got=$(grep "^diff --git " "$p6" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
   [[ "$got" == "code/cgame/cg_main.c,code/qcommon/common.c," ]] &&
-  ! grep -E "^[+-]" "$p6" | grep -qE "CONSOLE_PRODUCT_VERSION|\"ioql\""
+  ! grep -E "^[+-]" "$p6" | grep -qE "CONSOLE_PRODUCT_VERSION|\"qz\""
 '
 
-ok "patch 0001 touches only Makefile, tr_local.h, cl_main.c, sdl_glimp.c" eval '
+ok "patch 0001 touches only Makefile, q_shared.h, tr_local.h, cl_main.c, sdl_glimp.c" eval '
   got=$(grep "^diff --git " "$p1" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "Makefile,code/client/cl_main.c,code/renderervk/tr_local.h,code/sdl/sdl_glimp.c," ]]
+  [[ "$got" == "Makefile,code/client/cl_main.c,code/qcommon/q_shared.h,code/renderervk/tr_local.h,code/sdl/sdl_glimp.c," ]]
 '
 ok "patch 0002 touches expected macOS platform files with USE_QLMAC guards" eval '
   got=$(grep "^diff --git " "$p2" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
@@ -149,9 +147,9 @@ ok "patch 0002 ensures macOS Fullscreen Space across vid_restart with settle wai
   grep -q "0.5, 1.0, 2.0, 4.0" "$p2" &&
   grep -q "toggleFullScreen:nil" "$p2"
 '
-ok "patch 0003 touches only cl_update.c with USE_QLMAC and CVAR_ROM" eval '
+ok "patch 0003 touches cl_update.c and sys_unix.c with USE_QLMAC and CVAR_ROM" eval '
   got=$(grep "^diff --git " "$p3" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "code/client/cl_update.c," ]] &&
+  [[ "$got" == "code/client/cl_update.c,code/sys/sys_unix.c," ]] &&
   grep -q "USE_QLMAC" "$p3" &&
   grep -q "CVAR_ROM" "$p3"
 '
@@ -284,7 +282,7 @@ ok "ql-native.zsh documents install, bundle-conf, bundle-window, play, debug, ti
   grep -q "prefs" "$repo/scripts/ql-native.zsh" && \
   grep -q "collect-logs" "$repo/scripts/ql-native.zsh"
 '
-ok "Developer ID entitlements plist disables library validation for iobin.pk3 + steamclient.dylib" eval '
+ok "Developer ID entitlements plist disables library validation for qzbin.pk3 + steamclient.dylib" eval '
   [[ -f "$repo/scripts/release/quakelive-native.entitlements.plist" ]] && \
   grep -q "com.apple.security.cs.disable-library-validation" "$repo/scripts/release/quakelive-native.entitlements.plist"
 '

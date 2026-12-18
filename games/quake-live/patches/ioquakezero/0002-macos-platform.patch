@@ -24,7 +24,7 @@ Re-guards all proven macOS platform fixes from patches/ioquakezero/0001
 - code/qcommon/common.c: keep com_maxfpsUnfocused default at "0" and
   run one-time com_qlmacConfigVersion migration ("60" -> "0").
 
-Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
+I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c37aa4b08.
 ---
  code/qcommon/common.c |  31 +++++
  code/sdl/sdl_input.c  | 169 ++++++++++++++++++++++++++-
@@ -34,10 +34,10 @@ Written against foressssst/ioquakezero a66d8d41d830768b1cd4ca4a624f533137546d88.
  5 files changed, 512 insertions(+), 2 deletions(-)
 
 diff --git a/code/qcommon/common.c b/code/qcommon/common.c
-index d702c48..c5ed235 100644
+index 72afa65..1525796 100644
 --- a/code/qcommon/common.c
 +++ b/code/qcommon/common.c
-@@ -1890,7 +1890,9 @@ static void Com_MigrateConfig(void) {
+@@ -1905,7 +1905,9 @@ static void Com_MigrateConfig(void) {
              const char* oldValue;
              const char* newValue;
          } defaults[] = {
@@ -47,7 +47,7 @@ index d702c48..c5ed235 100644
              {"com_maxfpsMinimized", "0", "10"},
          };
          int i;
-@@ -1923,6 +1925,25 @@ static void Com_MigrateConfig(void) {
+@@ -1938,6 +1940,25 @@ static void Com_MigrateConfig(void) {
          Cvar_Set("com_configVersion", va("%i", COM_CONFIG_VERSION));
  }
  
@@ -73,7 +73,7 @@ index d702c48..c5ed235 100644
  static void Com_CheckCrash(void) {
      com_ignoreCrash = Cvar_Get("com_ignoreCrash", "0", 0);
      com_crashed = Cvar_Get("com_crashed", "0", CVAR_ROM);
-@@ -1977,8 +1998,14 @@ void Com_ExecuteCfg(void) {
+@@ -1992,8 +2013,14 @@ void Com_ExecuteCfg(void) {
  
          if (readConfig) {
              Com_MigrateConfig();
@@ -88,7 +88,7 @@ index d702c48..c5ed235 100644
          }
      }
  }
-@@ -2134,7 +2161,11 @@ void Com_Init(char* commandLine) {
+@@ -2149,7 +2176,11 @@ void Com_Init(char* commandLine) {
      com_ansiColor = Cvar_Get("com_ansiColor", "0", CVAR_ARCHIVE);
  
      com_unfocused = Cvar_Get("com_unfocused", "0", CVAR_ROM);
@@ -101,10 +101,10 @@ index d702c48..c5ed235 100644
      com_maxfpsMinimized = Cvar_Get("com_maxfpsMinimized", "10", CVAR_ARCHIVE);
      com_busyWait = Cvar_Get("com_busyWait", "0", CVAR_ARCHIVE);
 diff --git a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
-index 7a64ceb..e65bc4d 100644
+index ea7c13c..cb8dc94 100644
 --- a/code/sdl/sdl_input.c
 +++ b/code/sdl/sdl_input.c
-@@ -44,6 +44,9 @@ static int64_t in_rateUsTotal, in_rateUsMax, in_rateStartUs;
+@@ -43,6 +43,9 @@ static int64_t in_rateUsTotal, in_rateUsMax, in_rateStartUs;
  static int in_rateWanted, in_rateFrames, in_rateEvents, in_rateMouse, in_rateMaxFrame;
  
  static qboolean mouseActive = qfalse;
@@ -114,7 +114,7 @@ index 7a64ceb..e65bc4d 100644
  
  static cvar_t* in_mouse = NULL;
  static cvar_t* in_mouseMode = NULL;
-@@ -413,8 +416,19 @@ static void IN_DeactivateMouse(qboolean isFullscreen) {
+@@ -398,8 +401,19 @@ static void IN_DeactivateMouse(qboolean isFullscreen) {
  
          IN_ReleaseMouse();
  
@@ -135,7 +135,7 @@ index 7a64ceb..e65bc4d 100644
  
          mouseActive = qfalse;
      }
-@@ -881,6 +895,19 @@ static void IN_JoyMove(void) {
+@@ -866,6 +880,19 @@ static void IN_JoyMove(void) {
  }
  
  static void IN_PointerToRender(float* mx, float* my) {
@@ -155,7 +155,7 @@ index 7a64ceb..e65bc4d 100644
      int pw, ph, w, h;
  
      if (!SDL_window || !SDL_GetWindowSizeInPixels(SDL_window, &pw, &ph) || !SDL_GetWindowSize(SDL_window, &w, &h)) {
-@@ -891,6 +918,7 @@ static void IN_PointerToRender(float* mx, float* my) {
+@@ -876,6 +903,7 @@ static void IN_PointerToRender(float* mx, float* my) {
      }
      *mx *= (float)cls.glconfig.vidWidth / w;
      *my *= (float)cls.glconfig.vidHeight / h;
@@ -163,7 +163,7 @@ index 7a64ceb..e65bc4d 100644
  }
  
  static void IN_InputRateReport(void) {
-@@ -936,7 +964,13 @@ static void IN_ClearDeadKey(void) {
+@@ -921,7 +949,13 @@ static void IN_ClearDeadKey(void) {
      memset(state, 0, sizeof(state));
      ToUnicodeEx(VK_SPACE, MapVirtualKeyW(VK_SPACE, MAPVK_VK_TO_VSC), state, out, ARRAY_LEN(out), 0, GetKeyboardLayout(0));
  #endif
@@ -177,7 +177,7 @@ index 7a64ceb..e65bc4d 100644
  }
  
  static void IN_ProcessEvents(void) {
-@@ -1099,11 +1133,27 @@ static void IN_ProcessEvents(void) {
+@@ -1094,11 +1128,27 @@ static void IN_ProcessEvents(void) {
                  Cbuf_ExecuteText(EXEC_NOW, "quit Closed window\n");
                  break;
  
@@ -206,7 +206,7 @@ index 7a64ceb..e65bc4d 100644
  
                      {
                          SDL_WindowFlags wflags = SDL_GetWindowFlags(SDL_window);
-@@ -1122,8 +1172,13 @@ static void IN_ProcessEvents(void) {
+@@ -1117,8 +1167,13 @@ static void IN_ProcessEvents(void) {
                      }
  
                      if (!Cvar_VariableIntegerValue("r_fullscreen")) {
@@ -220,7 +220,7 @@ index 7a64ceb..e65bc4d 100644
                          Cvar_Set("r_windowedMode", "-1");
                      }
  
-@@ -1191,12 +1246,86 @@ static void IN_SyncFocus(void) {
+@@ -1193,12 +1248,86 @@ static void IN_SyncFocus(void) {
      }
  }
  
@@ -305,9 +305,9 @@ index 7a64ceb..e65bc4d 100644
 +    IN_SyncTextInput();
 +#endif
  
-     loading = (clc.state != CA_DISCONNECTED && clc.state != CA_ACTIVE);
- 
-@@ -1407,7 +1536,16 @@ void IN_Init(void* windowData) {
+ #ifdef _WIN32
+     IN_WinKeyFrame();
+@@ -1547,7 +1676,16 @@ void IN_Init(void* windowData) {
      SDL_SetEventEnabled(SDL_EVENT_DROP_FILE, true);
  #endif
  
@@ -324,8 +324,8 @@ index 7a64ceb..e65bc4d 100644
  
      SDL_AddEventWatch(IN_FocusWatch, NULL);
  #ifdef _WIN32
-@@ -1447,7 +1585,25 @@ void IN_Shutdown(void) {
-     IN_HookWindow(qfalse);
+@@ -1589,7 +1727,25 @@ void IN_Shutdown(void) {
+     IN_ShortcutKeys(qfalse);
  #endif
  
 +#ifdef USE_QLMAC
@@ -350,7 +350,7 @@ index 7a64ceb..e65bc4d 100644
  
      IN_DeactivateMouse(Cvar_VariableIntegerValue("r_fullscreen") != 0);
      mouseAvailable = qfalse;
-@@ -1460,6 +1616,15 @@ void IN_Shutdown(void) {
+@@ -1602,6 +1758,15 @@ void IN_Shutdown(void) {
  void IN_Restart(void) {
      Cmd_RemoveCommand("inputrate");
      SDL_RemoveEventWatch(IN_FocusWatch, NULL);
@@ -367,7 +367,7 @@ index 7a64ceb..e65bc4d 100644
      IN_ShutdownJoystick();
      IN_Init(SDL_window);
 diff --git a/code/sys/sys_local.h b/code/sys/sys_local.h
-index 7bac245..d0ca42d 100644
+index 5e60501..214bb37 100644
 --- a/code/sys/sys_local.h
 +++ b/code/sys/sys_local.h
 @@ -40,6 +40,10 @@ unsigned int CON_LogRead(char* out, unsigned int outSize);
@@ -382,10 +382,10 @@ index 7bac245..d0ca42d 100644
  
  char* Sys_BinaryPath(void);
 diff --git a/code/sys/sys_main.c b/code/sys/sys_main.c
-index 07545a5..fa5e257 100644
+index a53f0c1..e2857ba 100644
 --- a/code/sys/sys_main.c
 +++ b/code/sys/sys_main.c
-@@ -563,6 +563,9 @@ int main(int argc, char** argv) {
+@@ -738,6 +738,9 @@ int main(int argc, char** argv) {
  
      Sys_DisableStateRestoration();
  #endif

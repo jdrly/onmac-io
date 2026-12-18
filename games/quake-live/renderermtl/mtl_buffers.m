@@ -149,6 +149,18 @@ static void mtl_buffers_wait_last_present( MtlRuntime *m ) {
 	}
 }
 
+void mtl_discard_frame( MtlRuntime *m ) {
+	mtl_end_render_pass_ex( m, NO, NO, NO );
+	m->activeCB = nil;
+	mtl_draw_reset_frame_state( m );
+	if ( m->frameSemHeld && m->frameSem ) {
+		dispatch_semaphore_signal( m->frameSem );
+		m->frameSemHeld = NO;
+	}
+	m->frameDepth = 0;
+	vk.renderPassIndex = RENDER_PASS_MAIN;
+}
+
 void mtl_buffers_shutdown( MtlRuntime *m ) {
 	uint32_t i;
 
@@ -156,16 +168,7 @@ void mtl_buffers_shutdown( MtlRuntime *m ) {
 		return;
 	}
 
-	mtl_end_render_pass_ex( m, NO, NO, NO );
-	if ( m->activeCB ) {
-		m->activeCB = nil;
-	}
-	if ( m->frameSemHeld && m->frameSem ) {
-		dispatch_semaphore_signal( m->frameSem );
-		m->frameSemHeld = NO;
-	}
-	m->frameDepth = 0;
-
+	mtl_discard_frame( m );
 	vk_wait_idle();
 
 	if ( m->frameSem ) {
@@ -549,15 +552,8 @@ void vk_end_frame( void ) {
 		}
 
 		if ( m->geomBufSizeNew > 0 ) {
-			mtl_end_render_pass_ex( m, NO, NO, NO );
-			m->activeCB = nil;
-			mtl_draw_reset_frame_state( m );
-			if ( m->frameSemHeld ) {
-				dispatch_semaphore_signal( m->frameSem );
-				m->frameSemHeld = NO;
-			}
+			mtl_discard_frame( m );
 			mtl_buffers_grow_if_needed( m );
-			vk.renderPassIndex = RENDER_PASS_MAIN;
 			return;
 		}
 
