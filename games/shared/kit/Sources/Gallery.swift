@@ -1,7 +1,3 @@
-// Every component of the kit on one sheet, in one theme: the "Components" frame of
-// the design file (not published) rebuilt from the kit, for comparing the two and for seeing a theme
-// whole. Under the design's three rows come the pieces the frame does not hold.
-
 import SwiftUI
 
 struct Gallery: View {

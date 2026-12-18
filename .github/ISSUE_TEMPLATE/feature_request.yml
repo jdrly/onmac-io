@@ -1,0 +1,45 @@
+name: Feature request
+description: Propose a feature or improvement for a port, launcher, or website.
+title: "feat(<scope>): "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a Conventional Commits title: `feat(<scope>): <short summary>`.
+        All game ports target native Apple Silicon Metal only (no OpenGL, Vulkan, MoltenVK, Wine, or translation layers).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Game or site
+      options:
+        - Quake (quake1)
+        - Quake II (quake2)
+        - Quake III Arena (quake3)
+        - Quake 4 (quake4)
+        - Quake Live (quake-live)
+        - Shared Launcher (launcher)
+        - Websites (web)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or goal
+      placeholder: Describe the problem or capability you need.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      placeholder: Describe the change you want to see.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives or constraints
+      placeholder: Note any alternatives considered, platform constraints, or upstream engine details.
+    validations:
+      required: false

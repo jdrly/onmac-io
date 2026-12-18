@@ -1,8 +1,3 @@
-// Checks an appcast against the files it points to and the app's public EdDSA key, the way
-// Sparkle will: every enclosure (full update and deltas) must name a file in <dir> with that
-// length and a valid sparkle:edSignature for SUPublicEDKey. Used by app/scripts/release.zsh. From GW2 on Mac.
-//
-//   swift app/scripts/check-appcast.swift <appcast.xml> <dir> <SUPublicEDKey>
 import CryptoKit
 import Foundation
 
