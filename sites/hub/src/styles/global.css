@@ -43,7 +43,7 @@ header, nav, footer, #support, h3 {
 }
 
 header { position: relative; z-index: 1; height: 100px; }
-header nav { width: min(55%, 469px); }
+header nav { width: min(62%, 550px); }
 nav a { min-height: 40px; }
 .wordmark { gap: 10px; font-size: 24px; font-weight: 700; line-height: 30px; letter-spacing: -1px; }
 
@@ -137,7 +137,7 @@ h3 { gap: 8px; margin: 23px 0 13px; font-size: clamp(21px, 2vw, 28px); letter-sp
 #about h2 { font-size: min(4vw, 52px); letter-spacing: -.048em; }
 #about p { max-width: 630px; margin-top: 33px; }
 #about p + p { max-width: 618px; margin-top: 24px; }
-#about nav { max-width: 312px; margin-top: 42px; }
+#about nav { max-width: 420px; margin-top: 42px; flex-wrap: wrap; gap: 8px 24px; }
 
 #support { min-height: 260px; gap: 32px; padding: 36px 0 40px; }
 #support h2 { font-size: min(4vw, 48px); letter-spacing: -.052em; }
@@ -154,8 +154,8 @@ footer .button { width: 48px; min-height: 48px; border-color: #ffffff40; }
 
 @media (width < 55rem) {
   body { max-width: 540px; }
-  header { height: 78px; }
-  header nav { width: 51%; font-size: 14px; letter-spacing: -0.25px; }
+  header { height: 78px; gap: 16px; }
+  header nav { width: auto; gap: 14px; font-size: 14px; letter-spacing: -0.25px; }
   header .button { display: none; }
   .hero { padding: 27px 0 3px; min-height: auto; }
   h1 { font-size: min(12.82vw, 76px); line-height: 1.02; letter-spacing: -.05em; }
@@ -184,7 +184,7 @@ footer .button { width: 48px; min-height: 48px; border-color: #ffffff40; }
   #about h2 { letter-spacing: -1.6px; }
   #about p { margin-top: 28px; }
   #about p + p { margin-top: 18px; }
-  #about nav { margin-top: 27px; max-width: 282px; }
+  #about nav { margin-top: 27px; max-width: 342px; }
 
   #support { display: block; padding: 39px 0 44px; }
   #support h2 { font-size: 34px; letter-spacing: -1.7px; }

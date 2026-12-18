@@ -5,6 +5,7 @@ import {
   AUTHOR_X_URL,
   GITHUB_PROFILE_URL,
   ONMAC_HUB_URL,
+  SUPPORT_DISCORD_URL,
   createMarkdownResponse,
   type LlmsVariant,
 } from '@onmac/shared';
@@ -31,6 +32,7 @@ ${links.join('\n')}
 - [${AUTHOR_EMAIL}](mailto:${AUTHOR_EMAIL})
 - [GitHub](${GITHUB_PROFILE_URL})
 - [X](${AUTHOR_X_URL})
+- [Discord](${SUPPORT_DISCORD_URL})
 
 ## Site
 
