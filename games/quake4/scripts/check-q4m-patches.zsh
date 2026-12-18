@@ -5,7 +5,7 @@ ROOT="${0:A:h:h}"
 SHARED="${ROOT:h}/shared"
 source "$SHARED/scripts/common.zsh"
 
-OPENQ4_COMMIT="0416c1e5ae6febb1d3face3dea649e8529262a8d"
+OPENQ4_COMMIT="846507f844ec6df2b13b8b62cc8a5c8091fc2e57"
 Q4M_WORK="${Q4M_WORK:-$WORK/q4m}"
 Q4M_SRC="${Q4M_SRC:-$Q4M_WORK/src}"
 Q4M_PATCH_DIR="$ROOT/patches/openq4"
@@ -63,7 +63,6 @@ DECLARED_PATCHES = {
         "src/framework/async/ServerScan.cpp",
         "src/framework/async/ServerScan.h",
         "src/framework/declManager.h",
-        "src/framework/licensee.h",
         "src/game/Game_local.h",
         "src/game/Game_network.cpp",
         "src/game/MultiplayerGame.cpp",
@@ -317,6 +316,7 @@ DECLARED_PATCHES = {
     "0007-retained-4k-perf.patch": {
         "src/ui/RetainedUI.cpp",
         "src/ui/retained/Runtime.cpp",
+        "src/ui/retained/VectorElement.cpp",
         "src/ui/retained/Runtime.h",
     },
     "0008-proto285-browser-connect.patch": {

@@ -321,18 +321,18 @@ index c4f2634..c4c8c9d 100644
  	}
  }
 diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
-index f1e4843..218cb91 100644
+index e1ebbfe..daf9720 100644
 --- a/src/game/Game_local.cpp
 +++ b/src/game/Game_local.cpp
-@@ -2,6 +2,7 @@
- #pragma hdrstop
+@@ -3,6 +3,7 @@
  
  #include "Game_local.h"
+ #include "gamesys/RetainedScope.h"
 +#include "CombatProfile.h"
  #include "physics/PhysicsTelemetry.h"
  
  #include "../idlib/NumericString.h"
-@@ -5289,6 +5290,7 @@ idGameLocal::RunFrame
+@@ -5299,6 +5300,7 @@ idGameLocal::RunFrame
  */
  // RAVEN BEGIN
  gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds, int activeEditors, bool lastCatchupFrame, int serverGameFrame ) {
@@ -340,7 +340,7 @@ index f1e4843..218cb91 100644
  	// openQ4: a skipped cinematic fast-forwards up to g_cinematicSkipFrameMsec of
  	// wall time in this call and continues in the next one, so the frames between
  	// present (the softened last picture, see Draw) instead of freezing on the
-@@ -6304,6 +6306,7 @@ makes rendering and sound system calls
+@@ -6314,6 +6316,7 @@ makes rendering and sound system calls
  ================
  */
  bool idGameLocal::Draw( int clientNum, bool menuPaused ) {
@@ -678,10 +678,10 @@ index be7e9b0..c0a3b3f 100644
  		{"vr_turnMode",{0,0,1,true,{},{0,1}}},{"vr_snapTurnAngle",{0,30,90,true,{},{30,45,60,90}}},
  		{"vr_moveDirection",{0,0,1,true,{},{0,1}}},{"vr_roomScale",{1}},{"vr_aimLaser",{0,0,2,true,{},{0,1,2}}},
 diff --git a/src/ui/retained/Runtime.cpp b/src/ui/retained/Runtime.cpp
-index fff7045..b2797df 100644
+index dca17db..78c2586 100644
 --- a/src/ui/retained/Runtime.cpp
 +++ b/src/ui/retained/Runtime.cpp
-@@ -1208,7 +1208,7 @@ public:
+@@ -1345,7 +1345,7 @@ public:
  		// intermediate target: opacity distributes over those disjoint pixels.
  		// Overlapping glyphs, arbitrary meshes and masked groups keep composition.
  		if (layer.pending && !destination && maskFilters.empty() && layer.draws.size()==1 &&
@@ -690,7 +690,7 @@ index fff7045..b2797df 100644
  			const auto& draw=layer.draws[0]; auto vertices=draw.Vertices();
  			// A leaf's source belongs to its own single opacity filter. Never
  			// attach it to a parent composite or a compound filter operation.
-@@ -1231,13 +1231,8 @@ public:
+@@ -1368,13 +1368,8 @@ public:
  		// mask copies and composites for a small stationary HUD gauge.
  		std::vector<std::pair<std::uint64_t,std::uint64_t>> cacheKey;
  		const bool cacheText=opacitySource && textOpacity && maskFilters.empty();
@@ -703,20 +703,20 @@ index fff7045..b2797df 100644
 -			(layer.draws.size()==1 && layer.draws.front().Vertices().size()>=1024));
 +		// A small vector that failed direct opacity also requires isolation.
 +		const bool cachePlate=maskFilters.empty() && !layer.draws.empty();
- 		bool cacheable=host.CanCacheLayers() && layer.pending && !destination && (!maskFilters.empty() || cacheText || cachePlate) && LayerCacheLimit()>0;
+ 		bool cacheable=host.CanCacheLayers() && layer.pending && !layer.backdropDeferred && !destination && (!maskFilters.empty() || cacheText || cachePlate) && LayerCacheLimit()>0;
  		const auto appendKey=[&](const std::vector<RecordedDraw>& draws) {
  			cacheKey.emplace_back(0,draws.size());
-@@ -1267,6 +1262,9 @@ public:
+@@ -1405,6 +1400,9 @@ public:
  			statistics.maskApplications+=maskFilters.size();
  			return;
  		}
 +		static const bool profile = std::getenv("Q4M_PROFILE") != nullptr;
 +		if (profile && cacheable) std::fprintf(stderr,"q4mp miss frame=%llu draws=%zu masks=%zu\n",
 +			(unsigned long long)host.RenderFrame(),layer.draws.size(),maskFilters.size());
- 		if (!destination && layer.pending && maskFilters.size()==1 &&
+ 		if (!destination && layer.pending && !layer.backdropDeferred && maskFilters.size()==1 &&
  			CompositeCachedSource(layer,*maskFilters[0],opacity,clip)) return;
  		// Do not churn a full cache with another plate or a changing mask.
-@@ -1666,6 +1664,9 @@ private:
+@@ -1810,6 +1808,9 @@ private:
  					? host.BeginLayerRegion(id, targetX, targetY, targetW, targetH)
  					: host.BeginLayer(id, targetW, targetH);
  				if (started) {
@@ -726,7 +726,7 @@ index fff7045..b2797df 100644
  					slot = {this,targetW,targetH,frame};
  					statistics.peakLayerTargets = std::max<std::uint64_t>(statistics.peakLayerTargets,
  						std::count_if(pool->slots.begin(),pool->slots.end(),[this](const auto& value) { return value.owner == this; }));
-@@ -5084,7 +5085,8 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
+@@ -5255,7 +5256,8 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
  	auto& statistics = impl->Stats();
  	const auto residentCount = statistics.residentGeometryCount, residentBytes = statistics.residentGeometryBytes;
  	statistics = {};
@@ -736,7 +736,7 @@ index fff7045..b2797df 100644
  	statistics.residentGeometryCount = residentCount; statistics.residentGeometryBytes = residentBytes;
  	const auto start = statistics.Now();
  	if(!Layout(viewport,seconds))return false;
-@@ -5153,6 +5155,10 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
+@@ -5324,6 +5326,10 @@ bool Runtime::Frame(const Viewport& viewport, double seconds) {
  	statistics.updateMilliseconds = std::chrono::duration<double,std::milli>(updated-start).count();
  	statistics.renderMilliseconds = std::chrono::duration<double,std::milli>(end-updated).count();
  	statistics.frameMilliseconds = std::chrono::duration<double,std::milli>(end-start).count();
@@ -748,10 +748,10 @@ index fff7045..b2797df 100644
  }
  bool Runtime::GetBounds(const std::string& id, Bounds& bounds) const {
 diff --git a/tools/tests/retained_view_effects.py b/tools/tests/retained_view_effects.py
-index bc7c7d7..c904b03 100644
+index 0e55153..4b0cbc9 100644
 --- a/tools/tests/retained_view_effects.py
 +++ b/tools/tests/retained_view_effects.py
-@@ -218,6 +218,7 @@ int main(){
+@@ -222,6 +222,7 @@ int main(){
   }
   // MP death focuses DoF onto the killer's depth, projects their screen UV, and
   // suppresses redundant 2D defocus while hardware DoF is active.
@@ -759,10 +759,10 @@ index bc7c7d7..c904b03 100644
   gameLocal.isMultiplayer=true;p.health=0;p.killerFocus=true;p.killerPoint={200,-40,20};
   v.DrawRetainedViewEffects();
   gameLocal.time+=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
-@@ -228,6 +229,8 @@ int main(){
-  assert(!v.deathSceneFocus && v.value("death_defocus")==1 && v.value("death_focus_x")>.55f);
-  renderer.available=true;p.killerFocus=false;
-  gameLocal.time+=500;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();assert(v.value("death_focus")>0);
+@@ -239,6 +240,8 @@ int main(){
+  p.killerFocus=true;v.RequestViewDepthOfField(true,flat,none);
+  assert(v.deathSceneFocus && v.deathFocusDofBlend>0 && v.deathFocusDofBlend<.1f);
+  p.killerFocus=false;v.RequestViewDepthOfField(true,flat,none);assert(!v.deathSceneFocus && v.deathFocusDofBlend==0);
 + cv.values["g_doubleVision"]=false;v.DrawRetainedViewEffects();
 + assert(v.value("death_fallback")==1 && v.value("death_visor")==0 && v.value("death_tunnel")==0);
   gameLocal.time=1;v.DrawRetainedViewEffects();assert(v.deathFxStart==1);

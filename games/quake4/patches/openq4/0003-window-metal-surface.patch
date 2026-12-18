@@ -71,7 +71,7 @@ index 8d7caa1..6c68c5f 100644
  
  // attribute selectors for renderWindowServices_t::GetGLAttribute; the
 diff --git a/src/sys/sdl3/sdl3_backend.cpp b/src/sys/sdl3/sdl3_backend.cpp
-index 53df180..5d3f7a6 100644
+index 824fbf5..dbe542e 100644
 --- a/src/sys/sdl3/sdl3_backend.cpp
 +++ b/src/sys/sdl3/sdl3_backend.cpp
 @@ -30,12 +30,11 @@ along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
@@ -137,7 +137,7 @@ index 53df180..5d3f7a6 100644
  	SDL3_SetANGLEHintDefaults();
  #endif
  }
-@@ -6528,6 +6538,54 @@ static bool SDL3_StrictFullscreenMode(SDL_DisplayID display, int width, int heig
+@@ -6615,6 +6625,54 @@ static bool SDL3_StrictFullscreenMode(SDL_DisplayID display, int width, int heig
  void Sys_SDL_KeepWindowResponsive(void);
  static void *SDL3_NativeWindowForSplash(void);
  
@@ -192,7 +192,7 @@ index 53df180..5d3f7a6 100644
  static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
  	if (!s_sdlWindow) {
  		return false;
-@@ -6554,6 +6612,11 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
+@@ -6641,6 +6699,11 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
  		parms.fullScreen = false;
  		parms.borderless = false;
  	}
@@ -204,7 +204,7 @@ index 53df180..5d3f7a6 100644
  
  	s_screenParmTransitionActive = true;
  
-@@ -6583,13 +6646,44 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
+@@ -6670,13 +6733,44 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
  	}
  
  	if (parms.fullScreen) {
@@ -250,7 +250,7 @@ index 53df180..5d3f7a6 100644
  		int targetX = 0;
  		int targetY = 0;
  
-@@ -6623,47 +6717,17 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
+@@ -6710,47 +6804,17 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
  				common->Printf("SDL3: failed to select desktop fullscreen mode: %s\n", SDL_GetError());
  			}
  		} else {
@@ -303,7 +303,7 @@ index 53df180..5d3f7a6 100644
  				common->Printf("SDL3: no fullscreen mode matched %dx%d @ %.2f Hz on display %d; using desktop mode.\n",
  					parms.width, parms.height, requestedRefresh, selectedDisplay.index);
  				(void)SDL_SetWindowFullscreenMode(s_sdlWindow, NULL);
-@@ -6807,6 +6871,11 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
+@@ -6894,6 +6958,11 @@ static bool SDL3_ApplyScreenParms(glimpParms_t parms) {
  			"apply chrome-aware window placement");
  		SDL3_SyncWindowAfterScreenChange("chrome-aware window placement");
  	}
@@ -314,8 +314,8 @@ index 53df180..5d3f7a6 100644
 +#endif
  	s_screenParmTransitionActive = false;
  	SDL3_RefreshWindowPlacement();
- 	SDL3_PrintWaylandWindowState(parms.fullScreen ? "fullscreen change" : "windowed change");
-@@ -6841,9 +6910,43 @@ static void *SDL3_NativeWindowForSplash(void) {
+ 	SDL3_UpdateCursorVisibility();
+@@ -6929,9 +6998,43 @@ static void *SDL3_NativeWindowForSplash(void) {
  #endif
  }
  
@@ -359,7 +359,7 @@ index 53df180..5d3f7a6 100644
  	if (s_sdlWindow && s_sdlKeyboardGrabbed) {
  		(void)SDL_SetWindowKeyboardGrab(s_sdlWindow, false);
  	}
-@@ -9027,6 +9130,9 @@ static void SDL3_ParmsFromWindowParms(const renderWindowParms_t *src, glimpParms
+@@ -9181,6 +9284,9 @@ static void SDL3_ParmsFromWindowParms(const renderWindowParms_t *src, glimpParms
  }
  
  static void SDL3_ApplyFramebufferDesc(const renderFramebufferDesc_t *desc) {
@@ -369,7 +369,7 @@ index 53df180..5d3f7a6 100644
  	SDL_GL_ResetAttributes();
  	(void)SDL_GL_SetAttribute(SDL_GL_RED_SIZE, desc->redBits);
  	(void)SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, desc->greenBits);
-@@ -9065,6 +9171,7 @@ static void SDL3_ApplyFramebufferDesc(const renderFramebufferDesc_t *desc) {
+@@ -9219,6 +9325,7 @@ static void SDL3_ApplyFramebufferDesc(const renderFramebufferDesc_t *desc) {
  	(void)SDL_GL_SetAttribute(
  		SDL_GL_CONTEXT_FLAGS,
  		desc->glDebugContext ? SDL_GL_CONTEXT_DEBUG_FLAG : 0);
@@ -377,7 +377,7 @@ index 53df180..5d3f7a6 100644
  }
  
  static bool SDL3_WindowServices_PrepareWindowSystem(void) {
-@@ -9115,7 +9222,7 @@ static bool SDL3_WindowServices_PrepareWindowSystem(void) {
+@@ -9269,7 +9376,7 @@ static bool SDL3_WindowServices_PrepareWindowSystem(void) {
  // wrong kind cannot be reused across a renderer-API switch
  static int s_sdlWindowSurfaceKind = RENDER_SURFACE_GL;
  
@@ -386,7 +386,7 @@ index 53df180..5d3f7a6 100644
  // macOS has no system Vulkan driver; the renderer runs on MoltenVK, a
  // Vulkan-on-Metal translation layer shipped inside the package. SDL's own
  // search list already starts at @executable_path/../Frameworks/libMoltenVK.dylib,
-@@ -9160,7 +9267,7 @@ static bool SDL3_WindowServices_CreateWindowForFramebuffer(const renderFramebuff
+@@ -9314,7 +9421,7 @@ static bool SDL3_WindowServices_CreateWindowForFramebuffer(const renderFramebuff
  		return false;
  	}
  	const int requestedSurfaceKind = desc != NULL ? desc->surfaceKind : RENDER_SURFACE_GL;
@@ -395,7 +395,7 @@ index 53df180..5d3f7a6 100644
  	if (requestedSurfaceKind == RENDER_SURFACE_VULKAN) {
  		SDL3_PinBundledMoltenVKLibrary();
  	}
-@@ -9180,26 +9287,41 @@ static bool SDL3_WindowServices_CreateWindowForFramebuffer(const renderFramebuff
+@@ -9334,26 +9441,41 @@ static bool SDL3_WindowServices_CreateWindowForFramebuffer(const renderFramebuff
  		*outReusedPreservedWindow = reusePreserved;
  	}
  
@@ -444,7 +444,7 @@ index 53df180..5d3f7a6 100644
  
  		if (!parms->fullScreen && !parms->hiddenWindow) {
  			int targetX = win32.win_xpos.GetInteger();
-@@ -9253,6 +9375,9 @@ static void SDL3_WindowServices_RefreshNativeWindowHandles(renderModuleWindowInf
+@@ -9407,6 +9529,9 @@ static void SDL3_WindowServices_RefreshNativeWindowHandles(renderModuleWindowInf
  
  static void SDL3_WindowServices_NotifyWindowReady(void) {
  	openq4::NativeInputBeforeWindowChange();
@@ -454,7 +454,7 @@ index 53df180..5d3f7a6 100644
  	win32.activeApp = true;
  	s_sdlFocusInputReleased = false;
  	win32.wglErrors = 0;
-@@ -9337,44 +9462,81 @@ static void SDL3_WindowServices_CountContextError(void) {
+@@ -9492,44 +9617,81 @@ static void SDL3_WindowServices_CountContextError(void) {
  }
  
  static void *SDL3_WindowServices_CreateGLContext(void) {
@@ -536,7 +536,7 @@ index 53df180..5d3f7a6 100644
  	if (outValue == NULL) {
  		return false;
  	}
-@@ -9402,10 +9564,16 @@ static bool SDL3_WindowServices_GetGLAttribute(int attribute, int *outValue) {
+@@ -9557,10 +9719,16 @@ static bool SDL3_WindowServices_GetGLAttribute(int attribute, int *outValue) {
  		}
  	}
  	return true;
@@ -553,7 +553,7 @@ index 53df180..5d3f7a6 100644
  }
  
  static const char *SDL3_WindowServices_GetVideoErrorString(void) {
-@@ -9425,6 +9593,14 @@ static void SDL3_WindowServices_GrabMouseCursor(bool grabIt) {
+@@ -9580,6 +9748,14 @@ static void SDL3_WindowServices_GrabMouseCursor(bool grabIt) {
  }
  
  static bool SDL3_WindowServices_GetVulkanInstanceExtensions(const char **outNames, int maxNames, int *outCount) {
@@ -568,7 +568,7 @@ index 53df180..5d3f7a6 100644
  	if (outCount != NULL) {
  		*outCount = 0;
  	}
-@@ -9451,9 +9627,17 @@ static bool SDL3_WindowServices_GetVulkanInstanceExtensions(const char **outName
+@@ -9606,9 +9782,17 @@ static bool SDL3_WindowServices_GetVulkanInstanceExtensions(const char **outName
  		}
  	}
  	return true;
@@ -586,7 +586,7 @@ index 53df180..5d3f7a6 100644
  	if (outVkSurface != NULL) {
  		*outVkSurface = 0;
  	}
-@@ -9490,6 +9674,85 @@ static bool SDL3_WindowServices_CreateVulkanSurface(void *vkInstance, unsigned l
+@@ -9645,6 +9829,85 @@ static bool SDL3_WindowServices_CreateVulkanSurface(void *vkInstance, unsigned l
  	// what this window's display presents, before the first swapchain asks
  	SDL3_RefreshDisplayHDRState();
  	return true;
@@ -672,7 +672,7 @@ index 53df180..5d3f7a6 100644
  }
  
  #ifndef ID_DEDICATED
-@@ -9803,6 +10066,11 @@ static bool SDL3_WindowServices_ApplyScreenParmsStrict(const renderWindowRequest
+@@ -9958,6 +10221,11 @@ static bool SDL3_WindowServices_ApplyScreenParmsStrict(const renderWindowRequest
  	// refusal is the expected outcome, not a failed apply.
  	if (!SDL_SetWindowPosition(s_sdlWindow,x,y) && SDL3_UseAbsoluteWindowPlacement())
  		return SDL3_StrictWindowFailure("Cannot place the window on the requested display",error,errorSize,true);
@@ -684,7 +684,7 @@ index 53df180..5d3f7a6 100644
  	if (parms.fullScreen && !spannedDesktop) {
  		if (!SDL_SetWindowFullscreen(s_sdlWindow,true)) return SDL3_StrictWindowFailure("Cannot enter the requested fullscreen mode",error,errorSize,true);
  	} else if (!SDL_SetWindowSize(s_sdlWindow,targetWidth,targetHeight)) {
-@@ -9813,6 +10081,11 @@ static bool SDL3_WindowServices_ApplyScreenParmsStrict(const renderWindowRequest
+@@ -9968,6 +10236,11 @@ static bool SDL3_WindowServices_ApplyScreenParmsStrict(const renderWindowRequest
  	if (request->maximized && !SDL_MaximizeWindow(s_sdlWindow))
  		return SDL3_StrictWindowFailure("Cannot restore the maximized window state",error,errorSize,true);
  	if (!SDL_SyncWindow(s_sdlWindow)) return SDL3_StrictWindowFailure("Requested window transition did not synchronize",error,errorSize,true);
@@ -696,7 +696,7 @@ index 53df180..5d3f7a6 100644
  	renderWindowState_t actual = {};
  	if (!SDL3_WindowServices_QueryWindowState(&actual)) return SDL3_StrictWindowFailure("Cannot observe the applied window",error,errorSize,true);
  	const bool fullscreen = parms.fullScreen && !spannedDesktop;
-@@ -9899,6 +10172,8 @@ static const renderWindowServices_t s_sdl3WindowServices = {
+@@ -10055,6 +10328,8 @@ static const renderWindowServices_t s_sdl3WindowServices = {
  	SDL3_WindowServices_RetainVideoSystem,
  	SDL3_WindowServices_ReleaseVideoSystem,
  	SDL3_WindowServices_QueryDisplayHDRState,

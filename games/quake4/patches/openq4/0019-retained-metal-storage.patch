@@ -302,7 +302,7 @@ index 5f04904..d0ea834 100644
  					set "set_game_previewxhair_background::matcolor" "$desktop::corner" ;
  					set "set_game_previewxhair_description::forecolor" "$desktop::white_8" ;				
 diff --git a/content/baseoq4/pak0/guis/menu/settings/game.gui b/content/baseoq4/pak0/guis/menu/settings/game.gui
-index 1d4c2ac..82ce1d4 100644
+index 584ad05..82ce1d4 100644
 --- a/content/baseoq4/pak0/guis/menu/settings/game.gui
 +++ b/content/baseoq4/pak0/guis/menu/settings/game.gui
 @@ -44,7 +44,7 @@
@@ -978,7 +978,7 @@ index 1d4c2ac..82ce1d4 100644
  							values	"0;1"
  							choiceType	1
  
-@@ -4565,1037 +4434,31 @@
+@@ -4565,1039 +4434,31 @@
  					}
  				}
  	//==============================================================//
@@ -1208,6 +1208,7 @@ index 1d4c2ac..82ce1d4 100644
 -						textscale	0.24
 -						maxchars	4
 -						numeric	1
+-						numericNegative	1
 -						forecolor	1,0.745,0.137,0.8
 -						font	"fonts/lowpixel"
 -
@@ -1273,6 +1274,7 @@ index 1d4c2ac..82ce1d4 100644
 -						textscale	0.24
 -						maxchars	4
 -						numeric	1
+-						numericNegative	1
 -						forecolor	1,0.745,0.137,0.8
 -						font	"fonts/lowpixel"
 -
@@ -2023,7 +2025,7 @@ index 1d4c2ac..82ce1d4 100644
  					{
  							rect	240,3,162,18
  							visible	1
-@@ -5613,48 +4476,6 @@
+@@ -5615,48 +4476,6 @@
  					}
  				}
  	//==============================================================//
@@ -2072,7 +2074,7 @@ index 1d4c2ac..82ce1d4 100644
  				#include "guis/menu/settings/game_hovers.gui"
  					}
  				}
-@@ -5666,7 +4487,7 @@
+@@ -5668,7 +4487,7 @@
  					forecolor	1,1,1,0.8
  					matcolor	1,1,1,0.4
  					low	0
@@ -3483,7 +3485,7 @@ index d98e3c9..d0b4437 100644
        "id": "audio.subtitles",
        "pane": "Audio",
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index ea11fdb..247b6a8 100644
+index c5c550d..ac8d762 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
 @@ -96,7 +96,7 @@ idCVar gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "
@@ -3495,7 +3497,7 @@ index ea11fdb..247b6a8 100644
  // The opt-ins are unarchived, so each lasts until the player quits, and
  // CVAR_NOCHEAT, because the engine counts any other unarchived CVar as a
  // cheat: joining or hosting a server without cheats resets it to its default,
-@@ -6044,10 +6044,10 @@ static const mainMenuSettingsScrollPage_t MAINMENU_SETTINGS_SCROLL_PAGES[] = {
+@@ -6059,10 +6059,10 @@ static const mainMenuSettingsScrollPage_t MAINMENU_SETTINGS_SCROLL_PAGES[] = {
  		"game_section_choice",
  		21,
  		0,
@@ -3508,14 +3510,14 @@ index ea11fdb..247b6a8 100644
  		24.0f
  	}
  };
-@@ -6093,13 +6093,7 @@ static int MainMenuSettingsSectionChoiceForScroll( const mainMenuSettingsScrollP
- 		if ( scrollValue < 76 ) {
+@@ -6110,13 +6110,7 @@ static int MainMenuSettingsSectionChoiceForScroll( const mainMenuSettingsScrollP
+ 		if ( scrollValue < 75 ) {
  			return 6;
  		}
--		if ( scrollValue < 93 ) {
+-		if ( scrollValue < 92 ) {
 -			return 7;
 -		}
--		if ( scrollValue < 98 ) {
+-		if ( scrollValue < 97 ) {
 -			return 8;
 -		}
 -		return 9;
@@ -3524,11 +3526,11 @@ index ea11fdb..247b6a8 100644
  
  	if ( idStr::Icmp( page.name, "system" ) == 0 ) {
 diff --git a/src/framework/UserStorage.cpp b/src/framework/UserStorage.cpp
-index ffd23de..86f747b 100644
+index f405bd4..e069afd 100644
 --- a/src/framework/UserStorage.cpp
 +++ b/src/framework/UserStorage.cpp
-@@ -265,6 +265,22 @@ std::filesystem::path UserStorage_Utf8ToPath( const char *utf8 ) {
- 	return std::filesystem::path( std::u8string( reinterpret_cast<const char8_t *>( utf8 ) ) );
+@@ -287,6 +287,22 @@ std::filesystem::path UserStorage_OSPathToPath( const char *osPath ) {
+ 	return std::filesystem::path( osPath );
  }
  
 +bool UserStorage_IsCacheFile( const std::filesystem::path &root, const std::filesystem::path &file ) {
@@ -3547,70 +3549,73 @@ index ffd23de..86f747b 100644
 +		relative == "packs/verified.txt" || relative == "vulkan/pipeline.cache";
 +}
 +
- void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
- 	outDirs.Clear();
- 	const char *cacheRoot = cvarSystem != NULL ? cvarSystem->GetCVarString( "fs_cachepath" ) : "";
-@@ -284,7 +300,8 @@ void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
- 	};
- 	for ( int i = 0; i < static_cast<int>( sizeof( candidates ) / sizeof( candidates[0] ) ); ++i ) {
- 		const char *gameDir = candidates[i];
--		if ( gameDir == NULL || gameDir[0] == '\0' ) {
-+		if ( gameDir == NULL || gameDir[0] == '\0' || !strcmp( gameDir, "." ) || !strcmp( gameDir, ".." ) ||
-+			 strpbrk( gameDir, "/\\" ) != NULL ) {
- 			continue;
+ // The generated/ trees under fs_cachepath and under fs_savepath: 0.15.0 wrote
+ // the image, shader and sound caches to the save folder, and the level-load,
+ // animation and Vulkan pipeline caches still write there. Every file in them
+@@ -318,7 +334,8 @@ void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
  		}
- 		char gamePath[openq4::folder_policy::MAX_OS_PATH_BYTES];
-@@ -293,6 +310,10 @@ void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
- 			 !openq4::folder_policy::AppendNativePath( gamePath, "generated", isWin, genPath, sizeof( genPath ) ) ) {
- 			continue;
- 		}
-+		std::error_code ec;
-+		if ( !std::filesystem::is_directory( std::filesystem::symlink_status( UserStorage_Utf8ToPath( gamePath ), ec ) ) ) {
-+			continue;
-+		}
- 		bool duplicate = false;
- 		for ( int j = 0; j < outDirs.Num(); ++j ) {
- 			if ( outDirs[j].Icmp( genPath ) == 0 ) {
-@@ -394,7 +415,7 @@ uint64_t UserStorage_MeasureCacheBytes( void ) {
- 		while ( !ec && it != end ) {
- 			std::error_code stEc;
- 			const std::filesystem::file_status st = std::filesystem::symlink_status( it->path(), stEc );
--			if ( !stEc && std::filesystem::is_regular_file( st ) && !std::filesystem::is_symlink( st ) ) {
-+			if ( !stEc && std::filesystem::is_regular_file( st ) && !std::filesystem::is_symlink( st ) && UserStorage_IsCacheFile( root, it->path() ) ) {
- 				const uintmax_t sz = std::filesystem::file_size( it->path(), stEc );
- 				if ( !stEc ) {
- 					totalBytes += static_cast<uint64_t>( sz );
-@@ -421,17 +442,14 @@ bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult ) {
- 			continue;
- 		}
- 		std::vector<std::filesystem::path> filesToRemove;
--		std::vector<std::filesystem::path> dirsToPrune;
- 		std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
- 		const std::filesystem::recursive_directory_iterator end;
- 		while ( !ec && it != end ) {
- 			std::error_code stEc;
- 			const std::filesystem::file_status st = std::filesystem::symlink_status( it->path(), stEc );
- 			if ( !stEc && !std::filesystem::is_symlink( st ) ) {
--				if ( std::filesystem::is_regular_file( st ) ) {
-+				if ( std::filesystem::is_regular_file( st ) && UserStorage_IsCacheFile( root, it->path() ) ) {
- 					filesToRemove.push_back( it->path() );
--				} else if ( std::filesystem::is_directory( st ) ) {
--					dirsToPrune.push_back( it->path() );
+ 		for ( int i = 0; i < static_cast<int>( sizeof( candidates ) / sizeof( candidates[0] ) ); ++i ) {
+ 			const char *gameDir = candidates[i];
+-			if ( gameDir == NULL || gameDir[0] == '\0' ) {
++			if ( gameDir == NULL || gameDir[0] == '\0' || !strcmp( gameDir, "." ) || !strcmp( gameDir, ".." ) ||
++				 strpbrk( gameDir, "/\\" ) != NULL ) {
+ 				continue;
+ 			}
+ 			char gamePath[openq4::folder_policy::MAX_OS_PATH_BYTES];
+@@ -327,6 +344,10 @@ void UserStorage_CollectCacheGeneratedDirs( idStrList &outDirs ) {
+ 				 !openq4::folder_policy::AppendNativePath( gamePath, "generated", isWin, genPath, sizeof( genPath ) ) ) {
+ 				continue;
+ 			}
++			std::error_code ec;
++			if ( !std::filesystem::is_directory( std::filesystem::symlink_status( UserStorage_OSPathToPath( gamePath ), ec ) ) ) {
++				continue;
++			}
+ 			const idStr normalized = UserStorage_NormalizeDir( genPath );
+ 			bool duplicate = false;
+ 			for ( int j = 0; j < outDirs.Num(); ++j ) {
+@@ -498,7 +519,7 @@ uint64_t UserStorage_MeasureCacheBytes( void ) {
+ 				// the entry's cached type and size; a link is never a regular file here
+ 				std::error_code stEc;
+ 				const std::filesystem::file_status st = it->symlink_status( stEc );
+-				if ( !stEc && std::filesystem::is_regular_file( st ) ) {
++				if ( !stEc && std::filesystem::is_regular_file( st ) && UserStorage_IsCacheFile( root, it->path() ) ) {
+ 					const uintmax_t sz = it->file_size( stEc );
+ 					if ( !stEc ) {
+ 						rootBytes += static_cast<uint64_t>( sz );
+@@ -534,20 +555,17 @@ bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult ) {
+ 			}
+ 			std::vector<std::filesystem::path> filesToRemove;
+ 			std::vector<uintmax_t> fileBytes;
+-			std::vector<std::filesystem::path> dirsToPrune;
+ 			std::filesystem::recursive_directory_iterator it( root, std::filesystem::directory_options::skip_permission_denied, ec );
+ 			const std::filesystem::recursive_directory_iterator end;
+ 			while ( !ec && it != end ) {
+ 				std::error_code stEc;
+ 				const std::filesystem::file_status st = it->symlink_status( stEc );
+ 				if ( !stEc && !std::filesystem::is_symlink( st ) ) {
+-					if ( std::filesystem::is_regular_file( st ) ) {
++					if ( std::filesystem::is_regular_file( st ) && UserStorage_IsCacheFile( root, it->path() ) ) {
+ 						std::error_code szEc;
+ 						const uintmax_t sz = it->file_size( szEc );
+ 						filesToRemove.push_back( it->path() );
+ 						fileBytes.push_back( szEc ? 0 : sz );
+-					} else if ( std::filesystem::is_directory( st ) ) {
+-						dirsToPrune.push_back( it->path() );
+ 					}
+ 				}
+ 				it.increment( ec );
+@@ -562,11 +580,6 @@ bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult ) {
+ 					outResult.filesSkipped++;
  				}
  			}
- 			it.increment( ec );
-@@ -450,11 +468,6 @@ bool UserStorage_ClearCache( userStorageCacheClearResult_t &outResult ) {
- 				outResult.filesSkipped++;
- 			}
- 		}
 -
--		for ( size_t d = dirsToPrune.size(); d > 0; --d ) {
--			std::error_code rmEc;
--			(void)std::filesystem::remove( dirsToPrune[d - 1], rmEc );
--		}
- 	}
- 	return true;
- }
+-			for ( size_t d = dirsToPrune.size(); d > 0; --d ) {
+-				std::error_code rmEc;
+-				(void)std::filesystem::remove( dirsToPrune[d - 1], rmEc );
+-			}
+ 		} catch ( const std::exception & ) {
+ 			outResult.filesSkipped++;
+ 		}
 diff --git a/src/ui/RenderingSettings.cpp b/src/ui/RenderingSettings.cpp
 index 473e2bb..1827a2d 100644
 --- a/src/ui/RenderingSettings.cpp
@@ -5031,10 +5036,19 @@ index 90ec8c6..29d1f39 100644
      "settings_window_height": "#str_233083",
      "settings_display_mode": "#str_233084",
 diff --git a/tools/ui/retained_touch.py b/tools/ui/retained_touch.py
-index d2dfcc0..83ec88c 100644
+index dc8571d..61aef41 100644
 --- a/tools/ui/retained_touch.py
 +++ b/tools/ui/retained_touch.py
-@@ -798,7 +798,7 @@ HUB_CHEVRONS = {
+@@ -54,7 +54,7 @@ VALUE_ROOM_DP = 148.0      # value column room in touch settings rows
+ # The settings dialogs (VR SETUP, FILES & STORAGE, VR PROFILE) are built a row
+ # and 10 dp either side wide inside touch_geometry(); on a 360 dp portrait
+ # phone they stand MODAL_EDGE_DP in from its edges.
+-SETTINGS_MODALS = ("vrSetupModal", "storageModal", "vrProfileModal")
++SETTINGS_MODALS = ("storageModal",)
+ MODAL_DP = ROW_W_DP + 20
+ MODAL_EDGE_DP = (360 - MODAL_DP) / 2
+ TOUCH_PAGES = {"game": "touch_game", "controls": "touch_controls", "audio": "touch_audio", "system": "touch_system",
+@@ -804,7 +804,7 @@ HUB_CHEVRONS = {
  # Each menu level's column: its title, the controls it twins in reading
  # order, and the composition it sets aside.
  PAUSE = (None, ["nav_resume", "nav_savegame", "nav_loadgame", "nav_restart", "nav_objectives", "nav_settings", "nav_quit",
@@ -5043,45 +5057,24 @@ index d2dfcc0..83ec88c 100644
  HUB = ["content", "titles", "prompts"]
  MENUS = {
      "title": (None, ["nav_continue", "nav_singleplayer", "nav_loadgame", "nav_multiplayer", "nav_settings", "link_mods",
-@@ -1085,7 +1085,6 @@ def touch_geometry():
-     import retained_mp_preferences
+@@ -1095,7 +1095,6 @@ def touch_geometry():
      import retained_settings_rows
+     import retained_storage
      import retained_system
 -    import retained_vr
      values = {
          "COLUMN_W": ROW_W_DP / U, "ROW_PITCH": ROW_H_DP / U, "FINE_STEPS": float("inf"),
          "NOTE_W": ROW_W_DP - 29, "TOUCH_MARKS": True, "TOUCH_PAIR_PLAIN": True,
-@@ -1093,7 +1092,7 @@ def touch_geometry():
-         "CHOICE_SCROLL_W": 10.0, "TOUCH_CHOICE_POPUP": True,
+@@ -1103,7 +1102,7 @@ def touch_geometry():
+         "CHOICE_SCROLL_W": 10.0, "TOUCH_CHOICE_POPUP": True, "MODAL_W": MODAL_DP,
      }
      saved = []
--    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_vr, retained_system,
-+    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_system,
-                    retained_mp_preferences, retained_mp_menus, retained_create_server):
+-    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_vr, retained_storage,
++    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_storage,
+                    retained_system, retained_mp_preferences, retained_mp_menus, retained_create_server):
          for name, value in values.items():
              if hasattr(module, name):
-@@ -1199,7 +1198,7 @@ def touch_footer(ident: str, message: dict, action: dict, *, theme: TouchTheme =
- 
- 
- def _adapt_touch_overlays(doc: Document, overlays: list, theme: TouchTheme) -> None:
--    """Make desktop-authored overlays (confirmation, discard, vrSetupModal,
-+    """Make desktop-authored overlays (confirmation, discard, storageModal,
-     controllerTestModal, weaponOrderModal) fit cleanly on 360 dp portrait phones
-     in no-canvas touch documents without horizontal clipping."""
-     for modal in overlays:
-@@ -1237,9 +1236,9 @@ def _adapt_touch_overlays(doc: Document, overlays: list, theme: TouchTheme) -> N
-         dialog["properties"]["flex-shrink"] = number(0)
-         if dlg_w > 336:
-             # Wrap oversized desktop canvas dialogs (e.g. controllerTestModal 620 dp,
--            # weaponOrderModal 600 dp, vrSetupModal 490 dp) in a horizontally
-+            # weaponOrderModal 600 dp, storageModal) in a horizontally
-             # scrolling container or clamp cleanly where rows fit 328 dp.
--            if ident in ("vrSetupModal", "storageModal", "vrProfileModal"):
-+            if ident == "storageModal":
-                 # Setup/storage rows were already built at ROW_W_DP (328 dp) inside touch_geometry()!
-                 # Fit the card neatly to 356 dp max-width: 100%.
-                 new_w = ROW_W_DP + 20
-@@ -1272,8 +1271,6 @@ def touch_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, ove
+@@ -1276,8 +1275,6 @@ def touch_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, ove
      scrolling responsive flow of ROW_W_DP (328 dp) rows (1-up at 360 dp, 2-up
      on wider landscape phones and tablets)."""
      sizes = Sizes(None)

@@ -835,30 +835,19 @@ index 293f79e..30bc847 100644
  	bool				deferredServerInfo;			// connected; the game-init message brings the server info
  	int					serverId;					// server identification
 diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
-index 81664c4..f05d10e 100644
+index d54ecc8..fb8a108 100644
 --- a/src/framework/async/AsyncNetwork.cpp
 +++ b/src/framework/async/AsyncNetwork.cpp
-@@ -96,8 +96,10 @@ idCVar				idAsyncNetwork::master1( "net_master1", "", CVAR_SYSTEM | CVAR_ARCHIVE
- idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE, "2nd master server address" );
- idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
- idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE, "4th master server address" );
-+idCVar				idAsyncNetwork::masterCustom( "net_masterCustom", OPENQ4_MASTER_HOST ":" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "community master server address, asked for the server list and sent heartbeats like net_master1-4 (empty to disable)" );
+@@ -99,6 +99,7 @@ idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE
+ idCVar				idAsyncNetwork::masterCustom( "net_masterCustom", OPENQ4_MASTER_HOST ":" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "community master server address, asked for the server list and sent heartbeats like net_master1-4 (empty to disable)" );
  idCVar				idAsyncNetwork::retailMaster( "net_retailMaster", "master.quakehub.net:" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "retail protocol 2.85 master server address" );
  idCVar				idAsyncNetwork::clientRetail285( "net_clientRetail285", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT, "1 while connected or reloading into a retail 1.4.2 (protocol 2.85) server" );
 +idCVar				idAsyncNetwork::clientOpenQ4242( "net_clientOpenQ4242", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT, "1 while connected or reloading into an openQ4 0.15.0 (protocol 2.42) server" );
  idCVar				idAsyncNetwork::LANServer( "net_LANServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "config LAN games only - affects clients and servers" );
  idCVar				idAsyncNetwork::serverReloadEngine( "net_serverReloadEngine", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "perform a full reload on next map restart (including flushing referenced pak files) - decreased if > 0" );
  idCVar				idAsyncNetwork::serverAllowServerMod( "net_serverAllowServerMod", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "allow server-side mods" );
-@@ -200,6 +202,7 @@ void idAsyncNetwork::Init( void ) {
- 	masters[2].var = &master2;
- 	masters[3].var = &master3;
- 	masters[4].var = &master4;
-+	masters[5].var = &masterCustom;
- 	memset( &retailMasterEntry, 0, sizeof( retailMasterEntry ) );
- 	retailMasterEntry.var = &retailMaster;
- 
 diff --git a/src/framework/async/AsyncNetwork.h b/src/framework/async/AsyncNetwork.h
-index 1a689f7..59e06e3 100644
+index bbecad2..59e06e3 100644
 --- a/src/framework/async/AsyncNetwork.h
 +++ b/src/framework/async/AsyncNetwork.h
 @@ -48,6 +48,8 @@ DOOM III gold:	33
@@ -870,20 +859,8 @@ index 1a689f7..59e06e3 100644
  const int ASYNC_PROTOCOL_RETAIL_MINOR	= 85;
  const int ASYNC_PROTOCOL_RETAIL_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_RETAIL_MINOR;
  #define MAJOR_VERSION(v) ( v >> 16 )
-@@ -63,7 +65,7 @@ const int MAX_USERCMD_RELAY			= 10;
- 
- // index 0 is hardcoded to be the idnet master
- // which leaves 4 to user customization
--const int MAX_MASTER_SERVERS		= 5;
-+const int MAX_MASTER_SERVERS		= 6;
- 
- const int MAX_NICKLEN				= 32;
- 
-@@ -230,8 +232,10 @@ public:
- 	static idCVar			master2;						// 2nd master server
- 	static idCVar			master3;						// 3rd master server
- 	static idCVar			master4;						// 4th master server
-+	static idCVar			masterCustom;					// community master server
+@@ -233,6 +235,7 @@ public:
+ 	static idCVar			masterCustom;					// community master server
  	static idCVar			retailMaster;
  	static idCVar			clientRetail285;
 +	static idCVar			clientOpenQ4242;
@@ -988,21 +965,6 @@ index 1199bda..2ec793a 100644
  
  // Engine only: a campaign remount (idCommonLocal::RemountCampaign) changes the
  // search path under a running engine. ReleaseModuleDecls frees the decls the
-diff --git a/src/framework/licensee.h b/src/framework/licensee.h
-index e88e547..9c6818b 100644
---- a/src/framework/licensee.h
-+++ b/src/framework/licensee.h
-@@ -90,6 +90,10 @@
- // RAVEN END
- 
- // default idnet master port
-+#ifndef OPENQ4_MASTER_HOST
-+	#define OPENQ4_MASTER_HOST			"master.akacross.com"
-+#endif
-+
- #ifndef IDNET_MASTER_PORT
- 	#define IDNET_MASTER_PORT			"27650"
- #endif
 diff --git a/src/game/Game_local.h b/src/game/Game_local.h
 index d33f8ab..3aeb5db 100644
 --- a/src/game/Game_local.h

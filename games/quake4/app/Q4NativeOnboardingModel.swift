@@ -637,7 +637,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   var inUseLabel: String? { nonEmpty(status["in_use_label"]) }
   var resolvedBasePath: String? { nonEmpty(status["data"]) ?? inUsePath }
   var depotDir: String? { nonEmpty(status["depot_dir"]) }
-  var openQ4Commit: String { nonEmpty(status["openq4_commit"]) ?? "0416c1e5" }
+  var openQ4Commit: String { nonEmpty(status["openq4_commit"]) ?? "846507f8" }
   var bundledSourceDir: String? {
     if let s = nonEmpty(status["bundle_source_dir"]) { return s }
     if let res = Bundle.main.resourceURL {
