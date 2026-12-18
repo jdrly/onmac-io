@@ -113,7 +113,7 @@ describe('llms.txt generators', () => {
     };
 
     const q4Summary = renderQuakeGameLlms({ ...baseOpts, id: 'quake4', releases: [] }, 'summary');
-    assert.match(q4Summary, /macOS 15 or later/);
+    assert.match(q4Summary, /macOS 26\.5 or later/);
     assert.match(q4Summary, /Coming soon \(planned v1\.0\.0\)/);
     assert.match(q4Summary, /https:\/\/quake1\.onmac\.io\//);
     assert.doesNotMatch(q4Summary, /\[Quake 4 on Mac\]\(https:\/\/quake4\.onmac\.io\/\)/);
@@ -169,7 +169,7 @@ describe('structured data', () => {
     assert.deepEqual(types, ['WebSite', 'Person', 'SoftwareApplication', 'BreadcrumbList', 'FAQPage']);
 
     const app = graph.find((n) => n['@type'] === 'SoftwareApplication')!;
-    assert.equal(app.operatingSystem, 'macOS 15 or later, Apple Silicon (arm64)');
+    assert.equal(app.operatingSystem, 'macOS 26.5 or later, Apple Silicon (arm64)');
     assert.equal(app.processorRequirements, 'Apple Silicon (arm64)');
     assert.equal(app.downloadUrl, sampleRelease.dmgUrl);
     assert.equal(app.releaseNotes, sampleRelease.url);
