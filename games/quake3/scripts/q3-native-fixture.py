@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 QL on Mac contributors
-"""Generate and audit a zero-retail synthetic Quake III Arena fixture."""
 
 from __future__ import annotations
 
