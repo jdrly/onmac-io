@@ -1,5 +1,4 @@
 #!/bin/zsh
-# Source, patch, isolation, and sandbox invariant tests for Quake 1 Metal (q1mtl).
 set -uo pipefail
 repo="${0:A:h:h}"
 shared="${repo:h}/shared"

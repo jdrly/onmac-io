@@ -1,6 +1,4 @@
 #!/bin/zsh
-# Headless sandbox tests for scripts/q1-metal.zsh bundle packaging, FirstStart reuse, and Q1 data discovery.
-# Runnable on Linux and macOS without real pak files, network access, Wine, or a display.
 set -uo pipefail
 here="${0:A:h}"
 repo="${here:h}"
