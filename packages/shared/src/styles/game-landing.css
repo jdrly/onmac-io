@@ -60,10 +60,14 @@
   display:flex;flex-direction:column;justify-content:end;isolation:isolate;
   position:relative;overflow:hidden;padding:28px 32px;
 }
-.mode img,.mode::after,.mode::before {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.mode img {object-fit:cover;z-index:-2;transition:transform .65s cubic-bezier(.15,.7,.25,1)}
-.mode::before {content:"";z-index:-1;background:linear-gradient(transparent 30%,#090709d9 75%,#090709)}
-.mode::after {content:"";background:var(--surround) center/100% 100% no-repeat}
+.mode picture,.discord-invite picture,.mode picture::after,.discord-invite picture::after,
+.mode img,.discord-invite img,.mode::after,.discord-invite::after {
+  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+}
+.mode picture,.discord-invite picture {z-index:-1;clip-path:var(--frame-clip)}
+.mode::after,.discord-invite::after {content:"";background:var(--surround) center/100% 100% no-repeat}
+.mode img {object-fit:cover;transition:transform .65s cubic-bezier(.15,.7,.25,1)}
+.mode picture::after {content:"";background:linear-gradient(transparent 30%,#090709d9 75%,#090709)}
 .mode span {font-size:16px;letter-spacing:.095em;color:var(--accent)}
 .mode h3 {font-size:40px;line-height:1.13}
 .mode p {max-width:52ch;margin-top:7px;line-height:1.36;letter-spacing:-.01em;color:#e4dfda;text-wrap:balance}
@@ -131,13 +135,20 @@
 .record-actions .btn {flex:0 0 206px;min-height:50px;font-size:19px}
 .record-actions a:not(.btn) {gap:6px;color:var(--accent)}
 #community {padding:38px 0 45px}
-.slipgate #gameplay .clip {display:block;width:100%;margin-top:26px}
+.slipgate #gameplay .clip {position:relative;display:block;width:100%;margin-top:26px}
 .slipgate #gameplay .poster,.slipgate #media {aspect-ratio:16/9}
-.slipgate #gameplay .poster {margin:0;clip-path:none}
+.slipgate #gameplay .poster {margin:0;clip-path:var(--monitor-clip)}
+.slipgate #gameplay .poster::after {display:none}
+.slipgate #gameplay .clip::after {
+  content:"";position:absolute;inset:0;pointer-events:none;background:var(--monitor) center/100% 100% no-repeat;
+}
+.slipgate #gameplay .clip:is(:hover,:focus-visible)::after {filter:brightness(1.35)}
 .slipgate #gameplay img,.slipgate #media img {inset:0;width:100%;height:100%;object-fit:cover;object-position:72% center}
 .slipgate #gameplay svg {color:var(--accent)}
 .slipgate dialog {width:min(92vw,1350px,calc((100dvh - 100px) * 16 / 9))}
 .slipgate #media {border-radius:0;padding:0}
+.slipgate #media:has(img) {background:none}
+.slipgate #media img {clip-path:var(--monitor-clip);background:#050505}
 .slipgate #media :is(video,img) {display:block;max-height:none}
 .slipgate #media video {width:100%;height:100%;object-fit:contain}
 .slipgate #media:has(video)::after {display:none}
@@ -149,14 +160,10 @@
   display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
   padding:36px;color:var(--ink);
 }
-.discord-invite img,.discord-invite::before,.discord-invite::after {
-  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+.discord-invite img {object-fit:cover;object-position:72% center}
+.discord-invite picture::after {
+  content:"";background:linear-gradient(90deg,#080605e0,#0806058f 44%,transparent 78%);
 }
-.discord-invite img {object-fit:cover;object-position:72% center;z-index:-2}
-.discord-invite::before {
-  content:"";z-index:-1;background:linear-gradient(90deg,#080605e0,#0806058f 44%,transparent 78%);
-}
-.discord-invite::after {content:"";background:var(--surround) center/100% 100% no-repeat}
 .discord-invite h3 {font-size:38px;color:var(--ink)}
 .discord-invite p {margin:9px 0 24px;max-width:266px;line-height:1.42;color:#e4dfda;text-wrap:balance}
 .discord-invite .btn {width:188px;min-height:50px;flex:none;font-size:19px}
@@ -177,7 +184,7 @@
 @media(max-width:1060px) {
   .community-links {gap:22px}
   .discord-invite {padding:22px;min-height:233px}
-  .discord-invite::before {background:linear-gradient(90deg,#080605fa,#080605b5 47%,transparent)}
+  .discord-invite picture::after {background:linear-gradient(90deg,#080605fa,#080605b5 47%,transparent)}
   .discord-invite h3 {font-size:30px}
   .discord-invite p {font-size:14px;max-width:180px;margin-bottom:16px}
   .discord-invite .btn {width:162px;min-height:46px}

@@ -224,7 +224,9 @@ const sections: [string, string][] = [
           {
             modes.map(([image, type, title, description]) => (
               <div class="mode">
-                <img src={image} loading="lazy" alt="" />
+                <picture>
+                  <img src={image} loading="lazy" alt="" />
+                </picture>
                 <span>{type}</span>
                 <h3>{title}</h3>
                 <p>{description}</p>
@@ -240,7 +242,9 @@ const sections: [string, string][] = [
         <h2 id="community-title">Join the community</h2>
         <div class="community-links">
           <a class="discord-invite" href={discord.url}>
-            <img src={art.invite} alt="" loading="lazy" />
+            <picture>
+              <img src={art.invite} alt="" loading="lazy" />
+            </picture>
             <h3>{discord.name}</h3>
             <p>{discord.text}</p>
             <span class="btn hot">
