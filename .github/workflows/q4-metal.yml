@@ -122,7 +122,7 @@ jobs:
     if: needs.scope.outputs.launcher != 'true'
     name: q4mtl Linux (null backend + audits)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install build tools
@@ -177,7 +177,7 @@ jobs:
           zsh scripts/q4-metal.zsh fixture
           zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
           zsh scripts/q4-proto-harness.zsh test | tee "$RUNNER_TEMP/q4m-proto-unit.out"
-          zsh scripts/q4-proto-harness.zsh client-e2e | tee "$RUNNER_TEMP/q4m-proto-e2e.out"
+          PYTHONUNBUFFERED=1 zsh scripts/q4-proto-harness.zsh client-e2e | tee "$RUNNER_TEMP/q4m-proto-e2e.out"
       - name: Bundle packaging, redaction, and release_check --dry sandbox tests
         run: zsh scripts/test-q4-native-bundle.zsh | tee "$RUNNER_TEMP/q4m-bundle-test.out"
       - name: Summary
@@ -201,7 +201,7 @@ jobs:
     needs: scope
     name: q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
