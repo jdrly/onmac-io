@@ -1,4 +1,4 @@
 import type { APIRoute } from 'astro';
-import { createHubLlmsResponse } from '@onmac/shared';
+import { hubOverview } from '../llms';
 
-export const GET: APIRoute = () => createHubLlmsResponse('full');
+export const GET: APIRoute = () => hubOverview('full');

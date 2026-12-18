@@ -1,6 +1,7 @@
 {
   "name": "onmac.io",
   "short_name": "onmac.io",
+  "description": "My favorite PC games ported to macOS.",
   "start_url": "/",
   "display": "browser",
   "background_color": "#0b0b0c",
