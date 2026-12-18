@@ -114,6 +114,8 @@ jobs:
         run: zsh scripts/test-ql-native-bundle.zsh
       - name: Build SDL3 + ioquakezero (USE_METAL=1) and run linkage/symbol/-MD audits
         run: zsh scripts/ql-native.zsh build
+      - name: I verify incremental renderer API rebuilds and 4K offscreen startup with dummy SDL
+        run: zsh scripts/test-ql-native-offscreen.zsh
       - name: Verify mtl_vk.h shim sync against upstream vk.h
         run: zsh scripts/check-mtl-shim.zsh
       - name: Verify 81-variant MSL shader manifest and GLSL/MSL bindings
@@ -322,6 +324,9 @@ jobs:
       - name: Build SDL3 + ioquakezero (USE_METAL=1, arm64) and assemble signed QuakeLive.app
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/ql-native.zsh build
+      - name: I verify incremental renderer API rebuilds and 4K offscreen startup with dummy SDL
+        if: needs.scope.outputs.launcher != 'true'
+        run: zsh scripts/test-ql-native-offscreen.zsh
       - name: Verify mtl_vk.h shim sync against upstream vk.h
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/check-mtl-shim.zsh
