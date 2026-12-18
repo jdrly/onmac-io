@@ -27,7 +27,6 @@ refcfg_t r_config;
 
 unsigned r_registration_sequence;
 
-// regular variables
 cvar_t *gl_partscale;
 cvar_t *gl_partstyle;
 cvar_t *gl_beamstyle;
@@ -61,7 +60,6 @@ cvar_t *gl_bloom;
 cvar_t *gl_swapinterval;
 static cvar_t *gl_multisamples;
 
-// development variables
 cvar_t *gl_znear;
 cvar_t *gl_drawworld;
 cvar_t *gl_drawentities;
