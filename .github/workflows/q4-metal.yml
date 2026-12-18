@@ -31,6 +31,7 @@ defaults:
 
 env:
   CCACHE_COMPILERCHECK: content
+  Q4M_CCACHE_MAXSIZE: 512M
 
 jobs:
   scope:
@@ -171,14 +172,18 @@ jobs:
         run: |
           source scripts/q4-metal.zsh status
           enable_ccache "$Q4M_SRC"
-          ccache --zero-stats
+          ccache --cleanup --zero-stats
           echo "CCACHE_MAXSIZE=$CCACHE_MAXSIZE" >> "$GITHUB_ENV"
 
-          legacy_recipe=1dc4da351bc0afd54682b014cbfb421b74057f81bbf194df3c62b62b17faa0aa
-          recipe=$(sed -nE '/^OPENQ4_COMMIT=/p; /^(prepare_mirror|cmd_deps|build_deps)\(\) \{$/,/^\}$/p' scripts/q4-metal.zsh | sha256_of -)
+          legacy_recipe=9ca82e838ecc4aa0473e8f8448c550b3b387879936dc47bcd7fdc10ed8662e90
+          recipe=$(sed -nE '
+            /^(OPENQ4_URL|OPENQ4_COMMIT|SDL3_VER|OPENAL_VER)=/p
+            /^typeset -a Q4M_(SPARSE_PATTERNS|GENERATED_UI_FILES)=\($/,/^\)$/p
+            /^(prepare_mirror|cmd_deps|build_deps)\(\) \{$/,/^\}$/p
+          ' scripts/q4-metal.zsh | sha256_of -)
           saved="$Q4M_CACHE_DIR/deps/.recipe"
           if [[ "$(cat "$saved" 2>/dev/null || echo "$legacy_recipe")" != "$recipe" ]]; then
-            rm -rf "$Q4M_CACHE_DIR"/{deps,openq4.git}
+            rm -rf "$Q4M_CACHE_DIR"/{deps,openq4.git,tarballs}
           fi
           mkdir -p "$Q4M_CACHE_DIR/deps"
           print -r -- "$recipe" > "$saved"
