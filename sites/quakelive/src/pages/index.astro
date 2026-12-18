@@ -1,8 +1,7 @@
 ---
 import '../styles/global.css';
-import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
-import { sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
+import { quakeClipUrl, sortReleasesDesc, type ReleaseItem } from '@onmac/shared';
 import GameLanding from '@onmac/shared/components/GameLanding.astro';
 import { siteData } from '../data.ts';
 
@@ -10,9 +9,7 @@ const entries = await getCollection('releases');
 const releases: ReleaseItem[] = sortReleasesDesc(
   entries.map((e) => ({ id: e.id, ...e.data })),
 );
-const video = existsSync(new URL('../../public/clips/quakelive.mp4', import.meta.url))
-  ? '/clips/quakelive.mp4'
-  : '';
+const video = quakeClipUrl('quakelive');
 ---
 
 <GameLanding
