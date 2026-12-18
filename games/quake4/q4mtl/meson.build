@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Native Metal 3 renderer module (renderer-mtl_<arch>) for openQ4.
 
 renderer_mtl_sources = renderer_mtl_shared_sources + files(
   'q4m_module.cpp',

@@ -87,4 +87,4 @@ q4m_stencil_op_t q4m_state_stencil_op_from_gl( unsigned int glOp );
 }
 #endif
 
-#endif /* !__Q4M_STATE_H__ */
+#endif

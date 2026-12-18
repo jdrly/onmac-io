@@ -1144,9 +1144,6 @@ static uint32_t Q4M_StaticGeo_StreamLookup( const vertCache_t *cache, const void
 	return entry.handle;
 }
 
-// Only active during the read-only walk of a single view's interactions.
-// The source arena cannot recycle storage during this walk. Separate keys
-// matter: two lights may share vertices but clip to different index lists.
 struct DynamicStream {
 	const void *source;
 	size_t bytes;
@@ -3864,4 +3861,4 @@ bool Q4M_CmdList_ReadPixels( int x, int y, int width, int height, void *pixels, 
 	return ok;
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

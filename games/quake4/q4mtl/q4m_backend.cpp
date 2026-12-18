@@ -147,4 +147,4 @@ void RB_ExecuteBackEndCommands( const emptyCommand_t *cmds ) {
 		c_copyRenders, c_specialEffects, c_renderTargetOps );
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

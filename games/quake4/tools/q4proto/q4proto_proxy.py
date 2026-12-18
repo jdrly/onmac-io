@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Quake 4 retail protocol 2.85 bidirectional UDP decoding proxy and inspector."""
 
 from __future__ import annotations
 
@@ -137,7 +136,7 @@ REDACTED = "<REDACTED>"
 
 
 class ProtocolError(ValueError):
-    """Raised when a packet, channel stream, or demo container is malformed."""
+    pass
 
 
 def u32_hex(value: int) -> str:
@@ -150,7 +149,6 @@ def to_i32(value: int) -> int:
 
 
 class BitWriter:
-    """LSB-first bit writer matching id Tech 4 idBitMsg."""
 
     def __init__(self) -> None:
         self._buf = bytearray()
@@ -258,7 +256,6 @@ class BitWriter:
 
 
 class BitReader:
-    """LSB-first bit reader matching id Tech 4 idBitMsg."""
 
     def __init__(self, data: bytes, offset: int = 0) -> None:
         self._data = data
@@ -370,7 +367,6 @@ class BitReader:
 
 
 def encode_zero_run(data: bytes) -> bytes:
-    """idCompressor_RunLength_ZeroBased with 3-bit words, LSB-first."""
     total_bits = len(data) * 8
     words: list[int] = []
     bit = 0
@@ -412,7 +408,6 @@ def encode_zero_run(data: bytes) -> bytes:
 
 
 def decode_zero_run(data: bytes, out_size: int) -> bytes:
-    """Decode idCompressor_RunLength_ZeroBased with 3-bit words, LSB-first."""
     if out_size < 0 or out_size > MAX_MESSAGE_SIZE:
         raise ProtocolError(f"invalid zero-run output size {out_size}")
     in_bits = len(data) * 8
@@ -738,7 +733,6 @@ def _parse_pure_list(data: bytes, offset: int) -> dict[str, Any]:
 
 
 def decode_oob(packet: bytes, sanitize: bool = True) -> dict[str, Any]:
-    """Decode any id Tech 4 / Quake 4 1.4.2 out-of-band datagram."""
     if len(packet) < 3:
         raise ProtocolError("OOB packet too short")
     pkt_id = struct.unpack_from("<h", packet, 0)[0]
@@ -1037,7 +1031,6 @@ def pack_retail_channel_message(
     reliables: list[tuple[int, bytes]],
     unreliable_payload: bytes,
 ) -> list[bytes]:
-    """Encode a 1.4.2 retail channel message into one or more UDP datagrams."""
     if sequence <= 0 or sequence >= FRAGMENT_BIT:
         raise ValueError(f"invalid channel sequence {sequence}")
 
@@ -1378,7 +1371,6 @@ def decode_unreliable_body(direction: str, payload: bytes) -> dict[str, Any]:
 
 @dataclass
 class RetailChannelDecoder:
-    """Stateful 1.4.2 retail channel decoder for one direction (c2s or s2c)."""
 
     direction: str
     expected_id: Optional[int] = None
@@ -1584,7 +1576,6 @@ class _DemoReader:
 
 
 def parse_ndmo85(data: bytes, decode_packets: bool = True, sanitize: bool = True) -> dict[str, Any]:
-    """Parse a retail Quake 4 1.4.2 .ndmo85 network demo header and optional packet stream."""
     r = _DemoReader(data)
     if len(data) < 16 or r.i32() != NDMO_IDENT:
         raise ProtocolError("not a Quake 4 network demo")
@@ -1833,7 +1824,6 @@ def parse_ndmo85(data: bytes, decode_packets: bool = True, sanitize: bool = True
 
 
 class Q4ProtoSessionDecoder:
-    """Bidirectional session tracker pairing c2s and s2c channel decoders."""
 
     def __init__(self, sanitize: bool = True, strict_retail_c2s: bool = True) -> None:
         self.sanitize = sanitize
@@ -1873,7 +1863,6 @@ class Q4ProtoSessionDecoder:
 
 
 class Q4ProtoUDPProxy:
-    """Bidirectional UDP proxy that forwards and decodes protocol 2.85 traffic."""
 
     def __init__(
         self,
@@ -1963,7 +1952,6 @@ class Q4ProtoUDPProxy:
 
 
 def summarize_q4pcap(path: Path) -> dict[str, Any]:
-    """Summarize a recorded .q4pcap JSONL capture file."""
     total = 0
     by_direction: dict[str, int] = {}
     oob_commands: dict[str, int] = {}

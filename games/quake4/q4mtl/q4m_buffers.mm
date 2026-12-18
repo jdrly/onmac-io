@@ -445,4 +445,4 @@ void Q4M_Backend_WaitUploads( void ) {
 	}
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

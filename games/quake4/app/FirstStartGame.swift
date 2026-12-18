@@ -1,22 +1,18 @@
-// The two games that run natively and ask, at their first start, which game files to play
-// with: Quake and Quake II. What differs between them in the first-start window is here: the
-// name, the colours, the art, and the words for each of the three sources.
-
 import SwiftUI
 
 struct NativeGame {
-  let id: String              // quake, quake2: what the app's first-start.conf names
+  let id: String
   let name: String
   let theme: Theme
   let header: HeaderArt
-  let stage: StageArt         // the game inside the pack's window
-  let steamTitle: String      // "Steam's Quake"
-  let steamDetail: String     // what Steam's copy is, once it is found
-  let folderTitle: String     // "A folder with pak1.pak"
-  let folderFile: String      // the file such a folder has to hold
-  let freeTitle: String       // "The shareware"
+  let stage: StageArt
+  let steamTitle: String
+  let steamDetail: String
+  let folderTitle: String
+  let folderFile: String
+  let freeTitle: String
   let freeDetail: String
-  let freeBusy: String        // the status in Play's place while the free files download
+  let freeBusy: String
 
   var unofficial: String {
     "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC."
@@ -26,8 +22,6 @@ struct NativeGame {
     [quake, quake2].first { $0.id == id }
   }
 
-  // The header's picture and wordmark are windows onto Steam's library art (docs/design-assets):
-  // each `image` is where the whole file lies behind its box.
   static let quake = NativeGame(
     id: "quake", name: "Quake", theme: .q1,
     header: HeaderArt(

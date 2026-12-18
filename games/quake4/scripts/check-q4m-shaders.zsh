@@ -1,10 +1,5 @@
 #!/bin/zsh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Static MSL 3.1 shader, ABI layout, Meson wiring, and 3-tier variant manifest audit for q4-metal.
-#
-#   scripts/check-q4m-shaders.zsh
-#   scripts/check-q4m-shaders.zsh --keys <keylog>
-#   scripts/check-q4m-shaders.zsh --keys-only <keylog>
 set -euo pipefail
 
 repo="${0:A:h:h}"

@@ -1,90 +1,106 @@
-# Quake 4 Native
+# Quake 4 Native for macOS
+
+Native Apple Silicon macOS port of [Quake 4](https://store.steampowered.com/app/2210/) combining pinned [openQ4](https://github.com/themuffinator/openQ4) (`846507f8`), the direct Metal 3 renderer [`q4mtl`](q4mtl/README.md), and a unified SwiftUI launcher (Apple Silicon only).
 
 ![Quake 4](docs/design-assets/q4-steam-library-hero.jpg)
 
-Play [Quake 4](https://store.steampowered.com/app/2210/) natively on an Apple silicon Mac running
-macOS 15.0 or later. Pinned [openQ4](https://github.com/themuffinator/openQ4) runs as a native
-arm64 app with [q4mtl](q4mtl/README.md), a direct Metal 3 renderer with all shader variants
-precompiled into `q4mtl.metallib` at build time. It runs without OpenGL, `glmt`, Vulkan or
-MoltenVK, ANGLE, Wine, or Rosetta.
+## Requirements
 
-This is an unofficial fan project. Neither id Software nor Bethesda makes, endorses, or supports
-it. Quake 4 is a trademark of id Software LLC, Steam of Valve Corporation, and Mac of Apple Inc.
-The app contains no retail game data.
+- Apple Silicon Mac (`arm64`) only; runs natively without OpenGL, `glmt`, Vulkan, MoltenVK, ANGLE, Wine, or Rosetta.
+- `macOS 15.0` (Sequoia) or later.
+- Your own retail copy of Quake 4 (`q4base/pak001.pk4` through `pak022.pk4` and a base language archive such as `zpak_english.pk4`) from Steam, GOG, or an existing install.
+- Zero copyrighted game assets are bundled in this repository or the packaged app.
 
-## Install and play
+## Install & Setup
 
-Look for `Quake-4-Native-1.0.0.dmg` on the
-[releases page](https://github.com/jdrly/onmac-io/releases). Drag **Quake 4 Native** to
-Applications and open it. The setup window imports your retail `q4base` files without Wine:
+- Download signed `Quake-4-Native-1.0.0.dmg` from [quake4.onmac.io](https://quake4.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake4-v1.0.0`), drag **Quake 4 Native** to `/Applications`, and open it.
+- Import your retail `q4base` files in the first-run SwiftUI launcher without Wine:
+  - **macOS Steam:** detects a macOS Steam Library copy or guides you through `download_depot 2210 2211` and `download_depot 2210 2213` in the Steam console, watching until `pak001.pk4` through `pak022.pk4` and the language archive complete and cloning them into the app store.
+  - **Existing install or folder:** detects existing CrossOver or Wine bottles read-only, or accepts any Quake 4 folder, `q4base` folder, or `pak001.pk4` (also importing optional sibling `q4mp/` and `q4max/` `.pk4` files if present).
+- **Starter Config & Config Import:** open **Settings > Config** to open the config folder, apply **Starter Config** (competitive defaults with a dated backup of existing configs while preserving binds, sensitivity, name, clan, and passwords), or import a Quake 4 or Q4Max `.cfg` file or folder (translating legacy Q4Max cvars and stripping incompatible renderer or Windows cvars).
+- **Launch options & diagnostics:** choose a frame cap (`240` FPS default, `125`, `Uncapped`, or `Config`), toggle the Metal **Performance HUD** or **Skip launcher on startup** (hold Option while launching to reopen it), and use **Collect Logs** to save a local redacted diagnostic ZIP to your Desktop.
+- **Updates:** EdDSA-signed in-app updates via [Sparkle](https://sparkle-project.org/) (`https://quake4.onmac.io/appcast.xml`, checked daily in the background and installed on user confirmation).
+- Game data, configs, and backups live under `~/Library/Application Support/Quakes on Mac/games/quake4/`; Metal pipeline caches live under `~/Library/Caches/cz.jandrly.quake4native/`; logs go to `~/Library/Logs/Quakes on Mac/`.
 
-- **macOS Steam:** detects a macOS Steam Library copy or guides you through
-  `download_depot 2210 2211` and `download_depot 2210 2213` in Steam's console, watching until
-  `pak001.pk4` through `pak022.pk4` and the language archive complete and cloning them into the
-  app's store.
-- **Existing install or folder:** detects existing CrossOver or Wine bottles read-only, or accepts
-  any Quake 4 folder, `q4base` folder, or `pak001.pk4`.
+## Features
 
-Click **Play**. The compiled C launcher (`Contents/MacOS/launch`) enables macOS Game Mode
-automatically and caches compiled Metal pipelines in `MTLBinaryArchive` under
-`~/Library/Caches/cz.jandrly.quake4native/`. Hold Option while opening the app to reopen the
-launcher when skip-on-startup is enabled.
+- **Pinned upstream engine:** [`themuffinator/openQ4`](https://github.com/themuffinator/openQ4) pinned at `846507f8` (`846507f844ec6df2b13b8b62cc8a5c8091fc2e57`) with 51 patches under `patches/openq4/`, dynamically linked Metal-only [SDL3](https://github.com/libsdl-org/SDL) `3.4.18`, and [OpenAL Soft](https://openal-soft.org/) `1.25.2`.
+- **Direct Metal 3 renderer ([`q4mtl`](q4mtl/README.md)):** native `renderer-mtl_arm64.dylib` with all 56 MSL 3.1 shader functions precompiled into `q4mtl.metallib` (zero runtime shader compilation), `MTLBinaryArchive` disk caching, in-place Apple Silicon tile gamma, 2x/4x MSAA, and an async hardware blit presenter.
+- **MetalFX & Retina display polish:** native Retina fullscreen, dynamic resolution scaling with Apple MetalFX spatial upscaling (`r_rendererDynamicResolution 1`), and frame-pacing hysteresis.
+- **Multiplayer & Q4Max compatibility:** native `openQ4` (`2.42`/`2.43`) and retail `1.4.2` (`2.85`, `q4mp`) plus Q4Max `0.82` `Duel240` (`250 Hz` / `4 ms` tick) wire support, HTTP/HTTPS `.pk4` auto-downloads, `.ndmo85` demo playback, HUD layout editor, and competitive duel bots.
+- **Game Mode & SwiftUI launcher:** compiled C `applauncher` (`Contents/MacOS/launch`) enables macOS Game Mode automatically; unified SwiftUI launcher (`app/`) provides guided Steam and folder import, Starter Config, config import, redacted log collection, and Sparkle `2.10.0` updates.
 
-## Files and diagnostics
+## Build & Test
 
-The app keeps game data, settings, and backups under
-`~/Library/Application Support/Quakes on Mac/games/quake4/`.
-From **Settings > Config**, you can open the config folder, apply **Starter Config** (backing up
-your existing config files first while keeping your binds, sensitivity, name, clan, and passwords),
-or import a `.cfg` file or folder.
-Logs go to `~/Library/Logs/Quakes on Mac/`.
+Install Xcode with the Metal toolchain (macOS), Git, Python 3, Meson, Ninja, CMake, `pkg-config`, and `zsh`. Run all commands from `games/quake4/`.
 
-**Collect Logs** writes a local diagnostic ZIP to your Desktop with redacted paths, usernames,
-hostnames, Steam IDs, and network addresses. Nothing is uploaded automatically.
+Fetch, build, audit, and bundle an ad hoc signed standalone app on Apple Silicon macOS (stages `work/q4m/dist/Quake 4 Native.app` with no Sparkle feed):
 
-## Build from source
-
-Install Xcode with the Metal toolchain, Git, Python 3, Meson, Ninja, CMake, and pkg-config.
-From `games/quake4/`:
-
-```sh
+```zsh
 zsh scripts/q4-metal.zsh fetch
-zsh scripts/check-q4m-patches.zsh
-zsh scripts/check-q4m-shaders.zsh
 zsh scripts/q4-metal.zsh deps
 zsh scripts/q4-metal.zsh build
 zsh scripts/q4-metal.zsh audit
 Q4M_BUNDLE=app zsh scripts/q4-metal.zsh bundle
 ```
 
-Open `work/q4m/dist/Quake 4 Native.app`. Local builds use an ad hoc signature and have no
-[Sparkle](https://sparkle-project.org/) update feed by default.
+Build and test the SwiftUI launcher on macOS:
 
-### Real-Mac Metal 3 verification
-
-For major renderer or engine changes on bare-metal Apple Silicon hardware, run the full opt-in
-Metal 3 verification gate (shadercheck, fixture, live Metal 3 smoke, 40-shot visual verification,
-protocol unit tests, and release bundle check):
-
-```sh
-zsh games/quake4/scripts/q4-metal.zsh verify-mac
+```zsh
+zsh app/build.zsh
+zsh app/test-updates.zsh
+zsh app/test-handover.zsh
 ```
 
-`verify-mac` fails closed outside bare-metal Apple Silicon Metal 3 hardware and refuses to run
-while a game, launcher, or Media Creation capture (`ffmpeg`, `screencapture`, `OBS`, `media/scripts/`,
-or capture lock) is active. Optional flags: `--skip-build`, `--with-soak`, `--with-launcher`, `--dry-run`.
+Run offline patch, shader, config, protocol unit, and bundle sandbox suites (Linux and macOS; `check-q4m-patches.zsh` requires `scripts/q4-metal.zsh fetch` first):
 
-## Licence
+```zsh
+zsh scripts/check-q4m-patches.zsh
+zsh scripts/check-q4m-shaders.zsh
+zsh scripts/test-q4-config.zsh
+zsh scripts/q4-proto-harness.zsh test
+zsh scripts/test-q4-native-bundle.zsh
+```
 
-The renderer (`q4mtl/`), patches, and build scripts here use the GNU General Public License,
-version 3 or later ([LICENSE](LICENSE)), matching upstream `openQ4` (GPLv3 with DOOM 3 Additional
-Terms, with the game module under the Quake 4 SDK EULA).
-The standalone launcher and flip trace reader in `../shared/applauncher/` use the GNU Lesser
-General Public License, version 2.1 or later
-([applauncher LICENSE](https://github.com/jdrly/onmac-io/blob/main/games/shared/applauncher/LICENSE)).
-The shared SwiftUI launcher kit in `../shared/kit/` uses the MIT License
-([kit LICENSE](https://github.com/jdrly/onmac-io/blob/main/games/shared/kit/LICENSE)).
-Artwork is excluded from the code licences; see [ART.md](ART.md) for artwork credits,
-`Contents/Resources/Licenses` in the app for bundled components, and
-[LICENSING.md](https://github.com/jdrly/onmac-io/blob/main/LICENSING.md) for full monorepo
-licensing details.
+Run headless Linux null-backend checks (install the dev packages listed in `.github/workflows/q4-metal.yml`):
+
+```zsh
+zsh scripts/q4-metal.zsh fetch
+zsh scripts/q4-metal.zsh gen-gltypes --check
+zsh scripts/q4-metal.zsh deps
+zsh scripts/q4-metal.zsh build
+zsh scripts/q4-metal.zsh audit
+zsh scripts/q4-metal.zsh fixture
+zsh scripts/q4-metal.zsh smoke
+zsh scripts/q4-proto-harness.zsh client-e2e
+```
+
+Run the full bare-metal Apple Silicon Metal 3 verification gate (fails closed outside bare-metal Metal 3 hardware or while a game, launcher, or capture is active):
+
+```zsh
+zsh scripts/q4-metal.zsh verify-mac
+```
+
+Architecture notes, benchmarks, MetalFX details, and protocol `2.85` / Q4Max wire docs live in [`docs/q4-metal.md`](docs/q4-metal.md), [`docs/q4-proto285.md`](docs/q4-proto285.md), and [`docs/q4max-wire-spec.md`](docs/q4max-wire-spec.md).
+
+## Layout
+
+```text
+games/quake4/
+  app/       Unified SwiftUI launcher (FirstStart), build, update, and handover tests
+  docs/      Architecture notes (q4-metal.md, q4-proto285.md, q4max-wire-spec.md) and design assets
+  patches/   51 numbered patches on pinned openQ4 846507f8 (patches/openq4/*.patch)
+  q4mtl/     Direct Metal 3 renderer, 11 MSL 3.1 shaders, null backend, compat types, offline tools
+  release/   Release README, 1.0.0 release notes, Liquid Glass AppIcon.icon, LICENSE, ART.md
+  scripts/   Fetch/build/bundle/audit/test driver (q4-metal.zsh), config, proto harness, release hooks
+  tools/     4K benchmark runner and protocol 2.85 / Q4Max test harness and proxy
+```
+
+## License & Credits
+
+- Port code in `games/quake4/` (`q4mtl/`, patches, scripts, launcher integration): GNU GPL v3 or later ([`LICENSE`](LICENSE)), matching upstream `openQ4` (GPLv3 with DOOM 3 Additional Terms; game module under the Quake 4 SDK EULA).
+- Shared bundle launcher (`../shared/applauncher/`): GNU LGPL v2.1 or later ([`../shared/applauncher/LICENSE`](../shared/applauncher/LICENSE)).
+- Shared SwiftUI launcher kit (`../shared/kit/`): MIT License ([`../shared/kit/LICENSE`](../shared/kit/LICENSE)); Barlow Condensed font: SIL OFL 1.1.
+- Artwork and icons are excluded from open-source code licenses: see [`ART.md`](ART.md) and [`../../LICENSING.md`](../../LICENSING.md). Bundled third-party notices and corresponding source ship in `Contents/Resources/Licenses/` and `Contents/Resources/source/`.
+- Upstream & bundled credits: [openQ4](https://github.com/themuffinator/openQ4) (`846507f8`), [SDL3](https://github.com/libsdl-org/SDL) `3.4.18` (`zlib`), [OpenAL Soft](https://openal-soft.org/) `1.25.2` (`LGPL-2.0-or-later`), [Sparkle](https://sparkle-project.org/) `2.10.0` (`MIT`), RmlUi, JsonCpp, libtess2, zlib-ng, and stb_vorbis.
+- Unofficial fan project, not affiliated with or endorsed by id Software LLC, ZeniMax Media Inc., or Bethesda Softworks LLC. Quake 4 is a trademark of id Software LLC, Steam of Valve Corporation, and Mac/macOS/Metal of Apple Inc.

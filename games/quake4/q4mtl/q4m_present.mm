@@ -1072,4 +1072,4 @@ void q4m_present_frame( Q4MRuntime *m, int swapInterval ) {
 	}
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

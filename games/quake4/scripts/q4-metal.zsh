@@ -1042,8 +1042,6 @@ khronos_headers = [
     ("gl.h", parse_enum_defines(gl_dir / "gl.h")),
 ]
 
-# Known Khronos gl.h vs GLEW legacy bitmask width discrepancy:
-# GL_ALL_ATTRIB_BITS is 0x000fffff in GLEW (the 20 GL 1.x attrib bits) and 0xFFFFFFFF in Mesa gl.h.
 KNOWN_BITMASK_EXCEPTIONS = {
     "GL_ALL_ATTRIB_BITS": (0x000FFFFF, 0xFFFFFFFF),
 }
@@ -1082,7 +1080,6 @@ if mismatches:
     sys.stderr.write(f"[q4-metal] gen-gltypes: enum value mismatches between GLEW and Khronos: {mismatches}\n")
     sys.exit(1)
 
-# Parse GL 1.1 prototypes from pinned GLEW
 gl11_protos = {}
 for m in re.finditer(r"^\s*GLAPI\s+(.+?)\s+GLAPIENTRY\s+(gl[A-Z][A-Za-z0-9_]*)\s*\(([^;]*)\)\s*;", glew_text, re.M):
     ret = " ".join(m.group(1).split())
@@ -1090,7 +1087,6 @@ for m in re.finditer(r"^\s*GLAPI\s+(.+?)\s+GLAPIENTRY\s+(gl[A-Z][A-Za-z0-9_]*)\s
     args = " ".join(m.group(3).split())
     gl11_protos[fname] = (ret, args)
 
-# Parse extension function pointers from pinned GLEW
 ext_sym = {}
 for m in re.finditer(r"^\s*#define\s+(gl[A-Z][A-Za-z0-9_]*)\s+GLEW_GET_FUN\((__glew[A-Za-z0-9_]+)\)", glew_text, re.M):
     ext_sym[m.group(1)] = m.group(2)
@@ -1201,7 +1197,6 @@ lines = [
     'static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" );',
     "#endif",
     "",
-    "/* Verified GL_* constants referenced by compiled openQ4 translation units. */",
 ]
 
 for name, raw in verified_enums.items():
@@ -1209,7 +1204,6 @@ for name, raw in verified_enums.items():
 
 lines += [
     "",
-    "/* Disabled GLEW feature-flag compatibility macros (zero GLEW symbols). */",
     "#define GLEW_OK 0",
 ]
 for flag in glew_feature_flags:
@@ -1229,7 +1223,6 @@ lines += [
     "#define glewInit q4m_glewInit",
     "#define glewGetErrorString q4m_glewGetErrorString",
     "",
-    "/* Core GL 1.1 entry points renamed to q4m_gl* (implemented in q4m_glcompat.cpp). */",
     "#ifdef __cplusplus",
     'extern "C" {',
     "#endif",
@@ -1251,7 +1244,6 @@ for fname in used_gl11:
 
 lines += [
     "",
-    "/* GL extension entry points renamed to null q4m_gl* pointers (matches glew_dedicated_dep). */",
 ]
 
 emitted_pfns = set()
@@ -1283,7 +1275,7 @@ for fname in used_ext:
 
 lines += [
     "",
-    "#endif /* !__Q4M_GLTYPES_H__ */",
+    "#endif",
     "",
 ]
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Observation-only Quake 4 1.4.2 / Q4Max 0.82 tag-synced snapshot bit-diff and reliable cataloger."""
 
 from __future__ import annotations
 
@@ -133,7 +132,6 @@ _SKIN_RE = re.compile(r'(?m)^\s*skin\s+"?([^\s"{]+)"?')
 
 
 class IdRandom:
-    """Exact id Tech 4 idRandom LCG matching idlib/math/Random.h."""
 
     MAX_RAND = 0x7FFF
 
@@ -153,7 +151,6 @@ def bits_for_entity_defs(count: int) -> int:
 
 
 class BitView:
-    """Fast LSB-first bit view with 8-alignment shifted views for C-speed 32-bit tag scanning."""
 
     def __init__(self, data: bytes) -> None:
         self.data = data
@@ -389,7 +386,6 @@ def decode_snapshot_tag_synced(
     base_pvs: Optional[list[int]] = None,
     max_entity_def: Optional[int] = None,
 ) -> dict[str, Any]:
-    """Decode every entity bit-boundary in a retail 1.4.2 / Q4Max snapshot via idRandom check tags."""
     if len(game_payload) < 10:
         raise ProtocolError(f"snapshot payload too short ({len(game_payload)} bytes)")
     bases = entity_bases if entity_bases is not None else {}
@@ -604,7 +600,6 @@ def decode_snapshot_tagless_unreliables(
     game_payload: bytes,
     server_demo: bool = False,
 ) -> dict[str, Any]:
-    """Decode the tagless (ASYNC_WRITE_TAGS=0) unreliable queue used by Q4Max 0.82."""
     if len(game_payload) < 2:
         raise ProtocolError(f"tagless snapshot payload too short ({len(game_payload)} bytes)")
     encoded_queue_size = struct.unpack_from("<H", game_payload, 0)[0]
@@ -717,7 +712,6 @@ def _decl_folder_order_key(rel_path: str) -> tuple[Any, ...]:
 
 
 def build_entity_def_table(sources: list[Path]) -> list[dict[str, Any]]:
-    """Build retail DeclManager entityDef index table from pak directories, .pk4s, or .zips."""
     def_files: dict[str, str] = {}
     for src in sources:
         _collect_def_files_from_source(src, def_files)
@@ -1469,7 +1463,6 @@ def analyze_ndmo85(
     entity_def_bits: Optional[int] = None,
     max_snapshots: Optional[int] = None,
 ) -> dict[str, Any]:
-    """Run tag-synced snapshot bit-boundary and reliable message analysis on a .ndmo85 demo."""
     raw = _parse_ndmo85_raw(path.read_bytes())
     def_bits = (
         entity_def_bits
@@ -1582,7 +1575,6 @@ def analyze_q4pcap(
     entity_def_bits: Optional[int] = None,
     max_snapshots: Optional[int] = None,
 ) -> dict[str, Any]:
-    """Analyze a standard or raw-channel .q4pcap JSONL capture."""
     def_bits = (
         entity_def_bits
         if entity_def_bits is not None
@@ -1732,7 +1724,6 @@ def analyze_q4pcap(
 
 
 def diff_reports(baseline: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
-    """Compute per-class bit-length, spawnclass, reliable, unreliable, and GameState deltas."""
     def base_key_for_class(entry: dict[str, Any]) -> str:
         name = entry.get("name", "")
         if name and not name.startswith("def_"):
@@ -1889,7 +1880,6 @@ def diff_reports(baseline: dict[str, Any], target: dict[str, Any]) -> dict[str, 
 
 
 def format_diff_markdown(diff: dict[str, Any]) -> str:
-    """Render a diff_reports() dictionary as concise Markdown tables."""
     lines: list[str] = [
         f"### Entity class bit-length diff (`{diff.get('baseline_source')}` vs `{diff.get('target_source')}`)",
         "",
@@ -2019,7 +2009,6 @@ def _inspect_pk4_zip(pk: zipfile.ZipFile, label: str, size_bytes: int) -> dict[s
 
 
 def inspect_paks(paths: list[Path], base_pak_dir: Optional[Path] = None) -> dict[str, Any]:
-    """Inspect .pk4 files or nested .pk4s inside a .zip read-only (zero extraction, zero disassembly)."""
     paks: list[dict[str, Any]] = []
     for p in paths:
         low = p.name.lower()
@@ -2074,7 +2063,6 @@ def inspect_paks(paths: list[Path], base_pak_dir: Optional[Path] = None) -> dict
 
 
 class SanitizingRawCaptureProxy:
-    """UDP forwarding proxy that sanitizes OOB packets and logs raw hex only for post-handshake channel frames."""
 
     def __init__(
         self,

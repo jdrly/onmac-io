@@ -279,4 +279,4 @@ static inline void q4m_schedule_segments( const q4m_cmd_list_t *list, uint32_t *
 	free( rw );
 }
 
-#endif /* !__Q4M_SCHED_H__ */
+#endif

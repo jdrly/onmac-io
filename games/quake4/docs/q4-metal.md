@@ -7,7 +7,7 @@ Native Apple Silicon Metal 3 renderer track for Quake 4 via pinned
 ## Guardrails
 
 - Zero OpenGL, zero `glmt`, zero Vulkan/MoltenVK, zero ANGLE, zero Wine, and zero Rosetta in our Metal build and `Quake 4 Native.app`. (`scripts/q4-metal.zsh ab` may build upstream MoltenVK `renderer-vk` strictly inside `$Q4M_WORK/ab/` for A/B comparison, never touching `build/darwin-arm64` or `Quake 4 Native.app`.)
-- Never modify `glmt/`. `q4-metal` lives solely in `q4mtl/`, `patches/openq4/`, `scripts/q4-metal.zsh`, `scripts/release/quake4-native.zsh`, `app/games/q4native/`, `app/games/firststart/`, and `docs/games/q4-metal.md`.
+- `q4-metal` lives solely in `q4mtl/`, `patches/openq4/`, `scripts/q4-metal.zsh`, `scripts/release/quake4-native.zsh`, `release/`, `app/`, and `docs/q4-metal.md`.
 - Licensing: `q4mtl/` files are GPLv3 (matching openQ4's engine license). Upstream `LICENSING.md` (GPLv3 engine + DOOM 3 Additional Terms + Quake 4 SDK EULA for `src/game/`) stays intact. Never commit retail Quake 4 assets or anything under `work/`.
 - We pin openQ4 to `846507f844ec6df2b13b8b62cc8a5c8091fc2e57`. We use upstream’s `net_masterCustom` and keep protocol 2.42 compatibility in patch 0047.
 - Module and binary naming: upstream arch tags (`openQ4-client_x64`, `game_x64.so`, `renderer-mtl_x64.so` on Linux x86_64; `openQ4-client_arm64`, `game_arm64.dylib`, `renderer-mtl_arm64.dylib` on Apple Silicon).
@@ -33,7 +33,7 @@ Native Apple Silicon Metal 3 renderer track for Quake 4 via pinned
 - `q4mtl/`: GPLv3 renderer overlay rsynced into `work/q4m/src/src/renderer/Metal/`, including checked-in `q4mtl/compat/q4m_gltypes.h` (ABI-verified GL typedefs, Khronos/GLEW cross-checked enums, and `gl* -> q4m_gl*` renames), MSL 3.1 shaders (`q4mtl/shaders/*.metal`, compiled offline to `q4mtl.metallib`), `q4mshadercheck.m`, `q4mfixture.cpp`, `pngcheck.c`, and `q4m_arbscan.py`.
 - `scripts/q4-metal.zsh`: single entry point for `verify`, `verify-mac`, `metal-probe`, `fetch`, `deps`, `gen-gltypes`, `build`, `audit`, `shadercheck`, `fixture`, `smoke`, `soak`, `soak-long`, `shot`, `ab`, `arbscan`, `source`, `check`, `use`, `prefs`, `collect-logs`, `apply-defaults`, `import-config`, `bundle`, `bundle-dry`, `play`, `stop`, `status`, and `logs` on both Linux and macOS. Worktree outputs live in `work/q4m/`. The host cache is described below.
 - `scripts/release/quake4-native.zsh`: `release-native.zsh` hooks (`release_build`, `release_macho`, `release_check` with `--dry` Linux support, and the complete mixed-license manifest for `cz.jandrly.quake4native`).
-- `app/games/q4native/`: macOS 26/27 Liquid Glass `AppIcon.icon`, release notes, and art notice, paired with `Q4NativeOnboardingModel.swift` and `Q4NativeOnboardingViews.swift` in `app/games/firststart/`.
+- `release/` and `app/`: macOS 26/27 Liquid Glass `AppIcon.icon`, release notes, and art notice, paired with `Q4NativeOnboardingModel.swift` and `Q4NativeOnboardingViews.swift` in `app/`.
 - We run `scripts/check-q4m-patches.zsh` to verify that each patch applies cleanly to `846507f8` and touches only its declared files.
 
 ## Loading on Metal at 0416c1e5 (2026-12-12, #239)
@@ -119,7 +119,7 @@ geometry promotion.
 - `Q4M_ONE_ON_ITS_WAY`: composited frame pacing for async presentation (default `1`).
 - `Q4M_METALLIB`: override path for prebuilt `q4mtl.metallib` (checked before `dladdr`, `../Resources/`, `NSBundle`, and executable directory).
 - `Q4M_INPLACE_GAMMA`: Apple Silicon in-place tile gamma (`colormap_tile_fs` reading `[[color(0)]]`) is on by default (`1`); set `Q4M_INPLACE_GAMMA=0` to force the fallback `colormap_fs` pass into a per-slot present texture.
-- `Q4M_FLIP_TRACE`: enables flip trace output (`S`/`W`/`N`/`F`/`L`/`C` lines compatible with `glmt/tools/flipread.py`) and `CVDisplayLink` tracking (idle when unset).
+- `Q4M_FLIP_TRACE`: enables flip trace output (`S`/`W`/`N`/`F`/`L`/`C` lines compatible with `../shared/applauncher/flipread.py`) and `CVDisplayLink` tracking (idle when unset).
 - `Q4M_BINARY_ARCHIVE`: `MTLBinaryArchive` PSO cache in `~/Library/Caches/<bundleid>/` keyed on GPU name, macOS version, `q4mtl.metallib` SHA-256, renderer binary SHA-256, and MSAA sample count (on by default; set `Q4M_BINARY_ARCHIVE=0` to turn it off; automatically bypassed when `MTL_SHADER_VALIDATION` is active because `MTLGPUDebugDevice` expects shader-validation AIRNT scripts and crashes when opening a non-validation archive).
 - `Q4M_STATS=N`: emit one telemetry line every `N` frames and at shutdown (silent when unset).
 - `Q4M_DEBUG=1`: promote renderer lifecycle lines to console (silent when unset).
@@ -128,10 +128,10 @@ geometry promotion.
 ## App bundle, FirstStart, and licensing
 
 - `scripts/q4-metal.zsh bundle` builds `Quake 4 Native.app` (`cz.jandrly.quake4native`) on macOS with `OpenQ4RuntimeLayout=self-contained-v1`, `LSSupportsGameMode=true`, `LSApplicationCategoryType=public.app-category.action-games`, `NSHighResolutionCapable=true`, and `LSMinimumSystemVersion=15.0`.
-- `Contents/MacOS/launch` is compiled read-only from `glmt/host/applauncher.c` (never modifying `glmt/`) so Game Mode engages automatically.
+- `Contents/MacOS/launch` is compiled from `../shared/applauncher/applauncher.c` so Game Mode engages automatically.
 - `Contents/Frameworks/` holds `renderer-mtl_arm64.dylib`, `game_arm64.dylib`, `libSDL3.0.dylib`, and dynamically linked `libopenal.1.dylib`.
-- `Contents/Resources/` holds `q4mtl.metallib`, `baseoq4/{mod.json,*.pk4}`, `launcher.conf` (no `Q4M_STATS`, no hardcoded `com_maxfps`, no build-host paths, no `GLMT_`/`WINE`), `first-start.conf`, Liquid Glass `Assets.car` + `AppIcon.icns`, `Licenses/` (GPLv3 + DOOM 3 Additional Terms, Quake 4 SDK EULA, OpenAL Soft LGPL collateral + source tarball, SDL3, RmlUi, JsonCpp, libtess2, zlib-ng, stb_vorbis, BarlowCondensed, applauncher), and `source/` (openQ4 commit pin, `patches/openq4/`, `q4mtl/`, `glmt/host/`, build scripts).
-- `FirstStart` (`app/games/firststart/Q4NativeOnboarding{Model,Views}.swift`) reuses `ql-native`'s zero-Wine onboarding flow skinned in `Theme.q4` green with Quake 4 hero/logo art, native macOS Steam Library and `app_2210/depot_*` detection, manual folder picker, opt-in Quake 4 and Q4Max `.cfg` import, Metal Performance HUD toggle, frame cap picker defaulting to `240` (`Config`/`125`/`240`/`Uncapped`), and visible source/data paths.
+- `Contents/Resources/` holds `q4mtl.metallib`, `baseoq4/{mod.json,*.pk4}`, `launcher.conf` (no `Q4M_STATS`, no hardcoded `com_maxfps`, no build-host paths, no `GLMT_`/`WINE`), `first-start.conf`, Liquid Glass `Assets.car` + `AppIcon.icns`, `Licenses/` (GPLv3 + DOOM 3 Additional Terms, Quake 4 SDK EULA, OpenAL Soft LGPL collateral + source tarball, SDL3, RmlUi, JsonCpp, libtess2, zlib-ng, stb_vorbis, BarlowCondensed, applauncher), and `source/` (openQ4 commit pin, `patches/openq4/`, `q4mtl/`, `applauncher/`, build scripts).
+- `FirstStart` (`app/Q4NativeOnboarding{Model,Views}.swift`) reuses `ql-native`'s zero-Wine onboarding flow skinned in `Theme.q4` green with Quake 4 hero/logo art, native macOS Steam Library and `app_2210/depot_*` detection, manual folder picker, opt-in Quake 4 and Q4Max `.cfg` import, Metal Performance HUD toggle, frame cap picker defaulting to `240` (`Config`/`125`/`240`/`Uncapped`), and visible source/data paths.
 
 ### Q4Max `0.82` (`Duel240`) support, `.cfg` import, and legacy preset cleanup
 
@@ -270,7 +270,7 @@ each run. Setup of the outer worktree and audit time are excluded.
 
 | Host | Warm seconds in run order | Median | Fetch range | Direct hits per run |
 |---|---|---|---|---|
-| jd-ai-server, GCC 15.2, ccache 4.12.3, 4 jobs at nice 19 | 11.20, 13.36, 13.05, 13.35, 13.74 | 13.35 s | 0.97–1.10 s | 1,055/1,055 |
+| Linux x86_64, GCC 15.2, ccache 4.12.3, 4 jobs at nice 19 | 11.20, 13.36, 13.05, 13.35, 13.74 | 13.35 s | 0.97–1.10 s | 1,055/1,055 |
 | M5 Max, Apple clang 21, ccache 4.14.4, 12 jobs | 16.34, 16.54, 9.39, 9.00, 9.42 | 9.42 s | 0.68–1.22 s | 1,052/1,052 |
 
 Single cold compiler baselines for `build` alone in the same session were
@@ -292,7 +292,7 @@ Six shared Mac restages alternated stripped and original client, game and
 renderer inputs. All three binaries were signed on every run, FirstStart's
 mtime stayed fixed, and deep signature verification and `release_check` passed
 inside the timed interval (median 0.73 s, range 0.72–1.02). Editing and then
-restoring `app/games/q4native/ART.md` triggered two complete Swift builds.
+restoring `release/ART.md` triggered two complete Swift builds.
 
 ### Audit contract (zero allowlist)
 
@@ -302,7 +302,7 @@ restoring `app/games/q4native/ART.md` triggered two complete Swift builds.
 - `nm` defined symbols across all three binaries (non-empty symbol table required): 0 defined `gl[A-Z]*` symbols (renamed to `q4m_gl*`) and 0 `_vk`/`VK_`/`Vk`/`vk[A-Z]*` symbols.
 - `strings` across all three binaries: 0 `newLibraryWithSource`, `MTLCompileOptions`, or `newCommandQueueWithMaxCommandBufferCount`.
 - `ninja -t deps`: 0 matches for `glew`, `GL/`, `glext`, `glcorearb`, `wglext`, `SDL_opengl`, `SDL_vulkan`, `vulkan/`, `volk`, `vk_mem_alloc`, `MoltenVK`, `OpenGL.framework`, `/glmt` across all targets.
-- `git ls-files`: 0 `*.pk4`, `*.vfp`, `*.map`, `*.proc` (excluding untouched `glmt/`).
+- `git ls-files`: 0 `*.pk4`, `*.vfp`, `*.map`, `*.proc`.
 
 ## Extended stability soak (`soak-long`)
 
@@ -312,7 +312,7 @@ limit), cycling all 9 synthetic 3D scenes (`q4mTestScene 0..8`), shadow toggles,
 2D/GUI frames under `com_maxfps 0` + `com_hiddenWindowCap 0` + `r_swapInterval 0`, and
 periodic `vid_restart` calls while sampling process RSS at 1 Hz.
 
-### Verified Linux extended soak (`jd-ai-server`, 2026-12-10 04:34-04:37 CET)
+### Verified Linux extended soak (Linux x86_64, 2026-12-10 04:34-04:37 CET)
 
 - Host: Linux x86_64 (`12` logical CPUs, load average `1.05, 1.27, 1.35`, throttled with `nice -n 19`).
 - Command: `nice -n 19 zsh scripts/q4-metal.zsh soak-long --minutes 3 --frames 250000 --restarts 50` (multi-minute high-frame-count gate rather than blocking 2 idle wall-clock hours; `soak-long --minutes 120` has no cycle cap for unattended overnight runs).
@@ -320,9 +320,9 @@ periodic `vid_restart` calls while sampling process RSS at 1 Hz.
   - Elapsed wall time: `185.06 s` (3m 5s), `1,389` cycles.
   - Frames rendered: `254,317` (`58,341` 3D views, `58,338` stencil shadow passes, `300,024` lighting interactions, `50` `vid_restart`s).
   - Memory (185 1 Hz RSS samples): baseline `756.8 MiB` (`774,920 KiB`), final `758.8 MiB` (`777,044 KiB`), peak `807.9 MiB` (`827,284 KiB`), drift `0.274%` (threshold `<= 5.0%`).
-  - Validation: `errors=0`, `unknown_format=0`, `upload_mismatch=0`, `prog_skip=0`, `check-q4m-shaders (keys): total=32 covered=32 unknown=0`, `glmt/tools/flipread.py --window 200` ok.
+  - Validation: `errors=0`, `unknown_format=0`, `upload_mismatch=0`, `prog_skip=0`, `check-q4m-shaders (keys): total=32 covered=32 unknown=0`, `../shared/applauncher/flipread.py --window 200` ok.
 
-### Verified macOS off-screen extended soak (`Jan's MacBook Pro`, 2026-12-10 07:28-07:35 CET)
+### Verified macOS off-screen extended soak (Apple M5 Max, 2026-12-10 07:28-07:35 CET)
 
 - Host: Apple M5 Max (`18` cores), macOS `27.2.1` (`26B131`), off-screen Metal 3 (`Q4M_OFFSCREEN=1`, `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, no visible windows).
 - Command: `Q4M_WORK=/tmp/q4m-mac-work scripts/q4-metal.zsh soak-long --minutes 5 --frames 25000 --restarts 25` (holding `/tmp/quake-on-mac.build.lock`, calibrated at `0.035s/cycle` after 64-cycle warmup probe).
@@ -376,9 +376,8 @@ Full 4K (`3840x2160`, 8.29 MP) Metal-only off-screen check (5 rounds x 300 frame
 
 ## Verified macOS catch-up summary (#107-#110, 2026-12-10 07:00-07:36 CET)
 
-Executed off-screen on `Jan's MacBook Pro` (Apple M5 Max, macOS `27.2.1` `26B131`) inside
-`/tmp/q4m-mac-check` with `Q4M_WORK=/tmp/q4m-mac-work` (holding `/tmp/quake-on-mac.build.lock`,
-zero game/Wine processes running, zero visible windows, `~/Development/personal/ql-on-mac` untouched):
+Executed off-screen on an Apple M5 Max (macOS `27.2.1` `26B131`) inside
+`/tmp/q4m-mac-check` with `Q4M_WORK=/tmp/q4m-mac-work` (zero game/Wine processes running, zero visible windows):
 
 - **Build & zero-GL/VK audit**: `fetch`, `deps`, `build` (0 warnings on `q4mtl/`), `audit` (`otool -L`, `nm -u`, `nm -gU`, `nm -m/-U`, `LC_RPATH`, `strings`, `ninja -t deps`, `SDL_build_config.h`, `git ls-files`: 0 GL/Vulkan/MoltenVK/ANGLE/`libglmt`/runtime-compile), `shadercheck` (`50` functions, `3233` pipelines linked on M5 Max, `refl_checks=7269`, `dss=30`, `metallib=292,712` bytes, `0` failures).
 - **Metal validation (`MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1`)**:
@@ -387,7 +386,7 @@ zero game/Wine processes running, zero visible windows, `~/Development/personal/
   - `soak` (20x `vid_restart`): `21` shutdowns, `presenter_threads=0`, `pso_after_frame1=0`, `alloc_bytes=1,769,472` (`drift=0.00%`), `flipread` ok.
 - **App bundle (`Quake 4 Native.app`)**: staged cleanly at `/tmp/q4m-mac-work/Quake 4 Native.app` (`Q4M_BUNDLE=shared`, zero build-host paths in `launcher.conf`). Verified `codesign --verify --deep --strict` (valid on disk + satisfies Designated Requirement), `plutil -lint` OK, `release_check` OK, all 7 arm64 Mach-O binaries audited with zero GL/Vulkan/MoltenVK/ANGLE/`libglmt`, and macOS BSD `test-q4-native-bundle.zsh` (`63` checks, `0` failures).
 - **`MTLBinaryArchive` persistence**: verified cold (`archive=saved`), warm (`archive=hit`), and disabled (`Q4M_BINARY_ARCHIVE=0` -> `archive=off`) startup with `built=1364`, `pso_after_frame1=0`, `presenter_threads=0`.
-- **Retail `q4base` `arbscan`**: inspected native macOS Steam (`~/Library/Application Support/Steam`, `Steam.AppBundle`, `libraryfolders.vdf`), CrossOver bottles, `Quakes on Mac`, `QL on Mac`, and `~/Development/personal/ql-on-mac/work/bottle` — retail Quake 4 (`app_2210` / `pak001.pk4`) is not installed on this Mac yet. `arbscan` passed on self-test, synthetic fixture (`4/4` ARB), and openQ4 `pak0` (`6/6`, `skipped_large=0`). Retail `.vfp` hash table population waits until Jan installs Quake 4 (`app_2210`) and runs `scripts/q4-metal.zsh arbscan "<path-to-q4base>"`.
+- **Retail `q4base` `arbscan`**: inspected native macOS Steam (`~/Library/Application Support/Steam`, `Steam.AppBundle`, `libraryfolders.vdf`), CrossOver bottles, and `Quakes on Mac`; retail Quake 4 (`app_2210` / `pak001.pk4`) was not installed on that test host yet. `arbscan` passed on self-test, synthetic fixture (`4/4` ARB), and openQ4 `pak0` (`6/6`, `skipped_large=0`). Retail `.vfp` hash table population was completed in the follow-up scan below.
 - **Real macOS bugs fixed during #129 catch-up**:
   - `q4m_pipeline.mm`: skip `MTLBinaryArchive` whenever `MTL_SHADER_VALIDATION` is active (prevents `SIGSEGV` in Apple's `-[_MTLBinaryArchive getScriptsWithAIRNTObject:]` when `MTLGPUDebugDevice` opens a non-validation archive, and avoids writing validation-instrumented shaders into the production cache).
   - `q4m_abi.h`, `q4m_module.cpp`, `q4m_glimp.cpp`: added `Q4M_OFFSCREEN=WxH` support so headless Metal renders at exact requested pixel resolutions (including 4K `3840x2036` and `3840x2160`).
@@ -428,7 +427,7 @@ A `-` in the `SHA-256` column means the program is referenced in material declar
 
 The three retail `.vfp` SHA-256 digests (`bumpyEnvironment.vfp`, `heatHaze.vfp`, `heatHazeWithMask.vfp`) are also registered in `k_q4m_arb_hash_signatures` (`q4mtl/q4m_programs.cpp`) so renamed copies resolve cleanly by content hash.
 
-## Live play runbook (Jan)
+## Live play runbook
 
 ### First fullscreen launch
 
@@ -486,7 +485,7 @@ Q4M_PRESENT=async Q4M_STATS=240 Q4M_FLIP_TRACE=/tmp/q4m-onscreen-cap240.trace \
 
 # Verify >= 21 clean shutdowns, zero leaked presenter threads, zero post-frame-1 PSO builds, and held <= 1%
 grep -E '^q4m: shutdown ' /tmp/q4m-onscreen-async.log /tmp/q4m-onscreen-vsync.log /tmp/q4m-onscreen-cap240.log
-python3 glmt/tools/flipread.py /tmp/q4m-onscreen-cap240.trace --window 240
+python3 ../shared/applauncher/flipread.py /tmp/q4m-onscreen-cap240.trace --window 240
 ```
 
 Expected: every `q4m: shutdown` line reports `pso_after_frame1=0`, `prog_skip=0`, and
@@ -497,7 +496,7 @@ on `/tmp/q4m-onscreen-cap240.trace` reports `held <= 1.0%`.
 
 - Inspect status and logs: `scripts/q4-metal.zsh status` and `scripts/q4-metal.zsh logs`.
 - Stop a running client: `scripts/q4-metal.zsh stop`.
-- Capture frame pacing telemetry during play: launch with `Q4M_STATS=240 Q4M_FLIP_TRACE=/tmp/q4m.trace` and inspect with `python3 glmt/tools/flipread.py /tmp/q4m.trace --window 240`.
+- Capture frame pacing telemetry during play: launch with `Q4M_STATS=240 Q4M_FLIP_TRACE=/tmp/q4m.trace` and inspect with `python3 ../shared/applauncher/flipread.py /tmp/q4m.trace --window 240`.
 - Isolate driver/cache issues: set `Q4M_BINARY_ARCHIVE=0` (bypass cached PSO archive) or `Q4M_INPLACE_GAMMA=0` (force fallback colour-mapping pass).
 
 ## Known upstream test notes
@@ -505,7 +504,7 @@ on `/tmp/q4m-onscreen-cap240.trace` reports `held <= 1.0%`.
 - `0006-policy-tests-fork.patch` excludes upstream's two anti-native-Metal policy tests (`macos_native_backend_containment.py`, `macos_moltenvk_policy.py`) from `tools/validation/openq4_validate.py` and updates the six Vulkan source-contract tests for `OPENQ4_RENDERER_NONGL_MODULE` / `R_BACKEND_HOOK`. `renderer_vulkan_static_geometry.py` has a pre-existing upstream C++ assertion failure on unpatched pinned `9453fe45` (`VK_StaticGeo_InteractionIndexOffset`).
 - `0007-retained-4k-perf.patch` adds `CanSoftenBackdrop()` to `src/ui/retained/Runtime.h` and `src/ui/RetainedUI.cpp`, skips allocating/clearing unused 4K backdrop layers when blur is unavailable (preserving `streak > 0`, `fault`, `death`, and `wake` paths), defers layer target clears until first draw (clearing both pending and directly bound un-cleared layers in `PrepareDrawTarget()`), and scales the 4K RetainedUI layer pool budget (`clamp(40 * viewport, 256 MiB, 1536 MiB)`) and cache limit (`32` within the 48-slot pool) so `weapon_wheel_marine.rui` stops evicting and re-rendering layers every frame at 4K without unbounded memory growth at 5K/6K.
 - `0008-proto285-browser-connect.patch` intentionally reverses upstream's protocol `2.85` refusal so `openQ4-client` lists and connects to retail `1.4.2` servers; upstream `tools/tests/network_security.py` (`_validate_retail_protocol_refusal`) and `tools/tests/mp_retail_protocol_smoke.py` assert that old refusal and no longer apply unchanged. Typed `connect` commands wait one `getInfo` round trip before sending the first `challenge` so `2.85` servers always receive a 5-byte `challenge` and `2.43` servers always receive a 4-byte `challenge` (server-browser joins skip the probe).
-- `0012-proto285-game-live.patch` wires live `retail285` connections into the game module (`ClientReadSnapshot`/`ClientApplySnapshot`/`ClientProcessReliableMessage`/`ClientPrediction` at server `si_fps`), adds bidirectional decl remapping (`BuildDeclRemapForGame` + `ReverseDeclIndex`), formats `1.4.2` C→S game reliables, and suppresses `openQ4`-only reliables (`> 38`) and physics extensions while preserving `GAME_API_VERSION = 66` and `openQ4` `2.43`/SP/demo behavior. See [`docs/games/q4-proto285.md`](q4-proto285.md).
+- `0012-proto285-game-live.patch` wires live `retail285` connections into the game module (`ClientReadSnapshot`/`ClientApplySnapshot`/`ClientProcessReliableMessage`/`ClientPrediction` at server `si_fps`), adds bidirectional decl remapping (`BuildDeclRemapForGame` + `ReverseDeclIndex`), formats `1.4.2` C→S game reliables, and suppresses `openQ4`-only reliables (`> 38`) and physics extensions while preserving `GAME_API_VERSION = 66` and `openQ4` `2.43`/SP/demo behavior. See [`docs/q4-proto285.md`](q4-proto285.md).
 
 ## 4K Performance Profiling & Fixes (#141)
 
@@ -518,7 +517,7 @@ on `/tmp/q4m-onscreen-cap240.trace` reports `held <= 1.0%`.
 
 ### Measured 4K A/B benchmarks (Apple M5 Max, macOS 27.2.1, off-screen `3840x2160`)
 
-Timing measured `2026-12-10T14:46:18Z` to `14:50:23Z` on idle `Jan's MacBook Pro` (Apple M5 Max, 18 CPU, 36 GB, macOS 27.2.1, load avg `2.44 -> 2.02`), comparing untouched `origin/quake/q4-metal` (`88b5ec1`, `-O3`) against the final build (`-O3`) across **5 alternating rounds** (`base, new` on odd rounds; `new, base` on even rounds) on retail `mp/q4dm1` (`Q4M_OFFSCREEN=3840x2160`, `SDL_VIDEODRIVER=dummy`, `r_swapInterval 0`, `com_maxfps 1000`, `r_softParticles 1`, `r_multiSamples 0`, `ui_retained 1`, `ui_retainedOpaqueBacking 0`). Baseline render-encoder (`segs`), copy (`copy_c`/`copy_d`), and `up_wait` counts were measured in a separate read-only instrumented `88b5ec1` pass (not used for timing). All runs reported `pso_after_frame1=0`, `prog_skip=0`, and `up_wait=0` on the new build.
+Timing measured `2026-12-10T14:46:18Z` to `14:50:23Z` on an idle Apple M5 Max (18 CPU, 36 GB, macOS 27.2.1, load avg `2.44 -> 2.02`), comparing untouched baseline (`88b5ec1`, `-O3`) against the final build (`-O3`) across **5 alternating rounds** (`base, new` on odd rounds; `new, base` on even rounds) on retail `mp/q4dm1` (`Q4M_OFFSCREEN=3840x2160`, `SDL_VIDEODRIVER=dummy`, `r_swapInterval 0`, `com_maxfps 1000`, `r_softParticles 1`, `r_multiSamples 0`, `ui_retained 1`, `ui_retainedOpaqueBacking 0`). Baseline render-encoder (`segs`), copy (`copy_c`/`copy_d`), and `up_wait` counts were measured in a separate read-only instrumented `88b5ec1` pass (not used for timing). All runs reported `pso_after_frame1=0`, `prog_skip=0`, and `up_wait=0` on the new build.
 
 | Scenario (4K `3840x2160`, 5 alternating rounds) | Metric | Baseline median [min..max] | New median [min..max] | Delta |
 |---|---|---:|---:|---:|
@@ -551,7 +550,7 @@ Timing measured `2026-12-10T14:46:18Z` to `14:50:23Z` on idle `Jan's MacBook Pro
 | | CPU frame p50 / mean | 3.28 / 3.29 ms | 3.00 / 3.00 ms | **-8.4% / -8.7%** |
 | | Draws / Encoders (`segs`) / `skip_segs` / `copy_c` / `copy_d` (60f) | 39,854 / 634.7 / 0 / 17.3 / 77.3 | 39,867 / 498.0 / 120 / 18.0 / 60.0 (`dc=678, uw=0`) | **0% / -21.5% / +120 / -22.4%** |
 
-Note on off-screen vs live on-screen measurements: `Q4M_OFFSCREEN=3840x2160` (`SDL_VIDEODRIVER=dummy`) isolates GPU and CPU rendering cost without live `CAMetalLayer` presentation or WindowServer compositing overhead, so the baseline animating weapon wheel runs at `241.7 fps` off-screen rather than the `~100 fps` (`9.94 ms`) observed live on screen; live on-screen confirmation on the restaged `/tmp/q4m-mac-work/Quake 4 Native.app` remains Jan's check. Total GPU `alloc` increases by `+146.7 MB` (`1584.7 -> 1731.4 MB`, `+9.3%`) in `A1` with 27 cached 4K layers active under Apple Silicon lossless compression, and `alloc` increases by `+32.0 MB` (`+2.0%`) in `B1`/`B2` for the 4-slot `8 MiB` upload staging ring. Draw counts in `B1`/`B2` match baseline to `0.0%`, confirming full visual work runs in both builds; remaining Scenario B GPU time (`3.45 ms` at `aa=0`, `5.83 ms` at `aa=1`) is dominated by close-range 4K soft-particle overdraw and post-AA shading.
+Note on off-screen vs live on-screen measurements: `Q4M_OFFSCREEN=3840x2160` (`SDL_VIDEODRIVER=dummy`) isolates GPU and CPU rendering cost without live `CAMetalLayer` presentation or WindowServer compositing overhead, so the baseline animating weapon wheel runs at `241.7 fps` off-screen rather than the `~100 fps` (`9.94 ms`) observed live on screen; live on-screen confirmation on the restaged `/tmp/q4m-mac-work/Quake 4 Native.app` requires an interactive display run. Total GPU `alloc` increases by `+146.7 MB` (`1584.7 -> 1731.4 MB`, `+9.3%`) in `A1` with 27 cached 4K layers active under Apple Silicon lossless compression, and `alloc` increases by `+32.0 MB` (`+2.0%`) in `B1`/`B2` for the 4-slot `8 MiB` upload staging ring. Draw counts in `B1`/`B2` match baseline to `0.0%`, confirming full visual work runs in both builds; remaining Scenario B GPU time (`3.45 ms` at `aa=0`, `5.83 ms` at `aa=1`) is dominated by close-range 4K soft-particle overdraw and post-AA shading.
 
 ## 4K RetainedUI Pass Hoisting, Bounded Layers, Q4Max pmskins & Depth Invariance (#212)
 
@@ -569,7 +568,7 @@ Note on off-screen vs live on-screen measurements: `Q4M_OFFSCREEN=3840x2160` (`S
 
 ### 5-round alternating 4K A/B benchmark (Apple M5 Max, `3840x2160`)
 
-Reproduced with `python3 tools/q4m_bench_4k.py --base-bin /tmp/q4m-mac-work/ab212-base --new-bin /tmp/q4m-mac-work/build/darwin-arm64 --retail-dir /tmp/q4m-mac-work/q4max-capture-data --rounds 5` on idle Apple M5 Max comparing matched `-O3` release builds of `origin/quake/q4-metal` (`2c753c5`) vs `zeron/issue-212` (`7c760cf`, post-review with `-fpreserve-invariance` and all fixes) across **5 alternating rounds** (`base, new` on rounds 1, 3, 5; `new, base` on rounds 2, 4) with `Q4M_OFFSCREEN=3840x2160`, `SDL_VIDEODRIVER=dummy`, `r_swapInterval 0`, `com_maxfps 0` (uncapped to avoid DVFS downclocking at a frame cap), `r_shadows 0`, `r_postAA 0`, `r_multiSamples 0`, `ui_retained 1`, `ui_retainedOpaqueBacking 0`, `Q4M_STATS=60`. Live `mp/q4dm1` workloads (`S2`, `S3`) lock the camera to an in-bounds elevated spawn (`setviewpos -4216 5184 528 0`) with `+set net_allowCheats 1 +set developer 1` and fail on any out-of-bounds or RetainedUI layer-allocation warning. All runs reported `pso_after_frame1=0`, `prog_skip=0`, `ring_ovf=0`, `0` `dynamic ring overflow` warnings (also verified under `Q4M_DEBUG_LOG=1`), and `0` layer-allocation warnings.
+Reproduced with `python3 tools/q4m_bench_4k.py --base-bin /tmp/q4m-mac-work/ab212-base --new-bin /tmp/q4m-mac-work/build/darwin-arm64 --retail-dir /tmp/q4m-mac-work/q4max-capture-data --rounds 5` on an idle Apple M5 Max comparing matched `-O3` release builds of baseline (`2c753c5`) vs candidate (`7c760cf`, post-review with `-fpreserve-invariance` and all fixes) across **5 alternating rounds** (`base, new` on rounds 1, 3, 5; `new, base` on rounds 2, 4) with `Q4M_OFFSCREEN=3840x2160`, `SDL_VIDEODRIVER=dummy`, `r_swapInterval 0`, `com_maxfps 0` (uncapped to avoid DVFS downclocking at a frame cap), `r_shadows 0`, `r_postAA 0`, `r_multiSamples 0`, `ui_retained 1`, `ui_retainedOpaqueBacking 0`, `Q4M_STATS=60`. Live `mp/q4dm1` workloads (`S2`, `S3`) lock the camera to an in-bounds elevated spawn (`setviewpos -4216 5184 528 0`) with `+set net_allowCheats 1 +set developer 1` and fail on any out-of-bounds or RetainedUI layer-allocation warning. All runs reported `pso_after_frame1=0`, `prog_skip=0`, `ring_ovf=0`, `0` `dynamic ring overflow` warnings (also verified under `Q4M_DEBUG_LOG=1`), and `0` layer-allocation warnings.
 
 | Workload (4K `3840x2160`, uncapped, 5 alternating rounds) | Metric | Baseline (`2c753c5`) median [min..max] | New (`7c760cf`) median [min..max] | Delta |
 |---|---|---:|---:|---:|
@@ -594,7 +593,7 @@ Reproduced with `python3 tools/q4m_bench_4k.py --base-bin /tmp/q4m-mac-work/ab21
 | | GPU avg / p99 | 1.14 [1.12..1.25] / 1.23 [1.23..1.35] ms | 0.95 [0.89..1.55] / 1.04 [0.96..1.76] ms | **-16.7% / -15.4%** |
 | | Flip p50 / p99 | 1.43 / 1.60 ms | 1.27 / 1.40 ms | **-11.2% / -12.5%** |
 
-Benchmark notes: `S1` confirms exact draw parity (`70.0` draws/frame across all 10 runs) while cutting `segs/frame` from `59.0` to `30.0` (eliminating all 29 default-FB load/store ping-pongs), cutting `gpu_avg` by `45.5%` (`0.88 -> 0.48 ms`), and cutting `flip_p50` by `74.3%` (`2.30 -> 0.59 ms`). `S2` verifies live 4K `mp/q4dm1` with `remastered_marine.rui` + actively cycling `weapon_wheel_marine.rui` slots 1–9 (`~1,014` draws/frame): `segs/frame` drops `9.3 -> 7.8` (`-16.1%`), startup warm-up drops `1,801 -> 1,139` segs (`-36.8%`) and `1.41 -> 0.97 ms` GPU (`-31.2%`), `gpu_p99` tightens (`2.15 -> 2.13 ms`), and bounded layers reclaim `~99 MB` of RetainedUI VRAM so total `alloc` matches baseline (`1,428.4` vs `1,428.1 MB`) despite the `+96 MiB` larger 4K dynamic ring; the `-3.5%` CPU-bound FPS delta (`467.6 -> 451.2`, `+0.08 ms/f` CPU vertex remapping during slot switches) is `<2%` of a 250 fps (`4.0 ms`) budget and lets Apple Silicon DVFS sit slightly lower on `gpu_avg` (`1.78 -> 1.87 ms`, overlapping `[1.73..1.88]`). `S3a` confirms `-fpreserve-invariance` and the scheduler add zero GPU cost on live 3D combat (`1.14 -> 1.11 ms`, Round 5 had one background OS spike to `1.66 ms` / `1.55 ms` in `[min..max]`), and `S3b` confirms the new `Q4Max 240 (Bots OK)` default `g_doubleVision 0` eliminates every full-4K `copy_c` (`1,457 -> 0`), cuts `segs/frame` `3.0 -> 2.0`, and lowers combat `gpu_avg` by `16.7%` (`1.14 -> 0.95 ms`) and `gpu_p99` by `15.4%` (`1.23 -> 1.04 ms`). Off-screen `fs_game q4max` live smoke on retail `mp/q4dm1` passed (`686` frames, `0` errors, `pso_after_frame1=0`, `prog_skip=0`, `ring_ovf=0`). Live on-screen verification of plasma/LG combat feel and Q4Max `pmskins` visual fidelity on the restaged signed `/tmp/q4m-mac-work/Quake 4 Native.app` remains Jan's check.
+Benchmark notes: `S1` confirms exact draw parity (`70.0` draws/frame across all 10 runs) while cutting `segs/frame` from `59.0` to `30.0` (eliminating all 29 default-FB load/store ping-pongs), cutting `gpu_avg` by `45.5%` (`0.88 -> 0.48 ms`), and cutting `flip_p50` by `74.3%` (`2.30 -> 0.59 ms`). `S2` verifies live 4K `mp/q4dm1` with `remastered_marine.rui` + actively cycling `weapon_wheel_marine.rui` slots 1–9 (`~1,014` draws/frame): `segs/frame` drops `9.3 -> 7.8` (`-16.1%`), startup warm-up drops `1,801 -> 1,139` segs (`-36.8%`) and `1.41 -> 0.97 ms` GPU (`-31.2%`), `gpu_p99` tightens (`2.15 -> 2.13 ms`), and bounded layers reclaim `~99 MB` of RetainedUI VRAM so total `alloc` matches baseline (`1,428.4` vs `1,428.1 MB`) despite the `+96 MiB` larger 4K dynamic ring; the `-3.5%` CPU-bound FPS delta (`467.6 -> 451.2`, `+0.08 ms/f` CPU vertex remapping during slot switches) is `<2%` of a 250 fps (`4.0 ms`) budget and lets Apple Silicon DVFS sit slightly lower on `gpu_avg` (`1.78 -> 1.87 ms`, overlapping `[1.73..1.88]`). `S3a` confirms `-fpreserve-invariance` and the scheduler add zero GPU cost on live 3D combat (`1.14 -> 1.11 ms`, Round 5 had one background OS spike to `1.66 ms` / `1.55 ms` in `[min..max]`), and `S3b` confirms the new `Q4Max 240 (Bots OK)` default `g_doubleVision 0` eliminates every full-4K `copy_c` (`1,457 -> 0`), cuts `segs/frame` `3.0 -> 2.0`, and lowers combat `gpu_avg` by `16.7%` (`1.14 -> 0.95 ms`) and `gpu_p99` by `15.4%` (`1.23 -> 1.04 ms`). Off-screen `fs_game q4max` live smoke on retail `mp/q4dm1` passed (`686` frames, `0` errors, `pso_after_frame1=0`, `prog_skip=0`, `ring_ovf=0`). Live on-screen verification of plasma/LG combat feel and Q4Max `pmskins` visual fidelity on the restaged signed `/tmp/q4m-mac-work/Quake 4 Native.app` requires an interactive display run.
 
 ## MetalFX spatial upscaling (#229)
 

@@ -31,7 +31,6 @@ patch_dir = pathlib.Path(sys.argv[2])
 q4_script = pathlib.Path(sys.argv[3])
 pin = sys.argv[4]
 
-# Declared per-patch file allowlists (exact set of files each patch may touch).
 DECLARED_PATCHES = {
     "0051-mvd-seek-weapon.patch": {
         "src/framework/async/MultiViewDemo.cpp",
@@ -818,7 +817,6 @@ if actual_patches != expected_patches:
     )
     sys.exit(1)
 
-# Cross-check union against Q4M_PATCH_ALLOWLIST in scripts/q4-metal.zsh
 script_txt = q4_script.read_text(encoding="utf-8")
 m = re.search(r"typeset -a Q4M_PATCH_ALLOWLIST=\((.*?)\)", script_txt, re.S)
 if not m:
@@ -847,8 +845,6 @@ if script_gen != GENERATED_UI_FILES:
     )
     sys.exit(1)
 
-# Verify each patch's touched files via git apply --numstat and apply cleanly in order
-# against a temporary detached worktree at the pinned commit (never mutating work/q4m/src).
 env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
 
 def run_git(repo, *args):
@@ -867,7 +863,6 @@ with tempfile.TemporaryDirectory(prefix="q4m-patch-check-") as tmp:
     wt = pathlib.Path(tmp) / "wt"
     run_git(src, "worktree", "add", "--detach", "--no-checkout", str(wt), pin)
     try:
-        # Mirror sparse-checkout patterns so checkout never fetches excluded packs.
         sparse_src = src / ".git" / "info" / "sparse-checkout"
         if sparse_src.is_file():
             wt_git_dir = pathlib.Path(run_git(wt, "rev-parse", "--git-dir").strip())

@@ -111,7 +111,7 @@ q4p_cmd_retail_server() {
   pure_mode=${Q4PROTO_PURE:-1}
 
   if ! q4p_has_i386_multilib; then
-    q4p_die "32-bit x86 multilib (/lib/ld-linux.so.2) is not installed on this host; use 'mock-server' on Linux CI/jd-ai-server or run quake4ded.x86 on a 32-bit-capable host"
+    q4p_die "32-bit x86 multilib (/lib/ld-linux.so.2) is not installed on this host; use 'mock-server' on 64-bit-only Linux hosts or run quake4ded.x86 on a 32-bit-capable host"
   fi
   if [[ ! -x "$ded_bin" ]]; then
     q4p_die "retail dedicated binary not found at $ded_bin (place quake4ded.x86 and retail paks under $Q4PROTO_WORK/retail/, never in git)"

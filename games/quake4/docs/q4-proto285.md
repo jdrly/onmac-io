@@ -4,7 +4,7 @@ Offline/local protocol `2.85` tooling and live Gate G1 wire findings for bringin
 
 ## Gate G1 verdict (2026-12-10 CET)
 
-Probed read-only from `jd-ai-server` against `q4master.idsoftware.com:27650`, `master.quakehub.net:27650`, and two live `q4mp` servers (`2.56.99.191:28004` FoxTare, `linux-x86`; `74.91.114.56:28004` High Table, `win-x86`). Zero CD keys, zero real GUIDs, and zero player slots were touched (every probe stopped before `pureClient`).
+Probed read-only from a Linux x86_64 host against `q4master.idsoftware.com:27650`, `master.quakehub.net:27650`, and two live `q4mp` servers (`2.56.99.191:28004` FoxTare, `linux-x86`; `74.91.114.56:28004` High Table, `win-x86`). Zero CD keys, zero real GUIDs, and zero player slots were touched (every probe stopped before `pureClient`).
 
 ### 1. Master servers & `srvAuth` / CD-key admission
 
@@ -24,7 +24,7 @@ Live `connect` handshake behavior on **both** FoxTare (`linux-x86`) and High Tab
 
 - Live `q4mp` servers admit an unauthenticated client today after ~10–11 s of `connect` retries (treating `authrequired` and `print(0, "#str_107204")` as non-fatal wait states rather than disconnecting).
 - Because `q4master.idsoftware.com:27650` has had documented churn (moving IPs and intermittently answering `srvAuth` as recently as July 2026 per `booskibro/quakehub-q4master`), S1.2 should still keep an optional `gameAuth` path for a player's own Steam Quake 4 key (`q4base/q4key` or user entry) so connections do not stall if id's auth daemon returns.
-- Local check on Jan's Mac (read-only, zero key material read): no `q4key` file exists on disk in `Quakes on Mac/games/quake4/`, `Steam/.../depot_2211/q4base/`, or `work/bottle/`.
+- Local macOS check (read-only, zero key material read): no `q4key` file exists on disk in `Quakes on Mac/games/quake4/`, `Steam/.../depot_2211/q4base/`, or `work/bottle/`.
 
 ### 2. Confirmed retail `2.85` wire layouts
 
@@ -59,7 +59,7 @@ Live `connect` handshake behavior on **both** FoxTare (`linux-x86`) and High Tab
 
 ## Ground-truth retail checksums (`id_perftest.ndmo85` & Steam `depot_2211`)
 
-Verified read-only on Jan's Mac against Steam app `2210` (`depot_2211/q4mp/demos/id_perftest.ndmo85` and `id_serverdemo.ndmo85`) using `tools/q4proto/q4proto_proxy.py`:
+Verified read-only on macOS against Steam app `2210` (`depot_2211/q4mp/demos/id_perftest.ndmo85` and `id_serverdemo.ndmo85`) using `tools/q4proto/q4proto_proxy.py`:
 
 | Artifact | Value | Notes |
 |---|---|---|
@@ -167,7 +167,7 @@ Wired the live game module (`game_x64.so` / `game_arm64.dylib`) onto retail `2.8
 
 ## Stage 2A P7 implementation: Native Q4Max `0.82` `Duel240` (`patches/openq4/0013-proto285-q4max-duel240.patch`)
 
-Added a native Q4Max `0.82` `Duel240` wire & prediction layer inside `game_arm64.dylib` / `game_x64.so` + `FileSystem.cpp` + `AsyncClient.cpp` driven strictly by live wire captures (see `docs/games/q4max-wire-spec.md` Section 4), preserving 100% of existing `openQ4` `2.43` and vanilla `1.4.2` `q4mp` `2.85` behavior:
+Added a native Q4Max `0.82` `Duel240` wire & prediction layer inside `game_arm64.dylib` / `game_x64.so` + `FileSystem.cpp` + `AsyncClient.cpp` driven strictly by live wire captures (see `docs/q4max-wire-spec.md` Section 4), preserving 100% of existing `openQ4` `2.43` and vanilla `1.4.2` `q4mp` `2.85` behavior:
 
 - **Pure mod OS-0 game-pak resolution & user `q4max/` paks (`FileSystem.cpp`, `DeclManager.cpp`, `RetailNetDemo.cpp`, `scripts/q4-metal.zsh`):**
   - `ResolveRetailOS0GamePakChecksum` scans `.pk4` files in non-`q4base`/non-`baseoq4` mod directories (`q4max/`) in addition to official `q4base`/`q4mp` `game*.pk4` files so `q4max/zz-q4max-game-082.pk4` (`0x422cf46b`) is matched directly from disk with zero hardcoded hashes.
@@ -204,9 +204,9 @@ Implemented safe retail `2.85` HTTP/HTTPS `.pk4` auto-download directly inside `
   - Unit tests cover `downloadRequest`/`downloadInfo` codecs, live `Quake4.net UK` truncated packet decoding, and loopback `MockServer285` truncation.
   - Scenario 12 exercises real `openQ4-client` over `q4proto_proxy.py` + loopback HTTP for 6-pak `4+2` batched auto-download -> MD4 -> `PURE_RESTART` -> `ENTERGAME`, UK truncation recovery, bad-MD4 rejection + temp cleanup, path-traversal rejection, `baseoq4` refusal, HTTP `302` redirect refusal, `SERVER_PAK_NO`, symlink directory refusal, and unsolicited game-pak slot `0` refusal with `0` proxy decode errors.
 
-## Local test harness & `jd-ai-server` 32-bit x86 check
+## Local test harness & Linux 32-bit x86 check
 
-- `jd-ai-server` (`Ubuntu 26.04 x86_64`) has **no 32-bit x86 multilib** (`/lib/ld-linux.so.2` and `/lib32/` absent, `dpkg --print-foreign-architectures` empty), so `quake4ded.x86` cannot execute natively here without installing `i386` runtime libraries.
+- 64-bit-only Linux hosts without **32-bit x86 multilib** (`/lib/ld-linux.so.2` and `/lib32/` absent, `dpkg --print-foreign-architectures` empty) cannot execute `quake4ded.x86` natively without installing `i386` runtime libraries.
 - `tools/q4proto/mock_server_285.py` provides a pure-Python loopback protocol `2.85` responder (`getInfo` with Q4 trailer, 5-byte `challenge`, `challengeResponse`, optional `authrequired` + `#str_107204` delay, retail `(checksum, path)` `pureServer`, `pureClient` verification, `connectResponse`, and 1.4.2 fragmented/zero-run channel reliables + snapshots) so all Linux CI and local contract tests run with zero 32-bit binaries or retail assets.
 - All runtime scratch files live strictly under `work/q4proto/` (gitignored). Never commit `.pk4`, `.ndmo85`, `quake4ded.x86`, `q4key`, `com_guid`, or unsanitized captures.
 
@@ -244,7 +244,7 @@ scripts/q4-proto-harness.zsh inspect-capture work/q4proto/captures/session.q4pca
 scripts/q4-proto-harness.zsh retail-server
 ```
 
-## One-command live retail client capture (for Jan)
+## One-command live retail client capture
 
 To capture the exact retail 1.4.2 C→S `USERCMD` delta layout and client reliables from `Quake4.exe` (when you are ready to launch the retail client on your Mac; CD keys, `com_guid`, passwords, and player names are redacted by default):
 

@@ -1,4 +1,3 @@
-"""Check fixed demo timing on Linux and the encoded Metal frames on macOS."""
 import argparse
 import json
 import os

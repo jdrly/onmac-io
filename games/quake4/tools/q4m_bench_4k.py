@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Reproducible 5-round alternating 4K off-screen A/B benchmark for q4-metal (#212)."""
 
 from __future__ import annotations
 
@@ -220,8 +219,6 @@ quit
 }
 
 
-# The movement probe rejects _attack. Use the actual held-button probe
-# and check the server's live projectile list inside the measured interval.
 PLASMA = COMMON_HDR + """set bot_enable 0
 set g_doubleVision 0
 set g_classicDynamicLights {lights}
@@ -370,7 +367,7 @@ def run_one(
     else:
         meas = [r for r in full if r["in_meas"]]
     if wl == "plasma":
-        meas = meas[1:]  # first window straddles the warm-up
+        meas = meas[1:]
         if any(r["ring_ovf"] for r in rows):
             raise RuntimeError("dynamic ring overflow")
     startup = full[0] if full else None

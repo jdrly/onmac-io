@@ -248,4 +248,4 @@ struct q4m_cmd_list_s {
 }
 #endif
 
-#endif /* !__Q4M_CMD_H__ */
+#endif

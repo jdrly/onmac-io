@@ -36,8 +36,6 @@ enum FirstStartSetup {
 }
 
 final class FirstStartDelegate: NSObject, NSApplicationDelegate {
-  // closing the window is quitting: nothing else of the app is on screen. Play never closes it
-  // (the exec takes it away), so this cannot end the app before the game starts.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
@@ -344,7 +342,6 @@ enum FirstStartDrive {
     if name == "get" {
       model.choice = .steam
       model.getFromSteam()
-      // (the backend is asked first whether QL on Mac has a Steam of its own: the download begins a moment later)
       let began = wait(15, until: { model.gettingFromSteam || model.problem != nil || model.old.isOpen }) && model.gettingFromSteam
       _ = wait(40, until: { (!model.gettingFromSteam && model.readyOn == .steam) || model.problem != nil })
       if began, model.problem == nil, model.readyOn == .steam, model.playing == nil {
@@ -364,22 +361,18 @@ enum FirstStartDrive {
       model.look(at: folder) { looked = true }
       _ = wait(15, until: { looked })
       print("looked at the folder: \(model.folderState), \(model.folderMessage)")
-      fflush(nil)   // (the exec that follows takes what is still in the buffer with it)
+      fflush(nil)
     }
     guard model.canPlay else {
       print("not handed over: Play is not available with this source as it is")
       exit(4)
     }
     model.play()
-    // the exec takes this process away: what follows runs only if it did not happen
     _ = wait(30, until: { model.problem != nil })
     print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
     exit(3)
   }
 
-  // Download on Steam beside a QL on Mac 0.1.0 install that has a Steam of its own (the stand-in
-  // backend's status says so): the question first, each of its answers, and after "Start with a
-  // New Steam" the download goes on by itself, to its end. One line per check; exit 0 when all hold.
   private static func old(_ model: FirstStartModel) -> Never {
     var failures = 0
     func check(_ what: String, _ holds: Bool) {
@@ -387,7 +380,7 @@ enum FirstStartDrive {
       if !holds { failures += 1 }
     }
     var opened = 0
-    model.old.open = { opened += 1; return false }   // (nothing opens: a real QL on Mac may be on this Mac)
+    model.old.open = { opened += 1; return false }
     model.choice = .steam
     check("nothing is asked before the button is pressed", !model.old.isOpen)
     model.getFromSteam()

@@ -114,4 +114,4 @@ bool Q4M_GpuFrameTiming_Available( void );
 bool Q4M_GpuFrameTiming_RunSelfTest( void );
 bool Q4M_GLStubs_ConsumeReadPixelsFailure( void );
 
-#endif /* !__Q4M_BACKEND_H__ */
+#endif
