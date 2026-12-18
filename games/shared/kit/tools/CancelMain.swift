@@ -1,12 +1,3 @@
-// cancel-probe <how> <script> <pid file>: starts the script the way the models start a backend
-// command (Foundation's Process, /bin/zsh, its output on a pipe), waits until the script's step
-// has written its process id into the file, stops the command, and prints what happened as
-// name=value lines. `how` is how it is stopped:
-//   stop        Backend.stop: what every model's Cancel calls
-//   terminate   Foundation's own terminate(): what QL on Mac 0.1.0's Cancel called
-//   one         SIGTERM to the script's one process, nothing else: for comparison
-// Built and run by app/kit/test-cancel.zsh.
-
 import Foundation
 
 @main
@@ -35,7 +26,6 @@ enum CancelMain {
       print("started=no")
       exit(1)
     }
-    // the step's program is there once its id is in the file
     var step: pid_t = 0
     let limit = Date().addingTimeInterval(10)
     while step == 0 && Date() < limit {
@@ -53,7 +43,6 @@ enum CancelMain {
     case "terminate": process.terminate()
     default: kill(pid, SIGTERM)
     }
-    // how soon the step's program is gone, and how soon the script
     var stepGone = -1.0
     let end = Date().addingTimeInterval(30)
     while Date() < end && (process.isRunning || (step > 0 && stepGone < 0)) {
@@ -61,7 +50,7 @@ enum CancelMain {
       usleep(20_000)
     }
     let ended = Date().timeIntervalSince(began)
-    usleep(200_000)   // the last lines from the pipe
+    usleep(200_000)
     lock.lock()
     let text = String(decoding: output, as: UTF8.self)
     lock.unlock()

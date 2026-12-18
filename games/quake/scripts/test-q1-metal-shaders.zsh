@@ -1,5 +1,4 @@
 #!/bin/zsh
-# Static shader manifest, function-constant, upstream program coverage, and C11 layout audit for q1mtl.
 set -euo pipefail
 
 repo="${0:A:h:h}"

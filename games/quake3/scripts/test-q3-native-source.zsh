@@ -1103,7 +1103,10 @@ ok "release config and docs have zero jdrly/quake3-on-mac leftovers, valid paths
   grep -qF "quake3-v1.0.0" "$repo/README.md" &&
   grep -qF "quake3-v1.0.0" "$repo/docs/q3-native.md" &&
   ! grep -nF "Metal Performance HUD" "$repo/release/release-notes/1.0.0.md" "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
-  cmp -s "$repo/README.md" "$repo/release/README.md" &&
+  [[ -s "$repo/release/README.md" ]] &&
+  grep -qF "macOS 15.0" "$repo/README.md" &&
+  grep -qF "macOS 15.0" "$repo/release/README.md" &&
+  grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/release/README.md" &&
   cmp -s "$repo/ART.md" "$repo/release/ART.md" &&
   cmp -s "$repo/LICENSE" "$repo/release/LICENSE" &&
   [[ -s "$repo/release/images/quake3.jpg" && -s "$repo/release/images/window.png" ]]

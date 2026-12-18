@@ -1,18 +1,4 @@
 #!/bin/zsh
-# How a backend command is stopped: the kit's Backend.stop (every model's Cancel), against a
-# stand-in for a backend script whose step is a program that runs for eight seconds. On a Mac.
-#
-#   app/kit/test-cancel.zsh [folder]     default work/kit-cancel
-#
-# The stand-in has the trap both backends have (app/src/qlom.zsh of QL on Mac 0.1.0, and
-# scripts/qom.zsh before it set traps_async): "@error Cancelled", its children ended, exit 130.
-# A shell holds such a trap back while it waits for a program, so the three ways of stopping
-# differ in what reaches that program:
-#   stop        Backend.stop, the process group        has to end the step and the script at once
-#   terminate   Foundation's terminate()               what 0.1.0's Cancel called: measured, and
-#                                                      has to do the same for 0.1.0 to be right
-#   one         SIGTERM to the script's process only   measured for comparison: the step runs on
-# Nothing of a backend, of Wine or of a game is started: zsh and sleep.
 set -uo pipefail
 here="${0:A:h}"
 repo="${here:h:h}"
@@ -26,7 +12,6 @@ swiftc -parse-as-library -O -target arm64-apple-macos15.0 -o "$build/cancel-prob
 
 cat >"$out/backend.zsh" <<'SCRIPT'
 #!/bin/zsh
-# a stand-in for a backend's long command: one step, whose program writes its process id down
 trap 'print -r -- "@error Cancelled"; pkill -P $$ 2>/dev/null || true; exit 130' INT TERM
 print -r -- "@step 1 1 A long step"
 zsh -c 'print $$ >"$1"; exec sleep 8' _ "$1"
@@ -36,7 +21,7 @@ SCRIPT
 checks=0 failures=0
 ok() { checks=$((checks + 1)); if eval "$2"; then print -r -- "ok    $1"; else failures=$((failures + 1)); print -r -- "FAIL  $1"; fi; }
 typeset -A r
-probe() { # <how>: its lines into r
+probe() {
   local line
   r=()
   rm -f "$out/pid"

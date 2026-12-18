@@ -1,5 +1,4 @@
 #!/bin/zsh
-# Headless sandbox tests for scripts/q1-metal-ab.zsh, scripts/q1-metal.zsh parity, and pngcheck PSNR/correlation.
 set -uo pipefail
 here="${0:A:h}"
 repo="${here:h}"

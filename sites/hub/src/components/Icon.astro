@@ -1,0 +1,18 @@
+---
+interface Props {
+  name?: 'external' | 'up' | 'down' | 'coffee';
+  size?: number;
+}
+
+const { name = 'external', size = 16 } = Astro.props;
+const paths = {
+  external: 'M7 17 17 7M7 7h10v10',
+  up: 'M12 19V5m-7 7 7-7 7 7',
+  down: 'M12 5v14m-7-7 7 7 7-7',
+  coffee: 'M5 2v2m5-2v2m5-2v2M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM17 8h1a4 4 0 0 1 0 8h-1',
+};
+---
+<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d={paths[name]} />
+</svg>

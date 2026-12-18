@@ -1,31 +1,22 @@
-// A game that Steam installs and starts inside the Wine bottle (Quake Live, Quake 4): what its
-// model has to tell a window, and the pieces of a window that are the same for each of them.
-// The install's steps and its button, the wait for Steam's download, Play with the stages of a
-// start, the Retina and Steam settings, the rare actions. A game's folder adds its own art and
-// its own settings and puts the pieces together, as its window and as its stage in the pack.
-
 import SwiftUI
 
-// What the window is showing
 enum GamePhase: Equatable {
-  case loading          // the first status has not come back yet
-  case setup            // nothing, or not everything, is installed
-  case working          // install or repair runs, or has just failed
-  case waitingForGame   // Steam is in; the game is not downloaded yet
+  case loading
+  case setup
+  case working
+  case waitingForGame
   case ready
 }
 
 enum GameOperation: String {
   case install, repair, uninstall
-  // QL on Mac's own: its 0.1.0 install (Steam, the login, Quake Live) moved to the shared folder
   case move = "move-ql"
 }
 
-// A start of the game that did not get there
 enum LaunchProblem: Equatable {
-  case failed    // the session ended before the game came
-  case stalled   // Steam runs, and after minutes there is still no game
-  case stuck     // Steam did not come up, at its second start either: the backend ended the session
+  case failed
+  case stalled
+  case stuck
 }
 
 struct ByteProgress: Equatable {
@@ -39,25 +30,25 @@ protocol SteamGame: ObservableObject {
 
   var phase: GamePhase { get }
   var steps: [InstallStep] { get }
-  var stepIndex: Int { get }               // the step the backend is at, from 1; 0 before the first
-  var progress: ByteProgress? { get }      // the running step's download, where one is measured
-  var failure: String? { get }             // why the last install or repair ended
+  var stepIndex: Int { get }
+  var progress: ByteProgress? { get }
+  var failure: String? { get }
   var operation: GameOperation? { get }
 
-  var sessionRunning: Bool { get }         // Steam's Wine session
-  var steamSignedIn: Bool { get }          // Steam has a login it uses by itself
+  var sessionRunning: Bool { get }
+  var steamSignedIn: Bool { get }
   var gameRunning: Bool { get }
-  var gameDownload: ByteProgress? { get }  // Steam's download of the game
-  var launching: Bool { get }              // Play or Open Steam was pressed and has not answered yet
-  var stopping: Bool { get }               // Steam is being quit
-  var launchStage: String { get }          // steam, steamupdate, signin, steamretry, update, game; empty when no start is under way
+  var gameDownload: ByteProgress? { get }
+  var launching: Bool { get }
+  var stopping: Bool { get }
+  var launchStage: String { get }
   var playError: String? { get }
   var launchProblem: LaunchProblem? { get }
 
   var retina: Bool { get }
-  var displayScaled: Bool { get }          // the display is one macOS scales: without that, Retina changes nothing
-  var resolution: String { get }           // the size the game starts at with the setting as it is
-  var retinaWaits: Bool { get }            // the setting differs from what the running session started with
+  var displayScaled: Bool { get }
+  var resolution: String { get }
+  var retinaWaits: Bool { get }
   var steamInBackground: Bool { get }
   var quitSteamWithGame: Bool { get }
 
@@ -68,14 +59,12 @@ protocol SteamGame: ObservableObject {
   func stopSteam()
   func showLogs()
   func confirmUninstall()
-  func set(_ key: String, _ value: String)   // retina, steambg, quitsteam: on or off; and the game's own keys
+  func set(_ key: String, _ value: String)
 }
 
 extension SteamGame {
   var starting: Bool { !launchStage.isEmpty }
 }
-
-// MARK: - Install
 
 struct GameInstall<Game: SteamGame>: View {
   @ObservedObject var model: Game
@@ -102,31 +91,26 @@ struct GameInstallSteps<Game: SteamGame>: View {
     }
   }
 
-  // a failure shows at the step that was running; before any step, at the first
   private var failedStep: Int { model.failure == nil ? 0 : max(model.stepIndex, 1) }
 
   private func state(of step: InstallStep) -> StepState {
     if model.failure != nil {
       return step.id < failedStep ? .done : step.id == failedStep ? .failed : step.there ? .done : .pending
     }
-    // what is already on this Mac (another game's app put it there) is done before Install is pressed
     guard model.operation != nil else { return step.there ? .done : .pending }
     return step.id < model.stepIndex ? .done : step.id == model.stepIndex ? .current : step.there ? .done : .pending
   }
 }
 
-// Download on Steam (the install: what Steam needs first, then Steam's page for the game); while
-// it runs, Cancel; after a failure, Try Again and the logs
 struct GameInstallAction<Game: SteamGame>: View {
   @ObservedObject var model: Game
-  var compact = false   // in the pack's stage
+  var compact = false
 
   var body: some View {
     if model.operation != nil {
       Button("Cancel") { model.cancel() }
         .secondaryButton(.large, fullWidth: true)
     } else if model.failure != nil {
-      // side by side where there is room for both, else one under the other
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 12) {
           retry
@@ -147,8 +131,6 @@ struct GameInstallAction<Game: SteamGame>: View {
     PrimaryButton(title: "Try Again", icon: .retry) { model.run(.install) }
   }
 }
-
-// MARK: - Waiting for Steam's download
 
 struct GameWaiting<Game: SteamGame>: View {
   @ObservedObject var model: Game
@@ -181,7 +163,6 @@ struct GameWaitingStatus<Game: SteamGame>: View {
   }
 }
 
-// The same in the pack's stage: on the stage's right, as one panel
 struct GameStageWaiting<Game: SteamGame>: View {
   @ObservedObject var model: Game
   var fill: Color? = nil
@@ -207,13 +188,6 @@ struct GameWaitingAction<Game: SteamGame>: View {
   }
 }
 
-// MARK: - Play
-
-// The main action and what belongs to it: while a start is under way the button's place says
-// how far it is (with Steam in the background there is nothing else to see for the half
-// minute Steam takes to come up and sign in), then that the game runs. Under it, what the
-// person has to do or what went wrong. `beside` stands to the button's right (the pack puts
-// the game's menu there).
 struct GamePlay<Game: SteamGame, Beside: View>: View {
   @ObservedObject var model: Game
   @ViewBuilder let beside: () -> Beside
@@ -226,7 +200,6 @@ struct GamePlay<Game: SteamGame, Beside: View>: View {
         } else if model.gameRunning {
           BusyStatus(label: label, mark: .dot)
         } else if model.launchProblem == .stuck && model.playError == nil {
-          // Steam did not come up twice: the same start once more is the way on
           PrimaryButton(title: "Try Again", icon: .retry) { model.play() }
             .keyboardShortcut(.defaultAction)
         } else {
@@ -261,7 +234,6 @@ struct GamePlay<Game: SteamGame, Beside: View>: View {
     }
   }
 
-  // Play is on its way: the command runs, or Steam is somewhere between starting and the game
   private var busy: Bool { model.stopping || model.launching || model.starting }
 
   private var label: String {
@@ -270,7 +242,6 @@ struct GamePlay<Game: SteamGame, Beside: View>: View {
     case "steam": return "Starting Steam…"
     case "steamupdate": return "Steam Is Updating Itself…"
     case "signin": return model.steamSignedIn ? "Signing In to Steam…" : "Waiting for Your Steam Sign-In…"
-    // Steam did not come up and was started a second time (the backend does that once)
     case "steamretry": return "Restarting Steam…"
     case "update": return "Steam Is Updating \(model.gameName)…"
     case "game": return "Starting \(model.gameName)…"
@@ -280,8 +251,6 @@ struct GamePlay<Game: SteamGame, Beside: View>: View {
     return model.launching ? "Starting…" : "Play"
   }
 
-  // The backend's stages on the design's three marks: Steam comes up, Steam signs in,
-  // the game comes. Quitting Steam is not a start and shows none.
   private var stage: Int? {
     if model.stopping { return nil }
     switch model.launchStage {
@@ -298,11 +267,9 @@ extension GamePlay where Beside == EmptyView {
   }
 }
 
-// MARK: - Settings every Steam game has
-
 struct RetinaRow<Game: SteamGame>: View {
   @ObservedObject var model: Game
-  var note: String? = nil   // what else the setting applies to, in a window of several games
+  var note: String? = nil
 
   var body: some View {
     SettingRow(label: "Retina", value: model.displayScaled ? model.resolution : nil, hint: hint, dimmed: !model.displayScaled) {
@@ -310,7 +277,6 @@ struct RetinaRow<Game: SteamGame>: View {
         Button("Quit Steam") { model.stopSteam() }
           .secondaryButton()
       }
-      // on a display macOS does not scale the setting changes nothing: the switch shows off
       Toggle("Retina", isOn: Binding(get: { model.displayScaled && model.retina }, set: { model.set("retina", $0 ? "on" : "off") }))
         .toggleStyle(KitToggleStyle())
         .labelsHidden()
@@ -325,8 +291,6 @@ struct RetinaRow<Game: SteamGame>: View {
   }
 }
 
-// The two settings about Steam. The first shows, and counts, only once Steam remembers a
-// login: before that its window has to show so that the person can sign in.
 struct SteamRows<Game: SteamGame>: View {
   @ObservedObject var model: Game
 
@@ -340,9 +304,6 @@ struct SteamRows<Game: SteamGame>: View {
   }
 }
 
-// MARK: - More
-
-// The rare actions of a Steam game, for its window's More button and its menu in the pack
 @MainActor
 func steamGameMenu<Game: SteamGame>(_ model: Game) -> [KitMenuItem] {
   var items = [KitMenuItem(title: model.sessionRunning ? "Show Steam" : "Open Steam") { model.showSteam() }]

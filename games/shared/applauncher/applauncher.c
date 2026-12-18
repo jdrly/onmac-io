@@ -1,95 +1,3 @@
-/* The executable of a native game's app bundle: sets the game's environment and arguments from a
- * file in the bundle and becomes the game.
- *
- * Why it is a program and not a shell script: macOS decides whether a process is a game (Game Mode)
- * by the executable it is started as. A bundle whose executable is a script starts as /bin/sh,
- * which is no part of the bundle, and macOS's game policy daemon then never takes the process for a
- * game, whatever the bundle's Info.plist says (seen 2026-11-23: ezQuake.app with LSSupportsGameMode
- * and a shell launcher was not found; the Wine loader, an executable inside a bundle with the same
- * key, is). This file is that script as an executable inside the bundle.
- *
- *     cc -O2 -o MyGame.app/Contents/MacOS/launcher applauncher.c
- *
- * with CFBundleExecutable = launcher, the game's binary beside it in Contents/MacOS, and
- * Contents/Resources/launcher.conf, one directive a line (a value is the rest of the line, so a
- * path may have spaces; lines that start with # and empty lines are skipped):
- *
- *     run ezQuake                 the game's binary in Contents/MacOS: what this process becomes
- *     env NAME=value              an environment variable, unless the caller has set it
- *     home /dir                   HOME for the game (made if it is not there). Not for the window:
- *                                 see below
- *     log /dir/file.log           the game's output is appended there, after a line with the time
- *     need /file|message          without that file: an alert with the message, and no start
- *     arg value                   an argument, always
- *     arg-unless NAME value       an argument, unless the environment has NAME
- *     args-env NAME               the words of the environment's NAME as arguments, if it is set
- *     arg-alone value             an argument when the caller gave none (a double click)
- *     arg-folder-with file|/dir|/dir…   the first of the folders that has that file (a path inside
- *                                 the folder), as an argument; none: an alert, and no start
- *
- *     before program|arg|arg…     on the way to the game (not to the window): that program is run
- *                                 to its end first. A path, or a name in Contents/MacOS; the
- *                                 words are parted by "|", so each may have spaces; no shell. It
- *                                 gets the env lines and the user's HOME (not the home line's),
- *                                 and its output goes where the log line says. Ended after ten
- *                                 seconds. Whatever becomes of it, the game starts: a program
- *                                 that is missing, fails or is ended leaves a line in the log.
- *
- * The arguments come in the file's order, then the caller's own.
- *
- * A value may take parts from the environment, so that one bundle serves whoever opens it (an
- * app that hands over where the game's folder is, or nobody):
- *
- *     ${NAME}                     the environment's NAME; unset or empty: an alert, and no start
- *     ${NAME:-otherwise}          the same, or otherwise, which may hold another ${...} or nothing
- *
- *     env QOM_GAME_DIR=${HOME}/Library/Application Support/Quakes on Mac/games/quake
- *     arg ${QOM_GAME_DIR}/nquake
- *
- * The lines are filled in in the file's order, and an env line counts for the lines below it: the
- * two lines above give the caller's folder, or else the one written there, and the game has the
- * variable too. ${HOME} is the user's on every line, also below a home line. Before the file is
- * read the launcher sets APPLAUNCHER_FOLDER, the folder it is in (Contents/MacOS). A line without
- * "${" is taken as it is.
- *
- * A window before the game (a first start that asks where the game's data is):
- *
- *     window FirstStart           a program in Contents/MacOS that shows the window
- *     gate /file                  the game starts at once only if that file exists (every gate line's)
- *
- * With a window line, this process becomes that program in place of the game when a gate file is
- * missing, when Option is held while the app opens, or when the environment has
- * APPLAUNCHER_WINDOW (what a program sets to bring the window back). The window gets the env and
- * log lines, the caller's arguments, and APPLAUNCHER_EXECUTABLE, this program's path. It does not
- * get the home line: the window is the user's program and keeps the user's HOME, and so does
- * whatever it starts (a script that fetches the game's files, an installer); the game gets its
- * own home when this program becomes the game.
- * When the player says play, the window hands back: it starts this program again with
- * APPLAUNCHER_PLAY in the environment (by exec in place; applauncher_handover.h does it), and
- * this program then becomes the game without asking the gate. The game is the same process from
- * the first moment to the last, which is what keeps macOS's game label on it. need and
- * arg-folder-with are looked at only on the way to the game, so the window comes before their
- * alerts. A file without a window line behaves as it always did.
- *
- * Something a start may leave for the next one (an update that was found, to be offered in the
- * window before the game and never over it):
- *
- *     window-if /file             the window comes when that file exists. This program removes the
- *                                 file as it goes, and gives the window its path in
- *                                 APPLAUNCHER_WINDOW_IF: it is shown once for it, whatever the
- *                                 window's program does or fails to do.
- *     daily /stamp|program arg…   on the way straight to the game, at most once in 24 hours (the
- *                                 stamp file's time): a program in Contents/MacOS is started beside
- *                                 the game, detached, at the system's background priority, with
- *                                 the user's HOME and no terminal, and ended after 15 seconds if it
- *                                 has not ended by itself. The game does not wait for it. Not on
- *                                 the way to the window or back from it.
- *
- * APPLAUNCHER_NO_DAILY in the environment leaves the daily program out, APPLAUNCHER_DAILY_NOW
- * starts it whatever the stamp says (both for measuring what it costs a game's first minute).
- *
- * Plain C and POSIX; it also builds on Linux (/proc/self/exe), where the tests of the scripts that
- * write bundles run. */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -118,7 +26,6 @@ static void fail(const char *what, const char *detail)
     exit(1);
 }
 
-/* The folder this executable is in (Contents/MacOS), symbolic links resolved, and its own path. */
 static void own_folder(char *folder, size_t size, char *self, size_t self_size)
 {
     char path[PATH_MAX], real[PATH_MAX], *slash;
@@ -141,7 +48,6 @@ static void own_folder(char *folder, size_t size, char *self, size_t self_size)
     strcpy(folder, real);
 }
 
-/* mkdir -p */
 static void make_folders(const char *path)
 {
     char copy[PATH_MAX], *p;
@@ -164,19 +70,16 @@ static int has_env(const char *name)
     return value && *value;
 }
 
-/* An alert on the screen, for a start from Finder, where nobody reads stderr. With
- * APPLAUNCHER_NO_ALERT in the environment the words go to stderr only. */
 static void alert(const char *message)
 {
     fprintf(stderr, "launcher: %s\n", message);
 #ifdef __APPLE__
-    if (!has_env("APPLAUNCHER_NO_ALERT")) /* (a test's start: the words on stderr are enough) */
+    if (!has_env("APPLAUNCHER_NO_ALERT"))
     {
         pid_t child = fork();
 
         if (child == 0)
         {
-            /* the message is an argument of the script, not part of its text */
             execl("/usr/bin/osascript", "osascript", "-e", "on run argv", "-e", "display alert (item 1 of argv)",
                   "-e", "end run", message, (char *)NULL);
             _exit(127);
@@ -201,8 +104,6 @@ static void add_words(char **args, int *count, const char *words)
     free(copy);
 }
 
-/* ${NAME} and ${NAME:-otherwise} in a line of the file, from the environment. The closing brace
- * is the one that matches: otherwise may hold a ${...} of its own. */
 static void expand(const char *from, char *to, size_t size, size_t *used, const char *whole)
 {
     while (*from)
@@ -259,23 +160,18 @@ static void expand(const char *from, char *to, size_t size, size_t *used, const 
     to[*used] = 0;
 }
 
-/* Option is held down right now. Asked of CoreGraphics, which is loaded for this question only:
- * a bundle without a window line never loads it, and the program links nothing but libc. */
 static int option_is_held(void)
 {
 #ifdef __APPLE__
     void *cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY);
     unsigned long long (*flags)(int) = cg ? (unsigned long long (*)(int))dlsym(cg, "CGEventSourceFlagsState") : NULL;
 
-    /* kCGEventSourceStateHIDSystemState is 1, kCGEventFlagMaskAlternate 0x00080000 */
     return flags && (flags(1) & 0x00080000ull) != 0;
 #else
     return 0;
 #endif
 }
 
-/* The system's background priority for this process and what it becomes: little CPU, throttled
- * disk and network (what "taskpolicy -b" gives a command). */
 static void to_background(void)
 {
 #ifdef __APPLE__
@@ -284,11 +180,10 @@ static void to_background(void)
     setpriority(PRIO_PROCESS, 0, 19);
 }
 
-/* before: "program|arg|arg…", run to its end (ten seconds at most). Never stops the start. */
 static void run_before(const char *folder, const char *spec, const char *user_home)
 {
     char words[4096], program[PATH_MAX + 256], *args[32], *word, *next;
-    const char *limit = getenv("APPLAUNCHER_BEFORE_SECONDS"); /* (a test's: a shorter limit) */
+    const char *limit = getenv("APPLAUNCHER_BEFORE_SECONDS");
     int count = 0, status = 0, i, steps = (limit && atoi(limit) > 0 && atoi(limit) < 10 ? atoi(limit) : 10) * 20;
     pid_t child, done = 0;
 
@@ -332,7 +227,6 @@ static void run_before(const char *folder, const char *spec, const char *user_ho
         fprintf(stderr, "launcher: before: %s ended with %d\n", program, WIFEXITED(status) ? WEXITSTATUS(status) : -1);
 }
 
-/* daily: "stamp|program arg…". Returns at once; what it started is nobody's child. */
 static void start_daily(const char *folder, const char *spec, const char *user_home)
 {
     char stamp[PATH_MAX], dir[PATH_MAX], program[PATH_MAX + 256], words[4096], *args[32], *word, *state = NULL, *slash;
@@ -352,12 +246,10 @@ static void start_daily(const char *folder, const char *spec, const char *user_h
     args[count] = NULL;
     if (!count) fail("daily names no program", spec);
     snprintf(program, sizeof(program), "%s/%s", folder, args[0]);
-    if (access(program, X_OK)) return; /* (a bundle without that program: nothing to start) */
+    if (access(program, X_OK)) return;
 
     if (!has_env("APPLAUNCHER_DAILY_NOW") && !stat(stamp, &info) && info.st_mtime <= now && now - info.st_mtime < 24 * 60 * 60)
         return;
-    /* The stamp first, and nothing without it: a program that hangs or dies is not tried again at
-     * the next start, and a stamp that cannot be written does not mean "at every start". */
     strcpy(dir, stamp);
     if ((slash = strrchr(dir, '/')))
     {
@@ -371,12 +263,11 @@ static void start_daily(const char *folder, const char *spec, const char *user_h
     if ((first = fork()) < 0) return;
     if (first > 0)
     {
-        waitpid(first, NULL, 0); /* (it ends at once: what it started belongs to nobody) */
+        waitpid(first, NULL, 0);
         return;
     }
     setsid();
     if ((watchdog = fork()) != 0) _exit(0);
-    /* (nothing of the game's: not its log, not a pipe somebody reads the game's output from) */
     if ((fd = open("/dev/null", O_RDWR)) >= 0)
     {
         dup2(fd, STDIN_FILENO);
@@ -421,7 +312,6 @@ int main(int argc, char **argv)
     snprintf(conf, sizeof(conf), "%s/../Resources/launcher.conf", folder);
     if (!(file = fopen(conf, "r"))) fail("no launcher.conf in the bundle's Resources", conf);
 
-    /* The window or the game: decided before any other line is acted on. */
     while (fgets(line, sizeof(line), file))
     {
         char *end = line + strlen(line);
@@ -438,8 +328,6 @@ int main(int argc, char **argv)
         }
         if (line_count >= MAX_LINES) fail("launcher.conf has too many lines", conf);
         if (!(lines[line_count++] = strdup(line))) fail("out of memory", NULL);
-        /* an env line counts for the ${...} of the lines below it (and it is for the window and
-         * for the game alike, so nothing is lost by setting it here) */
         if (!strncmp(line, "env ", 4))
         {
             char *equals = strchr(line + 4, '=');
@@ -463,18 +351,17 @@ int main(int argc, char **argv)
         to_window = !gate_open || has_env("APPLAUNCHER_WINDOW") || window_if[0] || option_is_held();
         if (window_if[0])
         {
-            /* shown once for it: the file goes now, not when the window's program gets round to it */
             setenv("APPLAUNCHER_WINDOW_IF", window_if, 1);
             unlink(window_if);
         }
     }
-    else daily[0] = 0; /* (back from the window, or no window at all: nothing beside the game) */
+    else daily[0] = 0;
     if (to_window) daily[0] = 0;
     unsetenv("APPLAUNCHER_PLAY");
     unsetenv("APPLAUNCHER_WINDOW");
 
     binary[0] = 0;
-    args[count++] = NULL; /* the binary's path, once it is known */
+    args[count++] = NULL;
     for (n = 0; n < line_count; n++)
     {
         char *value, *end;
@@ -485,11 +372,10 @@ int main(int argc, char **argv)
         else value = end;
 
         if (!strcmp(line, "window") || !strcmp(line, "gate") || !strcmp(line, "window-if") || !strcmp(line, "daily")) continue;
-        /* on the way to the window, only what the window shares with the game */
         if (to_window && strcmp(line, "env") && strcmp(line, "log")) continue;
 
         if (!strcmp(line, "run")) snprintf(binary, sizeof(binary), "%s/%s", folder, value);
-        else if (!strcmp(line, "env")) continue; /* set when the file was read */
+        else if (!strcmp(line, "env")) continue;
         else if (!strcmp(line, "home"))
         {
             make_folders(value);
@@ -560,7 +446,6 @@ int main(int argc, char **argv)
     }
     if (!binary[0]) fail("launcher.conf names no binary (run)", conf);
 
-    /* the caller's own arguments (an old Finder's process serial number is none) */
     for (i = 1; i < argc; i++)
         if (strncmp(argv[i], "-psn_", 5))
         {

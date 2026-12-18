@@ -1,8 +1,4 @@
 #!/bin/zsh
-# Compiles the kit alone and draws its component sheet in every theme, as PNGs, without showing
-# anything (on a Mac). The first thing to run after a change to the kit: it needs no app.
-#
-#   app/kit/render.zsh [folder]     default work/kit-renders
 set -euo pipefail
 here="${0:A:h}"
 repo="${here:h:h:h}"

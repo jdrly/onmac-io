@@ -1,6 +1,3 @@
-// kit-gallery <folder>: the kit's component sheet (Gallery.swift) as one PNG per theme, drawn
-// without showing anything. Built and run by app/kit/render.zsh.
-
 import AppKit
 import SwiftUI
 
