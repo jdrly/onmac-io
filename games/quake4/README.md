@@ -57,6 +57,20 @@ Q4M_BUNDLE=app zsh scripts/q4-metal.zsh bundle
 Open `work/q4m/dist/Quake 4 Native.app`. Local builds use an ad hoc signature and have no
 [Sparkle](https://sparkle-project.org/) update feed by default.
 
+### Real-Mac Metal 3 verification
+
+For major renderer or engine changes on bare-metal Apple Silicon hardware, run the full opt-in
+Metal 3 verification gate (shadercheck, fixture, live Metal 3 smoke, 40-shot visual verification,
+protocol unit tests, and release bundle check):
+
+```sh
+zsh games/quake4/scripts/q4-metal.zsh verify-mac
+```
+
+`verify-mac` fails closed outside bare-metal Apple Silicon Metal 3 hardware and refuses to run
+while a game, launcher, or Media Creation capture (`ffmpeg`, `screencapture`, `OBS`, `media/scripts/`,
+or capture lock) is active. Optional flags: `--skip-build`, `--with-soak`, `--with-launcher`, `--dry-run`.
+
 ## Licence
 
 The renderer (`q4mtl/`), patches, and build scripts here use the GNU General Public License,
