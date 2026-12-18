@@ -65,6 +65,8 @@ struct Q4NativeOnboardingWindow: View {
   @ObservedObject var model: Q4NativeOnboardingModel
   @StateObject private var navigation: LauncherNavigationState
   @State private var choosing: Bool
+  @State private var transientNotice: LauncherNotice?
+  @State private var noticeTask: Task<Void, Never>?
   @ObservedObject private var updates = FirstStartUpdates.state
   private let previewReleases: LauncherReleasesModel?
   private var releases: LauncherReleasesModel {
@@ -80,7 +82,7 @@ struct Q4NativeOnboardingWindow: View {
   }
 
   private var busy: Bool {
-    model.fetching || model.playing != nil || model.checkingFolder || model.importingConfig
+    model.fetching || model.playing != nil || model.checkingFolder || model.configAction != nil
   }
   private var source: String? {
     switch model.readyOn {
@@ -93,7 +95,23 @@ struct Q4NativeOnboardingWindow: View {
 
   private var config: String {
     if model.importedConfigFrom != nil { return "Imported config" }
+    if model.starterConfigApplied { return "Starter Config" }
     return model.homeConfigPresent ? "Local config" : "Default config"
+  }
+
+  private func showSavedNotice(_ message: String) {
+    noticeTask?.cancel()
+    transientNotice = LauncherNotice(
+      id: "notice-\(message)",
+      message: message,
+      symbolName: "checkmark.circle",
+      tone: .accent
+    )
+    noticeTask = Task {
+      try? await Task.sleep(nanoseconds: 2_200_000_000)
+      guard !Task.isCancelled else { return }
+      transientNotice = nil
+    }
   }
 
   var body: some View {
@@ -102,7 +120,7 @@ struct Q4NativeOnboardingWindow: View {
       profile: .q4,
       snapshot: LauncherSnapshot(
         stage: stage, actions: actions, settings: settings, legal: Self.legal, releases: releases,
-        onOpenURL: { _ = model.openURL($0) }
+        notice: transientNotice, onOpenURL: { _ = model.openURL($0) }
       ),
       navigation: navigation
     )
@@ -117,6 +135,10 @@ struct Q4NativeOnboardingWindow: View {
     .onChange(of: model.autoCloned) { _, cloned in
       if cloned { choosing = false }
     }
+    .onDisappear {
+      noticeTask?.cancel()
+      noticeTask = nil
+    }
   }
 
   private typealias Screen = (LauncherStageState, LauncherActionBar)
@@ -130,8 +152,10 @@ struct Q4NativeOnboardingWindow: View {
       )
       return (stage, .init(primary: model.hasScript ? .busy("Checking…") : .button("Quit") { NSApp.terminate(nil) }))
     }
-    if model.checkingFolder || model.importingConfig {
-      let label = model.checkingFolder ? "Checking folder" : "Importing config"
+    if model.checkingFolder || model.configAction != nil {
+      let label = model.checkingFolder
+        ? "Checking folder"
+        : model.configAction == .applyingStarter ? "Applying Starter Config" : "Importing config"
       return (.init(status: .init(indicator: .spinner, label: "Quake 4"), header: .heading(label)),
               .init(primary: .busy("\(label)…")))
     }
@@ -299,14 +323,23 @@ struct Q4NativeOnboardingWindow: View {
       .init(id: "local", title: config, error: model.configProblem,
             kind: .action(labels: .init(idle: "Open Folder"), phase: model.homeConfigDir == nil ? .disabled : phase,
                           onTap: model.openConfigFolder)),
+      .init(id: "starter-config", title: "Starter Config",
+            subtitle: "105 FOV, 240 FPS, bright enemies and shown gun. Backs up existing settings first.",
+            kind: .action(labels: .init(idle: "Apply", busy: "Applying…"),
+                          phase: model.configAction == .applyingStarter ? .busy : phase) {
+        model.applyStarterConfig { ok in
+          if ok { showSavedNotice("Starter Config applied") }
+        }
+      }),
       .init(id: "choose", title: "Import a config file",
             kind: .action(labels: .init(idle: "Choose…", busy: "Importing…"),
-                          phase: model.importingConfig ? .busy : phase, onTap: model.chooseConfigFile)),
+                          phase: model.configAction == .importing ? .busy : phase, onTap: model.chooseConfigFile)),
     ]
     if model.detectedConfigDir != nil {
       rows.append(.init(id: "detected", title: model.detectedConfigLabel ?? "Detected config",
                         subtitle: "\(model.detectedConfigCount) config files found",
-                        kind: .action(labels: .init(idle: "Import"), phase: phase) { model.importDetectedConfig() }))
+                        kind: .action(labels: .init(idle: "Import", busy: "Importing…"),
+                                      phase: model.configAction == .importing ? .busy : phase) { model.importDetectedConfig() }))
     }
     let configuration = LauncherSettingsTab(id: "config", title: "Config", symbolName: "slider.horizontal.3",
       sections: [.init(id: "config", title: "Configuration", rows: rows)])
