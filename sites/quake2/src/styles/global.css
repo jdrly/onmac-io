@@ -5,7 +5,7 @@
 
 .stroggos {
   --frame-clip:polygon(3.3% 1.5%,96.7% 1.5%,99.2% 6.4%,99.2% 93.6%,96.7% 98.5%,3.3% 98.5%,.8% 93.6%,.8% 6.4%);
-  --monitor-clip:polygon(1.7% .9%,98.3% .9%,99.5% 3%,99.5% 97%,98.3% 99.1%,1.7% 99.1%,.5% 97%,.5% 3%);
+  --monitor-padding:.65%;
   --bg:#0a100e;--panel:#101a17;--accent:#80c8ae;--ink:#e9f1ee;
   --soft:#abc1ba;--rule:#39534a88;--flare:#9fddc5;
   background:linear-gradient(#08100ecc,#08100ecc),var(--bg) var(--ground) repeat;
@@ -43,7 +43,6 @@
 }
 .stroggos .discord-invite picture::after {background:linear-gradient(90deg,#0b1411 29%,transparent 67%)}
 .stroggos .discord-invite p {max-width:45%}
-.stroggos .poster svg {background-color:#101a17ee}
 .stroggos .record .version {text-wrap:balance}
 @media(min-width:768px) and (max-width:1060px) {
   .stroggos .scene {--framing:65% top}

@@ -46,7 +46,7 @@ nav {
   box-shadow:inset 0 1px 1px #ffffff18,0 6px 24px #0005;
 }
 nav {height:50px;padding:3px 18px;gap:14px;font-size:14px;font-weight:500}
-nav::after,article::after,.poster::after,#media::after {
+nav::after,article::after,.clip::after {
   content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
   background:center/100% 100% no-repeat;
 }
@@ -134,13 +134,11 @@ a.btn:active::before {filter:brightness(.87) drop-shadow(0 0 2px var(--heat));tr
   position:absolute;pointer-events:none;width:2px;height:5px;top:7%;
   background:#ffe5a0;box-shadow:0 0 3px #ff8a2c,0 0 7px #ff4300;
 }
-.clip .poster svg {transition:background .28s,transform .28s}
 @media(prefers-reduced-motion:no-preference) {
   a.btn:is(:hover,:focus-visible) {transform:translateY(-2px)}
   a.btn:active {transform:translateY(3px) scale(.98);transition-duration:45ms}
   a.btn:is(:hover,:focus-visible) svg {animation:advance .72s ease-in-out infinite alternate}
   a.hot:is(:hover,:focus-visible) svg {animation-name:descend}
-  .clip:active .poster svg {transform:scale(.97)}
   footer svg {transition:transform .24s cubic-bezier(.2,.8,.2,1)}
   footer a:is(:hover,:focus-visible) svg {transform:translate(2px,-2px)}
 }
@@ -152,17 +150,15 @@ footer p {color:var(--soft);font-size:14px}
 h2 {gap:14px;font-size:46px;line-height:1.25}
 h2::before {content:"";width:.53em;height:.61em;background:repeating-linear-gradient(90deg,var(--accent) 0 25%,transparent 25% 37.5%);transform:skewX(-18deg);margin-inline:.09em}
 .library {grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
-article,.poster {min-width:0;overflow:hidden;position:relative;background:var(--panel);border-radius:4px;isolation:isolate}
+article {min-width:0;overflow:hidden;position:relative;background:var(--panel);border-radius:4px;isolation:isolate}
 article::after {background-image:var(--frame);transition:filter .25s}
-.poster::after,#media::after {background-image:var(--monitor)}
-.clip:is(:hover,:focus-visible) .poster::after {filter:brightness(1.35)}
+.clip::after {background-image:var(--monitor)}
 .portrait {position:relative;display:flex;flex-direction:column;justify-content:end;isolation:isolate;width:100%;aspect-ratio:245/256;padding:0 16px 10px;overflow:hidden}
-.cover,.poster {contain:paint;clip-path:inset(0 round 4px 4px 0 0);overflow:clip}
-.cover {position:absolute;inset:0;z-index:-1;pointer-events:none}
-.poster {clip-path:inset(0 round 3% / 5%)}
-.cover img,.poster img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s}
-.poster img {inset:3.2% 1.8%;width:96.4%;height:93.6%;object-fit:contain}
-.clip:hover img {transform:scale(1.018)}
+.cover {
+  position:absolute;inset:0;z-index:-1;pointer-events:none;
+  contain:paint;clip-path:inset(0 round 4px 4px 0 0);overflow:clip;
+}
+.cover img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s}
 .portrait:focus-visible {outline-offset:-13px}
 .quake1 {--flare:#ff9044}
 :is(.quake1,.quake3,.quake4) .portrait .cover img {--facing:-1;transform:scaleX(var(--facing))}
@@ -225,10 +221,10 @@ article .btn {width:100%}
   transition:transform .42s cubic-bezier(.22,1,.36,1);
 }
 .slider-slide {flex:0 0 100%;min-width:0}
-.gameplay-slider .clip {display:block;width:100%;text-align:left}
-.gameplay-slider .poster {aspect-ratio:16/9;margin-bottom:14px}
-.gameplay-slider .poster img {inset:2.2% 1.4%;width:97.2%;height:95.6%;object-fit:cover}
-.slide-caption {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.clip {position:relative;padding:var(--monitor-padding,1.55%)}
+.clip video {display:block;width:100%;aspect-ratio:16/9}
+.clip video:focus-visible {outline-offset:-8px}
+.slide-caption {margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .slider-indicators {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:18px}
 .slider-indicator {
   height:44px;padding:0 12px;color:#efe9e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -243,21 +239,8 @@ article .btn {width:100%}
 .slider-indicator:is(:hover,:focus-visible) {filter:brightness(1.24)}
 .slider-indicator:active {transform:translateY(2px)}
 .indicator-short {display:none}
-.poster {display:grid;place-items:center;aspect-ratio:1.73;margin-bottom:14px;background:#080809}
-.poster svg {
-  position:relative;width:74px;height:62px;padding:18px 24px;
-  color:#ff793e;background:#131313ed var(--monitor-key) center/100% 100% no-repeat;
-  border-radius:8px;box-shadow:0 4px 15px #000a;stroke-width:2.5;
-}
-.clip:is(:hover,:focus-visible) svg {color:#ffd69e;background-color:#492513;box-shadow:0 0 22px #ff5b124f}
 strong {font-size:25px}
 small {font:12px ui-monospace,monospace;color:var(--soft);letter-spacing:1px}
-dialog {width:min(92vw,1350px);margin:auto;color:var(--ink);background:var(--panel);border:1px solid var(--rule)}
-dialog::backdrop {background:#050506e8}
-dialog form {padding:6px 6px 6px 20px}
-#media {position:relative;overflow:hidden;border-radius:3% / 5%;background:#050505;padding:1.8%}
-dialog img,dialog video {display:block;max-height:80vh;width:100%;object-fit:contain}
-html:has(dialog[open]),body:has(dialog[open]) {overflow:hidden}
 #faq {grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start;gap:40px;padding-block:38px 54px}
 #setup {padding-block:38px 45px}
 .requirements {
@@ -441,9 +424,7 @@ footer p {flex:1}
   .slider-indicator {height:40px;padding:0 6px;font-size:15px}
   .indicator-full {display:none}
   .indicator-short {display:inline}
-  .slide-caption {gap:6px}
-  .poster {margin-bottom:10px}
-  .poster svg {width:58px;height:48px;padding:13px 18px}
+  .slide-caption {gap:6px;margin-top:10px}
   strong {font-size:22px}
   #faq {grid-template-columns:1fr;gap:20px;padding:26px 0 18px}
   #setup {padding:26px 0 20px}
@@ -477,7 +458,6 @@ footer p {flex:1}
 @media(prefers-reduced-motion:no-preference) {html {scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition:none!important}
-  .clip:hover img {transform:none}
 }
 @media(min-width:1200px) and (max-width:1340px) {
   article .actions,.portrait {padding-inline:15px}

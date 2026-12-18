@@ -24,13 +24,13 @@ interface Props {
   releases: ReleaseItem[];
   intro: string;
   offer: string;
-  video?: string;
+  video: string;
   modes: [string, string, string, string][];
   resources: [string, string, string, string][];
   questions: [string, string][];
   launch: { version: string; changes: { heading: string; notes: string[] }[] };
   discord: { name: string; url: string; text: string };
-  art: { title: string; hero: string; invite: string; poster: string; mark: string };
+  art: { title: string; hero: string; invite: string; screenshot: string; mark: string };
   robots?: string;
 }
 
@@ -39,7 +39,7 @@ const {
   releases,
   intro,
   offer,
-  video = '',
+  video,
   modes,
   resources,
   questions,
@@ -59,7 +59,6 @@ const imageAlt = `${game.title} on Mac: native Metal port for Apple silicon.`;
 const heroSize = readPublicImageSize(id, art.hero);
 const titleSize = readPublicImageSize(id, art.title);
 const inviteSize = readPublicImageSize(id, art.invite);
-const posterSize = readPublicImageSize(id, art.poster);
 const modeCards = modes.map(([image, type, title, description]) => ({
   image,
   type,
@@ -118,7 +117,7 @@ const sections: [string, string][] = [
       siteUrl={game.url}
       imageAlt={imageAlt}
       dateModified={latest?.publishedAt}
-      apps={[{ game, latest, screenshot: art.poster }]}
+      apps={[{ game, latest, screenshot: art.screenshot }]}
       faq={structuredFaq}
       breadcrumbs={[
         { name: 'onmac.io', url: `${ONMAC_HUB_URL}/` },
@@ -169,12 +168,6 @@ const sections: [string, string][] = [
       </symbol>
       <symbol id="save" viewBox="0 0 24 24">
         <path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" />
-      </symbol>
-      <symbol id="expand" viewBox="0 0 24 24">
-        <path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6" />
-      </symbol>
-      <symbol id="play" viewBox="0 0 24 24">
-        <path fill="currentColor" stroke="none" d="M5 2 22 12 5 22Z" />
       </symbol>
     </svg>
 
@@ -316,20 +309,13 @@ const sections: [string, string][] = [
       </section>
 
       <GameplayGallery
-        client:visible
         variant="game"
         heading="Gameplay showcase"
         captures={[
           {
             title: game.title,
-            poster: art.poster,
             video,
-            width: posterSize?.width,
-            height: posterSize?.height,
-            alt: `${game.title}${video ? ' gameplay · Performance HUD' : ' · Gameplay showcase'}`,
-            ariaLabel: video
-              ? `Play ${game.title} gameplay with the Performance HUD`
-              : `Expand ${game.title} showcase artwork`,
+            alt: `${game.title} gameplay · Performance HUD`,
           },
         ]}
       />

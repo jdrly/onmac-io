@@ -5,7 +5,7 @@
 
 .arena {
   --frame-clip:inset(4% 1.1% 2.5%);
-  --monitor-clip:inset(2% .625% 1.2%);
+  --monitor-padding:1.2% .75% .8%;
   --bg:#131011;--panel:#211b1c;--accent:#f26d52;--ink:#f4efeb;
   --soft:#c4b6b4;--rule:#835b5677;--flare:#ff6144;
   background:linear-gradient(#110e10cc,#110e10cc),var(--bg) var(--ground) repeat;
@@ -41,7 +41,6 @@
 .arena .discord-invite picture::after {background:linear-gradient(90deg,#100b0cfa,#100b0ccf 34%,transparent 76%)}
 .arena .discord-invite img {object-position:15% center}
 .arena .discord-invite p {max-width:45%}
-.arena .poster svg {background-color:#211b1cee}
 .arena .record .version {text-wrap:balance}
 @media(min-width:768px) and (max-width:1060px) {
   .arena .scene {--framing:71% top}

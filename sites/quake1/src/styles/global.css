@@ -5,5 +5,5 @@
 
 .slipgate {
   --frame-clip:inset(1.8% 1%);
-  --monitor-clip:var(--frame-clip);
+  --monitor-padding:2.1% 1.7%;
 }

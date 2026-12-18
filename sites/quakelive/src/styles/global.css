@@ -5,7 +5,7 @@
 
 .live {
   --frame-clip:polygon(3.4% 2.5%,96.6% 2.5%,98.75% 6.6%,98.75% 93.4%,96.6% 97.5%,3.4% 97.5%,1.25% 93.4%,1.25% 6.6%);
-  --monitor-clip:polygon(1.7% .9%,98.3% .9%,99.5% 3%,99.5% 97%,98.3% 99.1%,1.7% 99.1%,.5% 97%,.5% 3%);
+  --monitor-padding:1%;
   --bg:#121214;--panel:#1a1b1e;--accent:#ff6958;--ink:#f2f0ec;
   --soft:#b9b6b0;--rule:#67697070;--flare:#ff4936;
   background:linear-gradient(#121214b3,#121214b3),var(--bg) var(--ground) repeat;
@@ -43,7 +43,6 @@
 .live .discord-invite img {object-position:86% 45%}
 .live .discord-invite p {max-width:45%}
 .live .discord-invite .btn {width:min(206px,100%)}
-.live .poster svg {background-color:#19191dee}
 @media(min-width:768px) {
   .live .scene {--framing:75% top;--headroom:clamp(0px,calc(85px - 2.8vw),66px)}
 }
