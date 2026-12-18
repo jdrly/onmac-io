@@ -139,6 +139,7 @@ jobs:
             cc --version
             c++ --version
             cmake --version
+            ninja --version
             meson --version
             ccache --version
           } | shasum -a 256)
@@ -211,9 +212,17 @@ jobs:
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
-      - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+      - id: metal
+        name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
         if: needs.scope.outputs.launcher != 'true'
         run: |
+          probe=$(zsh scripts/q4-metal.zsh metal-probe)
+          paravirtual_ci=$(printf '%s\n' "$probe" | awk -F= '$1 == "paravirtual_ci" { print $2; exit }')
+          if [[ "$paravirtual_ci" == "1" ]]; then
+            echo "paravirtual_no_metal3=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "paravirtual_no_metal3=false" >> "$GITHUB_OUTPUT"
+          fi
           {
             echo "### macOS arm64 runner environment"
             echo '```'
@@ -225,23 +234,7 @@ jobs:
             else
               echo "xcrun -f metal: NOT FOUND"
             fi
-            cat <<'OBJC' > "$RUNNER_TEMP/metal_probe.m"
-          #import <Foundation/Foundation.h>
-          #import <Metal/Metal.h>
-          int main(void) {
-            @autoreleasepool {
-              id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
-              if (dev) {
-                printf("MTLCreateSystemDefaultDevice: %s\n", dev.name.UTF8String);
-              } else {
-                printf("MTLCreateSystemDefaultDevice: nil (no Metal GPU on runner)\n");
-              }
-            }
-            return 0;
-          }
-          OBJC
-            clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
-            "$RUNNER_TEMP/metal_probe"
+            printf '%s\n' "$probe"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Ensure meson, ninja, cmake, ccache, and pkg-config
@@ -261,10 +254,11 @@ jobs:
           tools=$({
             set -e
             echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
-            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${OBJCXX:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${OBJCXXFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
             cmake --version
+            ninja --version
             meson --version
             ccache --version
             echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
@@ -314,11 +308,21 @@ jobs:
           zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
       - name: Shadercheck, fixture, smoke, shot, and protocol unit tests
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
         run: |
           zsh scripts/q4-metal.zsh shadercheck | tee "$RUNNER_TEMP/q4m-shadercheck.out"
           zsh scripts/q4-metal.zsh fixture
-          zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
-          zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
+          if [[ "$PARAVIRTUAL_NO_METAL3" == "true" ]]; then
+            echo "[q4-metal] hosted macOS VM exposes paravirtual GPU without Metal 3 / MTLGPUFamilyApple7; running macOS arm64 null-backend smoke + shot (real Apple Silicon Metal 3 gate: zsh games/quake4/scripts/q4-metal.zsh verify-mac)"
+            null_build="$PWD/work/q4m/build/darwin-arm64-null"
+            Q4M_BACKEND=null Q4M_BUILD="$null_build" zsh scripts/q4-metal.zsh build
+            Q4M_BACKEND=null Q4M_BUILD="$null_build" zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
+            Q4M_BACKEND=null Q4M_BUILD="$null_build" zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
+          else
+            zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
+            zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
+          fi
           zsh scripts/q4-proto-harness.zsh test | tee "$RUNNER_TEMP/q4m-proto-unit.out"
       - name: Bundle Quake 4 Native.app and run release_check + bundle sandbox tests
         if: needs.scope.outputs.launcher != 'true'
@@ -328,9 +332,14 @@ jobs:
           zsh scripts/release/quake4-native.zsh release_check "work/q4m/dist/Quake 4 Native.app" | tee "$RUNNER_TEMP/q4m-release-check.out"
       - name: Summary
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
         run: |
           {
             echo "### macOS arm64 q4mtl verification"
+            if [[ "$PARAVIRTUAL_NO_METAL3" == "true" ]]; then
+              echo "Note: hosted macOS VM lacks MTLGPUFamilyApple7; smoke and shot ran on the macOS arm64 null backend while Metal 3 build, audit, shadercheck, FirstStart, and bundle release_check verified the real Metal 3 binaries. Run \`zsh games/quake4/scripts/q4-metal.zsh verify-mac\` on bare-metal Apple Silicon for live Metal 3 smoke/shot."
+            fi
             echo '```'
             cat "$RUNNER_TEMP/q4m-patches.out"
             cat "$RUNNER_TEMP/q4m-shaders.out"

@@ -54,7 +54,7 @@ Q4M_DEPS_STAMP="platform=${Q4M_PLATFORM};sdl3=${SDL3_VER}:${SDL3_SHA256};openal=
 Q4M_DEPS_TARBALLS="$Q4M_CACHE_DIR/tarballs"
 Q4M_DEPS_BUILD="$Q4M_WORK/deps/build-${Q4M_PLATFORM}"
 case "${1:-}" in
-  deps|build|audit|smoke|soak*|shot|focus-check|ab|bundle*|verify|status)
+  deps|build|audit|smoke|soak*|shot|focus-check|ab|bundle*|verify|verify-mac|status)
     deps_hash="$(print -rn -- "$Q4M_DEPS_STAMP" | sha256_of -)"
     Q4M_DEPS="${Q4M_DEPS:-$Q4M_CACHE_DIR/deps/$deps_hash}" ;;
 esac
@@ -649,13 +649,17 @@ build_deps() {
       local oal_bld="$Q4M_DEPS_BUILD/openal-build"
       rm -rf "$oal_src" "$oal_bld"
       tar -xzf "$oal_tgz" -C "$Q4M_DEPS_BUILD"
+      sed -i 's/-Werror=undef/-Wno-error=undef/g' "$oal_src/CMakeLists.txt"
 
       say "building headless OpenAL Soft ${OPENAL_VER} into $Q4M_DEPS"
       run_throttled cmake -S "$oal_src" -B "$oal_bld" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="$Q4M_DEPS" \
         -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+        -DCMAKE_CXX_MODULE_STD=OFF \
         -DALSOFT_ENABLE_MODULES=OFF \
+        -DALSOFT_WERROR=OFF \
         -DALSOFT_UTILS=OFF \
         -DALSOFT_EXAMPLES=OFF \
         -DALSOFT_BACKEND_ALSA=OFF \
@@ -6615,6 +6619,183 @@ cmd_stop() {
   say "stopped pid(s): $pids"
 }
 
+q4m_probe_metal_device() {
+  [[ "$UNAME_S" == Darwin ]] || die "metal-probe requires macOS"
+  local probe_dir="${RUNNER_TEMP:-$Q4M_WORK/build}"
+  mkdir -p "$probe_dir"
+  local probe_m="$probe_dir/q4m_metal_probe.m"
+  local probe_bin="$probe_dir/q4m_metal_probe"
+  cat <<'OBJC' > "$probe_m"
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+#include <stdio.h>
+#include <sys/sysctl.h>
+
+int main(void) {
+  @autoreleasepool {
+    int hv_vmm = -1;
+    size_t hv_len = sizeof(hv_vmm);
+    if (sysctlbyname("kern.hv_vmm_present", &hv_vmm, &hv_len, NULL, 0) != 0) {
+      hv_vmm = -1;
+    }
+    id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+    const char *name = (dev && dev.name) ? dev.name.UTF8String : "nil";
+    int has_dev = dev ? 1 : 0;
+    int apple7 = (dev && [dev supportsFamily:MTLGPUFamilyApple7]) ? 1 : 0;
+    int metal3 = (dev && [dev supportsFamily:MTLGPUFamilyMetal3]) ? 1 : 0;
+    int bc = (dev && dev.supportsBCTextureCompression) ? 1 : 0;
+    int is_paravirt = (dev && dev.name && [dev.name hasPrefix:@"Apple Paravirtual"]) ? 1 : 0;
+    int metal3_ready = (has_dev && apple7 && metal3 && bc) ? 1 : 0;
+    printf("hv_vmm=%d\n", hv_vmm);
+    printf("device=%s\n", name);
+    printf("has_device=%d\n", has_dev);
+    printf("is_paravirtual=%d\n", is_paravirt);
+    printf("apple7=%d\n", apple7);
+    printf("metal3=%d\n", metal3);
+    printf("bc=%d\n", bc);
+    printf("metal3_ready=%d\n", metal3_ready);
+  }
+  return 0;
+}
+OBJC
+  clang -fobjc-arc -Wall -Wextra -Werror -framework Foundation -framework Metal "$probe_m" -o "$probe_bin"
+  "$probe_bin"
+}
+
+q4m_probe_field() {
+  local probe_out="$1" key="$2"
+  print -r -- "$probe_out" | awk -F= -v k="$key" '$1 == k { print substr($0, length(k) + 2); exit }'
+}
+
+q4m_is_paravirtual_ci_gpu() {
+  local probe_out="$1" ci_flag="${2:-${GITHUB_ACTIONS:-}}"
+  [[ "$ci_flag" == "true" ]] || return 1
+  local hv_vmm has_dev is_paravirt metal3_ready
+  hv_vmm="$(q4m_probe_field "$probe_out" hv_vmm)"
+  has_dev="$(q4m_probe_field "$probe_out" has_device)"
+  is_paravirt="$(q4m_probe_field "$probe_out" is_paravirtual)"
+  metal3_ready="$(q4m_probe_field "$probe_out" metal3_ready)"
+  [[ "$hv_vmm" == "1" ]] || return 1
+  [[ "$metal3_ready" == "0" ]] || return 1
+  [[ "$has_dev" == "0" || "$is_paravirt" == "1" ]]
+}
+
+q4m_check_mac_verify_guards() {
+  local ps_snapshot="${1:-}"
+  [[ "${Q4M_VERIFY_MAC_ALLOW_BUSY:-0}" != 1 ]] || return 0
+  local media_lock="${Q4M_MEDIA_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/onmac-media/capture.lock}"
+  if [[ -e "$media_lock" ]]; then
+    print -u2 -- "[q4-metal] verify-mac: active Media Creation lock detected at $media_lock (override with Q4M_VERIFY_MAC_ALLOW_BUSY=1)"
+    return 1
+  fi
+  local ps_out="$ps_snapshot"
+  if [[ -z "$ps_out" ]]; then
+    ps_out="$(ps -axww -o pid=,args= 2>/dev/null || true)"
+  fi
+  local hits
+  hits="$(print -r -- "$ps_out" | LC_ALL=C awk -v self="$$" '
+    {
+      pid = $1
+      if (pid == self || pid !~ /^[0-9]+$/) next
+      args = $0
+      sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", args)
+      exe = $2
+      sub(/^.*\//, "", exe)
+      lexe = tolower(exe)
+      if (lexe == "awk" || lexe == "grep" || lexe == "rg") next
+      if (lexe ~ /^(openq4-client(_arm64|_x64)?|ioquakezero\.arm64|ioquakelive\.arm64|quakelive\.exe|quake3e(\.arm64|\.x86_64)?|q2pro|ezquake|firststart|q1native|wine|wine64|wineserver|crossover|ffmpeg|screencapture|obs|obs-ffmpeg-mux)$/) {
+        print pid " " args
+        next
+      }
+      if (args ~ /\/Quake[^\/]*\.app\/Contents\/MacOS\// || args ~ /\/(OBS|CrossOver)\.app\/Contents\/MacOS\// || args ~ /(^|[[:space:]\/])(onmac-io\/)?media\/(scripts\/|capture)/) {
+        print pid " " args
+      }
+    }
+  ')"
+  if [[ -n "$hits" ]]; then
+    print -u2 -- "[q4-metal] verify-mac: active game or Media Creation process detected; refusing to run while Mac is busy (override with Q4M_VERIFY_MAC_ALLOW_BUSY=1):"
+    print -u2 -- "$hits"
+    return 1
+  fi
+  return 0
+}
+
+cmd_metal_probe() {
+  local probe_out paravirtual_ci=0
+  probe_out="$(q4m_probe_metal_device)"
+  if q4m_is_paravirtual_ci_gpu "$probe_out"; then
+    paravirtual_ci=1
+  fi
+  print -r -- "$probe_out"
+  print -r -- "paravirtual_ci=$paravirtual_ci"
+}
+
+cmd_verify_mac() {
+  local skip_build=0 with_soak=0 with_launcher=0 dry=0
+  while (( $# )); do
+    case "$1" in
+      --skip-build) skip_build=1; shift ;;
+      --with-soak) with_soak=1; shift ;;
+      --with-launcher) with_launcher=1; shift ;;
+      --dry-run) dry=1; shift ;;
+      *) die "verify-mac: unknown option $1 (supported: --skip-build, --with-soak, --with-launcher, --dry-run)" ;;
+    esac
+  done
+  [[ "$UNAME_S" == Darwin && "$UNAME_M" == arm64 ]] \
+    || die "verify-mac requires an Apple Silicon Mac (Darwin arm64), not $UNAME_S $UNAME_M"
+  [[ "$Q4M_BACKEND" == metal ]] \
+    || die "verify-mac requires Q4M_BACKEND=metal (got '$Q4M_BACKEND')"
+
+  local probe_out hv_vmm dev_name is_paravirt metal3_ready
+  probe_out="$(q4m_probe_metal_device)"
+  hv_vmm="$(q4m_probe_field "$probe_out" hv_vmm)"
+  dev_name="$(q4m_probe_field "$probe_out" device)"
+  is_paravirt="$(q4m_probe_field "$probe_out" is_paravirtual)"
+  metal3_ready="$(q4m_probe_field "$probe_out" metal3_ready)"
+  [[ "$hv_vmm" == "0" ]] \
+    || die "verify-mac requires bare-metal Apple Silicon hardware (kern.hv_vmm_present=$hv_vmm, device=$dev_name)"
+  [[ "$is_paravirt" == "0" && "$metal3_ready" == "1" ]] \
+    || die "verify-mac requires real Apple Silicon Metal 3 hardware with MTLGPUFamilyApple7 + MTLGPUFamilyMetal3 + BC textures (device=$dev_name)"
+
+  q4m_check_mac_verify_guards || exit 1
+  say "verify-mac: confirmed real Apple Silicon Metal 3 device ($dev_name)"
+  if (( dry )); then
+    say "verify-mac --dry-run ok (skip_build=$skip_build with_soak=$with_soak with_launcher=$with_launcher)"
+    return 0
+  fi
+
+  (
+    cd "$ROOT"
+    export Q4M_WORK Q4M_SRC Q4M_DEPS PYTHONDONTWRITEBYTECODE=1
+    if (( ! skip_build )); then
+      cmd_fetch
+      zsh "$ROOT/scripts/check-q4m-patches.zsh"
+      zsh "$ROOT/scripts/check-q4m-shaders.zsh"
+      zsh "$ROOT/scripts/test-q4-config.zsh"
+      cmd_deps
+      cmd_build
+      cmd_audit
+    fi
+    if (( with_launcher )); then
+      zsh "$ROOT/app/build.zsh"
+      zsh "$ROOT/app/test-updates.zsh"
+      zsh "$ROOT/app/test-handover.zsh"
+    fi
+    cmd_shadercheck
+    cmd_fixture
+    cmd_smoke
+    cmd_shot
+    if (( with_soak )); then
+      cmd_soak
+    fi
+    zsh "$ROOT/scripts/q4-proto-harness.zsh" test
+    zsh "$ROOT/scripts/test-q4-native-bundle.zsh"
+    Q4M_BUNDLE=app zsh "$ROOT/scripts/q4-metal.zsh" bundle
+    zsh "$ROOT/scripts/release/quake4-native.zsh" release_check "$Q4M_WORK/dist/$Q4M_BUNDLE_NAME.app"
+  )
+  say "verify-mac ok ($dev_name: shadercheck + fixture + smoke + shot + bundle + release_check)"
+}
+
 cmd_verify() {
   local scope=full base=origin/quake/q4-metal dry=0 changed f
   local -aU scopes
@@ -6694,6 +6875,8 @@ subcmd="${1:-}"
 shift || true
 case "$subcmd" in
   verify)        cmd_verify "$@" ;;
+  verify-mac)    cmd_verify_mac "$@" ;;
+  metal-probe)   cmd_metal_probe "$@" ;;
   fetch)         cmd_fetch "$@" ;;
   deps)          cmd_deps "$@" ;;
   gen-gltypes)   cmd_gen_gltypes "$@" ;;
@@ -6723,7 +6906,7 @@ case "$subcmd" in
   status)        cmd_status "$@" ;;
   logs)          cmd_logs "$@" ;;
   *)
-    print -r -- "usage: scripts/q4-metal.zsh {verify|fetch|deps|gen-gltypes|build|audit|shadercheck|fixture|smoke|soak|soak-long|focus-check|shot|ab|arbscan|source|check|use|prefs|collect-logs|import-config|bundle|bundle-dry|play|stop|status|logs}" >&2
+    print -r -- "usage: scripts/q4-metal.zsh {verify|verify-mac|metal-probe|fetch|deps|gen-gltypes|build|audit|shadercheck|fixture|smoke|soak|soak-long|focus-check|shot|ab|arbscan|source|check|use|prefs|collect-logs|import-config|bundle|bundle-dry|play|stop|status|logs}" >&2
     exit 2
     ;;
 esac
