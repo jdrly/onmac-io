@@ -240,6 +240,8 @@ export default function GameplayGallery({
                 controls
                 autoPlay
                 playsInline
+                preload="metadata"
+                crossOrigin="anonymous"
                 src={active.video}
                 poster={active.poster}
               />

@@ -1,6 +1,5 @@
 ---
 import '../styles/global.css';
-import { existsSync } from 'node:fs';
 import { getCollection } from 'astro:content';
 import {
   ONMAC_HUB_URL,
@@ -9,6 +8,7 @@ import {
   QUAKE_MONOREPO,
   SUPPORT_DISCORD_URL,
   hasDirectDmg,
+  quakeClipUrl,
   readPublicImageSize,
   readSiteRobotsMeta,
   sortReleasesDesc,
@@ -33,10 +33,7 @@ const latestByGame = Object.fromEntries(
   QUAKE_LIST.map((game) => [game.id, releases.find((r) => r.app === game.id)]),
 ) as Record<QuakeId, ReleaseItem | undefined>;
 
-const clipPath = (slug: string) =>
-  existsSync(new URL(`../../public/clips/${slug}.mp4`, import.meta.url))
-    ? `/clips/${slug}.mp4`
-    : '';
+const clipPath = (slug: QuakeId) => quakeClipUrl(slug);
 
 const repo = `https://github.com/${QUAKE_MONOREPO}`;
 const covers: Record<QuakeId, string> = {
