@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""End-to-end real dedicated-server tests for openQ4 0.15.0 (2.42) and stock 0.16.0 (2.43) si_pure 1."""
 
 from __future__ import annotations
 
@@ -326,7 +325,6 @@ def _run_pure_ded_session(
 
 
 class _DropGetInfoUdpProxy:
-    """Forwards UDP traffic between client and server while dropping OOB getInfo probes."""
 
     def __init__(self, target_host: str, target_port: int) -> None:
         self.target = (target_host, target_port)
@@ -400,7 +398,6 @@ def _run_direct_and_badprotocol_fallback(
     deps_dir: Path,
     retail_dir: Path,
 ) -> None:
-    """Verify net_masterCustom '' opt-out + direct connect BADPROTOCOL 2.42 fallback."""
     port = h._alloc_free_udp_port()
     with tempfile.TemporaryDirectory(prefix="q4-pure-fallback-") as td:
         root = Path(td)
@@ -537,7 +534,6 @@ def _run_direct_getinfo_and_server_switch(
     deps_dir: Path,
     retail_dir: Path,
 ) -> None:
-    """Verify direct connect (getInfo -> 2.42) and mid-session connect switch (2.42 pure -> 2.43 pure)."""
     port_015 = h._alloc_free_udp_port()
     port_016 = h._alloc_free_udp_port()
     while port_016 == port_015:
@@ -678,10 +674,10 @@ def _run_direct_getinfo_and_server_switch(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument("--q4m-work", type=Path, default=Path("work/q4m"))
-    parser.add_argument("--retail-dir", type=Path, default=Path("/home/jd/.cache/q4-metal/retail-data"))
-    parser.add_argument("--v015-dir", type=Path, default=Path("/home/jd/.cache/q4-metal/tmp-369/v0150-linux"))
+    parser.add_argument("--retail-dir", type=Path, default=Path.home() / ".cache" / "q4-metal" / "retail-data")
+    parser.add_argument("--v015-dir", type=Path, default=Path.home() / ".cache" / "q4-metal" / "tmp-369" / "v0150-linux")
     parser.add_argument("--stock16-ded", type=Path, default=None, help="Path to stock 0.16.0 openQ4-ded_x64 binary")
     parser.add_argument("--stock16-baseoq4", type=Path, default=None, help="Path to stock 0.16.0 baseoq4 dir")
     parser.add_argument("--play-secs", type=float, default=16.0)

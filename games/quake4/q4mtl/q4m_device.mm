@@ -589,4 +589,4 @@ int Q4M_Backend_RecommendedVideoMemoryMB( void ) {
 	}
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

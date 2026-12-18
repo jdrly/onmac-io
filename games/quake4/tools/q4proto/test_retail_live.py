@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compiled production C++ unit tests for S1.7 retail live decl remapping and reverse lookup."""
 
 from __future__ import annotations
 

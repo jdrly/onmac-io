@@ -174,4 +174,4 @@ void Q4M_LogFatal( const char *fmt, ... ) __attribute__((format(printf, 1, 2)));
 }
 #endif
 
-#endif /* !__Q4M_ABI_H__ */
+#endif

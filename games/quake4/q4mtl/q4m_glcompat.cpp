@@ -122,7 +122,7 @@ static void Q4M_DbgFlushPrimitive( GLenum mode, const Q4MDebugVert *src, size_t 
 				assembled.assign( src, src + ( count & ~size_t(1) ) );
 			}
 			break;
-		case 0x0003u: /* LINE_STRIP */
+		case 0x0003u:
 			prim = Q4M_PRIM_LINES;
 			for ( size_t i = 0; i + 1u < count; ++i ) {
 				assembled.push_back( src[i] );
@@ -160,7 +160,7 @@ static void Q4M_DbgFlushPrimitive( GLenum mode, const Q4MDebugVert *src, size_t 
 				}
 			}
 			break;
-		case 0x0006u: /* TRIANGLE_FAN */
+		case 0x0006u:
 		case GL_POLYGON:
 			prim = Q4M_PRIM_TRIANGLES;
 			for ( size_t i = 1u; i + 1u < count; ++i ) {
@@ -180,7 +180,7 @@ static void Q4M_DbgFlushPrimitive( GLenum mode, const Q4MDebugVert *src, size_t 
 				assembled.push_back( src[i + 3u] );
 			}
 			break;
-		case 0x0008u: /* QUAD_STRIP */
+		case 0x0008u:
 			prim = Q4M_PRIM_TRIANGLES;
 			for ( size_t i = 0; i + 3u < count; i += 2u ) {
 				assembled.push_back( src[i + 0u] );
@@ -681,7 +681,7 @@ void glViewport( GLint x, GLint y, GLsizei w, GLsizei h ) {
 	s_dbg.st.viewport[3] = h;
 }
 
-} /* extern "C" */
+}
 
 bool QGL_Init( const char *dllname ) {
 	(void)dllname;
@@ -691,4 +691,4 @@ bool QGL_Init( const char *dllname ) {
 void QGL_Shutdown( void ) {
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

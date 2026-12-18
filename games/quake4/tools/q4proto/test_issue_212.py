@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compiled production C++ and generated-UI behavioral tests for #212."""
 
 from __future__ import annotations
 

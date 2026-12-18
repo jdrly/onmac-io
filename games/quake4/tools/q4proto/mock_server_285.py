@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Clean loopback mock Quake 4 1.4.2 (protocol 2.85) dedicated server responder."""
 
 from __future__ import annotations
 
@@ -753,7 +752,6 @@ def build_server_unreliable_snapshot(
 
 
 class MockServer285:
-    """Loopback protocol 2.85 server implementing OOB handshake, pure, and channel traffic."""
 
     def __init__(
         self,

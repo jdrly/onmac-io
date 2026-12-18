@@ -1,17 +1,4 @@
 #!/bin/zsh
-# FirstStart --check-updates against a feed on this Mac (after build.zsh): the program in a
-# made-up bundle with a test id, Sparkle beside it, a feed served from localhost. Nothing is
-# shown, nothing is downloaded but the feed, and no game or launcher is involved.
-#
-#   app/games/firststart/test-updates.zsh [port]      default port 8763
-#
-# Covered: an update in the feed leaves the marker with its version; no update takes a stale
-# marker away; a feed that cannot be asked leaves the marker as it was and says so; a bundle
-# without a feed and a start without the launcher's marker line do nothing; the program names
-# its delegate's methods as Sparkle calls them (it refuses to run otherwise); it is gone within
-# its limit when the feed never answers.
-# Not covered: the launcher's daily line and its window-if (glmt/host's own tests), the window
-# with Sparkle's offer over it, an update that is installed.
 set -uo pipefail
 here="${0:A:h}"
 bin="$here/.build/FirstStart"
@@ -24,7 +11,6 @@ server=""
 cleanup() {
   [[ -z "$server" ]] || kill $server 2>/dev/null
   rm -rf "$box"
-  # (Sparkle keeps its last check under the test's id; an emptied domain leaves its file behind)
   defaults delete $id >/dev/null 2>&1 || true
   rm -f "$HOME/Library/Preferences/$id.plist"
   rm -rf "$HOME/Library/Caches/$id" "$HOME/Library/HTTPStorages/$id" "$HOME/Library/Saved Application State/$id.savedState"
@@ -33,14 +19,13 @@ trap cleanup EXIT
 trap 'cleanup; exit 143' INT TERM HUP
 
 checks=0 failures=0
-ok() { # <what> <command...>
+ok() {
   local what="$1"; shift
   checks=$((checks + 1))
   if "$@" >/dev/null 2>&1; then print -r -- "ok    $what"; else failures=$((failures + 1)); print -r -- "FAIL  $what"; fi
 }
 
-# the bundle: the program as a game's bundle has it, version 1.0, with or without a feed
-bundle() { # <folder> <feed url or "">
+bundle() {
   local app="$1/Test.app"
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
@@ -59,14 +44,13 @@ bundle() { # <folder> <feed url or "">
     print -r -- '<key>SUEnableAutomaticChecks</key><false/>'
     if [[ -n "$2" ]]; then
       print -r -- "<key>SUFeedURL</key><string>$2</string>"
-      # (any well-formed key: nothing is downloaded, so nothing is checked against it)
       print -r -- '<key>SUPublicEDKey</key><string>yfxY4ORQfPcQWUMIenGgR0JIBYcL3+Osi3BP4KmPAH8=</string>'
     fi
     print -r -- '</dict></plist>'
   } >"$app/Contents/Info.plist"
   print -r -- "$app/Contents/MacOS/FirstStart"
 }
-feed() { # <version>: the feed offers that version
+feed() {
   mkdir -p "$box/feed"
   cat >"$box/feed/appcast.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -79,9 +63,8 @@ feed() { # <version>: the feed offers that version
 </item></channel></rss>
 XML
 }
-# runs the check; sets said (its line), code and took (seconds)
 said="" code=0 took=0
-probe() { # <program> [marker]
+probe() {
   local t0=$EPOCHREALTIME
   if [[ -n "${2:-}" ]]; then said=$(QOM_UPDATE_AVAILABLE="$2" "$1" --check-updates 2>/dev/null); code=$?
   else said=$(env -u QOM_UPDATE_AVAILABLE "$1" --check-updates 2>/dev/null); code=$?; fi
@@ -132,9 +115,6 @@ ok "a bundle without a feed: nothing is asked, ended with 2" eval '[[ "$said" ==
 probe "$with_feed"
 ok "no marker from the launcher: nothing is asked, ended with 2" eval '[[ "$said" == "no marker:"* && $code == 2 ]]'
 
-# a feed that takes the connection and never answers: the program's own limit ends it. (The
-# time is part of the check: an answer at once would be a refused connection, which is the case
-# above and not this one.)
 rm -f "$marker"
 python3 -c 'import socket, sys
 s = socket.socket()

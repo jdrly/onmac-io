@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Portable unit and loopback contract tests for Quake 4 protocol 2.85 tooling."""
 
 from __future__ import annotations
 

@@ -183,4 +183,4 @@ q4m_stencil_op_t q4m_state_stencil_op_from_gl( unsigned int glOp ) {
 	}
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

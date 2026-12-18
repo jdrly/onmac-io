@@ -209,4 +209,4 @@ bool Q4M_Device_QueryCatalog( renderDeviceCatalog_t *catalog ) {
 	return true;
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

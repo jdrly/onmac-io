@@ -749,4 +749,4 @@ bool idImage::ReadLevelBytes( int level, idList<byte> &bytes, bool decodeRGBA8 )
 	return true;
 }
 
-#endif /* OPENQ4_RENDERER_MTL_MODULE */
+#endif

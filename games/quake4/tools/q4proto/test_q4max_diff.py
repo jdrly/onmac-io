@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unit and loopback tests for Q4Max 0.82 tag-synced snapshot bit-diff and reliable cataloger."""
 
 from __future__ import annotations
 

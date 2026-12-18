@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""End-to-end loopback tests for openQ4-client protocol 2.85 browser, handshake, pure, channel & USERCMD (S1.1-S1.5)."""
 
 from __future__ import annotations
 
