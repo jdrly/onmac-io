@@ -94,3 +94,24 @@ left after interruption. Successful replacement reports the prior file as
 @backup when present. Reset moves only prefs.conf to that backup. Surface
 the backup path and require a successful exit before reporting completion.
 Run `zsh test-recovery.zsh` for disposable-directory checks.
+
+## `launcher.conf` directives
+
+`applauncher.c` reads `Contents/Resources/launcher.conf` (one directive per line, `${VAR}` expansion supported; `APPLAUNCHER_FOLDER` resolves to `Contents/MacOS`):
+
+| Directive | Purpose |
+|---|---|
+| `run <bin>` | Game executable under `Contents/MacOS` to `exec` |
+| `window <bin>` | First-run / settings SwiftUI launcher binary (`FirstStart`) |
+| `window-if <path>` | Open `window` if `<path>` exists (used for pending Sparkle update marker) |
+| `env <KEY>=<VAL>` | Set environment variable for launcher and game |
+| `home <dir>` | Set working/home directory before launching |
+| `log <path>` | Redirect stdout/stderr to `<path>` |
+| `need <path>\|<msg>` | Require `<path>` before launching game; open `window` if absent |
+| `before <cmd>\|<args...>` | Run helper script synchronously before `exec` |
+| `daily <stamp>\|<cmd>` | Run once-per-day background task (e.g., `FirstStart --check-updates`) |
+| `arg <val>` | Append unconditional argument to game command line |
+| `arg-unless <ENV> <val>` | Append argument only when `<ENV>` is unset or empty |
+| `arg-folder-with <rel>\|<dirs...>` | Pick the first directory containing `<rel>` as argument value |
+| `args-env <ENV>` | Split `<ENV>` words and append as arguments |
+| `arg-alone <val>` | Append argument only when no user CLI arguments were passed |
