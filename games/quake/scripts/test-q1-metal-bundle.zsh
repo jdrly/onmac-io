@@ -114,7 +114,7 @@ else
   is "checkout Info.plist CFBundleIconFile falls back to ezquake.icns off Darwin" "$(pl CFBundleIconFile "$plist")" "ezquake.icns"
 fi
 is "checkout Info.plist LSApplicationCategoryType" "$(pl LSApplicationCategoryType "$plist")" "public.app-category.action-games"
-is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "26.0"
+is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "15.0"
 ok "checkout Info.plist has LSSupportsGameMode, NSHighResolutionCapable, NSDesktopFolderUsageDescription" eval 'grep -q "<key>LSSupportsGameMode</key><true/>" "$plist" && grep -q "<key>NSHighResolutionCapable</key><true/>" "$plist" && [[ "$(pl NSDesktopFolderUsageDescription "$plist")" == "Collect Logs saves its zip file to your Desktop." ]]'
 ok "checkout bundle without FirstStart has no window, gate, or hardcoded debug/stats lines" eval '! grep -q -E "^(window|gate|window-if|daily) |^env (APPLAUNCHER_WINDOW|Q1M_STATS|Q1M_DEBUG|MTL_HUD_ENABLED)=" "$conf" && [[ ! -e "$app/Contents/MacOS/FirstStart" ]]'
 ok "checkout launcher.conf has args-env Q1M_LAUNCH_ARGS and arg-unless Q1M_FPS_IN_ARGS" eval 'grep -q -F -x "args-env Q1M_LAUNCH_ARGS" "$conf" && grep -q -F -x "arg-unless Q1M_FPS_IN_ARGS +cl_maxfps" "$conf"'
@@ -322,7 +322,7 @@ is "pack bundle has own identifier" "$(pl CFBundleIdentifier "$pk/Contents/Info.
 if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; then
   ok "pack bundle uses Liquid Glass AppIcon on Darwin" eval '[[ "$(pl CFBundleIconFile "$pk/Contents/Info.plist")" == "AppIcon" && -f "$pk/Contents/Resources/Assets.car" ]]'
 fi
-is "pack bundle asks for macOS 26.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "26.0"
+is "pack bundle asks for macOS 15.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "15.0"
 ok "pack bundle omits FirstStart, Sparkle, scripts, window/gate/daily" eval '
   [[ ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/first-start.conf" && ! -e "$pk/Contents/Resources/scripts" ]] &&
   ! grep -q -E "^(window|gate|window-if|daily) " "$pk/Contents/Resources/launcher.conf" &&
@@ -334,7 +334,7 @@ ok "shared bundle with FirstStart" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART="$fs" 
 wres="$win/Contents/Resources"
 is "first-start.conf sets quake-metal game id with q1-metal.zsh" "$(tr '\n' '|' <"$wres/first-start.conf")" "game=quake-metal|script=scripts/q1-metal.zsh|"
 ok "bundled scripts match repo" eval 'cmp -s "$here/q1-metal.zsh" "$wres/scripts/q1-metal.zsh" && cmp -s "$shared/scripts/common.zsh" "$wres/scripts/common.zsh" && cmp -s "$here/q1-nquake.list" "$wres/scripts/q1-nquake.list"'
-is "with FirstStart, LSMinimumSystemVersion is 26.5" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "26.5"
+is "with FirstStart, LSMinimumSystemVersion is 15.0" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "15.0"
 ok "launcher.conf has window FirstStart, env APPLAUNCHER_WINDOW=1, and no gate lines" eval '
   grep -q -F -x "window FirstStart" "$wres/launcher.conf" &&
   grep -q -F -x "env APPLAUNCHER_WINDOW=1" "$wres/launcher.conf" &&
@@ -410,7 +410,7 @@ is "app CFBundleName" "$(pl CFBundleName "$ac/Info.plist")" "Quake Native"
 is "app CFBundleIdentifier" "$(pl CFBundleIdentifier "$ac/Info.plist")" "cz.jandrly.quakenative"
 is "app version in both Info.plist keys" "$(pl CFBundleShortVersionString "$ac/Info.plist") $(pl CFBundleVersion "$ac/Info.plist")" "0.2.0 0.2.0"
 is "app Sparkle SUFeedURL and SUPublicEDKey" "$(pl SUFeedURL "$ac/Info.plist") $(pl SUPublicEDKey "$ac/Info.plist")" "https://example.invalid/releases/latest/download/appcast.xml AAAAC3NzaC1lZDI1NTE5AAAAIA=="
-is "app LSMinimumSystemVersion" "$(pl LSMinimumSystemVersion "$ac/Info.plist")" "26.5"
+is "app LSMinimumSystemVersion" "$(pl LSMinimumSystemVersion "$ac/Info.plist")" "15.0"
 ok "app copyright mentions q1mtl and not glmt" eval 'grep -q "q1mtl" "$ac/Info.plist" && ! grep -q "glmt" "$ac/Info.plist"'
 ok "app Sparkle automatic checks/installs false, verification true" eval '
   grep -q "<key>SUEnableAutomaticChecks</key><false/>" "$ac/Info.plist" &&

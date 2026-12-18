@@ -107,7 +107,7 @@ if [[ "$UNAME_S" == Darwin ]]; then
   Q3N_JOBS="${Q3N_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || print 4)}"
   Q3N_NICE=()
   LAUNCHER_ARCH="-arch arm64"
-  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
+  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 else
   Q3N_PLATFORM=linux
   Q3N_JOBS="${Q3N_JOBS:-4}"
@@ -244,7 +244,7 @@ dependency_paths() {
   local host="$Q3N_PLATFORM-$Q3N_ARCH" key
   key=$(print -rl -- "$Q3_SDL3_COMMIT" "$host" "$(sdl3_cmake_flags)" | sha256_of -)
   Q3N_SDL3_PREFIX="${Q3N_SDL3_PREFIX:-$Q3N_CACHE/deps/sdl3-$key}"
-  key=$(print -rl -- "$IOQ3_COMMIT" "$host" | sha256_of -)
+  key=$(print -rl -- "$IOQ3_COMMIT" "$host" "${MACOSX_DEPLOYMENT_TARGET:-}" | sha256_of -)
   Q3N_TOOLS="${Q3N_TOOLS:-$Q3N_CACHE/deps/ioq3-tools-$key}"
 }
 
@@ -283,7 +283,7 @@ sdl3_cmake_flags() {
     flags+=(
       -DSDL_METAL=ON
       -DCMAKE_OSX_ARCHITECTURES=arm64
-      -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
+      -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
     )
   else
     flags+=(
@@ -384,6 +384,7 @@ cmd_build_ded() {
   mkdir -p "$Q3N_BUILD" "$LOGS"
   local -a compiler_args=() cmake_args=()
   enable_ccache
+  [[ "$UNAME_S" != Darwin ]] || prepare_macos_make_dir "$Q3N_BUILD/release-$Q3N_PLATFORM-$Q3N_ARCH"
   say "building $Q3N_DED_EXE ($Q3N_PLATFORM-$Q3N_ARCH, -j$Q3N_JOBS)"
   local extra_cflags="-ffile-prefix-map=${Q3N_SRC_DIR}/= -ffile-prefix-map=$ROOT/="
   {
@@ -425,6 +426,7 @@ cmd_build_client() {
   dependency_paths
   local -a compiler_args=() cmake_args=()
   enable_ccache
+  [[ "$UNAME_S" != Darwin ]] || prepare_macos_make_dir "$Q3N_BUILD/release-$Q3N_PLATFORM-$Q3N_ARCH"
   with_cache_lock "$Q3N_SDL3_PREFIX" build_sdl3
   sync_q3mtl
   mkdir -p "$Q3N_BUILD" "$LOGS"
@@ -502,7 +504,7 @@ tools_ready() {
 }
 
 build_qvm_tools() {
-  local stamp="$IOQ3_COMMIT $Q3N_PLATFORM $Q3N_ARCH"
+  local stamp="$IOQ3_COMMIT $Q3N_PLATFORM $Q3N_ARCH${MACOSX_DEPLOYMENT_TARGET:+ $MACOSX_DEPLOYMENT_TARGET}"
   if [[ -f "$target/.q3n-tools" && "$(<"$target/.q3n-tools")" == "$stamp" ]] && tools_ready "$target"; then
     say "cached ioq3 tools"
     return 0
@@ -4833,7 +4835,7 @@ put_icon() {
   fi
   mkdir -p "$LOGS"
   rm -rf "$out"; mkdir -p "$out"
-  if ! xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 26.5 \
+  if ! xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist "$out/partial.plist" >"$LOGS/q3-native-build-icon.log" 2>&1 || \
     [[ ! -f "$out/Assets.car" || ! -f "$out/AppIcon.icns" ]]; then
     cat "$LOGS/q3-native-build-icon.log" >&2
@@ -4850,8 +4852,8 @@ write_bundle() {
   bundle_defaults
   mkdir -p "$Q3N_APP/Contents/MacOS" "$Q3N_APP/Contents/Resources"
   ! put_firststart "$Q3N_APP" || window=1
-  local minimum="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
-  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 26.5 )); then minimum=26.5; fi
+  local minimum="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 15.0 )); then minimum=15.0; fi
   local short="${Q3N_APP_VERSION}-dev" number=${Q3_COMMIT[1,8]} more=""
   if (( Q3N_RELEASE )); then
     short=$Q3N_APP_VERSION number=$Q3N_APP_VERSION
@@ -5047,6 +5049,7 @@ cmd_bundle() {
       [[ -z "${Q3N_FEED_URL:-}" || -d "$Q3N_APP/Contents/Frameworks/Sparkle.framework" ]] || die "Q3N_FEED_URL is set, and no Sparkle.framework was staged"
     fi
     sign_item "$Q3N_APP" 0 >"$LOGS/q3-native-codesign.log" 2>&1 || { cat "$LOGS/q3-native-codesign.log" >&2; die "$Q3N_APP does not sign"; }
+    check_macos_target "$Q3N_APP"
     codesign --verify --deep --strict "$Q3N_APP" >>"$LOGS/q3-native-codesign.log" 2>&1 || { cat "$LOGS/q3-native-codesign.log" >&2; die "$Q3N_APP's signature does not verify"; }
     if (( fast )); then
       local errors

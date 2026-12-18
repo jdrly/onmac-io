@@ -86,7 +86,7 @@ res="$app/Contents/Resources"
    $(plutil -extract CFBundleVersion raw "$plist") == "$version" &&
    $(plutil -extract CFBundleIdentifier raw "$plist") == "$identifier" &&
    $(plutil -extract CFBundleName raw "$plist") == "$name" &&
-   $(plutil -extract LSMinimumSystemVersion raw "$plist") == "26.5" &&
+   $(plutil -extract LSMinimumSystemVersion raw "$plist") == "15.0" &&
    $(plutil -extract SUPublicEDKey raw "$plist") == "$key" &&
    $(plutil -extract SUFeedURL raw "$plist") == "$feed" ]] || fail "wrong release metadata"
 [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || fail "missing Sparkle.framework"

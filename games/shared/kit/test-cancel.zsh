@@ -22,7 +22,7 @@ rm -rf "$out"; mkdir -p "$out"; out="${out:A}"
 build="$here/.build"
 mkdir -p "$build"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-swiftc -parse-as-library -O -target arm64-apple-macos26.5 -o "$build/cancel-probe" "$here/Sources/Backend.swift" "$here/tools/CancelMain.swift" || exit 1
+swiftc -parse-as-library -O -target arm64-apple-macos15.0 -o "$build/cancel-probe" "$here/Sources/Backend.swift" "$here/tools/CancelMain.swift" || exit 1
 
 cat >"$out/backend.zsh" <<'SCRIPT'
 #!/bin/zsh

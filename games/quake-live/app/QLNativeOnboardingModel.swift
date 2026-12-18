@@ -57,6 +57,7 @@ struct QLNativeDepotSnapshot: Equatable, Sendable {
   }
 }
 
+@MainActor
 private final class QLNativeDepotWatcher {
   private struct CandidateState {
     var lastPakStamp: (Int64, TimeInterval)?
@@ -95,7 +96,7 @@ private final class QLNativeDepotWatcher {
     armFileSystemWatches()
     poll()
     pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-      self?.poll()
+      MainActor.assumeIsolated { self?.poll() }
     }
   }
 
@@ -110,7 +111,7 @@ private final class QLNativeDepotWatcher {
     candidateStates.removeAll()
   }
 
-  deinit {
+  isolated deinit {
     stop()
   }
 

@@ -106,7 +106,7 @@ is "checkout Info.plist CFBundleShortVersionString" "$(pl CFBundleShortVersionSt
 is "checkout Info.plist CFBundleIconFile" "$(pl CFBundleIconFile "$plist")" "AppIcon"
 is "checkout Info.plist CFBundleIconName" "$(pl CFBundleIconName "$plist")" "AppIcon"
 is "checkout Info.plist LSApplicationCategoryType" "$(pl LSApplicationCategoryType "$plist")" "public.app-category.action-games"
-is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "26.0"
+is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "15.0"
 ok "checkout Info.plist has LSSupportsGameMode, NSHighResolutionCapable, and NSDesktopFolderUsageDescription" eval 'grep -q "<key>LSSupportsGameMode</key><true/>" "$plist" && grep -q "<key>NSHighResolutionCapable</key><true/>" "$plist" && [[ "$(pl NSDesktopFolderUsageDescription "$plist")" == "Collect Logs saves its zip file to your Desktop." ]]'
 ok "checkout bundle without FirstStart has no window or gate lines" eval '! grep -q -E "^(window|gate|window-if|daily) " "$conf" && [[ ! -e "$app/Contents/MacOS/FirstStart" ]]'
 ok "checkout launcher.conf has zero QLM_STATS, zero hardcoded com_maxfps, and uses args-env QLN_LAUNCH_ARGS" eval '
@@ -432,7 +432,7 @@ ok "bundle_stamp invalidates when ql-background.jpg changes" eval '
       ROOT=\"\$1\"; SHARED=\"\$2\"
       QLN_SDL=\"\$1/sdl\"; QLN_APP=\"\$1/app.app\"; QLN_APP_RES=\"\$1/app.app/Contents/Resources\"
       QLN_BUNDLE=shared; QLN_RELEASE=0; QLN_BUNDLE_NAME=\"Quake Live Native\"; QLN_BUNDLE_ID=cz.jandrly.quakeliveonmac; QLN_APP_VERSION=1.0.0
-      MACOSX_DEPLOYMENT_TARGET=26.5; QLN_SIGN_IDENTITY=-; QLN_FIRSTSTART=\"\"; QLN_FEED_URL=\"\"; QLN_ED_PUBLIC_KEY=\"\"
+      MACOSX_DEPLOYMENT_TARGET=15.0; QLN_SIGN_IDENTITY=-; QLN_FIRSTSTART=\"\"; QLN_FEED_URL=\"\"; QLN_ED_PUBLIC_KEY=\"\"
       eval \"\$(sed -n \"/^bundle_stamp() {$/,/^}$/p\" \"$here/ql-native.zsh\")\"
       bundle_stamp
     " _ "$stamp_dir" "$shared"
@@ -446,7 +446,7 @@ ok "invalid QLN_BUNDLE value is refused" eval '! QLN_BUNDLE=bogus QLN_APP="$box/
 pk="$box/pack/QuakeLive.app"
 ok "pack bundle-conf succeeds" eval 'env -u QLN_BUNDLE_ID QLN_BUNDLE=pack QLN_FIRSTSTART="$fs" QLN_FEED_URL=https://example.invalid/appcast.xml QLN_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== QLN_APP="$pk" "$here/ql-native.zsh" bundle-conf'
 is "pack bundle has own identifier" "$(pl CFBundleIdentifier "$pk/Contents/Info.plist")" "cz.jandrly.quakeonmac.quakelive.pack"
-is "pack bundle asks for macOS 26.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "26.0"
+is "pack bundle asks for macOS 15.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "15.0"
 ok "pack bundle has no FirstStart, no scripts, no window/gate/daily/Sparkle" eval '
   [[ ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/first-start.conf" && ! -e "$pk/Contents/Resources/scripts" ]] &&
   ! grep -q -E "^(window|gate|window-if|daily) " "$pk/Contents/Resources/launcher.conf" &&
@@ -461,7 +461,7 @@ ok "FirstStart staged with Fonts and exact ql art pair (no stale or other-game a
      "$(ls -1 "$wres/Art" | LC_ALL=C sort | tr "\n" ",")" == "ql-background.jpg,ql-logo.png," ]]'
 is "first-start.conf content" "$(tr '\n' '|' <"$wres/first-start.conf")" "game=quakelive|script=scripts/ql-native.zsh|"
 ok "bundle carries only ql-native.zsh and common.zsh matching repo" eval 'cmp -s "$here/ql-native.zsh" "$wres/scripts/ql-native.zsh" && cmp -s "$shared/scripts/common.zsh" "$wres/scripts/common.zsh" && [[ "$(ls -1 "$wres/scripts" | LC_ALL=C sort | tr "\n" ",")" == "common.zsh,ql-native.zsh," ]]'
-is "with FirstStart, LSMinimumSystemVersion is 26.5" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "26.5"
+is "with FirstStart, LSMinimumSystemVersion is 15.0" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "15.0"
 ok "launcher.conf has window FirstStart, env APPLAUNCHER_WINDOW=1, no gate, no QLM_STATS, and args-env QLN_LAUNCH_ARGS" eval '
   grep -q -F -x "window FirstStart" "$wres/launcher.conf" &&
   grep -q -F -x "env APPLAUNCHER_WINDOW=1" "$wres/launcher.conf" &&
@@ -536,7 +536,7 @@ is "app CFBundleIconFile" "$(pl CFBundleIconFile "$ac/Info.plist")" "AppIcon"
 is "app CFBundleIconName" "$(pl CFBundleIconName "$ac/Info.plist")" "AppIcon"
 is "app version in both Info.plist keys" "$(pl CFBundleShortVersionString "$ac/Info.plist") $(pl CFBundleVersion "$ac/Info.plist")" "0.2.0 0.2.0"
 is "app Sparkle SUFeedURL and SUPublicEDKey" "$(pl SUFeedURL "$ac/Info.plist") $(pl SUPublicEDKey "$ac/Info.plist")" "https://example.invalid/releases/latest/download/appcast.xml AAAAC3NzaC1lZDI1NTE5AAAAIA=="
-is "app LSMinimumSystemVersion" "$(pl LSMinimumSystemVersion "$ac/Info.plist")" "26.5"
+is "app LSMinimumSystemVersion" "$(pl LSMinimumSystemVersion "$ac/Info.plist")" "15.0"
 ok "app copyright mentions renderermtl and not glmt" eval 'grep -q "renderermtl" "$ac/Info.plist" && ! grep -q "glmt" "$ac/Info.plist"'
 ok "app Sparkle automatic checks/installs are false, verification true" eval '
   grep -q "<key>SUEnableAutomaticChecks</key><false/>" "$ac/Info.plist" &&
@@ -1272,8 +1272,9 @@ mac_stage() {
         print icon >"$4/AppIcon.icns"
       }
       lipo() { print arm64; }
-      otool() { [[ "$1" == -l ]] || return 0; print -rl -- "cmd LC_RPATH" "cmdsize 32" "path @loader_path"; }
-      for tool in plutil strip install_name_tool nm; do functions[$tool]="return 0"; done
+      otool() { [[ "$1" == -l ]] || return 0; print -rl -- "minos 15.0" "cmd LC_RPATH" "cmdsize 32" "path @loader_path"; }
+      plutil() { [[ "$1" != -extract ]] || print 15.0; }
+      for tool in strip install_name_tool nm; do functions[$tool]="return 0"; done
       if [[ "$2" == setup ]]; then
         source "$1" status >/dev/null
         sdl_path

@@ -122,7 +122,7 @@ ok "checkout bundle has launch, Info.plist, PkgInfo, launcher.conf" eval '[[ -x 
 is "checkout Info.plist CFBundleExecutable" "$(pl CFBundleExecutable "$plist")" "launch"
 is "checkout Info.plist CFBundleShortVersionString" "$(pl CFBundleShortVersionString "$plist")" "1.0.0-dev"
 is "checkout Info.plist LSApplicationCategoryType" "$(pl LSApplicationCategoryType "$plist")" "public.app-category.action-games"
-is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "26.0"
+is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "15.0"
 ok "checkout Info.plist has LSSupportsGameMode, NSHighResolutionCapable, NSDesktopFolderUsageDescription" eval '
   grep -q "<key>LSSupportsGameMode</key><true/>" "$plist" &&
   grep -q "<key>NSHighResolutionCapable</key><true/>" "$plist" &&
@@ -873,7 +873,7 @@ pk="$box/pack/Quake3Native.app"
 ok "pack bundle-conf omits FirstStart, scripts, and Sparkle" eval '
   env -u Q3N_BUNDLE_ID Q3N_BUNDLE=pack Q3N_FIRSTSTART="$fs" Q3N_FEED_URL=https://example.invalid/appcast.xml Q3N_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== Q3N_APP="$pk" "$here/q3-native.zsh" bundle-conf &&
   [[ "$(pl CFBundleIdentifier "$pk/Contents/Info.plist")" == "cz.jandrly.quakeonmac.quake3.pack" &&
-     "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" == "26.0" &&
+     "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" == "15.0" &&
      ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/scripts" ]] &&
   ! grep -q "SUFeedURL" "$pk/Contents/Info.plist"'
 
@@ -884,7 +884,7 @@ ok "standalone app bundle with Sparkle feed succeeds" appq Q3N_APP="$A" Q3N_APP_
   Q3N_FEED_URL=https://example.invalid/releases/latest/download/appcast.xml \
   Q3N_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA==
 is "app CFBundleName, CFBundleDisplayName, and CFBundleIdentifier" "$(pl CFBundleName "$ac/Info.plist")|$(pl CFBundleDisplayName "$ac/Info.plist")|$(pl CFBundleIdentifier "$ac/Info.plist")" "Quake III Native|Quake III Native|cz.jandrly.quake3onmac"
-is "app version and LSMinimumSystemVersion" "$(pl CFBundleShortVersionString "$ac/Info.plist") $(pl LSMinimumSystemVersion "$ac/Info.plist")" "0.2.0 26.5"
+is "app version and LSMinimumSystemVersion" "$(pl CFBundleShortVersionString "$ac/Info.plist") $(pl LSMinimumSystemVersion "$ac/Info.plist")" "0.2.0 15.0"
 ok "app Sparkle Info.plist and launcher.conf directives are properly configured" eval '
   grep -q "<key>SUFeedURL</key><string>https://example.invalid/releases/latest/download/appcast.xml</string>" "$ac/Info.plist" &&
   grep -q "<key>SUEnableAutomaticChecks</key><false/>" "$ac/Info.plist" &&
@@ -983,17 +983,21 @@ mac_cache() (
   '
 )
 ok "Darwin ccache uses the work root and SDL3 varies with deployment target" eval '
-  a=$(mac_cache 26.0) && b=$(mac_cache 26.5) && [[ "$a" == */deps/sdl3-* && "$a" != "$b" ]]'
+  a=$(mac_cache 15.0) && b=$(mac_cache 16.0) && [[ "$a" == */deps/sdl3-* && "$a" != "$b" ]]'
 
 restage() (
   cd "$sandbox" || exit 1
   Q3N_WORK="$sandbox/out" Q3N_BUILD_LOCK="$sandbox/lock" Q3N_APP="$sandbox/Game.app" Q3N_FIRSTSTART="$fs" Q3N_BUNDLE=shared zsh -c '
     uname() { if [[ "$1" == -s ]]; then print Darwin; else print arm64; fi }
     lipo() { print arm64; }
-    otool() { print "/usr/lib/libcurl.4.dylib"; }
+    otool() {
+      if [[ "$1" != -l ]]; then print "/usr/lib/libcurl.4.dylib"
+      elif [[ "$2" == */launch ]]; then print "minos ${LAUNCH_MINOS:-15.0}"
+      else print "minos 15.0"; fi
+    }
     nm() { :; }
     strip() { :; }
-    plutil() { :; }
+    plutil() { [[ "$1" != -extract ]] || print 15.0; }
     codesign() { print -r -- "$*" >>signed; }
     cc() { cp "$Q3N_FIRSTSTART/FirstStart" "$Q3N_APP/Contents/MacOS/launch"; print built >>launches; }
     xcrun() { mkdir -p out/build/icon; print icon >out/build/icon/Assets.car; print icon >out/build/icon/AppIcon.icns; }
@@ -1013,6 +1017,8 @@ ok "fast restage replaces Metal, signs only game and app and verifies" eval '
     "$(grep -c -- --force "$sandbox/signed")" == 2 && "$(<"$sandbox/launches")" == built ]] &&
   grep -q -- "--options runtime --entitlements .*quake3e.aarch64" "$sandbox/signed" &&
   grep -q -- "--verify --deep --strict .*Game.app" "$sandbox/signed"'
+ok "fast restage rejects a launcher built for a newer macOS" eval '
+  ! out=$(LAUNCH_MINOS=27.0 restage 2>&1) && [[ "$out" == *"launch minos 27.0, expected 15.0"* ]]'
 touch "$sandbox/Game.app/Contents/MacOS/libglmt.dylib"
 ok "fast restage enforces release_check" eval '! restage'
 rm "$sandbox/Game.app/Contents/MacOS/libglmt.dylib"

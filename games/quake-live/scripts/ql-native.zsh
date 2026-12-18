@@ -56,7 +56,7 @@ if [[ "$UNAME_S" == Darwin ]]; then
   LAUNCHER_ARCH="-arch arm64"
   QLN_JOBS="${QLN_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || print 4)}"
   QLN_NICE=()
-  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
+  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 else
   QLN_PLATFORM=linux
   QLN_SHLIBEXT=so
@@ -1148,7 +1148,7 @@ compile_sdl3() {
   local map="-ffile-prefix-map=${QLN_SRC:h}/="
   local -a extra=()
   if [[ "$UNAME_S" == Darwin ]]; then
-    extra+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_INSTALL_NAME_DIR=@rpath -DCMAKE_OBJC_FLAGS="$map")
+    extra+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" -DCMAKE_INSTALL_NAME_DIR=@rpath -DCMAKE_OBJC_FLAGS="$map")
   else
     extra+=(-DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF)
   fi
@@ -1175,6 +1175,10 @@ build_ioquakezero() {
   no_game
   say "3/4 ioquakezero at ${IOQL_COMMIT[1,8]} (USE_METAL=1, shared renderervk frontend + renderermtl)"
   local map="-ffile-prefix-map=${QLN_SRC:h}/= -ffile-prefix-map=$ROOT/="
+  if [[ "$UNAME_S" == Darwin ]]; then
+    make_cc+=("MACOSX_VERSION_MIN=$MACOSX_DEPLOYMENT_TARGET")
+    prepare_macos_make_dir "$b/release-$QLN_PLATFORM-$QLN_ARCH"
+  fi
   {
     export PKG_CONFIG_LIBDIR="$QLN_SDL/lib/pkgconfig"
     unset PKG_CONFIG_PATH
@@ -1398,7 +1402,7 @@ put_icon() {
   fi
   mkdir -p "$LOGS"
   rm -rf "$out"; mkdir -p "$out"
-  if ! xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 26.5 \
+  if ! xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist "$out/partial.plist" >"$LOGS/ql-native-build-icon.log" 2>&1 || \
     [[ ! -f "$out/Assets.car" || ! -f "$out/AppIcon.icns" ]]; then
     cat "$LOGS/ql-native-build-icon.log" >&2
@@ -1415,8 +1419,8 @@ write_bundle() {
   bundle_defaults
   mkdir -p "$QLN_APP/Contents/MacOS" "$QLN_APP/Contents/Resources"
   ! put_firststart "$QLN_APP" || window=1
-  local minimum="${MACOSX_DEPLOYMENT_TARGET:-26.0}"
-  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 26.5 )); then minimum=26.5; fi
+  local minimum="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 15.0 )); then minimum=15.0; fi
   local short="${QLN_APP_VERSION}-dev" number=${IOQL_COMMIT[1,8]} more=""
   if (( QLN_RELEASE )); then
     short=$QLN_APP_VERSION number=$QLN_APP_VERSION
@@ -1690,6 +1694,7 @@ install_ioquakezero() {
       [[ -z "${QLN_FEED_URL:-}" || -d "$QLN_APP/Contents/Frameworks/Sparkle.framework" ]] || die "QLN_FEED_URL is set, and no Sparkle.framework was staged"
     fi
     sign_item "$QLN_APP" >"$LOGS/ql-native-codesign.log" 2>&1 || { cat "$LOGS/ql-native-codesign.log" >&2; die "$QLN_APP does not sign"; }
+    check_macos_target "$QLN_APP"
     codesign --verify --deep --strict "$QLN_APP" >>"$LOGS/ql-native-codesign.log" 2>&1 || { cat "$LOGS/ql-native-codesign.log" >&2; die "$QLN_APP's signature does not verify"; }
     if [[ "$request" == --fast || "$request" == bundle ]]; then check_shared_bundle; fi
     if (( can_stamp )); then
