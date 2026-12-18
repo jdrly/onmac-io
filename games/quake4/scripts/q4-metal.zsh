@@ -174,7 +174,6 @@ typeset -a Q4M_PATCH_ALLOWLIST=(
   src/renderer/RenderWorld.h
   src/game/gamesys/RetainedViewEffects.inl
   src/game/client/ClientModel.cpp
-  src/game/Player.h
   src/game/Entity.cpp
   src/game/ClassicLights.cpp
   tools/ui/retained_system.py
@@ -228,6 +227,7 @@ typeset -a Q4M_PATCH_ALLOWLIST=(
   src/game/Game_network.cpp
   src/game/MultiplayerGame.cpp
   src/game/Player.cpp
+  src/game/Player.h
   src/game/Projectile.cpp
   src/game/Weapon.cpp
   src/game/gamesys/SysCvar.cpp
