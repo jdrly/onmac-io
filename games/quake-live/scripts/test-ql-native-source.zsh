@@ -552,7 +552,9 @@ ok "release config and docs have zero jdrly/ql-on-mac leftovers, valid paths, an
   grep -qF "quakelive-v1.0.0" "$repo/README.md" &&
   grep -qF "quakelive-v1.0.0" "$repo/docs/ql-native.md" &&
   ! grep -nF "Metal Performance HUD" "$repo/release/release-notes/1.0.0.md" "$repo/README.md" "$repo/release/README.md" &&
-  cmp -s "$repo/README.md" "$repo/release/README.md" &&
+  [[ -s "$repo/release/README.md" ]] &&
+  grep -qF "macOS 15.0" "$repo/README.md" &&
+  grep -qF "macOS 15.0" "$repo/release/README.md" &&
   cmp -s "$repo/ART.md" "$repo/release/ART.md" &&
   cmp -s "$repo/LICENSE" "$repo/release/LICENSE" &&
   [[ -s "$repo/release/images/quake-live.jpg" && -s "$repo/release/images/window.png" ]]
