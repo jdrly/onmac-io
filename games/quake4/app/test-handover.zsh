@@ -196,6 +196,7 @@ case "\${1:-}" in
     skip=\$(cat "$box/q4m-skip" 2>/dev/null || print 0)
     dbg=\$(cat "$box/q4m-dbg" 2>/dev/null || print 0)
     imported=\$(cat "$box/q4m-imported-cfg" 2>/dev/null || true)
+    starter=\$(cat "$box/q4m-starter-cfg" 2>/dev/null || print 0)
     print -r -- "ready=\$ready"
     print -r -- "source=\$([[ "\$ready" == 1 ]] && print depot || true)"
     print -r -- "data=\$([[ "\$ready" == 1 ]] && print "$box/q4m-depot" || true)"
@@ -207,12 +208,13 @@ case "\${1:-}" in
     print -r -- "data_lang_pak=1"
     print -r -- "steam=absent"
     print -r -- "folder_state=none"
-    print -r -- "home_config_present=\$([[ -n "\$imported" ]] && print yes || print no)"
+    print -r -- "home_config_present=\$([[ -n "\$imported" || "\$starter" == 1 ]] && print yes || print no)"
     print -r -- "home_config_dir=$box/q4m-home/baseoq4"
     print -r -- "detected_config_dir=$box/q4m-old-cfg/q4base"
     print -r -- "detected_config_label=CrossOver (Steam)"
     print -r -- "detected_config_count=2"
     print -r -- "imported_config_from=\$imported"
+    print -r -- "starter_config_applied=\$starter"
     print -r -- "pref_metal_hud=\$hud"
     print -r -- "pref_fps=\$fps"
     print -r -- "pref_skip_launcher=\$skip"
@@ -250,8 +252,18 @@ case "\${1:-}" in
         done ;;
       *) exit 1 ;;
     esac ;;
+  apply-defaults)
+    if [[ -f "$box/q4m-starter-fails" ]]; then
+      print -r -- "[q4-metal] Quake 4 is running. Close the game before changing its config."
+      exit 1
+    fi
+    rm -f "$box/q4m-imported-cfg"
+    print -r -- 1 >"$box/q4m-starter-cfg"
+    print -r -- 240 >"$box/q4m-fps"
+    print -r -- "[q4-metal] Applied Starter Config to $box/q4m-home/baseoq4/openQ4Config.cfg" ;;
   import-config)
     src=\${2:-$box/q4m-old-cfg/q4base}
+    rm -f "$box/q4m-starter-cfg"
     print -r -- "\$src" >"$box/q4m-imported-cfg"
     print -r -- "[q4-metal] imported 2 config file(s) from \$src" ;;
   collect-logs)
@@ -262,7 +274,7 @@ esac
 Q4MSCRIPT
 chmod +x "$box/q4m-script"
 q4m_reset() {
-  rm -f "$box/handed" "$box/q4m-ready" "$box/q4m-hud" "$box/q4m-fps" "$box/q4m-skip" "$box/q4m-dbg" "$box/q4m-imported-cfg" "$box/q4m-screen-limit" "$box/q4m-collected.zip"
+  rm -f "$box/handed" "$box/q4m-ready" "$box/q4m-hud" "$box/q4m-fps" "$box/q4m-skip" "$box/q4m-dbg" "$box/q4m-imported-cfg" "$box/q4m-starter-cfg" "$box/q4m-starter-fails" "$box/q4m-screen-limit" "$box/q4m-collected.zip"
   rm -rf "$box/q4m-logs" "$box/q4m-depot"
   : >"$box/q4m-calls"
 }
@@ -300,9 +312,17 @@ ok "q4-native launch-options (HUD=0, FPS=config, Debug=0): handed over (exit 0)"
 ok "q4-native launch-options: MTL_HUD_ENABLED, Q4M_LAUNCH_ARGS, Q4M_DEBUG, Q4M_STATS, Q4M_FLIP_TRACE unset" eval 'grep -qx "MTL_HUD_ENABLED=<unset>" "$box/handed" && grep -qx "Q4M_LAUNCH_ARGS=<unset>" "$box/handed" && grep -qx "Q4M_DEBUG=<unset>" "$box/handed" && grep -qx "Q4M_STATS=<unset>" "$box/handed" && grep -qx "Q4M_FLIP_TRACE=<unset>" "$box/handed"'
 
 q4m_reset
+print -r -- 125 >"$box/q4m-fps"
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" q4m_drive config-import >"$box/out22" 2>&1 || code=$?
-ok "q4-native config-import: explicit import succeeds (exit 0)" test "$code" = 0
+ok "q4-native config-import: explicit import and Starter Config succeed (exit 0)" test "$code" = 0
 ok "q4-native config-import: import-config called once with detected dir" eval '[[ "$(grep -c "^import-config $box/q4m-old-cfg/q4base$" "$box/q4m-calls")" == 1 ]]'
+ok "q4-native config-import: Starter Config applied once" eval '[[ "$(grep -cx apply-defaults "$box/q4m-calls")" == 1 ]]'
+
+q4m_reset
+: >"$box/q4m-starter-fails"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_STARTER_FAIL=1 q4m_drive config-import >"$box/out22c" 2>&1 || code=$?
+ok "q4-native starter-fail: failed apply-defaults surfaces error and releases controls (exit 0)" test "$code" = 0
+ok "q4-native starter-fail: apply-defaults called once" eval '[[ "$(grep -cx apply-defaults "$box/q4m-calls")" == 1 ]]'
 
 q4m_reset
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_CONFIG_PATH="$box/q4m-explicit/q4max.cfg" q4m_drive config-import >"$box/out22b" 2>&1 || code=$?

@@ -4722,6 +4722,114 @@ q4m_translate_cfg_file() {
   mv -f "$dst.new" "$dst"
 }
 
+q4m_backup_config() {
+  local dst="$1"
+  local -a existing=("$dst"/*.(#i)cfg(ND-.))
+  if (( $#existing )); then
+    local stamp backup
+    local -i suffix=0
+    stamp=$(date +%Y-%m-%d-%H%M%S) || die "could not date config backup"
+    backup="$Q4M_WORK/backups/config-$stamp"
+    mkdir -p "$Q4M_WORK/backups" || die "could not create config backup folder"
+    until mkdir "$backup" 2>/dev/null; do
+      [[ -e "$backup" || -L "$backup" ]] || die "could not create $backup"
+      backup="$Q4M_WORK/backups/config-$stamp-$(( ++suffix ))"
+    done
+    cp -RpH "${existing[@]}" "$backup/" || die "could not back up config to $backup"
+    say "backed up existing config to $backup"
+  fi
+}
+
+cmd_apply_defaults() {
+  (( $# == 0 )) || die "usage: q4-metal.zsh apply-defaults"
+  q4m_client_running && die "Quake 4 is running. Close the game before changing its config."
+  [[ -z "$(q4m_busy_now)" ]] || die "Another operation is still running. Wait for it to finish first."
+  local dst="$Q4M_HOME/baseoq4" stage file src append
+  [[ ! -L "$dst" && ( ! -e "$dst" || -d "$dst" ) ]] || die "Cannot update $dst safely."
+  mkdir -p "$dst" || die "Could not create config folder."
+  for file in openQ4Config.cfg autoexec.cfg; do
+    [[ ! -L "$dst/$file" && ( ! -e "$dst/$file" || -f "$dst/$file" ) ]] || die "Cannot replace $file safely."
+  done
+  q4m_backup_config "$dst"
+  q4m_cleanup_legacy_preset
+  stage=$(mktemp -d "$dst/.starter.XXXXXXXX") || die "Could not stage Starter Config."
+  {
+    cat >"$stage/defaults" <<'DEFAULTS'
+seta g_fov "105"
+seta g_viewKick "0"
+seta ui_showGun "1"
+seta ui_autoSwitch "0"
+seta ui_autoSwitchDefaultMigrated "1"
+seta ui_autoReload "1"
+seta ui_hitscanTint "30 1 1"
+seta g_crosshairSize "24"
+seta g_crosshairColor "1 0 0.5 1"
+seta g_crosshairCustom "0"
+seta g_hitFeedback "2"
+seta hud_hitMarker "1"
+seta hud_hitMarkerScale "1"
+seta hud_hitSound "1"
+seta hud_damageNumbers "1"
+seta hud_damageNumberStyle "1"
+seta hud_damageNumberScale "1"
+seta hud_itemTimers "1"
+seta hud_crosshairNames "1"
+seta hud_crosshairHitFlash "0"
+seta hud_crosshairAmmo "0"
+seta hud_teamLocations "1"
+seta hud_scorePlums "1"
+seta g_forceModel "model_player_marine"
+seta g_forceStroggModel "model_player_tactical_transfer_bright"
+seta r_shadows "0"
+seta r_lightDetailLevel "0"
+seta r_swapInterval "0"
+seta r_gamma "1"
+seta r_brightness "1"
+seta com_maxfps "240"
+seta si_fps "240"
+seta g_matchProfile "competitive_q4max_240"
+seta m_filter "0"
+seta m_smooth "1"
+seta m_yaw "0.022"
+seta m_pitch "0.022"
+seta m_invertLook "0"
+DEFAULTS
+    for file in openQ4Config.cfg autoexec.cfg; do
+      src="$dst/$file"
+      [[ -f "$src" || "$file" == openQ4Config.cfg ]] || continue
+      [[ -f "$src" ]] || src=/dev/null
+      append=0
+      [[ "$file" == openQ4Config.cfg ]] && append=1
+      LC_ALL=C awk -v append="$append" '
+        NR == FNR { keys[tolower($2)] = 1; defaults[++n] = $0; next }
+        {
+          line = $0
+          sub(/\r$/, "", line)
+          sub(/^[ \t]+/, "", line)
+          nf = split(line, f, /[ \t]+/)
+          key = (nf >= 1) ? tolower(f[1]) : ""
+          if (key == "seta" || key == "set" || key == "sets" || key == "setu") {
+            key = (nf >= 2) ? tolower(f[2]) : ""
+          }
+          gsub(/^"|"$/, "", key)
+          if (key != "" && (key in keys) && line !~ /;/) next
+          print $0
+        }
+        END { if (append) for (i = 1; i <= n; i++) print defaults[i] }
+      ' "$stage/defaults" "$src" >"$stage/$file" || die "Could not update $file."
+    done
+    for file in "$stage"/*.cfg(N); do
+      cmp -s "$file" "$dst/${file:t}" || mv -f "$file" "$dst/" || die "Could not save ${file:t}."
+    done
+  } always {
+    rm -rf "$stage"
+  }
+  q4m_kv_set "$Q4M_PREFS_CONF" fps 240
+  q4m_kv_set "$Q4M_CONFIG_CONF" config_source ""
+  q4m_kv_set "$Q4M_CONFIG_CONF" starter_config 1
+  say "Applied Starter Config to $dst/openQ4Config.cfg"
+}
+
 cmd_import_config() {
   local raw=${1:-} src_dir="" src_record="" dst="$Q4M_HOME/q4base" baseoq4="$Q4M_HOME/baseoq4" openq4_cfg="$Q4M_HOME/baseoq4/openQ4Config.cfg" f low single_file=0
   local -a cfgs=() startup=() extras=()
@@ -4816,6 +4924,7 @@ cmd_import_config() {
     esac
   fi
   q4m_kv_set "$Q4M_CONFIG_CONF" config_source "$src_record"
+  q4m_kv_set "$Q4M_CONFIG_CONF" starter_config ""
   say "imported $(( $#startup + $#extras )) config file(s) from $src_record"
 }
 
@@ -4861,6 +4970,10 @@ cmd_source() {
     fi
   fi
   [[ ! -f "$Q4M_HOME/baseoq4/openQ4Config.cfg" && ! -f "$Q4M_HOME/q4base/Quake4Config.cfg" ]] || home_cfg_present=yes
+  local starter_applied=0
+  if [[ "$(q4m_kv_get "$Q4M_CONFIG_CONF" starter_config)" == 1 && -f "$Q4M_HOME/baseoq4/openQ4Config.cfg" ]]; then
+    starter_applied=1
+  fi
 
   [[ "$busy" != use-folder ]] || copying="$Q4M_IMPORTED.new"
   [[ "$busy" != use-steam ]] || copying="$Q4M_STEAM_COPY.new"
@@ -4919,6 +5032,7 @@ cmd_source() {
   print -r -- "detected_config_label=$DETECTED_CONFIG_LABEL"
   print -r -- "detected_config_count=$DETECTED_CONFIG_COUNT"
   print -r -- "imported_config_from=$(q4m_kv_get "$Q4M_CONFIG_CONF" config_source)"
+  print -r -- "starter_config_applied=$starter_applied"
   print -r -- "pref_metal_hud=$(q4m_pref_get metal_hud)"
   print -r -- "pref_fps=$(q4m_pref_get fps)"
   print -r -- "pref_skip_launcher=$(q4m_pref_get skip_launcher)"
@@ -6898,6 +7012,7 @@ case "$subcmd" in
   collect-logs)
     (( $# <= 1 )) || die "usage: q4-metal.zsh collect-logs [dest_dir]"
     cmd_collect_logs "${1:-}" ;;
+  apply-defaults) cmd_apply_defaults "$@" ;;
   import-config) cmd_import_config "$@" ;;
   bundle)        cmd_bundle "$@" ;;
   bundle-dry)    cmd_bundle_dry "$@" ;;
@@ -6906,7 +7021,7 @@ case "$subcmd" in
   status)        cmd_status "$@" ;;
   logs)          cmd_logs "$@" ;;
   *)
-    print -r -- "usage: scripts/q4-metal.zsh {verify|verify-mac|metal-probe|fetch|deps|gen-gltypes|build|audit|shadercheck|fixture|smoke|soak|soak-long|focus-check|shot|ab|arbscan|source|check|use|prefs|collect-logs|import-config|bundle|bundle-dry|play|stop|status|logs}" >&2
+    print -r -- "usage: scripts/q4-metal.zsh {verify|verify-mac|metal-probe|fetch|deps|gen-gltypes|build|audit|shadercheck|fixture|smoke|soak|soak-long|focus-check|shot|ab|arbscan|source|check|use|prefs|collect-logs|apply-defaults|import-config|bundle|bundle-dry|play|stop|status|logs}" >&2
     exit 2
     ;;
 esac

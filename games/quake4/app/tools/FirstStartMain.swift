@@ -217,6 +217,7 @@ enum FirstStartRender {
       "folder_state": "none",
       "home_config_present": "no",
       "home_config_dir": homeCfg,
+      "starter_config_applied": "0",
       "openq4_commit": "846507f8",
       "bundle_source_dir": "/Applications/Quake 4 Native.app/Contents/Resources/source",
       "pref_metal_hud": "0",
@@ -242,6 +243,10 @@ enum FirstStartRender {
       "pref_fps": "240",
       "pref_skip_launcher": "1",
       "pref_debug_logging": "1",
+    ]) { $1 }
+    let readyStarter = readyDepot.merging([
+      "home_config_present": "yes",
+      "starter_config_applied": "1",
     ]) { $1 }
     let bottle = empty.merging([
       "steam": "found",
@@ -292,6 +297,7 @@ enum FirstStartRender {
       ("social", .init(model: ready, navigation: .init(activeDrawer: .social))),
       ("offer", .init(model: ready, releases: notes)),
       ("notes", .init(model: ready, navigation: .init(activeDrawer: .patchNotes), releases: notes)),
+      ("starter", .init(model: Q4(status: readyStarter), navigation: .init(activeDrawer: .settings, selectedSettingsTabID: "config"))),
     ]
     for tab in ["graphics", "config", "game", "updates", "recovery"] {
       states.append((tab, .init(model: ready, navigation: .init(activeDrawer: .settings, selectedSettingsTabID: tab))))
@@ -608,6 +614,11 @@ enum FirstStartDrive {
 
     if mode == "config-import" {
       let env = ProcessInfo.processInfo.environment
+      var failures = 0
+      func check(_ what: String, _ holds: Bool) {
+        print((holds ? "ok    " : "FAIL  ") + what)
+        if !holds { failures += 1 }
+      }
       var done = false
       var succeeded = false
       if let explicitPath = env["FIRSTSTART_CONFIG_PATH"], !explicitPath.isEmpty {
@@ -615,22 +626,47 @@ enum FirstStartDrive {
           succeeded = ok
           done = true
         }
-      } else {
-        model.importDetectedConfig { ok in
-          succeeded = ok
-          done = true
+        guard wait(15, until: { done }) else {
+          print("FAIL: config import timed out")
+          exit(5)
         }
+        guard succeeded, model.configProblem == nil, model.importedConfigFrom != nil, !model.starterConfigApplied else {
+          print("FAIL: config import failed: \(model.configProblem ?? "no imported_config_from")")
+          exit(5)
+        }
+        print("ok    q4-native config-import succeeded: \(model.importedConfigFrom ?? "")")
+        exit(0)
       }
-      guard wait(15, until: { done }) else {
-        print("FAIL: config import timed out")
-        exit(5)
+      if env["FIRSTSTART_STARTER_FAIL"] == "1" {
+        var starterOK: Bool?
+        model.applyStarterConfig { starterOK = $0 }
+        check("failing Starter Config sets applyingStarter action", model.configAction == .applyingStarter)
+        _ = wait(15, until: { starterOK != nil })
+        check("failing Starter Config surfaces error and clears action",
+              starterOK == false && model.configAction == nil &&
+                (model.configProblem ?? "").contains("Quake 4 is running"))
+        print(failures == 0 ? "q4-native starter-fail: all hold" : "q4-native starter-fail: \(failures) FAILED")
+        exit(failures == 0 ? 0 : 5)
       }
-      guard succeeded, model.configProblem == nil, model.importedConfigFrom != nil else {
-        print("FAIL: config import failed: \(model.configProblem ?? "no imported_config_from")")
-        exit(5)
+      model.importDetectedConfig { ok in
+        succeeded = ok
+        done = true
       }
-      print("ok    q4-native config-import succeeded: \(model.importedConfigFrom ?? "")")
-      exit(0)
+      _ = wait(15, until: { done })
+      check("explicit importDetectedConfig succeeds", done && succeeded && model.configProblem == nil)
+      check("status reflects imported config after explicit import",
+            model.homeConfigPresent && model.importedConfigFrom != nil && !model.starterConfigApplied)
+      var starterOK: Bool?
+      model.applyStarterConfig { starterOK = $0 }
+      check("Starter Config blocks simultaneous imports", model.configAction == .applyingStarter)
+      model.importDetectedConfig { ok in check("concurrent import refused", !ok) }
+      _ = wait(15, until: { starterOK != nil })
+      check("Starter Config updates status, frame cap, and releases controls",
+            starterOK == true && model.configAction == nil && model.configProblem == nil &&
+              model.homeConfigPresent && model.importedConfigFrom == nil &&
+              model.starterConfigApplied && model.frameCap == .fps240)
+      print(failures == 0 ? "q4-native config-import: all hold" : "q4-native config-import: \(failures) FAILED")
+      exit(failures == 0 ? 0 : 5)
     }
 
     if mode == "collect-logs" {

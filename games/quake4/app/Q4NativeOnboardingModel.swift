@@ -399,7 +399,8 @@ final class Q4NativeOnboardingModel: ObservableObject {
   @Published private(set) var collectingLogs = false
   @Published var prefsProblem: String?
   @Published var configProblem: String?
-  @Published private(set) var importingConfig = false
+  enum ConfigAction { case importing, applyingStarter }
+  @Published private(set) var configAction: ConfigAction?
   @Published private(set) var checkingFolder = false
   @Published private(set) var using = false
   @Published private(set) var autoCloned = false
@@ -531,7 +532,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
     self.openingSteam = openingSteam
     self.using = using
     self.autoCloned = autoCloned
-    self.importingConfig = importingConfig
+    self.configAction = importingConfig ? .importing : nil
     self.collectingLogs = collectingLogs
     self.problem = problem
     self.configProblem = configProblem
@@ -694,6 +695,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   var detectedConfigLabel: String? { nonEmpty(status["detected_config_label"]) }
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
+  var starterConfigApplied: Bool { status["starter_config_applied"] == "1" }
 
   func start() {
     guard !preview else { return }
@@ -970,7 +972,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func chooseConfigFile() {
-    guard !preview, !importingConfig, !fetching, playing == nil else { return }
+    guard !preview, configAction == nil, !fetching, playing == nil else { return }
     let panel = NSOpenPanel()
     panel.canChooseFiles = true
     panel.canChooseDirectories = true
@@ -978,35 +980,45 @@ final class Q4NativeOnboardingModel: ObservableObject {
     panel.message = "Choose a Quake 4 or Q4Max .cfg file or config folder."
     panel.prompt = "Import"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    importConfig(from: url.path)
+    updateConfig(importing: url.path)
   }
 
-  func importDetectedConfig(completion: @escaping (Bool) -> Void = { _ in }) {
+  func importDetectedConfig(completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
     guard let sourceDir = detectedConfigDir else {
       completion(false)
       return
     }
-    importConfig(from: sourceDir, completion: completion)
+    updateConfig(importing: sourceDir, completion: completion)
   }
 
-  func importConfig(from sourcePath: String, completion: @escaping (Bool) -> Void = { _ in }) {
-    guard !preview, !importingConfig, !fetching, playing == nil, let script else {
+  func importConfig(from sourcePath: String, completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    updateConfig(importing: sourcePath, completion: completion)
+  }
+
+  func applyStarterConfig(completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    updateConfig(importing: nil, completion: completion)
+  }
+
+  private func updateConfig(importing sourcePath: String?, completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    guard !preview, configAction == nil, !fetching, playing == nil, let script else {
       completion(false)
       return
     }
     configProblem = nil
-    importingConfig = true
+    configAction = sourcePath == nil ? .applyingStarter : .importing
+    let arguments = sourcePath.map { ["import-config", $0] } ?? ["apply-defaults"]
     let env = ProcessInfo.processInfo.environment
     Task {
-      let result = await Backend.run(script: script, arguments: ["import-config", sourcePath], environment: env)
-      importingConfig = false
+      let result = await Backend.run(script: script, arguments: arguments, environment: env)
       let ok = (result.code == 0)
       if !ok {
-        configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
+        let fallback = sourcePath == nil ? "Starter Config could not be applied." : "Config could not be imported."
+        configProblem = Backend.reason(in: result.output) ?? fallback
       }
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      configAction = nil
       completion(ok)
     }
   }
@@ -1051,7 +1063,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func startSteamDepotGuide() {
-    guard !fetching, !importingConfig, playing == nil else { return }
+    guard !fetching, configAction == nil, playing == nil else { return }
     problem = nil
     choice = .depot
     autoCloned = false
@@ -1152,7 +1164,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func play() {
-    guard playing == nil, !fetching, !importingConfig, canPlaySelected else { return }
+    guard playing == nil, !fetching, configAction == nil, canPlaySelected else { return }
     problem = nil
     if playsAtOnce {
       becomeTheGame()
