@@ -242,7 +242,7 @@ export default function MobileDock({
               </svg>
             </a>
             <a
-              className={games ? 'source' : 'source mobile-only'}
+              className="source"
               href={discord}
               onClick={() => setOpen(false)}
             >
