@@ -143,7 +143,9 @@ jobs:
             meson --version
             ccache --version
           } | shasum -a 256)
-          echo "key=q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          prefix="q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}"
+          echo "env=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors, deps, and pure-compat packs
         uses: actions/cache@v4
         with:
@@ -153,12 +155,37 @@ jobs:
             ~/.cache/q4-metal/deps
             ~/.cache/q4-metal/pure-compat
           key: deps-${{ steps.build.outputs.key }}
+          restore-keys: deps-${{ steps.build.outputs.env }}-
       - name: Cache compiler outputs
         uses: actions/cache@v4
         with:
           path: ~/.cache/q4-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
-          restore-keys: ccache-${{ steps.build.outputs.key }}-
+          restore-keys: |
+            ccache-${{ steps.build.outputs.key }}-
+            ccache-${{ steps.build.outputs.env }}-
+      - &prepare-cache
+        name: Validate restored build inputs and reset compiler statistics
+        if: needs.scope.outputs.launcher != 'true'
+        shell: zsh {0}
+        run: |
+          source scripts/q4-metal.zsh status
+          enable_ccache "$Q4M_SRC"
+          ccache --zero-stats
+          echo "CCACHE_MAXSIZE=$CCACHE_MAXSIZE" >> "$GITHUB_ENV"
+
+          legacy_recipe=1dc4da351bc0afd54682b014cbfb421b74057f81bbf194df3c62b62b17faa0aa
+          recipe=$(sed -nE '/^OPENQ4_COMMIT=/p; /^(prepare_mirror|cmd_deps|build_deps)\(\) \{$/,/^\}$/p' scripts/q4-metal.zsh | sha256_of -)
+          saved="$Q4M_CACHE_DIR/deps/.recipe"
+          if [[ "$(cat "$saved" 2>/dev/null || echo "$legacy_recipe")" != "$recipe" ]]; then
+            rm -rf "$Q4M_CACHE_DIR"/{deps,openq4.git}
+          fi
+          mkdir -p "$Q4M_CACHE_DIR/deps"
+          print -r -- "$recipe" > "$saved"
+          for dir in "$Q4M_CACHE_DIR"/deps/*(N/); do
+            [[ "$dir" == "$Q4M_DEPS" ]] || rm -rf "$dir"
+          done
+          rm -f "$Q4M_CACHE_DIR"/pure-compat/pak0-0.16.0-stock-*.pk4(N)
       - name: Fetch pinned openQ4 + apply patches
         run: zsh scripts/q4-metal.zsh fetch
       - name: Patch, shader, config, and gltypes invariants
@@ -265,7 +292,9 @@ jobs:
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-build-version
           } | shasum -a 256)
-          echo "key=q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          prefix="q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}"
+          echo "env=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors, deps, and pure-compat packs
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
@@ -276,13 +305,17 @@ jobs:
             ~/.cache/q4-metal/deps
             ~/.cache/q4-metal/pure-compat
           key: deps-${{ steps.build.outputs.key }}
+          restore-keys: deps-${{ steps.build.outputs.env }}-
       - name: Cache compiler outputs
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/q4-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
-          restore-keys: ccache-${{ steps.build.outputs.key }}-
+          restore-keys: |
+            ccache-${{ steps.build.outputs.key }}-
+            ccache-${{ steps.build.outputs.env }}-
+      - *prepare-cache
       - name: Build Swift 6 launcher and verify renders, handover and updates
         run: |
           zsh app/build.zsh --render "$RUNNER_TEMP/renders" | tee "$RUNNER_TEMP/q4n-firststart-build.out"
