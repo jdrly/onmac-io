@@ -15,10 +15,10 @@ Native Apple Silicon macOS port of 1997 Quake II combining [Q2PRO](https://githu
 
 - Download the signed DMG (`Quake-II-Native-1.0.0.dmg`) from [quake2.onmac.io](https://quake2.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) and drag **Quake II Native.app** to `/Applications`.
 - First run opens the launcher to import game data:
-  - **macOS Steam**: copies `download_depot 2320 2321`, opens the Steam console, watches for completed `baseq2` PAKs, and skips the remaster (~6 GB download).
+  - **macOS Steam**: copies `download_depot 2320 2321`, opens the Steam console, and watches for completed `baseq2` PAKs (about 4 GB download, about 6 GB on disk; the remaster is skipped).
   - **Folder**: imports any existing installation or CD directory containing `baseq2` (or a detected Steam install).
   - **Free Demo**: downloads and checksum-verifies id Software's 1998 3-map demo.
-- Fresh profiles start with the **Starter** preset (4x MSAA, raw mouse input, 110 FOV, bright-green opponents, HTTP downloads, 240 fps cap); switch between **Default** and **Starter** or use **Import Config** at any time (existing configs are backed up automatically).
+- Fresh profiles start with the **Starter** preset (4x MSAA, raw mouse input, 110 FOV, bright-green opponents, HTTP downloads); switch between **Default** and **Starter** or use **Import Config** at any time (existing configs are backed up automatically).
 - Hold **Option** while launching to reopen the setup window if **Skip launcher** is enabled; updates are delivered automatically via [Sparkle](https://sparkle-project.org/).
 - Game data and configs live under `~/Library/Application Support/Quakes on Mac/games/quake2-metal/`; logs go to `~/Library/Logs/Quakes on Mac/` (**Collect Logs** builds a local redacted ZIP).
 
@@ -52,16 +52,18 @@ zsh scripts/check-q2m-forks.zsh
 zsh scripts/check-q2m-shaders.zsh
 ```
 
-Native Metal checks (macOS) and null-backend checks (Linux):
+Native Metal checks (macOS):
 
 ```zsh
-# macOS: shader reflection, 28-scene Metal ABI smoke test, demo download, 20x vid_restart
 zsh scripts/q2-metal.zsh shadercheck
 zsh scripts/q2-metal.zsh smoke
 zsh scripts/q2-metal.zsh demo
 zsh scripts/q2-metal.zsh restart-test 20
+```
 
-# Linux: null backend build, timedemo, and feature soak
+Null-backend checks (Linux):
+
+```zsh
 Q2M_JOBS=4 zsh scripts/q2-metal.zsh build
 zsh scripts/q2-metal.zsh demo
 Q2M_STATS=200 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy zsh scripts/q2-metal.zsh timedemo q2demo1

@@ -1,6 +1,6 @@
 # Quake II on Native Metal (`q2-metal`)
 
-Native Apple Silicon Metal renderer (`USE_METAL=1`) inside [Q2PRO](https://github.com/q2pro/q2pro) (pinned r3834 commit `601a8df8433b0c50dbbe37c0716c3793fff140a7`) on branch `quake/q2-metal`.
+Native Apple Silicon Metal renderer (`USE_METAL=1`) inside [Q2PRO](https://github.com/q2pro/q2pro) (pinned r3834 commit `601a8df8433b0c50dbbe37c0716c3793fff140a7`).
 
 The working `glmt` native Quake II track (`scripts/q2.zsh`, `patches/q2pro/`, `docs/games/q2.md`, `glmt/`, `work/q2/`) and the Quake Live Metal track (`renderermtl/`, `scripts/ql-metal.zsh`) remain completely untouched.
 
@@ -158,7 +158,7 @@ Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates 
   - Existing `fps=250` preferences read as 240. In active async play, patch 0006 schedules render deadlines on the monotonic clock every 4,166,666 ns at 240 fps. Physics retains its 8 ms step at 125 Hz. Uncapped uses Q2PRO’s 1000 Hz ceiling. After `build --no-install` and `demo`, run `scripts/q2-metal.zsh pacing-check` to check the engine’s render and move counters off-screen on demo1.
   - `collect-logs [dest]` & `daily-check <stamp> <prog>`: zips rotated logs, 7-day `DiagnosticReports` (`q2pro|FirstStart|launch`), `VERSION`, `launcher.conf`, `prefs.conf`, `source.conf`, `system.txt`, and graphics cvars into `Quake-II-Native-logs-YYYY-mm-dd-HHMM.zip` with redaction and fail-closed `collect_leak_check` (`left-out.txt`). `daily-check` runs `--check-updates` at `nice -n 19` with a 24 h stamp and 15 s timeout.
   - The final leak check catches bare home paths and checks hostnames before stripping redaction labels, including names containing `IP` or `HOST`.
-- **Swift 6 FirstStart window (`app/games/q2native/`):** 760 pt two-column SwiftUI window reusing `app/kit` (`Theme.q2`, `Backend`, `Controls`, `Rows`, `Theme`, `Tokens`, `Window`), compiled unconditionally with `-swift-version 6 -warnings-as-errors` and `-file-prefix-map`/`-debug-prefix-map`. Supports the Steam console guide (floating window + `DispatchSource` watcher), existing installs, folder picker, free demo download, expansion import, Trash-safe depot cleanup, config import, the Default / Starter switcher, FPS cap (`240`/`125`/`Uncapped`), Metal Performance HUD, Skip launcher fast-path (Option overrides), debug logging (`Q2M_STATS=250`, rotated `q2-flip-trace.log`, `+set developer 1`), Collect Logs, and Sparkle update checks (`--check-updates`).
+- **Swift 6 FirstStart window (`app/`):** 760 pt two-column SwiftUI window reusing `../shared/kit` (`Theme.q2`, `Backend`, `Controls`, `Rows`, `Theme`, `Tokens`, `Window`), compiled unconditionally with `-swift-version 6 -warnings-as-errors` and `-file-prefix-map`/`-debug-prefix-map`. Supports the Steam console guide (floating window + `DispatchSource` watcher), existing installs, folder picker, free demo download, expansion import, Trash-safe depot cleanup, config import, the Default / Starter switcher, FPS cap (`240`/`125`/`Uncapped`), Metal Performance HUD, Skip launcher fast-path (Option overrides), debug logging (`Q2M_STATS=250`, rotated `q2-flip-trace.log`, `+set developer 1`), Collect Logs, and Sparkle update checks (`--check-updates`).
 - **Bundle integration, Sparkle, icon, licences, release identity & audits (Slice #11):**
   - `Q2M_BUNDLE=checkout|shared|app`: `checkout` (default) builds `work/q2-metal/Q2PROMetal.app` (`cz.jandrly.quakeonmac.q2pro.metal`); `shared` uses `${HOME}/Library/...` folders with zero host paths; `app` enables release mode (`Q2M_RELEASE=1`) at `$Q2M_WORK/dist/Quake II Native.app` with the release identity (`APP_NAME="Quake II Native"`, `BUNDLE_ID=cz.jandrly.quake2onmac`, `REPO=jdrly/onmac-io`, `TAG_PREFIX=quake2-v`, `FEED_URL=https://quake2.onmac.io/appcast.xml`, `CFBundleShortVersionString=1.0.0`, `LSArchitecturePriority=arm64`). `Q2M_FIRSTSTART=0` keeps the headless/windowless bundle layout intact.
   - `install` builds `FirstStart` (Darwin), embeds `Contents/MacOS/FirstStart`, `Resources/{Fonts,Art/q2-*,scripts/{q2-metal,common,platform}.zsh,first-start.conf,Licenses/*,Assets.car,AppIcon.icns}`, and `Frameworks/Sparkle.framework` (2.10.0, `XPCServices` removed, `@executable_path/../Frameworks` rpath ensured). The icon comes from `release/quake2-native/AppIcon.icon` via `xcrun actool`, with `release/quake2/AppIcon.icon` as a workspace fallback.
@@ -334,8 +334,8 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `patches/q2pro-metal/0017-hitmarker-sound-and-game-events.patch` | Local damage events and saved hit marker modes |
 | `patches/q2pro-metal/0018-startserver-mod-picker.patch` | Native mod discovery, bot skill and hit marker userinfo |
 | `scripts/q2-metal.zsh` | `fetch`, `build`, `install`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import`, `check folder`, `remove-depot-download`, `prefs`, `set-*`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `fog-check`, `entity-check`, `bot-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
-| `app/games/q2native/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
-| `app/games/q2native/{build,test-handover}.zsh` | Swift 6 FirstStart build + 14-state `@2x` renderer and headless 11-mode handover + e2e test suite |
+| `app/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
+| `app/{build,test-handover}.zsh` | Swift 6 FirstStart build + renderer and headless handover + e2e test suite |
 | `scripts/release/quake2-native.zsh`, `quake2-native.entitlements.plist` | Release identity (`Quake II Native`, `cz.jandrly.quake2onmac`, `jdrly/onmac-io`, tag `quake2-v1.0.0`, feed `https://quake2.onmac.io/appcast.xml`) and empty entitlements plist |
 | `scripts/test-q2-metal-source.zsh` | Patch apply, Tier B hygiene, 0002 parity, pin parity, pure-zsh runtime guard, Swift 6 / release-file checks, and isolation tests |
 | `scripts/test-q2-metal-bundle.zsh` | Sandboxed `Q2PROMetal.app` & `Quake II Native.app` bundle, `FirstStart`/feed/`applauncher` handover, release-identity validation, `quakeonmac.cfg` parity vs `scripts/q2.zsh`, `pak_complete`, `source`/`use`/`import extras`/`check folder`/`remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `Q2M_SRC` guard, `ab --parse-dir`, and `work/q2` SHA-256 isolation tests |
@@ -412,7 +412,7 @@ scripts/q2-metal.zsh verify --scope source validator
 
 The default is `full`. Dry runs print the scopes and commands for this OS.
 Auto combines both sides of renames since the merge base with
-`origin/quake/q2-metal`, staged and unstaged edits and untracked files.
+`origin/main`, staged and unstaged edits and untracked files.
 Unknown paths select full. On the Mac use the idle build lock for every run.
 
 | Scope | Checks |
@@ -507,16 +507,16 @@ zsh scripts/q2-metal.zsh audit
 zsh scripts/q2-metal.zsh install
 zsh scripts/test-q2-metal-source.zsh
 
-# macOS: build FirstStart (Swift 6, 0 warnings), render 13 states, and run handover tests
-zsh app/games/q2native/build.zsh --render work/q2-metal/firststart-renders
-zsh app/games/q2native/test-handover.zsh
+# macOS: build FirstStart (Swift 6, 0 warnings), render states, and run handover tests
+zsh app/build.zsh --render work/q2-metal/firststart-renders
+zsh app/test-handover.zsh
 contents="$PWD/work/q2-metal/Q2PROMetal.app/Contents"
 FIRSTSTART_BIN="$contents/MacOS/FirstStart" FIRSTSTART_SCRIPT="$contents/Resources/scripts/q2-metal.zsh" \
-  zsh app/games/q2native/test-handover.zsh
+  zsh app/test-handover.zsh
 
 # macOS: build shared-mode or release-identity (Quake II Native.app) bundle locally
-Q2M_BUNDLE=shared Q2M_APP=/tmp/q2m-shared/Q2PROMetal.app zsh scripts/q2-metal.zsh install
-Q2M_BUNDLE=app Q2M_APP="/tmp/q2m-dist/Quake II Native.app" zsh scripts/q2-metal.zsh install
+Q2M_BUNDLE=shared Q2M_APP="$PWD/work/q2-metal/shared/Q2PROMetal.app" zsh scripts/q2-metal.zsh install
+Q2M_BUNDLE=app Q2M_APP="$PWD/work/q2-metal/dist/Quake II Native.app" zsh scripts/q2-metal.zsh install
 
 # macOS: launch Q2PROMetal.app via Launch Services (Game Mode, native 4K fullscreen, 240 fps) or stop it
 zsh scripts/q2-metal.zsh play
@@ -623,8 +623,8 @@ was part of this test.
 | `check-q2m-shaders.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `71 checks, 0 failures`; `core=166 fog=592 bloom=496 all=1780 (0 duplicates)` |
 | `q2-metal.zsh build && audit` (Linux null) | Passed | Linux (x86-64) | Static SDL2 `2.32.10` + Q2PRO `USE_METAL=1` (`-Wall -Wextra -Werror` on `q2mtl`, `-ffile-prefix-map`), staged `Q2PROMetal.app` + 6 licence texts; `audit: 0 GL headers, 0 GL symbols, 0 GL libraries`, 0 `newLibraryWithSource`, 0 build-host paths |
 | `timedemo q2demo1` + `soak` + `shot`/`fog`/`entity`/`feature-check` (Linux null) | Passed | Linux (x86-64) | `timedemo`: 631 frames (`draws>=34910`, `strict-core 9/9`, `invalid=0`); `soak` (incl. `gl_brightskin` toggle): `inits=21 shutdowns=21 invalid=0`, `all-tiers` 0 unknown keys (`>=37`); `shot` (`demo1`/`demo2`), `fog-check`, `entity-check`, `bot-check`, `feature-check` (`3840x2160_byte_identical=1`) all green |
-| Slice #10–#11 FirstStart + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, `macOS 27.2.1 arm64`, isolated `/tmp/q2m-verify-220`) | `app/games/q2native/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`27/27`, `MTL_DEBUG_LAYER=1`); `install` checkout + `shared` + `app` (`Quake II Native.app`) bundles all pass `codesign --verify --deep --strict`, `audit_bundle` (0 host paths, 0 GL/Vulkan/glmt/SDL2, `FirstStart` allowlist, 0 `XPCServices`, all `Frameworks/` Mach-Os signed, `Assets.car` + `AppIcon.icns`, all 8 licences), `release_check` + `release_verify_signed`; `FirstStart --check-updates` exits `2` (`no feed`); bundled `FirstStart` `--drive watch` + `play` with bundled `q2-metal.zsh` green; `Contents/MacOS/launch` -> `q2pro` off-screen demo smoke green (`pso core=166 ms=9.28 archive=hit`, `threads=0 invalid=0`); `shot demo1`, `feature-check demo1` (7/7), `restart-test 20` (`drift=0.00%`), `MTLBinaryArchive` (`off=641.86ms`, `cold=215.23ms`, `warm=18.70ms`, `corrupt`/`stale` recovered) |
-| Slice #12 bright-skin + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, isolated `/tmp/q2m-verify-221`) | `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`28/28` incl. `entity_brightskin`, `MTL_DEBUG_LAYER=1`, `pso_after_frame1=0`, `invalid=0`); `shot demo1` (`1280x720`), `entity-check demo1` (`1280x720`, `shadow_draws=28`), `feature-check demo1` (7/7, `p3_mae=0.0000/255`, `3840x2160_byte_identical=1`), `restart-test 20` (`drift=0.00%`); `app/games/q2native/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `install` + `audit_bundle` + `codesign --verify --deep --strict` valid on disk (0 host paths, 0 GL/Vulkan/glmt/SDL2) |
+| Slice #10–#11 FirstStart + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, `macOS 27.2.1 arm64`) | `app/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`27/27`, `MTL_DEBUG_LAYER=1`); `install` checkout + `shared` + `app` (`Quake II Native.app`) bundles all pass `codesign --verify --deep --strict`, `audit_bundle` (0 host paths, 0 GL/Vulkan/glmt/SDL2, `FirstStart` allowlist, 0 `XPCServices`, all `Frameworks/` Mach-Os signed, `Assets.car` + `AppIcon.icns`, all 8 licences), `release_check` + `release_verify_signed`; `FirstStart --check-updates` exits `2` (`no feed`); bundled `FirstStart` `--drive watch` + `play` with bundled `q2-metal.zsh` green; `Contents/MacOS/launch` -> `q2pro` off-screen demo smoke green (`pso core=166 ms=9.28 archive=hit`, `threads=0 invalid=0`); `shot demo1`, `feature-check demo1` (7/7), `restart-test 20` (`drift=0.00%`), `MTLBinaryArchive` (`off=641.86ms`, `cold=215.23ms`, `warm=18.70ms`, `corrupt`/`stale` recovered) |
+| Slice #12 bright-skin + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`) | `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`28/28` incl. `entity_brightskin`, `MTL_DEBUG_LAYER=1`, `pso_after_frame1=0`, `invalid=0`); `shot demo1` (`1280x720`), `entity-check demo1` (`1280x720`, `shadow_draws=28`), `feature-check demo1` (7/7, `p3_mae=0.0000/255`, `3840x2160_byte_identical=1`), `restart-test 20` (`drift=0.00%`); `app/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `install` + `audit_bundle` + `codesign --verify --deep --strict` valid on disk (0 host paths, 0 GL/Vulkan/glmt/SDL2) |
 | GitHub Actions (`ubuntu-latest` + `macos-26`) | Automated | GitHub Actions | Workflow `.github/workflows/q2-metal.yml` runs the Linux null-backend and macOS arm64 native Metal suites |
 | Live interactive Mac display test, FirstStart UI & 4K A/B | Manual | Apple Silicon Mac | Opening `Q2PROMetal.app`, Steam console depot guide (`download_depot 2320 2321`), auto-import, Option-open, Skip-launcher, `CAMetalLayer` / `async` presenter / Game Mode / Direct scanout / 4K A/B (see runbook below) |
 

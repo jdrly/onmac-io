@@ -11,10 +11,10 @@ Play classic 1997 [Quake II](https://store.steampowered.com/app/2320/) natively 
 
 - Download `Quake-II-Native-1.0.0.dmg` from [quake2.onmac.io](https://quake2.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases), drag **Quake II Native** to `/Applications`, and open it.
 - Choose a game source in the launcher:
-  - **macOS Steam**: copies `download_depot 2320 2321`, opens the Steam console, and imports `baseq2` automatically (~6 GB download; remaster files are skipped).
+  - **macOS Steam**: copies `download_depot 2320 2321`, opens the Steam console, and imports `baseq2` automatically (about 4 GB download, about 6 GB on disk; the remaster is skipped).
   - **Folder**: select any folder containing `baseq2` (or `baseq2` itself).
   - **Free Demo**: downloads and verifies id Software's 1998 3-map demo.
-- Click **Play**. Fresh profiles apply the **Starter** preset (4x MSAA, raw mouse input, 110 FOV, bright-green opponents, 240 fps cap, HTTP downloads). Hold **Option** on launch to reopen the setup window if skipped.
+- Click **Play**. Fresh profiles apply the **Starter** preset (4x MSAA, raw mouse input, 110 FOV, bright-green opponents, HTTP downloads); the app defaults to a 240 fps cap. Hold **Option** on launch to reopen the setup window if skipped.
 - Start a local deathmatch with 1-8 bots under **Multiplayer > Start Server**, or browse online servers via **Server Browser > browse q2servers.com**.
 
 ## Data, Logs & Updates
