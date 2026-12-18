@@ -33,6 +33,11 @@ pin = sys.argv[4]
 
 # Declared per-patch file allowlists (exact set of files each patch may touch).
 DECLARED_PATCHES = {
+    "0050-steady-view-weapon.patch": {
+        "src/game/Player.cpp",
+        "src/game/Player.h",
+        "src/game/Weapon.cpp",
+    },
     "0049-q4ntum-occupancy-chain-planner.patch": {
         "src/game/bots/Duel.h",
         "src/game/bots/DuelChainPlanner.h",

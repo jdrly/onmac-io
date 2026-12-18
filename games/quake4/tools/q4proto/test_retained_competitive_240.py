@@ -68,13 +68,28 @@ class TestRetainedCompetitive240(unittest.TestCase):
             self.skipTest(f"openQ4 source not fetched at {src_root}")
         return src_root
 
-    def test_compiled_production_cl_gunbob_scaling(self) -> None:
+    def test_compiled_production_cl_gunbob_scaling_and_steady_weapon_pose(self) -> None:
         src_root = self._require_src_root()
-        player_src = (src_root / "src/game/Player.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
-        start = player_src.index("\tconst float gunBobScale = idMath::ClampFloat( 0.0f, 1.0f, cl_gunBob.GetFloat() );")
-        end = player_src.index("\taxis = angles.ToMat3() * viewAxis;", start)
-        prod_block = player_src[start:end]
-        cpp_src = GUNBOB_FIXTURE.read_text(encoding="utf-8").replace("@PRODUCTION_GUNBOB_BLOCK@", prod_block)
+        game = src_root / "src/game"
+        player = (game / "Player.cpp").read_text(encoding="utf-8")
+        weapon = (game / "Weapon.cpp").read_text(encoding="utf-8")
+        header = (game / "Player.h").read_text(encoding="utf-8")
+
+        def function(source: str, signature: str) -> str:
+            start = source.index(signature)
+            return source[start:source.index("\n}", start) + 2]
+
+        cpp_src = GUNBOB_FIXTURE.read_text(encoding="utf-8")
+        cpp_src = cpp_src.replace("@STEADY_VIEW@", "\n".join(
+            line for line in header.splitlines() if "GetSteadyWeaponView(" in line
+        ))
+        cpp_src = cpp_src.replace("@PRODUCTION_GUNBOB_BLOCK@", "\n".join((
+            function(player, "void idPlayer::CalculateViewWeaponPos("),
+            function(player, "void idPlayer::ApplyPresentationLookToEyeAttachment("),
+            function(weapon, "void rvWeapon::UpdatePresentationViewModelState("),
+            function(weapon, "void rvWeapon::GetPresentationViewModelTransform("),
+            function(weapon, "void rvWeapon::GetPresentationEye("),
+        )))
         res = _compile_and_run(cpp_src, "cl_gunbob")
         self.assertEqual(res.returncode, 0, f"cl_gunBob test failed:\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}")
         self.assertIn("ok cl_gunBob-production-scaling", res.stdout)
