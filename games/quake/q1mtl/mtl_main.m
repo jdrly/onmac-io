@@ -97,7 +97,6 @@ void MTL_DrawSky(void)
 {
 }
 
-/* Modern-parity no-op stubs: legacy shadow and separate powerup-shell hooks are unused (shells render in alias.metal). */
 void MTL_DrawAliasModelShadow(entity_t *ent)
 {
 	(void)ent;

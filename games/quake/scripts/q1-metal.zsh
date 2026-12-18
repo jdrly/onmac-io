@@ -1,5 +1,4 @@
 #!/bin/zsh
-# Native Quake 1 on Metal (ezQuake 3.6.9 + q1mtl): fetch, build, install, bundle-conf, bundle-window, source, use, check, play, debug, shot, feature-check, timedemo, parity, restart-test, status, logs, stop.
 set -euo pipefail
 setopt extendedglob
 zmodload -F zsh/stat b:zstat 2>/dev/null || true

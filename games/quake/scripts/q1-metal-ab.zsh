@@ -1,33 +1,4 @@
 #!/bin/zsh
-# scripts/q1-metal-ab.zsh - Headless 4K (3840x2160) interleaved A/B benchmark: q1mtl vs glmt.
-#
-# Runs the same Quake 1 MVD timedemo off-screen at 3840x2160 (or --size WxH) across
-# interleaved, rotating-order rounds on:
-#   - q1mtl (QuakeNative.app or built ezquake metal binary)
-#   - glmt  (untouched work/q1/ezQuake.app)
-#
-# Collects timedemo FPS, GPU avg/p50/p99/max and Metal currentAllocatedSize via a read-only
-# MTLCommandBuffer probe dylib on both arms, frame p50/p99, submit avg/p99, pso_after_frame1,
-# present_inplace, enc_per_frame, and flipread.py pacing summary.
-#
-# Usage:
-#   scripts/q1-metal-ab.zsh [options]
-#
-# Options:
-#   --demo <name|path>    Demo name or .mvd path (default: synthetic q1mtl fixture)
-#   --size <WxH>          Render resolution (default: 3840x2160)
-#   --runs <N>            Interleaved rounds per arm (default: 5)
-#   --max-inflight <N>    Symmetric Metal CB in-flight cap in probe (default: 1; 0=unthrottled)
-#   --fps <cap>           0=uncapped timedemo (default); >0=paced playdemo at cl_maxfps <cap>
-#   --timeout <sec>       Per-run subprocess timeout in seconds (default: 180)
-#   --mtl-app <path>      Path to QuakeNative.app or q1mtl binary (default: $WORK/q1-metal/QuakeNative.app)
-#   --glmt-app <path>     Path to untouched glmt ezQuake.app or binary (default: $WORK/q1/ezQuake.app)
-#   --data <dir>          Quake basedir containing id1/pak0.pak (default: synthetic mkq1fixture)
-#   --out <dir>           Output directory for logs, traces, meta.json, summary.json
-#   --no-probe            Disable read-only Metal command-buffer probe dylib
-#   --no-gate             Print metrics without failing exit code on acceptance gate
-#   --parse-dir <dir>     Parse and summarize an existing A/B output directory (offline)
-#   -h, --help            Show this help
 set -euo pipefail
 setopt extendedglob
 
@@ -43,7 +14,37 @@ say() { print -r -- "[q1-metal-ab] $*"; }
 die() { print -u2 -r -- "[q1-metal-ab] error: $*"; exit 1; }
 
 usage() {
-  awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$SCRIPT_PATH"
+  cat <<'EOF'
+scripts/q1-metal-ab.zsh - Headless 4K (3840x2160) interleaved A/B benchmark: q1mtl vs glmt.
+
+Runs the same Quake 1 MVD timedemo off-screen at 3840x2160 (or --size WxH) across
+interleaved, rotating-order rounds on:
+  - q1mtl (QuakeNative.app or built ezquake metal binary)
+  - glmt  (untouched work/q1/ezQuake.app)
+
+Collects timedemo FPS, GPU avg/p50/p99/max and Metal currentAllocatedSize via a read-only
+MTLCommandBuffer probe dylib on both arms, frame p50/p99, submit avg/p99, pso_after_frame1,
+present_inplace, enc_per_frame, and flipread.py pacing summary.
+
+Usage:
+  scripts/q1-metal-ab.zsh [options]
+
+Options:
+  --demo <name|path>    Demo name or .mvd path (default: synthetic q1mtl fixture)
+  --size <WxH>          Render resolution (default: 3840x2160)
+  --runs <N>            Interleaved rounds per arm (default: 5)
+  --max-inflight <N>    Symmetric Metal CB in-flight cap in probe (default: 1; 0=unthrottled)
+  --fps <cap>           0=uncapped timedemo (default); >0=paced playdemo at cl_maxfps <cap>
+  --timeout <sec>       Per-run subprocess timeout in seconds (default: 180)
+  --mtl-app <path>      Path to QuakeNative.app or q1mtl binary (default: $WORK/q1-metal/QuakeNative.app)
+  --glmt-app <path>     Path to untouched glmt ezQuake.app or binary (default: $WORK/q1/ezQuake.app)
+  --data <dir>          Quake basedir containing id1/pak0.pak (default: synthetic mkq1fixture)
+  --out <dir>           Output directory for logs, traces, meta.json, summary.json
+  --no-probe            Disable read-only Metal command-buffer probe dylib
+  --no-gate             Print metrics without failing exit code on acceptance gate
+  --parse-dir <dir>     Parse and summarize an existing A/B output directory (offline)
+  -h, --help            Show this help
+EOF
 }
 
 zmodload zsh/system 2>/dev/null || true
