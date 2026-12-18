@@ -7,7 +7,8 @@ export const games = [
   {
     title: 'Quake',
     image: quake,
-    description: 'All five Quake games run natively on Mac.\nI’m putting the final touches on each port.',
+    url: 'https://quake.onmac.io/',
+    description: 'Play all five Quake games natively on Mac,\nwith Metal 3 graphics on Apple silicon.',
   },
   {
     title: 'Guild Wars 2',
