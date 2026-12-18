@@ -217,7 +217,7 @@ enum FirstStartRender {
       "folder_state": "none",
       "home_config_present": "no",
       "home_config_dir": homeCfg,
-      "openq4_commit": "0416c1e5",
+      "openq4_commit": "846507f8",
       "bundle_source_dir": "/Applications/Quake 4 Native.app/Contents/Resources/source",
       "pref_metal_hud": "0",
       "pref_fps": "240",

@@ -159,16 +159,16 @@ index 6f753a9..6ccb188 100644
  
  	// filled in by Decode
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 4de4efa..0f212b2 100644
+index 897e001..2e63ea0 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
-@@ -2458,6 +2458,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2464,6 +2464,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  		spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
  		entityDefNumber = NetworkDeclIndex( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
  		if ( deltaMsg.IsReadOverflowed() || spawnId != spawnIds[ ent->entityNumber ] || entityDefNumber != ent->entityDefNumber ) {
 +			if ( demoState == DEMO_PLAYING && RetailQ4MaxFormat() && entityDefNumber >= 0 && !deltaMsg.IsReadOverflowed() ) {
 +				continue;
 +			}
- 			common->Warning( "ClientReadSnapshot: mismatched baseline for %d", ent->entityNumber );
- 			entityStateAllocator.Free( clientEntityStates[clientNum][ent->entityNumber] );
- 			clientEntityStates[clientNum][ent->entityNumber] = NULL;
+ 			// Do not apply a base that is not this entity's, but keep it: the server deltas
+ 			// this slot against its own copy of the same base, so its next update has to be
+ 			// decoded against it (and respawns the entity). Until that update arrives this

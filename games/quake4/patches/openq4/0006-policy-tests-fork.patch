@@ -38,54 +38,54 @@ index 339e2be..c19e8e3 100644
      scratch.mkdir(parents=True, exist_ok=True)
      with tempfile.TemporaryDirectory(dir=scratch) as directory:
 diff --git a/tools/tests/openxr_vr_contract.py b/tools/tests/openxr_vr_contract.py
-index 22aada7..d7bb2b8 100644
+index 2c13b80..0de180e 100644
 --- a/tools/tests/openxr_vr_contract.py
 +++ b/tools/tests/openxr_vr_contract.py
-@@ -95,7 +95,7 @@ def check_build() -> None:
+@@ -107,7 +107,7 @@ def check_build() -> None:
  
  def check_abi() -> None:
      api = read("src/renderer/RenderModuleAPI.h")
--    require(api, "#define RENDER_API_VERSION			42", "renderer module ABI v41")
-+    require(api, "#define RENDER_API_VERSION			43", "renderer module ABI v43")
+-    require(api, "#define RENDER_API_VERSION\t\t\t42", "renderer module ABI version")
++    require(api, "#define RENDER_API_VERSION\t\t\t43", "renderer module ABI version")
      require(api, "void			( *RendererDeviceEvent )( int event );	// renderDeviceEvent_t",
              "the device lifetime service retains its signature")
      services = api[api.index("typedef struct renderModuleServices_s {"):api.index("} renderModuleServices_t;")]
 diff --git a/tools/tests/pure_image_cache_eviction_contract.py b/tools/tests/pure_image_cache_eviction_contract.py
-index b422db8..f196834 100644
+index 459390f..64a3933 100644
 --- a/tools/tests/pure_image_cache_eviction_contract.py
 +++ b/tools/tests/pure_image_cache_eviction_contract.py
 @@ -199,7 +199,7 @@ def check_renderer(loader: str, manager: str, render_system: str, header: str, a
                    "each image is checked after its forced reload")
      require(evict, "return failed == 0;", "any image left with cache pixels fails the eviction")
      require(render_system, "return globalImages->ReloadGeneratedCacheImages();", "the render system delegates")
--    require(api, "#define RENDER_API_VERSION\t\t\t42", "the eviction slots joined at render API 33; the current version is 41")
-+    require(api, "#define RENDER_API_VERSION\t\t\t43", "the eviction slots joined at render API 33; the current version is 43")
+-    require(api, "#define RENDER_API_VERSION\t\t\t42", "the eviction slots joined at render API 33; the current renderer ABI version")
++    require(api, "#define RENDER_API_VERSION\t\t\t43", "the eviction slots joined at render API 33; the current renderer ABI version")
  
  
  def main() -> None:
 diff --git a/tools/tests/renderer_gpu_frame_timing.py b/tools/tests/renderer_gpu_frame_timing.py
-index 37d5ceb..5f36af7 100644
+index 3c699a4..37fa2ab 100644
 --- a/tools/tests/renderer_gpu_frame_timing.py
 +++ b/tools/tests/renderer_gpu_frame_timing.py
 @@ -245,7 +245,7 @@ def main() -> int:
          require(public_header, token, "public renderer module ABI")
  
      module_api = read(RENDERER / "RenderModuleAPI.h")
--    require(module_api, "#define RENDER_API_VERSION\t\t\t42", "renderer module ABI v41")
-+    require(module_api, "#define RENDER_API_VERSION\t\t\t43", "renderer module ABI v43")
+-    require(module_api, "#define RENDER_API_VERSION\t\t\t42", "renderer module ABI version")
++    require(module_api, "#define RENDER_API_VERSION\t\t\t43", "renderer module ABI version")
  
      core = read(RENDERER / "GpuFrameTimingCore.h")
      require(core, "elapsedMicroseconds == 0", "zero-duration rejection")
 diff --git a/tools/tests/renderer_mp_flat_items.py b/tools/tests/renderer_mp_flat_items.py
-index 2171828..7bb6985 100644
+index 1121e51..2762ce6 100644
 --- a/tools/tests/renderer_mp_flat_items.py
 +++ b/tools/tests/renderer_mp_flat_items.py
 @@ -593,7 +593,7 @@ def test_render_entity_render_demo_and_module_abi_are_versioned():
      require(gate, "ent.flatDiffuseFlags", "version 10 demos must restore flat flags")
  
      api = read(RENDERER / "RenderModuleAPI.h")
--    require(api, "#define RENDER_API_VERSION\t\t\t42", "the current renderer ABI must be version 41")
-+    require(api, "#define RENDER_API_VERSION\t\t\t43", "the current renderer ABI must be version 43")
+-    require(api, "#define RENDER_API_VERSION\t\t\t42", "RENDER_API_VERSION must be the current renderer ABI version")
++    require(api, "#define RENDER_API_VERSION\t\t\t43", "RENDER_API_VERSION must be the current renderer ABI version")
  
      loader = read(RENDERER / "RendererModule.cpp")
      require(
@@ -125,7 +125,7 @@ index c0e6d05..0c4cf3e 100644
      services = body(api, "typedef struct renderModuleServices_s")
      ordered(services, ["( *ResetRenderApiAfterDeviceFailure )( void );",
 diff --git a/tools/tests/renderer_temporal_presentation.py b/tools/tests/renderer_temporal_presentation.py
-index 1fba69e..beb1fcb 100644
+index 7417eed..29de7d9 100644
 --- a/tools/tests/renderer_temporal_presentation.py
 +++ b/tools/tests/renderer_temporal_presentation.py
 @@ -61,7 +61,7 @@ def main() -> int:
@@ -134,7 +134,7 @@ index 1fba69e..beb1fcb 100644
          read(RENDERER / "RenderModuleAPI.h"),
 -        "#define RENDER_API_VERSION\t\t\t42",
 +        "#define RENDER_API_VERSION\t\t\t43",
-         "renderer ABI v40",
+         "renderer ABI version",
      )
      require(
 diff --git a/tools/tests/renderer_vid_restart_route.py b/tools/tests/renderer_vid_restart_route.py

@@ -1,5 +1,5 @@
 diff --git a/src/ui/RetainedUI.cpp b/src/ui/RetainedUI.cpp
-index d5e31df..fddf9a2 100644
+index e502bfe..0b5d4ce 100644
 --- a/src/ui/RetainedUI.cpp
 +++ b/src/ui/RetainedUI.cpp
 @@ -273,9 +273,34 @@ public:
@@ -10,7 +10,7 @@ index d5e31df..fddf9a2 100644
  		if (!target && warming) target=warmTarget;
  		if (flush || target!=boundTarget) { renderSystem->BindRenderTexture(target,nullptr); boundTarget=target; }
  	}
-+	struct Layer { idRenderTexture* target = nullptr; const idMaterial* material = nullptr; const idMaterial* maskMaterial = nullptr; int width = 0, height = 0; int originX = 0, originY = 0; const idMaterial* linearMaskMaterial=nullptr; bool cleared=false; bool drawn=false; };
++	struct Layer { idRenderTexture* target = nullptr; const idMaterial* material = nullptr; const idMaterial* maskMaterial = nullptr; int width = 0, height = 0; int originX = 0, originY = 0; const idMaterial* linearMaskMaterial=nullptr; bool cleared=false; bool drawn=false; const idMaterial* blurMaskedQMaterial=nullptr; const idMaterial* blurMaskedHMaterial=nullptr; };
 +	const Layer* PrepareDrawTarget() {
 +		if (pendingLayer && pendingLayer<=layers.size() && layers[pendingLayer-1].target) {
 +			auto& layer=layers[pendingLayer-1];
@@ -77,7 +77,7 @@ index d5e31df..fddf9a2 100644
  		return true;
  	}
  	bool CanCacheLayers() const override { return !RetainedRecordingRenderDemo(); }
-@@ -611,7 +643,8 @@ public:
+@@ -612,7 +644,8 @@ public:
  	bool TrimLayer(std::uint32_t id) override {
  		if (!id || id>layers.size()) return false;
  		auto& layer=layers[id-1];
@@ -87,7 +87,7 @@ index d5e31df..fddf9a2 100644
  		// Scratch images are owned by the image manager. Retire the FBO through
  		// the normal deferred path and shrink its named image through that same
  		// cross-backend allocation API; no renderer-specific deletion here.
-@@ -621,22 +654,24 @@ public:
+@@ -622,22 +655,24 @@ public:
  		options.numLevels=1; options.isPersistant=true;
  		renderSystem->CreateImage(va("_retainedLayerImage%u",id),&options,TF_NEAREST);
  		layer.width=layer.height=1;
@@ -117,7 +117,7 @@ index d5e31df..fddf9a2 100644
  		}
  		BindTarget(nullptr);
  		Draw(scratchLayerVertices,indices,reinterpret_cast<std::uintptr_t>(layers[source-1].material));
-@@ -661,7 +696,11 @@ public:
+@@ -662,7 +697,11 @@ public:
  		const idMaterial*& material=source ? layers[source-1].linearMaskMaterial : linearMaskMaterial;
  		if (!material) material=declManager->FindMaterial(va("_retainedLinearMask/%u",source));
  		if (!material || material->GetState()==DS_DEFAULTED) return;
@@ -130,7 +130,7 @@ index d5e31df..fddf9a2 100644
  		const float xs[4]={left,right,right,left},ys[4]={top,top,bottom,bottom};
  		idDrawVert vertices[4];
  		for (int i=0;i<4;++i) {
-@@ -680,20 +719,31 @@ public:
+@@ -681,20 +720,31 @@ public:
  		renderSystem->SetColor4(1,1,1,1);
  	}
  	void MaskLayer(std::uint32_t mask, std::uint32_t destination, const openq4::ui::Bounds& clip) override {
@@ -171,7 +171,7 @@ index d5e31df..fddf9a2 100644
  		};
  		scratchLayerVertices.assign({vertex(x0,y0),vertex(x1,y0),vertex(x1,y1),vertex(x0,y1)});
  		static const std::vector<int> quadIndices{0,1,2,0,2,3};
-@@ -701,8 +751,10 @@ public:
+@@ -702,8 +752,10 @@ public:
  	}
  	void EndLayer(std::uint32_t restore) override {
  		if (restore > layers.size()) return;
@@ -182,7 +182,7 @@ index d5e31df..fddf9a2 100644
  	// Soft focus (REN-016): the base surface behind a modal, blurred by two
  	// separable Gaussian passes and desaturated into the destination layer.
  	// The capture and both targets keep GL row order on every backend, so
-@@ -1026,6 +1078,7 @@ public:
+@@ -1123,6 +1175,7 @@ public:
  	// Optional extra parameters occupy tangent.z and bitangent.xy for death optics.
  	void DrawBlurPass(const idMaterial* material, const openq4::ui::Bounds& box, const float (&uv)[4], const float (&parms)[4],
  		float extentX = 1, float extentY = 0, float extraZ = 0, float bitangentX = 0, float bitangentY = 1, float bitangentZ = 0) {
@@ -190,15 +190,15 @@ index d5e31df..fddf9a2 100644
  		const float sx = 640.f / viewportWidth, sy = 480.f / viewportHeight;
  		const float xs[4] = {box.x,box.x+box.width,box.x+box.width,box.x}, ys[4] = {box.y,box.y,box.y+box.height,box.y+box.height};
  		const float us[4] = {uv[0],uv[2],uv[2],uv[0]}, vs[4] = {uv[1],uv[1],uv[3],uv[3]};
-@@ -1132,6 +1185,7 @@ public:
- 		reducedBlurMaterial=reducedBlurResolve=nullptr;
- 		reducedBlurWidth=reducedBlurHeight=0;
+@@ -1234,6 +1287,7 @@ public:
+ 		quarterBlurDownMaterial=quarterBlurHMaterial=quarterBlurVMaterial=nullptr;
+ 		quarterBlurWidth=quarterBlurHeight=0;
  		boundTarget=nullptr;
 +		pendingLayer=0;
  	}
  	int viewportWidth = 1280, viewportHeight = 720;
  	// The view's origin in the window and the window's size, which the
-@@ -1240,6 +1294,13 @@ private:
+@@ -1343,6 +1397,13 @@ private:
  		return !page.references && frame>page.lastFrame && frame-page.lastFrame>4;
  	}
  	void DrawRaster(HostMesh& mesh,float opacity) {
@@ -212,7 +212,7 @@ index d5e31df..fddf9a2 100644
  		renderSystem->SetColor4(1,1,1,1);
  		++rasterDraws; rasterSavedVertices+=mesh.vertices.size()-mesh.rasterTiles.size()*4;
  		const auto frame=RenderFrame();
-@@ -1250,11 +1311,17 @@ private:
+@@ -1353,11 +1414,17 @@ private:
  			const glIndex_t quad[6]={0,1,2,0,2,3};
  			const auto* material=mesh.handle ? page.multiplyMaterial : page.material;
  			// Settled HUD panels already have opaque white modulation. Submit
@@ -233,7 +233,7 @@ index d5e31df..fddf9a2 100644
  				renderSystem->DrawStretchPic(vertices.data(),quad,4,6,material,false);
  			}
  		}
-@@ -1614,16 +1681,36 @@ private:
+@@ -1717,16 +1784,36 @@ private:
  		flush(count);
  	}
  	void Submit(const HostMesh& mesh, const idMaterial* material) {
@@ -263,7 +263,7 @@ index d5e31df..fddf9a2 100644
  				static_cast<int>(chunk.indices),material,false);
  		}
  	}
--	struct Layer { idRenderTexture* target = nullptr; const idMaterial* material = nullptr; const idMaterial* maskMaterial = nullptr; int width = 0, height = 0; const idMaterial* linearMaskMaterial=nullptr; };
+-	struct Layer { idRenderTexture* target = nullptr; const idMaterial* material = nullptr; const idMaterial* maskMaterial = nullptr; int width = 0, height = 0; const idMaterial* linearMaskMaterial=nullptr; const idMaterial* blurMaskedQMaterial=nullptr; const idMaterial* blurMaskedHMaterial=nullptr; };
 +	std::vector<idDrawVert> remappedVertices;
  	const idMaterial* linearMaskMaterial=nullptr;
  	std::vector<Layer> layers;
@@ -273,10 +273,10 @@ index d5e31df..fddf9a2 100644
  	int warmWidth=0, warmHeight=0;
  	std::uint64_t warmFrame=0;
 diff --git a/src/ui/retained/Runtime.cpp b/src/ui/retained/Runtime.cpp
-index f41f069..fff7045 100644
+index e93bfe0..dca17db 100644
 --- a/src/ui/retained/Runtime.cpp
 +++ b/src/ui/retained/Runtime.cpp
-@@ -484,7 +484,7 @@ struct Filter {
+@@ -485,7 +485,7 @@ struct Filter {
  class Renderer;
  struct LayerPool {
  	struct Slot { Renderer* owner = nullptr; int width = 0, height = 0; std::uint64_t frame = 0; bool cached = false; };
@@ -285,7 +285,7 @@ index f41f069..fff7045 100644
  };
  
  class Renderer final : public Rml::RenderInterface, public ImageSamplingInterface, public LinearMaskInterface {
-@@ -546,7 +546,7 @@ public:
+@@ -555,7 +555,7 @@ public:
  					(whole && host.CanDeathBackdropDirect(command.backdropRegion)) :
  				command.wake && command.streak==0 ? WakeAtRest(*command.wake) ||
  					(whole && host.CanWakeBackdropDirect(command.backdropRegion)) :
@@ -294,7 +294,7 @@ index f41f069..fff7045 100644
  				backdrops.push_back(0); continue;
  			}
  			const auto slot=AllocateSlot(true);
-@@ -599,7 +599,7 @@ public:
+@@ -618,7 +618,7 @@ public:
  					++statistics.layerComposites;
  					continue;
  				}
@@ -303,7 +303,7 @@ index f41f069..fff7045 100644
  					command.streak>0 ? host.StreakBackdrop(slot,command.streak,command.backdropRegion) :
  					host.SoftenBackdrop(slot,command.blur,command.saturation,command.backdropRegion);
  				if (drawn) ++statistics.backdropComposites; else ++statistics.backdropFallbacks;
-@@ -1108,6 +1108,10 @@ public:
+@@ -1127,6 +1127,10 @@ public:
  			}
  		}
  		if (backdrop) {
@@ -314,18 +314,12 @@ index f41f069..fff7045 100644
  			// A streak takes the backdrop, then a signal fault, then death/wake
  			// optics; soft focus applies otherwise.
  			const Bounds region = ClipBounds();
-@@ -1280,19 +1284,33 @@ public:
+@@ -1419,19 +1423,27 @@ public:
  			command.backdropRegion=layer.backdropRegion;
  			frameCommands.push_back(std::move(command));
  		} else if (recordFrame && !layer.pending) InvalidateFrame();
--		Materialize(layer);
-+		Bounds layerRegion = clip;
-+		if (layer.pending && !layer.backdrop && clip.width > 0 && clip.height > 0) {
-+			layerRegion = ArtworkClip(layer.draws, clip);
-+			Materialize(layer, false, &layerRegion);
-+		} else {
-+			Materialize(layer);
-+		}
+-		Materialize(layer,preserveBackdropFrame);
++		Materialize(layer,preserveBackdropFrame,&clip);
  		if (auto* target = Find(destination)) Materialize(*target);
  		if (failed) return;
  		if (clip.width > 0 && clip.height > 0) {
@@ -333,7 +327,7 @@ index f41f069..fff7045 100644
  			if (!maskFilters.empty()) {
 -				scratch = AllocateSlot();
 +				int sx = 0, sy = 0, sw = 0, sh = 0;
-+				scratch = LayerRegionForBounds(layerRegion, sx, sy, sw, sh)
++				scratch = LayerRegionForBounds(clip, sx, sy, sw, sh)
 +					? AllocateSlot(false, sx, sy, sw, sh)
 +					: AllocateSlot();
  				if (!scratch) return;
@@ -351,13 +345,13 @@ index f41f069..fff7045 100644
  						if (!filter->mask) { ReleaseSlot(scratch); return; }
  						for (const auto& draw:*filter->recording) DrawRecorded(draw);
  					}
-@@ -1430,14 +1448,28 @@ private:
- 		const auto bytes=std::uint64_t(std::max(1,viewportWidth))*std::max(1,viewportHeight)*4;
- 		// All contexts share the host's target storage. Reserve transient space
- 		// after accounting for other views' cached pixels, including other DPIs.
+@@ -1573,14 +1585,28 @@ private:
+ 		// after accounting for other active views' cached pixels; stale cached
+ 		// slots owned by inactive views are reclaimed on demand instead of
+ 		// starving the active view.
 -		std::uint64_t budget=256*1024*1024;
 +		std::uint64_t budget=std::clamp<std::uint64_t>(bytes*40ull,256ull*1024*1024,1536ull*1024*1024);
- 		if (pool) for (const auto& slot:pool->slots) if (slot.owner!=this && slot.cached) {
+ 		if (pool) for (const auto& slot:pool->slots) if (slot.owner!=this && slot.cached && !(frame>slot.frame && frame-slot.frame>1)) {
  			const auto used=std::uint64_t(slot.width)*slot.height*4;
  			if (used>=budget) return 0;
  			budget-=used;
@@ -382,7 +376,7 @@ index f41f069..fff7045 100644
  	}
  	void EvictLayerCache() {
  		if (layerCache.empty()) return;
-@@ -1466,11 +1498,48 @@ private:
+@@ -1610,13 +1636,50 @@ private:
  		const auto* layer = handle ? Find(handle) : nullptr;
  		return layer ? layer->slot : 0;
  	}
@@ -422,6 +416,8 @@ index f41f069..fff7045 100644
 -	void Materialize(Layer& layer,bool preserveFrame=false) {
 +	void Materialize(Layer& layer,bool preserveFrame=false,const Bounds* region=nullptr) {
  		if (!layer.pending) return;
+ 		const bool deferredBackdrop = layer.backdropDeferred;
+ 		layer.backdropDeferred = false;
  		layer.pending = false;
 -		layer.slot = AllocateSlot(preserveFrame); // Binds and clears the target; fails the frame when exhausted.
 +		int ox = 0, oy = 0, bw = 0, bh = 0;
@@ -432,8 +428,8 @@ index f41f069..fff7045 100644
 +		}
  		if (!layer.slot) { layer.draws.clear(); return; }
  		++statistics.layerPushes;
- 		auto draws = std::move(layer.draws); layer.draws.clear();
-@@ -1530,7 +1599,12 @@ private:
+ 		if (deferredBackdrop) {
+@@ -1680,7 +1743,12 @@ private:
  					const auto used=pool->slots[cached.slot].frame; return frame>used && frame-used>1;
  				})) return false;
  			}
@@ -447,7 +443,7 @@ index f41f069..fff7045 100644
  			if (failed) return true;
  			while (layerCache.size()>=LayerCacheLimit()) EvictLayerCache();
  			layer.cached=true; pool->slots[layer.slot].cached=true;
-@@ -1561,36 +1635,75 @@ private:
+@@ -1711,41 +1779,80 @@ private:
  	bool ActiveLayer(Rml::LayerHandle handle) {
  		return !handle || Find(handle);
  	}
@@ -499,7 +495,6 @@ index f41f069..fff7045 100644
  				}
  			}
  		}
--		if (!layerCache.empty()) { EvictLayerCache(); return AllocateSlot(preserveFrame); }
 +		if (host.SupportsBoundedLayers()) {
 +			std::uint32_t bestId = 0;
 +			std::uint64_t bestArea = 0;
@@ -525,6 +520,13 @@ index f41f069..fff7045 100644
 +				}
 +			}
 +		}
+ 		// Reclaim stale cached targets owned by inactive views first so active
+ 		// views (e.g. a newly raised weapon scope) keep their working set.
+ 		for (const auto& slot:pool->slots) if (slot.cached && slot.owner && slot.owner!=this && frame>slot.frame && frame-slot.frame>1) {
+-			slot.owner->EvictLayerCache(); return AllocateSlot(preserveFrame);
++			if (slot.owner->EvictLayerCacheFor(frame, targetW, targetH)) return AllocateSlot(preserveFrame, originX, originY, reqW, reqH);
+ 		}
+-		if (!layerCache.empty()) { EvictLayerCache(); return AllocateSlot(preserveFrame); }
 +		if (EvictLayerCacheFor(frame, targetW, targetH)) return AllocateSlot(preserveFrame, originX, originY, reqW, reqH);
  		// A hidden/idle view must not pin cache targets needed by an active
  		// compositor. Same-size reuse remains ordered by the host draw stream;
@@ -535,7 +537,7 @@ index f41f069..fff7045 100644
  		}
  		// After a resolution increase, several free old targets can consume the
  		// budget needed for one larger replacement. Releasing one lease is not
-@@ -1603,7 +1716,7 @@ private:
+@@ -1758,7 +1865,7 @@ private:
  				slot={nullptr,1,1,frame}; trimmed=true;
  			}
  		}
@@ -567,3 +569,15 @@ index ef9513f..c66e382 100644
  	virtual bool SoftenBackdrop(std::uint32_t destination, float sigma, float saturation, const Bounds& region) { return false; }
  	// A settled, opaque full-view backdrop can finish directly on the base
  	// surface. The read-only query guarantees its resources are already ready;
+diff --git a/src/ui/retained/VectorElement.cpp b/src/ui/retained/VectorElement.cpp
+index 6d3927e..eef1e38 100644
+--- a/src/ui/retained/VectorElement.cpp
++++ b/src/ui/retained/VectorElement.cpp
+@@ -14,6 +14,7 @@
+ #include <algorithm>
+ #include <chrono>
+ #include <cmath>
++#include <cstring>
+ #include <limits>
+ #include <mutex>
+ 

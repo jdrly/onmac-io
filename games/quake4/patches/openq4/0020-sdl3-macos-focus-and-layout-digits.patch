@@ -1,8 +1,8 @@
 diff --git a/src/sys/sdl3/sdl3_backend.cpp b/src/sys/sdl3/sdl3_backend.cpp
-index 5d3f7a6..1bb2e5d 100644
+index dbe542e..94a25c8 100644
 --- a/src/sys/sdl3/sdl3_backend.cpp
 +++ b/src/sys/sdl3/sdl3_backend.cpp
-@@ -5073,6 +5073,12 @@ static int SDL3_MapKeycode(SDL_Keycode keycode) {
+@@ -5161,6 +5161,12 @@ static bool SDL3_LayoutTypesKey(int key) {
  }
  
  static int SDL3_MapScancode(SDL_Scancode scancode) {
@@ -13,9 +13,9 @@ index 5d3f7a6..1bb2e5d 100644
 +	}
 +
  	const SDL_Keycode translatedKeycode = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
- 	const int translatedKey = SDL3_MapKeycode(translatedKeycode);
+ 	const int translatedKey = SDL3_MapLayoutKey(scancode, translatedKeycode);
  	if (translatedKey != 0) {
-@@ -8227,6 +8233,21 @@ void IN_Frame(void) {
+@@ -8378,6 +8384,21 @@ void IN_Frame(void) {
  		}
  	}
  

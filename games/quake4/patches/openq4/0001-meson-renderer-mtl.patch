@@ -1,5 +1,5 @@
 diff --git a/meson.build b/meson.build
-index 20d8897..2874e89 100644
+index 49f78ba..28a8150 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -115,7 +115,7 @@ endif
@@ -11,7 +11,7 @@ index 20d8897..2874e89 100644
    add_project_arguments(
      '-mmacosx-version-min=' + macos_deployment_target,
      language: ['c', 'cpp', 'objc', 'objcpp'],
-@@ -2404,6 +2404,11 @@ endif
+@@ -2406,6 +2406,11 @@ endif
  cc = meson.get_compiler('c')
  cpp = meson.get_compiler('cpp')
  
@@ -23,7 +23,7 @@ index 20d8897..2874e89 100644
  linux_x11_dep = disabler()
  linux_xext_dep = disabler()
  linux_xxf86vm_dep = disabler()
-@@ -2411,16 +2416,18 @@ linux_gl_dep = disabler()
+@@ -2413,16 +2418,18 @@ linux_gl_dep = disabler()
  linux_x11_helpers_enabled = false
  linux_x11_option = get_option('linux_x11')
  if build_engine and host_system == 'linux'
@@ -49,7 +49,7 @@ index 20d8897..2874e89 100644
        linux_x11_dep = dependency('x11', required: linux_x11_option)
        linux_xext_dep = dependency('xext', required: linux_x11_option)
        linux_x11_helpers_enabled = linux_x11_dep.found() and linux_xext_dep.found()
-@@ -2452,12 +2459,33 @@ if static_renderer_vk
+@@ -2454,12 +2461,33 @@ if static_renderer_vk
    endif
  endif
  
@@ -84,7 +84,7 @@ index 20d8897..2874e89 100644
  # Phase B7: the Windows SDL3 ded keeps the renderer front-end but links no GL
  windows_gl_free_ded = build_engine and host_system == 'windows' and use_sdl3_backend
  
-@@ -2932,8 +2960,10 @@ if build_engine
+@@ -2940,8 +2968,10 @@ if build_engine
      deps += [
        dependency('threads', required: true),
        cc.find_library('dl', required: true),
@@ -96,7 +96,7 @@ index 20d8897..2874e89 100644
      if use_sdl3_backend
        deps += [sdl3_dep]
        if linux_x11_helpers_enabled
-@@ -2965,7 +2995,10 @@ if build_engine
+@@ -2973,7 +3003,10 @@ if build_engine
            required: true,
          )
        endif
@@ -108,7 +108,7 @@ index 20d8897..2874e89 100644
        if not use_sdl3_backend
          macos_framework_modules += ['Carbon']
        endif
-@@ -3118,7 +3151,7 @@ if build_engine or get_option('build_native_tests')
+@@ -3126,7 +3159,7 @@ if build_engine or get_option('build_native_tests')
        include_directories: [root_include_dir] + sdl3_openq4_extension_includes,
        dependencies: [openq4_retained_dep] + text_ingress_headers,
        cpp_args: ['-DUSE_SDL3'], pic: true, install: false)
@@ -117,7 +117,7 @@ index 20d8897..2874e89 100644
      client_deps += native_queue_dep
      if host_system == 'windows'
        # Exact store/provider collection adapter; creation never enables input.
-@@ -3285,7 +3318,11 @@ if host_system == 'darwin'
+@@ -3293,7 +3326,11 @@ if host_system == 'darwin'
      # One installed executable supports all three sanctioned layouts: direct
      # runs from .install, the copied app executable, and the loose diagnostic
      # binary retained beside openQ4.app in release packages.
@@ -130,7 +130,7 @@ index 20d8897..2874e89 100644
    endif
    macos_compile_hardening_args = []
    foreach hardening_arg : ['-fstack-protector-strong', '-D_FORTIFY_SOURCE=2']
-@@ -3494,6 +3531,9 @@ client_engine_cpp_args = engine_cpp_args
+@@ -3502,6 +3539,9 @@ client_engine_cpp_args = engine_cpp_args
  if renderer_module_only_client
    client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_ONLY']
  endif
@@ -140,10 +140,10 @@ index 20d8897..2874e89 100644
  if static_renderer_vk
    client_engine_cpp_args += ['-DOPENQ4_RENDERER_MODULE_STATIC']
  endif
-@@ -3506,6 +3546,13 @@ if is_apple_mobile
+@@ -3517,6 +3557,13 @@ if is_apple_mobile
+     engine_objcpp_args += ['-DOPENQ4_SWIFT_MAIN=1', '-DOPENQ4_VISIONOS_3D=1']
    endif
  endif
- engine_objcpp_args = shared_objcpp_args + ['-D__DOOM_DLL__']
 +client_engine_objcpp_args = engine_objcpp_args
 +if renderer_module_only_client
 +  client_engine_objcpp_args += ['-DOPENQ4_RENDERER_MODULE_ONLY']
@@ -151,10 +151,10 @@ index 20d8897..2874e89 100644
 +if renderer_mtl_only
 +  client_engine_objcpp_args += ['-DOPENQ4_RENDERER_MTL_ONLY']
 +endif
- engine_objc_args = shared_objc_args
  bse_cpp_args = shared_cpp_args + common_header_cpp_args + linux_cross_dso_sanitizer_cpp_args
  bse_c_args = shared_c_args
-@@ -3693,6 +3740,7 @@ if build_engine
+ bse_library = disabler()
+@@ -3703,6 +3750,7 @@ if build_engine
      renderer_vk_module_args = engine_cpp_args + [
        '-DOPENQ4_RENDERER_MODULE',
        '-DOPENQ4_RENDERER_VK_MODULE',
@@ -162,7 +162,7 @@ index 20d8897..2874e89 100644
        '-DOPENQ4_RENDERER_BACKEND_NAME="vulkan"',
        '-DOPENQ4_RENDERER_BACKEND_DESC="openQ4 native Vulkan renderer module"',
        '-DVMA_STATIC_VULKAN_FUNCTIONS=0',
-@@ -3856,7 +3904,7 @@ if build_engine
+@@ -3870,7 +3918,7 @@ if build_engine
          link_whole: client_link_whole,
          cpp_args: client_engine_cpp_args,
          c_args: engine_c_args,
@@ -171,7 +171,7 @@ index 20d8897..2874e89 100644
          objc_args: engine_objc_args,
          cpp_pch: pch_headers,
          link_args: engine_link_args,
-@@ -3945,6 +3993,7 @@ if build_engine
+@@ -3959,6 +4007,7 @@ if build_engine
    dedicated_objcpp_args = engine_objcpp_args + ['-DID_DEDICATED']
    dedicated_objc_args = engine_objc_args + ['-DID_DEDICATED']
  
@@ -179,7 +179,7 @@ index 20d8897..2874e89 100644
    if host_system == 'windows'
      executable(
        engine_ded_binary_name,
-@@ -3993,6 +4042,7 @@ if build_engine
+@@ -4008,6 +4057,7 @@ if build_engine
        install_dir: install_root_dir,
      )
    endif
@@ -187,7 +187,7 @@ index 20d8897..2874e89 100644
  endif
  
  game_common_cpp_args = shared_cpp_args + common_header_cpp_args + ['-DGAME_DLL'] + linux_cross_dso_sanitizer_cpp_args
-@@ -4104,7 +4154,7 @@ if build_renderer_gles
+@@ -4119,7 +4169,7 @@ if build_renderer_gles
      gles_deps = [angle_gles_lib, cpp.find_library('EGL', dirs: gles_library_dirs, required: true)]
    endif
  endif
@@ -196,7 +196,7 @@ index 20d8897..2874e89 100644
    # the modules' own idlib copy, compiled with engine flavor so codegen and
    # interface layout match the renderer sources
    renderer_idlib_library = static_library(
-@@ -4350,6 +4400,24 @@ if build_renderer_vk and build_engine and not static_renderer_vk
+@@ -4365,6 +4415,24 @@ if build_renderer_vk and build_engine and not static_renderer_vk
    endif
  endif
  
@@ -221,7 +221,7 @@ index 20d8897..2874e89 100644
  if build_engine or build_games
    subdir('content/baseoq4')
  endif
-@@ -4572,6 +4640,9 @@ summary(
+@@ -4587,6 +4655,9 @@ summary(
      'macOS OpenAL provider': macos_openal_provider,
      'OpenAL override root': openal_root_override == '' ? 'bundled/default' : openal_root_override,
      'Build engine': build_engine,
@@ -231,7 +231,7 @@ index 20d8897..2874e89 100644
      'engine client binary': engine_client_binary_name,
      'engine dedicated binary': engine_ded_binary_name,
      'Integrated BSE in client': build_engine,
-@@ -4592,7 +4663,7 @@ summary(
+@@ -4607,7 +4678,7 @@ summary(
      'OpenAL': openal_dep.found(),
      'stb_vorbis': stb_vorbis_dep.found(),
      'Precompiled headers': get_option('use_pch'),

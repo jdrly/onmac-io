@@ -112,22 +112,22 @@ index 0039ee4..4f0a633 100644
  // optional-entry-point table; GLEW's loader is desktop GL only. See
  // GLES/qgl_gles.h for why the above-ES-3.0 entry points must stay NULL.
 diff --git a/src/sys/macos/macos_compat.mm b/src/sys/macos/macos_compat.mm
-index 23a2041..a4213df 100644
+index 2554930..92b5614 100644
 --- a/src/sys/macos/macos_compat.mm
 +++ b/src/sys/macos/macos_compat.mm
-@@ -46,6 +46,8 @@ If you have questions concerning this license or the applicable additional terms
- #undef INFINITY
- #undef OPENQ4_APPLE_RESTORED_INFINITY
+@@ -48,6 +48,8 @@ If you have questions concerning this license or the applicable additional terms
  #endif
+ // not AppleMobileCore.h: Str.h's snprintf macro breaks it after precompiled.h
+ #include "AppleJetsamBudget.h"
 +#elif defined( OPENQ4_NO_GL_HEADERS )
 +#import <Foundation/Foundation.h>
  #else
  #import <AppKit/AppKit.h>
  #import <OpenGL/OpenGL.h>
-@@ -1093,6 +1095,9 @@ int Sys_GetVideoRam( void ) {
- 		const uint64_t budgetMB = ( availBytes / ( 1024ULL * 1024ULL ) ) / 3ULL;
- 		return static_cast<int>( Min( budgetMB, static_cast<uint64_t>( idMath::INT_MAX ) ) );
- 	}
+@@ -1090,6 +1092,9 @@ int Sys_GetVideoRam( void ) {
+ 	// On iOS/iPadOS/visionOS unified-memory hardware, the binding limit is the
+ 	// Jetsam process memory allowance rather than total GPU addressable memory.
+ 	return openq4::apple::ComputeJetsamBudgetMB( static_cast<std::uint64_t>( os_proc_available_memory() ) );
 +#elif defined( OPENQ4_NO_GL_HEADERS )
 +	const int sysRamMB = Sys_GetSystemRam();
 +	return sysRamMB > 0 ? Max( 512, ( sysRamMB * 2 ) / 3 ) : 512;

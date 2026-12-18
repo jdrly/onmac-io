@@ -893,19 +893,19 @@ index 54a1bf5..53a261b 100644
  	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
  	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
 diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
-index 76051b5..71234c3 100644
+index 5cf99b7..0c4e4ab 100644
 --- a/src/framework/async/AsyncNetwork.cpp
 +++ b/src/framework/async/AsyncNetwork.cpp
-@@ -96,6 +96,8 @@ idCVar				idAsyncNetwork::master1( "net_master1", "", CVAR_SYSTEM | CVAR_ARCHIVE
- idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE, "2nd master server address" );
+@@ -97,6 +97,8 @@ idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE
  idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
  idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE, "4th master server address" );
+ idCVar				idAsyncNetwork::masterCustom( "net_masterCustom", OPENQ4_MASTER_HOST ":" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "community master server address, asked for the server list and sent heartbeats like net_master1-4 (empty to disable)" );
 +idCVar				idAsyncNetwork::retailMaster( "net_retailMaster", "master.quakehub.net:" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "retail protocol 2.85 master server address" );
 +idCVar				idAsyncNetwork::clientRetail285( "net_clientRetail285", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_ROM | CVAR_NOCHEAT, "1 while connected or reloading into a retail 1.4.2 (protocol 2.85) server" );
  idCVar				idAsyncNetwork::LANServer( "net_LANServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "config LAN games only - affects clients and servers" );
  idCVar				idAsyncNetwork::serverReloadEngine( "net_serverReloadEngine", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "perform a full reload on next map restart (including flushing referenced pak files) - decreased if > 0" );
  idCVar				idAsyncNetwork::serverAllowServerMod( "net_serverAllowServerMod", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "allow server-side mods" );
-@@ -104,6 +106,7 @@ idCVar				idAsyncNetwork::clientDownload( "net_clientDownload", "1", CVAR_SYSTEM
+@@ -105,6 +107,7 @@ idCVar				idAsyncNetwork::clientDownload( "net_clientDownload", "1", CVAR_SYSTEM
  
  int					idAsyncNetwork::realTime;
  master_t			idAsyncNetwork::masters[ MAX_MASTER_SERVERS ];
@@ -913,16 +913,16 @@ index 76051b5..71234c3 100644
  bool				idAsyncNetwork::dedicatedSpawnDeferred = false;
  
  /*
-@@ -197,6 +200,8 @@ void idAsyncNetwork::Init( void ) {
- 	masters[2].var = &master2;
+@@ -199,6 +202,8 @@ void idAsyncNetwork::Init( void ) {
  	masters[3].var = &master3;
  	masters[4].var = &master4;
+ 	masters[5].var = &masterCustom;
 +	memset( &retailMasterEntry, 0, sizeof( retailMasterEntry ) );
 +	retailMasterEntry.var = &retailMaster;
  
  #ifndef	ID_DEMO_BUILD
  	cmdSystem->AddCommand( "spawnServer", SpawnServer_f, CMD_FL_SYSTEM, "spawns a server", idCmdSystem::ArgCompletion_MapName );
-@@ -262,6 +267,30 @@ bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
+@@ -264,6 +269,30 @@ bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
  	return true;
  }
  
@@ -953,7 +953,7 @@ index 76051b5..71234c3 100644
  /*
  ==================
  idAsyncNetwork::IsServerListMaster
-@@ -287,6 +316,12 @@ bool idAsyncNetwork::IsServerListMaster( const netadr_t from ) {
+@@ -289,6 +318,12 @@ bool idAsyncNetwork::IsServerListMaster( const netadr_t from ) {
  			return true;
  		}
  	}
@@ -966,7 +966,7 @@ index 76051b5..71234c3 100644
  	return false;
  }
  
-@@ -305,6 +340,9 @@ void idAsyncNetwork::RetryMasterAddresses( void ) {
+@@ -307,6 +342,9 @@ void idAsyncNetwork::RetryMasterAddresses( void ) {
  			masters[ index ].resolved = false;
  		}
  	}
@@ -977,7 +977,7 @@ index 76051b5..71234c3 100644
  
  /*
 diff --git a/src/framework/async/AsyncNetwork.h b/src/framework/async/AsyncNetwork.h
-index 4e70e85..9c9cc06 100644
+index 7f3647b..79e2b48 100644
 --- a/src/framework/async/AsyncNetwork.h
 +++ b/src/framework/async/AsyncNetwork.h
 @@ -48,6 +48,8 @@ DOOM III gold:	33
@@ -997,16 +997,16 @@ index 4e70e85..9c9cc06 100644
  							// get the hardcoded idnet master, equivalent to GetMasterAddress( 0, .. )
  	static netadr_t			GetMasterAddress( void );
  							// look up again, at the next request, the masters that failed to resolve
-@@ -226,6 +229,8 @@ public:
- 	static idCVar			master2;						// 2nd master server
+@@ -227,6 +230,8 @@ public:
  	static idCVar			master3;						// 3rd master server
  	static idCVar			master4;						// 4th master server
+ 	static idCVar			masterCustom;					// community master server
 +	static idCVar			retailMaster;
 +	static idCVar			clientRetail285;
  	static idCVar			LANServer;						// LAN mode
  	static idCVar			serverReloadEngine;				// reload engine on map change instead of growing the referenced paks
  	static idCVar			serverAllowServerMod;			// let a pure server start with a different game code than what is referenced in game code
-@@ -242,6 +247,7 @@ public:
+@@ -243,6 +248,7 @@ public:
  private:
  	static int				realTime;
  	static master_t			masters[ MAX_MASTER_SERVERS];	// master1 etc.

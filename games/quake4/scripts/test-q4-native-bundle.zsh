@@ -429,7 +429,7 @@ cl_dest="$cl_box/desktop out"
 cl_app="$cl_box/Quake 4 Native.app"
 mkdir -p "$cl_logs" "$cl_home/baseoq4" "$cl_home/q4base" "$cl_work/data" "$cl_diag" "$cl_app/Contents/Resources" "$cl_app/Contents/MacOS"
 print -r -- "version 1.0.0" >"$cl_app/Contents/Resources/VERSION"
-print -r -- "openq4 0416c1e5" >>"$cl_app/Contents/Resources/VERSION"
+print -r -- "openq4 846507f8" >>"$cl_app/Contents/Resources/VERSION"
 cat >"$cl_app/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>
