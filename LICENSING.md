@@ -16,7 +16,7 @@ This monorepo combines open-source native macOS game ports, a shared SwiftUI lau
 | `games/shared/kit/` | Shared SwiftUI launcher kit source code and build/render tooling (excludes bundled font) | MIT | [`games/shared/kit/LICENSE`](games/shared/kit/LICENSE) |
 | `sites/*/src/` | Website source code, Astro/React components, styles, and build config | MIT | [`sites/LICENSE`](sites/LICENSE) |
 | `packages/shared/` | Shared `@onmac/shared` package source code (excludes non-code assets and bundled font) | MIT | [`packages/shared/LICENSE`](packages/shared/LICENSE) |
-| Brand, site assets, media, social | `o.` mark, `onmac.io` brand, `sites/*/public/art/`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`, `packages/shared/src/assets/charcoal.webp`, `media/`, `social/` | All Rights Reserved (excluded from code licenses) | See below |
+| Brand, site assets, media, social | `o.` mark, `onmac.io` brand, `sites/*/public/art/`, `sites/hub/src/assets/*.webp`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`, `packages/shared/src/assets/charcoal.webp`, local-only `media/` and `social/` | All Rights Reserved (excluded from code licenses) | See below |
 | Per-game artwork, icons, screenshots, Steam assets | `games/*/app/Resources/Art/`, `games/*/release/AppIcon.icon`, `games/*/release/images/`, `games/*/docs/design-assets/` | Not under repo code licenses (third-party / unofficial fan art) | Each game's `ART.md` |
 
 The MIT license on `games/shared/kit/` is GPL-2.0-compatible when compiled into GPL-2.0 Quake app launchers, while allowing the kit to be reused across future non-GPL macOS ports.
@@ -36,6 +36,7 @@ Packaged macOS apps and web packages bundle or statically link the following thi
 | `SDL3` | Quake III Arena, Quake 4, Quake Live | zlib License |
 | `Sparkle` | Native macOS app auto-updater | MIT License |
 | `Barlow Condensed` | `games/shared/kit/Resources/Fonts/`, `packages/shared/src/assets/` | SIL OFL 1.1 (`BarlowCondensed-OFL.txt`) |
+| `Inter` | `sites/hub/public/fonts/` | SIL OFL 1.1 (`Inter-OFL.txt`) |
 | `OpenAL Soft` | Quake II (`games/quake2/`), Quake 4 (`games/quake4/`) | LGPL-2.0-or-later |
 | `libpng` | Quake II (and Quake ezQuake static deps) | libpng License |
 | `zlib-ng` | Quake II | zlib License |
@@ -51,9 +52,9 @@ Copyright (c) 2026 Jan Drlý. All Rights Reserved.
 The MIT, GPL-2.0, and LGPL-2.1 code licenses in this repository do **not** apply to:
 
 - The `onmac.io` brand name, the `o.` mark, and site visual identity.
-- Website artwork, OG cards, favicons, and icons (`sites/*/public/art/`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`) and non-code visual assets in `packages/shared/src/assets/` (such as `charcoal.webp`).
-- Video production scripts, shotlists, captures, and rendered media in `media/`.
-- Launch posts, release copy, and social media drafts in `social/`.
+- Website artwork, OG cards, favicons, and icons (`sites/*/public/art/`, `sites/hub/src/assets/*.webp`, `sites/*/public/og.png`, `sites/*/public/favicon*`, `sites/*/public/icon-*`, `sites/*/public/apple-touch-icon.png`) and non-code visual assets in `packages/shared/src/assets/` (such as `charcoal.webp`).
+- Local-only (untracked) video production scripts, shotlists, captures, and rendered media in `media/`.
+- Local-only (untracked) launch posts, release copy, and social media drafts in `social/`.
 
 You may not copy, modify, redistribute, or reuse these `onmac.io` brand, media, or social assets without prior written permission. Where site artwork in `sites/*/public/art/` depicts Quake worlds or characters, it remains unofficial fan art outside the code licenses and grants no rights to any id Software or ZeniMax marks.
 

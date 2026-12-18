@@ -4,15 +4,15 @@ Native Apple Silicon Metal ports for classic PC games, a shared SwiftUI launcher
 
 ## Ports
 
-All ports run natively on Apple Silicon (`arm64`) with direct Metal 3 renderers and zero OpenGL, Vulkan, MoltenVK, Wine, or Rosetta translation layers.
+All five [Quake on Mac](https://quake.onmac.io/) ports run natively on Apple Silicon (`arm64`) with direct Metal 3 renderers and zero OpenGL, Vulkan, MoltenVK, Wine, or Rosetta translation layers.
 
-| Game | Upstream Engine | Renderer | Minimum OS | License | Docs |
-|---|---|---|---|---|---|
-| Quake | `ezQuake 3.6.9` | `q1mtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [`games/quake/README.md`](games/quake/README.md) |
-| Quake II | `Q2PRO` | `q2mtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [`games/quake2/README.md`](games/quake2/README.md) |
-| Quake III Arena | `Quake3e` | `q3mtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [`games/quake3/README.md`](games/quake3/README.md) |
-| Quake 4 | `openQ4` | `q4mtl` (Metal 3) | macOS 15.0+ | GPL-3.0-or-later | [`games/quake4/README.md`](games/quake4/README.md) |
-| Quake Live | `ioquakezero` | `renderermtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [`games/quake-live/README.md`](games/quake-live/README.md) |
+| Game | Upstream Engine | Renderer | Minimum OS | License | Website | Docs |
+|---|---|---|---|---|---|---|
+| Quake | `ezQuake 3.6.9` | `q1mtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [quake1.onmac.io](https://quake1.onmac.io/) | [`games/quake/README.md`](games/quake/README.md) |
+| Quake II | `Q2PRO` | `q2mtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [quake2.onmac.io](https://quake2.onmac.io/) | [`games/quake2/README.md`](games/quake2/README.md) |
+| Quake III Arena | `Quake3e` | `q3mtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [quake3.onmac.io](https://quake3.onmac.io/) | [`games/quake3/README.md`](games/quake3/README.md) |
+| Quake 4 | `openQ4` | `q4mtl` (Metal 3) | macOS 15.0+ | GPL-3.0-or-later | [quake4.onmac.io](https://quake4.onmac.io/) | [`games/quake4/README.md`](games/quake4/README.md) |
+| Quake Live | `ioquakezero` | `renderermtl` (Metal 3) | macOS 15.0+ | GPL-2.0-or-later | [quakelive.onmac.io](https://quakelive.onmac.io/) | [`games/quake-live/README.md`](games/quake-live/README.md) |
 
 ## Repository Layout
 

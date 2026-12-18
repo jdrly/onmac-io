@@ -41,15 +41,17 @@ describe('htmlToMarkdown', () => {
 });
 
 describe('llms.txt generators', () => {
-  it('renders hub llms.txt and llms-full.txt with zero unreleased Quake leaks', async () => {
+  it('renders hub llms.txt and llms-full.txt with all live portals', async () => {
     for (const variant of ['summary', 'full'] as const) {
       const md = renderHubLlms(variant);
       assert.match(md, /^# onmac\.io/);
       assert.match(md, /\n> .+/);
+      assert.match(md, /https:\/\/quake\.onmac\.io\//);
+      assert.match(md, /https:\/\/gw2onmac\.com\//);
+      assert.match(md, /https:\/\/swonmac\.com\/#swtor/);
       assert.match(md, /https:\/\/www\.jandrly\.cz\/en\//);
       assert.match(md, /jd@jandrly\.cz/);
       assert.match(md, /https:\/\/x\.com\/jdrly_dev/);
-      assert.doesNotMatch(md, /quake/i);
     }
 
     const res = createHubLlmsResponse('summary');
