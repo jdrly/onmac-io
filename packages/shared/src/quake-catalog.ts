@@ -284,8 +284,8 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     year: 2005,
     originalDeveloper: 'Raven Software',
     engine: 'id Tech 4, native macOS',
-    minMacOS: '15',
-    operatingSystem: 'macOS 15 or later',
+    minMacOS: '26.5',
+    operatingSystem: 'macOS 26.5 or later',
     processorRequirements: 'Apple Silicon (arm64)',
     subdomain: 'quake4.onmac.io',
     url: 'https://quake4.onmac.io',
@@ -295,7 +295,7 @@ export const QUAKE_GAMES: Record<QuakeId, QuakeGame> = {
     tagline: 'Quake 4 running natively on Apple silicon.',
     description:
       'Native Apple silicon macOS port of Quake 4 bringing id Tech 4’s stencil shadows, lighting, and campaign to modern Macs without 32-bit Rosetta blockers.',
-    requirements: 'Apple Silicon · macOS 15+',
+    requirements: 'Apple Silicon · macOS 26.5+',
     features: [
       {
         title: 'Native 64-bit arm64',
