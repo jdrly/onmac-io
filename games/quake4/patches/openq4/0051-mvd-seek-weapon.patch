@@ -1,0 +1,90 @@
+diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
+index e4b1d54..aeea96c 100644
+--- a/src/framework/async/MultiViewDemo.cpp
++++ b/src/framework/async/MultiViewDemo.cpp
+@@ -237,6 +237,11 @@ idCVar mvd_seeking(
+ 	CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ROM,
+ 	"true while an MVD seek replays records" );
+ 
++idCVar mvd_seekPresentation(
++	"mvd_seekPresentation", "0",
++	CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ROM,
++	"true during client setup for the first frame after an MVD seek" );
++
+ idCVar mvd_keyframeInterval(
+ 	"mvd_keyframeInterval", "10",
+ 	CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_INTEGER,
+@@ -4884,6 +4889,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
+ 		}
+ 	}
+ 
++	const bool presentingSeek = seekInProgress;
+ 	if ( seekInProgress ) {
+ 		ProcessSeekBudget();
+ 		if ( state != MVD_PLAYING || seekInProgress ) {
+@@ -4974,7 +4980,13 @@ void idMultiViewDemo::RunPlaybackFrame() {
+ 		return;
+ 	}
+ 
++	if ( presentingSeek && haveSnapshot ) {
++		mvd_seekPresentation.SetBool( true );
++	}
+ 	game->ClientRun();
++	if ( presentingSeek ) {
++		mvd_seekPresentation.SetBool( false );
++	}
+ 	if ( clientView ) {
+ 		RunClientPrediction();
+ 	} else if ( haveSnapshot ) {
+diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
+index 8082f8d..6b5638a 100644
+--- a/src/game/Game_network.cpp
++++ b/src/game/Game_network.cpp
+@@ -3725,6 +3725,16 @@ Called once each client render frame (before any ClientPrediction frames have be
+ ================
+ */
+ void idGameLocal::ClientRun( void ) {
++	if ( demoState == DEMO_PLAYING ) {
++		static const idCVar *seekPresentation = cvarSystem->Find( "mvd_seekPresentation" );
++		if ( seekPresentation && seekPresentation->GetBool() ) {
++			for ( int i = 0; i < numClients; i++ ) {
++				if ( idPlayer *player = GetClientByNum( i ) ) {
++					player->ResetWeaponForDemoSeek();
++				}
++			}
++		}
++	}
+ 	if( isMultiplayer ) {
+ 		UpdateAdvertisedRemoteExtrapolation();
+ 		mpGame.ClientRun();
+diff --git a/src/game/Player.cpp b/src/game/Player.cpp
+index 7590516..bcd4bb5 100644
+--- a/src/game/Player.cpp
++++ b/src/game/Player.cpp
+@@ -1992,6 +1992,14 @@ bool idPlayer::IsApplyingStartupLoadout( void ) const {
+ 	return startupLoadoutDepth > 0;
+ }
+ 
++void idPlayer::ResetWeaponForDemoSeek( void ) {
++	if ( spectating || health <= 0 || idealWeapon < 0 || !weaponViewModel || !weaponWorldModel ) {
++		return;
++	}
++	SetWeapon( -1 );
++	weaponCatchup = true;
++}
++
+ /*
+ ==============
+ idPlayer::SetCurrentWeaponReady
+diff --git a/src/game/Player.h b/src/game/Player.h
+index 7cdcbba..6c79386 100644
+--- a/src/game/Player.h
++++ b/src/game/Player.h
+@@ -919,6 +919,7 @@ public:
+ 	void					EndStartupLoadout( void );
+ 	bool					IsApplyingStartupLoadout( void ) const;
+ 	void					SetCurrentWeaponReady( void );
++	void					ResetWeaponForDemoSeek( void );
+ 	idDict *				FindInventoryItem( const char *name );
+ 
+ 	// Wrist computer
