@@ -3,7 +3,7 @@
 Native Apple Silicon Metal 3 port of Quake 4 (pinned `openQ4` + `q4mtl/`). Run commands from `games/quake4/`.
 
 - Renderer: `q4mtl/` (direct Metal 3 + precompiled `q4mtl.metallib`, GPL-3.0-or-later)
-- Patches: `patches/openq4/` (49 ordered patches on pinned `openQ4` commit `0416c1e5`)
+- Patches: `patches/openq4/` (49 ordered patches on pinned `openQ4` commit `846507f8`)
 - Protocol & competitive tests: `tools/q4proto/` (`scripts/q4-proto-harness.zsh`), `tools/q4m_bench_4k.py`
 - Launcher: `app/` (`zsh app/build.zsh && zsh app/test-handover.zsh`)
 - Release assets & notes: `release/` (`AppIcon.icon`, `release-notes/1.0.0.md`, `ART.md`)

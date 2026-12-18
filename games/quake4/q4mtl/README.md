@@ -1,7 +1,7 @@
 # q4mtl — Native Metal 3 Renderer Overlay for openQ4
 
-GPLv3 overlay synced into `src/renderer/Metal/` of pinned `themuffinator/openQ4`
-(`0416c1e5ae6febb1d3face3dea649e8529262a8d`) by `scripts/q4-metal.zsh fetch`.
+We sync this GPLv3 overlay into `src/renderer/Metal/` of `themuffinator/openQ4`
+(`846507f844ec6df2b13b8b62cc8a5c8091fc2e57`) with `scripts/q4-metal.zsh fetch`.
 
 ## Design Rules
 
