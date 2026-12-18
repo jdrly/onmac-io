@@ -1,10 +1,16 @@
 ---
+import Icon from '../components/Icon.astro';
+import Wordmark from '../components/Wordmark.astro';
+import { games } from '../games';
+import studio from '../assets/studio.webp';
+import jan from '../assets/jan.webp';
 import BrandHead from '@onmac/shared/components/BrandHead.astro';
 import '../styles/global.css';
 import {
   AUTHOR_EMAIL,
   AUTHOR_WEBSITE_URL,
   AUTHOR_X_URL,
+  GITHUB_PROFILE_URL,
   ONMAC_HUB_URL,
   readSiteRobotsMeta,
 } from '@onmac/shared';
@@ -12,7 +18,7 @@ import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
 import StructuredData from '@onmac/shared/components/StructuredData.astro';
 
 const siteDescription =
-  'My favorite PC games ported to macOS - standalone ports, launchers, and release notes.';
+  'Jan Drlý’s Mac game ports and launchers for Quake, Guild Wars 2, Star Wars: The Old Republic and Star Wars Galaxies: Legends.';
 const robots = readSiteRobotsMeta('hub');
 ---
 
@@ -21,7 +27,8 @@ const robots = readSiteRobotsMeta('hub');
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>onmac.io - Native Mac Game Ports</title>
+    <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <title>onmac.io - My favorite PC games ported to macOS</title>
     <meta name="description" content={siteDescription} />
     <AgentMeta siteUrl={ONMAC_HUB_URL} robots={robots} />
     <StructuredData
@@ -32,52 +39,84 @@ const robots = readSiteRobotsMeta('hub');
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://onmac.io/" />
-    <meta property="og:title" content="onmac.io - Native Mac Game Ports" />
+    <meta property="og:title" content="onmac.io - My favorite PC games ported to macOS" />
     <meta property="og:description" content={siteDescription} />
     <BrandHead
       themeColor="#0b0b0c"
       imageAlt="onmac.io: my favorite PC games ported to macOS."
     />
   </head>
-  <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
-    <main class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-24">
-      <p class="font-mono text-xs uppercase tracking-widest text-zinc-500">onmac.io</p>
-      <h1 class="mt-3 text-4xl font-semibold tracking-tight text-white">
-        My favorite PC games ported to macOS.
-      </h1>
-      <p class="mt-4 text-base text-zinc-400">
-        Hub for standalone macOS ports, launchers, and release notes. Individual game portals are
-        moving here soon.
-      </p>
-      <section
-        aria-labelledby="contact-heading"
-        class="mt-10 border-t border-zinc-800/80 pt-6 text-sm text-zinc-400"
-      >
-        <h2 id="contact-heading" class="font-mono text-xs uppercase tracking-wider text-zinc-500">
-          Contact
-        </h2>
-        <nav aria-label="Contact links" class="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <a
-            href={AUTHOR_WEBSITE_URL}
-            class="text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-white hover:decoration-zinc-300"
-          >
-            jandrly.cz
+  <body id="home">
+    <a class="sr-only focus:not-sr-only focus:fixed focus:z-20" href="#games">Skip to games</a>
+    <header>
+      <Wordmark />
+      <nav aria-label="Main">
+        <a href="#games">Games</a>
+        <a href="#about">About</a>
+        <a href="#support">Support</a>
+        <a class="button" href={`mailto:${AUTHOR_EMAIL}`}>Get in touch <Icon size={17} /></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <h1 id="headline">My favorite PC<br />games ported<br />to macOS<span>.</span></h1>
+        <p>I’m Jan Drlý. In my spare time, I bring the games I love to Macs with Apple silicon.</p>
+        <a href="#games" class="button primary">Explore games <Icon name="down" size={18} /></a>
+        <img class="studio" src={studio.src} width={studio.width} height={studio.height} alt=""
+          fetchpriority="high" />
+      </section>
+      <section id="games" aria-labelledby="games-title">
+        <h2 id="games-title">Games on Mac</h2>
+        <div class="cards">
+          {games.map(({ title, url, image, description }) => {
+            const Card = url ? 'a' : 'article';
+            return (
+              <Card href={url}>
+                <img src={image.src} alt="" width={image.width} height={image.height} loading="lazy" />
+                <h3>{title}{url && <Icon size={24} />}</h3>
+                <p>{description}</p>
+              </Card>
+            );
+          })}
+        </div>
+      </section>
+      <section id="about" aria-labelledby="about-title">
+        <div class="portrait">
+          <img src={jan.src} alt="Illustrated portrait of Jan Drlý" width="345" height="345" loading="lazy" />
+        </div>
+        <div>
+          <h2 id="about-title">Hi, I’m Jan Drlý.</h2>
+          <p>I build software that scales, from data integrations and middleware to AI-powered apps for desktop, mobile, and the web.</p>
+          <p>I started onmac.io because I wanted to play my favorite PC games on my Mac. Now I spend my spare time porting them so you can play them too.</p>
+          <nav aria-label="More about Jan">
+            <a href={AUTHOR_WEBSITE_URL}>jandrly.cz <Icon /></a>
+            <a href={GITHUB_PROFILE_URL}>GitHub <Icon /></a>
+            <a href={AUTHOR_X_URL}>X <Icon /></a>
+          </nav>
+        </div>
+      </section>
+      <section id="support" aria-labelledby="support-title">
+        <div>
+          <h2 id="support-title">Support the project</h2>
+          <p>If one of these ports got you back into a game you love, you can help me keep working on the next one.</p>
+        </div>
+        <div class="actions">
+          <a class="button primary" href={`mailto:${AUTHOR_EMAIL}?subject=Buy%20Me%20a%20Coffee%20link`}
+            aria-label="Buy Me a Coffee (request link by email)">
+            <Icon name="coffee" size={20} /> Buy Me a Coffee <Icon size={18} />
           </a>
-          <a
-            href={`mailto:${AUTHOR_EMAIL}`}
-            class="text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-white hover:decoration-zinc-300"
-          >
-            {AUTHOR_EMAIL}
+          <a class="button" href={`mailto:${AUTHOR_EMAIL}?subject=PayPal%20support%20link`}
+            aria-label="PayPal (request link by email)">
+            PayPal <Icon size={18} />
           </a>
-          <a
-            href={AUTHOR_X_URL}
-            class="text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-white hover:decoration-zinc-300"
-          >
-            x.com/jdrly_dev
-          </a>
-        </nav>
+        </div>
       </section>
     </main>
+    <footer id="contact">
+      <Wordmark />
+      <a class="email" href={`mailto:${AUTHOR_EMAIL}`}>{AUTHOR_EMAIL} <Icon /></a>
+      <a class="button" href="#home" aria-label="Back to top"><Icon name="up" size={20} /></a>
+    </footer>
     <script>
       import '@onmac/shared/scripts/smooth-scroll';
     </script>
