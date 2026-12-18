@@ -553,7 +553,7 @@ enum LauncherFixtures {
               rows: [
                 LauncherSettingsRow(
                   id: "engine-version",
-                  title: "ezQuake 3.6.6",
+                  title: "ezQuake 3.6.9",
                   kind: .value(symbolName: "cpu", tone: .accent)
                 ),
               ]
@@ -699,7 +699,7 @@ enum LauncherFixtures {
         badge: .installed,
         url: profile.releasesFallbackURL,
         blocks: LauncherReleaseMarkdownParser.parse(
-          "- Import \(profile.displayName) from Steam or an existing folder.\n- Download Episode One with nQuake Free.\n- Run ezQuake 3.6.6 natively on Apple silicon.\n- Set the frame cap to 154, 231, 308 FPS or Uncapped."
+          "- Import \(profile.displayName) from Steam or an existing folder.\n- Download Episode One with nQuake Free.\n- Run ezQuake 3.6.9 natively on Apple silicon.\n- Set the frame cap to 154, 231, 308 FPS or Uncapped."
         )
       ),
     ]
