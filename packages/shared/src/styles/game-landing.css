@@ -135,23 +135,7 @@
 .record-actions .btn {flex:0 0 206px;min-height:50px;font-size:19px}
 .record-actions a:not(.btn) {gap:6px;color:var(--accent)}
 #community {padding:38px 0 45px}
-.slipgate #gameplay .clip {position:relative;display:block;width:100%;margin-top:26px}
-.slipgate #gameplay .poster,.slipgate #media {aspect-ratio:16/9}
-.slipgate #gameplay .poster {margin:0;clip-path:var(--monitor-clip)}
-.slipgate #gameplay .poster::after {display:none}
-.slipgate #gameplay .clip::after {
-  content:"";position:absolute;inset:0;pointer-events:none;background:var(--monitor) center/100% 100% no-repeat;
-}
-.slipgate #gameplay .clip:is(:hover,:focus-visible)::after {filter:brightness(1.35)}
-.slipgate #gameplay img,.slipgate #media img {inset:0;width:100%;height:100%;object-fit:cover;object-position:72% center}
-.slipgate #gameplay svg {color:var(--accent)}
-.slipgate dialog {width:min(92vw,1350px,calc((100dvh - 100px) * 16 / 9))}
-.slipgate #media {border-radius:0;padding:0}
-.slipgate #media:has(img) {background:none}
-.slipgate #media img {clip-path:var(--monitor-clip);background:#050505}
-.slipgate #media :is(video,img) {display:block;max-height:none}
-.slipgate #media video {width:100%;height:100%;object-fit:contain}
-.slipgate #media:has(video)::after {display:none}
+.slipgate #gameplay .clip {margin-top:26px}
 .community-links {
   display:grid;grid-template-columns:51fr 50fr;gap:32px;margin-top:26px;
 }

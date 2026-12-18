@@ -53,56 +53,51 @@ const coverSizes = Object.fromEntries(
   QUAKE_LIST.map((game) => [game.id, readPublicImageSize('quake', covers[game.id])]),
 ) as Record<QuakeId, ReturnType<typeof readPublicImageSize>>;
 
+const screenshots: Record<QuakeId, string> = {
+  quake1: '/art/q1-e1m7.webp',
+  quake2: '/art/q2-fact2.webp',
+  quake3: '/art/arena.webp',
+  quake4: '/art/q4-day.webp',
+  quakelive: '/art/live.webp',
+};
+
 const captures = [
   {
     title: 'Quake',
     shortLabel: 'Q1',
-    poster: '/art/q1-e1m7.webp',
     alt: 'Quake on Apple silicon',
-    ariaLabel: 'Open Quake gameplay showcase',
     meta: '4K · 308 FPS',
     video: clipPath('quake1'),
   },
   {
     title: 'Quake II',
     shortLabel: 'Q2',
-    poster: '/art/q2-fact2.webp',
     alt: 'Quake II on Apple silicon',
-    ariaLabel: 'Open Quake II gameplay showcase',
     meta: '4K · Native',
     video: clipPath('quake2'),
   },
   {
     title: 'Quake III Arena',
     shortLabel: 'Q3',
-    poster: '/art/arena.webp',
     alt: 'Quake III Arena on Apple silicon',
-    ariaLabel: 'Open Quake III Arena gameplay showcase',
     meta: '4K · 125 FPS',
     video: clipPath('quake3'),
   },
   {
     title: 'Quake 4',
     shortLabel: 'Q4',
-    poster: '/art/q4-day.webp',
     alt: 'Quake 4 on Apple silicon',
-    ariaLabel: 'Open Quake 4 gameplay showcase',
     meta: '4K · Native',
     video: clipPath('quake4'),
   },
   {
     title: 'Quake Live',
     shortLabel: 'QL',
-    poster: '/art/live.webp',
     alt: 'Quake Live on Apple silicon',
-    ariaLabel: 'Open Quake Live gameplay showcase',
     meta: '4K · 250 FPS',
     video: clipPath('quakelive'),
   },
-].map((capture) => {
-  const size = readPublicImageSize('quake', capture.poster);
-  return { ...capture, width: size?.width, height: size?.height };
-});
+];
 
 const imageAlt = 'Quake on Mac: five native Metal ports for Apple silicon, from Quake to Quake Live.';
 
@@ -141,10 +136,10 @@ const sections: [string, string][] = [
       imageAlt={imageAlt}
       dateModified={releases[0]?.publishedAt}
       itemListName="Quake games on Mac"
-      apps={QUAKE_LIST.map((game, i) => ({
+      apps={QUAKE_LIST.map((game) => ({
         game,
         latest: latestByGame[game.id],
-        screenshot: new URL(captures[i].poster, `${QUAKE_HUB_URL}/`).href,
+        screenshot: new URL(screenshots[game.id], `${QUAKE_HUB_URL}/`).href,
       }))}
       faq={hubFaq}
       breadcrumbs={[
@@ -168,7 +163,6 @@ const sections: [string, string][] = [
         --rail: url('/art/rail.webp');
         --dock: url('/art/dock.webp');
         --monitor: url('/art/monitor.webp');
-        --monitor-key: url('/art/screen-key.webp');
         --requirements: url('/art/requirements.webp');
         --requirements-compact: url('/art/requirements-compact.webp');
       }
@@ -193,12 +187,6 @@ const sections: [string, string][] = [
       </symbol>
       <symbol id="save" viewBox="0 0 24 24">
         <path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" />
-      </symbol>
-      <symbol id="expand" viewBox="0 0 24 24">
-        <path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6" />
-      </symbol>
-      <symbol id="play" viewBox="0 0 24 24">
-        <path fill="currentColor" stroke="none" d="M5 2 22 12 5 22Z" />
       </symbol>
     </svg>
 
