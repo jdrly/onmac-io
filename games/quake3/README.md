@@ -1,4 +1,4 @@
-# Quake III Arena Native for macOS
+# Quake III Native for macOS
 
 Quake III Arena (and optional Team Arena) running natively on Apple Silicon macOS using pinned [Quake3e](https://github.com/ec-/Quake3e), the direct Metal 3 renderer [**q3mtl**](q3mtl/README.md), statically linked Metal-only [SDL3](https://github.com/libsdl-org/SDL), and a unified SwiftUI launcher with zero OpenGL, Vulkan/MoltenVK, Wine, or Rosetta.
 
@@ -53,7 +53,8 @@ zsh scripts/test-q3-native-source.zsh
 zsh scripts/test-q3-native-bundle.zsh
 zsh scripts/check-q3mtl-drift.zsh
 
-# Linux & macOS: dedicated server, zero-retail fixture, shim/shader checks, and QVM JIT parity
+# Linux & macOS: fetch pinned upstreams, dedicated server, fixture, shim/shader checks, and QVM JIT parity
+zsh scripts/q3-native.zsh fetch
 zsh scripts/q3-native.zsh build-ded
 zsh scripts/q3-native.zsh fixture
 zsh scripts/check-q3mtl-shim.zsh
@@ -61,7 +62,7 @@ zsh scripts/check-q3mtl-shaders.zsh
 zsh scripts/q3-native.zsh jit-test
 
 # macOS arm64: 75/75 shader PSO check, SwiftUI launcher handover tests, and release build
-make -C q3mtl/tools check METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib"
+make -C q3mtl/tools check OUT_DIR="$PWD/work/q3-native/tools" METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib"
 zsh app/build.zsh && zsh app/test-handover.zsh
 ../shared/scripts/release-native.zsh quake3-native build
 ```

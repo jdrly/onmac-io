@@ -2,7 +2,7 @@
 
 Direct Apple Silicon Metal 3 renderer for pinned [`ec-/Quake3e`](https://github.com/ec-/Quake3e) (`93a40f91bac25ad3076515148d5b4161863fb068`), statically linked into `quake3e.aarch64` on macOS arm64 and `quake3e.x86_64` (recording null backend) on Linux.
 
-Derived from `../quake-live/renderermtl/` while keeping it untouched. See [`DELTA.md`](DELTA.md) for every intentional difference and the 10 drift-checked shared files.
+Derived from `../../quake-live/renderermtl/` while keeping it untouched. See [`DELTA.md`](DELTA.md) for every intentional difference and the 10 drift-checked shared files.
 
 ## Architecture
 
@@ -35,5 +35,5 @@ cd games/quake3
 zsh scripts/check-q3mtl-shim.zsh
 zsh scripts/check-q3mtl-shaders.zsh
 zsh scripts/check-q3mtl-drift.zsh
-make -C q3mtl/tools check METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib"
+make -C q3mtl/tools check OUT_DIR="$PWD/work/q3-native/tools" METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib"
 ```
