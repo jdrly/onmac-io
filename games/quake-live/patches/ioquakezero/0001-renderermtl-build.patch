@@ -368,7 +368,7 @@ index 1b93a75..80dd93a 100644
  	GL_NEAREST,
  	GL_LINEAR,
 diff --git a/code/sdl/sdl_glimp.c b/code/sdl/sdl_glimp.c
-index 788d454..2ca93a6 100644
+index 788d454..6131031 100644
 --- a/code/sdl/sdl_glimp.c
 +++ b/code/sdl/sdl_glimp.c
 @@ -26,7 +26,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
@@ -606,7 +606,7 @@ index 788d454..2ca93a6 100644
 +    if (SDL_window != NULL) {
 +        SDL_WindowFlags current = SDL_GetWindowFlags(SDL_window);
 +        int currentMode = (current & SDL_WINDOW_FULLSCREEN) ? (SDL_GetWindowFullscreenMode(SDL_window) ? 1 : 2) : 0;
-+        if (currentMode == fullscreen && (fullscreen || !!(current & SDL_WINDOW_BORDERLESS) == noborder)) {
++        if (currentMode == fullscreen && (fullscreen || !!(current & SDL_WINDOW_BORDERLESS) == !!noborder)) {
 +            int w, h;
 +            reused = qtrue;
 +            if (!fullscreen && SDL_GetWindowSize(SDL_window, &w, &h) && (w != glConfig.vidWidth || h != glConfig.vidHeight)) {

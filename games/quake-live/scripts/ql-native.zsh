@@ -1826,6 +1826,16 @@ launch() {
   ( cd "$QLN_HOME" && env "${E[@]}" nohup "$QLN_BIN/$QLN_EXE" +set fs_basepath "$DATA" +set fs_homepath "$QLN_HOME" "$@" </dev/null >>"$LOGS/ql-native.log" 2>&1 & )
 }
 
+finish_probe_fixture() {
+  local fix=$1
+  mkdir -p "$fix/baseq3/fonts"
+  unzip -p "$QLN_APP_RES/baseq3/pak01.pk3" fonts/notosans-latinext.ttf >"$fix/baseq3/fonts/handelgothic.ttf"
+  ( cd "$fix/baseq3" && zip -q pak00.pk3 fonts/handelgothic.ttf && rm fonts/handelgothic.ttf )
+  ln -sf "$QLN_APP_RES/baseq3/qzbin.pk3" "$fix/baseq3/qzbin.pk3"
+  ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$fix/baseq3/pak01.pk3"
+  print -r -- "$fix"
+}
+
 prepare_probe_fixture() {
   local fix="$QLN_OFFSCREEN_HOME/probe-data"
   rm -rf "$fix"
@@ -1843,9 +1853,7 @@ white
 }
 SHADER
   ( cd "$fix/baseq3" && zip -q9 -r pak00.pk3 default.cfg scripts && rm -rf default.cfg scripts )
-  ln -sf "$QLN_APP_RES/baseq3/qzbin.pk3" "$fix/baseq3/qzbin.pk3"
-  ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$fix/baseq3/pak01.pk3"
-  print -r -- "$fix"
+  finish_probe_fixture "$fix"
 }
 
 prepare_3d_probe_fixture() {
@@ -2105,9 +2113,7 @@ with zipfile.ZipFile(out_pk3, "w", zipfile.ZIP_DEFLATED) as zf:
     ]:
         zf.writestr(f"env/qlm_sky_{suf}.tga", make_tga(16, 16, *col))
 PY
-  ln -sf "$QLN_APP_RES/baseq3/qzbin.pk3" "$fix/baseq3/qzbin.pk3"
-  ln -sf "$QLN_APP_RES/baseq3/pak01.pk3" "$fix/baseq3/pak01.pk3"
-  print -r -- "$fix"
+  finish_probe_fixture "$fix"
 }
 
 offscreen() {
@@ -3901,6 +3907,7 @@ case "${1:-}" in
         grep -qE 'Trying to load "metal[^"]*\.(so|dylib)"' "$LOGS/ql-native.log" || die "metal renderer DLL was not loaded: $LOGS/ql-native.log"
         grep -qE '"cl_renderer" is:"metal(\^7)?"' "$LOGS/ql-native.log" || die "cl_renderer is not locked to metal: $LOGS/ql-native.log"
         grep -q 'renderermtl-null' "$LOGS/ql-native.log" || die "renderermtl-null did not report in log: $LOGS/ql-native.log"
+        ! grep -q 'R_InitFonts: default font .* missing' "$LOGS/ql-native.log" || die "default font missing in UI shot"
         say "headless renderermtl shot passed ($LOGS/ql-native.log)"
         grep -E 'Trying to load "metal|cl_renderer|VK_VENDOR:|VK_RENDERER:|VK_VERSION:|renderermtl' "$LOGS/ql-native.log" | head -12 || true
       fi
