@@ -1,0 +1,30 @@
+diff --git a/Quake/snd_codec.c b/Quake/snd_codec.c
+index 7b138d4..9227344 100644
+--- a/Quake/snd_codec.c
++++ b/Quake/snd_codec.c
+@@ -149,4 +149,10 @@ snd_stream_t *S_CodecOpenStreamType (const char *filename, unsigned int type, qb
+ 		if (codec->codec_open(stream))
+ 		{
++			if (stream->info.rate < 1000 || stream->info.rate > 192000)
++			{
++				Con_Printf("Unsupported sample rate %d in %s\n", stream->info.rate, filename);
++				S_CodecCloseStream(stream);
++				return NULL;
++			}
+ 			stream->status = STREAM_PLAY;
+ 			stream->volume = 1.f;
+diff --git a/Quake/snd_flac.c b/Quake/snd_flac.c
+index 838404b..5e79d4a 100644
+--- a/Quake/snd_flac.c
++++ b/Quake/snd_flac.c
+@@ -148,4 +148,10 @@ flac_write_func (const FLAC__StreamDecoder *decoder,
+ 	flacfile_t *ff = (flacfile_t *) client_data;
+ 
++	if (frame->header.blocksize > ff->info->blocksize || frame->header.channels != ff->info->channels) {
++		ff->error = -1;
++		Con_Printf("FLAC: frame does not match STREAMINFO\n");
++		return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
++	}
++
+ 	if (!ff->buffer) {
+ 		ff->buffer = (byte *) malloc (ff->info->blocksize * ff->info->channels * ff->info->width);

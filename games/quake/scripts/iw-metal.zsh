@@ -12,9 +12,25 @@ mirror=$cache/ironwail-$pin.git
 patches=$root/patches/ironwail
 src=$work/src
 build=$work/build
-sdl=SDL2-2.32.10.tar.gz
-archive=$cache/downloads/$sdl
-digest=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+downloads=$cache/downloads
+archives=(
+    SDL2 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+    https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+    ogg 5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061
+    https://github.com/xiph/ogg/releases/download/v1.3.6/libogg-1.3.6.tar.xz
+    vorbis b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b
+    https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.xz
+    mpg123 e96ff1978a60511fa2e23c06bcd056d81f57e2a11de7d3dcbbaca71975fcb0ad
+    https://www.mpg123.de/download/mpg123-1.34.1.tar.bz2
+    flac f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920
+    https://github.com/xiph/flac/releases/download/1.5.0/flac-1.5.0.tar.xz
+    opus 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+    https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
+    opusfile 118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b
+    https://github.com/xiph/opusfile/releases/download/v0.12/opusfile-0.12.tar.gz
+    xmp a25583aa3b031c78ba0b4e83387fa596fb05742622e60f60d1540ee2af79b8d9
+    https://github.com/libxmp/libxmp/releases/download/libxmp-4.7.4/libxmp-4.7.4.tar.gz
+)
 
 die() { print -ru2 -- "iw-metal: $*"; exit 1; }
 
@@ -22,10 +38,12 @@ check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] |
 
 checkout() (
     local -a series=($patches/*.patch(N))
-    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch" ]] || die "unexpected patch order"
+    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch" ]] || die "unexpected patch order"
     [[ $(shasum -a 256 <"$series[1]") == "75c085e4bb0f951553323e9566c3903b87e16b62d16f6787b3b410db915cc05b  -" &&
        $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" &&
-       $(shasum -a 256 <"$series[3]") == "55dd03e05419239bd9cd9722698f61b019cbe2de4ecbc7af78e3369bf4b59ba0  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[3]") == "55dd03e05419239bd9cd9722698f61b019cbe2de4ecbc7af78e3369bf4b59ba0  -" &&
+       $(shasum -a 256 <"$series[4]") == "980d9ded098479bef309126c39697a282f8c0a2eeee7f30cf3d42654f8622bf5  -" &&
+       $(shasum -a 256 <"$series[5]") == "e7d8f80c948c54963c8c5046b5a8b6a217c8f9786397190cf6bf9e4729bc7374  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD
@@ -43,7 +61,7 @@ checkout() (
 )
 
 fetch() {
-    mkdir -p "$cache/downloads" "$work"
+    mkdir -p "$downloads" "$work"
     stage=$(mktemp -d "$work/fetch.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     if [[ -d $mirror ]]; then
@@ -54,17 +72,25 @@ fetch() {
         mv "$stage/mirror" "$mirror"
     fi
     checkout
-    if [[ ! -f $archive ]]; then
-        curl -fsSL --retry 3 "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/$sdl" -o "$stage/$sdl"
-        [[ $(shasum -a 256 <"$stage/$sdl") == "$digest  -" ]] || die "SDL checksum mismatch"
-        mv "$stage/$sdl" "$archive"
-    fi
-    [[ $(shasum -a 256 <"$archive") == "$digest  -" ]] || die "SDL checksum mismatch"
+    local name digest url archive
+    for name digest url in $archives; do
+        archive=$downloads/${url:t}
+        if [[ ! -f $archive ]]; then
+            curl -fsSL --retry 3 "$url" -o "$stage/${url:t}"
+            [[ $(shasum -a 256 <"$stage/${url:t}") == "$digest  -" ]] || die "$name checksum mismatch"
+            mv "$stage/${url:t}" "$archive"
+        fi
+        [[ $(shasum -a 256 <"$archive") == "$digest  -" ]] || die "$name checksum mismatch"
+    done
 }
 
 compile_client() {
     fetch
-    local launcher=""
+    local launcher="" name digest url
+    local -a pins=()
+    for name digest url in $archives; do
+        pins+=("-D${name}_ARCHIVE=$downloads/${url:t}" "-D${name}_DIGEST=$digest")
+    done
     local -a platform=(-DSDL_STATIC=OFF -DSDL_SHARED=ON)
     if [[ $OSTYPE == darwin* ]]; then
         export MACOSX_DEPLOYMENT_TARGET=15.0
@@ -76,7 +102,7 @@ compile_client() {
         launcher=ccache
     fi
     cmake -G Ninja -B "$build" -S "$root/iwmtl" -DIW_WORK="$work" \
-        -DSDL_ARCHIVE="$archive" -DSDL_DIGEST="$digest" -DCMAKE_BUILD_TYPE=Release \
+        "${pins[@]}" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER_LAUNCHER="$launcher" -DCMAKE_OBJC_COMPILER_LAUNCHER="$launcher" \
         "${platform[@]}" -DSDL_TEST=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF \
         -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
@@ -88,8 +114,10 @@ case ${1:-} in
     build) compile_client ;;
     boot) python3 -B "$root/iwmtl/tests/boot.py" "$build" ;;
     profile) python3 -B "$root/iwmtl/tests/profile.py" "$build" ;;
+    audio) python3 -B "$root/iwmtl/tests/audio.py" "$build" ;;
+    addons) python3 -B "$root/iwmtl/tests/addons.py" "$build" ;;
     audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audit|source|test" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|audit|source|test" ;;
 esac

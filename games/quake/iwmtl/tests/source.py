@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from hashlib import sha256
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,8 @@ root = Path(__file__).resolve().parents[2]
 cache = Path(sys.argv[1])
 pin = "1eabd0df21130e55d94496c7af177e2dcbed75df"
 mirror = f"ironwail-{pin}.git"
+series = "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch"
+archives = re.findall(r"^    https://\S+/(\S+)$", (root / "scripts/iw-metal.zsh").read_text(), re.MULTILINE)
 
 
 def fetch(error=None):
@@ -19,7 +22,7 @@ def fetch(error=None):
     if error:
         if not result.returncode or error not in result.stdout:
             sys.exit(f"expected {error}, got {result.stdout}")
-    elif result.returncode or f"v0.8.2 {pin} + 0001-zone.patch 0002-renderer.patch 0003-profile.patch" not in result.stdout:
+    elif result.returncode or f"v0.8.2 {pin} + {series}\n" not in result.stdout:
         sys.exit(f"checkout failed: {result.stdout}")
 
 
@@ -31,8 +34,10 @@ with tempfile.TemporaryDirectory() as temp:
     patches = box / "patches/ironwail"
     shutil.copytree(root / "patches/ironwail", patches)
     (box / "downloads").mkdir()
-    archive = "SDL2-2.32.10.tar.gz"
-    (box / "downloads" / archive).symlink_to(cache / "downloads" / archive)
+    if len(archives) != 8:
+        sys.exit(f"unexpected archives: {archives}")
+    for archive in archives:
+        (box / "downloads" / archive).symlink_to(cache / "downloads" / archive)
     subprocess.run(["git", "clone", "-q", "--bare", cache / mirror, box / mirror], check=True)
     fetch()
     quake = box / "work/src/Quake"
@@ -42,12 +47,19 @@ with tempfile.TemporaryDirectory() as temp:
     if host.stat().st_mtime_ns != stamp:
         sys.exit("cached checkout rewrote sources")
     manifest = (root / "iwmtl/sources.txt").read_bytes()
-    if sha256(manifest).hexdigest() != "7c35be0a0d3427438c6401ccd4c498d7a0d7b38aee0e3cdaf81a1fc98262ffcc":
+    if sha256(manifest).hexdigest() != "b0f393b04223a12f5017921d5bfad27950c4dcaffc448ee4c74328179ed810e9":
         sys.exit("engine source manifest drift")
     sources = manifest.decode().splitlines()
     for name in sources:
         if not (quake / name).is_file():
             sys.exit(f"missing engine source {name}")
+    for archive in archives:
+        link = box / "downloads" / archive
+        link.unlink()
+        link.write_bytes(b"tampered")
+        fetch("checksum mismatch")
+        link.unlink()
+        link.symlink_to(cache / "downloads" / archive)
     extra = quake / "unexpected.c"
     extra.touch()
     fetch("unexpected source")

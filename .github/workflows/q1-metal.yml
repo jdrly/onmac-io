@@ -57,7 +57,8 @@ jobs:
         run: |
           deps=$({
             git ls-tree HEAD -- games/quake/scripts/q1-metal.zsh games/quake/patches/ezquake{,-metal}
-            grep -E '^(pin|digest)=' games/quake/scripts/iw-metal.zsh
+            grep '^pin=' games/quake/scripts/iw-metal.zsh
+            sed -n '/^archives=(/,/^)/p' games/quake/scripts/iw-metal.zsh
           } | sha256sum)
           echo "deps=${deps%% *}" >> "$GITHUB_OUTPUT"
           objects=$(git ls-tree HEAD -- \
@@ -119,9 +120,9 @@ jobs:
         run: |
           zsh scripts/test-q1-ci.zsh
           bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
-      - name: Audit Ironwail sources, linkage, dummy client boot and isolated profiles
+      - name: Audit Ironwail sources, linkage, dummy client boot, isolated profiles, audio codecs and add-ons
         run: |
-          for probe in source build audit test boot profile; do
+          for probe in source build audit test boot profile audio addons; do
             SECONDS=0
             zsh scripts/iw-metal.zsh "$probe"
             bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
@@ -293,10 +294,10 @@ jobs:
         run: ccache --cleanup --zero-stats
         env:
           CCACHE_MAXSIZE: 100M
-      - name: Audit Ironwail sources, arm64 entry point, system linkage and isolated profiles
+      - name: Audit Ironwail sources, arm64 entry point, system linkage, isolated profiles, audio codecs and add-ons
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          for probe in source build audit profile; do
+          for probe in source build audit profile audio addons; do
             SECONDS=0
             zsh scripts/iw-metal.zsh "$probe"
             bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"

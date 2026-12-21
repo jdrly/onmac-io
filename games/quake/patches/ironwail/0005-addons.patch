@@ -1,0 +1,201 @@
+diff --git a/Quake/common.c b/Quake/common.c
+index bfb08a0..456eda1 100644
+--- a/Quake/common.c
++++ b/Quake/common.c
+@@ -2442,4 +2442,30 @@ static pack_t *COM_LoadPackFile (const char *packfile)
+ }
+ 
++qboolean COM_IsPackFile (const char *path)
++{
++	dpackheader_t	header;
++	dpackfile_t	entry;
++	qfileofs_t	size;
++	FILE		*f = Sys_fopen (path, "rb");
++	int		i = 0, count = 0;
++
++	if (!f)
++		return false;
++	Sys_fseek (f, 0, SEEK_END);
++	size = Sys_ftell (f);
++	rewind (f);
++	if (fread (&header, sizeof (header), 1, f) == 1 && !memcmp (header.id, "PACK", 4) &&
++	    Sys_fseek (f, LittleLong (header.dirofs), SEEK_SET) == 0)
++		count = LittleLong (header.dirlen) / (int) sizeof (entry);
++	if (count > MAX_FILES_IN_PACK || LittleLong (header.dirlen) % sizeof (entry))
++		count = 0;
++	for (; i < count && fread (&entry, sizeof (entry), 1, f) == 1; i++)
++		if (LittleLong (entry.filepos) < 0 || LittleLong (entry.filelen) < 0 ||
++		    (qfileofs_t) LittleLong (entry.filepos) + LittleLong (entry.filelen) > size)
++			break;
++	fclose (f);
++	return count > 0 && i == count;
++}
++
+ const char *COM_GetGameNames(qboolean full)
+ {
+diff --git a/Quake/common.h b/Quake/common.h
+index 2ba71ef..c8c7435 100644
+--- a/Quake/common.h
++++ b/Quake/common.h
+@@ -413,4 +413,5 @@ extern	char	com_basedirs[MAX_BASEDIRS][MAX_OSPATH];
+ int COM_NumContentDirs (void);
+ qboolean COM_PathContains (const char *parent, const char *path);
++qboolean COM_IsPackFile (const char *path);
+ extern	char	com_gamedir[MAX_OSPATH];
+ extern	char	com_nightdivedir[MAX_OSPATH];
+diff --git a/Quake/host_cmd.c b/Quake/host_cmd.c
+index 3459085..a892b28 100644
+--- a/Quake/host_cmd.c
++++ b/Quake/host_cmd.c
+@@ -612,4 +612,10 @@ static qboolean Download (const char *url, download_t *download)
+ 	curl_easy_setopt (curl, CURLOPT_FOLLOWLOCATION, 1L);
+ 	curl_easy_setopt (curl, CURLOPT_MAXREDIRS, 50L);
++	curl_easy_setopt (curl, CURLOPT_SSL_VERIFYPEER, 1L);
++	curl_easy_setopt (curl, CURLOPT_SSL_VERIFYHOST, 2L);
++	curl_easy_setopt (curl, CURLOPT_PROTOCOLS_STR, "http,https");
++	curl_easy_setopt (curl, CURLOPT_REDIR_PROTOCOLS_STR, q_strncasecmp (url, "http:", 5) ? "https" : "http,https");
++	curl_easy_setopt (curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
++	curl_easy_setopt (curl, CURLOPT_LOW_SPEED_TIME, 30L);
+ 	//curl_easy_setopt (curl, CURLOPT_VERBOSE, 1L);
+ 
+@@ -636,5 +642,9 @@ static qboolean Download (const char *url, download_t *download)
+ 	if (mc == CURLM_OK)
+ 	{
+-		CURLcode code = curl_easy_getinfo (curl, CURLINFO_RESPONSE_CODE, &response_code);
++		int queued;
++		CURLMsg *msg = curl_multi_info_read (multi_handle, &queued);
++		CURLcode code = msg ? msg->data.result : CURLE_OK;
++		if (code == CURLE_OK)
++			code = curl_easy_getinfo (curl, CURLINFO_RESPONSE_CODE, &response_code);
+ 		if (code != CURLE_OK)
+ 			download->error = curl_easy_strerror (code);
+@@ -735,4 +745,14 @@ static size_t WriteManifestChunk (void *buffer, size_t size, size_t nmemb, void
+ }
+ 
++static qboolean Modlist_IsSafeName (const char *name)
++{
++	const char *c;
++
++	for (c = name; *c; c++)
++		if (!q_isalnum (*c) && *c != '_' && (c == name || !strchr ("-+.", *c)))
++			return false;
++	return c != name && c - name < MAX_QPATH;
++}
++
+ static void Modlist_RegisterAddons (void *param)
+ {
+@@ -766,4 +786,9 @@ static void Modlist_RegisterAddons (void *param)
+ 		if (!download || !gamedir)
+ 			continue;
++		if (!Modlist_IsSafeName (gamedir))
++		{
++			Con_SafePrintf ("Ignored add-on with an unsafe game directory\n");
++			continue;
++		}
+ 
+ 		name		= JSON_FindString (entry, "name");
+@@ -830,4 +855,6 @@ static void Modlist_PrintJSONCurlError (void *param)
+ static const char *Modlist_GetInstallDir (void)
+ {
++	if (host_parms->managed)
++		return COM_NumContentDirs () > 1 ? com_basedirs[COM_NumContentDirs () - 1] : NULL;
+ 	return com_nightdivedir[0] ? com_nightdivedir : com_basedirs[com_numbasedirs - 1];
+ }
+@@ -854,5 +881,5 @@ static int Modlist_DownloadJSON (void *unused)
+ 	time (&now);
+ 	basedir = com_basedirs[com_numbasedirs - 1];
+-	installdir = Modlist_GetInstallDir ();
++	installdir = host_parms->managed ? basedir : Modlist_GetInstallDir ();
+ 
+ 	// check cached URL
+@@ -997,8 +1024,8 @@ static int Modlist_InstallerThread (void *param)
+ {
+ 	char			url[MAX_URL];
++	char			dir[MAX_OSPATH];
+ 	char			tmp[MAX_OSPATH];
+ 	char			path[MAX_OSPATH];
+-	const char		*basedir;
+-	FILE			*file;
++	FILE			*file = NULL;
+ 	filelist_item_t	*item = (filelist_item_t *) param;
+ 	modinfo_t		*info = (modinfo_t *) (item + 1);
+@@ -1008,11 +1035,10 @@ static int Modlist_InstallerThread (void *param)
+ 	int				i;
+ 
+-	basedir = Modlist_GetInstallDir ();
+-	for (i = 0; i < 1000; i++)
++	if ((size_t) q_snprintf (dir, sizeof (dir), "%s/%s", Modlist_GetInstallDir (), item->name) < sizeof (dir) &&
++	    (size_t) q_snprintf (path, sizeof (path), "%s/pak0.pak", dir) < sizeof (path) && Sys_MakeRealDir (dir))
+ 	{
+-		q_snprintf (tmp, sizeof (tmp), "%s/%s/pak0.%s.tmp", basedir, item->name, COM_TempSuffix (i));
+-		file = Sys_fopen (tmp, "wb");
+-		if (file)
+-			break;
++		for (i = 0; i < 1000 && !file; i++)
++			if ((size_t) q_snprintf (tmp, sizeof (tmp), "%s/pak0.%s.tmp", dir, COM_TempSuffix (i)) < sizeof (tmp))
++				file = fopen (tmp, "wbx");
+ 	}
+ 
+@@ -1036,9 +1062,19 @@ static int Modlist_InstallerThread (void *param)
+ 	q_snprintf (url, sizeof (url), "%s/%s", extramods_addons_url, info->download);
+ 	ok = Download (url, &download);
+-	fclose (file);
++	if (fclose (file) != 0 && ok)
++	{
++		ok = false;
++		download.error = "write error";
++	}
++	if (ok && !COM_IsPackFile (tmp))
++	{
++		ok = false;
++		download.error = "not a complete pack file";
++	}
+ 
+ 	if (!ok)
+ 	{
+ 		Sys_remove (tmp);
++		Sys_remove (dir);
+ 		SDL_AtomicSet (&info->status, MODSTATUS_DOWNLOADABLE);
+ 		if (download.error)
+@@ -1049,8 +1085,8 @@ static int Modlist_InstallerThread (void *param)
+ 	}
+ 
+-	q_snprintf (path, sizeof (path), "%s/%s/pak0.pak", basedir, item->name);
+ 	if (Sys_rename (tmp, path) != 0)
+ 	{
+ 		Sys_remove (tmp);
++		Sys_remove (dir);
+ 		SDL_AtomicSet (&info->status, MODSTATUS_DOWNLOADABLE);
+ 		Host_InvokeOnMainThread (Modlist_OnInstallRenameError, NULL);
+@@ -1264,5 +1300,5 @@ static void Modlist_FindOnline (void)
+ 	int i, p, l;
+ 
+-	if (COM_CheckParm ("-noaddons"))
++	if (COM_CheckParm ("-noaddons") || !Modlist_GetInstallDir ())
+ 	{
+ 		Con_SafePrintf ("\nAdd-on server disabled\n");
+diff --git a/Quake/sys.h b/Quake/sys.h
+index 2e823fe..e5f6e05 100644
+--- a/Quake/sys.h
++++ b/Quake/sys.h
+@@ -89,4 +89,5 @@ void Sys_ResolveDir (const char *path, char *dst);
+ void Sys_mkdir (const char *path);
+ FILE *Sys_fopen (const char *path, const char *mode);
++qboolean Sys_MakeRealDir (const char *path);
+ int Sys_fseek (FILE *file, qfileofs_t ofs, int origin);
+ qfileofs_t Sys_ftell (FILE *file);
+diff --git a/Quake/sys_sdl_unix.c b/Quake/sys_sdl_unix.c
+index bfe2893..34717ed 100644
+--- a/Quake/sys_sdl_unix.c
++++ b/Quake/sys_sdl_unix.c
+@@ -106,4 +106,10 @@ FILE *Sys_fopen (const char *path, const char *mode)
+ }
+ 
++qboolean Sys_MakeRealDir (const char *path)
++{
++	struct stat st;
++	return (mkdir (path, 0777) == 0 || errno == EEXIST) && lstat (path, &st) == 0 && S_ISDIR (st.st_mode);
++}
++
+ COMPILE_TIME_ASSERT (CHECK_LARGE_FILE_SUPPORT, sizeof (off_t) >= sizeof (qfileofs_t));
+ 

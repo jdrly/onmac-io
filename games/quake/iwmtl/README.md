@@ -2,7 +2,7 @@
 
 I use a recording renderer to exercise [Ironwail v0.8.2](https://github.com/andrei-drexler/ironwail/tree/1eabd0df21130e55d94496c7af177e2dcbed75df) without a GPU or game data. I keep ezQuake as the only engine in QuakeNative.app.
 
-From `games/quake` I run the following with Git, curl, shasum, Python 3, zsh, a C compiler, CMake, Ninja and nm, plus ldd on Linux or the Xcode command line tools on an Apple Silicon Mac. I use ccache for the engine and SDL objects when it is installed.
+From `games/quake` I run the following with Git, curl, shasum, OpenSSL, Python 3, zsh, C and C++ compilers, CMake 3.28, Ninja and nm, plus ldd, readelf and the libcurl headers on Linux or the Xcode command line tools on an Apple Silicon Mac. I use ccache for the engine and SDL objects when it is installed.
 
 ```zsh
 zsh scripts/iw-metal.zsh fetch
@@ -12,11 +12,13 @@ zsh scripts/iw-metal.zsh audit
 zsh scripts/iw-metal.zsh test
 zsh scripts/iw-metal.zsh boot
 zsh scripts/iw-metal.zsh profile
+zsh scripts/iw-metal.zsh audio
+zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and still use the recorder, so nothing renders yet. I cache the tagged mirror and SDL 2.32.10 archive under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer and profile patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and still use the recorder, so nothing renders yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio and add-on patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
-I retain the host, filesystem, model loaders, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, and test the symbol check with forbidden references.
+I retain the host, filesystem, model loaders, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
 I generate a temporary PAK with a sprite and a triangle. Only the test clients compile a separate copy of the filesystem code that accepts this modified shareware fixture. I first require the production `ironwail` executable to reject the same PAK. I then run the test client with SDL dummy video and audio through initialization, one host frame and shutdown.
 
@@ -28,9 +30,36 @@ ironwail -basedir <game data> [-basedir <mods>] -profile <writable directory> [-
 
 `-profile` turns on managed mode before the engine looks up any user directory. I resolve every root to an absolute path and mount game data, then mods, then the profile. Configs, saves, screenshots, demos, history and logs go to the profile, under the active game's directory where the engine has one, and stay there after each `game` switch. I do not consult `HOME` or `getpwuid`, search for store installs, load the Steam API, move Nightdive files or fall back to a store's localization.
 
-I refuse to start when a root is missing, the profile is not writable, the profile and a content root contain each other, or a game exists only in the profile. I refuse any write that leaves the profile. I give classic, remaster and QuakeWorld their own profile directories. Ironwail cannot tell flavors apart, so whoever launches it must pass the right one.
+I refuse to start when a root is missing, the profile is not writable, the profile and a content root contain each other, or a game exists only in the profile. I refuse any write that leaves the profile, except [add-on installs](#add-ons). I give classic, remaster and QuakeWorld their own profile directories. Ironwail cannot tell flavors apart, so whoever launches it must pass the right one.
 
 I test this with `profile`: two game switches per flavor against conflicting user, store and working directory settings, a move to another path with spaces, and the refused starts. `profile-test` links the shipping entry point to the same fixture filesystem code as `ironwail-test`.
+
+## Music
+
+I build every codec as a static library from an archive pinned by SHA-256 in [`iw-metal.zsh`](../scripts/iw-metal.zsh), with pkg-config turned off for them. The build copies each license to `build/licenses` under the name in the last column.
+
+| Format | Library | Version | License | Notice |
+|---|---|---|---|---|
+| WAV | Ironwail | v0.8.2 | GPL-2.0-or-later | |
+| Ogg Vorbis, Opus | libogg | 1.3.6 | BSD-3-Clause | `libogg-BSD.txt` |
+| Ogg Vorbis | libvorbis, libvorbisfile | 1.3.7 | BSD-3-Clause | `libvorbis-BSD.txt` |
+| MP3 | libmpg123 | 1.34.1 | LGPL-2.1 | `libmpg123-LGPL-2.1.txt` |
+| FLAC | libFLAC | 1.5.0 | BSD-3-Clause | `libFLAC-BSD.txt` |
+| Opus | libopus | 1.6.1 | BSD-3-Clause | `libopus-BSD.txt` |
+| Opus | libopusfile | 0.12 | BSD-3-Clause | `libopusfile-BSD.txt` |
+| IT, S3M, XM, MOD, UMX | libxmp | 4.7.4 | MIT | `libxmp-MIT.txt` |
+
+A track in the active game wins over the same track in the base game, whatever its format. I refuse sample rates outside 1 to 192 kHz and FLAC frames that contradict their stream header, because a crafted file could otherwise crash the engine or write past a buffer.
+
+I test this with `audio`: I generate a tone in every format, play it through SDL's dummy driver and check the mixed samples for the expected frequency. I cover looping, ending, game switches, sound effects over music and malformed files.
+
+## Add-ons
+
+The Mods menu lists and downloads add-ons through the system libcurl. In managed mode I install them as `<mods>/<name>/pak0.pak`, where `<mods>` is the last `-basedir`. Without a second `-basedir`, or with `-noaddons`, I turn the server off. I keep the cached add-on list in the profile.
+
+I verify TLS certificates and never follow a redirect from HTTPS to HTTP. I ignore add-ons whose directory name is not plain letters, digits and `_-+.`, and I refuse a mod directory that is a symbolic link. I download to a temporary file and rename it only after the transfer finished and the pack's directory and entries fit the file. Otherwise I remove it. A transfer that stalls for 30 seconds fails.
+
+I test this with `addons` against a server on 127.0.0.1 and install one add-on by typing its name in the Mods menu. No test contacts the real one.
 
 ## CI
 
