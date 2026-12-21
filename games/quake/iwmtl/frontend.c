@@ -5,6 +5,7 @@ modestate_t modestate;
 vmode_t modelist[MAX_MODE_LIST] = {{640, 480, 60, 32}};
 int nummodes = 1;
 qboolean scr_skipupdate;
+qboolean use_simd;
 static SDL_Window *window;
 
 refdef_t r_refdef;
