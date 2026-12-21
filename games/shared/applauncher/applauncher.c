@@ -19,6 +19,8 @@
 
 #define MAX_ARGS 256
 #define MAX_LINES 256
+#define MAX_PROFILES 16
+#define MAX_PROFILE_NAME 32
 
 static void fail(const char *what, const char *detail)
 {
@@ -158,6 +160,61 @@ static void expand(const char *from, char *to, size_t size, size_t *used, const 
         to[(*used)++] = *from++;
     }
     to[*used] = 0;
+}
+
+static void add_profile(char **profiles, int *count, const char *name)
+{
+    size_t length = strlen(name);
+    int i;
+
+    if (!length || length > MAX_PROFILE_NAME || strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789-") != length)
+        fail("launcher.conf has an unsafe profile name", name);
+    for (i = 0; i < *count; i++)
+        if (!strcmp(profiles[i], name)) fail("launcher.conf lists a profile twice", name);
+    if (*count >= MAX_PROFILES) fail("launcher.conf has too many profiles", name);
+    if (!(profiles[(*count)++] = strdup(name))) fail("out of memory", NULL);
+}
+
+static int read_conf(const char *conf, char **lines, char **profiles, int *profile_count)
+{
+    char line[4096];
+    int line_count = 0;
+    FILE *file = fopen(conf, "r");
+
+    if (!file) fail(profiles ? "no launcher.conf in the bundle's Resources" : "a profile has no file in the bundle's Resources", conf);
+    while (fgets(line, sizeof(line), file))
+    {
+        char *end = line + strlen(line);
+
+        while (end > line && (end[-1] == '\n' || end[-1] == '\r')) *--end = 0;
+        if (!line[0] || line[0] == '#') continue;
+        if (!strncmp(line, "profile ", 8))
+        {
+            if (!profiles) fail("a profile cannot list profiles", conf);
+            add_profile(profiles, profile_count, line + 8);
+            continue;
+        }
+        if (strstr(line, "${"))
+        {
+            char filled[sizeof(line)];
+            size_t used = 0;
+
+            expand(line, filled, sizeof(filled), &used, line);
+            strcpy(line, filled);
+        }
+        if (line_count >= MAX_LINES) fail("launcher.conf has too many lines", conf);
+        if (!(lines[line_count++] = strdup(line))) fail("out of memory", NULL);
+        if (!strncmp(line, "env ", 4))
+        {
+            char *equals = strchr(line + 4, '=');
+
+            if (!equals) fail("env wants NAME=value", line + 4);
+            *equals = 0;
+            setenv(line + 4, equals + 1, 0);
+        }
+    }
+    fclose(file);
+    return line_count;
 }
 
 static int option_is_held(void)
@@ -302,48 +359,37 @@ int main(int argc, char **argv)
 {
     char folder[PATH_MAX], self[PATH_MAX], conf[PATH_MAX + 64], binary[PATH_MAX + 256], line[4096], log_path[PATH_MAX] = "";
     char window[PATH_MAX + 256] = "", window_if[PATH_MAX] = "", daily[4096] = "", user_home[PATH_MAX] = "";
-    char *args[MAX_ARGS], *alone[MAX_ARGS], *lines[MAX_LINES], *before[16];
-    int before_count = 0;
-    int count = 0, alone_count = 0, own = 0, i, line_count = 0, n, to_window = 0, gate_open = 1;
-    FILE *file;
+    char *args[MAX_ARGS], *alone[MAX_ARGS], *lines[MAX_LINES], *before[16], *profiles[MAX_PROFILES], *selected = NULL;
+    int before_count = 0, profile_count = 0;
+    int count = 0, alone_count = 0, own = 0, i, line_count, n, to_window = 0, gate_open = 1;
 
+    if (has_env("APPLAUNCHER_PLAY") && getenv("APPLAUNCHER_PROFILE") && !(selected = strdup(getenv("APPLAUNCHER_PROFILE"))))
+        fail("out of memory", NULL);
+    unsetenv("APPLAUNCHER_PROFILE");
     own_folder(folder, sizeof(folder), self, sizeof(self));
     setenv("APPLAUNCHER_FOLDER", folder, 1);
     snprintf(conf, sizeof(conf), "%s/../Resources/launcher.conf", folder);
-    if (!(file = fopen(conf, "r"))) fail("no launcher.conf in the bundle's Resources", conf);
-
-    while (fgets(line, sizeof(line), file))
+    line_count = read_conf(conf, lines, profiles, &profile_count);
+    for (n = 0; n < line_count; n++)
     {
-        char *end = line + strlen(line);
+        const char *entry = lines[n];
 
-        while (end > line && (end[-1] == '\n' || end[-1] == '\r')) *--end = 0;
-        if (!line[0] || line[0] == '#') continue;
-        if (strstr(line, "${"))
+        if (!strncmp(entry, "window ", 7)) snprintf(window, sizeof(window), "%s/%s", folder, entry + 7);
+        else if (!strncmp(entry, "gate ", 5))
         {
-            char filled[sizeof(line)];
-            size_t used = 0;
-
-            expand(line, filled, sizeof(filled), &used, line);
-            strcpy(line, filled);
+            if (access(entry + 5, F_OK)) gate_open = 0;
         }
-        if (line_count >= MAX_LINES) fail("launcher.conf has too many lines", conf);
-        if (!(lines[line_count++] = strdup(line))) fail("out of memory", NULL);
-        if (!strncmp(line, "env ", 4))
+        else if (!strncmp(entry, "window-if ", 10))
         {
-            char *equals = strchr(line + 4, '=');
-
-            if (!equals) fail("env wants NAME=value", line + 4);
-            *equals = 0;
-            setenv(line + 4, equals + 1, 0);
-            continue;
+            if (!window_if[0] && strlen(entry + 10) < sizeof(window_if) && !access(entry + 10, F_OK)) strcpy(window_if, entry + 10);
         }
-        if (!strncmp(line, "window ", 7)) snprintf(window, sizeof(window), "%s/%s", folder, line + 7);
-        else if (!strncmp(line, "gate ", 5) && access(line + 5, F_OK)) gate_open = 0;
-        else if (!strncmp(line, "window-if ", 10) && !window_if[0] && strlen(line + 10) < sizeof(window_if) && !access(line + 10, F_OK))
-            strcpy(window_if, line + 10);
-        else if (!strncmp(line, "daily ", 6) && strlen(line + 6) < sizeof(daily)) strcpy(daily, line + 6);
+        else if (!strncmp(entry, "daily ", 6))
+        {
+            if (strlen(entry + 6) < sizeof(daily)) strcpy(daily, entry + 6);
+        }
+        else if (profile_count && strncmp(entry, "env ", 4) && strncmp(entry, "log ", 4))
+            fail("launcher.conf lists profiles, so this line belongs in one", entry);
     }
-    fclose(file);
     if (getenv("HOME") && strlen(getenv("HOME")) < sizeof(user_home)) strcpy(user_home, getenv("HOME"));
     unsetenv("APPLAUNCHER_WINDOW_IF");
     if (window[0] && !has_env("APPLAUNCHER_PLAY"))
@@ -357,6 +403,14 @@ int main(int argc, char **argv)
     }
     else daily[0] = 0;
     if (to_window) daily[0] = 0;
+    else if (profile_count)
+    {
+        i = 0;
+        while (selected && i < profile_count && strcmp(profiles[i], selected)) i++;
+        if (i == profile_count) fail("the handover names a profile launcher.conf does not list", NULL);
+        snprintf(conf, sizeof(conf), "%s/../Resources/launcher-%s.conf", folder, profiles[i]);
+        line_count = read_conf(conf, lines, NULL, NULL);
+    }
     unsetenv("APPLAUNCHER_PLAY");
     unsetenv("APPLAUNCHER_WINDOW");
 
@@ -371,7 +425,11 @@ int main(int argc, char **argv)
         if ((value = strchr(line, ' '))) *value++ = 0;
         else value = end;
 
-        if (!strcmp(line, "window") || !strcmp(line, "gate") || !strcmp(line, "window-if") || !strcmp(line, "daily")) continue;
+        if (!strcmp(line, "window") || !strcmp(line, "gate") || !strcmp(line, "window-if") || !strcmp(line, "daily"))
+        {
+            if (profile_count && !to_window) fail("a profile cannot have this line", line);
+            continue;
+        }
         if (to_window && strcmp(line, "env") && strcmp(line, "log")) continue;
 
         if (!strcmp(line, "run")) snprintf(binary, sizeof(binary), "%s/%s", folder, value);

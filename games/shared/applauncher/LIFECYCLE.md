@@ -95,12 +95,38 @@ left after interruption. Successful replacement reports the prior file as
 the backup path and require a successful exit before reporting completion.
 Run `zsh test-recovery.zsh` for disposable-directory checks.
 
+## Game profiles
+
+A bundle with more than one game executable can list profiles in
+launcher.conf. Each `profile NAME` line maps to the fixed file
+`Contents/Resources/launcher-NAME.conf`. NAME is 1 to 32 lowercase letters,
+digits or hyphens. It is never expanded, and a repeated name is an error.
+The first listed profile is the default.
+
+With profiles, launcher.conf may hold only `profile`, `window`, `gate`,
+`window-if`, `daily`, `env` and `log`. Its `env` lines reach the window and
+every profile, so keep game-specific values out of it. Its `log` applies to
+the window only. The profile file holds the game: `run`, `env`, `home`,
+`log`, `need`, `before` and all argument directives. It cannot hold
+`profile`, `window`, `gate`, `window-if` or `daily`. Only the chosen file is
+read, and only when the game is about to start.
+
+The window selects a profile with
+`applauncher_play_profile(CommandLine.unsafeArgv, "NAME")`. Plain
+`applauncher_play` starts the default. The header passes the name in
+APPLAUNCHER_PROFILE, which counts only together with APPLAUNCHER_PLAY and is
+removed before anything else starts. The launcher exits with an error when
+the name is not listed. A normal launch, or an app without profiles, ignores
+the variable. The supervised session always starts the default profile.
+Run `zsh test-profiles.zsh`.
+
 ## `launcher.conf` directives
 
 `applauncher.c` reads `Contents/Resources/launcher.conf` (one directive per line, `${VAR}` expansion supported; `APPLAUNCHER_FOLDER` resolves to `Contents/MacOS`):
 
 | Directive | Purpose |
 |---|---|
+| `profile <name>` | Allow the profile in `launcher-<name>.conf`, first one is the default |
 | `run <bin>` | Game executable under `Contents/MacOS` to `exec` |
 | `window <bin>` | First-run / settings SwiftUI launcher binary (`FirstStart`) |
 | `window-if <path>` | Open `window` if `<path>` exists (used for pending Sparkle update marker) |

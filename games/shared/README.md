@@ -2,7 +2,7 @@
 
 Shared Apple Silicon macOS 15.0+ infrastructure used by `games/{quake,quake2,quake3,quake4,quake-live}`:
 
-- `applauncher/`: standalone C launcher (`applauncher.c`, enables macOS Game Mode), handover/session headers (`applauncher_handover.h`, `applauncher_session.h`), flip-trace reader (`flipread.py`), lifecycle recovery scripts, and tests (`test-session.zsh`, `test-recovery.zsh`, `tests/transfer.py`).
+- `applauncher/`: standalone C launcher (`applauncher.c`, enables macOS Game Mode), handover/session headers (`applauncher_handover.h`, `applauncher_session.h`), flip-trace reader (`flipread.py`), lifecycle recovery scripts, and tests (`test-session.zsh`, `test-recovery.zsh`, `test-profiles.zsh`, `tests/transfer.py`).
 - `kit/`: shared SwiftUI launcher shell, design tokens, drawers, and preview/test tools compiled into each game's `FirstStart` binary. See [`kit/README.md`](kit/README.md).
 - `scripts/`: shared build, bundle verification, Sparkle (2.10.0), and release scripts (`common.zsh`, `platform.zsh`, `release-native.zsh`, `sparkle.zsh`, `entitlements.plist`, `check-bundle.zsh`, `check-appcast.swift`, `testcopy.zsh`).
 - `.cache/` (gitignored): shared Sparkle download cache across all games.
@@ -13,6 +13,7 @@ Shared Apple Silicon macOS 15.0+ infrastructure used by `games/{quake,quake2,qua
 python3 games/shared/kit/scripts/tokens.py check
 zsh games/shared/applauncher/test-session.zsh
 zsh games/shared/applauncher/test-recovery.zsh
+zsh games/shared/applauncher/test-profiles.zsh
 python3 games/shared/applauncher/tests/transfer.py
 ```
 
