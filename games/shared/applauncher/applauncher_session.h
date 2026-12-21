@@ -44,7 +44,8 @@ static inline int applauncher_start(applauncher_session *session, const char *ga
     if (!copy) return ENOMEM;
     size_t next = 0;
     for (size_t i = 0; i < count; ++i)
-        if (strncmp(environment[i], "APPLAUNCHER_PLAY=", sizeof("APPLAUNCHER_PLAY=") - 1))
+        if (strncmp(environment[i], "APPLAUNCHER_PLAY=", sizeof("APPLAUNCHER_PLAY=") - 1) &&
+            strncmp(environment[i], "APPLAUNCHER_PROFILE=", sizeof("APPLAUNCHER_PROFILE=") - 1))
             copy[next++] = environment[i];
     copy[next] = "APPLAUNCHER_PLAY=1";
     pid_t child;

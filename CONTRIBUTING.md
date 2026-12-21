@@ -37,6 +37,7 @@ pnpm test
 python3 games/shared/kit/scripts/tokens.py check
 zsh games/shared/applauncher/test-session.zsh
 zsh games/shared/applauncher/test-recovery.zsh
+zsh games/shared/applauncher/test-profiles.zsh
 python3 games/shared/applauncher/tests/transfer.py
 ```
 
