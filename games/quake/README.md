@@ -52,7 +52,7 @@ Q1N_SWIFT6=1 zsh app/build.zsh
 zsh app/test-handover.zsh
 ```
 
-Run offline source, shader, bundle, A/B, and verify-scope suites (Linux and macOS):
+Run offline source, shader, bundle, A/B, verify-scope, and CI-scope suites (Linux and macOS):
 
 ```zsh
 zsh scripts/test-q1-metal-source.zsh
@@ -60,6 +60,7 @@ zsh scripts/test-q1-metal-shaders.zsh
 zsh scripts/test-q1-metal-bundle.zsh
 zsh scripts/test-q1-metal-ab.zsh
 zsh scripts/test-q1-metal-verify.zsh
+zsh scripts/test-q1-ci.zsh
 ```
 
 Build and run headless engine and renderer checks (Linux `mtl_null` or macOS Metal; on Linux, install the dev libraries listed in `.github/workflows/q1-metal.yml`):

@@ -18,6 +18,8 @@ digest=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
 
 die() { print -ru2 -- "iw-metal: $*"; exit 1; }
 
+check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] || die "Ironwail pin mismatch"; }
+
 checkout() (
     local -a series=($patches/*.patch(N))
     [[ $#series == 2 && ${series[1]:t} == 0001-zone.patch && ${series[2]:t} == 0002-renderer.patch ]] || die "unexpected patch order"
@@ -26,7 +28,6 @@ checkout() (
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD
-    [[ $(git rev-parse "refs/tags/$tag^{commit}") == $pin ]] || die "Ironwail pin mismatch"
     git ls-tree -r "$pin" Quake | grep -E '\.(c|h|m|q1)$' | git update-index --index-info
     git apply --cached --whitespace=error "${series[@]}"
     if [[ ! -e $src ]]; then
@@ -44,8 +45,11 @@ fetch() {
     mkdir -p "$cache/downloads" "$work"
     stage=$(mktemp -d "$work/fetch.XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
-    if [[ ! -d $mirror ]]; then
+    if [[ -d $mirror ]]; then
+        check_pin "$mirror"
+    else
         git clone --quiet --bare --depth=1 --branch "$tag" https://github.com/andrei-drexler/ironwail.git "$stage/mirror"
+        check_pin "$stage/mirror"
         mv "$stage/mirror" "$mirror"
     fi
     checkout
@@ -60,8 +64,14 @@ fetch() {
 compile_client() {
     [[ $OSTYPE == linux* ]] || die "client build requires Linux"
     fetch
+    local launcher=""
+    if whence -p ccache >/dev/null; then
+        export CCACHE_DIR="$cache/ccache" CCACHE_MAXSIZE=10G
+        launcher=ccache
+    fi
     cmake -G Ninja -B "$build" -S "$root/iwmtl" -DIW_WORK="$work" \
         -DSDL_ARCHIVE="$archive" -DSDL_DIGEST="$digest" -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_COMPILER_LAUNCHER="$launcher" \
         -DSDL_STATIC=OFF -DSDL_SHARED=ON -DSDL_TEST=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF \
         -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
     cmake --build "$build" -j 4

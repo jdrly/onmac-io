@@ -65,4 +65,13 @@ with tempfile.TemporaryDirectory() as temp:
     shutil.copy(root / "patches/ironwail" / patch.name, patch)
     subprocess.run(["git", "-C", box / mirror, "tag", "-d", "v0.8.2"], check=True)
     fetch("pin mismatch")
+    upstream = (box / mirror).rename(box / "upstream.git")
+    wrong = subprocess.check_output(["git", "-C", upstream, "-c", "user.name=test", "-c", "user.email=test@example.org",
+                                     "commit-tree", f"{pin}^{{tree}}", "-m", "wrong"], text=True).strip()
+    subprocess.run(["git", "-C", upstream, "tag", "v0.8.2", wrong], check=True)
+    env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{upstream}.insteadOf",
+               GIT_CONFIG_VALUE_0="https://github.com/andrei-drexler/ironwail.git")
+    fetch("pin mismatch")
+    if (box / mirror).exists():
+        sys.exit("cached a mirror with the wrong pin")
     print(f"clean and cached checkout, drift checks and {len(sources)} engine sources passed")
