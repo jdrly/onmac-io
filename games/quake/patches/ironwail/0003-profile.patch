@@ -1,0 +1,321 @@
+diff --git a/Quake/common.c b/Quake/common.c
+index c0330c0..bfb08a0 100644
+--- a/Quake/common.c
++++ b/Quake/common.c
+@@ -1805,4 +1805,17 @@ searchpath_t	*com_searchpaths;
+ searchpath_t	*com_base_searchpaths;
+ 
++int COM_NumContentDirs (void)
++{
++	return com_numbasedirs - (host_parms->managed ? 1 : 0);
++}
++
++qboolean COM_PathContains (const char *parent, const char *path)
++{
++	size_t len = strlen (parent);
++	return !strncmp (parent, path, len) && (!path[len] || path[len] == '/' || parent[len - 1] == '/');
++}
++
++static qboolean COM_GameDirExists (const char *game);
++
+ /*
+ ============
+@@ -2503,4 +2516,7 @@ void COM_AddGameDirectory (const char *dir)
+ 	char pakfile[MAX_OSPATH];
+ 
++	if (host_parms->managed && !COM_GameDirExists (dir))
++		Sys_Error ("No such game directory \"%s\"", dir);
++
+ 	if (*com_gamenames)
+ 		q_strlcat(com_gamenames, ";", sizeof(com_gamenames));
+@@ -2625,5 +2641,5 @@ static qboolean COM_GameDirExists (const char *game)
+ 	int i;
+ 
+-	for (i = 0; i < com_numbasedirs; i++)
++	for (i = 0; i < COM_NumContentDirs (); i++)
+ 		if (Sys_FileType (va ("%s/%s", com_basedirs[i], game)) == FS_ENT_DIRECTORY)
+ 			return true;
+@@ -3129,4 +3145,16 @@ static qboolean COM_PatchCmdLine (const char *fullpath)
+ }
+ 
++static const char *COM_ContentRoot (const char *dir)
++{
++	static char root[MAX_OSPATH];
++
++	if (!host_parms->managed)
++		return dir;
++	Sys_ResolveDir (dir, root);
++	if (COM_PathContains (root, host_parms->userdir) || COM_PathContains (host_parms->userdir, root))
++		Sys_Error ("Game directory %s overlaps profile %s", root, host_parms->userdir);
++	return root;
++}
++
+ /*
+ =================
+@@ -3144,4 +3172,6 @@ static void COM_InitBaseDir (void)
+ 	// command-line basedir takes priority over everything else
+ 	i = COM_CheckParm ("-basedir");
++	if (host_parms->managed && !i)
++		Sys_Error ("-profile requires -basedir");
+ 	if (i)
+ 	{
+@@ -3153,5 +3183,5 @@ static void COM_InitBaseDir (void)
+ 			);
+ 
+-		dir = com_argv[++i];
++		dir = COM_ContentRoot (com_argv[++i]);
+ 		if (!COM_SetBaseDir (dir))
+ 			Sys_Error (
+@@ -3169,5 +3199,5 @@ static void COM_InitBaseDir (void)
+ 			if (i >= com_argc - 1)
+ 				Sys_Error ("Please specify a directory after -basedir\n");
+-			COM_AddBaseDir (com_argv[++i]);
++			COM_AddBaseDir (COM_ContentRoot (com_argv[++i]));
+ 		}
+ 
+@@ -3382,5 +3412,5 @@ void COM_InitFilesystem (void) //johnfitz -- modified based on topaz's tutorial
+ 		COM_InitBaseDir ();
+ 
+-	if (host_parms->userdir != host_parms->basedir)
++	if (host_parms->managed || host_parms->userdir != host_parms->basedir)
+ 		COM_AddBaseDir (host_parms->userdir);
+ 
+diff --git a/Quake/common.h b/Quake/common.h
+index fa643b0..2ba71ef 100644
+--- a/Quake/common.h
++++ b/Quake/common.h
+@@ -411,4 +411,6 @@ struct cache_user_s;
+ extern	int		com_numbasedirs;
+ extern	char	com_basedirs[MAX_BASEDIRS][MAX_OSPATH];
++int COM_NumContentDirs (void);
++qboolean COM_PathContains (const char *parent, const char *path);
+ extern	char	com_gamedir[MAX_OSPATH];
+ extern	char	com_nightdivedir[MAX_OSPATH];
+diff --git a/Quake/host.c b/Quake/host.c
+index 9d91760..40d02eb 100644
+--- a/Quake/host.c
++++ b/Quake/host.c
+@@ -1396,8 +1396,8 @@ void Host_Init (void)
+ 	Cbuf_Init ();
+ 	Cmd_Init ();
+-	LOG_Init (host_parms);
+ 	Cvar_Init (); //johnfitz
+ 	COM_Init ();
+ 	COM_InitFilesystem ();
++	LOG_Init (host_parms);
+ 	Host_InitLocal ();
+ 	W_LoadWadFile (); //johnfitz -- filename is now hard-coded for honesty
+diff --git a/Quake/host_cmd.c b/Quake/host_cmd.c
+index 6b0c393..3459085 100644
+--- a/Quake/host_cmd.c
++++ b/Quake/host_cmd.c
+@@ -1237,5 +1237,5 @@ static void Modlist_FindLocal (void)
+ 	findfile_t	*find;
+ 
+-	for (i = 0; i < com_numbasedirs; i++)
++	for (i = 0; i < COM_NumContentDirs (); i++)
+ 	{
+ 		for (find = Sys_FindFirst (com_basedirs[i], NULL); find; find = Sys_FindNext (find))
+diff --git a/Quake/main_sdl.c b/Quake/main_sdl.c
+index 533995d..0894c87 100644
+--- a/Quake/main_sdl.c
++++ b/Quake/main_sdl.c
+@@ -119,10 +119,4 @@ static double Sys_Throttle (double oldtime)
+ static quakeparms_t	parms;
+ 
+-// On OS X we call SDL_main from the launcher, but SDL2 doesn't redefine main
+-// as SDL_main on OS X anymore, so we do it ourselves.
+-#if defined(__APPLE__)
+-#define main SDL_main
+-#endif
+-
+ int main(int argc, char *argv[])
+ {
+diff --git a/Quake/pl_osx.m b/Quake/pl_osx.m
+index 792afd1..61e6e07 100644
+--- a/Quake/pl_osx.m
++++ b/Quake/pl_osx.m
+@@ -43,33 +43,17 @@ void PL_VID_Shutdown (void)
+ }
+ 
+-#if MAC_OS_X_VERSION_MIN_REQUIRED < 1060
+-#define NSPasteboardTypeString NSStringPboardType
+-#endif
+ #define MAX_CLIPBOARDTXT	MAXCMDLINE	/* 256 */
+ char *PL_GetClipboardData (void)
+ {
+-    char *data			= NULL;
+-    NSPasteboard* pasteboard	= [NSPasteboard generalPasteboard];
+-    NSArray* types		= [pasteboard types];
+-
+-    if ([types containsObject: NSPasteboardTypeString]) {
+-	NSString* clipboardString = [pasteboard stringForType: NSPasteboardTypeString];
+-	if (clipboardString != NULL && [clipboardString length] > 0) {
+-		const char* srcdata = NULL;
+-
+-#if (MAC_OS_X_VERSION_MIN_REQUIRED < 1040)	/* for ppc builds targeting 10.3 and older */
+-		if ([clipboardString canBeConvertedToEncoding:NSASCIIStringEncoding])
+-			srcdata = [clipboardString cString];
+-#else
+-		srcdata = [clipboardString cStringUsingEncoding: NSASCIIStringEncoding];
+-#endif
++    char *data = NULL;
++    @autoreleasepool {
++	NSString *text = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
++	const char *srcdata = [text cStringUsingEncoding:NSASCIIStringEncoding];
+ 
+-		if (srcdata != NULL)
+-		{
+-			size_t sz = [clipboardString length] + 1;
+-			sz = q_min((size_t)(MAX_CLIPBOARDTXT), sz);
+-			data = (char *) Z_Malloc((int)sz);
+-			q_strlcpy (data, srcdata, sz);
+-		}
++	if (srcdata && *srcdata)
++	{
++	    size_t sz = q_min((size_t)(MAX_CLIPBOARDTXT), strlen (srcdata) + 1);
++	    data = (char *) Z_Malloc((int)sz);
++	    q_strlcpy (data, srcdata, sz);
+ 	}
+     }
+@@ -77,23 +61,20 @@ char *PL_GetClipboardData (void)
+ }
+ 
+-#ifndef MAC_OS_X_VERSION_10_12
+-#define NSAlertStyleCritical NSCriticalAlertStyle
+-#endif
+ void PL_ErrorDialog(const char *errorMsg)
+ {
+-#if (MAC_OS_X_VERSION_MIN_REQUIRED < 1040)	/* ppc builds targeting 10.3 and older */
+-    NSString* msg = [NSString stringWithCString:errorMsg];
+-#else
+-    NSString* msg = [NSString stringWithCString:errorMsg encoding:NSASCIIStringEncoding];
+-#endif
+-#if MAC_OS_X_VERSION_MIN_REQUIRED < 1030
+-    NSRunCriticalAlertPanel (@"Quake Error", @"%@", @"OK", nil, nil, msg);
+-#else
+-    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+-    alert.alertStyle = NSAlertStyleCritical;
+-    alert.messageText = @"Quake Error";
+-    alert.informativeText = msg;
+-    [alert runModal];
++    @autoreleasepool {
++	NSString *msg = [NSString stringWithUTF8String:errorMsg];
++	if (!msg)
++	    msg = [NSString stringWithCString:errorMsg encoding:NSMacOSRomanStringEncoding];
++	[NSApplication sharedApplication];
++	NSAlert *alert = [[NSAlert alloc] init];
++	alert.alertStyle = NSAlertStyleCritical;
++	alert.messageText = @"Quake Error";
++	alert.informativeText = msg;
++	[alert runModal];
++#if !__has_feature(objc_arc)
++	[alert release];
+ #endif
++    }
+ }
+ 
+diff --git a/Quake/quakedef.h b/Quake/quakedef.h
+index 7551e47..2275555 100644
+--- a/Quake/quakedef.h
++++ b/Quake/quakedef.h
+@@ -233,4 +233,5 @@ typedef struct
+ 				// memory locations, otherwise to the same.
+ 	const char *exedir;
++	qboolean managed;
+ 	int	argc;
+ 	char	**argv;
+diff --git a/Quake/steam.c b/Quake/steam.c
+index 29179b3..c5ef6bd 100644
+--- a/Quake/steam.c
++++ b/Quake/steam.c
+@@ -352,4 +352,7 @@ qboolean Steam_FindGame (steamgame_t *game, int appid)
+ 	game->library[0] = 0;
+ 
++	if (host_parms->managed)
++		return false;
++
+ 	steamcfg = Steam_ReadLibFolders ();
+ 	if (!steamcfg)
+diff --git a/Quake/sys.h b/Quake/sys.h
+index 57c9791..2e823fe 100644
+--- a/Quake/sys.h
++++ b/Quake/sys.h
+@@ -86,4 +86,5 @@ int Sys_FileWrite (int handle,const void *data, int count);
+ qboolean Sys_FileExists (const char *path);
+ qboolean Sys_GetFileTime (const char *path, time_t *out);
++void Sys_ResolveDir (const char *path, char *dst);
+ void Sys_mkdir (const char *path);
+ FILE *Sys_fopen (const char *path, const char *mode);
+diff --git a/Quake/sys_sdl_unix.c b/Quake/sys_sdl_unix.c
+index 7f87112..bfe2893 100644
+--- a/Quake/sys_sdl_unix.c
++++ b/Quake/sys_sdl_unix.c
+@@ -79,4 +79,9 @@ FILE *Sys_fopen (const char *path, const char *mode)
+ 		char dir[MAX_OSPATH];
+ 		int i, rc;
++		if (host_parms->managed && (!COM_PathContains (host_parms->userdir, path) || strstr (path, "/../")))
++		{
++			errno = EACCES;
++			return NULL;
++		}
+ 		q_strlcpy (dir, path, sizeof (dir));
+ 		for (i = 1; dir[i]; i++)
+@@ -227,4 +232,10 @@ qboolean Sys_GetFileTime (const char *path, time_t *out)
+ }
+ 
++void Sys_ResolveDir (const char *path, char *dst)
++{
++	if (!realpath (path, dst) || Sys_FileType (dst) != FS_ENT_DIRECTORY)
++		Sys_Error ("Directory not found: %s", path);
++}
++
+ #if defined(__linux__) || defined(__sun) || defined(sun) || defined(_AIX)
+ static int Sys_NumCPUs (void)
+@@ -790,7 +801,17 @@ qboolean Sys_IsStartedFromMapEditor (void)
+ }
+ 
++static void Sys_SetProfile (int arg)
++{
++	Sys_ResolveDir (arg < com_argc ? com_argv[arg] : "", cwd);
++	if (access (cwd, W_OK) != 0)
++		Sys_Error ("Profile is not writable: %s", cwd);
++	host_parms->basedir = host_parms->userdir = cwd;
++	host_parms->managed = true;
++}
++
+ void Sys_Init (void)
+ {
+ 	const char* term = getenv("TERM");
++	int profile = COM_CheckParm ("-profile");
+ 	stdinIsATTY = isatty(STDIN_FILENO) &&
+ 			!(term && (!strcmp(term, "raw") || !strcmp(term, "dumb")));
+@@ -799,15 +820,20 @@ void Sys_Init (void)
+ 
+ 	memset (cwd, 0, sizeof(cwd));
+-	Sys_GetBasedir(host_parms->argv[0], cwd, sizeof(cwd));
+-	host_parms->basedir = cwd;
+-	host_parms->exedir = Sys_GetExeDir ();
++	if (profile)
++		Sys_SetProfile (profile + 1);
++	else
++	{
++		Sys_GetBasedir(host_parms->argv[0], cwd, sizeof(cwd));
++		host_parms->basedir = cwd;
++		host_parms->exedir = Sys_GetExeDir ();
+ #ifndef DO_USERDIRS
+-	host_parms->userdir = host_parms->basedir; /* code elsewhere relies on this ! */
++		host_parms->userdir = host_parms->basedir;
+ #else
+-	memset (userdir, 0, sizeof(userdir));
+-	Sys_GetUserdir(userdir, sizeof(userdir));
+-	Sys_mkdir (userdir);
+-	host_parms->userdir = userdir;
++		memset (userdir, 0, sizeof(userdir));
++		Sys_GetUserdir(userdir, sizeof(userdir));
++		Sys_mkdir (userdir);
++		host_parms->userdir = userdir;
+ #endif
++	}
+ 	host_parms->numcpus = Sys_NumCPUs ();
+ 	Sys_Printf("Detected %d CPUs.\n", host_parms->numcpus);

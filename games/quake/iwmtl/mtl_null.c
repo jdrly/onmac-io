@@ -116,7 +116,7 @@ void IW_EndFrame(void)
     ++iw.frames;
 }
 
-qboolean IW_ReadRGB(byte *buffer, int width, int height)
+__attribute__((weak)) qboolean IW_ReadRGB(byte *buffer, int width, int height)
 {
     return false;
 }

@@ -16,6 +16,7 @@ M0 linux full iw-build
 M0 linux full iw-audit
 M0 linux full iw-test
 M0 linux full iw-boot
+M0 linux full iw-profile
 QW macos always kit-releases
 QW macos always swift-renders
 QW macos always handover
@@ -36,3 +37,6 @@ QW macos full qw-features
 QW macos full qw-timedemo
 QW macos full qw-restart
 M0 macos full iw-source
+M0 macos full iw-build
+M0 macos full iw-audit
+M0 macos full iw-profile

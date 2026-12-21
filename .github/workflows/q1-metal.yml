@@ -119,9 +119,9 @@ jobs:
         run: |
           zsh scripts/test-q1-ci.zsh
           bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
-      - name: Audit Ironwail sources, linkage and dummy client boot
+      - name: Audit Ironwail sources, linkage, dummy client boot and isolated profiles
         run: |
-          for probe in source build audit test boot; do
+          for probe in source build audit test boot profile; do
             SECONDS=0
             zsh scripts/iw-metal.zsh "$probe"
             bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
@@ -293,11 +293,14 @@ jobs:
         run: ccache --cleanup --zero-stats
         env:
           CCACHE_MAXSIZE: 100M
-      - name: Check Ironwail pin, patch series and source manifest
+      - name: Audit Ironwail sources, arm64 entry point, system linkage and isolated profiles
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          zsh scripts/iw-metal.zsh source
-          bash scripts/q1-ci.sh pass iw-source "$SECONDS"
+          for probe in source build audit profile; do
+            SECONDS=0
+            zsh scripts/iw-metal.zsh "$probe"
+            bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
+          done
       - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
         if: needs.scope.outputs.launcher != 'true'
         run: |
