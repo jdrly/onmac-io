@@ -1,0 +1,68 @@
+from struct import pack
+
+
+def pak(files):
+    directory = bytearray()
+    data = bytearray()
+    for name, content in files.items():
+        directory += pack("<56sii", name.encode(), len(data) + 12, len(content))
+        data += content
+    return pack("<4sii", b"PACK", len(data) + 12, len(directory)) + data + directory
+
+
+def assets():
+    chars = bytes(range(256)) * 64
+    wad = pack("<4sii", b"WAD2", 1, 12 + len(chars)) + chars
+    wad += pack("<iiiB3x16s", 12, len(chars), len(chars), 64, b"conchars")
+    sprite = pack("<4siifiiif6i", b"IDSP", 1, 0, 6, 8, 8, 1, 0, 0, 0, -4, 4, 8, 8)
+    model = pack("<4si10f8if", b"IDPO", 6, 1, 1, 1, 0, 0, 0, 8, 0, 0, 0, 1, 8, 8, 3, 1, 1, 0, 0, 1)
+    model += pack("<i", 0) + bytes(range(64))
+    model += pack("<9i4i", 0, 0, 0, 0, 7, 0, 0, 0, 7, 1, 0, 1, 2)
+    model += pack("<i4s4s16s", 0, bytes(4), bytes([7, 7, 0, 0]), b"triangle")
+    model += bytes([0, 0, 0, 0, 7, 0, 0, 0, 0, 7, 0, 0])
+    return {
+        "progs/triangle.mdl": model,
+        "gfx.wad": wad,
+        "gfx/palette.lmp": bytes(range(256)) * 3,
+        "gfx/colormap.lmp": chars + pack("<i", 32),
+        "gfx/conback.lmp": pack("<ii", 64, 64) + bytes(4096),
+        "progs/fixture.spr": sprite + bytes(64),
+    }
+
+
+def level():
+    planes = pack("<4fi", 1, 0, 0, 0, 0)
+    node = pack("<i2h6h2H", 0, -2, -1, *[-64] * 3, *[64] * 3, 0, 0)
+    leafs = b"".join(pack("<ii6h2H4B", contents, -1, *[-64] * 3, *[64] * 3, *bytes(6)) for contents in (-2, -1))
+    lumps = {0: b'{\n"classname" "worldspawn"\n}\n\0', 1: planes, 5: node, 9: pack("<i2h", 0, -1, -2), 10: leafs,
+             14: pack("<9f4i3i", *[-64] * 3, *[64] * 3, *bytes(3), *bytes(4), 1, 0, 0)}
+    header, data = pack("<i", 29), bytearray()
+    for index in range(15):
+        lump = lumps.get(index, b"")
+        header += pack("<ii", 124 + len(data), len(lump))
+        data += lump + bytes(-len(lump) % 4)
+    return header + data
+
+
+def progs():
+    names = [b"", b"classname", b"mapname", b"worldspawn", b"progs/player.mdl"]
+    strings = b"\0".join(names) + b"\0"
+    _, classname, mapname, worldspawn, player = (strings.index(name) for name in names)
+    store_string, call, precache_model = 33, 52, -20
+    globals_ = [82 <= index < 92 for index in range(128)]
+    globals_[100:102] = player, 3
+    sections = [
+        (5, b"".join(pack("<H3h", *code) for code in
+                     ((0, 0, 0, 0), (0, 0, 0, 0), (store_string, 100, 4, 0), (call, 101, 0, 0), (0, 0, 0, 0)))),
+        (2, bytes(8) + pack("<HHi", 0x8001, 34, mapname)),
+        (2, bytes(8) + pack("<HHi", 1, 28, classname)),
+        (4, b"".join(pack("<7i8x", first, 0, 0, 0, name, 0, 0) for first, name in
+                     ((0, 0), (1, 0), (2, worldspawn), (precache_model, 0)))),
+        (len(strings), strings + bytes(-len(strings) % 4)),
+        (128, pack("<128i", *globals_)),
+    ]
+    header, data = pack("<ii", 6, 5927), bytearray()
+    for count, section in sections:
+        header += pack("<ii", 60 + len(data), count)
+        data += section
+    return header + pack("<i", 105) + data

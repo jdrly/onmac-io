@@ -22,9 +22,10 @@ check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] |
 
 checkout() (
     local -a series=($patches/*.patch(N))
-    [[ $#series == 2 && ${series[1]:t} == 0001-zone.patch && ${series[2]:t} == 0002-renderer.patch ]] || die "unexpected patch order"
+    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch" ]] || die "unexpected patch order"
     [[ $(shasum -a 256 <"$series[1]") == "75c085e4bb0f951553323e9566c3903b87e16b62d16f6787b3b410db915cc05b  -" &&
-       $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" &&
+       $(shasum -a 256 <"$series[3]") == "f604fb7157661a7e239add9710ca850eb482c69562ffa7dbb5f3287abfdc8efc  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD
@@ -62,17 +63,22 @@ fetch() {
 }
 
 compile_client() {
-    [[ $OSTYPE == linux* ]] || die "client build requires Linux"
     fetch
     local launcher=""
+    local -a platform=(-DSDL_STATIC=OFF -DSDL_SHARED=ON)
+    if [[ $OSTYPE == darwin* ]]; then
+        export MACOSX_DEPLOYMENT_TARGET=15.0
+        platform=(-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_OSX_ARCHITECTURES=arm64
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET)
+    fi
     if whence -p ccache >/dev/null; then
         export CCACHE_DIR="$cache/ccache" CCACHE_MAXSIZE=10G
         launcher=ccache
     fi
     cmake -G Ninja -B "$build" -S "$root/iwmtl" -DIW_WORK="$work" \
         -DSDL_ARCHIVE="$archive" -DSDL_DIGEST="$digest" -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_C_COMPILER_LAUNCHER="$launcher" \
-        -DSDL_STATIC=OFF -DSDL_SHARED=ON -DSDL_TEST=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF \
+        -DCMAKE_C_COMPILER_LAUNCHER="$launcher" -DCMAKE_OBJC_COMPILER_LAUNCHER="$launcher" \
+        "${platform[@]}" -DSDL_TEST=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF \
         -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
     cmake --build "$build" -j 4
 }
@@ -80,9 +86,10 @@ compile_client() {
 case ${1:-} in
     fetch) fetch ;;
     build) compile_client ;;
-    boot) python3 "$root/iwmtl/tests/boot.py" "$build" ;;
+    boot) python3 -B "$root/iwmtl/tests/boot.py" "$build" ;;
+    profile) python3 -B "$root/iwmtl/tests/profile.py" "$build" ;;
     audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|audit|source|test" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audit|source|test" ;;
 esac

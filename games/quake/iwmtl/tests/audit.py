@@ -10,8 +10,9 @@ build = Path(sys.argv[1]).resolve()
 iwmtl = Path(__file__).resolve().parents[1]
 quake = build.parent / "src/Quake"
 sdl = build / "_deps/sdl2-build"
+darwin = sys.platform == "darwin"
 api = r"\b_?(?:gl[A-Z]|GL_[A-Z]|GLMesh_|egl[A-Z]|vk[A-Z]|VK_|glmt|CGL|NSOpenGL)"
-libraries = r"(?:\blib|-l)(?:GL(?![a-z])|OpenGL|EGL|GLES|vulkan|MoltenVK|glmt)"
+libraries = r"(?:\blib|-l|-framework[ ,]|/)(?:GL(?![a-z])|OpenGL|EGL|GLES|vulkan|MoltenVK|glmt)"
 
 
 def run(*args):
@@ -24,15 +25,47 @@ def reject(pattern, output):
         sys.exit(f"forbidden graphics dependency: {match[0]}")
 
 
-def symbols(*paths):
+def symbols(*paths, pattern=api + r"|\b_?SDL_(?:GL|Vulkan)_"):
     output = run("nm", *paths)
     if not output.strip():
         sys.exit("no symbols to audit")
-    reject(api + r"|\b_?SDL_(?:GL|Vulkan)_", output)
+    reject(pattern, output)
+
+
+def macho(target):
+    if run("lipo", "-archs", target).split() != ["arm64"]:
+        sys.exit(f"{target} is not arm64")
+    load = run("otool", "-l", target)
+    if "cmd LC_MAIN" not in load or not re.search(r"\bminos 15\.0\n", load) or "cmd LC_RPATH" in load:
+        sys.exit(f"wrong entry command, deployment target or rpath in {target}:\n{load}")
+    names = run("nm", target)
+    if not re.search(r" T _main$", names, re.MULTILINE) or re.search(r"\b_SDL_main\b", names):
+        sys.exit(f"wrong entry point in {target}")
+    linked = run("otool", "-L", target)
+    paths = [line.split()[0] for line in linked.splitlines()[1:]]
+    if not paths or not all(path.startswith(("/usr/lib/", "/System/Library/")) for path in paths):
+        sys.exit(f"non-system linkage in {target}:\n{linked}")
+    reject(libraries, linked)
+    symbols(target, pattern=api)
+    data = (build / target).read_bytes()
+    for path in ("/Users/", "/opt/homebrew", "/usr/local", str(Path.home()), str(build.parent)):
+        if path.encode() in data:
+            sys.exit(f"{target} leaks {path}")
+
+
+def elf(target):
+    linked = run("ldd", target)
+    if str(sdl / "libSDL2") not in linked or "not found" in linked:
+        sys.exit(linked)
+    reject(libraries, linked)
+    symbols(target)
 
 
 def audit(target, entry):
-    expected = {quake / name for name in (iwmtl / "sources.txt").read_text().splitlines()}
+    names = (iwmtl / "sources.txt").read_text().splitlines()
+    if darwin:
+        names[names.index("pl_linux.c")] = "pl_osx.m"
+    expected = {quake / name for name in names}
     expected.update([iwmtl / "frontend.c", iwmtl / "mtl_null.c", *entry])
     commands = run("ninja", "-t", "commands", target).splitlines()
     objects = []
@@ -57,22 +90,20 @@ def audit(target, entry):
     deps = run("ninja", "-t", "deps", *objects)
     if str(sdl / "include/SDL2/SDL.h") not in deps or "deps not found" in deps:
         sys.exit("missing pinned SDL headers or Ninja dependency records")
+    deps = "\n".join(line for line in deps.splitlines() if ".sdk/" not in line)
     reject(r"/(?:GL/|GLES|EGL/|OpenGL|SDL_opengl|SDL_vulkan|vulkan/|glquake\.h|glmt|MoltenVK)", deps)
-    linked = run("ldd", target)
-    if str(sdl / "libSDL2") not in linked or "not found" in linked:
-        sys.exit(linked)
-    reject(libraries, linked)
-    symbols(*objects, target)
-    print(f"{target}: {len(objects)} objects, Ninja inputs, link, ldd and nm passed")
+    symbols(*objects)
+    (macho if darwin else elf)(target)
+    print(f"{target}: {len(objects)} objects, Ninja inputs, linkage and symbols passed")
 
 
 config = (sdl / "include-config-release/SDL2/SDL_config.h").read_text()
 reject(r"#define SDL_VIDEO_(?:OPENGL|VULKAN)", config)
-reject(api, run("nm", sdl / "libSDL2-2.0.so.0"))
+symbols(sdl / ("libSDL2.a" if darwin else "libSDL2-2.0.so.0"), pattern=api)
 audit("ironwail", [quake / "main_sdl.c", quake / "common.c"])
 audit("ironwail-test", [iwmtl / "tests/boot.c", build / "fixture.c"])
 
-for library in ("libGL.so.1", "libvulkan.so.1", "-lOpenGL", "-lEGL"):
+for library in ("libGL.so.1", "libvulkan.so.1", "-lOpenGL", "-lEGL", "-framework OpenGL", "/OpenGL.framework"):
     if not re.search(libraries, library):
         sys.exit(f"missed forbidden library {library}")
 

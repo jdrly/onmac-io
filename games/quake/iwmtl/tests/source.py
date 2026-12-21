@@ -19,7 +19,7 @@ def fetch(error=None):
     if error:
         if not result.returncode or error not in result.stdout:
             sys.exit(f"expected {error}, got {result.stdout}")
-    elif result.returncode or f"v0.8.2 {pin} + 0001-zone.patch 0002-renderer.patch" not in result.stdout:
+    elif result.returncode or f"v0.8.2 {pin} + 0001-zone.patch 0002-renderer.patch 0003-profile.patch" not in result.stdout:
         sys.exit(f"checkout failed: {result.stdout}")
 
 
