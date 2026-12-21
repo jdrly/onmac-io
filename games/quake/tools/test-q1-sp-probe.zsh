@@ -58,7 +58,12 @@ elif kind == "ogg":
     data = b"OggS" + b"\0" * 60
 elif kind == "cut":
     data = path.read_bytes()[:-int(sys.argv[3])]
+elif kind == "distant":
+    data = b"PACK" + struct.pack("<II", 12, 64) + b"maps/a.bsp".ljust(56, b"\0") + struct.pack("<II", 1 << 31, 16)
 path.write_bytes(data)
+if kind == "distant":
+    with path.open("r+b") as file:
+        file.truncate((1 << 31) + 16)
 PY
 fx() { python3 -B "$box/fixture.py" "$@"; }
 settle() { find "$1" -type f -exec touch -t 202601010000 {} +; }
@@ -161,9 +166,11 @@ fx kpf "$r/QuakeEX.kpf"; fx cut "$r/QuakeEX.kpf" 9
 probe_is "truncated KPF" "$r" "0|0|$all_remaster|rerelease/QuakeEX.kpf:truncated"
 print nope >"$r/QuakeEX.kpf"
 probe_is "KPF that is not an archive" "$r" "0|0|$all_remaster|rerelease/QuakeEX.kpf:bad-header"
-cp "$depot/rerelease/QuakeEX.kpf" "$c/QuakeEX.kpf"
-probe_is "KPF beside a classic pair keeps it classic" "$c" "1|0|$all_classic|"
-rm "$c/QuakeEX.kpf"
+classic_bytes=$(bytes "$c")
+cp "$depot/rerelease/QuakeEX.kpf" "$c/QuakeEX.kpf"; fx pack "$c/dopa/pak0.pak"
+probe_is "KPF and remaster-only games beside a classic pair keep it classic" "$c" "1|0|$all_classic|"
+is "classic bytes count only classic files" "$got[sp_classic_bytes]" "$classic_bytes"
+rm -r "$c/QuakeEX.kpf" "$c/dopa"
 
 p="$box/partial"; classic "$p"; remaster "$p/rerelease"
 fx cut "$p/hipnotic/pak0.pak" 1
@@ -207,6 +214,7 @@ bad "misaligned directory" bad-directory header 12 65
 bad "directory inside the header" bad-directory header 4 64
 bad "entry past the end" truncated entry 12 65
 bad "entry offset overflow" truncated entry 0xffffffff 0xffffffff
+bad "entry offset beyond the engine's signed range" bad-directory distant
 bad "unterminated entry name" bad-directory unterminated
 print -n PACK >"$b/id1/pak0.pak"
 probe_is "short header" "$b" "0|0||rerelease/id1/pak0.pak:truncated"
@@ -294,6 +302,15 @@ is "source keys and their order" "$(qw | sed 's/=.*//' | tr '\n' ' ')" \
 env=(Q1M_DEPOT_DIR="$depot")
 status
 is "explicit depot replaces both default locations" "$(brief)|$got[sp_rerelease_dir]" "1|1|$all_classic,$all_remaster||$depot/rerelease"
+for form in "$depot/" "$depot/Id1/" "$depot/rerelease/" "$depot/rerelease/id1/"; do
+  env=(Q1M_DEPOT_DIR="$form")
+  status
+  is "explicit depot ending in ${form#$box/}" "$got[sp_rerelease_ready]|$got[sp_rerelease_dir]" "1|$depot/rerelease"
+done
+m="$box/pair/rerelease"; fx pak0 "$m/id1/pak0.pak"; fx pak1 "$m/id1/pak1.pak"; settle "$m"
+env=(Q1M_DEPOT_DIR="$m/")
+status
+is "trailing slash keeps a selected folder's name" "$got[sp_classic_ready]|$got[sp_rerelease_id1]" "0|bad-markers"
 env=(Q1M_DEPOT_DIR=)
 mkdir -p "$box/work dir/q1-metal/state"
 print -r -- "$c" >"$box/work dir/q1-metal/state/folder"

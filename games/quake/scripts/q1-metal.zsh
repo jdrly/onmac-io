@@ -1746,7 +1746,7 @@ sp_probe() {
 sp_status() {
   local -a sources=() depots=("${STEAM_DEPOT_DIRS[@]}") bottles=(${(f)"$(extra_bottles)"})
   local dir steam state folder="$(note_of folder)"
-  (( ! Q1M_DEPOT_DIR_EXPLICIT )) || depots=("$Q1M_DEPOT_DIR")
+  (( ! Q1M_DEPOT_DIR_EXPLICIT )) || depots=(${Q1M_DEPOT_DIR:+"${Q1M_DEPOT_DIR:A}"})
   for dir in "${depots[@]}"; do
     sources+=(depot settled "$dir")
   done

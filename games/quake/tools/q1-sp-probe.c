@@ -121,8 +121,7 @@ static State enter(DIR *parent, const char *want, char *found, DIR **dir)
 
 static bool settling(const struct stat *st)
 {
-    time_t age = now - st->st_mtime;
-    return busy || (age > -SETTLE_SECONDS && age < SETTLE_SECONDS);
+    return busy || (st->st_mtime > now - SETTLE_SECONDS && st->st_mtime < now + SETTLE_SECONDS);
 }
 
 static State read_file(DIR *dir, const char *name, const struct stat *st, Reader reader, unsigned *marks)
@@ -156,7 +155,7 @@ static State read_pak(int fd, uint64_t size, unsigned *marks)
     static Entry entries[MAX_ENTRIES];
     static const char *names[MAX_ENTRIES];
     unsigned char header[12];
-    if (pread(fd, header, sizeof header, 0) != sizeof header)
+    if (pread(fd, header, sizeof header, 0) != (ssize_t)sizeof header)
         return TRUNCATED;
     if (memcmp(header, "PACK", 4))
         return BAD_HEADER;
@@ -174,11 +173,13 @@ static State read_pak(int fd, uint64_t size, unsigned *marks)
     for (size_t i = 0; i < count; i++) {
         const Entry *entry = &entries[i];
         const char *end = memchr(entry->name, 0, sizeof entry->name);
-        uint32_t bytes = le32(entry->length);
+        uint32_t start = le32(entry->offset), bytes = le32(entry->length);
         if (!end)
             return BAD_DIRECTORY;
-        if ((uint64_t)le32(entry->offset) + bytes > size)
+        if ((uint64_t)start + bytes > size)
             return TRUNCATED;
+        if (start > INT32_MAX || bytes > INT32_MAX)
+            return BAD_DIRECTORY;
         names[i] = entry->name;
         for (unsigned m = 0; m < sizeof markers / sizeof *markers; m++)
             if (!strcmp(entry->name, markers[m]) && (m != POP || bytes == POP_BYTES))
@@ -345,20 +346,21 @@ static void scan_root(DIR *root, const char *source, char *path, bool named)
 {
     Flavor flavor = {.source = source, .dir = path};
     Game *base = &flavor.games[ID1];
-    for (int g = 0; g < GAMES; g++)
+    scan_game(root, game_names[ID1], base, &flavor.bytes);
+    bool remaster = named || has(base->first, REGISTERED);
+    if (remaster || base->packs < 2)
+        flavor.kpf = check_file(root, "QuakeEX.kpf", read_kpf, NULL, &flavor.bytes);
+    int kind = remaster || flavor.kpf != MISSING ? RERELEASE : CLASSIC;
+    for (int g = HIPNOTIC; g < flavor_games[kind]; g++)
         scan_game(root, game_names[g], &flavor.games[g], &flavor.bytes);
-    flavor.kpf = check_file(root, "QuakeEX.kpf", read_kpf, NULL, &flavor.bytes);
-    flavor.localized = scan_localization(root);
-
-    int kind = named || has(base->first, REGISTERED) || (flavor.kpf != MISSING && base->packs < 2)
-        ? RERELEASE : CLASSIC;
+    flavor.localized = kind == RERELEASE && scan_localization(root);
     if (!has(base->first, kind == RERELEASE ? SHAREWARE | REGISTERED : SHAREWARE))
         fail(base, BAD_MARKERS, 0);
     if (kind == CLASSIC && base->packs < 2)
         fail(base, MISSING, 1);
     if (!has(base->marks, REGISTERED))
         fail(base, BAD_MARKERS, 1);
-    for (int g = HIPNOTIC; g < GAMES; g++)
+    for (int g = HIPNOTIC; g < flavor_games[kind]; g++)
         if (!(flavor.games[g].marks & ANY_MAP))
             fail(&flavor.games[g], BAD_MARKERS, 0);
     flavor.ready = base->state == OK && (kind == CLASSIC || flavor.kpf == OK);
