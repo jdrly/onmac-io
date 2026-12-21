@@ -17,7 +17,8 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
     }))
     env = dict(os.environ, HOME=temp, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     for exe in ("ironwail", "ironwail-test"):
-        result = subprocess.run([build / exe, "-basedir", temp, "-nolan", "-nosteam", "-noaddons"],
+        mode = ["-dedicated"] if exe == "ironwail" else []
+        result = subprocess.run([build / exe, *mode, "-basedir", temp, "-nolan", "-nosteam", "-noaddons"],
                                 cwd=temp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
         output = result.stdout.decode(errors="replace")
         if exe == "ironwail":

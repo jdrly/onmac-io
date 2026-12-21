@@ -1,5 +1,5 @@
 diff --git a/Quake/common.c b/Quake/common.c
-index c0330c0..2670944 100644
+index c0330c0..bfb08a0 100644
 --- a/Quake/common.c
 +++ b/Quake/common.c
 @@ -1805,4 +1805,17 @@ searchpath_t	*com_searchpaths;
@@ -13,7 +13,7 @@ index c0330c0..2670944 100644
 +qboolean COM_PathContains (const char *parent, const char *path)
 +{
 +	size_t len = strlen (parent);
-+	return !strncmp (parent, path, len) && (!path[len] || path[len] == '/');
++	return !strncmp (parent, path, len) && (!path[len] || path[len] == '/' || parent[len - 1] == '/');
 +}
 +
 +static qboolean COM_GameDirExists (const char *game);
@@ -91,6 +91,20 @@ index fa643b0..2ba71ef 100644
 +qboolean COM_PathContains (const char *parent, const char *path);
  extern	char	com_gamedir[MAX_OSPATH];
  extern	char	com_nightdivedir[MAX_OSPATH];
+diff --git a/Quake/host.c b/Quake/host.c
+index 9d91760..40d02eb 100644
+--- a/Quake/host.c
++++ b/Quake/host.c
+@@ -1396,8 +1396,8 @@ void Host_Init (void)
+ 	Cbuf_Init ();
+ 	Cmd_Init ();
+-	LOG_Init (host_parms);
+ 	Cvar_Init (); //johnfitz
+ 	COM_Init ();
+ 	COM_InitFilesystem ();
++	LOG_Init (host_parms);
+ 	Host_InitLocal ();
+ 	W_LoadWadFile (); //johnfitz -- filename is now hard-coded for honesty
 diff --git a/Quake/host_cmd.c b/Quake/host_cmd.c
 index 6b0c393..3459085 100644
 --- a/Quake/host_cmd.c

@@ -164,6 +164,7 @@ def reject(tree):
         ((*base, "-profile", data), "overlaps profile"),
         ((*base, "-profile", data / "id1"), "overlaps profile"),
         ((*base, "-profile", alias), "overlaps profile"),
+        ((*base, "-basedir", "/", "-profile", profile), "overlaps profile"),
         ((*base, "-basedir", profile.parent, "-profile", profile), "overlaps profile"),
         ((*base, "-profile", profile, "-game", "missing"), "No such game directory"),
         ((*base, "-profile", profile, "-game", "saved"), "No such game directory"),
@@ -171,9 +172,9 @@ def reject(tree):
     ]
     before = snapshot(tree)
     for args, message in cases:
-        code, output = run(tree, "profile-test", "-dedicated", *args)
+        code, output = run(tree, "profile-test", "-dedicated", "-condebug", *args)
         expect(code == 1 and message in output, f"expected {message!r} for {args}, got {code}", output)
-    code, output = run(tree, "ironwail", "-dedicated", *base, "-basedir", mods, "-profile", profile)
+    code, output = run(tree, "ironwail", "-dedicated", "-condebug", *base, "-basedir", mods, "-profile", profile)
     expect(code == 1 and "registered version to use modified games" in output, "production start failed", output)
     expect(snapshot(tree) == before, "a rejected start wrote files")
     return len(cases)
