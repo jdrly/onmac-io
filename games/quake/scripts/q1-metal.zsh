@@ -107,6 +107,9 @@ PAK0_SHA256=35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af
 STEAM_QUAKE_APPID=2310
 STEAM_QUAKE_DEPOTID=2311
 STEAM_QUAKE_DIR="$STEAM_DIR/steamapps/common/Quake"
+STEAM_DEPOT_DIRS=(
+  "${HOME:-}/Library/Application Support/Steam/"{Steam.AppBundle/Steam/Contents/MacOS/,}"steamapps/content/app_$STEAM_QUAKE_APPID/depot_$STEAM_QUAKE_DEPOTID"
+)
 
 QL_SENSITIVITY="${QL_SENSITIVITY:-2}"
 QL_M_YAW="${QL_M_YAW:-0.022}"
@@ -832,13 +835,10 @@ resolve_q1_steam_depot() {
     return 0
   fi
   [[ -n "${HOME:-}" ]] || { print -r -- ""; return 0; }
-  local appbundle="$HOME/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_${STEAM_QUAKE_APPID}/depot_${STEAM_QUAKE_DEPOTID}"
-  local flat="$HOME/Library/Application Support/Steam/steamapps/content/app_${STEAM_QUAKE_APPID}/depot_${STEAM_QUAKE_DEPOTID}"
-  local -a candidates=("$appbundle" "$flat")
   local cand best=""
   local -i best_rank=0 best_score=-1 rank score
   local DEPOT_IS DEPOT_PAKS DEPOT_BYTES DEPOT_MTIME DEPOT_HAS_TEMP DEPOT_MESSAGE DEPOT_PAK0 DEPOT_PAK1
-  for cand in "${candidates[@]}"; do
+  for cand in "${STEAM_DEPOT_DIRS[@]}"; do
     probe_q1_depot_dir "$cand" || continue
     case "$DEPOT_IS" in
       found)       rank=3; score=$DEPOT_MTIME ;;
@@ -855,9 +855,9 @@ resolve_q1_steam_depot() {
   if [[ -n "$best" ]]; then
     print -r -- "$best"
   elif [[ "$UNAME_S" == Darwin ]]; then
-    print -r -- "$appbundle"
+    print -r -- "$STEAM_DEPOT_DIRS[1]"
   else
-    print -r -- "$flat"
+    print -r -- "$STEAM_DEPOT_DIRS[2]"
   fi
 }
 
@@ -1723,6 +1723,53 @@ use_source() {
   esac
 }
 
+build_sp_probe() {
+  local out=$1
+  mkdir -p "${out:h}"
+  cc -std=c99 -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -Werror -ffile-prefix-map="$ROOT/"= \
+    -o "$out.$$" "$ROOT/tools/q1-sp-probe.c" || die "q1-sp-probe failed to compile"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    strip -x "$out.$$" >/dev/null 2>&1 || die "strip failed on q1-sp-probe"
+  fi
+  mv -f "$out.$$" "$out"
+}
+
+sp_probe() {
+  local bin="${Q1M_HERE:h:h}/Helpers/q1-sp-probe"
+  if [[ ! -x "$bin" ]]; then
+    bin="$Q1M_BIN/q1-sp-probe"
+    [[ -x "$bin" && ! "$ROOT/tools/q1-sp-probe.c" -nt "$bin" ]] || build_sp_probe "$bin"
+  fi
+  "$bin" "$@"
+}
+
+sp_status() {
+  local -a sources=() depots=("${STEAM_DEPOT_DIRS[@]}") bottles=(${(f)"$(extra_bottles)"})
+  local dir steam state folder="$(note_of folder)"
+  (( ! Q1M_DEPOT_DIR_EXPLICIT )) || depots=("$Q1M_DEPOT_DIR")
+  for dir in "${depots[@]}"; do
+    sources+=(depot settled "$dir")
+  done
+  for steam in "$STEAM_DIR" "${(@)^bottles}/drive_c/Program Files (x86)/Steam" \
+    "${Q1M_STEAM_NATIVE:-${HOME:-}/Library/Application Support/Steam}"; do
+    state=settled
+    [[ "$(steam_manifest_state "$steam/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf")" != installing ]] || state=growing
+    sources+=(steam $state "$steam/steamapps/common/Quake")
+  done
+  [[ -z "$folder" ]] || sources+=(folder settled "$folder")
+  sp_probe "${sources[@]}"
+}
+
+cmd_sp() {
+  case "${1:-}:$#" in
+    status:1) sp_status ;;
+    probe:2)
+      [[ -d "$2" ]] || die "not a folder: $2"
+      sp_probe folder settled "${2:A}" ;;
+    *) die "usage: scripts/q1-metal.zsh sp probe <dir> | sp status" ;;
+  esac
+}
+
 bundle_defaults() {
   case "${Q1M_BUNDLE:-checkout}" in
     checkout)
@@ -1773,11 +1820,11 @@ put_firststart() {
   local bin="$app/Contents/MacOS" res="$app/Contents/Resources"
   from=$(firststart_dir) || {
     if [[ -d "$app" ]]; then
-      rm -rf "$bin/FirstStart" "$app/Contents/Frameworks" "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
+      rm -rf "$bin/FirstStart" "$app/Contents/"{Frameworks,Helpers} "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
     fi
     return 1
   }
-  rm -rf "$bin/FirstStart" "$app/Contents/Frameworks" "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
+  rm -rf "$bin/FirstStart" "$app/Contents/"{Frameworks,Helpers} "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
   mkdir -p "$bin" "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "FirstStart does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
@@ -1789,6 +1836,7 @@ put_firststart() {
   done
   local csrc="$Q1M_HERE/common.zsh"; [[ -f "$csrc" ]] || csrc="$SHARED/scripts/common.zsh"
   cp -p "$csrc" "$res/scripts/common.zsh" || die "scripts/common.zsh does not copy into bundle"
+  build_sp_probe "$app/Contents/Helpers/q1-sp-probe"
   print -rl -- "game=quake-metal" "script=scripts/q1-metal.zsh" >"$res/first-start.conf"
 }
 
@@ -2044,10 +2092,12 @@ audit_bundle() {
   local ver="$app/Contents/Resources/VERSION"
   local exe="$app/Contents/MacOS/$Q1M_EXE_NAME"
   local launcher="$app/Contents/MacOS/launch"
+  local -a helpers=("$app/Contents/Helpers/q1-sp-probe"(N.))
 
   [[ -d "$app" ]] || die "bundle not found: $app"
   [[ -f "$plist" && -f "$conf" && -f "$ver" && -f "$app/Contents/PkgInfo" ]] || die "bundle missing core metadata in $app"
   [[ -x "$exe" && -x "$launcher" ]] || die "bundle missing ezquake or launch executable in $app/Contents/MacOS"
+  [[ ! -f "$app/Contents/MacOS/FirstStart" || -x "$app/Contents/Helpers/q1-sp-probe" ]] || die "bundle missing q1-sp-probe in $app/Contents/Helpers"
   [[ -f "$mlib" && "$(LC_ALL=C head -c 4 "$mlib")" == "MTLB" ]] || die "bundle missing valid q1mtl.metallib (MTLB header): $mlib"
   [[ -f "$app/Contents/Resources/ezquake.icns" || -f "$app/Contents/Resources/AppIcon.icns" ]] || die "bundle missing icon in $app/Contents/Resources"
 
@@ -2061,7 +2111,7 @@ audit_bundle() {
 
   if [[ "$UNAME_S" == Darwin ]]; then
     plutil -lint -s "$plist" || die "Info.plist failed plutil lint: $plist"
-    local -a execs=("$exe" "$launcher")
+    local -a execs=("$exe" "$launcher" "${helpers[@]}")
     [[ ! -f "$app/Contents/MacOS/FirstStart" ]] || execs+=("$app/Contents/MacOS/FirstStart")
     local sf
     for sf in \
@@ -2080,7 +2130,7 @@ $bad"
     otool_exe=$(otool -L "$exe")
     [[ "$otool_exe" == *"Metal.framework"* ]] || die "bundled ezquake does not link Metal.framework"
     [[ "$otool_exe" == *"QuartzCore.framework"* ]] || die "bundled ezquake does not link QuartzCore.framework"
-    for f in "$exe" "$launcher"; do
+    for f in "$exe" "$launcher" "${helpers[@]}"; do
       bad=$(otool -L "$f" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/)' || true)
       [[ -z "$bad" ]] || die "${f:t} links non-system library:
 $bad"
@@ -2096,6 +2146,9 @@ $bad"
       [[ -z "$bad" ]] || die "FirstStart links unexpected library:
 $bad"
     fi
+    for f in "${helpers[@]}"; do
+      [[ "$(otool -l "$f" | awk '$1 == "minos" { print $2 }')" == "$MACOSX_DEPLOYMENT_TARGET" ]] || die "${f:t} minos is not $MACOSX_DEPLOYMENT_TARGET"
+    done
     check_macos_target "$app"
     codesign --verify --deep --strict "$app" >/dev/null 2>&1 || die "codesign --verify --deep --strict failed on $app"
   fi
@@ -2114,7 +2167,7 @@ $bad"
     all_grep+=(-e "$pat")
   done
 
-  local -a bin_files=("$app"/Contents/MacOS/*(.N) "$mlib" "$plist" "$ver")
+  local -a bin_files=("$app"/Contents/MacOS/*(.N) "${helpers[@]}" "$mlib" "$plist" "$ver")
   local hits="" n u_hits
   for f in "${bin_files[@]}"; do
     if [[ "${f:t}" == "FirstStart" ]]; then
@@ -2143,6 +2196,7 @@ bundle_stamp() {
   local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$SHARED/.cache/sparkle-$SPARKLE_VERSION}}"
   local -a inputs=(
     "$SHARED"/scripts/{common,platform,sparkle}.zsh "$Q1M_HERE/q1-metal.zsh" "$Q1M_HERE/q1-nquake.list"
+    "$ROOT"/tools/q1-sp-probe.c
     "$SHARED"/applauncher/applauncher*.(c|h) "$SHARED"/applauncher/LICENSE(N.)
     "$swift"/*.swift(.) "$swift"/build.zsh(.)
     "$swift"/Resources/Art/q1-background.jpg(N.) "$swift"/Resources/Art/q1-logo.png(N.)
@@ -2211,6 +2265,7 @@ cmd_install() {
 
     if [[ -f "$tmp/Contents/MacOS/FirstStart" ]]; then
       strip -x "$tmp/Contents/MacOS/FirstStart" >/dev/null 2>&1 || die "strip failed on FirstStart"
+      sign_item "$tmp/Contents/Helpers/q1-sp-probe" >/dev/null 2>&1 || die "codesign failed on q1-sp-probe"
       put_sparkle "$tmp"
       sign_item "$tmp/Contents/MacOS/FirstStart" >/dev/null 2>&1 || die "codesign failed on FirstStart"
     else
@@ -4766,6 +4821,7 @@ case "${1:-}" in
   bundle-window) put_firststart "${2:?usage: scripts/q1-metal.zsh bundle-window <bundle>}" || die "no built first-start window (Q1M_FIRSTSTART=<its build folder>)" ;;
   source)        source_status ;;
   use)           shift; use_source "$@" ;;
+  sp)            shift; cmd_sp "$@" ;;
   pref|prefs)    shift; cmd_pref "$@" ;;
   pro-defaults)  shift; (( $# == 0 )) || die "usage: scripts/q1-metal.zsh pro-defaults"; cmd_pro_defaults ;;
   import-config) shift; (( $# <= 1 )) || die "usage: scripts/q1-metal.zsh import-config [dir]"; cmd_import_config "${1:-}" ;;
@@ -4788,5 +4844,5 @@ case "${1:-}" in
   status)        cmd_status ;;
   logs)          cmd_logs ;;
   stop)          cmd_stop ;;
-  *)             die "usage: scripts/q1-metal.zsh verify [--scope auto|renderer|launcher|scripts|docs|full] [--dry-run] | fetch | build | install [--fast] | bundle-conf | bundle-window <bundle> | source | use depot [dir]|steam|folder <dir>|free|none | pref [get [key]|set key=val...|<key> [val]] | pro-defaults | import-config [dir] | open-config | collect-logs [out.zip|dest_dir] | check [folder <dir> | <app>] | play | debug | shot [demo] | feature-check | timedemo [demo] | parity [--compare <a.png> <b.png> | demo] | restart-test | status | logs | stop" ;;
+  *)             die "usage: scripts/q1-metal.zsh verify [--scope auto|renderer|launcher|scripts|docs|full] [--dry-run] | fetch | build | install [--fast] | bundle-conf | bundle-window <bundle> | source | use depot [dir]|steam|folder <dir>|free|none | sp probe <dir>|status | pref [get [key]|set key=val...|<key> [val]] | pro-defaults | import-config [dir] | open-config | collect-logs [out.zip|dest_dir] | check [folder <dir> | <app>] | play | debug | shot [demo] | feature-check | timedemo [demo] | parity [--compare <a.png> <b.png> | demo] | restart-test | status | logs | stop" ;;
 esac

@@ -287,10 +287,18 @@ ok "bundle-window stages FirstStart, exact Q1 art pair only, q1-metal.zsh (no q1
      -f "$bw/Contents/Resources/scripts/q1-metal.zsh" &&
      -f "$bw/Contents/Resources/scripts/common.zsh" &&
      -f "$bw/Contents/Resources/scripts/q1-nquake.list" &&
+     -x "$bw/Contents/Helpers/q1-sp-probe" &&
      ! -e "$bw/Contents/Resources/scripts/q1.zsh" ]]'
-ok "bundle_stamp invalidates when Q1 artwork changes" eval '
+ok "bundled q1-sp-probe has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$bw/Contents/Helpers/q1-sp-probe"'
+if [[ "$(uname -s)" == Darwin ]]; then
+  is "bundled q1-sp-probe is arm64 for macOS 15.0" "$(lipo -archs "$bw/Contents/Helpers/q1-sp-probe") $(otool -l "$bw/Contents/Helpers/q1-sp-probe" | awk '$1 == "minos" { print $2 }')" "arm64 15.0"
+fi
+checks=$((checks + 1))
+zsh "$repo/tools/test-q1-sp-probe.zsh" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box/sp probe" || failures=$((failures + 1))
+ok "bundle_stamp invalidates when Q1 artwork or q1-sp-probe changes" eval '
   stamp_dir="$box/stamp-root"
-  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release"
+  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release" "$stamp_dir/tools"
+  cp "$repo/tools/q1-sp-probe.c" "$stamp_dir/tools/"
   cp "$repo"/app/*.swift "$repo/app/build.zsh" "$stamp_dir/app/"
   cp "$repo/app/Resources/Art/q1-background.jpg" "$repo/app/Resources/Art/q1-logo.png" "$stamp_dir/app/Resources/Art/"
   cp "$here/q1-metal.zsh" "$here/q1-nquake.list" "$stamp_dir/scripts/"
@@ -311,7 +319,9 @@ ok "bundle_stamp invalidates when Q1 artwork changes" eval '
   s1=$(stamp_fn)
   print -n "x" >>"$stamp_dir/app/Resources/Art/q1-background.jpg"
   s2=$(stamp_fn)
-  [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
+  print >>"$stamp_dir/tools/q1-sp-probe.c"
+  s3=$(stamp_fn)
+  [[ -n "$s1" && -n "$s2" && -n "$s3" && "$s1" != "$s2" && "$s2" != "$s3" ]]'
 ok "invalid Q1M_BUNDLE value is refused" eval '! Q1M_BUNDLE=bogus Q1M_APP="$box/bogus.app" q bundle-conf'
 
 pk="$box/pack/QuakeNative.app"
@@ -322,7 +332,7 @@ if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; t
 fi
 is "pack bundle asks for macOS 15.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "15.0"
 ok "pack bundle omits FirstStart, Sparkle, scripts, window/gate/daily" eval '
-  [[ ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/first-start.conf" && ! -e "$pk/Contents/Resources/scripts" ]] &&
+  [[ ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/first-start.conf" && ! -e "$pk/Contents/Resources/scripts" && ! -e "$pk/Contents/Helpers" ]] &&
   ! grep -q -E "^(window|gate|window-if|daily) " "$pk/Contents/Resources/launcher.conf" &&
   ! grep -q "SUFeedURL" "$pk/Contents/Info.plist"'
 ok "pack bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$pk/Contents/Resources/launcher.conf" "$pk/Contents/Info.plist" "$pk/Contents/MacOS/launch"'
@@ -396,7 +406,7 @@ ok "FirstStart handover controls FPS cap, -condebug, Metal HUD, Q1M_STATS, and Q
   line "$fout" "Q1M_FLIP_TRACE=$box/flip-trace.log"'
 
 mkdir -p "$win/Contents/Frameworks/Sparkle.framework"
-ok "re-running bundle-conf with Q1M_FIRSTSTART=0 removes FirstStart and Frameworks" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART=0 Q1M_APP="$win" q bundle-conf && [[ ! -e "$win/Contents/MacOS/FirstStart" && ! -e "$win/Contents/Frameworks" && ! -e "$wres/first-start.conf" && ! -e "$wres/scripts" ]] && ! grep -q "^window " "$wres/launcher.conf"'
+ok "re-running bundle-conf with Q1M_FIRSTSTART=0 removes FirstStart and Frameworks" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART=0 Q1M_APP="$win" q bundle-conf && [[ ! -e "$win/Contents/MacOS/FirstStart" && ! -e "$win/Contents/Frameworks" && ! -e "$win/Contents/Helpers" && ! -e "$wres/first-start.conf" && ! -e "$wres/scripts" ]] && ! grep -q "^window " "$wres/launcher.conf"'
 
 A="$box/the app/Quake Native.app"
 ac="$A/Contents"
