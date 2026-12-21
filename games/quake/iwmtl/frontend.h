@@ -1,0 +1,141 @@
+/*
+Copyright (C) 1996-2001 Id Software, Inc.
+Copyright (C) 2002-2009 John Fitzgibbons and others
+Copyright (C) 2007-2008 Kristian Duske
+Copyright (C) 2010-2014 QuakeSpasm developers
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+
+*/
+
+extern	int glx, gly, glwidth, glheight;
+
+#define ALIAS_BASE_SIZE_RATIO		(1.0 / 11.0)
+
+#define	MAX_LBM_HEIGHT		480
+
+#define BACKFACE_EPSILON	0.01
+
+typedef enum {
+	pt_static, pt_grav, pt_slowgrav, pt_fire, pt_explode, pt_explode2, pt_blob, pt_blob2
+} ptype_t;
+
+typedef struct particle_s
+{
+	vec3_t		org;
+	byte		color;
+
+	byte		type;
+	float		spawn;
+	float		die;
+	vec3_t		vel;
+	float		ramp;
+} particle_t;
+
+typedef enum
+{
+	ALPHAMODE_BASIC,
+	ALPHAMODE_SORTED,
+	ALPHAMODE_OIT,
+
+	ALPHAMODE_COUNT
+} alphamode_t;
+
+alphamode_t R_GetAlphaMode (void);
+alphamode_t R_GetEffectiveAlphaMode (void);
+extern cvar_t devstats;
+typedef struct {
+	int		packetsize;
+	int		edicts;
+	int		visedicts;
+	int		efrags;
+	int		tempents;
+	int		beams;
+	int		dlights;
+	int		gpu_upload;
+} devstats_t;
+extern devstats_t dev_stats, dev_peakstats;
+
+typedef struct {
+	double	packetsize;
+	double	efrags;
+	double	beams;
+	double	varstring;
+} overflowtimes_t;
+extern overflowtimes_t dev_overflows;
+
+extern cvar_t r_scale, gl_clear, gl_polyblend, r_novis;
+extern float gl_max_anisotropy;
+extern int r_framecount;
+extern qboolean use_simd;
+#define NUMVERTEXNORMALS 162
+#define CONSOLE_RESPAM_TIME 3
+extern cvar_t r_dynamic;
+extern mplane_t frustum[4];
+extern vec3_t *r_pointfile;
+extern float r_matviewproj[16];
+void Sky_ClearAll(void);
+extern const float r_avertexnormals[NUMVERTEXNORMALS][3];
+extern struct fog_state {
+    float fogdata[4], skyfogdata[4];
+} r_framedata;
+
+void Fog_Init(void);
+void Fog_NewMap(void);
+void Fog_ParseServerMessage(void);
+void R_InitParticles(void);
+void CL_RunParticles(void);
+void R_ClearParticles(void);
+void R_ClearBoundingBoxes(void);
+void R_NewGame(void);
+void R_TranslatePlayerSkin(int player);
+void R_TranslateNewPlayerSkin(int player);
+void R_SetAlphaMode(alphamode_t mode);
+void Sky_LoadTexture(qmodel_t *model, texture_t *texture);
+void Sky_LoadTextureQ64(qmodel_t *model, texture_t *texture);
+void Sky_LoadSkyBox(const char *name);
+void Mesh_PrepareAlias(qmodel_t *model, aliashdr_t *header);
+void Mesh_LoadVertexBuffer(qmodel_t *model, aliashdr_t *header);
+void Mesh_DeleteVertexBuffers(void);
+void Draw_Set2D(void);
+
+typedef struct guivertex_t {
+    float pos[2], uv[2];
+    byte color[4];
+} guivertex_t;
+
+typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
+typedef enum { IW_VERTICES, IW_INDICES, IW_TEXTURE } iw_resource;
+
+static inline size_t IW_AlignMesh(size_t n) { return (n + 15) & ~(size_t)15; }
+uint32_t IW_Buffer(iw_resource type, size_t size, const void *data);
+void IW_Release(uint32_t handle);
+void IW_BeginFrame(int *x, int *y, int *width, int *height);
+void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices, int count);
+void IW_Clip(const vrect_t *rect);
+void IW_ViewBlend(const float rgba[4]);
+void IW_EndFrame(void);
+qboolean IW_ReadRGB(byte *buffer, int width, int height);
+
+typedef struct {
+    unsigned frames, batches, quads, views, clips, blends, live, errors;
+    qboolean in_frame;
+} iw_stats;
+
+extern iw_stats iw;
+uint32_t IW_Texture(int width, int height, enum srcformat format, const byte *pixels);
+void IW_View(const refdef_t *view);
+qboolean IW_Finish(void);

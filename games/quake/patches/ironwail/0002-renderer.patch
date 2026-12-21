@@ -1,0 +1,1048 @@
+diff --git a/Quake/console.c b/Quake/console.c
+index 1acb3a7..7c51341 100644
+--- a/Quake/console.c
++++ b/Quake/console.c
+@@ -2129,3 +2129,3 @@ void Con_DrawNotify (void)
+ 
+-	GL_SetCanvas (CANVAS_CONSOLE); //johnfitz
++	Draw_SetCanvas (CANVAS_CONSOLE);
+ 	v = vid.conheight; //johnfitz
+@@ -2143,3 +2143,3 @@ void Con_DrawNotify (void)
+ 
+-		GL_SetCanvasColor (1.f, 1.f, 1.f, alpha);
++		Draw_SetCanvasColor (1.f, 1.f, 1.f, alpha);
+ 		if (con_notifycenter.value)
+@@ -2155,3 +2155,3 @@ void Con_DrawNotify (void)
+ 				Draw_Character ((x+1)<<3, v, text[x]);
+-		GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++		Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 
+@@ -2228,6 +2228,6 @@ void Con_DrawInput (void)
+ 	{
+-		GL_SetCanvasColor (1.0f, 1.0f, 1.0f, 0.75f);
++		Draw_SetCanvasColor (1.0f, 1.0f, 1.0f, 0.75f);
+ 		for (i = 0; key_tabhint[i] && i+1+len-ofs < con_linewidth+CON_MARGIN*2; i++)
+ 			Draw_Character ((i+1+len-ofs)<<3, vid.conheight - 16, key_tabhint[i] | 0x80);
+-		GL_SetCanvasColor (1.0f, 1.0f, 1.0f, 1.0f);
++		Draw_SetCanvasColor (1.0f, 1.0f, 1.0f, 1.0f);
+ 	}
+@@ -2296,3 +2296,3 @@ void Con_DrawConsole (int lines, qboolean drawbg, qboolean drawinput)
+ 	con_vislines = lines * vid.conheight / glheight;
+-	GL_SetCanvas (CANVAS_CONSOLE);
++	Draw_SetCanvas (CANVAS_CONSOLE);
+ 
+@@ -2306,3 +2306,3 @@ void Con_DrawConsole (int lines, qboolean drawbg, qboolean drawinput)
+ 		alpha = 1.f;
+-	GL_PushCanvasColor (1.f, 1.f, 1.f, alpha);
++	Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha);
+ 
+@@ -2363,3 +2363,3 @@ void Con_DrawConsole (int lines, qboolean drawbg, qboolean drawinput)
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ }
+diff --git a/Quake/draw.h b/Quake/draw.h
+index 9a56361..4ac9f72 100644
+--- a/Quake/draw.h
++++ b/Quake/draw.h
+@@ -63,6 +63,6 @@ void Draw_GetTransformBounds (const drawtransform_t *transform, float *left, flo
+ 
+-void GL_SetCanvas (canvastype newcanvas); //johnfitz
+-void GL_SetCanvasColor (float r, float g, float b, float a);
+-void GL_PushCanvasColor (float r, float g, float b, float a);
+-void GL_PopCanvasColor (void);
++void Draw_SetCanvas (canvastype newcanvas);
++void Draw_SetCanvasColor (float r, float g, float b, float a);
++void Draw_PushCanvasColor (float r, float g, float b, float a);
++void Draw_PopCanvasColor (void);
+ 
+diff --git a/Quake/gl_draw.c b/Quake/gl_draw.c
+index 489c0e6..e6b0fc1 100644
+--- a/Quake/gl_draw.c
++++ b/Quake/gl_draw.c
+@@ -111,8 +111,2 @@ typedef struct
+ 
+-typedef struct guivertex_t {
+-	float		pos[2];
+-	float		uv[2];
+-	byte		color[4];
+-} guivertex_t;
+-
+ #define MAX_BATCH_QUADS 2048
+@@ -121,3 +115,2 @@ static int numbatchquads = 0;
+ static guivertex_t batchverts[4 * MAX_BATCH_QUADS];
+-static GLushort batchindices[6 * MAX_BATCH_QUADS];
+ 
+@@ -539,4 +532,2 @@ void Draw_Init (void)
+ {
+-	int i;
+-
+ 	Cvar_RegisterVariable (&scr_conalpha);
+@@ -544,13 +535,2 @@ void Draw_Init (void)
+ 
+-	// init quad indices
+-	for (i = 0; i < MAX_BATCH_QUADS; i++)
+-	{
+-		batchindices[i*6 + 0] = i*4 + 0;
+-		batchindices[i*6 + 1] = i*4 + 1;
+-		batchindices[i*6 + 2] = i*4 + 2;
+-		batchindices[i*6 + 3] = i*4 + 0;
+-		batchindices[i*6 + 4] = i*4 + 2;
+-		batchindices[i*6 + 5] = i*4 + 3;
+-	}
+-
+ 	// clear scrap and allocate gltextures
+@@ -585,5 +565,2 @@ void Draw_Flush (void)
+ {
+-	GLuint buf;
+-	GLbyte *ofs;
+-
+ 	if (!numbatchquads)
+@@ -594,15 +571,3 @@ void Draw_Flush (void)
+ 
+-	GL_UseProgram (glprogs.gui);
+-	GL_SetState (glcanvas.blendmode | GLS_NO_ZTEST | GLS_NO_ZWRITE | GLS_CULL_NONE | GLS_ATTRIBS(3));
+-	GL_Bind (GL_TEXTURE0, glcanvas.texture);
+-
+-	GL_Upload (GL_ARRAY_BUFFER, batchverts, sizeof(batchverts[0]) * 4 * numbatchquads, &buf, &ofs);
+-	GL_BindBuffer (GL_ARRAY_BUFFER, buf);
+-	GL_VertexAttribPointerFunc (0, 2, GL_FLOAT, GL_FALSE, sizeof(batchverts[0]), ofs + offsetof(guivertex_t, pos));
+-	GL_VertexAttribPointerFunc (1, 2, GL_FLOAT, GL_FALSE, sizeof(batchverts[0]), ofs + offsetof(guivertex_t, uv));
+-	GL_VertexAttribPointerFunc (2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(batchverts[0]), ofs + offsetof(guivertex_t, color));
+-
+-	GL_Upload (GL_ELEMENT_ARRAY_BUFFER, batchindices, sizeof(batchindices[0]) * 6 * numbatchquads, &buf, &ofs);
+-	GL_BindBuffer (GL_ELEMENT_ARRAY_BUFFER, buf);
+-	glDrawElements (GL_TRIANGLES, numbatchquads * 6, GL_UNSIGNED_SHORT, ofs);
++	IW_DrawQuads (glcanvas.texture ? glcanvas.texture->handle : 0, glcanvas.blendmode, batchverts, numbatchquads);
+ 
+@@ -642,3 +607,3 @@ GL_SetCanvasColor
+ */
+-void GL_SetCanvasColor (float r, float g, float b, float a)
++void Draw_SetCanvasColor (float r, float g, float b, float a)
+ {
+@@ -657,7 +622,7 @@ GL_PushCanvasColor
+ */
+-void GL_PushCanvasColor (float r, float g, float b, float a)
++void Draw_PushCanvasColor (float r, float g, float b, float a)
+ {
+ 	if (++glcanvas.colorstacktop >= (int) Q_COUNTOF (glcanvas.colorstack))
+-		Sys_Error ("GL_PushCanvasColor: overflow");
+-	GL_SetCanvasColor (r, g, b, a);
++		Sys_Error ("Draw_PushCanvasColor: overflow");
++	Draw_SetCanvasColor (r, g, b, a);
+ }
+@@ -669,6 +634,6 @@ GL_PopCanvasColor
+ */
+-void GL_PopCanvasColor (void)
++void Draw_PopCanvasColor (void)
+ {
+ 	if (--glcanvas.colorstacktop < 0)
+-		Sys_Error ("GL_PopCanvasColor: underflow");
++		Sys_Error ("Draw_PopCanvasColor: underflow");
+ }
+@@ -856,5 +821,5 @@ void Draw_SubPic (float x, float y, float w, float h, qpic_t *pic, float s1, flo
+ 	if (rgb)
+-		GL_PushCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
++		Draw_PushCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
+ 	else
+-		GL_PushCanvasColor (1.f, 1.f, 1.f, alpha);
++		Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha);
+ 
+@@ -866,3 +831,3 @@ void Draw_SubPic (float x, float y, float w, float h, qpic_t *pic, float s1, flo
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ }
+@@ -909,3 +874,3 @@ void Draw_ConsoleBackground (void)
+ 
+-	GL_SetCanvas (CANVAS_CONSOLE); //in case this is called from weird places
++	Draw_SetCanvas (CANVAS_CONSOLE);
+ 
+@@ -913,5 +878,5 @@ void Draw_ConsoleBackground (void)
+ 	{
+-		GL_PushCanvasColor (luma, luma, luma, alpha);
++		Draw_PushCanvasColor (luma, luma, luma, alpha);
+ 		Draw_Pic (0, 0, pic);
+-		GL_PopCanvasColor ();
++		Draw_PopCanvasColor ();
+ 	}
+@@ -936,3 +901,3 @@ void Draw_TileClear (int x, int y, int w, int h)
+ 
+-	GL_PushCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_PushCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 
+@@ -951,3 +916,3 @@ void Draw_TileClear (int x, int y, int w, int h)
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ }
+@@ -968,3 +933,3 @@ void Draw_FillEx (float x, float y, float w, float h, const float *rgb, float al
+ 
+-	GL_PushCanvasColor (rgb[0], rgb[1], rgb[2], alpha); //johnfitz -- added alpha
++	Draw_PushCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
+ 	Draw_SetTexture (whitetexture);
+@@ -977,3 +942,3 @@ void Draw_FillEx (float x, float y, float w, float h, const float *rgb, float al
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ }
+@@ -1042,3 +1007,3 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 		/* first pass */
+-		Draw_SetBlending (GLS_BLEND_MULTIPLY);
++		Draw_SetBlending (IW_MULTIPLY);
+ 		s = 1.f - CLAMP (0.f, alpha, 0.5f) * 2.f;
+@@ -1047,3 +1012,3 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 		clr[2] = LERP (0.13f, 1.f, s);
+-		GL_PushCanvasColor (clr[0], clr[1], clr[2], 1.f);
++		Draw_PushCanvasColor (clr[0], clr[1], clr[2], 1.f);
+ 		verts = Draw_AllocQuad ();
+@@ -1054,6 +1019,6 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 		/* second pass */
+-		Draw_SetBlending (GLS_BLEND_ALPHA);
++		Draw_SetBlending (IW_ALPHA);
+ 		s = CLAMP (0.f, alpha, 1.f);
+ 		s = (sqrt (s) + s) * 0.5f;	// ~0.6 with scr_menubgalpha 0.5
+-		GL_SetCanvasColor (0.095f, 0.08f, 0.045f, s);
++		Draw_SetCanvasColor (0.095f, 0.08f, 0.045f, s);
+ 	}
+@@ -1074,5 +1039,5 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 		{
+-			Draw_SetBlending (GLS_BLEND_MULTIPLY);
++			Draw_SetBlending (IW_MULTIPLY);
+ 			s = 2.f - q_min (1.f, alpha) * 2.f;
+-			GL_PushCanvasColor (s, s, s, 1.f);
++			Draw_PushCanvasColor (s, s, s, 1.f);
+ 		}
+@@ -1080,5 +1045,5 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 		{
+-			Draw_SetBlending (GLS_BLEND_ALPHA);
++			Draw_SetBlending (IW_ALPHA);
+ 			s = q_max (0.f, alpha) * 2.f;
+-			GL_PushCanvasColor (0.f, 0.f, 0.f, s);
++			Draw_PushCanvasColor (0.f, 0.f, 0.f, s);
+ 		}
+@@ -1088,4 +1053,4 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 		Draw_SetTexture (whitetexture);
+-		Draw_SetBlending (GLS_BLEND_ALPHA);
+-		GL_PushCanvasColor (0.f, 0.f, 0.f, alpha);
++		Draw_SetBlending (IW_ALPHA);
++		Draw_PushCanvasColor (0.f, 0.f, 0.f, alpha);
+ 	}
+@@ -1098,4 +1063,4 @@ void Draw_PartialFadeScreen (float x0, float x1, float y0, float y1, float alpha
+ 
+-	Draw_SetBlending (GLS_BLEND_ALPHA);
+-	GL_PopCanvasColor ();
++	Draw_SetBlending (IW_ALPHA);
++	Draw_PopCanvasColor ();
+ 
+@@ -1141,4 +1106,3 @@ void Draw_SetClipRect (float x, float y, float width, float height)
+ 	Draw_Flush ();
+-	glEnable (GL_SCISSOR_TEST);
+-	glScissor (x, y2, x2 - x, y - y2);
++	IW_Clip (& (vrect_t){x, y2, x2 - x, y - y2});
+ }
+@@ -1153,3 +1117,3 @@ void Draw_ResetClipping (void)
+ 	Draw_Flush ();
+-	glDisable (GL_SCISSOR_TEST);
++	IW_Clip (NULL);
+ }
+@@ -1287,3 +1251,3 @@ GL_SetCanvas -- johnfitz -- support various canvas types
+ */
+-void GL_SetCanvas (canvastype newcanvas)
++void Draw_SetCanvas (canvastype newcanvas)
+ {
+@@ -1302,3 +1266,3 @@ GL_Set2D
+ */
+-void GL_Set2D (void)
++void Draw_Set2D (void)
+ {
+@@ -1306,7 +1270,6 @@ void GL_Set2D (void)
+ 	glcanvas.texture = NULL;
+-	glcanvas.blendmode = GLS_BLEND_ALPHA;
++	glcanvas.blendmode = IW_ALPHA;
+ 	glcanvas.colorstacktop = 0;
+-	glViewport (glx, gly, glwidth, glheight);
+-	GL_SetCanvas (CANVAS_DEFAULT);
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvas (CANVAS_DEFAULT);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ }
+diff --git a/Quake/gl_mesh.c b/Quake/gl_mesh.c
+index 0c7da1a..89ef826 100644
+--- a/Quake/gl_mesh.c
++++ b/Quake/gl_mesh.c
+@@ -44,3 +44,3 @@ Original code by MH from RMQEngine
+ */
+-void GL_MakeAliasModelDisplayLists (qmodel_t *aliasmodel, aliashdr_t *paliashdr)
++void Mesh_PrepareAlias (qmodel_t *aliasmodel, aliashdr_t *paliashdr)
+ {
+@@ -119,3 +119,3 @@ void GL_MakeAliasModelDisplayLists (qmodel_t *aliasmodel, aliashdr_t *paliashdr)
+ 	// upload immediately
+-	GLMesh_LoadVertexBuffer (aliasmodel, pheader);
++	Mesh_LoadVertexBuffer (aliasmodel, pheader);
+ }
+@@ -131,3 +131,3 @@ Original code by MH from RMQEngine
+ */
+-void GLMesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
++void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ {
+@@ -171,3 +171,3 @@ void GLMesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 
+-	totalvbosize = GL_AlignSSBO (totalvbosize);
++	totalvbosize = IW_AlignMesh (totalvbosize);
+ 	if (mainhdr->poseverttype == PV_QUAKE1 || mainhdr->poseverttype == PV_MD3)
+@@ -266,3 +266,3 @@ void GLMesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 		// copy bone poses
+-		vertofs = GL_AlignSSBO (vertofs);
++		vertofs = IW_AlignMesh (vertofs);
+ 		for (hdr = mainhdr; hdr; hdr = Mod_NextSurface (hdr))
+@@ -272,3 +272,3 @@ void GLMesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 
+-	vertofs = GL_AlignSSBO (vertofs);
++	vertofs = IW_AlignMesh (vertofs);
+ 
+@@ -296,8 +296,8 @@ void GLMesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 	// upload indexes buffer
+-	GL_DeleteBuffer (m->meshindexesvbo);
+-	m->meshindexesvbo = GL_CreateBuffer (GL_ELEMENT_ARRAY_BUFFER, GL_STATIC_DRAW, va ("%s indices", m->name), numindexes * sizeof (unsigned short), ebodata);
++	IW_Release (m->meshindexesvbo);
++	m->meshindexesvbo = IW_Buffer (IW_INDICES, numindexes * sizeof (unsigned short), ebodata);
+ 
+ 	// upload vertexes buffer
+-	GL_DeleteBuffer (m->meshvbo);
+-	m->meshvbo = GL_CreateBuffer (GL_ARRAY_BUFFER, GL_STATIC_DRAW, va ("%s vertices", m->name), totalvbosize, vbodata);
++	IW_Release (m->meshvbo);
++	m->meshvbo = IW_Buffer (IW_VERTICES, totalvbosize, vbodata);
+ 
+@@ -306,55 +306 @@ void GLMesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ }
+-
+-/*
+-================
+-GLMesh_LoadVertexBuffers
+-
+-Loop over all precached alias models, and upload each one to a VBO.
+-================
+-*/
+-void GLMesh_LoadVertexBuffers (void)
+-{
+-	int j;
+-	qmodel_t *m;
+-	aliashdr_t *hdr;
+-
+-	for (j = 1; j < MAX_MODELS; j++)
+-	{
+-		if (!(m = cl.model_precache[j])) break;
+-		if (m->type != mod_alias) continue;
+-
+-		hdr = (aliashdr_t *) Mod_Extradata (m);
+-		
+-		GLMesh_LoadVertexBuffer (m, hdr);
+-	}
+-}
+-
+-/*
+-================
+-GLMesh_DeleteVertexBuffers
+-
+-Delete VBOs for all loaded alias models
+-================
+-*/
+-void GLMesh_DeleteVertexBuffers (void)
+-{
+-	int j;
+-	qmodel_t *m;
+-	
+-	if (isDedicated)
+-		return;
+-
+-	for (j = 1; j < MAX_MODELS; j++)
+-	{
+-		if (!(m = cl.model_precache[j])) break;
+-		if (m->type != mod_alias) continue;
+-		
+-		GL_DeleteBuffersFunc (1, &m->meshvbo);
+-		m->meshvbo = 0;
+-
+-		GL_DeleteBuffersFunc (1, &m->meshindexesvbo);
+-		m->meshindexesvbo = 0;
+-	}
+-	
+-	GL_ClearBufferBindings ();
+-}
+diff --git a/Quake/gl_model.c b/Quake/gl_model.c
+index f5b7d51..ef3653d 100644
+--- a/Quake/gl_model.c
++++ b/Quake/gl_model.c
+@@ -54,2 +54,15 @@ static int		mod_numknown;
+ 
++void Mesh_DeleteVertexBuffers (void)
++{
++	for (int i = 0; i < mod_numknown; ++i)
++	{
++		qmodel_t *m = &mod_known[i];
++		if (m->type != mod_alias)
++			continue;
++		IW_Release (m->meshvbo);
++		IW_Release (m->meshindexesvbo);
++		m->meshvbo = m->meshindexesvbo = 0;
++	}
++}
++
+ texture_t	*r_notexture_mip; //johnfitz -- moved here from r_main.c
+@@ -67,3 +80,3 @@ static void R_ENHANCEDMODELS_f (cvar_t *cvar)
+ 	//ericw -- free alias model VBOs
+-	GLMesh_DeleteVertexBuffers ();
++	Mesh_DeleteVertexBuffers ();
+ 
+@@ -282,3 +295,3 @@ void Mod_ResetAll (void)
+ 	//ericw -- free alias model VBOs
+-	GLMesh_DeleteVertexBuffers ();
++	Mesh_DeleteVertexBuffers ();
+ 
+@@ -3489,3 +3502,3 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 	//
+-	GL_MakeAliasModelDisplayLists (mod, pheader);
++	Mesh_PrepareAlias (mod, pheader);
+ 
+@@ -4479,3 +4492,3 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 
+-	GLMesh_LoadVertexBuffer (mod, outhdr);
++	Mesh_LoadVertexBuffer (mod, outhdr);
+ 
+@@ -5176,3 +5189,3 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+ 
+-	GLMesh_LoadVertexBuffer (mod, mainhdr);
++	Mesh_LoadVertexBuffer (mod, mainhdr);
+ 	Mod_CalcAliasBounds (mainhdr);
+diff --git a/Quake/gl_model.h b/Quake/gl_model.h
+index 6c89165..202b862 100644
+--- a/Quake/gl_model.h
++++ b/Quake/gl_model.h
+@@ -509,4 +509,4 @@ typedef struct qmodel_s
+ 
+-	GLuint		meshvbo;
+-	GLuint		meshindexesvbo;
++	uint32_t		meshvbo;
++	uint32_t		meshindexesvbo;
+ 
+diff --git a/Quake/gl_screen.c b/Quake/gl_screen.c
+index ec237be..24f98bf 100644
+--- a/Quake/gl_screen.c
++++ b/Quake/gl_screen.c
+@@ -268,5 +268,5 @@ static void SCR_DrawCenterStringBG (int y, float alpha)
+ 		x = (320 - len * 8) / 2;
+-		GL_PushCanvasColor (1.f, 1.f, 1.f, alpha * scr_menubgalpha.value);
++		Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha * scr_menubgalpha.value);
+ 		M_DrawTextBox (x - 8, y - 12, len, lines + 1);
+-		GL_PopCanvasColor ();
++		Draw_PopCanvasColor ();
+ 		break;
+@@ -297,3 +297,3 @@ void SCR_DrawCenterString (void) //actually do the drawing
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+@@ -315,3 +315,3 @@ void SCR_DrawCenterString (void) //actually do the drawing
+ 
+-	GL_PushCanvasColor (1.f, 1.f, 1.f, alpha);
++	Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha);
+ 
+@@ -351,3 +351,3 @@ void SCR_DrawCenterString (void) //actually do the drawing
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ }
+@@ -774,3 +774,3 @@ static void SCR_DrawFPS (void)
+ 			if (SCR_IsClockVisible ()) y += 8; //make room for clock
+-			GL_SetCanvas (CANVAS_TOPRIGHT);
++			Draw_SetCanvas (CANVAS_TOPRIGHT);
+ 		}
+@@ -781,3 +781,3 @@ static void SCR_DrawFPS (void)
+ 			if (SCR_IsClockVisible ()) y -= 8; //make room for clock
+-			GL_SetCanvas (CANVAS_BOTTOMRIGHT);
++			Draw_SetCanvas (CANVAS_BOTTOMRIGHT);
+ 		}
+@@ -826,3 +826,3 @@ static void SCR_DrawSpeed (void)
+ 			sprintf (str, "%d", (int) display_speed);
+-			GL_SetCanvas (CANVAS_CROSSHAIR);
++			Draw_SetCanvas (CANVAS_CROSSHAIR);
+ 			y = CLAMP (glcanvas.top, 4.f + scr_showspeed_ofs.value, glcanvas.bottom - 8.f);
+@@ -864,3 +864,3 @@ static void SCR_DrawClock (void)
+ 	{
+-		GL_SetCanvas (CANVAS_BOTTOMRIGHT);
++		Draw_SetCanvas (CANVAS_BOTTOMRIGHT);
+ 		Draw_String (320 - (strlen(str)<<3), 200 - 8, str);
+@@ -869,3 +869,3 @@ static void SCR_DrawClock (void)
+ 	{
+-		GL_SetCanvas (CANVAS_TOPRIGHT);
++		Draw_SetCanvas (CANVAS_TOPRIGHT);
+ 		Draw_String (320 - 16 - (strlen(str)<<3), 8, str);
+@@ -940,3 +940,3 @@ static void SCR_DrawDemoControls (void)
+ 	{
+-		GL_SetCanvas (CANVAS_MENU);
++		Draw_SetCanvas (CANVAS_MENU);
+ 		y = LERP (glcanvas.bottom, glcanvas.top, 0.125f) + 8;
+@@ -945,3 +945,3 @@ static void SCR_DrawDemoControls (void)
+ 	{
+-		GL_SetCanvas (CANVAS_SBAR);
++		Draw_SetCanvas (CANVAS_SBAR);
+ 		y = glcanvas.bottom - 68;
+@@ -951,5 +951,5 @@ static void SCR_DrawDemoControls (void)
+ 	// Draw status box background
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, scr_sbaralpha.value);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, scr_sbaralpha.value);
+ 	M_DrawTextBox (x - 8, y - 8, TIMEBAR_CHARS, 1);
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 
+@@ -1005,5 +1005,5 @@ static void SCR_DrawDemoControls (void)
+ 	// so if our length is odd we pad by half a character on each side
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, scr_sbaralpha.value);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, scr_sbaralpha.value);
+ 	M_DrawTextBox (x - 8 - (len & 1) * 8 / 2, y - 8, len + (len & 1), 1);
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 	Draw_String (x, y, str);
+@@ -1025,3 +1025,3 @@ static void SCR_DrawDevStats (void)
+ 
+-	GL_SetCanvas (CANVAS_BOTTOMLEFT);
++	Draw_SetCanvas (CANVAS_BOTTOMLEFT);
+ 
+@@ -1082,3 +1082,3 @@ static void SCR_DrawTurtle (void)
+ 
+-	GL_SetCanvas (CANVAS_DEFAULT); //johnfitz
++	Draw_SetCanvas (CANVAS_DEFAULT);
+ 
+@@ -1099,3 +1099,3 @@ static void SCR_DrawNet (void)
+ 
+-	GL_SetCanvas (CANVAS_DEFAULT); //johnfitz
++	Draw_SetCanvas (CANVAS_DEFAULT);
+ 
+@@ -1129,4 +1129,4 @@ static void SCR_DrawPause (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
+-	GL_PushCanvasColor (1.f, 1.f, 1.f, alpha);
++	Draw_SetCanvas (CANVAS_MENU);
++	Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha);
+ 
+@@ -1135,3 +1135,3 @@ static void SCR_DrawPause (void)
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ 
+@@ -1152,3 +1152,3 @@ static void SCR_DrawLoading (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+@@ -1172,3 +1172,3 @@ static void SCR_DrawSaving (void)
+ 
+-	GL_SetCanvas (CANVAS_TOPRIGHT);
++	Draw_SetCanvas (CANVAS_TOPRIGHT);
+ 
+@@ -1197,3 +1197,3 @@ static void SCR_DrawCrosshair (void)
+ 
+-	GL_SetCanvas (CANVAS_CROSSHAIR);
++	Draw_SetCanvas (CANVAS_CROSSHAIR);
+ 	Draw_Character(-4, -4, crosshair_char);
+@@ -1396,3 +1396,3 @@ static void SCR_DrawEdictInfo (void)
+ 
+-	GL_SetCanvas (CANVAS_INFO);
++	Draw_SetCanvas (CANVAS_INFO);
+ 	SCR_SetupProjToCanvasMap (&proj2canvas);
+@@ -1842,4 +1842,8 @@ static void SCR_ScreenShot_f (void)
+ 
+-	glPixelStorei (GL_PACK_ALIGNMENT, 1);/* for widths that aren't a multiple of 4 */
+-	glReadPixels (glx, gly, glwidth, glheight, GL_RGB, GL_UNSIGNED_BYTE, buffer);
++	if (!IW_ReadRGB (buffer, glwidth, glheight))
++	{
++		free (buffer);
++		Con_Printf ("No framebuffer available.\n");
++		return;
++	}
+ 
+@@ -1974,3 +1978,3 @@ static void SCR_DrawNotifyString (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+@@ -2133,3 +2137,3 @@ void SCR_UpdateScreen (void)
+ 
+-	GL_BeginRendering (&glx, &gly, &glwidth, &glheight);
++	IW_BeginFrame (&glx, &gly, &glwidth, &glheight);
+ 
+@@ -2151,5 +2155,3 @@ void SCR_UpdateScreen (void)
+ 
+-	GL_BeginGroup ("2D");
+-
+-	GL_Set2D ();
++	Draw_Set2D ();
+ 
+@@ -2205,5 +2207,3 @@ void SCR_UpdateScreen (void)
+ 
+-	GL_EndGroup ();
+-
+-	GL_EndRendering ();
++	IW_EndFrame ();
+ }
+diff --git a/Quake/gl_texmgr.h b/Quake/gl_texmgr.h
+index 96f144d..6b58194 100644
+--- a/Quake/gl_texmgr.h
++++ b/Quake/gl_texmgr.h
+@@ -58,5 +58,3 @@ typedef struct gltexture_s {
+ //managed by texture manager
+-	GLenum			target;
+-	GLuint			texnum;
+-	GLuint64		bindless_handle;
++	uint32_t handle;
+ 	struct gltexture_s	*next;
+@@ -93,3 +91,3 @@ extern unsigned int d_8to24table_conchars[256];
+ 
+-extern GLint gl_max_texture_size;
++
+ 
+@@ -163,10 +161,2 @@ int TexMgr_PadConditional (int s);
+ 
+-// TEXTURE BINDING & TEXTURE UNIT SWITCHING
+-
+-qboolean GL_Bind (GLenum texunit, gltexture_t *texture);
+-qboolean GL_BindNative (GLenum texunit, GLenum type, GLuint handle);
+-void GL_BindTextures (GLuint first, GLsizei count, gltexture_t **textures);
+-void GL_DeleteNativeTexture (GLuint texnum);
+-void GL_ClearBindings (void);
+-
+ #endif	/* _GL_TEXMAN_H */
+diff --git a/Quake/menu.c b/Quake/menu.c
+index 249da0c..9bf1dc0 100644
+--- a/Quake/menu.c
++++ b/Quake/menu.c
+@@ -362,3 +362,3 @@ static void M_PrintDotFill (int x, int y, const char *text, int cols, qboolean c
+ 
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 0.375f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 0.375f);
+ 	while (cols --> 0)
+@@ -368,3 +368,3 @@ static void M_PrintDotFill (int x, int y, const char *text, int cols, qboolean c
+ 	}
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ }
+@@ -676,5 +676,5 @@ void M_List_DrawSearch (const menulist_t *list, int cx, int cy, int maxlen)
+ 	alpha = CLAMP (0.f, (float) list->search.timeout / SEARCH_FADE_TIMEOUT, 1.f);
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, alpha);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, alpha);
+ 	M_DrawCharacter (cx + (i-ofs)*8, cy, list->search.errtimeout ? 11^128 : 11);
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ }
+@@ -1865,3 +1865,3 @@ void M_Maps_Draw (void)
+ 
+-				GL_SetCanvasColor (1, 1, 1, 0.375f);
++				Draw_SetCanvasColor (1, 1, 1, 0.375f);
+ 				for (/**/; j < namecols; j++)
+@@ -1869,3 +1869,3 @@ void M_Maps_Draw (void)
+ 				if (message)
+-					GL_SetCanvasColor (1, 1, 1, 1);
++					Draw_SetCanvasColor (1, 1, 1, 1);
+ 
+@@ -1875,3 +1875,3 @@ void M_Maps_Draw (void)
+ 				if (!message)
+-					GL_SetCanvasColor (1, 1, 1, 1);
++					Draw_SetCanvasColor (1, 1, 1, 1);
+ 			}
+@@ -2809,8 +2809,3 @@ static void VID_Menu_ChooseNextAA (int dir)
+ {
+-	int samples = framebufs.scene.samples;
+-	if (dir < 0)
+-		samples <<= 1;
+-	else
+-		samples >>= 1;
+-	Cvar_SetValueQuick (&vid_fsaa, CLAMP (1, samples, framebufs.max_samples));
++	Cvar_SetValueQuick (&vid_fsaa, 1);
+ }
+@@ -4043,4 +4038,3 @@ qboolean M_SetSliderValue (int option, float f)
+ 	case OPT_FSAA:
+-		f = Exp2f (floor (f * Log2f (framebufs.max_samples) + 0.5f));
+-		Cvar_SetValueQuick (&vid_fsaa, CLAMP (1, (int)f, framebufs.max_samples));
++	Cvar_SetValueQuick (&vid_fsaa, 1);
+ 		return true;
+@@ -4416,4 +4410,3 @@ static void M_Options_DrawItem (int y, int item)
+ 	case OPT_FSAA:
+-		r = GetLogFraction (framebufs.scene.samples, 1.f, framebufs.max_samples);
+-		M_DrawSlider (x, y, r, framebufs.scene.samples >= 2 ? va("%ix", framebufs.scene.samples) : "Off");
++	M_DrawSlider (x, y, 0, "Off");
+ 		break;
+@@ -4423,3 +4416,3 @@ static void M_Options_DrawItem (int y, int item)
+ 	case OPT_RENDERSCALE:
+-		r = (r_refdef.scale - 1) / (float) (vid.maxscale - 1);
++		r = vid.maxscale > 1 ? (r_refdef.scale - 1) / (float) (vid.maxscale - 1) : 0;
+ 		M_DrawSlider (x, y, r, r_refdef.scale >= 2 ? va("1/%i", r_refdef.scale) : "Off");
+@@ -4427,3 +4420,3 @@ static void M_Options_DrawItem (int y, int item)
+ 	case OPT_ANISO:
+-		r = GetLogFraction (gl_texfilter.anisotropy, 1.f, gl_max_anisotropy);
++		r = gl_max_anisotropy > 1 ? GetLogFraction (gl_texfilter.anisotropy, 1.f, gl_max_anisotropy) : 0;
+ 		M_DrawSlider (x, y, r, gl_texfilter.anisotropy >= 2.f ? va("%ix", (int)gl_texfilter.anisotropy) : "Off");
+@@ -4631,3 +4624,3 @@ static void M_Options_DrawFadeScreen (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU);
++	Draw_SetCanvas (CANVAS_MENU);
+ 	y0 = glcanvas.top;
+@@ -4678,3 +4671,3 @@ void M_Options_Draw (void)
+ 	alpha *= alpha;
+-	GL_PushCanvasColor (1.f, 1.f, 1.f, alpha);
++	Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha);
+ 
+@@ -4710,3 +4703,3 @@ void M_Options_Draw (void)
+ 			float val = enabled ? 1.f : 0.375f;
+-			GL_SetCanvasColor (val, val, val, alpha);
++			Draw_SetCanvasColor (val, val, val, alpha);
+ 			wasenabled = enabled;
+@@ -4715,3 +4708,3 @@ void M_Options_Draw (void)
+ 		if (isolated)
+-			GL_PushCanvasColor (1.f, 1.f, 1.f, 1.f);
++			Draw_PushCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 
+@@ -4724,3 +4717,3 @@ void M_Options_Draw (void)
+ 		if (isolated)
+-			GL_PopCanvasColor ();
++			Draw_PopCanvasColor ();
+ 
+@@ -4729,3 +4722,3 @@ void M_Options_Draw (void)
+ 
+-	GL_PopCanvasColor ();
++	Draw_PopCanvasColor ();
+ 
+@@ -4733,5 +4726,5 @@ void M_Options_Draw (void)
+ 	{
+-		GL_PushCanvasColor (1.f, 1.f, 1.f, alpha);
++		Draw_PushCanvasColor (1.f, 1.f, 1.f, alpha);
+ 		M_DrawQuitMessage ();
+-		GL_PopCanvasColor ();
++		Draw_PopCanvasColor ();
+ 	}
+@@ -5263,5 +5256,5 @@ void M_Keys_Draw (void)
+ 				{
+-					GL_SetCanvasColor (1.f, 1.f, 1.f, 0.375f);
++					Draw_SetCanvasColor (1.f, 1.f, 1.f, 0.375f);
+ 					print_fn (x, y, ",");
+-					GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++					Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 					x += 16;
+@@ -5276,6 +5269,6 @@ void M_Keys_Draw (void)
+ 				if (!active)
+-					GL_SetCanvasColor (1.f, 1.f, 1.f, 0.375f);
++					Draw_SetCanvasColor (1.f, 1.f, 1.f, 0.375f);
+ 				hint = (bind_grab && i == keysmenu.list.cursor && Key_GetGamepadAltModifierState()) ? "Alt-???" : "???";
+ 				print_fn (x, y, hint);
+-				GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++				Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ 			}
+@@ -6793,3 +6786,3 @@ void M_Mods_Draw (void)
+ 
+-				GL_SetCanvasColor (1, 1, 1, 0.375f);
++				Draw_SetCanvasColor (1, 1, 1, 0.375f);
+ 				for (/**/; j < namecols; j++)
+@@ -6797,3 +6790,3 @@ void M_Mods_Draw (void)
+ 				if (message)
+-					GL_SetCanvasColor (1, 1, 1, 1);
++					Draw_SetCanvasColor (1, 1, 1, 1);
+ 
+@@ -6803,3 +6796,3 @@ void M_Mods_Draw (void)
+ 				if (!message)
+-					GL_SetCanvasColor (1, 1, 1, 1);
++					Draw_SetCanvasColor (1, 1, 1, 1);
+ 			}
+@@ -7249,3 +7242,3 @@ void M_Draw (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+diff --git a/Quake/pr_cmds.c b/Quake/pr_cmds.c
+index f278635..5d52eca 100644
+--- a/Quake/pr_cmds.c
++++ b/Quake/pr_cmds.c
+@@ -2151,5 +2151,5 @@ static void PF_cl_drawcharacter(void)
+ 
+-	GL_SetCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
++	Draw_SetCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
+ 	DrawQC_CharacterQuad (pos[0], pos[1], charcode, size[0], size[1]);
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ }
+@@ -2171,3 +2171,3 @@ static void PF_cl_drawrawstring(void)
+ 
+-	GL_SetCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
++	Draw_SetCanvasColor (rgb[0], rgb[1], rgb[2], alpha);
+ 	while ((c = *text++))
+@@ -2177,3 +2177,3 @@ static void PF_cl_drawrawstring(void)
+ 	}
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ }
+@@ -2199,3 +2199,3 @@ static void PF_cl_drawstring(void)
+ 	{
+-		GL_SetCanvasColor (mu.colour[0], mu.colour[1], mu.colour[2], mu.colour[3]);
++		Draw_SetCanvasColor (mu.colour[0], mu.colour[1], mu.colour[2], mu.colour[3]);
+ 		DrawQC_CharacterQuad (x, pos[1], c, size[0], size[1]);
+@@ -2203,3 +2203,3 @@ static void PF_cl_drawstring(void)
+ 	}
+-	GL_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
++	Draw_SetCanvasColor (1.f, 1.f, 1.f, 1.f);
+ }
+diff --git a/Quake/quakedef.h b/Quake/quakedef.h
+index a508532..7551e47 100644
+--- a/Quake/quakedef.h
++++ b/Quake/quakedef.h
+@@ -258,6 +258,4 @@ typedef struct
+ #include <SDL2/SDL.h>
+-#include <SDL2/SDL_opengl.h>
+ #else
+ #include "SDL.h"
+-#include "SDL_opengl.h"
+ #endif
+@@ -290,3 +288,3 @@ typedef struct
+ #include "cdaudio.h"
+-#include "glquake.h"
++#include "frontend.h"
+ 
+diff --git a/Quake/r_part.c b/Quake/r_part.c
+index 2999f8c..9435cf5 100644
+--- a/Quake/r_part.c
++++ b/Quake/r_part.c
+@@ -42,9 +42,2 @@ cvar_t	r_particles = {"r_particles","2", CVAR_ARCHIVE}; //johnfitz
+ 
+-typedef struct particlevert_t {
+-	vec3_t		pos;
+-	GLubyte		color[4];
+-} particlevert_t;
+-
+-static particlevert_t partverts[MAX_PARTICLES];
+-static int numpartverts = 0;
+ 
+@@ -649,114 +642 @@ void CL_RunParticles (void)
+ 
+-/*
+-===============
+-R_FlushParticleBatch
+-===============
+-*/
+-static void R_FlushParticleBatch (void)
+-{
+-	GLuint buf;
+-	GLbyte *ofs;
+-
+-	if (!numpartverts)
+-		return;
+-
+-	GL_Upload (GL_ARRAY_BUFFER, partverts, sizeof(partverts[0]) * numpartverts, &buf, &ofs);
+-	GL_BindBuffer (GL_ARRAY_BUFFER, buf);
+-	GL_VertexAttribPointerFunc (0, 3, GL_FLOAT, GL_FALSE, sizeof(partverts[0]), ofs + offsetof(particlevert_t, pos));
+-	GL_VertexAttribPointerFunc (1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(partverts[0]), ofs + offsetof(particlevert_t, color));
+-
+-	GL_DrawArraysInstancedFunc (GL_TRIANGLE_STRIP, 0, 4, numpartverts);
+-
+-	numpartverts = 0;
+-}
+-
+-/*
+-===============
+-R_DrawParticles_Real -- johnfitz -- moved all non-drawing code to CL_RunParticles
+-===============
+-*/
+-static void R_DrawParticles_Real (qboolean alpha, qboolean showtris)
+-{
+-	particle_t		*p;
+-	particlevert_t	*v;
+-	GLubyte			color[4] = {255, 255, 255, 255}, *c; //johnfitz -- particle transparency
+-	extern	cvar_t	r_particles; //johnfitz
+-	//float			alpha; //johnfitz -- particle transparency
+-	float			scalex, scaley;
+-	qboolean		dither, oit;
+-	int				i;
+-
+-	if (!r_particles.value)
+-		return;
+-
+-	if (!r_numactiveparticles)
+-		return;
+-
+-	// square particles are drawn opaque (avoiding alpha sorting issues)
+-	if (!showtris && alpha != ((int)r_particles.value != 2))
+-		return;
+-
+-	GL_BeginGroup ("Particles");
+-
+-	dither = (softemu == SOFTEMU_COARSE && !showtris);
+-	oit = (alpha && R_GetEffectiveAlphaMode () == ALPHAMODE_OIT);
+-	GL_UseProgram (glprogs.particles[oit][dither]);
+-
+-	// compensate for apparent size of different particle textures
+-	// this bakes in the additional scaling of vup and vright by 1.5f for billboarding,
+-	// then down by 0.25f for quad particles
+-	scalex = scaley = texturescalefactor * 0.375f;
+-	// projection factors (see GL_FrustumMatrix), negated to make things easier in the shader
+-	scalex *=  r_matproj[1*4 + 0]; // -1 / tan (fovx/2)
+-	scaley *= -r_matproj[2*4 + 1]; // -1 / tan (fovy/2)
+-	GL_Uniform3fFunc (0, scalex, scaley, uvscale);
+-
+-	if (alpha)
+-		GL_SetState (GLS_BLEND_ALPHA_OIT | GLS_NO_ZWRITE | GLS_CULL_NONE | GLS_ATTRIBS (2) | GLS_INSTANCED_ATTRIBS (2));
+-	else
+-		GL_SetState (GLS_BLEND_OPAQUE | GLS_CULL_NONE | GLS_ATTRIBS (2) | GLS_INSTANCED_ATTRIBS (2));
+-
+-	numpartverts = 0;
+-	for (i = 0, p = particles; i < r_numactiveparticles; i++, p++)
+-	{
+-		if (numpartverts == countof(partverts))
+-			R_FlushParticleBatch ();
+-
+-		v = &partverts[numpartverts++];
+-		VectorCopy (p->org, v->pos);
+-
+-		//johnfitz -- particle transparency and fade out
+-		c = showtris ? color : (GLubyte *) &d_8to24table[(int)p->color];
+-		*(uint32_t*)&v->color = *(uint32_t*)c;
+-		v->color[0] = c[0];
+-		v->color[1] = c[1];
+-		v->color[2] = c[2];
+-		//alpha = CLAMP(0, p->die + 0.5 - cl.time, 1);
+-		v->color[3] = c[3]; //(int)(alpha * 255);
+-		//johnfitz
+-	}
+-
+-	R_FlushParticleBatch ();
+-
+-	GL_EndGroup ();
+-}
+-
+-/*
+-===============
+-R_DrawParticles -- johnfitz -- moved all non-drawing code to CL_RunParticles
+-===============
+-*/
+-void R_DrawParticles (qboolean alpha)
+-{
+-	R_DrawParticles_Real (alpha, false);
+-}
+-/*
+-===============
+-R_DrawParticles_ShowTris -- johnfitz
+-===============
+-*/
+-void R_DrawParticles_ShowTris (void)
+-{
+-	R_DrawParticles_Real (false, true);
+-}
+-
+diff --git a/Quake/sbar.c b/Quake/sbar.c
+index aa2e27d..593d1c1 100644
+--- a/Quake/sbar.c
++++ b/Quake/sbar.c
+@@ -296,5 +296,5 @@ void Sbar_DrawPicAlpha (int x, int y, qpic_t *pic, float alpha)
+ {
+-	GL_SetCanvasColor(1,1,1,alpha);
++	Draw_SetCanvasColor(1,1,1,alpha);
+ 	Draw_Pic (x, y + 24, pic);
+-	GL_SetCanvasColor(1,1,1,1); // ericw -- changed from glColor3f to work around intel 855 bug with "r_oldwater 0" and "scr_sbaralpha 0"
++	Draw_SetCanvasColor(1,1,1,1);
+ }
+@@ -786,3 +786,3 @@ void Sbar_DrawInventoryQW (void)
+ 
+-		GL_SetCanvas (CANVAS_SBAR_QW_INV);
++		Draw_SetCanvas (CANVAS_SBAR_QW_INV);
+ 
+@@ -943,3 +943,3 @@ void Sbar_DrawInventoryQW (void)
+ 	// draw items/powerups with main hud
+-	GL_SetCanvas (CANVAS_SBAR);
++	Draw_SetCanvas (CANVAS_SBAR);
+ 
+@@ -1255,3 +1255,3 @@ static void Sbar_DrawSigils (void)
+ 
+-	GL_SetCanvas (CANVAS_SBAR);
++	Draw_SetCanvas (CANVAS_SBAR);
+ 
+@@ -1621,3 +1621,3 @@ void Sbar_Draw (void)
+ 		sb_updates++;
+-		GL_SetCanvas (CANVAS_CSQC); //johnfitz
++		Draw_SetCanvas (CANVAS_CSQC);
+ 		PR_SwitchQCVM(&cl.qcvm);
+@@ -1650,3 +1650,3 @@ void Sbar_Draw (void)
+ 		{
+-			GL_SetCanvas (CANVAS_SBAR);
++			Draw_SetCanvas (CANVAS_SBAR);
+ 			Sbar_DeathmatchOverlay ();
+@@ -1665,3 +1665,3 @@ void Sbar_Draw (void)
+ 
+-	GL_SetCanvas (CANVAS_DEFAULT); //johnfitz
++	Draw_SetCanvas (CANVAS_DEFAULT);
+ 
+@@ -1688,3 +1688,3 @@ void Sbar_Draw (void)
+ 	{
+-		GL_SetCanvas (CANVAS_SBAR); //johnfitz
++		Draw_SetCanvas (CANVAS_SBAR);
+ 
+@@ -1709,5 +1709,5 @@ void Sbar_Draw (void)
+ 				{
+-					GL_SetCanvas(CANVAS_SBAR_QW_INV);
++					Draw_SetCanvas(CANVAS_SBAR_QW_INV);
+ 					Sbar_DrawFragsQW();
+-					GL_SetCanvas(CANVAS_SBAR);
++					Draw_SetCanvas(CANVAS_SBAR);
+ 				}
+@@ -1774,3 +1774,3 @@ void Sbar_Draw (void)
+ 		{
+-			GL_SetCanvas (CANVAS_SBAR); //johnfitz
++			Draw_SetCanvas (CANVAS_SBAR);
+ 			Sbar_DrawPicAlpha (0, 0, sb_scorebar, scr_sbaralpha.value); //johnfitz -- scr_sbaralpha
+@@ -1781,3 +1781,3 @@ void Sbar_Draw (void)
+ 		{
+-			GL_SetCanvas (CANVAS_SBAR2);
++			Draw_SetCanvas (CANVAS_SBAR2);
+ 
+@@ -1911,3 +1911,3 @@ void Sbar_DeathmatchOverlay (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+@@ -1975,3 +1975,3 @@ void Sbar_DeathmatchOverlay (void)
+ 
+-	GL_SetCanvas (CANVAS_SBAR); //johnfitz
++	Draw_SetCanvas (CANVAS_SBAR);
+ }
+@@ -2066,3 +2066,3 @@ void Sbar_IntermissionOverlay (void)
+ 		float w, h;
+-		GL_SetCanvas (CANVAS_CSQC);
++		Draw_SetCanvas (CANVAS_CSQC);
+ 		PR_SwitchQCVM(&cl.qcvm);
+@@ -2096,3 +2096,3 @@ void Sbar_IntermissionOverlay (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+@@ -2138,3 +2138,3 @@ void Sbar_FinaleOverlay (void)
+ 
+-	GL_SetCanvas (CANVAS_MENU); //johnfitz
++	Draw_SetCanvas (CANVAS_MENU);
+ 
+diff --git a/Quake/view.c b/Quake/view.c
+index 014a026..5076473 100644
+--- a/Quake/view.c
++++ b/Quake/view.c
+@@ -567,16 +567,3 @@ void V_PolyBlend (void)
+ 	}
+-	else
+-	{
+-		// If we're already rendering to an intermediate FBO (for warp/scale/MSAA)
+-		// then we can apply the color blending when blitting the intermediate texture
+-		// (to save the memory bandwidth an extra full-screen alpha blend would consume)
+-		if (GL_NeedsSceneEffects ())
+-			return;
+-	}
+-
+-	GL_UseProgram (glprogs.viewblend);
+-	GL_SetState (GLS_BLEND_ALPHA | GLS_NO_ZTEST | GLS_NO_ZWRITE | GLS_CULL_NONE | GLS_ATTRIBS(0));
+-	GL_Uniform4fvFunc (0, 1, v_blend);
+-
+-	glDrawArrays (GL_TRIANGLES, 0, 3);
++	IW_ViewBlend (v_blend);
+ 

@@ -1,0 +1,48 @@
+From 3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa Mon Sep 17 00:00:00 2001
+From: Andrei Drexler <makro@rq3.com>
+Date: Tue, 17 Nov 2026 20:38:33 +0200
+Subject: [PATCH] Fix potential memory corruption in Z_Realloc
+Found by @vittorioromeo.
+
+diff --git a/Quake/zone.c b/Quake/zone.c
+index c2eb600..2f33f73 100644
+--- a/Quake/zone.c
++++ b/Quake/zone.c
+@@ -110,3 +110,3 @@ void Z_Free (void *ptr)
+ 
+-static void *Z_TagMalloc (int size, int tag)
++static void *Z_TagMalloc (int size, int tag, const void *copy, int copysize)
+ {
+@@ -117,2 +117,4 @@ static void *Z_TagMalloc (int size, int tag)
+ 		Sys_Error ("Z_TagMalloc: tried to use a 0 tag");
++	if (copy && copysize && copysize > size)
++		Sys_Error ("Z_TagMalloc: buffer copy overrun (%d > %d)", copysize, size);
+ 
+@@ -139,2 +141,5 @@ static void *Z_TagMalloc (int size, int tag)
+ 
++	if (copy && copy != (byte *)base + sizeof(memblock_t))
++		memmove ((byte *)base + sizeof(memblock_t), copy, copysize);
++
+ //
+@@ -201,3 +206,3 @@ void *Z_Malloc (int size)
+ 	Z_CheckHeap ();	// DEBUG
+-	buf = Z_TagMalloc (size, 1);
++	buf = Z_TagMalloc (size, 1, NULL, 0);
+ 	if (!buf)
+@@ -217,3 +222,2 @@ void *Z_Realloc(void *ptr, int size)
+ 	int old_size;
+-	void *old_ptr;
+ 	memblock_t *block;
+@@ -231,6 +235,5 @@ void *Z_Realloc(void *ptr, int size)
+ 	old_size -= (4 + (int)sizeof(memblock_t));	/* see Z_TagMalloc() */
+-	old_ptr = ptr;
+ 
+ 	Z_Free (ptr);
+-	ptr = Z_TagMalloc (size, 1);
++	ptr = Z_TagMalloc (size, 1, ptr, q_min(old_size, size));
+ 	if (!ptr)
+@@ -238,4 +241,2 @@ void *Z_Realloc(void *ptr, int size)
+ 
+-	if (ptr != old_ptr)
+-		memmove (ptr, old_ptr, q_min(old_size, size));
+ 	if (old_size < size)
