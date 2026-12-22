@@ -55,7 +55,7 @@ fragment float4 sprite_fragment(sprite_varyings in [[stage_in]],
     float4 color = image.sample(filter, in.uv, bias(lodbias));
     if (color.a < 0.666f)
         discard_fragment();
-    return float4(fog(color.rgb, in.place, frame), 1);
+    return float4(dithered(fog(color.rgb, in.place, frame), in.position, frame.fogdata[3] > 0, frame), 1);
 }
 
 vertex particle_varyings particle_vertex(uint id [[vertex_id]], uint which [[instance_id]],
@@ -72,18 +72,25 @@ vertex particle_varyings particle_vertex(uint id [[vertex_id]], uint which [[ins
     return {position, corner, float4(fog(color.rgb, from_eye(place, frame), frame), color.a)};
 }
 
-fragment float4 square_particle_fragment(particle_varyings in [[stage_in]])
+static float3 dust(particle_varyings in, constant gpulightbuffer_t &frame)
 {
-    return float4(in.color.rgb, 1);
+    return dithered(in.color.rgb, in.position, frame.fogdata[3] > 0, frame);
 }
 
-fragment blended round_particle_fragment(particle_varyings in [[stage_in]])
+fragment float4 square_particle_fragment(particle_varyings in [[stage_in]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
+{
+    return float4(dust(in, frame), 1);
+}
+
+fragment blended round_particle_fragment(particle_varyings in [[stage_in]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     float radius = length(in.uv);
     float alpha = in.color.a * saturate((1 - radius) / fwidth(radius));
     if (alpha <= 0)
         discard_fragment();
-    return veil(float4(in.color.rgb, accumulate ? alpha * 0.9f : alpha), in.position);
+    return veil(float4(dust(in, frame), accumulate ? alpha * 0.9f : alpha), in.position);
 }
 
 vertex line_varyings line_vertex(uint id [[vertex_id]],

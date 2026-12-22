@@ -167,7 +167,7 @@ def check_clusters(name, file, shot, lamps):
 
 
 rooms = {"hall": (hall(), BSP29), "dark": (dark(), BSP2), "plain": (plain(), BSP29)}
-setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0", "vid_width 640; vid_height 480; vid_restart"]
+setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 steps, jobs = [*setup], {}
 current, styles, lamps, placed, fullbrights = None, {}, {}, [], True
 

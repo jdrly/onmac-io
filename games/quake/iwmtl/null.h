@@ -30,8 +30,17 @@ typedef struct {
 
 typedef enum { NULL_WEAPON, NULL_VEILS, NULL_RESOLVE } null_step;
 
+typedef struct {
+    unsigned passes, blended, scene;
+    iw_pipeline drawn;
+    vrect_t view, rect;
+    iw_lens lens;
+    gpu_output output;
+} null_frame;
+
 extern null_state null_bound;
-extern unsigned null_samples, null_unsupported;
+extern null_frame null_last;
+extern unsigned null_samples, null_unsupported, null_look;
 typedef struct {
     unsigned image, glow, command, first, count;
     iw_pass pass;

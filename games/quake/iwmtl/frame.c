@@ -16,10 +16,30 @@ static slot resources[IW_RESOURCES];
 static unsigned first_free, next_slot = 1;
 static unsigned retired[IW_FRAMES];
 static uint64_t frame = IW_FRAMES;
-static struct {
+typedef struct {
     unsigned color;
     int width, height;
-} target;
+} color_target;
+static color_target target, scene;
+static struct {
+    vrect_t rect;
+    float time;
+    int scale;
+    qboolean warp, pending;
+} lens;
+static struct {
+    unsigned colors[IW_PALETTE_SIZE];
+    iw_grade grade;
+    softemu_metric_t metric;
+    qboolean palettized;
+} wanted = {.grade = {.gamma = 1, .contrast = 1}};
+static struct {
+    unsigned colors[IW_PALETTE_SIZE];
+    iw_grade grade;
+    softemu_metric_t metric;
+    qboolean remapped;
+} palette;
+static gpu_output final = {.pipeline = IW_PRESENT};
 static struct {
     uint32_t handle;
     size_t size;
@@ -36,7 +56,7 @@ static struct {
     size_t instances;
 } models;
 static qboolean resolved, armed;
-static unsigned samples = 1;
+static unsigned samples = 1, look, built;
 static gpu_skin *skins;
 static unsigned *textures, skin_count;
 static qboolean batching;
@@ -236,10 +256,24 @@ static unsigned reserve(size_t size, size_t alignment, size_t *offset, byte **da
     return index;
 }
 
-static void release_target(void)
+static void release_target(color_target *old)
 {
-    IW_Release(resources[target.color].handle);
-    memset(&target, 0, sizeof(target));
+    IW_Release(resources[old->color].handle);
+    memset(old, 0, sizeof(*old));
+}
+
+static unsigned fit_target(color_target *current, int width, int height)
+{
+    if (width != current->width || height != current->height) {
+        release_target(current);
+        current->color = allocate(IW_COLOR);
+        if (!GPU_CreateTarget(current->color, width, height))
+            Sys_Error("iwmtl: could not create a %dx%d target", width, height);
+        current->width = width;
+        current->height = height;
+    }
+    resources[current->color].used = frame;
+    return current->color;
 }
 
 static void release_outputs(void)
@@ -258,7 +292,12 @@ void IW_Shutdown(void)
 {
     if (iw.in_frame)
         IW_EndFrame(false);
-    release_target();
+    release_target(&target);
+    release_target(&scene);
+    IW_Release(iw.palette);
+    iw.palette = 0;
+    final = (gpu_output){.pipeline = IW_PRESENT};
+    wanted.palettized = false;
     for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
         IW_Release(streams[ring].handle);
     memset(streams, 0, sizeof(streams));
@@ -302,28 +341,53 @@ void IW_SetSamples(float wanted)
     samples = IW_FitSamples(wanted);
 }
 
+void IW_SetLook(softemu_t mode, float banding, float warp)
+{
+    look = IW_Look(mode, banding, warp);
+}
+
+void IW_SetLens(int scale, qboolean warp, float time)
+{
+    if (!iw.in_frame || iw.in_view || scale < 1) {
+        ++iw.errors;
+        return;
+    }
+    lens.scale = scale;
+    lens.warp = warp;
+    lens.time = time;
+}
+
+void IW_SetOutput(const iw_grade *grade, const unsigned *colors, softemu_metric_t metric)
+{
+    if (!iw.in_frame || !grade || (unsigned)metric >= SOFTEMU_METRIC_COUNT) {
+        ++iw.errors;
+        return;
+    }
+    wanted.grade = *grade;
+    wanted.metric = metric;
+    wanted.palettized = colors != NULL;
+    if (colors)
+        memcpy(wanted.colors, colors, sizeof(wanted.colors));
+}
+
 qboolean IW_BeginFrame(int width, int height)
 {
     if (iw.in_frame) {
         ++iw.nested;
         return false;
     }
-    if (samples != iw.samples)
-        GPU_SetSamples(iw.samples = samples);
+    if (samples != iw.samples || look != built)
+        GPU_BuildPipelines(iw.samples = samples, built = look);
     ++frame;
     reclaim(frame % IW_FRAMES);
-    if (width != target.width || height != target.height) {
-        release_target();
-        target.color = allocate(IW_COLOR);
-        if (!GPU_CreateTarget(target.color, width, height))
-            Sys_Error("iwmtl: could not create a %dx%d target", width, height);
-        target.width = width;
-        target.height = height;
-    }
-    resources[target.color].used = frame;
+    if (width != target.width || height != target.height)
+        release_target(&scene);
+    fit_target(&target, width, height);
     iw.in_frame = true;
     iw.streamed = iw.brushes = iw.batched = iw.encoded = iw.models = iw.sprites = iw.particles = iw.lines = 0;
-    iw.layered = resolved = false;
+    iw.layered = iw.composited = resolved = false;
+    memset(&lens, 0, sizeof(lens));
+    lens.scale = 1;
     clip = (vrect_t){.width = width, .height = height};
     memset(&brushes, 0, sizeof(brushes));
     memset(&models, 0, sizeof(models));
@@ -331,13 +395,28 @@ qboolean IW_BeginFrame(int width, int height)
     return true;
 }
 
-static void begin_pass(qboolean layered)
+static void begin_pass(unsigned color, qboolean layered)
 {
-    if (iw.in_pass)
-        return;
     iw.in_pass = true;
     iw.layered = layered;
-    GPU_BeginPass(target.color, layered);
+    GPU_BeginPass(color, layered);
+}
+
+static void composite(const float blend[4])
+{
+    iw_lens view = {lens.warp ? 1.0f / 256 : 0, (float)lens.rect.width / lens.rect.height, lens.time, lens.warp && iw.samples > 1};
+    memcpy(view.blend, blend, sizeof(view.blend));
+    lens.pending = false;
+    iw.in_pass = iw.composited = true;
+    GPU_BeginComposite(target.color, scene.color, &lens.rect, &view);
+}
+
+static void resume_pass(void)
+{
+    if (lens.pending)
+        composite((float[4]){0});
+    else if (!iw.in_pass)
+        begin_pass(target.color, false);
 }
 
 static slot *use(uint32_t handle, iw_resource type)
@@ -351,16 +430,21 @@ static slot *use(uint32_t handle, iw_resource type)
 
 void IW_BeginView(const vrect_t *rect, const float viewproj[16], const gpulightbuffer_t *lights, qboolean layered)
 {
-    if (!iw.in_frame || iw.in_view || !lights || (layered && iw.in_pass) || rect->x < 0 || rect->y < 0 || rect->width <= 0 || rect->height <= 0 ||
+    qboolean distorted = lens.scale > 1 || lens.warp;
+    if (!iw.in_frame || iw.in_view || !lights || lens.pending || ((layered || distorted) && iw.in_pass) || rect->x < 0 || rect->y < 0 || rect->width <= 0 || rect->height <= 0 ||
         rect->x > target.width - rect->width || rect->y > target.height - rect->height) {
         ++iw.errors;
         return;
     }
-    begin_pass(layered);
+    vrect_t area = IW_SceneRect(rect, lens.scale, lens.warp);
+    if (!iw.in_pass)
+        begin_pass(distorted ? fit_target(&scene, area.width, area.height) : target.color, layered);
+    lens.rect = *rect;
+    lens.pending = distorted;
     iw.in_view = true;
     armed = false;
     ++iw.views;
-    GPU_BeginView(rect, viewproj);
+    GPU_BeginView(&area, viewproj);
     if (models.count)
         GPU_BindModels(models.stream, models.instances, models.count);
     if (brushes.call_count) {
@@ -666,12 +750,25 @@ void IW_EndView(void)
     }
     iw.in_view = false;
     GPU_EndView();
+    if (lens.pending) {
+        GPU_EndPass();
+        iw.in_pass = false;
+    }
 }
 
 void IW_ViewBlend(const float rgba[4])
 {
-    if (!iw.in_frame || !rgba)
+    if (!iw.in_frame || iw.in_view || !lens.rect.width || !rgba) {
         ++iw.errors;
+        return;
+    }
+    if (lens.pending) {
+        composite(rgba);
+    } else {
+        iw_lens view = {0};
+        memcpy(view.blend, rgba, sizeof(view.blend));
+        GPU_DrawBlend(&lens.rect, &view);
+    }
     ++iw.blends;
 }
 
@@ -704,10 +801,44 @@ void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices,
     size_t offset;
     unsigned buffer = upload(vertices, count * 4 * sizeof(*vertices), &offset);
     s->used = frame;
-    begin_pass(false);
+    resume_pass();
     GPU_DrawQuads(buffer, offset, s - resources, s->sampler, blend, count, &clip);
     ++iw.batches;
     iw.quads += count;
+}
+
+static void prepare_output(void)
+{
+    const iw_grade *grade = &wanted.grade;
+    final = (gpu_output){.pipeline = IW_OutputPipeline(grade, wanted.palettized), .grade = *grade};
+    if (!wanted.palettized)
+        return;
+    qboolean stale = !iw.palette || wanted.metric != palette.metric || memcmp(wanted.colors, palette.colors, sizeof(palette.colors));
+    if (!iw.palette) {
+        unsigned index = allocate(IW_PALETTE);
+        if (!GPU_CreatePalette(index))
+            Sys_Error("iwmtl: could not create a palette table");
+        iw.palette = resources[index].handle;
+    }
+    final.palette = use(iw.palette, IW_PALETTE) - resources;
+    if (stale) {
+        memcpy(palette.colors, wanted.colors, sizeof(palette.colors));
+        palette.metric = wanted.metric;
+        palette.remapped = false;
+        GPU_InitPalette(final.palette, palette.colors, palette.metric);
+        ++iw.tables;
+    }
+    if (grade->gamma == 1 && grade->contrast == 1 && !grade->blend[3]) {
+        final.colors = palette.colors;
+        return;
+    }
+    if (palette.remapped && grade->gamma == palette.grade.gamma && grade->contrast == palette.grade.contrast &&
+        !memcmp(grade->blend, palette.grade.blend, sizeof(grade->blend)))
+        return;
+    palette.grade = *grade;
+    palette.remapped = true;
+    GPU_RemapPalette(final.palette, palette.colors, grade);
+    ++iw.remaps;
 }
 
 void IW_EndFrame(qboolean present)
@@ -718,8 +849,10 @@ void IW_EndFrame(qboolean present)
     }
     if (iw.in_view)
         IW_EndView();
-    begin_pass(false);
-    if (GPU_End(frame % IW_FRAMES, present))
+    resume_pass();
+    GPU_EndPass();
+    prepare_output();
+    if (GPU_End(frame % IW_FRAMES, target.color, present ? &final : NULL))
         ++iw.presented;
     else if (present)
         ++iw.missed;
@@ -730,7 +863,7 @@ void IW_EndFrame(qboolean present)
 __attribute__((weak)) qboolean IW_ReadRGB(byte *buffer, int width, int height)
 {
     return !iw.in_frame && target.color && width == target.width && height == target.height &&
-        GPU_ReadRGB(buffer);
+        GPU_ReadRGB(target.color, &final, buffer);
 }
 
 qboolean IW_Finish(void)

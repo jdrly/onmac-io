@@ -464,7 +464,7 @@ def enter(view):
     for name in ("menu", "sbar", "con", "crosshair"):
         step(f"scr_{name}scale {view.wanted}")
     step(f"scale {view.density}", size=[view.width, view.height])
-    step("crosshair 0; scr_usekfont 1; scr_centertime 9; con_notifyfade 0; hudstyle 0")
+    step("crosshair 0; scr_usekfont 1; scr_centertime 9; con_notifyfade 0; hudstyle 0; gl_polyblend 0")
     step("hud 0 0 100 0 0 0 0 0 0")
 
 

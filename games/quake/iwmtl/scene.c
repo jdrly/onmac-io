@@ -24,6 +24,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "states.h"
 
+extern cvar_t r_softemu_lightmap_banding, r_softemu_mdl_warp, r_softemu_dither_screen, r_softemu_dither_texture;
 byte *SV_FatPVS(vec3_t org, qmodel_t *worldmodel);
 
 static iw_instance instances[MAX_VISEDICTS + 1];
@@ -37,10 +38,12 @@ typedef struct {
 } brush_pass;
 static brush_pass *passes;
 static unsigned sky_pass, blend_pass;
+static vrect_t lens_rect;
 static struct {
     entity_t *entity;
     unsigned key, order;
 } veiled[MAX_VISEDICTS];
+static const float noise_scale = 9.0f / 255;
 _Static_assert((int)IW_STYLES == MAX_LIGHTSTYLES && (int)IW_LIGHTS == MAX_DLIGHTS, "lights must match the engine");
 _Static_assert((int)IW_SKY_MASK == IW_WORLD_SKY_MASK, "brush passes must follow iw_pipeline");
 
@@ -140,9 +143,56 @@ static void frustum_plane(mplane_t *plane, int axis, float side)
     plane->signbits = (plane->normal[0] < 0) | (plane->normal[1] < 0) << 1 | (plane->normal[2] < 0) << 2;
 }
 
-static void set_frustum(void)
+static void set_lens(int contents, float fov[2])
 {
-    float width = 1 / tanf(DEG2RAD(r_refdef.fov_x) * 0.5f), height = 1 / tanf(DEG2RAD(r_refdef.fov_y) * 0.5f);
+    qboolean forced = M_ForcedUnderwater(), warp = r_waterwarp.value && (forced || cl.forceunderwater || contents == CONTENTS_WATER ||
+        contents == CONTENTS_SLIME || contents == CONTENTS_LAVA);
+    double time = forced ? realtime : cl.time;
+    fov[0] = r_refdef.fov_x;
+    fov[1] = r_refdef.fov_y;
+    if (warp && r_waterwarp.value > 1) {
+        double wave = sin(time * 1.5) * 0.03;
+        fov[0] = atan(tan(DEG2RAD(fov[0]) / 2) * (0.97 + wave)) * 2 / M_PI_DIV_180;
+        fov[1] = atan(tan(DEG2RAD(fov[1]) / 2) * (1.03 - wave)) * 2 / M_PI_DIV_180;
+        warp = false;
+    }
+    IW_SetLens(r_refdef.scale, warp, time);
+    lens_rect = IW_SceneRect(&r_refdef.vrect, r_refdef.scale, warp);
+}
+
+static void set_dither(void)
+{
+    float strength = r_dither.value;
+    r_lightbuffer.screendither = softemu == SOFTEMU_COARSE ? noise_scale * strength * r_softemu_dither_screen.value :
+        softemu == SOFTEMU_OFF ? strength / 255 : 0;
+    r_lightbuffer.texturedither = softemu == SOFTEMU_COARSE && cl.worldmodel->lightdata ?
+        noise_scale * strength * r_softemu_dither_texture.value : 0;
+}
+
+void R_SetupLook(void)
+{
+    IW_SetLook(softemu, r_softemu_lightmap_banding.value, r_softemu_mdl_warp.value);
+}
+
+void R_PostProcess(void)
+{
+    iw_grade grade = {
+        .gamma = vid_gamma.value, .contrast = CLAMP(1.0f, vid_contrast.value, 2.0f), .scale = 1.0f / q_max(r_refdef.scale, 1),
+        .dither = softemu == SOFTEMU_FINE ? noise_scale * r_dither.value * r_softemu_dither_screen.value : 0,
+    };
+    softemu_metric_t metric = CLAMP(0, (int)r_softemu_metric.value, SOFTEMU_METRIC_COUNT - 1);
+    if (r_softemu_metric.value < 0) {
+        qboolean playing = cls.state == ca_connected && cls.signon == SIGNONS && cl.worldmodel;
+        metric = softemu == SOFTEMU_BANDED && playing && !cl.worldmodel->litfile ? SOFTEMU_METRIC_NAIVE : SOFTEMU_METRIC_OKLAB;
+    }
+    if (softemu && gl_polyblend.value && v_blend[3])
+        memcpy(grade.blend, v_blend, sizeof(grade.blend));
+    IW_SetOutput(&grade, softemu ? d_8to24table : NULL, metric);
+}
+
+static void set_frustum(const float fov[2])
+{
+    float width = 1 / tanf(DEG2RAD(fov[0]) * 0.5f), height = 1 / tanf(DEG2RAD(fov[1]) * 0.5f);
     float nearest = CLAMP(0.5f, 12 * q_min(width, height), 4.0f), farthest = q_max(gl_farclip.value, nearest + 1);
     float matrix[16];
     memset(r_matviewproj, 0, sizeof(r_matviewproj));
@@ -168,7 +218,7 @@ static void set_frustum(void)
 
 static void place_lights(void)
 {
-    const vrect_t *rect = &r_refdef.vrect;
+    const vrect_t *rect = &lens_rect;
     float across = (float)IW_CLUSTERS_X / rect->width, down = (float)IW_CLUSTERS_Y / rect->height;
     r_lightbuffer.tiles[0] = across;
     r_lightbuffer.tiles[1] = -down;
@@ -361,8 +411,11 @@ void R_RenderView(void)
     R_AnimateLight();
     Fog_SetupFrame();
     Sky_SetupFrame();
+    float fov[2];
     r_lightbuffer.time = cl.time;
-    set_frustum();
+    set_dither();
+    set_lens(leaf->contents, fov);
+    set_frustum(fov);
     place_lights();
 
     int visedicts = cl_numvisedicts;

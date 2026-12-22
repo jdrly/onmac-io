@@ -292,7 +292,7 @@ for name, version in VERSIONS.items():
             names.append(f"{what}_{name}")
             files[f"maps/{what}_{name}.bsp"] = data
 
-steps = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0", "vid_width 640; vid_height 480; vid_restart"]
+steps = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 groups = {}
 
 

@@ -135,7 +135,7 @@ levels = {
     "murky": (basin(vis=(3, 2)), BSP29),
     "ramp": (ramp(), BSP29),
 }
-setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0", "vid_width 640; vid_height 480; vid_restart"]
+setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 steps, jobs = [*setup], {}
 current, sky, fog, skyfog, alphas, fallback, lit, placed = None, None, Fog(), 0.5, [1, 0, 0, 0], 1, True, {}
 

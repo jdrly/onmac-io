@@ -251,7 +251,7 @@ def run(steps, bare=False):
     return states
 
 
-setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0", "vid_width 320; vid_height 240; vid_restart"]
+setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 320; vid_height 240; vid_restart"]
 steps, checks = [*setup], []
 novis = oldsky = False
 statics, placed, current = {}, {}, None

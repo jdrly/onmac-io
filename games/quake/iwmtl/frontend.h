@@ -141,6 +141,9 @@ void Mesh_PrepareAlias(qmodel_t *model, aliashdr_t *header);
 void Mesh_LoadVertexBuffer(qmodel_t *model, aliashdr_t *header);
 void Mesh_DeleteVertexBuffers(void);
 void Draw_Set2D(void);
+void R_SetupLook(void);
+void R_PostProcess(void);
+extern cvar_t r_dither, r_softemu_metric, r_waterwarp;
 void R_Shutdown(void);
 
 #define LMBLOCK_WIDTH 512
@@ -172,7 +175,7 @@ void R_BuildBModelMarkBuffers(void);
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
 typedef enum {
     IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_DRAWS, IW_BATCH, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR,
-    IW_CLUSTERS
+    IW_CLUSTERS, IW_PALETTE
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
 typedef enum {
@@ -188,6 +191,13 @@ static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, i
     return (linear != 0) | mip << 1 | (clamp != 0) << 3 | (CLAMP(1, anisotropy, IW_MAX_ANISOTROPY) - 1) << 4;
 }
 
+static inline vrect_t IW_SceneRect(const vrect_t *rect, int scale, qboolean warp)
+{
+    if (scale == 1 && !warp)
+        return *rect;
+    return (vrect_t){.width = q_max(rect->width / scale, 1), .height = q_max(rect->height / scale, 1)};
+}
+
 static inline size_t IW_AlignMesh(size_t n) { return (n + 15) & ~(size_t)15; }
 static inline size_t IW_BoneVertSize(int influences) { return influences == 8 ? sizeof(iw_bonevert8) : sizeof(iw_bonevert4); }
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data);
@@ -199,6 +209,9 @@ void IW_Init(SDL_Window *window);
 void IW_Shutdown(void);
 unsigned IW_FitSamples(float wanted);
 void IW_SetSamples(float wanted);
+void IW_SetLook(softemu_t mode, float banding, float warp);
+void IW_SetLens(int scale, qboolean warp, float time);
+void IW_SetOutput(const iw_grade *grade, const unsigned *palette, softemu_metric_t metric);
 qboolean IW_BeginFrame(int width, int height);
 void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices, int count);
 void IW_Clip(const vrect_t *rect);
@@ -208,10 +221,10 @@ qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
     unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
-    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded, models, sprites, particles, lines, samples;
-    uint32_t clusters;
+    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded, models, sprites, particles, lines, samples, tables, remaps;
+    uint32_t clusters, palette;
     size_t streamed;
-    qboolean in_frame, in_pass, in_view, layered, veiling;
+    qboolean in_frame, in_pass, in_view, layered, veiling, composited;
 } iw_stats;
 
 extern iw_stats iw;

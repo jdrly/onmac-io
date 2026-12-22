@@ -470,7 +470,7 @@ def hall():
 TEXTURES["*water"] = bytes(20 + (x // 16) * 6 + (y // 16) * 17 for y in range(64) for x in range(64))
 room = hall()
 modded = quake([indices(99)])
-setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0", "vid_width 640; vid_height 480; vid_restart"]
+setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 steps, jobs, cast, chain = [*setup], {}, {}, []
 look, weapon = Look(), None
 

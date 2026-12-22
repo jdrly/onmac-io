@@ -579,6 +579,36 @@ static qboolean shoot(FILE *json, const char *name, qboolean full)
     return true;
 }
 
+static qboolean post(FILE *json, const char *name)
+{
+    static byte table[IW_TABLE_SIZE * IW_TABLE_SIZE * IW_TABLE_SIZE + IW_PALETTE_SIZE * sizeof(unsigned)];
+    run(1);
+    report(json);
+    report_view(json);
+    fprintf(json, ",\"scale\":%d,\"composited\":%d,\"dither\":[%.9g,%.9g],\"built\":[%u,%u,%u,%u]", r_refdef.scale, iw.composited,
+        r_lightbuffer.screendither, r_lightbuffer.texturedither, iw.pipelines, iw.samplers, iw.tables, iw.remaps);
+    if (iw.palette) {
+        if (!read_palette(iw.palette, table, table + sizeof(table) - IW_PALETTE_SIZE * sizeof(unsigned)))
+            return false;
+        COM_WriteFile(va("%s.palette", name), table, sizeof(table));
+    }
+    return capture(json, name);
+}
+
+static qboolean decode(FILE *json, const char *name)
+{
+    enum srcformat format;
+    int width, height, mark = Hunk_LowMark();
+    const byte *pixels = Image_LoadImage(name, &width, &height, &format);
+    if (!pixels || format != SRC_RGBA)
+        return false;
+    fprintf(json, "\"size\":[%d,%d],", width, height);
+    COM_WriteFile(va("%s.decoded", name), pixels, width * height * 4);
+    Hunk_FreeToLowMark(mark);
+    report(json);
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     char step[256];
@@ -630,6 +660,7 @@ int main(int argc, char **argv)
             run_at(step + 3);
         else if (strncmp(step, "lit ", 4) && strncmp(step, "still ", 6) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
             strncmp(step, "sample ", 7) && strncmp(step, "inspect ", 8) && strncmp(step, "bones ", 6) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
+            strncmp(step, "post ", 5) && strncmp(step, "decode ", 7) &&
             strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
             run(SETTLE);
@@ -640,6 +671,10 @@ int main(int argc, char **argv)
             ok = still(json, step + 6);
         else if (!strncmp(step, "cull ", 5))
             ok = cull(json, step + 5);
+        else if (!strncmp(step, "post ", 5))
+            ok = post(json, step + 5);
+        else if (!strncmp(step, "decode ", 7))
+            ok = decode(json, step + 7);
         else if (!strcmp(step, "bench"))
             ok = bench(json);
         else if (!strncmp(step, "lit ", 4))
