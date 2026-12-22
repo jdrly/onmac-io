@@ -242,6 +242,10 @@ mkdir -p "$box/q1-work"
 code=0; QOM_GAME_DIR="$box/q1-work" APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/q1-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" FIRSTSTART_SKIP_EXEC=1 FIRSTSTART_EXPECT_NO_EXEC=1 "$bin" --drive skip-launcher >"$box/out7d" 2>&1 || code=$?
 ok "skip-launcher: missing prefs.conf in QOM_GAME_DIR short-circuits without spawning script" eval '[[ "$code" == 0 && ! -s "$box/q1-calls" ]]'
 
+print -r -- game=rerelease/id1 >"$box/q1-work/prefs.conf"
+code=0; QOM_GAME_DIR="$box/q1-work" APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/q1-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" FIRSTSTART_SKIP_EXEC=1 FIRSTSTART_EXPECT_NO_EXEC=1 "$bin" --drive skip-launcher >"$box/out7f" 2>&1 || code=$?
+ok "skip-launcher: prefs.conf with only a saved campaign neither hands over nor spawns the script" eval '[[ "$code" == 0 && ! -e "$box/handed" && ! -s "$box/q1-calls" ]]'
+
 mkdir -p "$box/q1-logs"
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" QOM_LOGS="$box/q1-logs" FIRSTSTART_SKIP_EXEC=1 q1_drive skip-launcher >"$box/out7e" 2>&1 || code=$?
 ok "skip-launcher: ready + skip=1 hands over immediately with saved 231 fps, HUD, and debug (-condebug + Q1M_STATS=1000 + Q1M_FLIP_TRACE)" eval '
@@ -353,6 +357,18 @@ extra=(--drive play)
 saved qw 0 1
 open_app launch "" 60
 started_is "app: Play starts QuakeWorld with its own settings" "$(qw_wanted $extra)"
+
+extra=(--drive single)
+saved qw 0 0
+open_app launch rerelease/id1 60
+started_is "app: the game before a repeat launch starts and exits" "$(sp_wanted rerelease/id1 1 $extra)"
+extra=()
+print -r -- game=rerelease/id1 >"$player/prefs.conf"
+for launch in first second; do
+  open_app launch "" 8
+  started_is "app: $launch launch after a game with only a saved campaign starts nothing" ""
+  ok "app: $launch launch after a game with only a saved campaign stays on the window" test "$code" = 142
+done
 
 extra=(--drive single)
 saved qw 0 0
