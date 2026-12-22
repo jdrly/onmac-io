@@ -235,10 +235,16 @@ ok "0013 touches only src/vid_sdl2.c" eval '
 '
 
 ok "release script and docs contain no stale template paths, tag refs, or publish commands" eval '
-  [[ -s "$repo/release/release-notes/1.0.0.md" ]] &&
-  [[ "$(head -1 "$repo/release/release-notes/1.0.0.md")" == *"1.0.0"* ]] &&
+  version=$(sed -n "s/^version=//p" "$repo/scripts/release/quake-native.zsh") &&
+  [[ "$(head -1 "$repo/release/release-notes/$version.md")" == "## Quake Native $version" ]] &&
+  grep -qF "tree/quake1-v$version" "$repo/release/release-notes/$version.md" &&
+  grep -qF "Quake-Native-$version.dmg" "$repo/README.md" && grep -qF "(tag \`quake1-v$version\`)" "$repo/README.md" &&
+  grep -qF "### 7. Quake Native $version release checklist" "$repo/docs/q1-metal.md" &&
+  grep -qF "gh release create quake1-v$version " "$repo/docs/q1-metal.md" &&
+  grep -qF "quake-native/$version-dry-run/Quake-Native-$version.dmg" "$repo/../../.github/workflows/q1-metal.yml" &&
+  ! grep -qF "—" "$repo/release/release-notes/$version.md" &&
   ! grep -qE "example/quake-native|app/scripts/check-appcast\.swift|releases/latest/download/appcast\.xml|releases/download/v\\\$version/|gh release|git push|git tag" "$repo/scripts/release/quake-native.zsh" &&
-  ! grep -rnE "example/quake-native|tag \`v1\.0\.0" "$repo/README.md" "$repo/ART.md" "$repo/docs/q1-metal.md" "$repo/release/release-notes/1.0.0.md"
+  ! grep -rnE "example/quake-native|tag \`v1\.0\.0" "$repo/README.md" "$repo/ART.md" "$repo/docs/q1-metal.md" "$repo/release/release-notes"
 '
 
 if git -C "$repo" rev-parse --verify origin/quake/q1-metal >/dev/null 2>&1; then

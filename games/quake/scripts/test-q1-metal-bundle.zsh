@@ -1153,6 +1153,7 @@ ok "put_licenses omits launcher-kit-MIT.txt and BarlowCondensed-OFL.txt when Fir
   ! grep -qE "launcher-kit-MIT.txt|Ironwail" "$lic_pack/Contents/Resources/Licenses/README.txt"'
 
 rel_script="$here/release/quake-native.zsh"
+version=$(sed -n "s/^version=//p" "$rel_script")
 ok "quake-native.zsh rejects unknown option and extra arguments" eval '
   ! zsh "$rel_script" --bogus &&
   ! zsh "$rel_script" --dry-run extra'
@@ -1167,32 +1168,78 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
   ok "quake-native.zsh passes repo, entitlements, and release notes checks before Darwin gate" eval '
     ! env -u Q1M_RELEASE_REPO zsh "$rel_script" --dry-run &&
     has "$out" "requires an Apple Silicon Mac"'
+  says="requires an Apple Silicon Mac"
 else
-  out=$(env -u Q1M_RELEASE_REPO -u IDENTITY zsh "$rel_script" --sign-only 2>&1 || true)
-  ok "quake-native.zsh passes repo, entitlements, and release notes checks before IDENTITY gate on Darwin" eval '
-    ! env -u Q1M_RELEASE_REPO -u IDENTITY zsh "$rel_script" --sign-only &&
-    has "$out" "Developer ID Application"'
+  says="Developer ID Application"
 fi
+owner_done="$box/owner.txt"
+cut -d" " -f1 "$repo/iwmtl/owner.txt" | sed 's/$/ pass 2026-12-22 test/' >"$owner_done"
+sed '$s/ pass / fail /' "$owner_done" >"$box/owner-failed.txt"
+for mode in "" --sign-only --no-notarize; do
+  for owner in "$box/none.txt" "$box/owner-failed.txt"; do
+    out=$(env -u IDENTITY IW_OWNER="$owner" zsh "$rel_script" $mode 2>&1 </dev/null); code=$?
+    ok "quake-native.zsh ${mode:-release} refuses ${owner:t:r} owner checks" eval '(( code )) && has "$out" "finish the owner checks"'
+  done
+  out=$(env -u IDENTITY IW_OWNER="$owner_done" zsh "$rel_script" $mode 2>&1 </dev/null); code=$?
+  ok "quake-native.zsh ${mode:-release} accepts complete owner checks" eval '(( code )) && has "$out" "$says" && ! has "$out" "finish the owner checks"'
+  out=$(env Q1M_PREBUILT=1 IW_OWNER="$owner_done" zsh "$rel_script" $mode 2>&1 </dev/null); code=$?
+  ok "quake-native.zsh ${mode:-release} refuses prebuilt parts" eval '(( code )) && has "$out" "only for --dry-run"'
+done
+
+feed="$box/feed" feed_prefix="https://github.com/jdrly/onmac-io/releases/download/quake1-v$version/"
+mkdir -p "$feed"
+print -r -- "a disk image" >"$feed/Quake-Native-$version.dmg"
+make_feed() {
+  local signature
+  signature=$(head -c 64 /dev/zero | base64 | tr -d '\n')
+  cat <<XML
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Quake Native</title>
+<item><title>$version</title><sparkle:version>$version</sparkle:version><sparkle:shortVersionString>$version</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+<description sparkle:format="markdown"><![CDATA[$(<"$repo/release/release-notes/$version.md")
+]]></description>
+<enclosure url="${feed_prefix}Quake-Native-$version.dmg" length="13" type="application/octet-stream" sparkle:edSignature="$signature"/></item>
+</channel></rss>
+XML
+}
+check_feed() { python3 -B "$here/release/check-feed.py" "$feed/appcast.xml" "$feed/Quake-Native-$version.dmg" "$repo/release/release-notes/$version.md" "$version" "$feed_prefix" 2>&1; }
+make_feed >"$feed/appcast.xml"
+ok "check-feed.py accepts a feed for this release" check_feed
+for bad in \
+  "version|s|sparkle:version>$version|sparkle:version>1.0.0|" \
+  "shortVersionString|s|String>$version|String>1.0.0|" \
+  "minimumSystemVersion|s|15.0</|14.0</|" \
+  "hardwareRequirements|s|>arm64<|>x86_64<|" \
+  "the description|s|^- \*\*Campaigns|- Campaigns|" \
+  "the download|s|quake1-v$version/Quake|quake2-v$version/Quake|" \
+  "the length|s|length=\"13\"|length=\"14\"|" \
+  "the signature length|s| sparkle:edSignature=\"[^\"]*\"||" \
+  "the number of updates|s|</channel>|<item/></channel>|"; do
+  make_feed | sed "${bad#*|}" >"$feed/appcast.xml"
+  out=$(check_feed); code=$?
+  ok "check-feed.py checks ${bad%%|*}" eval '(( code )) && has "$out" "appcast.xml: ${bad%%|*} is "'
+done
 
 rel_box="$box/rel-sandbox/games/quake"
 mkdir -p "$rel_box/scripts/release" "$rel_box/release/release-notes"
 cp "$rel_script" "$rel_box/scripts/release/quake-native.zsh"
 cp "$here/release/quake-native.entitlements.plist" "$rel_box/scripts/release/quake-native.entitlements.plist"
 out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
-ok "quake-native.zsh fails when release-notes/1.0.0.md is missing" eval '
+ok "quake-native.zsh fails when release-notes/$version.md is missing" eval '
   ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
   has "$out" "missing or empty release notes"'
-: >"$rel_box/release/release-notes/1.0.0.md"
+: >"$rel_box/release/release-notes/$version.md"
 out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
-ok "quake-native.zsh fails when release-notes/1.0.0.md is empty" eval '
+ok "quake-native.zsh fails when release-notes/$version.md is empty" eval '
   ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
   has "$out" "missing or empty release notes"'
-print -r -- "## Quake Native" >"$rel_box/release/release-notes/1.0.0.md"
+print -r -- "## Quake Native" >"$rel_box/release/release-notes/$version.md"
 out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
-ok "quake-native.zsh fails when release-notes/1.0.0.md first line omits version" eval '
+ok "quake-native.zsh fails when release-notes/$version.md first line omits version" eval '
   ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
-  has "$out" "first line does not mention 1.0.0"'
-cp "$repo/release/release-notes/1.0.0.md" "$rel_box/release/release-notes/1.0.0.md"
+  has "$out" "first line does not mention $version"'
+cp "$repo/release/release-notes/$version.md" "$rel_box/release/release-notes/$version.md"
 cat >"$rel_box/scripts/release/quake-native.entitlements.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

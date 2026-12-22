@@ -1978,6 +1978,7 @@ put_licenses() {
   [[ -z "${SPARKLE_LICENSE:-}" || ! -f "$SPARKLE_LICENSE" ]] || cp -f "$SPARKLE_LICENSE" "$to/Sparkle-LICENSE.txt"
   {
     print -r -- "What is in this app, and under which licence."
+    print -r -- "Source code, with how to build and relink it: https://github.com/jdrly/onmac-io (LICENSING.md), at the commit in VERSION."
     print -r -- ""
     print -r -- "ezQuake $EZQUAKE_VERSION ($EZQUAKE_COMMIT) with q1mtl (native Metal renderer): GNU GPL, version 2 or later. ezQuake-GPL-2.0.txt"
     print -r -- "NVIDIA FXAA 3.11 (q1mtl/shaders/fxaa.metal): 3-clause BSD license."
