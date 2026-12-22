@@ -52,6 +52,7 @@ qboolean check_pixels(void)
     static const iw_instance instance = {.world = {[0] = 1, [5] = 1, [10] = 1}};
     static const bmodel_draw_indirect_t command = {3, 1};
     static const iw_call call = {.count = 1};
+    static const gpulightbuffer_t lights;
     static const byte vis;
     const vrect_t rect = {.width = vid.width, .height = vid.height};
     uint32_t brush = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices);
@@ -67,6 +68,7 @@ qboolean check_pixels(void)
     IW_PrepareBrushes(&(iw_brushes){
         .vertices = brush, .indices = order, .commands = commands, .lightmap = light, .vis = &vis, .vis_size = 1,
         .instances = &instance, .instance_count = 1, .calls = &call, .skins = &(iw_skin){image}, .call_count = 1,
+        .lights = &lights,
     });
     IW_BeginView(&rect, identity);
     IW_DrawBrushes(false, 0, 1);
