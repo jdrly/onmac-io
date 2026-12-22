@@ -85,6 +85,16 @@ static const char *read_entity(const char *data, map_entity *e)
     return data;
 }
 
+static qboolean sane(const map_entity *e)
+{
+    const float values[] = {e->origin[0], e->origin[1], e->origin[2], e->color[0], e->color[1], e->color[2], e->facing[0], e->facing[1], e->radius,
+        e->intensity, e->angle, e->fade[0], e->fade[1]};
+    for (size_t i = 0; i < Q_COUNTOF(values); ++i)
+        if (!(fabsf(values[i]) <= 1 << 20))
+            return false;
+    return e->color[0] >= 0 && e->color[1] >= 0 && e->color[2] >= 0;
+}
+
 static void aim(map_entity *e, const vec3_t direction)
 {
     if (!(e->angle > 0))
@@ -103,7 +113,7 @@ void R_ParseEntityLights(void)
     if (!entities || !strstr(entities, "dynamiclight"))
         return;
     while ((data = read_entity(data, &e))) {
-        if (!e.lit || !(e.radius > 0) || (coop && e.flags & 1))
+        if (!e.lit || !sane(&e) || e.radius <= 0 || (coop && e.flags & 1))
             continue;
         if (e.turned)
             aim(&e, e.facing);
@@ -111,7 +121,7 @@ void R_ParseEntityLights(void)
         VEC_PUSH(placed, e);
     }
     for (data = targeted ? entities : NULL; (data = read_entity(data, &e));)
-        for (size_t i = 0; *e.name && i < VEC_SIZE(placed); ++i) {
+        for (size_t i = 0; *e.name && sane(&e) && i < VEC_SIZE(placed); ++i) {
             vec3_t direction;
             VectorSubtract(e.origin, placed[i].origin, direction);
             if (!strcmp(placed[i].target, e.name) && VectorNormalize(direction))

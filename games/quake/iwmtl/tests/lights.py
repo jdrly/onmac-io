@@ -49,6 +49,10 @@ FANS = [
     {"classname": "dynamiclight", "origin": "-400 0 0", "_shadowlightradius": 200},
     {"classname": "light", "origin": "200 0 0", "_shadowlightradius": 200},
 ]
+BROKEN = [{"classname": "dynamiclight", "origin": "200 0 0", **keys} for keys in (
+    {"origin": "nan 0 0"}, {"origin": "200 1e30 0"}, {"_color": "-1 0 0"}, {"_color": "1 nan 1"}, {"_shadowlightradius": "inf"}, {"_shadowlightradius": "1e30"},
+    {"_color": "0 1 1", "_shadowlightintensity": "inf"}, {"_shadowlightconeangle": 45, "angle": "nan"}, {"_shadowlightendfadedistance": "inf"})]
+BROKEN += [{"classname": "info_notnull", "origin": "nan 0 0", "targetname": "floor"}]
 
 
 def hall(entities=()):
@@ -136,8 +140,8 @@ def beam(entity, spots, shot, weights, coop):
 
 
 def beams(level, shot, weights, coop=False):
-    spots = {entity["targetname"]: [float(value) for value in entity["origin"].split()] for entity in level.entities if "targetname" in entity}
-    found = [beam(entity, spots, shot, weights, coop) for entity in level.entities]
+    spots = {entity["targetname"]: [float(value) for value in entity["origin"].split()] for entity in level.entities if "targetname" in entity and entity not in BROKEN}
+    found = [beam(entity, spots, shot, weights, coop) for entity in level.entities if entity not in BROKEN]
     return [lamp for lamp in found if lamp and in_view(shot, lamp)]
 
 
@@ -213,7 +217,7 @@ def check_clusters(name, file, shot, lamps):
 
 
 swarm = [{"classname": "dynamiclight", "origin": f"{150 + key} {key % 10 * 40 - 180} {key // 10 * 30 - 90}", "_shadowlightradius": 40} for key in range(70)]
-rooms = {"hall": (hall(), BSP29), "fans": (hall(FANS), BSP29), "swarm": (hall(swarm), BSP29), "dark": (dark(), BSP2), "plain": (plain(), BSP29)}
+rooms = {"hall": (hall(), BSP29), "fans": (hall(FANS + BROKEN), BSP29), "swarm": (hall(swarm), BSP29), "dark": (dark(), BSP2), "plain": (plain(), BSP29)}
 setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 steps, jobs = [*setup], {}
 current, styles, lamps, placed, fullbrights = None, {}, {}, [], True

@@ -18,7 +18,7 @@ index 1998427..8491e13 100644
  		if (ent->effects & EF_MUZZLEFLASH)
  		{
 diff --git a/Quake/common.c b/Quake/common.c
-index 33f65f7..ee066da 100644
+index 33f65f7..0b9dd67 100644
 --- a/Quake/common.c
 +++ b/Quake/common.c
 @@ -2757,11 +2757,11 @@ void COM_SwitchGame (const char *paths)
@@ -46,7 +46,7 @@ index 33f65f7..ee066da 100644
 +
 +	COM_FileExists (file, &path);
 +	COM_FileExists (english, &fallback);
-+	if (path < fallback || !LOC_LoadFile(file))
++	if (path < fallback || !strcmp (userlang, "english") || !LOC_LoadFile(file))
 +		LOC_LoadFile(english);
 +}
 +
