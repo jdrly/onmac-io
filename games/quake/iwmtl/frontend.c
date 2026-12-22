@@ -159,6 +159,7 @@ void R_NewMap(void)
     Sky_NewMap();
     Fog_NewMap();
     read_liquid_alphas();
+    R_ParseEntityLights();
     VEC_CLEAR(r_pointfile);
     if ((developer.value || map_checks.value) && !cl.worldmodel->visdata && COM_FileExists(va("maps/%s.pts", cl.mapname), NULL))
         Cbuf_AddText("pointfile leak\n");

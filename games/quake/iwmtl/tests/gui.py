@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from textwrap import wrap
+from zipfile import ZipFile
 
 from fixture import assets, colormap, level, lmp, pak, progs
 
@@ -64,7 +65,7 @@ class Missing(Picture):
 
 SIZES = {"box_tl": (8, 8), "box_ml": (8, 8), "box_bl": (8, 8), "box_tm": (16, 8), "box_mm": (16, 8), "box_mm2": (16, 8), "box_bm": (16, 8),
          "box_tr": (8, 8), "box_mr": (8, 8), "box_br": (8, 8), "qplaque": (32, 144), "ttl_main": (96, 24), "ttl_sgl": (128, 24),
-         "p_option": (144, 24), "mainmenu": (240, 112), "sp_menu": (232, 64)} | {f"menudot{index}": (16, 24) for index in range(1, 7)}
+         "p_option": (144, 24), "ttl_cstm": (184, 24), "mainmenu": (240, 112), "sp_menu": (232, 64)} | {f"menudot{index}": (16, 24) for index in range(1, 7)}
 MENU = {name: Picture(name, *size) for name, size in SIZES.items()} | {"conback": Picture("conback", 320, 200, True)}
 GUNS = "shotgun", "sshotgun", "nailgun", "snailgun", "rlaunch", "srlaunch", "lightng"
 MISSION_GUNS = "laser", "mjolnir", "gren_prox", "prox_gren", "prox"
@@ -299,10 +300,10 @@ def modern(view):
         Image(ART["sb_armor2"], left, bottom), Image(ART["sb_shells"], right, bottom + 24), *number(ammo, right - 80, bottom + 24, True))]
 
 
-def centered(view, boxed):
+def centered(view, boxed, notice=NOTICE):
     width = view.width / view.menu().scale
     columns = int(min(max(320 + (width - 320) / 4, 320), 400)) >> 3
-    *lines, last = wrap(NOTICE.replace("\u00c9", "E"), columns)
+    *lines, last = wrap(notice.replace("\u00c9", "E"), columns)
     lines = [*(f"{line} " for line in lines), last]
     longest, y = max(map(len, lines)), 70 if len(lines) <= 4 else 48
     if boxed:
@@ -343,7 +344,7 @@ def step(text, **values):
 shots = {}
 ORDERS = {"console": "art text art text", "main": "art fill art text art", "tint": "art fill art text art", "single": "art fill art text art", "skill": "art fill art text",
           "solo": "art fill art", "window": "text fill", "scores": "art text art text", "notice2": "fill text art text art",
-          "notice1": "art text art text art"}
+          "notice1": "art text art text art", "keys": "art fill art text", "told": "fill text art text art"}
 
 
 def shot(name, view, layers, clip=None, kind="shot"):
@@ -464,7 +465,7 @@ def enter(view):
     for name in ("menu", "sbar", "con", "crosshair"):
         step(f"scr_{name}scale {view.wanted}")
     step(f"scale {view.density}", size=[view.width, view.height])
-    step("crosshair 0; scr_usekfont 1; scr_centertime 9; con_notifyfade 0; hudstyle 0; gl_polyblend 0")
+    step("crosshair 0; scr_centertime 9; con_notifyfade 0; hudstyle 0; gl_polyblend 0")
     step("hud 0 0 100 0 0 0 0 0 0")
 
 
@@ -499,9 +500,75 @@ def bare(view):
 
 
 NAMES = {"none": 0, "main": 1, "single": 2, "maps": 5, "skill": 6, "mods": 18}
+NOTICES = {name: f"{name} SAYS THE GATE BELOW THE OLD CHAPEL OPENS ONLY AFTER BOTH LEVERS HAVE BEEN PULLED DOWN" for name in (
+    "MG3 FRENCH", "MG3 ENGLISH", "HIPNOTIC ENGLISH", "LOOSE FRENCH", "LOOSE ENGLISH", "PACKED FRENCH", "PACKED GERMAN", "PACKED ENGLISH")}
+SPOKEN = {
+    "french": {"mg3": "MG3 FRENCH", "id1": "LOOSE FRENCH", "hipnotic": "HIPNOTIC ENGLISH", "rogue": "LOOSE FRENCH"},
+    "german": {"mg3": "MG3 ENGLISH", "id1": "PACKED GERMAN", "hipnotic": "HIPNOTIC ENGLISH", "rogue": "PACKED GERMAN"},
+    "italian": {"mg3": "MG3 ENGLISH", "id1": "LOOSE ENGLISH", "hipnotic": "HIPNOTIC ENGLISH", "rogue": "LOOSE ENGLISH"},
+}
+OWN = ["", "impulse 2", ""]
+BINDS = {"mg3": ["impulse 225", "impulse 2", "impulse 44"], "hipnotic": ["impulse 226", "impulse 225", ""]}
+WEAPONS = {"mg3": [("Laser Cannon", "impulse 225")], "id1": [], "hipnotic": [("Laser Cannon", "impulse 225"), ("Mjolnir", "impulse 226")], "rogue": []}
 
 
-def launch(script, games, validate=True):
+def keys(view, tag, game, binds):
+    custom = [("Grapple", "impulse 44")] if game == "mg3" else []
+    first = 18 + 2 * bool(custom)
+    rows = [*enumerate(custom, 18), (first, ("Attack", None)), (first + 2 + 8, ("Thunderbolt", None)), *enumerate(WEAPONS[game], first + 11),
+            (first + 12 + len(WEAPONS[game]), ("Quick save", None))]
+    layers = [Image(ART["ttl_cstm"], 68, -83)]
+    for row, (label, command) in rows:
+        layers.append(Text(label, 0, row * 8 - 31, True))
+        if command:
+            layers.append(Text("xyz"[binds.index(command)], 136, row * 8 - 31, True))
+    canvas, backdrop = view.backdrop()
+    backdrop.points = tuple
+    step("menu_keys")
+    shot(f"{tag}_keys", view, [(canvas, backdrop), (view.menu(), FADE), *((view.menu(), layer) for layer in layers)])
+    step("key ESCAPE")
+    step("key ESCAPE")
+
+
+def campaigns(view, language):
+    step("wait 1", font=1, binds=OWN)
+    enter(view)
+    step(f"language {language}")
+    tour = "mg3", "id1", "hipnotic", "rogue"
+    for visit, game in enumerate((*tour, *tour[-2::-1], "rogue") if language == "french" else tour):
+        tag, hud = f"{language}{visit}", HUDS["id1" if game == "mg3" else game]
+        step(f"game {game}", font=1, centered=0, binds=BINDS.get(game, OWN) if visit > 3 else OWN)
+        step("hudstyle 0; scr_centerprintbg 2")
+        step("disconnect")
+        if visit < 4 and game in BINDS:
+            for key, command in zip("xyz", BINDS[game]):
+                step(f'bind {key} "{command}"')
+        if language == "french":
+            keys(view, tag, game, BINDS.get(game, OWN))
+        step("map hall")
+        step(f"hud {hud[0]} {hud[1]} {' '.join(map(str, hud[2]))}")
+        step("center $fixture_notice", centered=1)
+        shot(f"{tag}_told", view, [*((view.bar(), layer) for layer in hud[3]), *centered(view, False, NOTICES[SPOKEN[language][game]])])
+
+
+def speech(**texts):
+    return {f"localization/loc_{language}.txt": f'fixture_notice = "{NOTICES[name]}"\n'.encode() for language, name in texts.items()}
+
+
+def settle(root):
+    for name, content in speech(french="LOOSE FRENCH", english="LOOSE ENGLISH").items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(content)
+    with ZipFile(root / "QuakeEX.kpf", "w") as archive:
+        for name, content in speech(french="PACKED FRENCH", german="PACKED GERMAN", english="PACKED ENGLISH").items():
+            archive.writestr(name, content)
+
+
+def silent(files):
+    return {name: content for name, content in files.items() if not name.startswith("localization/")}
+
+
+def launch(script, games, validate=True, profile=None):
     for game, files in games.items():
         (home / game).mkdir(exist_ok=True)
         (home / game / "pak0.pak").write_bytes(pak(files))
@@ -510,7 +577,8 @@ def launch(script, games, validate=True):
     env.pop("MTL_DEBUG_LAYER", None)
     if validate:
         env["MTL_DEBUG_LAYER"] = "1"
-    result = subprocess.run([build / "gui-test", "-basedir", home, "-noudp", "-nosteam", "-noaddons"], cwd=home, env=env, stdout=subprocess.PIPE,
+    mode = ("-profile", profile) if profile else ("-nosteam",)
+    result = subprocess.run([build / "gui-test", "-basedir", home, "-noudp", "-noaddons", *mode], cwd=home, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, timeout=240)
     output = result.stdout.decode(errors="replace")
     if darwin and validate and "Metal API Validation Enabled" not in output:
@@ -518,17 +586,19 @@ def launch(script, games, validate=True):
     return result.returncode, output
 
 
-def run(script, games, validate=True):
-    code, output = launch(script, games, validate)
+def run(script, games, validate=True, profile=None):
+    code, output = launch(script, games, validate, profile)
     if code or "gui steps finished" not in output:
         sys.exit(output[-6000:] + f"\ngui failed ({code})")
+    if profile and "Steam" in output:
+        sys.exit(output[-6000:] + "\nlooked for a store")
     report = json.loads((home / "report.json").read_text())
     if len(report) != len(script) or any(now["errors"] for now in report):
         sys.exit(output[-6000:] + f"\nerrors in {[text for text, now in zip(script, report) if now['errors']]}")
     return report
 
 
-def verify(report):
+def verify(report, root="."):
     game, seen = "id1", 0
     for index, (text, now) in enumerate(zip(steps, report)):
         wanted = {name: NAMES[value] if name == "state" else value for name, value in expected.get(index, {}).items()}
@@ -540,7 +610,7 @@ def verify(report):
         elif text == "bench" and now["rewritten"] + now["rebuilt"]:
             sys.exit(f"{now['rewritten']} uploads and {now['rebuilt']} pipelines or samplers in a still frame")
         elif index in shots:
-            seen += inspect(index, now, game)
+            seen += inspect(index, now, f"{root}/{game}")
     return seen
 
 
@@ -557,14 +627,38 @@ def without(pictures, names):
     return {name: picture for name, picture in pictures.items() if name not in names}
 
 
-with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
-    build, home = Path(sys.argv[1]).resolve(), Path(temp)
+build = Path(sys.argv[1]).resolve()
+with tempfile.TemporaryDirectory(dir=build) as temp, tempfile.TemporaryDirectory(dir=build) as profiles:
+    home = Path(temp)
     seen = verify(run(steps, {"id1": base(), "hipnotic": {"gfx.wad": wad(COMMON | HIPNOTIC)}, "rogue": {"gfx.wad": wad(COMMON | ROGUE)}}))
     print(f"{len(shots)} shots, {seen} pixels")
     for path in home.glob("*/dense_*"):
         if path.read_bytes() != path.with_name(path.name.replace("dense", "again")).read_bytes():
             sys.exit(f"{path.name} changed after vid_restart")
 
+    quiet = silent(base())
+    if run(["game hipnotic"], {"id1": quiet, "hipnotic": {"gfx.wad": wad(COMMON | HIPNOTIC)}})[0]["font"]:
+        sys.exit("classic data without localization wraps its text")
+    home = Path(profiles) / "data"
+    settle(home)
+    campaign = {
+        "id1": quiet | {"quake.rc": b"exec default.cfg\nexec config.cfg\n", "default.cfg": b'unbindall\nbind y "impulse 2"\n'},
+        "mg3": speech(french="MG3 FRENCH", english="MG3 ENGLISH") | {
+            "bindlist.lst": b'"impulse 44" "Grapple"\n"+missing" "Nothing"\n'},
+        "hipnotic": speech(english="HIPNOTIC ENGLISH") | {"gfx.wad": wad(COMMON | HIPNOTIC)},
+        "rogue": {"gfx.wad": wad(COMMON | ROGUE)},
+    }
+    for language in SPOKEN:
+        profile = Path(profiles) / language
+        profile.mkdir()
+        steps, expected, shots = [], {}, {}
+        if language == "italian":
+            (home / "QuakeEX.kpf").unlink()
+        campaigns(VIEWS["plain"], language)
+        seen = verify(run(steps, campaign, profile=profile), profile)
+        print(f"{language} campaigns: {len(shots)} shots, {seen} pixels")
+
+    home = Path(temp)
     steps, expected, shots = [], {}, {}
     lost = "ttl_main", "sp_menu", "menudot5", "sbar", "face2"
     outside, short, huge = "sb_shells", "inv_nailgun", "ttl_sgl"

@@ -3,6 +3,8 @@
 
 enum { SETTLE = 8, SPAWN = 100, WARM = 8, TIMED = 40 };
 
+extern char scr_centerstring[];
+extern float scr_centertime_off;
 extern int m_main_cursor, m_main_mods, m_singleplayer_cursor, m_singleplayer_showlevels, m_skill_cursor;
 int Key_StringToKeynum(const char *name);
 void VID_RecalcInterfaceSize(void);
@@ -134,13 +136,20 @@ static void bench(FILE *json)
     fprintf(json, "],\"rewritten\":%u,\"rebuilt\":%u,", iw.writes - writes, iw.pipelines + iw.samplers - built);
 }
 
+static const char *bound(const char *name)
+{
+    const char *command = keybindings[Key_StringToKeynum(name)];
+    return command ? command : "";
+}
+
 static void report(FILE *json)
 {
     fprintf(json, "\"errors\":%u,\"live\":%u,\"writes\":%u,\"built\":%u,\"batches\":%u,\"quads\":%u,\"clips\":%u,\"streamed\":%zu,"
         "\"size\":[%d,%d],\"state\":%d,\"main\":%d,\"mods\":%d,\"single\":%d,\"levels\":%d,\"skill\":%d,\"chosen\":%g,\"map\":\"%s\","
-        "\"custom\":%d", iw.errors, iw.live, iw.writes, iw.pipelines + iw.samplers, iw.batches, iw.quads, iw.clips, iw.streamed, vid.width,
+        "\"custom\":%d,\"font\":%g,\"centered\":%d,\"binds\":[\"%s\",\"%s\",\"%s\"]", iw.errors, iw.live, iw.writes, iw.pipelines + iw.samplers, iw.batches, iw.quads, iw.clips, iw.streamed, vid.width,
         vid.height, key_dest == key_menu ? (int)m_state : 0, m_main_cursor, m_main_mods, m_singleplayer_cursor, m_singleplayer_showlevels,
-        m_skill_cursor, skill.value, spawned() ? cl.mapname : "", custom_conchars);
+        m_skill_cursor, skill.value, spawned() ? cl.mapname : "", custom_conchars, scr_usekfont.value,
+        *scr_centerstring && scr_centertime_off > 0, bound("x"), bound("y"), bound("z"));
 }
 
 int main(int argc, char **argv)

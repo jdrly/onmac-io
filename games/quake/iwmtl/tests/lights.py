@@ -30,9 +30,28 @@ FIXED = [
     ("r_dynamic 0", 0.35, (1.03125, 0.2578125, 1.03125, 1.03125, 0.515625, 2.1484375)),
 ]
 FRONT = 0, 0, 0, 0, 0, 0
+OMNI = 0, 0, 0, 1
+BRIGHT, DIM, CANDLE = 4, 8, 64
+EFFECTS = {b"EF_QUADLIGHT": 16, b"EF_PENTLIGHT": 32, b"EF_CANDLELIGHT": CANDLE}
+FANS = [
+    {"classname": "dynamiclight", "origin": "200 -160 60"},
+    {"classname": "dynamiclight", "origin": "230 -40 40", "_color": "1 0.5 0.25", "_shadowlightradius": 200, "_shadowlightintensity": 20,
+     "_shadowlightstyle": 1},
+    {"classname": "dynamiclight", "origin": "120 60 0", "_color": "0.2 0.6 1", "_shadowlightradius": 260, "_shadowlightintensity": 15,
+     "_shadowlightconeangle": 45, "angle": 0},
+    {"classname": "dynamiclight", "origin": "200 100 40", "_shadowlightconeangle": 60, "_shadowlightradius": 280, "target": "floor", "angle": -1},
+    {"classname": "info_notnull", "origin": "200 40 -128", "targetname": "floor"},
+    {"classname": "dynamiclight", "origin": "160 -40 -90", "_color": "0 1 0", "_shadowlightradius": 120, "_shadowlightstartfadedistance": 100,
+     "_shadowlightendfadedistance": 300},
+    {"classname": "dynamiclight", "origin": "180 0 60", "_shadowlightradius": 90, "_shadowlightendfadedistance": 150},
+    {"classname": "dynamiclight", "origin": "200 0 100", "_color": "1 0 1", "_shadowlightradius": 150, "spawnflags": 1},
+    {"classname": "dynamiclight", "origin": "200 0 0", "_shadowlightradius": 0},
+    {"classname": "dynamiclight", "origin": "-400 0 0", "_shadowlightradius": 200},
+    {"classname": "light", "origin": "200 0 0", "_shadowlightradius": 200},
+]
 
 
-def hall():
+def hall(entities=()):
     def pulses(style, s, t):
         return ((30, 5, 5), (6, 24, 6), (7, 7, 20), (3, 9, 15))[style]
 
@@ -53,7 +72,7 @@ def hall():
         Face(rect(0, 170, (-130, 30), (-60, 100)), "+0sign", (90, 80, 70), (73,)),
     ]
     box = cube((-24, -24, -24), (24, 24, 24), "wall", [(20 + side * 8, 30, 60 - side * 8) for side in range(6)])
-    return Map(TEXTURES, [floor + walls, box], splits=(-128,), axis=2, ground=len(floor), contents=[-1, -2])
+    return Map(TEXTURES, [floor + walls, box], splits=(-128,), axis=2, ground=len(floor), contents=[-1, -2], entities=entities)
 
 
 def dark():
@@ -87,12 +106,39 @@ class Lamp:
         return " ".join(map(str, (self.key, *self.origin, self.radius, *self.color, self.minlight, self.life, self.decay)))
 
     def record(self, move=(0, 0, 0), times=0):
-        return [origin + shift * times for origin, shift in zip(self.origin, move)] + [self.radius, *self.color, self.minlight]
+        return [origin + shift * times for origin, shift in zip(self.origin, move)] + [self.radius, *self.color, self.minlight, *OMNI]
 
 
 def view_axes(shot):
     forward, right, up = angle_vectors(shot["angles"])
     return right, up, forward
+
+
+def beam(entity, spots, shot, weights, coop):
+    def numbers(key, default):
+        return [float(value) for value in str(entity.get(key, default)).split()]
+
+    origin, (radius,), (strength,), (width,) = (numbers(*pair) for pair in (("origin", 0), ("_shadowlightradius", 300), ("_shadowlightintensity", 10),
+                                                                            ("_shadowlightconeangle", 0)))
+    if entity["classname"] != "dynamiclight" or not radius or coop and entity.get("spawnflags"):
+        return None
+    away = dot(sub(origin, shot["origin"]), sub(origin, shot["origin"])) ** 0.5
+    near, far = (numbers(f"_shadowlight{edge}fadedistance", 0)[0] for edge in ("start", "end"))
+    strength *= weights[entity.get("_shadowlightstyle", 0)] / 10 * (min(max((far - away) / (far - near), 0), 1) if far else 1)
+    cone = OMNI
+    if width and ("angle" in entity or "target" in entity):
+        toward = {-1: (0, 0, 1), -2: (0, 0, -1)}.get(entity.get("angle"), (cos(radians(entity.get("angle", 0))), sin(radians(entity.get("angle", 0))), 0))
+        if "target" in entity:
+            toward = sub(spots[entity["target"]], origin)
+        length, edge = dot(toward, toward) ** 0.5, cos(radians(width))
+        cone = [value / length / (1 - edge) for value in toward] + [edge / (edge - 1)]
+    return [*origin, radius, *(value * strength for value in numbers("_color", "1 1 1")), 0, *cone] if strength else None
+
+
+def beams(level, shot, weights, coop=False):
+    spots = {entity["targetname"]: [float(value) for value in entity["origin"].split()] for entity in level.entities if "targetname" in entity}
+    found = [beam(entity, spots, shot, weights, coop) for entity in level.entities]
+    return [lamp for lamp in found if lamp and in_view(shot, lamp)]
 
 
 def in_view(shot, lamp):
@@ -166,7 +212,8 @@ def check_clusters(name, file, shot, lamps):
     return lit
 
 
-rooms = {"hall": (hall(), BSP29), "dark": (dark(), BSP2), "plain": (plain(), BSP29)}
+swarm = [{"classname": "dynamiclight", "origin": f"{150 + key} {key % 10 * 40 - 180} {key // 10 * 30 - 90}", "_shadowlightradius": 40} for key in range(70)]
+rooms = {"hall": (hall(), BSP29), "fans": (hall(FANS), BSP29), "swarm": (hall(swarm), BSP29), "dark": (dark(), BSP2), "plain": (plain(), BSP29)}
 setup = ["viewsize 120", "fov 90; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 steps, jobs = [*setup], {}
 current, styles, lamps, placed, fullbrights = None, {}, {}, [], True
@@ -226,21 +273,22 @@ def picture(name, view, shot, lamp_records, weights, bright, scene, things, leas
     compare(name, wanted, actual, least)
 
 
-def check_shot(shot, text, view, maps, known, bright, scene, things, dynamic, least):
+def check_shot(shot, text, view, maps, known, bright, scene, things, dynamic, least, coop=False):
     name = text.split()[1]
-    records = [lamp.record() for lamp in known if dynamic and in_view(shot, lamp.record())]
-    check_lights(name, shot, records)
     weights = check_styles(name, shot, maps, shot["time"])
+    records = [lamp.record() for lamp in known if dynamic and in_view(shot, lamp.record())]
+    records += beams(rooms[scene][0], shot, weights, coop)[:64 - len(records)] if dynamic else []
+    check_lights(name, shot, records)
     if records:
         print(f"{name}: {len(records)} of {len(known)} lights in {check_clusters(name, name, shot, records)} clusters", flush=True)
     picture(name, view, shot, records, weights, bright, scene, things, least)
 
 
-def shoot(name, view=FRONT, dynamic=True, least=250):
+def shoot(name, view=FRONT, dynamic=True, least=250, coop=False):
     look(view)
     for path in range(2):
         step(f"batch {path}")
-        step(f"lit {name}_{path}", check_shot, view, {**styles}, [*lamps.values()], fullbrights, current, entities(), dynamic, least)
+        step(f"lit {name}_{path}", check_shot, view, {**styles}, [*lamps.values()], fullbrights, current, entities(), dynamic, least, coop)
     step("batch 0")
 
 
@@ -289,6 +337,34 @@ def check_radius(shot, text, start, decay):
 def check_gone(shot, text):
     if shot["lights"]:
         sys.exit(f"{text}: {shot['lights']} outlived their time")
+
+
+def check_glow(shot, text, effects, candles, things):
+    wanted = [(height, low, color) for bit, height, low, color in ((DIM, 0, 200, (1, 1, 1)), (BRIGHT, 16, 400, (1, 1, 1)),
+                                                                 (CANDLE if candles else 0, 0, 64, (1, 192 / 255, 120 / 255))) if effects & bit]
+    if len(shot["lights"]) != bool(wanted):
+        sys.exit(f"{text}: {len(shot['lights'])} lights from effects {effects}")
+    for (height, low, color), seen in zip(wanted, shot["lights"]):
+        lamp = Lamp(0, (200, 60, 20 + height), seen[3], color)
+        if not low <= seen[3] < low + 32:
+            sys.exit(f"{text}: radius {seen[3]} from effects {effects}")
+        check_shot(shot, text, FRONT, {}, [lamp], True, "hall", things, True, 250)
+
+
+def check_known(shot, text, wanted):
+    if shot["known"] != wanted:
+        sys.exit(f"{text}: {shot['known']} instead of {wanted}")
+
+
+def glow(name, candles):
+    load("hall")
+    look(FRONT)
+    step("ask EX_EXTENDED_EF", check_known, candles)
+    step("ask EX_NOTHING", check_known, 0)
+    step("place 0 progs/fixture.spr 0 200 60 20 0 0 0")
+    for effects in (0, CANDLE, 0, DIM, CANDLE | DIM, CANDLE | BRIGHT, 0):
+        step(f"glow 0 {effects}")
+        step(f"lit {name}{len(steps)}", check_glow, effects, candles, entities())
 
 
 load("hall")
@@ -363,6 +439,36 @@ load("hall")
 light(1, (200, -60, 40), 180, (1, 0.5, 0.2))
 step("vid_restart")
 shoot("restarted")
+load("fans")
+set_styles(STYLES)
+shoot("fans")
+shoot("fans_near", (100, 0, 0, 0, 0, 0))
+shoot("fans_tilted", (-60, 30, 20, 10, -20, 15))
+light(1, (200, -60, 40), 180, (1, 0.5, 0.2))
+shoot("fans_and_one")
+step("r_dynamic 0")
+step("lit fans_frozen", check_gone)
+step("r_dynamic 1")
+load("swarm")
+for key in range(1, 4):
+    light(key, (200, key * 40 - 80, 40), 60, (1, 0, 0))
+shoot("swarm")
+load("hall")
+look(FRONT)
+step("lit after_swarm", check_gone)
+step("disconnect")
+step("maxplayers 2; deathmatch 0; coop 1")
+load("fans")
+set_styles(STYLES)
+shoot("fans_coop", coop=True)
+step("disconnect")
+step("maxplayers 1; coop 0")
+glow("classic", False)
+for game, candles in (("mg3", True), ("id1", False), ("mg3", True)):
+    step("disconnect")
+    step(f"game {game}")
+    steps.extend(setup)
+    glow(f"{game}_", candles)
 step("disconnect")
 
 
@@ -396,7 +502,7 @@ files |= {
     "localization/loc_english.txt": b"fixture = test\n",
     "gfx/colormap.lmp": colormap(),
     "progs/player.mdl": files["progs/triangle.mdl"],
-    "progs.dat": progs(),
+    "progs.dat": progs((b"progs/player.mdl", b"progs/fixture.spr")),
 }
 for name, (level, version) in rooms.items():
     files[f"maps/{name}.bsp"] = level.bsp(version)
@@ -407,7 +513,13 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
     build, base = Path(sys.argv[1]).resolve(), Path(temp) / "id1"
     base.mkdir()
     (base / "pak0.pak").write_bytes(pak(files))
+    other = Path(temp) / "mg3"
+    other.mkdir()
+    (other / "pak0.pak").write_bytes(pak({"progs.dat": progs((b"progs/player.mdl", b"progs/fixture.spr"), EFFECTS)}))
     states = run(steps)
+    for path in other.iterdir():
+        if path.suffix != ".pak":
+            path.rename(base / path.name)
     uploads = {now["writes"] for now in states[start_of_uploads:end_of_uploads]}
     if len(uploads) != 1:
         sys.exit(f"lighting uploaded textures: {sorted(uploads)}")

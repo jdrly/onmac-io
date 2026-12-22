@@ -142,9 +142,14 @@ class Skybox:
             tuple(key for _, key in samples)
 
 
+def cone_at(cone, away):
+    length = dot(away, away) ** 0.5
+    return min(max(dot(away, cone) / length + cone[3], 0), 1) if cone[3] < 1 and length else 1
+
+
 def add_lights(light, lights, point, normal):
     total = [0, 0, 0]
-    for x, y, z, radius, red, green, blue, minlight in lights:
+    for x, y, z, radius, red, green, blue, minlight, *cone in lights:
         offset = sub((x, y, z), point)
         height = dot(offset, normal)
         reach = radius - abs(height)
@@ -153,6 +158,7 @@ def add_lights(light, lights, point, normal):
         flat_offset = [offset[axis] - normal[axis] * height for axis in range(3)]
         distance = dot(flat_offset, flat_offset) ** 0.5
         strength = min(max((reach - minlight - distance) / 16, 0), 1) * max(reach - distance, 0) / 256
+        strength *= cone_at(cone, sub(point, (x, y, z)))
         for channel, color in enumerate((red, green, blue)):
             total[channel] += strength * color
     return [value + max(min(extra, 1 - value), 0) for value, extra in zip(light, total)]

@@ -1,4 +1,4 @@
-from struct import pack
+from struct import pack, unpack
 
 
 SIZES = {256: (16, 16), 4096: (64, 64), 32768: (256, 128)}
@@ -102,16 +102,20 @@ def lmp(pixels, width):
     return pack("<ii", width, len(pixels) // width) + pixels
 
 
-def progs(models=(b"progs/player.mdl",)):
-    names = [b"", b"classname", b"mapname", b"worldspawn", b"message", *models]
+def progs(models=(b"progs/player.mdl",), numbers=None):
+    numbers = numbers or {}
+    names = [b"", b"classname", b"mapname", b"worldspawn", b"message", *models, *numbers]
     strings = b"\0".join(names) + b"\0"
-    _, classname, mapname, worldspawn, message, *precached = (strings.index(name + b"\0") for name in names)
+    _, classname, mapname, worldspawn, message, *others = (strings.index(name + b"\0") for name in names)
+    precached, defined = others[:len(models)], others[len(models):]
     address, store_string, store_field, call, precache_model = 30, 33, 37, 52, -20
     globals_ = [82 <= index < 92 for index in range(128)]
     globals_[88] = 4
     globals_[92:94] = 50, 0x3f800000
     globals_[100] = 3
     globals_[101:101 + len(precached)] = precached
+    first = 101 + len(precached)
+    globals_[first:first + len(numbers)] = (unpack("<i", pack("<f", value))[0] for value in numbers.values())
     code = [(0, 0, 0, 0), (0, 0, 0, 0)]
     for index in range(len(precached)):
         code += (store_string, 101 + index, 4, 0), (call, 100, 0, 0)
@@ -119,7 +123,7 @@ def progs(models=(b"progs/player.mdl",)):
     code += (0, 0, 0, 0), (address, 28, 92, 94), (store_field, 93, 94, 0), (0, 0, 0, 0)
     sections = [
         (len(code), b"".join(pack("<H3h", *statement) for statement in code)),
-        (2, bytes(8) + pack("<HHi", 0x8001, 34, mapname)),
+        (2 + len(defined), bytes(8) + pack("<HHi", 0x8001, 34, mapname) + b"".join(pack("<HHi", 2, first + index, name) for index, name in enumerate(defined))),
         (3, bytes(8) + pack("<HHiHHi", 1, 28, classname, 1, 99, message)),
         (5, b"".join(pack("<7i8x", first, 0, 0, 0, name, 0, 0) for first, name in
                      ((0, 0), (1, 0), (2, worldspawn), (precache_model, 0), (arm, 0)))),

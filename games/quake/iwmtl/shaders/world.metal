@@ -10,7 +10,7 @@ static_assert(sizeof(glvert_t) == 36, "glvert_t must match C");
 static_assert(sizeof(iw_instance) == 64, "iw_instance must match C");
 static_assert(sizeof(iw_model) == 96, "iw_model must match C");
 static_assert(sizeof(iw_bonevert4) == 80 && sizeof(iw_bonevert8) == 148, "skeletons must match C");
-static_assert(sizeof(gpulightbuffer_t) == 2412, "gpulightbuffer_t must match C");
+static_assert(sizeof(gpulightbuffer_t) == 3436, "gpulightbuffer_t must match C");
 
 struct world_varyings {
     float4 position [[position]];
@@ -145,8 +145,10 @@ static float3 dynamic_light(world_varyings in, tangents plane, constant gpulight
             if (radius < light.minlight)
                 continue;
             float distance = length(offset - normal * height);
-            total += saturate((radius - light.minlight - distance) / 16) * max(0.0f, radius - distance) / 256 *
-                float3(light.color[0], light.color[1], light.color[2]);
+            float strength = saturate((radius - light.minlight - distance) / 16) * max(0.0f, radius - distance) / 256;
+            if (light.cone[3] < 1)
+                strength *= saturate(light.cone[3] - dot(normalize(offset), float3(light.cone[0], light.cone[1], light.cone[2])));
+            total += strength * float3(light.color[0], light.color[1], light.color[2]);
         }
     return total;
 }

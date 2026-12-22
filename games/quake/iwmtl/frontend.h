@@ -161,6 +161,9 @@ extern int d_lightstylevalue[256];
 extern vec3_t lightcolor;
 void R_AnimateLight(void);
 int R_LightPoint(vec3_t p, float ofs, lightcache_t *cache);
+void R_ParseEntityLights(void);
+void R_PushEntityLights(void);
+float R_LightCone(const gpulight_t *light, const vec3_t away);
 
 extern lightmap_t *lightmaps;
 extern int lightmap_count, lightmap_width, lightmap_height;
