@@ -14,7 +14,7 @@ import tempfile
 from bsp import BSP2, Face, Map, cross, dot, rect, sub
 from fixture import assets, colormap, lmp, md3, mdl, pak, progs, tga
 import md5
-from oracle import (CLEAR, FAR, TEXTURES, Entity, Lighting, add_lights, angle_vectors, compare, composite, darwin, expect, facing_light, gather, mixed, palette,
+from oracle import (CLEAR, FAR, TEXTURES, Entity, Lighting, add_lights, angle_vectors, compare, composite, cone_at, darwin, expect, facing_light, gather, mixed, palette,
                     rasterize, read)
 
 
@@ -297,10 +297,11 @@ def stand(actor, now):
 
 def light_at(actor, look, lights):
     light = [*strip(actor.origin[1])]
-    for x, y, z, radius, red, green, blue, _ in lights:
+    for x, y, z, radius, red, green, blue, _, *cone in lights:
         offset = sub(actor.origin, (x, y, z))
         reach = radius - dot(offset, offset) ** 0.5
         if reach > 0:
+            reach *= cone_at(cone, offset)
             light = [value + reach * color for value, color in zip(light, (red, green, blue))]
     missing = (72 if actor.weapon else 24 if actor.player else 0) - sum(light)
     if missing > 0:
@@ -460,11 +461,11 @@ def tracer(shot, built):
     return look, counts
 
 
-def hall():
+def hall(entities=()):
     floors = [Face(rect(2, -60, (-100, low), (600, high), 1), "wall", light) for (low, light), high in zip(STRIPS.items(), (12, 200, 400))]
     walls = [Face(rect(0, 400, (-400, -200), (-130, 200)), "sky1", special=True), Face(rect(0, 400, (-130, -200), (130, 200)), "wall", (70, 70, 90)),
              Face(rect(0, 400, (130, -200), (400, 200)), "*water", special=True)]
-    return Map(TEXTURES, [floors + walls], splits=(-60,), axis=2, ground=len(floors), contents=[-1, -2])
+    return Map(TEXTURES, [floors + walls], splits=(-60,), axis=2, ground=len(floors), contents=[-1, -2], entities=entities)
 
 
 TEXTURES["*water"] = bytes(20 + (x // 16) * 6 + (y // 16) * 17 for y in range(64) for x in range(64))
@@ -906,6 +907,15 @@ for origin in stands:
     cast[f"static{origin}"] = Actor("twin", 0, origin)
 shoot("crowd", calls=3, unseen=1)
 step("disconnect")
+load("spot")
+see(FRONT)
+place(0, "guard", (110, -40, 0), (0, 22.5, 0))
+place(1, "twin", (120, 60, 0), (0, 22.5, 0))
+shoot("spot", lit=True)
+step("r_dynamic 0")
+shoot("spot_off", lit=True)
+step("r_dynamic 1")
+step("disconnect")
 
 step("maxplayers 4")
 load()
@@ -1042,6 +1052,9 @@ files |= {
     "gfx/colormap.lmp": colormap(),
     "maps/hall.bsp": room.bsp(BSP2),
     "maps/hall.lit": room.lit(),
+    "maps/spot.bsp": hall([{"classname": "dynamiclight", "origin": "110 -50 70", "angle": -2, "_color": "1 0.6 0.3", "_shadowlightradius": 200,
+                            "_shadowlightconeangle": 45}]).bsp(BSP2),
+    "maps/spot.lit": room.lit(),
     "progs.dat": progs(tuple(f"progs/{name}.mdl".encode() for name in ["player", *(name for name in names if name != "player")])),
     "progs/twin.md3_0.skin": b"body,progs/twin_body.tga\nbody,progs/twin_body_b.tga\nhead,progs/twin_head.tga\n",
     "progs/twin_1.skin": b"body,progs/twin_red.tga\r\nhead, progs/twin_red.tga\r\n",

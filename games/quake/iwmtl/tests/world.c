@@ -94,6 +94,25 @@ static void place(const char *step)
     run(SETTLE);
 }
 
+static void glow(const char *step)
+{
+    unsigned slot;
+    int effects;
+    if (sscanf(step, "%u %d", &slot, &effects) != 2 || slot >= PLACED || !placed[slot])
+        Sys_Error("bad step: %s", step);
+    placed[slot]->v.effects = effects;
+    run(2);
+}
+
+static void ask(FILE *json, const char *extension)
+{
+    PR_SwitchQCVM(&sv.qcvm);
+    G_INT(OFS_PARM0) = PR_SetEngineString(extension);
+    qcvm->builtins[99]();
+    fprintf(json, ",\"known\":%g", G_FLOAT(OFS_RETURN));
+    PR_SwitchQCVM(NULL);
+}
+
 static void turn(const char *step)
 {
     unsigned slot;
@@ -364,8 +383,8 @@ static void report_lights(FILE *json)
     fprintf(json, "],\"lights\":[");
     for (unsigned i = 0; i < r_lightbuffer.numlights; ++i) {
         const gpulight_t *l = &r_lightbuffer.lights[i];
-        fprintf(json, "%s[%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g]", i ? "," : "", l->pos[0], l->pos[1], l->pos[2],
-            l->radius, l->color[0], l->color[1], l->color[2], l->minlight);
+        fprintf(json, "%s[%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g]", i ? "," : "", l->pos[0], l->pos[1], l->pos[2],
+            l->radius, l->color[0], l->color[1], l->color[2], l->minlight, l->cone[0], l->cone[1], l->cone[2], l->cone[3]);
     }
     fprintf(json, "],\"tiles\":[%.9g,%.9g,%.9g,%.9g],\"zlog\":[%.9g,%.9g]", r_lightbuffer.tiles[0], r_lightbuffer.tiles[1],
         r_lightbuffer.tiles[2], r_lightbuffer.tiles[3], r_lightbuffer.zlogscale, r_lightbuffer.zlogbias);
@@ -632,6 +651,8 @@ int main(int argc, char **argv)
             place(step + 6);
         else if (!strncmp(step, "turn ", 5))
             turn(step + 5);
+        else if (!strncmp(step, "glow ", 5))
+            glow(step + 5);
         else if (!strcmp(step, "empty"))
             empty();
         else if (!strncmp(step, "tag ", 4))
@@ -660,7 +681,7 @@ int main(int argc, char **argv)
             run_at(step + 3);
         else if (strncmp(step, "lit ", 4) && strncmp(step, "still ", 6) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
             strncmp(step, "sample ", 7) && strncmp(step, "inspect ", 8) && strncmp(step, "bones ", 6) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
-            strncmp(step, "post ", 5) && strncmp(step, "decode ", 7) &&
+            strncmp(step, "post ", 5) && strncmp(step, "decode ", 7) && strncmp(step, "ask ", 4) &&
             strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
             run(SETTLE);
@@ -689,6 +710,8 @@ int main(int argc, char **argv)
             report(json);
         if (!strncmp(step, "inspect ", 8))
             inspect(json, step + 8);
+        else if (!strncmp(step, "ask ", 4))
+            ask(json, step + 4);
         else if (!strncmp(step, "bones ", 6))
             ok = inspect_bones(json, step + 6);
         fprintf(json, "}");

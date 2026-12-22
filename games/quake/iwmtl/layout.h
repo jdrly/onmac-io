@@ -73,7 +73,7 @@ typedef struct {
 enum { IW_STYLES = 64, IW_LIGHTS = 64, IW_CLUSTERS_X = 32, IW_CLUSTERS_Y = 16, IW_CLUSTERS_Z = 32 };
 
 typedef struct {
-    float pos[3], radius, color[3], minlight;
+    float pos[3], radius, color[3], minlight, cone[4];
 } gpulight_t;
 
 typedef struct {

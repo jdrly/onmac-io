@@ -61,7 +61,7 @@ def cube(low, high, texture, lights, **options):
 
 
 class Map:
-    def __init__(self, textures, models, splits=(100,), vis=None, contents=None, strays=(), axis=0, ground=0, keys=None):
+    def __init__(self, textures, models, splits=(100,), vis=None, contents=None, strays=(), axis=0, ground=0, keys=None, entities=()):
         self.textures, self.models, self.vis = textures, models, vis
         self.names = [*textures]
         self.faces = [face for model in models for face in model]
@@ -71,7 +71,7 @@ class Map:
                         if max(point[axis] for point in face.points) >= low and min(point[axis] for point in face.points) <= high]
                        for high, low in zip(edges, edges[1:])]
         self.contents = contents or [-1] * len(self.leaves)
-        self.strays, self.keys = strays, keys or {}
+        self.strays, self.entities = strays, [{"classname": "worldspawn", **(keys or {})}, *entities]
 
     def lit(self):
         return b"QLIT" + pack("<i", 1) + b"".join(bytes(luxel) for face in self.faces if face.light
@@ -124,7 +124,7 @@ class Map:
                            0, 0, 0, 0, 0 if index else len(self.leaves), first, len(model))
             first += len(model)
         return [
-            "".join(('{\n"classname" "worldspawn"\n', *(f'"{key}" "{value}"\n' for key, value in self.keys.items()), "}\n\0")).encode(),
+            "".join((*("{\n" + "".join(f'"{key}" "{value}"\n' for key, value in entity.items()) + "}\n" for entity in self.entities), "\0")).encode(),
             b"".join(pack("<4fi", *normal, dist, 3) for normal, dist in planes),
             miptex(self.textures),
             b"".join(pack("<3f", *vertex) for vertex in vertices),

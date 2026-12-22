@@ -1,0 +1,146 @@
+diff --git a/Quake/cl_main.c b/Quake/cl_main.c
+index 1998427..8491e13 100644
+--- a/Quake/cl_main.c
++++ b/Quake/cl_main.c
+@@ -612,4 +612,14 @@ void CL_RelinkEntities (void)
+ 			R_EntityParticles (ent);
+ 
++		if (ent->effects & EF_QEX_CANDLELIGHT)
++		{
++			dl = CL_AllocDlight (i);
++			VectorCopy (ent->origin,  dl->origin);
++			dl->radius = 64 + (rand()&31);
++			dl->die = cl.time + 0.001;
++			dl->color[0] = 1.0f;
++			dl->color[1] = 192.0f / 255.0f;
++			dl->color[2] = 120.0f / 255.0f;
++		}
+ 		if (ent->effects & EF_MUZZLEFLASH)
+ 		{
+diff --git a/Quake/common.c b/Quake/common.c
+index 33f65f7..0b9dd67 100644
+--- a/Quake/common.c
++++ b/Quake/common.c
+@@ -2757,11 +2757,11 @@ void COM_SwitchGame (const char *paths)
+ 	Cvar_SetQuick (&max_edicts, max_edicts.default_string);
+ 
+-	// 2026 update compat: enable scr_usekfont (for word wrapping) in case mg3 is used with original id1 data.
+-	Cvar_SetValueQuick (&scr_usekfont, mg3 ? 1.0f : 0.0f);
+-
+ 	Con_Printf("\n%s\n\"game\" changed to \"%s\"\n", Con_Quakebar (40), COM_GetGameNames(true));
+ 
+ 	VID_Lock ();
+ 	LOC_Load ();
++	SCR_ClearCenterString ();
++	// 2026 update compat: enable scr_usekfont (for word wrapping) in case mg3 is used with original id1 data.
++	Cvar_SetValueQuick (&scr_usekfont, mg3 || LOC_HasStrings () ? 1.0f : 0.0f);
+ 
+ 	Cbuf_AddText ("unaliasall\n");
+@@ -4049,6 +4049,16 @@ LOC_Load
+ void LOC_Load (void)
+ {
+-	if (!LOC_LoadFile(va("localization/loc_%s.txt", userlang)))
+-		LOC_LoadFile("localization/loc_english.txt");
++	const char *english = "localization/loc_english.txt", *file = va("localization/loc_%s.txt", userlang);
++	unsigned int path = 0, fallback = 0;
++
++	COM_FileExists (file, &path);
++	COM_FileExists (english, &fallback);
++	if (path < fallback || !strcmp (userlang, "english") || !LOC_LoadFile(file))
++		LOC_LoadFile(english);
++}
++
++qboolean LOC_HasStrings (void)
++{
++	return localization.numindices > 0;
+ }
+ 
+diff --git a/Quake/common.h b/Quake/common.h
+index c8c7435..bd3efd3 100644
+--- a/Quake/common.h
++++ b/Quake/common.h
+@@ -356,4 +356,5 @@ void LOC_Init (void);
+ void LOC_Load (void);
+ void LOC_Shutdown (void);
++qboolean LOC_HasStrings (void);
+ const char* LOC_GetRawString (const char *key);
+ const char* LOC_GetString (const char *key);
+diff --git a/Quake/gl_rlight.c b/Quake/gl_rlight.c
+index d6f1cef..bd78c0f 100644
+--- a/Quake/gl_rlight.c
++++ b/Quake/gl_rlight.c
+@@ -138,5 +138,9 @@ void R_PushDlights (void)
+ 			out->color[2] = l->color[2];
+ 			out->minlight = l->minlight;
++			VectorCopy (vec3_origin, out->cone);
++			out->cone[3] = 1.f;
+ 		}
++
++		R_PushEntityLights ();
+ 	}
+ }
+diff --git a/Quake/host.c b/Quake/host.c
+index 099d54c..d229211 100644
+--- a/Quake/host.c
++++ b/Quake/host.c
+@@ -1466,5 +1466,5 @@ void Host_Init (void)
+ 	{
+ 		// 2026 update compat: enable scr_usekfont (for word wrapping) in case mg3 is used with original id1 data.
+-		Cvar_SetValueQuick (&scr_usekfont, mg3 ? 1.0f : 0.0f);
++		Cvar_SetValueQuick (&scr_usekfont, mg3 || LOC_HasStrings () ? 1.0f : 0.0f);
+ 		Cbuf_InsertText ("exec quake.rc\n");
+ 	// johnfitz -- in case the vid mode was locked during vid_init, we can unlock it now.
+diff --git a/Quake/pr_cmds.c b/Quake/pr_cmds.c
+index 5d52eca..90a7587 100644
+--- a/Quake/pr_cmds.c
++++ b/Quake/pr_cmds.c
+@@ -1778,5 +1778,5 @@ static void PF_checkextension(void)
+ 	// FTE-like instead of DP-like, in order to avoid a bug in the DP codepath
+ 	// in older AD versions (e.g. 1.42, used in jam8)
+-	if (i == FTE_QC_CHECKCOMMAND)
++	if (i == FTE_QC_CHECKCOMMAND || (i == EX_EXTENDED_EF && (qcvm->effects_mask & EF_QEX_CANDLELIGHT)))
+ 	{
+ 		G_FLOAT(OFS_RETURN) = true;
+diff --git a/Quake/pr_edict.c b/Quake/pr_edict.c
+index 115fc3a..ffed636 100644
+--- a/Quake/pr_edict.c
++++ b/Quake/pr_edict.c
+@@ -1926,5 +1926,6 @@ static int PR_FindSupportedEffects (void)
+ 		(PR_HasGlobal ("EF_PENTLIGHT", EF_QEX_PENTALIGHT) || PR_HasGlobal ("EF_PENTALIGHT", EF_QEX_PENTALIGHT))
+ 	;
+-	return isqex ? -1 : -1 & ~(EF_QEX_QUADLIGHT|EF_QEX_PENTALIGHT|EF_QEX_CANDLELIGHT);
++	int mask = isqex ? -1 : -1 & ~(EF_QEX_QUADLIGHT|EF_QEX_PENTALIGHT);
++	return PR_HasGlobal ("EF_CANDLELIGHT", EF_QEX_CANDLELIGHT) ? mask : mask & ~EF_QEX_CANDLELIGHT;
+ }
+ 
+diff --git a/Quake/progs.h b/Quake/progs.h
+index ed5b993..00099e1 100644
+--- a/Quake/progs.h
++++ b/Quake/progs.h
+@@ -189,4 +189,5 @@ struct pr_extfields_s
+ 	QCEXTENSION(DP_QC_STRFTIME)					\
+ 	QCEXTENSION(KRIMZON_SV_PARSECLIENTCOMMAND)	\
++	QCEXTENSION(EX_EXTENDED_EF)					\
+ 
+ typedef enum
+diff --git a/Quake/r_alias.c b/Quake/r_alias.c
+index 4c64bb8..867c63b 100644
+--- a/Quake/r_alias.c
++++ b/Quake/r_alias.c
+@@ -199,5 +199,5 @@ void R_SetupAliasLighting (entity_t	*e)
+ 		add = DotProduct (dist, dist);
+ 		if (l->radius * l->radius > add)
+-			VectorMA (lightcolor, l->radius - sqrtf (add), l->color, lightcolor);
++			VectorMA (lightcolor, (l->radius - sqrtf (add)) * R_LightCone (l, dist), l->color, lightcolor);
+ 	}
+ 
+diff --git a/Quake/screen.h b/Quake/screen.h
+index e3fded7..7632c0b 100644
+--- a/Quake/screen.h
++++ b/Quake/screen.h
+@@ -33,4 +33,5 @@ void SCR_UpdateScreen (void);
+ void SCR_UpdateZoom (void);
+ void SCR_CenterPrint (const char *str);
++void SCR_ClearCenterString (void);
+ 
+ void SCR_BeginLoadingPlaque (void);

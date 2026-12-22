@@ -52,7 +52,7 @@ _Static_assert(sizeof(bmodel_draw_indirect_t) == sizeof(MTLDrawIndexedPrimitives
     offsetof(bmodel_draw_indirect_t, baseInstance) == offsetof(MTLDrawIndexedPrimitivesIndirectArguments, baseInstance),
     "bmodel_draw_indirect_t must match Metal");
 _Static_assert(sizeof(MTLResourceID) == sizeof(uint64_t), "gpu_material must match MSL");
-_Static_assert(sizeof(gpulightbuffer_t) == 2412 && offsetof(gpulightbuffer_t, lights) == 364 && sizeof(gpulight_t) == 32,
+_Static_assert(sizeof(gpulightbuffer_t) == 3436 && offsetof(gpulightbuffer_t, lights) == 364 && sizeof(gpulight_t) == 48,
     "gpulightbuffer_t must match MSL");
 _Static_assert(sizeof(iw_lens) == 32 && sizeof(iw_grade) == 32, "postprocessing must match MSL");
 _Static_assert(sizeof(iw_corner) == 20 && sizeof(iw_point) == 16, "effects must match MSL");
