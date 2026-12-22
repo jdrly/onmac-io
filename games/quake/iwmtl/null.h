@@ -21,6 +21,13 @@ typedef struct {
     const iw_point *points;
 } null_point_call;
 
+typedef struct {
+    unsigned image, sampler, count;
+    iw_blend blend;
+    vrect_t clip;
+    const guivertex_t *vertices;
+} null_quad_call;
+
 typedef enum { NULL_WEAPON, NULL_VEILS, NULL_RESOLVE } null_step;
 
 extern null_state null_bound;
@@ -42,6 +49,7 @@ typedef struct {
 extern void (*null_model)(const null_model_call *call);
 extern void (*null_sprites)(const null_sprite_call *call);
 extern void (*null_points)(const null_point_call *call);
+extern void (*null_quads)(const null_quad_call *call);
 extern void (*null_mark)(null_step step);
 extern void (*null_brush)(const null_call *call);
 extern void (*null_skybox)(const gpu_skin faces[6]);

@@ -1,0 +1,305 @@
+diff --git a/Quake/gl_draw.c b/Quake/gl_draw.c
+index 1145df6..f7ff75c 100644
+--- a/Quake/gl_draw.c
++++ b/Quake/gl_draw.c
+@@ -265,6 +265,12 @@ qboolean Scrap_Compatible (unsigned int texflags)
+ 	return (texflags & required) == required && (texflags & unsupported) == 0;
+ }
+ 
++static qboolean Draw_ValidPic (const qpic_t *pic, size_t size)
++{
++	return size >= sizeof(int)*2 && pic->width > 0 && pic->height > 0 && pic->width <= IW_MAX_TEXTURE && pic->height <= IW_MAX_TEXTURE &&
++		size - sizeof(int)*2 >= (size_t)pic->width * pic->height;
++}
++
+ /*
+ ================
+ Draw_PicFromWad
+@@ -296,7 +302,7 @@ qpic_t *Draw_PicFromWad2 (const char *name, unsigned int texflags)
+ 	}
+ 	if (info->type != TYP_QPIC) {Con_SafePrintf ("Draw_PicFromWad: lump \"%s\" is not a qpic\n", name); return pic_nul;}
+ 	if ((size_t)info->size < sizeof(int)*2) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" is too small for its qpic header (%u bytes)\n", name, info->size); return pic_nul;}
+-	if ((size_t)info->size < sizeof(int)*2+p->width*p->height) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" truncated (%u*%u requires %u at least bytes)\n", name, p->width,p->height, 8+p->width*p->height); return pic_nul;}
++	if (!Draw_ValidPic (p, info->size)) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" is not a valid picture (%i*%i in %i bytes)\n", name, p->width, p->height, info->size); return pic_nul;}
+ 	if ((size_t)info->size > sizeof(int)*2+p->width*p->height) Con_DPrintf ("Draw_PicFromWad: pic \"%s\" over-sized (%u*%u requires only %u bytes)\n", name, p->width,p->height, 8+p->width*p->height);
+ 
+ 	// load little ones into the scrap
+@@ -348,6 +354,7 @@ qpic_t	*Draw_TryCachePic (const char *path, unsigned int texflags)
+ {
+ 	cachepic_t	*pic;
+ 	int			i, x, y;
++	size_t		size;
+ 	qpic_t		*dat;
+ 	glpic_t		gl;
+ 
+@@ -358,8 +365,6 @@ qpic_t	*Draw_TryCachePic (const char *path, unsigned int texflags)
+ 	}
+ 	if (menu_numcachepics == MAX_CACHED_PICS)
+ 		Sys_Error ("menu_numcachepics == MAX_CACHED_PICS");
+-	menu_numcachepics++;
+-	strcpy (pic->name, path);
+ 
+ //
+ // load the pic from disk
+@@ -367,7 +372,17 @@ qpic_t	*Draw_TryCachePic (const char *path, unsigned int texflags)
+ 	dat = (qpic_t *)COM_LoadMallocFile (path, NULL);
+ 	if (!dat)
+ 		return NULL;
+-	SwapPic (dat);
++	size = com_filesize;
++	if (size >= sizeof(int)*2)
++		SwapPic (dat);
++	if (!Draw_ValidPic (dat, size))
++	{
++		Con_SafePrintf ("Draw_TryCachePic: %s is not a valid picture\n", path);
++		free (dat);
++		return NULL;
++	}
++	menu_numcachepics++;
++	strcpy (pic->name, path);
+ 
+ 	// HACK HACK HACK --- we need to keep this as a separate texture
+ 	// so that the menu configuration dialog can translate its colors
+@@ -407,7 +422,14 @@ qpic_t	*Draw_CachePic (const char *path)
+ {
+ 	qpic_t *pic = Draw_TryCachePic(path, TEXPREF_ALPHA | TEXPREF_PAD | TEXPREF_NOPICMIP | TEXPREF_CLAMP | TEXPREF_UNCOMPRESSED);
+ 	if (!pic)
+-		Sys_Error ("Draw_CachePic: failed to load %s", path);
++	{
++		cachepic_t *missing = &menu_cachepics[menu_numcachepics++];
++		Con_SafePrintf ("Draw_CachePic: failed to load %s\n", path);
++		q_strlcpy (missing->name, path, sizeof(missing->name));
++		missing->pic = *pic_nul;
++		memcpy (missing->pic.data, pic_nul->data, sizeof(glpic_t));
++		pic = &missing->pic;
++	}
+ 	return pic;
+ }
+ 
+@@ -459,7 +481,7 @@ void Draw_LoadPics (void)
+ 	if (info->disksize < 128*128)
+ 		Sys_Error ("Draw_LoadPics: truncated conchars");
+ 
+-	custom_conchars = (COM_HashBlock (data, 128*218) != 0xc7e2a10a);
++	custom_conchars = wad_base + wad_size - data < 128*218 || COM_HashBlock (data, 128*218) != 0xc7e2a10a;
+ 
+ 	for (i = 0; i < 256; i++)
+ 	{
+@@ -1104,7 +1126,7 @@ void Draw_SetClipRect (float x, float y, float width, float height)
+ 	y2 = floor (gly + y2 * glheight + 0.5f);
+ 
+ 	Draw_Flush ();
+-	IW_Clip (& (vrect_t){x, y2, x2 - x, y - y2});
++	IW_Clip (& (vrect_t){x, glheight - y, x2 - x, y - y2});
+ }
+ 
+ /*
+diff --git a/Quake/in_sdl.c b/Quake/in_sdl.c
+index 0f91602..a675b86 100644
+--- a/Quake/in_sdl.c
++++ b/Quake/in_sdl.c
+@@ -289,8 +289,8 @@ void IN_Activate (void)
+ 		IN_DisableOSXMouseAccel();
+ #endif
+ 
+-	IN_HideCursor();
+ 	IN_EndIgnoringMouseEvents();
++	IN_HideCursor();
+ 
+ 	total_dx = 0;
+ 	total_dy = 0;
+diff --git a/Quake/menu.c b/Quake/menu.c
+index c96984d..d0d8ec9 100644
+--- a/Quake/menu.c
++++ b/Quake/menu.c
+@@ -1285,9 +1285,9 @@ void M_Main_Mousemove (float cx, float cy)
+ //=============================================================================
+ /* SINGLE PLAYER MENU */
+ 
+-qboolean m_singleplayer_showlevels;
++int m_singleplayer_showlevels;
+ int	m_singleplayer_cursor;
+-#define	SINGLEPLAYER_ITEMS	(3 + m_singleplayer_showlevels)
++#define	SINGLEPLAYER_ITEMS	(3 + !!m_singleplayer_showlevels)
+ 
+ void M_Menu_SinglePlayer_f (void)
+ {
+@@ -1308,8 +1308,10 @@ void M_SinglePlayer_Draw (void)
+ 	p = Draw_CachePic ("gfx/ttl_sgl.lmp");
+ 	M_DrawPic ( (320-p->width)/2, 4, p);
+ 	M_DrawTransPic (72, 32, Draw_CachePic ("gfx/sp_menu.lmp") );
+-	if (m_singleplayer_showlevels)
++	if (m_singleplayer_showlevels > 0)
+ 		M_DrawTransPic (72, 92, Draw_CachePic ("gfx/sp_maps.lmp") );
++	else if (m_singleplayer_showlevels)
++		M_PrintEx (74, 92 + 1, 16, "LEVELS");
+ 
+ 	M_DrawQuakeCursor (54, 32 + m_singleplayer_cursor * 20);
+ }
+@@ -1948,7 +1950,7 @@ void M_Maps_Key (int key)
+ 	case K_ABUTTON:
+ 	enter:
+ 		M_List_ClearSearch (&mapsmenu.list);
+-		if (mapsmenu.items[mapsmenu.list.cursor].name[0])
++		if (mapsmenu.list.numitems && mapsmenu.items[mapsmenu.list.cursor].name[0])
+ 		{
+ 			M_SetSkillMenuMap (mapsmenu.items[mapsmenu.list.cursor].name);
+ 			M_Menu_Skill_f ();
+@@ -7679,6 +7681,8 @@ static qboolean M_CheckCustomGfx (const char *custompath, const char *basepath,
+ 		return false;
+ 
+ 	length = COM_OpenFile (basepath, &h, &id_base);
++	if (length < 0)
++		return false;
+ 	if (id_custom >= id_base)
+ 		ret = true;
+ 	else if (length == knownlength)
+@@ -7700,6 +7704,19 @@ static qboolean M_CheckCustomGfx (const char *custompath, const char *basepath,
+ 	return ret;
+ }
+ 
++static int M_CheckMenuItem (const char *custompath, const char *basepath, int knownlength, const unsigned int *hashes, int numhashes)
++{
++	int h, length;
++
++	if (COM_FileExists (custompath, NULL))
++		return M_CheckCustomGfx (custompath, basepath, knownlength, hashes, numhashes);
++
++	length = COM_OpenFile (basepath, &h, NULL);
++	if (length >= 0)
++		COM_CloseFile (h);
++
++	return length == knownlength ? -1 : 0;
++}
+ 
+ void M_CheckMods (void)
+ {
+@@ -7709,10 +7726,10 @@ void M_CheckMods (void)
+ 		sgl_hashes[] = {0x7bba813d}
+ 	;
+ 
+-	m_main_mods = M_CheckCustomGfx ("gfx/menumods.lmp",
++	m_main_mods = M_CheckMenuItem ("gfx/menumods.lmp",
+ 		"gfx/mainmenu.lmp", 26888, main_hashes, countof (main_hashes));
+ 
+-	m_singleplayer_showlevels = M_CheckCustomGfx ("gfx/sp_maps.lmp",
++	m_singleplayer_showlevels = M_CheckMenuItem ("gfx/sp_maps.lmp",
+ 		"gfx/sp_menu.lmp", 14856, sp_hashes, countof (sp_hashes));
+ 
+ 	m_skill_usegfx = M_CheckCustomGfx ("gfx/skillmenu.lmp",
+diff --git a/Quake/sbar.c b/Quake/sbar.c
+index 593d1c1..edb0679 100644
+--- a/Quake/sbar.c
++++ b/Quake/sbar.c
+@@ -739,7 +739,7 @@ void Sbar_DrawInventory (void)
+ 	// sigils
+ 		for (i = 0; i < 4; i++)
+ 		{
+-			if (cl.items & (1<<(28+i)))
++			if (cl.items & (1u<<(28+i)))
+ 			{
+ 				time = cl.item_gettime[28+i];
+ 				if (time && time > cl.time - 2 && flashon)
+@@ -914,7 +914,7 @@ void Sbar_DrawInventoryQW (void)
+ 
+ 			for (i = 0; i < 4; i++)
+ 			{
+-				if (cl.items & (1<<(28+i)))
++				if (cl.items & (1u<<(28+i)))
+ 					has_a_sigil = 1;
+ 			}
+ 
+@@ -924,7 +924,7 @@ void Sbar_DrawInventoryQW (void)
+ 			// sigils
+ 			for (i = 0; i < 4; i++)
+ 			{
+-				if (cl.items & (1<<(28+i)))
++				if (cl.items & (1u<<(28+i)))
+ 				{
+ 					time = cl.item_gettime[28+i];
+ 					if (time && time > cl.time - 2 && flashon)
+@@ -1241,12 +1241,12 @@ static void Sbar_DrawSigils (void)
+ 	int		i, x, y;
+ 	float	t;
+ 
+-	if (rogue || !(cl.items & (15<<28)) || cl.stats[STAT_HEALTH] <= 0)
++	if (rogue || !(cl.items & (15u<<28)) || cl.stats[STAT_HEALTH] <= 0)
+ 		return;
+ 
+ 	t = -FLT_MAX;
+ 	for (i = 0; i < 4; i++)
+-		if (cl.items & (1<<(28+i)))
++		if (cl.items & (1u<<(28+i)))
+ 			t = q_max (t, cl.item_gettime[28+i]);
+ 	t = q_max (t, cl.spawntime);
+ 
+@@ -1266,7 +1266,7 @@ static void Sbar_DrawSigils (void)
+ 
+ 	for (i = 0; i < 4; i++)
+ 	{
+-		if (cl.items & (1<<(28+i)))
++		if (cl.items & (1u<<(28+i)))
+ 		{
+ 			t = (cl.time - q_max (cl.item_gettime[28+i], cl.spawntime));
+ 			t = q_max (t, 0.f);
+diff --git a/Quake/wad.c b/Quake/wad.c
+index cf01442..3963e7c 100644
+--- a/Quake/wad.c
++++ b/Quake/wad.c
+@@ -26,6 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ int				wad_numlumps;
+ lumpinfo_t		*wad_lumps;
+ byte			*wad_base = NULL;
++size_t			wad_size;
+ 
+ void SwapPic (qpic_t *pic);
+ 
+@@ -84,23 +85,34 @@ void W_LoadWadFile (void) //johnfitz -- filename is now hard-coded for honesty
+ 			   "Check that this has an " GAMENAME " subdirectory containing pak0.pak and pak1.pak, "
+ 			   "or use the -basedir command-line option to specify another directory.",
+ 			   filename, com_basedirs[0]);
++	wad_size = com_filesize;
+ 
+ 	header = (wadinfo_t *)wad_base;
+ 
+-	if (header->identification[0] != 'W' || header->identification[1] != 'A'
++	if (wad_size < sizeof(*header) || header->identification[0] != 'W' || header->identification[1] != 'A'
+ 	 || header->identification[2] != 'D' || header->identification[3] != '2')
+ 		Sys_Error ("Wad file %s doesn't have WAD2 id\n",filename);
+ 
+ 	wad_numlumps = LittleLong(header->numlumps);
+ 	infotableofs = LittleLong(header->infotableofs);
++	if (wad_numlumps < 0 || infotableofs < 0 || (size_t)infotableofs > wad_size ||
++	    (size_t)wad_numlumps > (wad_size - infotableofs) / sizeof(lumpinfo_t))
++		Sys_Error ("Wad file %s is truncated\n",filename);
+ 	wad_lumps = (lumpinfo_t *)(wad_base + infotableofs);
+ 
+ 	for (i=0, lump_p = wad_lumps ; i<wad_numlumps ; i++,lump_p++)
+ 	{
+ 		lump_p->filepos = LittleLong(lump_p->filepos);
+ 		lump_p->size = LittleLong(lump_p->size);
++		lump_p->disksize = LittleLong(lump_p->disksize);
+ 		W_CleanupName (lump_p->name, lump_p->name);	// CAUTION: in-place editing!!!
+-		if (lump_p->type == TYP_QPIC)
++		if (lump_p->filepos < 0 || lump_p->size < 0 || lump_p->disksize < 0 ||
++		    (size_t)lump_p->filepos + q_max(lump_p->size, lump_p->disksize) > wad_size)
++		{
++			Con_Warning ("lump \"%.16s\" is outside of %s\n", lump_p->name, filename);
++			lump_p->filepos = lump_p->size = lump_p->disksize = 0;
++		}
++		if (lump_p->type == TYP_QPIC && (size_t)lump_p->size >= sizeof(int)*2)
+ 			SwapPic ( (qpic_t *)(wad_base + lump_p->filepos));
+ 	}
+ }
+diff --git a/Quake/wad.h b/Quake/wad.h
+index 0596573..088b360 100644
+--- a/Quake/wad.h
++++ b/Quake/wad.h
+@@ -69,6 +69,7 @@ typedef struct
+ extern	int			wad_numlumps;
+ extern	lumpinfo_t	*wad_lumps;
+ extern	byte		*wad_base;
++extern	size_t		wad_size;
+ 
+ void	W_LoadWadFile (void); //johnfitz -- filename is now hard-coded for honesty
+ void	W_CleanupName (const char *in, char *out);

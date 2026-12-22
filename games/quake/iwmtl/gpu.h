@@ -61,7 +61,7 @@ void GPU_Destroy(unsigned index);
 void GPU_Wait(unsigned slot);
 void GPU_Begin(void);
 void GPU_BeginPass(unsigned color, qboolean layered);
-void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count);
+void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count, const vrect_t *clip);
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16]);
 qboolean GPU_CreateBatch(unsigned index, unsigned count);
 qboolean GPU_CanBatch(void);

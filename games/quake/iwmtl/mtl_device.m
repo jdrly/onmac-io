@@ -22,6 +22,7 @@ static iw_pipeline bound;
 static unsigned bound_texture, bound_glow, bound_sampler, bound_poses, bound_places, bound_verts, bound_offset, bound_shine;
 static MTLCullMode bound_cull;
 static MTLViewport viewport;
+static vrect_t bound_clip;
 static qboolean fenced;
 static MTLRenderStages culled_stages;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
@@ -449,6 +450,7 @@ void GPU_BeginPass(unsigned color, qboolean layered)
         bound_poses = bound_verts = IW_RESOURCES;
         bound_shine = ~0u;
         bound_cull = MTLCullModeNone;
+        bound_clip = (vrect_t){.width = scene_color.width, .height = scene_color.height};
         [encoder setStencilReferenceValue:IW_STENCIL_REFERENCE];
         [encoder setFrontFacingWinding:MTLWindingClockwise];
         [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
@@ -494,8 +496,17 @@ static void bind_image(unsigned texture, unsigned sampler)
         [encoder setFragmentSamplerState:samplers[bound_sampler = sampler] atIndex:IW_IMAGE_SAMPLER];
 }
 
+static void bind_clip(const vrect_t *clip)
+{
+    if (!memcmp(clip, &bound_clip, sizeof(bound_clip)))
+        return;
+    bound_clip = *clip;
+    [encoder setScissorRect:(MTLScissorRect){clip->x, clip->y, clip->width, clip->height}];
+}
+
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
 {
+    bind_clip(&(vrect_t){.width = scene_color.width, .height = scene_color.height});
     viewport = (MTLViewport){rect->x, rect->y, rect->width, rect->height, 0, 1};
     [encoder setViewport:viewport];
     [encoder setVertexBytes:viewproj length:16 * sizeof(float) atIndex:IW_WORLD_VIEW];
@@ -658,10 +669,11 @@ void GPU_EndView(void)
     bind_cull(MTLCullModeNone);
 }
 
-void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
+void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count, const vrect_t *clip)
 {
     bind_pipeline(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, IW_DEPTH_IGNORE);
     bind_image(texture, sampler);
+    bind_clip(clip);
     [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_GUI_VERTICES];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count * 6];
 }

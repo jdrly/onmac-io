@@ -813,6 +813,51 @@ static qboolean samples(void)
     return ok;
 }
 
+static vrect_t clipped;
+static void see_quads(const null_quad_call *call) { clipped = call->clip; }
+
+static qboolean clips(void)
+{
+    static const struct { vrect_t from, to; } cases[] = {
+        {{10, 20, 30, 40}, {10, 20, 30, 40}},
+        {{-10, -20, 30, 40}, {0, 0, 20, 20}},
+        {{630, 470, 30, 40}, {630, 470, 10, 10}},
+        {{-5, 100, INT_MAX, 1}, {0, 100, 640, 1}},
+        {{1, 1, INT_MAX, INT_MAX}, {1, 1, 639, 479}},
+        {{640, 0, 10, 10}}, {{0, -10, 10, 10}}, {{INT_MIN, INT_MIN, 5, 5}}, {{INT_MAX, INT_MAX, INT_MAX, INT_MAX}}, {{5, 5, 0, 9}}, {{5, 5, 9, -9}},
+        {{100, 100, INT_MIN, INT_MIN}},
+    };
+    static const vrect_t whole = {.width = 640, .height = 480};
+    uint32_t image = texture();
+    unsigned errors = iw.errors;
+    IW_Clip(NULL);
+    if (iw.errors != ++errors)
+        return false;
+    null_quads = see_quads;
+    for (unsigned i = 0; i < countof(cases); ++i) {
+        unsigned batches = iw.batches, visible = cases[i].to.width > 0;
+        memset(&clipped, 0, sizeof(clipped));
+        IW_BeginFrame(640, 480);
+        IW_Clip(&cases[i].from);
+        IW_DrawQuads(image, IW_ALPHA, quad, 1);
+        if (iw.batches != batches + visible || memcmp(&clipped, &cases[i].to, sizeof(clipped)))
+            return false;
+        if (i % 2)
+            IW_Clip(NULL);
+        else {
+            IW_EndFrame(true);
+            IW_BeginFrame(640, 480);
+        }
+        IW_DrawQuads(image, IW_ALPHA, quad, 1);
+        IW_EndFrame(true);
+        if (iw.errors != errors || memcmp(&clipped, &whole, sizeof(clipped)))
+            return false;
+    }
+    null_quads = NULL;
+    IW_Release(image);
+    return true;
+}
+
 int main(void)
 {
     uint32_t stale = texture();
@@ -861,7 +906,7 @@ int main(void)
     if (!meshes())
         return 1;
     IW_Shutdown();
-    if (!states() || !veils() || !samples())
+    if (!states() || !veils() || !samples() || !clips())
         return 1;
     IW_Shutdown();
     if (iw.live)
