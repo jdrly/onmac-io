@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[2]
 cache = Path(sys.argv[1])
 pin = "1eabd0df21130e55d94496c7af177e2dcbed75df"
 mirror = f"ironwail-{pin}.git"
-series = "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch"
+series = "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch"
 archives = re.findall(r"^    https://\S+/(\S+)$", (root / "scripts/iw-metal.zsh").read_text(), re.MULTILINE)
 
 
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as temp:
     if host.stat().st_mtime_ns != stamp:
         sys.exit("cached checkout rewrote sources")
     manifest = (root / "iwmtl/sources.txt").read_bytes()
-    if sha256(manifest).hexdigest() != "cf0f485e01c160d3ea900f41389a0fcfbbbcd7ecad2e4f40135bfd42d22e1c71":
+    if sha256(manifest).hexdigest() != "ccf569d35553a2a425c64e53d5de607b0453431397e49e9e5c74e68263ab1069":
         sys.exit("engine source manifest drift")
     sources = manifest.decode().splitlines()
     for name in sources:

@@ -15,12 +15,13 @@ zsh scripts/iw-metal.zsh test
 zsh scripts/iw-metal.zsh boot
 zsh scripts/iw-metal.zsh video
 zsh scripts/iw-metal.zsh resources
+zsh scripts/iw-metal.zsh world
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw a test triangle under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet, and I do not draw the world. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video and texture patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the opaque [world](#world) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture and world patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -52,6 +53,19 @@ The patched `gl_texmgr.c` converts and names the engine's images as before and h
 - I do not support compressed textures. `gl_compress_textures 1` prints a message and returns to `0`, the default.
 
 I test this with `resources`: palettes, transparency, fullbright and recolored skins, odd sizes, cube maps, arrays, every sampler setting, reloads with changed sizes and formats, colliding names, and map unloads while frames are in flight. On Linux I compare the stored texels and refuse a write to anything a pending frame uses. On macOS I run it with Metal API validation, read the texels back from the GPU, compare drawn pixels, and require that no pipeline or sampler is created once the scene is warm.
+
+## World
+
+The patched `r_brush.c` packs the lightmaps and builds one vertex and one index buffer for every brush model on the map, plus the surface, mark and draw command buffers. [`scene.c`](scene.c) sets up the camera and frustum and draws the opaque textures and then the `{` cutouts of the world, moving submodels, static entities and external models such as ammo boxes.
+
+- I load BSP29 and both BSP2 layouts (`2PSB` and `BSP2`) with 32-bit indices, so a map can have more than 65,536 vertices or faces.
+- I check every lump against the file and every face, edge, leaf, node and submodel range against its lump. A broken map prints an error and returns to the console. Upstream reads out of bounds or quits. I only repair what upstream repairs, plus a bad light, visibility or texture offset. I do not check clip node children, and neither does upstream.
+- Lightmaps come from the map in gray or from a `.lit` file in color. I pack them in blocks of 512 by 512 texels instead of 256, because a legal face of 2000 units with three light styles does not fit the smaller block.
+- Loading a map clears the static entities' leaf lists and replaces all buffers. The old ones live until the last frame that used them has finished.
+- I draw the whole world with one draw per texture and cull entities against the frustum. The GPU does not test visibility or merge draws yet.
+- Every light style has its full brightness. I do not draw dynamic lights, separate glow textures, sky, liquids, fog or translucent entities yet, and I ignore `r_scale`.
+
+I test this with `world`. [`bsp.py`](tests/bsp.py) generates a room, a map with more than 65,536 vertices and 26 broken variants in each format, and the host loop loads and unloads them. I trace rays through the generated geometry to predict the color and depth of sampled pixels: winding, culling, draw order, atlas seams, light styles, fullbright texels, cutouts and turned submodels. On macOS I compare the pixels of the off-screen frame with Metal API validation on. On Linux I compare every uploaded vertex, index, luxel, mark and command, and rasterize the recorded draws in Python to compare the same pixels.
 
 ## Managed profiles
 

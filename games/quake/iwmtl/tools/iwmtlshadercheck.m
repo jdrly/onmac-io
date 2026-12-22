@@ -56,6 +56,19 @@ static void layout(id<MTLBinding> binding, const char *name, size_t size, const 
     }
 }
 
+static void texture2d(id<MTLBinding> binding, NSString *name)
+{
+    id<MTLTextureBinding> texture = (id<MTLTextureBinding>)binding;
+    require(texture.textureType == MTLTextureType2D && texture.textureDataType == MTLDataTypeFloat,
+        [name stringByAppendingString:@" drifted"]);
+}
+
+static void lodbias(id<MTLBinding> binding)
+{
+    id<MTLBufferBinding> buffer = (id<MTLBufferBinding>)binding;
+    require(buffer.bufferDataType == MTLDataTypeFloat && buffer.bufferDataSize == sizeof(float), @"lodbias drifted");
+}
+
 int main(int argc, char **argv)
 {
     @autoreleasepool {
@@ -86,12 +99,30 @@ int main(int argc, char **argv)
             require(IW_Pipeline(library, which, &reflection) != nil, @"pipeline creation failed");
             reflections[which] = reflection;
         }
-        MTLRenderPipelineReflection *scene = reflections[IW_SCENE], *present = reflections[IW_PRESENT];
-        const field scene_fields[] = {
-            FIELD(iw_scene_vertex, position, Float4, 0), FIELD(iw_scene_vertex, color, Float4, 0),
+        MTLRenderPipelineReflection *present = reflections[IW_PRESENT];
+        const field vertex_fields[] = {
+            FIELD(glvert_t, pos, Float, 3), FIELD(glvert_t, st, Float, 4), FIELD(glvert_t, lmofs, Float, 0),
+            FIELD(glvert_t, styles, UInt, 0),
         };
-        layout(find(scene.vertexBindings, 1, MTLBindingTypeBuffer, IW_SCENE_VERTICES, @"scene_vertex"),
-            "iw_scene_vertex", sizeof(iw_scene_vertex), scene_fields, 2);
+        const field instance_fields[] = {
+            FIELD(iw_instance, world, Float, 12), FIELD(iw_instance, bias, Float, 0), FIELD(iw_instance, padding, Float, 3),
+        };
+        for (iw_pipeline which = IW_WORLD_SOLID; which <= IW_WORLD_CUTOUT; ++which) {
+            NSArray<id<MTLBinding>> *vertex = reflections[which].vertexBindings;
+            layout(find(vertex, 3, MTLBindingTypeBuffer, IW_WORLD_VERTICES, @"world_vertex"), "glvert_t",
+                sizeof(glvert_t), vertex_fields, 4);
+            layout(find(vertex, 3, MTLBindingTypeBuffer, IW_WORLD_INSTANCES, @"world_vertex"), "iw_instance",
+                sizeof(iw_instance), instance_fields, 3);
+            id<MTLBufferBinding> view = (id<MTLBufferBinding>)find(vertex, 3, MTLBindingTypeBuffer, IW_WORLD_VIEW,
+                @"world_vertex");
+            require(view.bufferDataType == MTLDataTypeFloat4x4 && view.bufferDataSize == 16 * sizeof(float),
+                @"world_vertex view drifted");
+            NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
+            texture2d(find(fragment, 4, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"world fragment"), @"world texture");
+            texture2d(find(fragment, 4, MTLBindingTypeTexture, IW_WORLD_LIGHTMAP, @"world fragment"), @"world lightmap");
+            find(fragment, 4, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"world fragment");
+            lodbias(find(fragment, 4, MTLBindingTypeBuffer, IW_LODBIAS, @"world fragment"));
+        }
         const field gui_fields[] = {
             FIELD(guivertex_t, pos, Float, 2), FIELD(guivertex_t, uv, Float, 2), FIELD(guivertex_t, color, UChar, 4),
         };
@@ -99,21 +130,13 @@ int main(int argc, char **argv)
             NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
             layout(find(reflections[which].vertexBindings, 1, MTLBindingTypeBuffer, IW_GUI_VERTICES, @"gui_vertex"),
                 "guivertex_t", sizeof(guivertex_t), gui_fields, 3);
-            id<MTLTextureBinding> image = (id<MTLTextureBinding>)find(fragment, 3, MTLBindingTypeTexture, IW_GUI_TEXTURE,
-                @"gui_fragment");
-            require(image.textureType == MTLTextureType2D && image.textureDataType == MTLDataTypeFloat,
-                @"gui_fragment texture drifted");
-            find(fragment, 3, MTLBindingTypeSampler, IW_GUI_SAMPLER, @"gui_fragment");
-            id<MTLBufferBinding> bias = (id<MTLBufferBinding>)find(fragment, 3, MTLBindingTypeBuffer, IW_GUI_LODBIAS,
-                @"gui_fragment");
-            require(bias.bufferDataType == MTLDataTypeFloat && bias.bufferDataSize == sizeof(float),
-                @"gui_fragment bias drifted");
+            texture2d(find(fragment, 3, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"gui_fragment"), @"gui texture");
+            find(fragment, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"gui_fragment");
+            lodbias(find(fragment, 3, MTLBindingTypeBuffer, IW_LODBIAS, @"gui_fragment"));
         }
-        id<MTLTextureBinding> color = (id<MTLTextureBinding>)find(present.fragmentBindings, 1, MTLBindingTypeTexture,
-            IW_PRESENT_COLOR, @"present_fragment");
-        require(color.textureType == MTLTextureType2D && color.textureDataType == MTLDataTypeFloat,
-            @"present_fragment texture drifted");
-        require(!scene.fragmentBindings.count && !present.vertexBindings.count, @"unexpected bindings");
+        texture2d(find(present.fragmentBindings, 1, MTLBindingTypeTexture, IW_PRESENT_COLOR, @"present_fragment"),
+            @"present texture");
+        require(!present.vertexBindings.count, @"unexpected bindings");
         printf("MTLB with %lu entry points, %d pipelines and matching bindings on %s\n",
             (unsigned long)manifest.count, IW_PIPELINES, device.name.UTF8String);
     }

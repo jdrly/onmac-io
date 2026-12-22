@@ -30,6 +30,10 @@ def assets(skin=bytes(range(64))):
     }
 
 
+def colormap():
+    return b"".join(bytes(index if index >= 224 else (index + row) % 224 for index in range(256)) for row in range(64))
+
+
 def miptex(textures):
     if not textures:
         return b""
@@ -54,22 +58,26 @@ def level(textures=None):
     return header + data
 
 
-def progs():
-    names = [b"", b"classname", b"mapname", b"worldspawn", b"progs/player.mdl"]
+def progs(models=(b"progs/player.mdl",)):
+    names = [b"", b"classname", b"mapname", b"worldspawn", *models]
     strings = b"\0".join(names) + b"\0"
-    _, classname, mapname, worldspawn, player = (strings.index(name) for name in names)
+    _, classname, mapname, worldspawn, *precached = (strings.index(name + b"\0") for name in names)
     store_string, call, precache_model = 33, 52, -20
     globals_ = [82 <= index < 92 for index in range(128)]
-    globals_[100:102] = player, 3
+    globals_[100] = 3
+    globals_[101:101 + len(precached)] = precached
+    code = [(0, 0, 0, 0), (0, 0, 0, 0)]
+    for index in range(len(precached)):
+        code += (store_string, 101 + index, 4, 0), (call, 100, 0, 0)
+    code.append((0, 0, 0, 0))
     sections = [
-        (5, b"".join(pack("<H3h", *code) for code in
-                     ((0, 0, 0, 0), (0, 0, 0, 0), (store_string, 100, 4, 0), (call, 101, 0, 0), (0, 0, 0, 0)))),
+        (len(code), b"".join(pack("<H3h", *statement) for statement in code)),
         (2, bytes(8) + pack("<HHi", 0x8001, 34, mapname)),
         (2, bytes(8) + pack("<HHi", 1, 28, classname)),
         (4, b"".join(pack("<7i8x", first, 0, 0, 0, name, 0, 0) for first, name in
                      ((0, 0), (1, 0), (2, worldspawn), (precache_model, 0)))),
         (len(strings), strings + bytes(-len(strings) % 4)),
-        (128, pack("<128i", *globals_)),
+        (128, pack("<128i", *globals_[:128])),
     ]
     header, data = pack("<ii", 6, 5927), bytearray()
     for count, section in sections:

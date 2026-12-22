@@ -20,6 +20,7 @@ M0 linux full iw-test
 M0 linux full iw-boot
 M1 linux full iw-video
 M1 linux full iw-resources
+M2 linux full iw-world
 M0 linux full iw-profile
 M0 linux full iw-audio
 M0 linux full iw-addons
@@ -50,6 +51,7 @@ M0 macos full iw-licenses
 M1 macos full iw-shaders
 M1 macos full iw-video
 M1 macos full iw-resources
+M2 macos full iw-world
 M0 macos full iw-profile
 M0 macos full iw-audio
 M0 macos full iw-addons

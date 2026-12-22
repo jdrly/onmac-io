@@ -17,7 +17,7 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 
 #define SETTINGS(X) \
     X(gl_clear, "1") X(gl_polyblend, "1") X(gl_fullbrights, "1") X(gl_nocolors, "0") \
-    X(r_dynamic, "1") X(r_novis, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
+    X(r_dynamic, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
     X(r_lerpmove, "1") X(r_nolerp_list, "") X(r_noshadow_list, "") \
     X(r_showfields, "0") X(r_showfields_align, "1")
 #define DEFINE(name, value) cvar_t name = {#name, value, CVAR_NONE};
@@ -26,6 +26,7 @@ SETTINGS(DEFINE)
 void R_Shutdown(void)
 {
     Mesh_DeleteVertexBuffers();
+    R_DeleteBModelBuffers();
     TexMgr_DeleteTextureObjects();
 }
 
@@ -43,19 +44,23 @@ void R_Init(void)
     R_InitParticles();
 }
 
-void R_RenderView(void)
-{
-    ++r_framecount;
-    IW_View(&r_refdef);
-}
-
 static alphamode_t alpha;
 alphamode_t R_GetAlphaMode(void) { return alpha; }
 alphamode_t R_GetEffectiveAlphaMode(void) { return alpha; }
 void R_SetAlphaMode(alphamode_t mode) { alpha = mode; }
 void R_ClearBoundingBoxes(void) { VEC_CLEAR(bbox_linked); }
 void R_NewGame(void) {}
-void R_NewMap(void) { Fog_NewMap(); }
+
+void R_NewMap(void)
+{
+    R_ClearEfrags();
+    R_ClearParticles();
+    R_DeleteBModelBuffers();
+    R_BuildLightmaps();
+    R_BuildBModelVertexBuffer();
+    R_BuildBModelMarkBuffers();
+    Fog_NewMap();
+}
 
 void R_TranslatePlayerSkin(int player)
 {
