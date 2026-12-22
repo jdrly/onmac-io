@@ -27,6 +27,8 @@ byte *SV_FatPVS(vec3_t org, qmodel_t *worldmodel);
 
 static iw_instance instances[MAX_VISEDICTS + 1];
 static const entity_t *drawn[MAX_VISEDICTS + 1];
+static iw_call *calls;
+static iw_skin *skins;
 
 static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
 {
@@ -114,36 +116,78 @@ static const byte *visible_leafs(const mleaf_t *leaf)
     return Mod_LeafPVS((mleaf_t *)leaf, cl.worldmodel);
 }
 
+static const qmodel_t *brush_model(const entity_t *entity)
+{
+    return entity == cl_entities ? cl.worldmodel : entity->model;
+}
+
+static int compare_brushes(const void *a, const void *b)
+{
+    const entity_t *left = *(const entity_t **)a, *right = *(const entity_t **)b;
+    if (left->model != right->model)
+        return left->model < right->model ? -1 : 1;
+    if (left->frame != right->frame)
+        return left->frame < right->frame ? -1 : 1;
+    return (left > right) - (left < right);
+}
+
 static int add_brushes(void)
 {
     int count = 0;
-    for (int i = -1; i < cl_numvisedicts; ++i) {
-        const entity_t *entity = i < 0 ? cl_entities : cl_visedicts[i];
-        const qmodel_t *model = i < 0 ? cl.worldmodel : entity->model;
-        if (i >= 0 && (!model || model->type != mod_brush || !ENTALPHA_OPAQUE(entity->alpha) || cull_entity(entity)))
-            continue;
-        if (!model->texofs[TEXTYPE_SKY])
-            continue;
-        qboolean fixed = i < 0 || PTR_IN_RANGE(entity, cl_static_entities, cl_static_entities + MAX_STATIC_ENTITIES);
-        entity_matrix(instances[count].world, entity);
-        instances[count].bias = fixed || !gl_zfix.value || map_checks.value ? 0 : -1.0f / 1024;
-        drawn[count++] = entity;
+    if (cl.worldmodel->texofs[TEXTYPE_SKY])
+        drawn[count++] = cl_entities;
+    int first = count;
+    for (int i = 0; i < cl_numvisedicts; ++i) {
+        const entity_t *entity = cl_visedicts[i];
+        const qmodel_t *model = entity->model;
+        if (model && model->type == mod_brush && model->texofs[TEXTYPE_SKY] && ENTALPHA_OPAQUE(entity->alpha) &&
+            !cull_entity(entity))
+            drawn[count++] = entity;
+    }
+    qsort(drawn + first, count - first, sizeof(*drawn), compare_brushes);
+    for (int i = 0; i < count; ++i) {
+        const entity_t *entity = drawn[i];
+        qboolean fixed = i < first || PTR_IN_RANGE(entity, cl_static_entities, cl_static_entities + MAX_STATIC_ENTITIES);
+        entity_matrix(instances[i].world, entity);
+        instances[i].bias = fixed || !gl_zfix.value || map_checks.value ? 0 : -1.0f / 1024;
     }
     return count;
 }
 
-static void draw_brushes(int count, qboolean cutout)
+static void add_calls(int count, qboolean cutout)
 {
-    for (int i = 0; i < count; ++i) {
-        const qmodel_t *model = drawn[i] == cl_entities ? cl.worldmodel : drawn[i]->model;
+    for (int i = 0, next; i < count; i = next) {
+        const qmodel_t *model = brush_model(drawn[i]);
         int frame = drawn[i] == cl_entities ? 0 : drawn[i]->frame;
+        for (next = i + 1; next < count && drawn[i] != cl_entities && drawn[next]->model == model &&
+             drawn[next]->frame == frame; ++next)
+            ;
         for (int j = model->texofs[cutout ? TEXTYPE_CUTOUT : 0]; j < model->texofs[TEXTYPE_CUTOUT + cutout]; ++j) {
-            const bmodel_draw_indirect_t *draw = &gl_bmodel_cmds[model->firstcmd + j];
             const texture_t *texture = R_TextureAnimation(model->textures[model->usedtextures[j]], frame);
-            if (draw->count)
-                IW_DrawBrush(texture->gltexture->handle, cutout, draw->firstIndex, draw->count, i);
+            iw_skin skin = {texture->gltexture->handle};
+            if (texture->fullbright && gl_fullbrights.value)
+                skin.glow = texture->fullbright->handle;
+            VEC_PUSH(skins, skin);
+            VEC_PUSH(calls, ((iw_call){model->firstcmd + j, i, next - i, skin.glow != 0}));
         }
     }
+}
+
+static void prepare_brushes(const byte *vis, int count)
+{
+    iw_brushes brushes = {
+        .vertices = gl_bmodel_vbo, .indices = gl_bmodel_ibo, .commands = gl_bmodel_indirect_buffer,
+        .surfaces = gl_bmodel_surf_buffer, .marks = gl_bmodel_marksurf_buffer, .lightmap = lightmap_texture->handle,
+        .cleared = cl.worldmodel->texofs[TEXTYPE_COUNT], .vis = vis, .vis_size = q_max(cl.worldmodel->numleafs + 7, 8) >> 3,
+        .instances = instances, .instance_count = count, .calls = calls, .skins = skins, .call_count = VEC_SIZE(calls),
+        .cull = {.oldskyleaf = r_oldskyleaf.value != 0, .framecount = r_framecount},
+    };
+    for (int i = 0; i < 4; ++i) {
+        VectorCopy(frustum[i].normal, &brushes.cull.planes[i * 4]);
+        brushes.cull.planes[i * 4 + 3] = frustum[i].dist;
+    }
+    VectorCopy(r_origin, brushes.cull.origin);
+    IW_PrepareBrushes(&brushes);
 }
 
 void R_RenderView(void)
@@ -159,15 +203,23 @@ void R_RenderView(void)
     set_frustum();
 
     int visedicts = cl_numvisedicts;
+    const byte *vis = visible_leafs(leaf);
     if (cl.num_statics)
-        R_AddStaticModels(visible_leafs(leaf));
-    int count = add_brushes();
+        R_AddStaticModels(vis);
+    int count = gl_bmodel_ibo ? add_brushes() : 0;
+    VEC_CLEAR(calls);
+    VEC_CLEAR(skins);
+    add_calls(count, false);
+    unsigned solid = VEC_SIZE(calls);
+    add_calls(count, true);
+    unsigned total = VEC_SIZE(calls);
+    if (total)
+        prepare_brushes(vis, count);
     IW_BeginView(&r_refdef.vrect, r_matviewproj);
-    if (count && gl_bmodel_ibo) {
-        IW_BindBrushes(gl_bmodel_vbo, gl_bmodel_ibo, lightmap_texture->handle, instances, count);
-        draw_brushes(count, false);
-        draw_brushes(count, true);
-    }
+    if (solid)
+        IW_DrawBrushes(false, 0, solid);
+    if (total > solid)
+        IW_DrawBrushes(true, solid, total - solid);
     IW_EndView();
     cl_numvisedicts = visedicts;
 }

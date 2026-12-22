@@ -8,10 +8,14 @@ static id<MTLCommandQueue> queue;
 static id<MTLRenderPipelineState> pipelines[IW_PIPELINES];
 static id<MTLDepthStencilState> depth_test, depth_ignore;
 static id<MTLBuffer> buffers[IW_RESOURCES];
+static id<MTLIndirectCommandBuffer> batches[IW_RESOURCES];
+static id<MTLComputePipelineState> kernels[IW_KERNELS];
+static id<MTLFence> culled;
+static uint64_t texture_ids[IW_RESOURCES], sampler_ids[IW_SAMPLERS];
 static id<MTLSamplerState> samplers[IW_SAMPLERS];
 static iw_pipeline bound;
-static unsigned bound_texture, bound_sampler;
-static id<MTLBuffer> brush_indices;
+static unsigned bound_texture, bound_glow, bound_sampler;
+static qboolean culling, fenced;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
 static id<MTLCommandBuffer> commands;
 static id<MTLRenderCommandEncoder> encoder;
@@ -25,7 +29,14 @@ _Static_assert(sizeof(glvert_t) == 36 && offsetof(glvert_t, st) == 12 && offseto
 _Static_assert(sizeof(iw_instance) == 64 && offsetof(iw_instance, bias) == 48, "iw_instance must match MSL");
 _Static_assert((int)IW_NEARESTMIP == MTLSamplerMipFilterNearest && (int)IW_LINEARMIP == MTLSamplerMipFilterLinear,
     "iw_mip must match MTLSamplerMipFilter");
+_Static_assert(sizeof(iw_call) == 16 && sizeof(iw_cull) == 96 && offsetof(iw_cull, origin) == 64 &&
+    sizeof(bmodel_gpu_surf_t) == 64 && sizeof(bmodel_gpu_marksurf_t) == 8, "culling layouts must match MSL");
+_Static_assert(sizeof(bmodel_draw_indirect_t) == sizeof(MTLDrawIndexedPrimitivesIndirectArguments) &&
+    offsetof(bmodel_draw_indirect_t, baseInstance) == offsetof(MTLDrawIndexedPrimitivesIndirectArguments, baseInstance),
+    "bmodel_draw_indirect_t must match Metal");
+_Static_assert(sizeof(MTLResourceID) == sizeof(uint64_t), "gpu_material must match MSL");
 qboolean metal_store_depth;
+double metal_gpu_time;
 
 Uint32 IW_WindowFlags(void)
 {
@@ -54,6 +65,10 @@ void GPU_Init(SDL_Window *window)
         for (iw_pipeline which = 0; which < IW_PIPELINES; ++which, ++iw.pipelines)
             if (!(pipelines[which] = IW_Pipeline(library, which, NULL)))
                 Sys_Error("iwmtl: could not create a render pipeline");
+        for (iw_kernel which = 0; which < IW_KERNELS; ++which, ++iw.pipelines)
+            if (!(kernels[which] = IW_Kernel(library, which, NULL)))
+                Sys_Error("iwmtl: could not create a compute pipeline");
+        culled = [metal_device newFence];
         MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
         depth_ignore = [metal_device newDepthStencilStateWithDescriptor:depth];
         depth.depthCompareFunction = MTLCompareFunctionGreaterEqual;
@@ -81,6 +96,10 @@ void GPU_Shutdown(void)
             pipelines[which] = nil;
         for (unsigned key = 0; key < IW_SAMPLERS; ++key)
             samplers[key] = nil;
+        for (iw_kernel which = 0; which < IW_KERNELS; ++which)
+            kernels[which] = nil;
+        culled = nil;
+        fenced = false;
         depth_test = depth_ignore = nil;
         queue = nil;
         metal_device = nil;
@@ -104,6 +123,7 @@ void GPU_Destroy(unsigned index)
 {
     metal_textures[index] = nil;
     buffers[index] = nil;
+    batches[index] = nil;
 }
 
 void *GPU_CreateBuffer(unsigned index, iw_resource type, size_t size, const void *data)
@@ -113,11 +133,21 @@ void *GPU_CreateBuffer(unsigned index, iw_resource type, size_t size, const void
             buffers[index] = [metal_device newBufferWithLength:size
                 options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined |
                     MTLResourceHazardTrackingModeUntracked];
-        else
+        else if (data)
             buffers[index] = [metal_device newBufferWithBytes:data length:size
+                options:MTLResourceStorageModeShared | MTLResourceHazardTrackingModeUntracked];
+        else
+            buffers[index] = [metal_device newBufferWithLength:size
                 options:MTLResourceStorageModeShared | MTLResourceHazardTrackingModeUntracked];
         return buffers[index].contents;
     }
+}
+
+static uint64_t resource_id(MTLResourceID identifier)
+{
+    uint64_t value;
+    memcpy(&value, &identifier, sizeof(value));
+    return value;
 }
 
 qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int height, int layers, int levels)
@@ -135,6 +165,7 @@ qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int heig
         descriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
         descriptor.usage = MTLTextureUsageShaderRead;
         metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
+        texture_ids[index] = resource_id(metal_textures[index].gpuResourceID);
         return metal_textures[index] != nil;
     }
 }
@@ -160,15 +191,47 @@ void GPU_CreateSampler(unsigned key)
         descriptor.sAddressMode = descriptor.tAddressMode = descriptor.rAddressMode =
             key & 8 ? MTLSamplerAddressModeClampToEdge : MTLSamplerAddressModeRepeat;
         descriptor.maxAnisotropy = (key >> 4) + 1;
+        descriptor.supportArgumentBuffers = GPU_CanBatch();
         samplers[key] = [metal_device newSamplerStateWithDescriptor:descriptor];
         if (!samplers[key])
             Sys_Error("iwmtl: could not create a sampler");
+        sampler_ids[key] = descriptor.supportArgumentBuffers ? resource_id(samplers[key].gpuResourceID) : 0;
     }
+}
+
+qboolean GPU_CanBatch(void)
+{
+    return metal_device.argumentBuffersSupport == MTLArgumentBuffersTier2;
+}
+
+qboolean GPU_CreateBatch(unsigned index, unsigned count)
+{
+    @autoreleasepool {
+        MTLIndirectCommandBufferDescriptor *descriptor = [MTLIndirectCommandBufferDescriptor new];
+        descriptor.commandTypes = MTLIndirectCommandTypeDrawIndexed;
+        descriptor.inheritBuffers = YES;
+        descriptor.inheritPipelineState = YES;
+        descriptor.maxVertexBufferBindCount = descriptor.maxFragmentBufferBindCount = 0;
+        batches[index] = [metal_device newIndirectCommandBufferWithDescriptor:descriptor maxCommandCount:count
+            options:MTLResourceStorageModePrivate];
+        return batches[index] != nil;
+    }
+}
+
+uint64_t GPU_TextureID(unsigned index)
+{
+    return texture_ids[index];
+}
+
+uint64_t GPU_SamplerID(unsigned key)
+{
+    return sampler_ids[key];
 }
 
 static void complete(id<MTLCommandBuffer> buffer)
 {
     [buffer waitUntilCompleted];
+    metal_gpu_time = buffer.GPUEndTime - buffer.GPUStartTime;
     if (buffer.status == MTLCommandBufferStatusError) {
         ++iw.errors;
         fprintf(stderr, "iwmtl: command buffer error: %s\n", buffer.error.localizedDescription.UTF8String);
@@ -183,7 +246,58 @@ void GPU_Wait(unsigned slot)
     }
 }
 
-void GPU_Begin(unsigned color, unsigned depth)
+void GPU_Begin(void)
+{
+    @autoreleasepool {
+        commands = [queue commandBuffer];
+        culling = false;
+    }
+}
+
+static void dispatch(id<MTLComputeCommandEncoder> compute, iw_kernel which, unsigned count)
+{
+    [compute setComputePipelineState:kernels[which]];
+    [compute dispatchThreads:MTLSizeMake(count, 1, 1) threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
+}
+
+void GPU_PrepareBrushes(const gpu_brushes *b)
+{
+    @autoreleasepool {
+        id<MTLComputeCommandEncoder> compute =
+            [commands computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
+        if (fenced)
+            [compute waitForFence:culled];
+        const id<MTLResource> counts = buffers[b->commands];
+        [compute setBuffer:buffers[b->commands] offset:0 atIndex:IW_CULL_COMMANDS];
+        [compute setBuffer:buffers[b->indices] offset:0 atIndex:IW_CULL_INDICES];
+        [compute setBuffer:buffers[b->stream] offset:b->calls atIndex:IW_CULL_CALLS];
+        if (b->cleared) {
+            dispatch(compute, IW_CLEAR_INDIRECT, b->cleared);
+            [compute memoryBarrierWithResources:&counts count:1];
+        }
+        if (b->marked) {
+            [compute setBuffer:buffers[b->surfaces] offset:0 atIndex:IW_CULL_SURFACES];
+            [compute setBuffer:buffers[b->marks] offset:0 atIndex:IW_CULL_MARKS];
+            [compute setBuffer:buffers[b->stream] offset:b->vis atIndex:IW_CULL_VIS];
+            [compute setBytes:b->cull length:sizeof(*b->cull) atIndex:IW_CULL_FRAME];
+            dispatch(compute, IW_CULL_MARK, b->marked);
+            [compute memoryBarrierWithResources:&counts count:1];
+        }
+        if (b->batched) {
+            MTLResourceID batch = batches[b->draws].gpuResourceID;
+            [compute setBytes:&batch length:sizeof(batch) atIndex:IW_CULL_DRAWS];
+            [compute useResource:batches[b->draws] usage:MTLResourceUsageWrite];
+        } else {
+            [compute setBuffer:buffers[b->draws] offset:0 atIndex:IW_CULL_DRAWS];
+        }
+        dispatch(compute, b->batched ? IW_GATHER_BATCH : IW_GATHER_INDIRECT, b->call_count);
+        [compute updateFence:culled];
+        [compute endEncoding];
+        culling = fenced = true;
+    }
+}
+
+void GPU_BeginPass(unsigned color, unsigned depth)
 {
     @autoreleasepool {
         scene_color = metal_textures[color];
@@ -200,10 +314,11 @@ void GPU_Begin(unsigned color, unsigned depth)
         pass.stencilAttachment.texture = scene_depth;
         pass.stencilAttachment.loadAction = MTLLoadActionClear;
         pass.stencilAttachment.storeAction = MTLStoreActionDontCare;
-        commands = [queue commandBuffer];
         encoder = [commands renderCommandEncoderWithDescriptor:pass];
+        if (culling)
+            [encoder waitForFence:culled beforeStages:MTLRenderStageVertex];
         bound = IW_PIPELINES;
-        bound_texture = IW_RESOURCES;
+        bound_texture = bound_glow = IW_RESOURCES;
         bound_sampler = IW_SAMPLERS;
         [encoder setDepthStencilState:depth_ignore];
         [encoder setFrontFacingWinding:MTLWindingClockwise];
@@ -211,10 +326,15 @@ void GPU_Begin(unsigned color, unsigned depth)
     }
 }
 
-static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
+static void bind_pipeline(iw_pipeline which)
 {
     if (which != bound)
         [encoder setRenderPipelineState:pipelines[bound = which]];
+}
+
+static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
+{
+    bind_pipeline(which);
     if (texture != bound_texture)
         [encoder setFragmentTexture:metal_textures[bound_texture = texture] atIndex:IW_IMAGE_TEXTURE];
     if (sampler != bound_sampler)
@@ -229,25 +349,48 @@ void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
     [encoder setVertexBytes:viewproj length:16 * sizeof(float) atIndex:IW_WORLD_VIEW];
 }
 
-void GPU_BindBrushes(unsigned vertices, unsigned indices, unsigned lightmap, unsigned stream, size_t offset, int count)
+void GPU_BindBrushes(const gpu_brushes *b)
 {
-    brush_indices = buffers[indices];
-    [encoder setVertexBuffer:buffers[vertices] offset:0 atIndex:IW_WORLD_VERTICES];
-    [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_WORLD_INSTANCES];
-    [encoder setFragmentTexture:metal_textures[lightmap] atIndex:IW_WORLD_LIGHTMAP];
+    @autoreleasepool {
+        [encoder setVertexBuffer:buffers[b->vertices] offset:0 atIndex:IW_WORLD_VERTICES];
+        [encoder setVertexBuffer:buffers[b->stream] offset:b->instances atIndex:IW_WORLD_INSTANCES];
+        [encoder setVertexBuffer:buffers[b->stream] offset:b->calls atIndex:IW_WORLD_CALLS];
+        if (!b->batched) {
+            [encoder setFragmentTexture:metal_textures[b->lightmap] atIndex:IW_WORLD_LIGHTMAP];
+            return;
+        }
+        [encoder setFragmentBuffer:buffers[b->stream] offset:b->materials atIndex:IW_WORLD_MATERIALS];
+        [encoder useResource:buffers[b->indices] usage:MTLResourceUsageRead stages:MTLRenderStageVertex];
+        id<MTLResource> __unsafe_unretained resident[64];
+        for (unsigned i = 0, count; i < b->texture_count; i += count) {
+            count = q_min(b->texture_count - i, (unsigned)Q_COUNTOF(resident));
+            for (unsigned j = 0; j < count; ++j)
+                resident[j] = metal_textures[b->textures[i + j]];
+            [encoder useResources:resident count:count usage:MTLResourceUsageRead stages:MTLRenderStageFragment];
+        }
+    }
 }
 
-void GPU_DrawBrush(unsigned texture, unsigned sampler, qboolean cutout, unsigned first, unsigned count, unsigned instance)
+void GPU_DrawBrush(const gpu_brushes *b, unsigned call, unsigned image, unsigned glow, unsigned sampler, qboolean cutout)
 {
-    bind_image(cutout ? IW_WORLD_CUTOUT : IW_WORLD_SOLID, texture, sampler);
-    [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:count indexType:MTLIndexTypeUInt32
-        indexBuffer:brush_indices indexBufferOffset:(NSUInteger)first * sizeof(uint32_t) instanceCount:1 baseVertex:0
-        baseInstance:instance];
+    bind_image(cutout ? IW_WORLD_CUTOUT : IW_WORLD_SOLID, image, sampler);
+    if (glow != bound_glow)
+        [encoder setFragmentTexture:metal_textures[bound_glow = glow] atIndex:IW_WORLD_GLOW];
+    [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexType:MTLIndexTypeUInt32
+        indexBuffer:buffers[b->indices] indexBufferOffset:0 indirectBuffer:buffers[b->draws]
+        indirectBufferOffset:call * sizeof(bmodel_draw_indirect_t)];
+}
+
+void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, qboolean cutout)
+{
+    bind_pipeline(cutout ? IW_BATCH_CUTOUT : IW_BATCH_SOLID);
+    [encoder executeCommandsInBuffer:batches[b->draws] withRange:NSMakeRange(first, count)];
 }
 
 void GPU_EndView(void)
 {
-    brush_indices = nil;
+    if (culling)
+        [encoder updateFence:culled afterStages:MTLRenderStageVertex];
     [encoder setViewport:(MTLViewport){0, 0, scene_color.width, scene_color.height, 0, 1}];
     [encoder setDepthStencilState:depth_ignore];
     [encoder setCullMode:MTLCullModeNone];
@@ -329,4 +472,11 @@ qboolean Metal_ReadDepth(float *values)
         memcpy(values, buffer.contents, buffer.length);
         return true;
     }
+}
+
+const void *Metal_Contents(uint32_t handle, size_t *size)
+{
+    id<MTLBuffer> buffer = buffers[handle % IW_RESOURCES];
+    *size = buffer.length;
+    return buffer.contents;
 }

@@ -61,7 +61,7 @@ def cube(low, high, texture, lights, **options):
 
 
 class Map:
-    def __init__(self, textures, models, splits=(100,), vis=None):
+    def __init__(self, textures, models, splits=(100,), vis=None, contents=None, strays=()):
         self.textures, self.models, self.vis = textures, models, vis
         self.names = [*textures]
         self.faces = [face for model in models for face in model]
@@ -70,6 +70,8 @@ class Map:
         self.leaves = [[index for index, face in enumerate(models[0])
                         if max(point[0] for point in face.points) >= low and min(point[0] for point in face.points) <= high]
                        for high, low in zip(edges, edges[1:])]
+        self.contents = contents or [-1] * len(self.leaves)
+        self.strays = strays
 
     def lit(self):
         return b"QLIT" + pack("<i", 1) + b"".join(bytes(luxel) for face in self.faces if face.light
@@ -110,7 +112,8 @@ class Map:
         leaf = f"<2i{box}2I4x" if wide else "<2i6h2H4x"
         leafs, marks, visibility = pack(leaf, -2, -1, *bounds, 0, 0), [], b""
         for index, leaves in enumerate(self.leaves):
-            leafs += pack(leaf, -1, index if self.vis else -1, *bounds, len(marks), len(leaves))
+            leaves = [*leaves, *self.strays]
+            leafs += pack(leaf, self.contents[index], index if self.vis else -1, *bounds, len(marks), len(leaves))
             marks += leaves
         if self.vis:
             visibility = bytes(self.vis)

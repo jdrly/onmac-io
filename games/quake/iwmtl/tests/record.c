@@ -131,13 +131,14 @@ static qboolean ranges(void)
         {IW_VERTICES, 4, 4, 1, 1},
     };
     static byte pixels[5 * 3 * 4];
+    void *mapped;
     unsigned live = iw.live, errors = iw.errors, writes = iw.writes;
     for (unsigned i = 0; i < Q_COUNTOF(shapes); ++i)
         if (IW_Texture(shapes[i].type, shapes[i].width, shapes[i].height, shapes[i].layers, shapes[i].levels) ||
             iw.errors != ++errors)
             return false;
     if (IW_Buffer(IW_VERTICES, 0, pixels) || IW_Buffer(IW_INDICES, 4, NULL) || IW_Buffer(IW_STREAM, 4, pixels) ||
-        iw.errors != (errors += 3) || iw.live != live)
+        IW_MapBuffer(IW_STORAGE, 0, &mapped) || iw.errors != (errors += 4) || iw.live != live)
         return false;
 
     uint32_t array = IW_Texture(IW_ARRAY, 5, 3, 2, 3), image = texture(), buffer = IW_Buffer(IW_INDICES, 4, pixels);
@@ -166,52 +167,219 @@ static qboolean ranges(void)
     return ok;
 }
 
+static struct {
+    unsigned image, glow, command, first, count;
+    qboolean cutout;
+    float x;
+} seen[8];
+static unsigned drawn;
+
+static void see(const null_call *call)
+{
+    if (drawn < Q_COUNTOF(seen)) {
+        seen[drawn].image = call->image;
+        seen[drawn].glow = call->glow;
+        seen[drawn].command = call->command;
+        seen[drawn].first = call->first;
+        seen[drawn].count = call->count;
+        seen[drawn].cutout = call->cutout;
+        seen[drawn].x = call->instance->world[3];
+    }
+    ++drawn;
+}
+
+static const float matrix[16];
+static const vrect_t whole = {.width = 640, .height = 480};
+
+static qboolean brush_frame(const iw_brushes *brushes, unsigned solid)
+{
+    unsigned errors = iw.errors, encoded = 0;
+    drawn = 0;
+    IW_BeginFrame(640, 480);
+    if (brushes->call_count)
+        IW_PrepareBrushes(brushes);
+    IW_BeginView(&whole, matrix);
+    if (solid)
+        IW_DrawBrushes(false, 0, solid);
+    if (brushes->call_count > solid)
+        IW_DrawBrushes(true, solid, brushes->call_count - solid);
+    IW_EndView();
+    encoded = iw.encoded;
+    IW_EndFrame(true);
+    unsigned passes = (solid > 0) + (brushes->call_count > solid);
+    return iw.errors == errors && iw.brushes == brushes->call_count &&
+        encoded == (iw.batched ? passes : brushes->call_count) && (!iw.batched || iw.batched == iw.brushes);
+}
+
 static qboolean views(void)
 {
+    enum { MANY = 700 };
     static const glvert_t vertices[3];
-    static const uint32_t indices[] = {0, 1, 2, 2, 1, 0};
-    static const float matrix[16];
-    static const iw_instance instances[2];
-    static const vrect_t whole = {.width = 640, .height = 480}, wide = {.x = 1, .width = 640, .height = 480}, empty;
-    uint32_t image = texture(), brush = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices);
-    uint32_t order = IW_Buffer(IW_INDICES, sizeof(indices), indices), marks = IW_Buffer(IW_STORAGE, 4, indices);
+    static const uint32_t indices[9];
+    static const bmodel_draw_indirect_t commands[] = {{6, 1, 0}, {3, 1, 6}};
+    static const bmodel_gpu_surf_t surfaces[] = {
+        {.plane = {1, 0, 0, -8}, .texnum = 0, .numedges = 3, .mins = {-9, -9, -9}, .maxs = {9, 9, 9}},
+        {.plane = {-1, 0, 0, -8}, .texnum = 0, .numedges = 3, .mins = {-9, -9, -9}, .maxs = {9, 9, 9}},
+    };
+    static const bmodel_gpu_marksurf_t marks[] = {{0, 0}, {0, 1}, {2, 0}, {4, 0}, {4, 1}, {7, 1}};
+    static const byte all[] = {15}, none[] = {0}, last[] = {4}, sky[] = {8};
+    static const vrect_t wide = {.x = 1, .width = 640, .height = 480}, empty;
+    static iw_instance instances[3];
+    static iw_call calls[MANY];
+    static iw_skin skins[MANY];
+    for (int i = 0; i < 3; ++i)
+        instances[i].world[3] = i;
+    uint32_t image = texture(), glow = texture(), light = texture();
+    iw_brushes good = {
+        .vertices = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices), .indices = IW_Buffer(IW_INDICES, sizeof(indices), indices),
+        .commands = IW_Buffer(IW_STORAGE, sizeof(commands), commands), .surfaces = IW_Buffer(IW_STORAGE, sizeof(surfaces), surfaces),
+        .marks = IW_Buffer(IW_STORAGE, sizeof(marks), marks), .lightmap = light, .cleared = 1, .vis = all, .vis_size = 1,
+        .instances = instances, .instance_count = 3, .calls = calls, .skins = skins, .call_count = 3,
+        .cull = {.planes = {[3] = -1, [7] = -1, [11] = -1, [15] = -1}, .framecount = 1},
+    };
+    for (int i = 0; i < MANY; ++i) {
+        calls[i] = (iw_call){0, 0, 1, 0};
+        skins[i] = (iw_skin){image, 0};
+    }
+    calls[1] = (iw_call){1, 1, 2, 1};
+    skins[1].glow = glow;
+    calls[2] = (iw_call){1, 2, 1, 0};
+    null_brush = see;
     unsigned errors = iw.errors, live = iw.live;
+    for (int batching = 0; batching < 2; ++batching) {
+        if (!IW_SetBatching(batching))
+            return false;
+        iw_brushes b = good;
+        b.cull.framecount += batching * 100;
+        if (!brush_frame(&b, 2) || drawn != 4 || seen[0].count != 6 || seen[0].image != image % IW_RESOURCES || seen[0].glow ||
+            seen[1].count != 3 || seen[1].first != 6 || seen[1].glow != glow % IW_RESOURCES || seen[1].x != 1 ||
+            seen[2].x != 2 || seen[2].cutout || !seen[3].cutout || seen[3].x != 2 || seen[3].glow)
+            return false;
+        if (!brush_frame(&b, 2) || drawn != 3)
+            return false;
+        ++b.cull.framecount;
+        b.cull.origin[0] = 20;
+        if (!brush_frame(&b, 2) || drawn != 4 || seen[0].count != 3)
+            return false;
+        ++b.cull.framecount;
+        b.cull.origin[0] = 0;
+        b.vis = last;
+        if (!brush_frame(&b, 2) || drawn != 4 || seen[0].count != 6)
+            return false;
+        ++b.cull.framecount;
+        b.vis = none;
+        if (!brush_frame(&b, 2) || drawn != 3)
+            return false;
+        ++b.cull.framecount;
+        b.vis = sky;
+        if (!brush_frame(&b, 2) || drawn != 3)
+            return false;
+        ++b.cull.framecount;
+        b.cull.oldskyleaf = 1;
+        if (!brush_frame(&b, 2) || drawn != 4 || seen[0].count != 3)
+            return false;
+        ++b.cull.framecount;
+        b.vis = all;
+        b.cull.planes[0] = 1;
+        b.cull.planes[3] = 10;
+        if (!brush_frame(&b, 2) || drawn != 3)
+            return false;
+        b.marks = b.surfaces = 0;
+        ++b.cull.framecount;
+        if (!brush_frame(&b, 2) || drawn != 3)
+            return false;
+        b.call_count = 0;
+        if (!brush_frame(&b, 0) || drawn || iw.streamed)
+            return false;
+        b = good;
+        b.call_count = MANY;
+        for (int cycle = 0; cycle < 2 * IW_FRAMES; ++cycle) {
+            b.cull.framecount = 50 + batching * 100 + cycle;
+            if (!brush_frame(&b, MANY / 2) || drawn != MANY + 1 || iw.live != live + 2 + 2 * IW_FRAMES)
+                return false;
+        }
+    }
+    if (iw.errors != errors)
+        return false;
+
     IW_BeginView(&whole, matrix);
+    IW_PrepareBrushes(&good);
     IW_BeginFrame(640, 480);
+    if (IW_SetBatching(false) || iw.errors != (errors += 2))
+        return false;
     IW_BeginView(&wide, matrix);
     IW_BeginView(&empty, matrix);
-    IW_BindBrushes(brush, order, image, instances, 2);
     IW_EndView();
-    if (iw.errors != (errors += 5) || iw.in_view)
+    if (iw.errors != (errors += 3) || iw.in_view || iw.in_pass)
         return false;
+    for (int broken = 0; broken < 20; ++broken) {
+        iw_brushes b = good;
+        iw_call call = calls[0];
+        iw_skin skin = skins[0];
+        b.call_count = 1;
+        b.calls = &call;
+        b.skins = &skin;
+        switch (broken) {
+        case 0: b.vertices = good.indices; break;
+        case 1: b.indices = good.vertices; break;
+        case 2: b.commands = good.indices; break;
+        case 3: b.surfaces = 0; break;
+        case 4: b.marks = image; break;
+        case 5: b.lightmap = good.marks; break;
+        case 6: b.cleared = 3; break;
+        case 7: b.vis = NULL; break;
+        case 8: b.vis_size = 0; break;
+        case 9: b.instances = NULL; break;
+        case 10: b.instance_count = 0; break;
+        case 11: b.calls = NULL; break;
+        case 12: b.skins = NULL; break;
+        case 13: call.command = 2; break;
+        case 14: call.count = 0; break;
+        case 15: call.instance = 3; break;
+        case 16: call.count = UINT32_MAX; break;
+        case 17: skin.image = good.vertices; break;
+        case 18: call.glow = 1; break;
+        case 19: b.cleared = 0; break;
+        }
+        IW_PrepareBrushes(&b);
+        if (iw.errors != ++errors)
+            return false;
+    }
+    good.call_count = 3;
+    good.cull.framecount = 500;
+    IW_PrepareBrushes(&good);
+    IW_PrepareBrushes(&good);
+    IW_DrawBrushes(false, 0, 1);
     IW_BeginView(&whole, matrix);
-    IW_DrawBrush(image, false, 0, 3, 0);
-    IW_BindBrushes(order, brush, image, instances, 2);
-    IW_BindBrushes(marks, order, image, instances, 2);
-    IW_BindBrushes(brush, order, brush, instances, 2);
-    IW_BindBrushes(brush, order, image, instances, 0);
-    IW_BindBrushes(brush, order, image, instances, 2);
-    IW_DrawBrush(image, false, 3, 6, 0);
-    IW_DrawBrush(image, false, UINT32_MAX - 2, 3, 0);
-    IW_DrawBrush(image, false, 0, 4, 0);
-    IW_DrawBrush(image, false, 0, 0, 0);
-    IW_DrawBrush(image, false, 0, 3, 2);
-    IW_DrawBrush(brush, false, 0, 3, 0);
+    IW_PrepareBrushes(&good);
+    IW_DrawBrushes(false, 0, 0);
+    IW_DrawBrushes(false, 3, 1);
+    IW_DrawBrushes(false, 1, UINT32_MAX);
     IW_DrawQuads(image, IW_ALPHA, quad, 1);
-    if (iw.errors != (errors += 12) || iw.brushes)
+    if (iw.errors != (errors += 7) || iw.brushes)
         return false;
-    IW_DrawBrush(image, false, 0, 6, 0);
-    IW_DrawBrush(image, true, 3, 3, 1);
-    IW_Release(brush);
-    IW_Release(order);
-    IW_Release(marks);
+    IW_DrawBrushes(false, 0, 3);
+    IW_Release(good.vertices);
+    IW_Release(good.indices);
+    IW_Release(good.commands);
+    IW_Release(good.surfaces);
+    IW_Release(good.marks);
     IW_Release(image);
+    IW_Release(glow);
+    IW_Release(light);
     IW_EndFrame(true);
-    if (iw.errors != errors || iw.brushes != 2 || iw.triangles != 3 || iw.in_view || iw.live < live - 1)
+    if (iw.errors != errors || iw.brushes != 3 || iw.in_view || iw.live < live)
         return false;
+    IW_BeginFrame(640, 480);
+    IW_PrepareBrushes(&good);
+    IW_EndFrame(true);
+    if (iw.errors != ++errors)
+        return false;
+    null_brush = NULL;
     for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
         draw(0, 640);
-    return iw.errors == errors && !iw.brushes && iw.live == 3;
+    return iw.errors == errors && !iw.brushes && iw.live == 2 + 2 * IW_FRAMES && IW_SetBatching(false) &&
+        iw.live == 2 + IW_FRAMES;
 }
 
 int main(void)

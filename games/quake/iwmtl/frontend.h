@@ -77,7 +77,7 @@ typedef struct {
 } overflowtimes_t;
 extern overflowtimes_t dev_overflows;
 
-extern cvar_t r_scale, gl_clear, gl_polyblend, r_novis;
+extern cvar_t r_scale, gl_clear, gl_polyblend, r_novis, r_oldskyleaf;
 extern float gl_max_anisotropy;
 extern cvar_t gl_fullbrights, gl_nocolors;
 extern int r_framecount;
@@ -127,7 +127,6 @@ extern lightmap_t *lightmaps;
 extern int lightmap_count, lightmap_width, lightmap_height;
 extern gltexture_t *lightmap_texture;
 extern uint32_t gl_bmodel_vbo, gl_bmodel_ibo, gl_bmodel_indirect_buffer, gl_bmodel_surf_buffer, gl_bmodel_marksurf_buffer;
-extern bmodel_draw_indirect_t *gl_bmodel_cmds;
 texture_t *R_TextureAnimation(texture_t *base, int frame);
 void R_BuildLightmaps(void);
 void R_DeleteBModelBuffers(void);
@@ -136,7 +135,7 @@ void R_BuildBModelMarkBuffers(void);
 
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
 typedef enum {
-    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
+    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_DRAWS, IW_BATCH, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
 enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
@@ -148,6 +147,7 @@ static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, i
 
 static inline size_t IW_AlignMesh(size_t n) { return (n + 15) & ~(size_t)15; }
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data);
+uint32_t IW_MapBuffer(iw_resource type, size_t size, void **contents);
 void IW_Release(uint32_t handle);
 Uint32 IW_WindowFlags(void);
 void IW_SetVSync(qboolean enabled);
@@ -161,19 +161,35 @@ void IW_EndFrame(qboolean present);
 qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
-    unsigned frames, presented, missed, nested, batches, quads, brushes, triangles, views, clips, blends, live, errors;
-    unsigned pipelines, samplers, writes, grown;
+    unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
+    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded;
     size_t streamed;
-    qboolean in_frame, in_view;
+    qboolean in_frame, in_pass, in_view;
 } iw_stats;
 
 extern iw_stats iw;
+
+typedef struct {
+    uint32_t image, glow;
+} iw_skin;
+
+typedef struct {
+    uint32_t vertices, indices, commands, surfaces, marks, lightmap;
+    unsigned cleared, vis_size, instance_count, call_count;
+    const byte *vis;
+    const iw_instance *instances;
+    const iw_call *calls;
+    const iw_skin *skins;
+    iw_cull cull;
+} iw_brushes;
+
 uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels);
 void IW_WriteTexture(uint32_t handle, int layer, int level, const void *rgba);
 qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba);
 void IW_SetSampler(uint32_t handle, unsigned key);
 void IW_BeginView(const vrect_t *rect, const float viewproj[16]);
-void IW_BindBrushes(uint32_t vertices, uint32_t indices, uint32_t lightmap, const iw_instance *instances, int count);
-void IW_DrawBrush(uint32_t texture, qboolean cutout, unsigned first, unsigned count, unsigned instance);
+void IW_PrepareBrushes(const iw_brushes *brushes);
+void IW_DrawBrushes(qboolean cutout, unsigned first, unsigned count);
+qboolean IW_SetBatching(qboolean enabled);
 void IW_EndView(void);
 qboolean IW_Finish(void);

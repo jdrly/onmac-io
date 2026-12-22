@@ -16,6 +16,15 @@ typedef struct {
 } iw_instance;
 
 typedef struct {
+    unsigned command, instance, count, glow;
+} iw_call;
+
+typedef struct {
+    float planes[16], origin[3];
+    unsigned oldskyleaf, framecount, padding[3];
+} iw_cull;
+
+typedef struct {
     unsigned count, instanceCount, firstIndex, baseVertex, baseInstance;
 } bmodel_draw_indirect_t;
 

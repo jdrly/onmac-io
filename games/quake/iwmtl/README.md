@@ -16,12 +16,13 @@ zsh scripts/iw-metal.zsh boot
 zsh scripts/iw-metal.zsh video
 zsh scripts/iw-metal.zsh resources
 zsh scripts/iw-metal.zsh world
+zsh scripts/iw-metal.zsh cull
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the opaque [world](#world) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture and world patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the opaque [world](#world) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world and visibility patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -56,16 +57,35 @@ I test this with `resources`: palettes, transparency, fullbright and recolored s
 
 ## World
 
-The patched `r_brush.c` packs the lightmaps and builds one vertex and one index buffer for every brush model on the map, plus the surface, mark and draw command buffers. [`scene.c`](scene.c) sets up the camera and frustum and draws the opaque textures and then the `{` cutouts of the world, moving submodels, static entities and external models such as ammo boxes.
+The patched `r_brush.c` packs the lightmaps and builds one vertex and one index buffer for every brush model on the map, plus the surface, mark and draw command buffers. [`scene.c`](scene.c) sets up the camera and frustum and lists the opaque textures and then the `{` cutouts of the world, moving submodels, static entities and external models such as ammo boxes. The GPU decides [what is visible](#visibility).
 
 - I load BSP29 and both BSP2 layouts (`2PSB` and `BSP2`) with 32-bit indices, so a map can have more than 65,536 vertices or faces.
 - I check every lump against the file and every face, edge, leaf, node and submodel range against its lump. A broken map prints an error and returns to the console. Upstream reads out of bounds or quits. I only repair what upstream repairs, plus a bad light, visibility or texture offset. I do not check clip node children, and neither does upstream.
 - Lightmaps come from the map in gray or from a `.lit` file in color. I pack them in blocks of 512 by 512 texels instead of 256, because a legal face of 2000 units with three light styles does not fit the smaller block.
 - Loading a map clears the static entities' leaf lists and replaces all buffers. The old ones live until the last frame that used them has finished.
-- I draw the whole world with one draw per texture and cull entities against the frustum. The GPU does not test visibility or merge draws yet.
-- Every light style has its full brightness. I do not draw dynamic lights, separate glow textures, sky, liquids, fog or translucent entities yet, and I ignore `r_scale`.
+- The loader writes the index, surface, mark and command buffers in place instead of filling a copy first.
+- I add a texture's glowing texels on top of the lit image, for cutouts too.
+- Every light style has its full brightness. I do not draw dynamic lights, sky, liquids, fog or translucent entities yet, and I ignore `r_scale`.
 
 I test this with `world`. [`bsp.py`](tests/bsp.py) generates a room, a map with more than 65,536 vertices and 26 broken variants in each format, and the host loop loads and unloads them. I trace rays through the generated geometry to predict the color and depth of sampled pixels: winding, culling, draw order, atlas seams, light styles, fullbright texels, cutouts and turned submodels. On macOS I compare the pixels of the off-screen frame with Metal API validation on. On Linux I compare every uploaded vertex, index, luxel, mark and command, and rasterize the recorded draws in Python to compare the same pixels.
+
+## Visibility
+
+Every frame I send the leaf visibility bits, the frustum and one record per draw call to the GPU. Three kernels in [`cull.metal`](shaders/cull.metal) then prepare the draws before the render pass starts:
+
+1. `clear_indirect` sets the index count of every world texture to zero.
+2. `cull_mark` tests each face of each visible leaf against its plane and the frustum, and appends its triangles to its texture's index range. A face listed by several leaves is added once.
+3. `gather_indirect` writes one indirect draw per call. A call whose texture has no visible face draws nothing.
+
+The CPU never reads a count back. The kernels and the vertex stage of all frames in flight share one fence, because they reuse the same index and command buffers.
+
+- I cull entities against the frustum on the CPU. Entities that share a model and an animation frame become one instanced call per texture.
+- `r_novis` and `r_oldskyleaf` work as upstream. Near water I also use the leaves on the other side of the surface.
+- The world's mark list can name faces of other submodels in a crafted map. I drop those marks while loading, because their triangles would overflow another texture's index range.
+- `gather_batch` replaces the last step in a second path. It encodes the calls into a Metal indirect command buffer, so the CPU submits at most one command for the opaque calls and one for the cutouts. Textures and samplers come from an argument buffer, which needs argument buffers tier 2.
+- I keep the batched path off and without a setting until measurements on a real GPU show that it is faster. The tests draw every view with both.
+
+I test this with `cull`. [`cull.py`](tests/cull.py) works out in Python which faces each view must draw: leaf visibility, water boundaries, sky leaves, `r_novis`, maps without visibility data, views that see nothing, and standing and moving submodels. I compare the counts, triangles, materials and instances of both paths with that, and on macOS also the color and depth of every pixel between the paths. I then draw a scene with 368 calls and print how many commands each path encodes and, on macOS, the CPU and GPU time per frame. `test` runs the same kernels on Linux with stale frame counters, zero calls, buffer growth and invalid input.
 
 ## Managed profiles
 

@@ -1,5 +1,6 @@
 #include "start.h"
 #include "video.h"
+#include "../gpu.h"
 
 enum { CYCLES = 20, SETTLE = 4 };
 
@@ -112,7 +113,8 @@ int main(int argc, char **argv)
         return 1;
     qboolean window = windowed();
     run(SETTLE);
-    check(check_pixels(), "pixels");
+    for (int ring = 0; ring < IW_FRAMES; ++ring)
+        check(check_pixels(), "pixels");
     run(SETTLE);
     presentation(window);
     nesting();

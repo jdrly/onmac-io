@@ -17,7 +17,7 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 
 #define SETTINGS(X) \
     X(gl_clear, "1") X(gl_polyblend, "1") X(gl_fullbrights, "1") X(gl_nocolors, "0") \
-    X(r_dynamic, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
+    X(r_dynamic, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
     X(r_lerpmove, "1") X(r_nolerp_list, "") X(r_noshadow_list, "") \
     X(r_showfields, "0") X(r_showfields_align, "1")
 #define DEFINE(name, value) cvar_t name = {#name, value, CVAR_NONE};

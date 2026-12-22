@@ -22,13 +22,8 @@ static qboolean samplers[IW_SAMPLERS];
 qboolean null_drawable = true;
 unsigned null_sampler;
 void (*null_draw)(void);
-void (*null_brush)(unsigned texture, unsigned first, unsigned count, qboolean cutout, const iw_instance *instance);
-static struct {
-    unsigned vertices, indices, stream;
-    size_t offset;
-    int count;
-    qboolean open;
-} view;
+void (*null_brush)(const null_call *call);
+static qboolean viewing, passing;
 
 static void expect(qboolean condition)
 {
@@ -139,10 +134,16 @@ void GPU_Wait(unsigned slot)
         objects[index].busy &= ~(1u << slot);
 }
 
-void GPU_Begin(unsigned color, unsigned depth)
+void GPU_Begin(void)
 {
-    expect(!open.color && objects[color].type == IW_COLOR && objects[depth].type == IW_DEPTH);
+    expect(!open.color && !passing);
+}
+
+void GPU_BeginPass(unsigned color, unsigned depth)
+{
+    expect(!open.color && !passing && objects[color].type == IW_COLOR && objects[depth].type == IW_DEPTH);
     open.color = color;
+    passing = true;
     objects[color].busy |= OPEN;
     objects[depth].busy |= OPEN;
     if (null_draw)
@@ -152,7 +153,7 @@ void GPU_Begin(unsigned color, unsigned depth)
 static void record(unsigned stream, size_t offset, size_t size)
 {
     draw d = {.stream = stream, .offset = offset, .size = size};
-    expect(open.color && objects[stream].type == IW_STREAM && !(offset & 15) && offset + size <= objects[stream].size);
+    expect(objects[stream].type == IW_STREAM && !(offset & 15) && offset + size <= objects[stream].size);
     expect(open.count < DRAWS);
     if (open.count < DRAWS) {
         d.hash = checksum(&d);
@@ -161,46 +162,146 @@ static void record(unsigned stream, size_t offset, size_t size)
     objects[stream].busy |= OPEN;
 }
 
+qboolean GPU_CanBatch(void) { return true; }
+uint64_t GPU_TextureID(unsigned index) { return index; }
+uint64_t GPU_SamplerID(unsigned key) { return key; }
+
+qboolean GPU_CreateBatch(unsigned index, unsigned count)
+{
+    create(index, IW_BATCH, count * sizeof(bmodel_draw_indirect_t));
+    return objects[index].data != NULL;
+}
+
+static void *contents(unsigned index, iw_resource type, size_t size)
+{
+    expect(objects[index].type == type && objects[index].size >= size);
+    objects[index].busy |= OPEN;
+    return objects[index].data;
+}
+
+static void cull_mark(const gpu_brushes *b, unsigned id)
+{
+    bmodel_draw_indirect_t *commands = (bmodel_draw_indirect_t *)objects[b->commands].data;
+    const byte *stream = objects[b->stream].data;
+    const iw_cull *frame = b->cull;
+    const bmodel_gpu_marksurf_t *mark = (const bmodel_gpu_marksurf_t *)objects[b->marks].data + id;
+    unsigned leaf = mark->packedleafsky >> 1;
+    expect(b->vis + (leaf >> 3) < b->instances && (mark->surfindex + (size_t)1) * sizeof(bmodel_gpu_surf_t) <=
+        objects[b->surfaces].size);
+    if ((mark->packedleafsky & 1) > frame->oldskyleaf || !(stream[b->vis + (leaf >> 3)] >> (leaf & 7) & 1))
+        return;
+    bmodel_gpu_surf_t *surface = (bmodel_gpu_surf_t *)objects[b->surfaces].data + mark->surfindex;
+    if (DotProduct(surface->plane, frame->origin) < surface->plane[3])
+        return;
+    for (const float *plane = frame->planes; plane < frame->planes + 16; plane += 4) {
+        float distance = 0;
+        for (int axis = 0; axis < 3; ++axis)
+            distance += plane[axis] * (plane[axis] < 0 ? surface->mins : surface->maxs)[axis];
+        if (distance < plane[3])
+            return;
+    }
+    if (surface->framecount == frame->framecount)
+        return;
+    surface->framecount = frame->framecount;
+    expect(surface->texnum < b->cleared);
+    unsigned edges = q_max(surface->numedges, 2u);
+    bmodel_draw_indirect_t *command = &commands[surface->texnum];
+    unsigned offset = command->firstIndex + command->count;
+    command->count += 3 * (edges - 2);
+    size_t limit = surface->texnum + 1 < objects[b->commands].size / sizeof(*command) ? command[1].firstIndex :
+        objects[b->indices].size / sizeof(uint32_t);
+    expect(command->firstIndex + (size_t)command->count <= limit);
+    if (command->firstIndex + (size_t)command->count > limit)
+        return;
+    uint32_t *indices = (uint32_t *)objects[b->indices].data;
+    for (unsigned i = 2; i < edges; ++i) {
+        indices[offset++] = surface->firstvert;
+        indices[offset++] = surface->firstvert + i - 1;
+        indices[offset++] = surface->firstvert + i;
+    }
+}
+
+void GPU_PrepareBrushes(const gpu_brushes *b)
+{
+    expect(!passing && b->vis < b->instances && b->instances < b->calls && b->calls < b->materials &&
+        b->materials <= objects[b->stream].size);
+    record(b->stream, b->vis, b->materials - b->vis + (b->batched ? b->call_count * sizeof(gpu_material) : 0));
+    bmodel_draw_indirect_t *commands = contents(b->commands, IW_STORAGE, b->cleared * sizeof(*commands));
+    contents(b->vertices, IW_VERTICES, sizeof(glvert_t));
+    contents(b->indices, IW_INDICES, sizeof(uint32_t));
+    bmodel_draw_indirect_t *draws = contents(b->draws, b->batched ? IW_BATCH : IW_DRAWS, b->call_count * sizeof(*draws));
+    for (unsigned i = 0; i < b->cleared; ++i)
+        commands[i].count = 0;
+    if (b->marked) {
+        contents(b->surfaces, IW_STORAGE, sizeof(bmodel_gpu_surf_t));
+        contents(b->marks, IW_STORAGE, b->marked * sizeof(bmodel_gpu_marksurf_t));
+        for (unsigned i = b->marked; i--;)
+            cull_mark(b, i);
+    }
+    const iw_call *calls = (const iw_call *)(objects[b->stream].data + b->calls);
+    for (unsigned i = 0; i < b->call_count; ++i) {
+        expect((calls[i].command + (size_t)1) * sizeof(*commands) <= objects[b->commands].size);
+        draws[i] = commands[calls[i].command];
+        draws[i].instanceCount = draws[i].count ? calls[i].count : 0;
+        draws[i].baseInstance = i;
+    }
+}
+
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
 {
-    expect(open.color && !view.open);
+    expect(open.color && !viewing);
     for (int i = 0; i < 16; ++i)
         expect(isfinite(viewproj[i]));
-    memset(&view, 0, sizeof(view));
-    view.open = true;
+    viewing = true;
 }
 
-void GPU_BindBrushes(unsigned vertices, unsigned indices, unsigned lightmap, unsigned stream, size_t offset, int count)
+void GPU_BindBrushes(const gpu_brushes *b)
 {
-    expect(view.open && objects[vertices].type == IW_VERTICES && objects[indices].type == IW_INDICES &&
-        objects[lightmap].type == IW_TEXTURE);
-    record(stream, offset, count * sizeof(iw_instance));
-    objects[vertices].busy |= OPEN;
-    objects[indices].busy |= OPEN;
-    objects[lightmap].busy |= OPEN;
-    view.vertices = vertices;
-    view.indices = indices;
-    view.stream = stream;
-    view.offset = offset;
-    view.count = count;
+    expect(viewing);
+    contents(b->lightmap, IW_TEXTURE, 1);
+    for (unsigned i = 0; b->batched && i < b->texture_count; ++i) {
+        contents(b->textures[i], IW_TEXTURE, 1);
+        for (unsigned j = 0; j < i; ++j)
+            expect(b->textures[i] != b->textures[j]);
+    }
 }
 
-void GPU_DrawBrush(unsigned texture, unsigned sampler, qboolean cutout, unsigned first, unsigned count, unsigned instance)
+static void draw_brush(const gpu_brushes *b, unsigned id, unsigned image, unsigned glow, unsigned sampler, qboolean cutout)
 {
-    const uint32_t *indices = (const uint32_t *)objects[view.indices].data;
-    expect(view.open && view.count > 0 && instance < view.count && objects[texture].type == IW_TEXTURE &&
-        samplers[sampler] && (first + (size_t)count) * sizeof(*indices) <= objects[view.indices].size);
-    for (unsigned i = 0; i < count; ++i)
-        expect((indices[first + i] + (size_t)1) * sizeof(glvert_t) <= objects[view.vertices].size);
-    objects[texture].busy |= OPEN;
-    if (null_brush)
-        null_brush(texture, first, count, cutout, (const iw_instance *)(objects[view.stream].data + view.offset) + instance);
+    const bmodel_draw_indirect_t *draw = (const bmodel_draw_indirect_t *)objects[b->draws].data + id;
+    const uint32_t *indices = (const uint32_t *)objects[b->indices].data;
+    const byte *stream = objects[b->stream].data;
+    const iw_call *call = (const iw_call *)(stream + b->calls) + draw->baseInstance;
+    expect(viewing && id < b->call_count && draw->baseInstance == id && samplers[sampler] && !(draw->count % 3) &&
+        objects[image].busy & OPEN && objects[glow].busy & OPEN && call->instance + draw->instanceCount <= b->instance_count &&
+        (draw->firstIndex + (size_t)draw->count) * sizeof(*indices) <= objects[b->indices].size);
+    for (unsigned i = 0; i < draw->count; ++i)
+        expect((indices[draw->firstIndex + i] + (size_t)1) * sizeof(glvert_t) <= objects[b->vertices].size);
+    for (unsigned i = 0; null_brush && i < draw->instanceCount; ++i)
+        null_brush(&(null_call){image, call->glow ? glow : 0, call->command, draw->firstIndex, draw->count, cutout,
+            (const iw_instance *)(stream + b->instances) + call->instance + i});
+}
+
+void GPU_DrawBrush(const gpu_brushes *b, unsigned call, unsigned image, unsigned glow, unsigned sampler, qboolean cutout)
+{
+    contents(image, IW_TEXTURE, 1);
+    contents(glow, IW_TEXTURE, 1);
+    draw_brush(b, call, image, glow, sampler, cutout);
+}
+
+void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, qboolean cutout)
+{
+    const gpu_material *material = (const gpu_material *)(objects[b->stream].data + b->materials) + first;
+    for (unsigned i = first; i < first + count; ++i, ++material) {
+        expect(material->lightmap == b->lightmap);
+        draw_brush(b, i, material->image, material->glow, material->filter, cutout);
+    }
 }
 
 void GPU_EndView(void)
 {
-    expect(view.open);
-    view.open = false;
+    expect(viewing);
+    viewing = false;
 }
 
 const void *Null_Contents(uint32_t handle, size_t *size)
@@ -211,7 +312,7 @@ const void *Null_Contents(uint32_t handle, size_t *size)
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
 {
-    expect(!view.open && objects[texture].type == IW_TEXTURE && samplers[sampler]);
+    expect(!viewing && objects[texture].type == IW_TEXTURE && samplers[sampler]);
     record(stream, offset, count * 4 * sizeof(guivertex_t));
     objects[texture].busy |= OPEN;
     null_sampler = sampler;
@@ -219,11 +320,12 @@ void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sa
 
 qboolean GPU_End(unsigned slot, qboolean present)
 {
-    expect(open.color && !pending[slot].color && !view.open);
+    expect(open.color && !pending[slot].color && !viewing);
     pending[slot].color = open.color;
     pending[slot].count = open.count;
     memcpy(pending[slot].draws, open.draws, open.count * sizeof(draw));
     open.color = open.count = 0;
+    passing = false;
     for (unsigned index = 0; index < IW_RESOURCES; ++index)
         if (objects[index].busy & OPEN)
             objects[index].busy ^= OPEN | 1u << slot;

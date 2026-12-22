@@ -1,0 +1,109 @@
+diff --git a/Quake/r_brush.c b/Quake/r_brush.c
+index 6cf4396..3900b8b 100644
+--- a/Quake/r_brush.c
++++ b/Quake/r_brush.c
+@@ -518,3 +518,2 @@ void R_BuildLightmaps (void)
+ uint32_t gl_bmodel_vbo, gl_bmodel_ibo, gl_bmodel_indirect_buffer, gl_bmodel_surf_buffer, gl_bmodel_marksurf_buffer;
+-bmodel_draw_indirect_t *gl_bmodel_cmds;
+ 
+@@ -533,9 +532,8 @@ void R_DeleteBModelBuffers (void)
+ 	gl_bmodel_vbo = gl_bmodel_ibo = gl_bmodel_indirect_buffer = gl_bmodel_surf_buffer = gl_bmodel_marksurf_buffer = 0;
+-	free (gl_bmodel_cmds);
+-	gl_bmodel_cmds = NULL;
+ }
+ 
+-static uint32_t R_CreateBModelBuffer (iw_resource type, size_t size, const void *data)
++static uint32_t R_CreateBModelBuffer (iw_resource type, size_t size, void **data)
+ {
+-	return size ? IW_Buffer (type, size, data) : 0;
++	*data = NULL;
++	return size ? IW_MapBuffer (type, size, data) : 0;
+ }
+@@ -551,3 +549,3 @@ void R_BuildBModelVertexBuffer (void)
+ {
+-	size_t		numverts, varray_bytes, varray_index;
++	size_t		numverts, varray_index;
+ 	int			i, j, k;
+@@ -576,6 +574,3 @@ void R_BuildBModelVertexBuffer (void)
+ // build vertex array
+-	varray_bytes = sizeof (glvert_t) * numverts;
+-	varray = (glvert_t *) malloc (varray_bytes);
+-	if (!varray)
+-		Sys_Error ("R_BuildBModelVertexBuffer: out of memory on %" SDL_PRIu64 " bytes", (uint64_t) varray_bytes);
++	gl_bmodel_vbo = R_CreateBModelBuffer (IW_VERTICES, sizeof (glvert_t) * numverts, (void **) &varray);
+ 	varray_index = 0;
+@@ -700,6 +695,2 @@ void R_BuildBModelVertexBuffer (void)
+ 	}
+-
+-// upload to GPU
+-	gl_bmodel_vbo = R_CreateBModelBuffer (IW_VERTICES, varray_bytes, varray);
+-	free (varray);
+ }
+@@ -718,2 +709,7 @@ static int CompareMarkSurface (const void *pa, const void *pb)
+ 
++static qboolean R_IsWorldSurface (int surfnum)
++{
++	return (unsigned) (surfnum - cl.worldmodel->firstmodelsurface) < (unsigned) cl.worldmodel->nummodelsurfaces;
++}
++
+ /*
+@@ -752,3 +748,4 @@ void R_BuildBModelMarkBuffers (void)
+ 	for (i = 0; i < cl.worldmodel->numleafs; i++)
+-		nummark += cl.worldmodel->leafs[i + 1].nummarksurfaces;
++		for (j = 0; j < cl.worldmodel->leafs[i + 1].nummarksurfaces; j++)
++			nummark += R_IsWorldSurface (cl.worldmodel->leafs[i + 1].firstmarksurface[j]);
+ 
+@@ -757,15 +754,7 @@ void R_BuildBModelMarkBuffers (void)
+ 
+-	// allocate cpu-side buffers
+-	cmds = (bmodel_draw_indirect_t *) calloc (numtex, sizeof(cmds[0]));
+-	if (!cmds)
+-		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%d cmds)", numtex);
+-	idx = (uint32_t *) calloc (numtris * 3, sizeof(idx[0]));
+-	if (!idx)
+-		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%" SDL_PRIu64 " indices)", (uint64_t) numtris * 3);
+-	mark = (bmodel_gpu_marksurf_t *) calloc (nummark, sizeof (mark[0]));
+-	if (!mark)
+-		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%" SDL_PRIu64 " marksurfs)", (uint64_t) nummark);
+-	surfs = (bmodel_gpu_surf_t *) calloc (cl.worldmodel->numsurfaces, sizeof(surfs[0]));
+-	if (!surfs)
+-		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%d surfs)", cl.worldmodel->numsurfaces);
++	// create gpu buffers
++	gl_bmodel_indirect_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (cmds[0]) * numtex, (void **) &cmds);
++	gl_bmodel_ibo = R_CreateBModelBuffer (IW_INDICES, sizeof (idx[0]) * numtris * 3, (void **) &idx);
++	gl_bmodel_marksurf_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (mark[0]) * nummark, (void **) &mark);
++	gl_bmodel_surf_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (surfs[0]) * cl.worldmodel->numsurfaces, (void **) &surfs);
+ 	texidx = (int *) calloc (maxnumtex, sizeof(texidx[0]));
+@@ -779,9 +768,12 @@ void R_BuildBModelMarkBuffers (void)
+ 		uint32_t packedleafsky = (i << 1) | (leaf->contents == CONTENTS_SKY);
+-		for (j = 0; j < leaf->nummarksurfaces; j++)
++		for (j = k = 0; j < leaf->nummarksurfaces; j++)
+ 		{
+-			mark[sum + j].packedleafsky = packedleafsky;
+-			mark[sum + j].surfindex = leaf->firstmarksurface[j];
++			if (!R_IsWorldSurface (leaf->firstmarksurface[j]))
++				continue;
++			mark[sum + k].packedleafsky = packedleafsky;
++			mark[sum + k++].surfindex = leaf->firstmarksurface[j];
+ 		}
+-		qsort (mark + sum, j, sizeof (*mark), CompareMarkSurface);
+-		sum += j;
++		if (k)
++			qsort (mark + sum, k, sizeof (*mark), CompareMarkSurface);
++		sum += k;
+ 	}
+@@ -869,14 +861,3 @@ void R_BuildBModelMarkBuffers (void)
+ 
+-	// create gpu buffers
+-	gl_bmodel_indirect_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (cmds[0]) * numtex, cmds);
+-	gl_bmodel_ibo = R_CreateBModelBuffer (IW_INDICES, sizeof (idx[0]) * numtris * 3, idx);
+-	gl_bmodel_surf_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (surfs[0]) * cl.worldmodel->numsurfaces, surfs);
+-	gl_bmodel_marksurf_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (mark[0]) * nummark, mark);
+-	gl_bmodel_cmds = cmds;
+-
+-	// free cpu-side arrays
+ 	free (texidx);
+-	free (surfs);
+-	free (mark);
+-	free (idx);
+ }

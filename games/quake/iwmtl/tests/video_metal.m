@@ -50,9 +50,13 @@ qboolean check_pixels(void)
     static const byte white[] = {255, 255, 255, 255}, red[] = {128, 0, 0, 255};
     static const float identity[16] = {[0] = 1, [5] = 1, [10] = 1, [15] = 1};
     static const iw_instance instance = {.world = {[0] = 1, [5] = 1, [10] = 1}};
+    static const bmodel_draw_indirect_t command = {3, 1};
+    static const iw_call call = {.count = 1};
+    static const byte vis;
     const vrect_t rect = {.width = vid.width, .height = vid.height};
     uint32_t brush = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices);
     uint32_t order = IW_Buffer(IW_INDICES, sizeof(indices), indices);
+    uint32_t commands = IW_Buffer(IW_STORAGE, sizeof(command), &command);
     uint32_t image = IW_Texture(IW_TEXTURE, 1, 1, 1, 1), light = IW_Texture(IW_TEXTURE, 1, 1, 1, 1);
     IW_WriteTexture(image, 0, 0, white);
     IW_WriteTexture(light, 0, 0, red);
@@ -60,9 +64,12 @@ qboolean check_pixels(void)
     byte *rgb = malloc(pixels * 3);
     float *depth = malloc(pixels * sizeof(*depth));
     qboolean ok = IW_BeginFrame(vid.width, vid.height);
+    IW_PrepareBrushes(&(iw_brushes){
+        .vertices = brush, .indices = order, .commands = commands, .lightmap = light, .vis = &vis, .vis_size = 1,
+        .instances = &instance, .instance_count = 1, .calls = &call, .skins = &(iw_skin){image}, .call_count = 1,
+    });
     IW_BeginView(&rect, identity);
-    IW_BindBrushes(brush, order, light, &instance, 1);
-    IW_DrawBrush(image, false, 0, 3, 0);
+    IW_DrawBrushes(false, 0, 1);
     IW_EndView();
     IW_EndFrame(false);
     ok = ok && IW_ReadRGB(rgb, vid.width, vid.height) && Metal_ReadDepth(depth);
@@ -76,6 +83,7 @@ qboolean check_pixels(void)
     }
     IW_Release(brush);
     IW_Release(order);
+    IW_Release(commands);
     IW_Release(image);
     IW_Release(light);
     free(rgb);

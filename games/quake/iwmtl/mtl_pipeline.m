@@ -5,12 +5,17 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
     MTLRenderPipelineReflection * __autoreleasing *reflection)
 {
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
-    if (which == IW_WORLD_SOLID || which == IW_WORLD_CUTOUT) {
-        BOOL cutout = which == IW_WORLD_CUTOUT;
-        descriptor.label = cutout ? @"world cutout" : @"world solid";
+    if (which <= IW_BATCH_CUTOUT) {
+        BOOL cutout = which == IW_WORLD_CUTOUT || which == IW_BATCH_CUTOUT, batch = which >= IW_BATCH_SOLID;
+        descriptor.label = [NSString stringWithFormat:@"%s %s", batch ? "batch" : "world", cutout ? "cutout" : "solid"];
+        descriptor.supportIndirectCommandBuffers = batch;
         descriptor.vertexFunction = [library newFunctionWithName:@"world_vertex"];
-        descriptor.fragmentFunction = cutout ? [library newFunctionWithName:@"world_cutout_fragment"] :
-            [library newFunctionWithName:@"world_solid_fragment"];
+        if (batch)
+            descriptor.fragmentFunction = cutout ? [library newFunctionWithName:@"batch_cutout_fragment"] :
+                [library newFunctionWithName:@"batch_solid_fragment"];
+        else
+            descriptor.fragmentFunction = cutout ? [library newFunctionWithName:@"world_cutout_fragment"] :
+                [library newFunctionWithName:@"world_solid_fragment"];
         descriptor.colorAttachments[0].pixelFormat = iw_color_format;
         descriptor.depthAttachmentPixelFormat = iw_depth_format;
         descriptor.stencilAttachmentPixelFormat = iw_depth_format;
@@ -40,5 +45,24 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
         options:options reflection:reflection error:&error];
     if (!pipeline)
         fprintf(stderr, "iwmtl: %s pipeline: %s\n", descriptor.label.UTF8String, error.localizedDescription.UTF8String);
+    return pipeline;
+}
+
+id<MTLComputePipelineState> IW_Kernel(id<MTLLibrary> library, iw_kernel which,
+    MTLComputePipelineReflection * __autoreleasing *reflection)
+{
+    id<MTLFunction> function = nil;
+    switch (which) {
+    case IW_CLEAR_INDIRECT: function = [library newFunctionWithName:@"clear_indirect"]; break;
+    case IW_CULL_MARK: function = [library newFunctionWithName:@"cull_mark"]; break;
+    case IW_GATHER_INDIRECT: function = [library newFunctionWithName:@"gather_indirect"]; break;
+    default: function = [library newFunctionWithName:@"gather_batch"]; break;
+    }
+    NSError *error = nil;
+    MTLPipelineOption options = reflection ? MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo : 0;
+    id<MTLComputePipelineState> pipeline = [library.device newComputePipelineStateWithFunction:function
+        options:options reflection:reflection error:&error];
+    if (!pipeline)
+        fprintf(stderr, "iwmtl: %s kernel: %s\n", function.name.UTF8String, error.localizedDescription.UTF8String);
     return pipeline;
 }

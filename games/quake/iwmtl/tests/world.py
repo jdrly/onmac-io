@@ -201,11 +201,12 @@ def rasterize(path, shot, scene, wanted):
     left, top, width, height = shot["rect"]
     points = {(x, y): ((x - left + 0.5) / width * 2 - 1, 1 - (y - top + 0.5) / height * 2) for x, y in wanted}
     pixels = dict.fromkeys(points, (CLEAR, 0))
+    indices = array("I", path.with_name(f"{path.name}.indices").read_bytes())
     columns, rows = sorted({x for x, _ in points}), sorted({y for _, y in points})
-    for texture, first, count, cutout, bias, *world in shot["draws"]:
+    for texture, glow, _, first, count, cutout, bias, *world in shot["draws"]:
         moved, image = {}, (16, 16, path.with_name(f"{path.name}.texture{texture}").read_bytes())
         for start in range(first, first + count, 3):
-            corners = scene["indices"][start:start + 3]
+            corners = indices[start:start + 3]
             for index in corners:
                 if index not in moved:
                     x, y, z = scene["vertices"][index][:3]
@@ -356,15 +357,17 @@ def verify(name, path, shot, maps, lit):
                         for face in members})
         if len(order) != len(info["commands"]):
             sys.exit(f"{name}: {model} has commands {info['commands']} instead of {order}")
-        for (_, _, texture), command, title in zip(order, commands[info["first"]:], info["commands"]):
+        for (_, _, texture), command, (title, *_) in zip(order, commands[info["first"]:], info["commands"]):
             wanted = array("I")
             for face in members:
                 if face.texture == texture:
                     start = starts[id(face)]
                     for corner in range(2, len(face.points)):
                         wanted.extend((start, start + corner - 1, start + corner))
-            if title != texture and texture != "missing" or command != (len(wanted), 1, total, 0, 0) or \
-                    indices[total:total + len(wanted)] != wanted:
+            count = command[0] if model == names[0] else len(wanted)
+            drawn, whole = ([*zip(*[iter(corners)] * 3)] for corners in (indices[total:total + count], wanted))
+            if title != texture and texture != "missing" or command != (count, 1, total, 0, 0) or count > len(wanted) or \
+                    (not {*drawn} <= {*whole} or len({*drawn}) < len(drawn) if model == names[0] else drawn != whole):
                 sys.exit(f"{name}: {model} {texture} draws {command}")
             total += len(wanted)
     if total != len(indices) or sum(len(info["commands"]) for info in models.values()) != len(commands):
@@ -380,11 +383,11 @@ def verify(name, path, shot, maps, lit):
         sys.exit(f"{name}: {len(surfaces)} surfaces")
     for face, surface in zip(world.faces, surfaces):
         corners = [*zip(*face.points)]
-        if surface[4] or surface[6:8] != (len(face.points), starts[id(face)]) or max(abs(a - b) for a, b in zip(
+        if surface[6:8] != (len(face.points), starts[id(face)]) or max(abs(a - b) for a, b in zip(
                 surface[:4] + surface[8:11] + surface[12:15], (*face.normal, face.dist, *map(min, corners), *map(max, corners)))) > 1e-3:
             sys.exit(f"{name}: surface {surface}")
     print(f"{name}: {len(vertices)} vertices, {len(indices)} indices, {len(marks)} marks and {blocks} lightmap blocks match", flush=True)
-    return {"vertices": vertices, "indices": indices, "atlas": (width, height, load("atlas"))}
+    return {"vertices": vertices, "atlas": (width, height, load("atlas"))}
 
 
 def unlit():
@@ -514,8 +517,7 @@ def load(name):
 
 def dump(name, maps, lit):
     def check(state, now, text):
-        if not darwin:
-            state["scene"] = verify(name, base / f"{name}_dump", now, maps, lit)
+        state["scene"] = verify(name, base / f"{name}_dump", now, maps, lit)
     step(f"dump {name}_dump", check, name)
 
 
