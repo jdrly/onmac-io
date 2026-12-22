@@ -94,9 +94,9 @@ The patched `gl_rlight.c` works out the brightness of all 64 light styles and th
 
 - The vertex stage looks up a face's light styles and the fragment stage blends up to four baked layers with them. `r_lerplightstyles`, `r_flatlightstyles` and `r_dynamic` work as upstream.
 - The `cluster_lights` kernel splits the view into 32 by 16 by 32 cells and stores a mask of the lights that reach each cell in an `RG32Uint` texture. A pixel reads the mask of its cell and adds only those lights. As upstream, a dynamic light brightens a surface up to the level the lightmap could reach.
-- The kernel shares the encoder of the visibility kernels. Without a light in view I do not run it, and the fragment stage skips the lookup.
+- The kernel shares the encoder of the visibility kernels. Without a light in view I do not run it, and the fragment stage neither waits for it nor looks anything up.
 - Every frame in flight has its own cell texture, so a frame never waits for the pixels of the one before.
-- I measure distances from the eye instead of the map's origin, which keeps the surface normals precise far from it.
+- I derive surface normals from positions relative to the eye, which keeps them precise far from the map's origin, and only for pixels in a cell with a light.
 - Glowing texels ignore all lights. With `gl_fullbrights 0` they are lit like the rest of the texture.
 - `R_LightPoint` samples the lightmap below an entity as upstream. Nothing calls it until I draw alias models.
 

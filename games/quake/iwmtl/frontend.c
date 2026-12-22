@@ -53,6 +53,8 @@ void R_NewGame(void) {}
 
 void R_NewMap(void)
 {
+    for (unsigned i = 0; i < Q_COUNTOF(d_lightstylevalue); ++i)
+        d_lightstylevalue[i] = 264;
     R_ClearEfrags();
     R_ClearParticles();
     R_DeleteBModelBuffers();

@@ -15,7 +15,8 @@ static uint64_t texture_ids[IW_RESOURCES], sampler_ids[IW_SAMPLERS];
 static id<MTLSamplerState> samplers[IW_SAMPLERS];
 static iw_pipeline bound;
 static unsigned bound_texture, bound_glow, bound_sampler;
-static qboolean culling, fenced;
+static qboolean fenced;
+static MTLRenderStages culled_stages;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
 static id<MTLCommandBuffer> commands;
 static id<MTLRenderCommandEncoder> encoder;
@@ -270,7 +271,7 @@ void GPU_Begin(void)
 {
     @autoreleasepool {
         commands = [queue commandBuffer];
-        culling = false;
+        culled_stages = 0;
     }
 }
 
@@ -291,6 +292,14 @@ void GPU_PrepareBrushes(const gpu_brushes *b)
         [compute setBuffer:buffers[b->commands] offset:0 atIndex:IW_CULL_COMMANDS];
         [compute setBuffer:buffers[b->indices] offset:0 atIndex:IW_CULL_INDICES];
         [compute setBuffer:buffers[b->stream] offset:b->calls atIndex:IW_CULL_CALLS];
+        if (b->light_count) {
+            [compute setComputePipelineState:kernels[IW_CLUSTER_LIGHTS]];
+            [compute setTexture:metal_textures[b->clusters] atIndex:IW_CULL_CLUSTERS];
+            [compute setBuffer:buffers[b->stream] offset:b->lights atIndex:IW_CULL_LIGHTS];
+            [compute setBytes:b->places length:b->light_count * sizeof(*b->places) atIndex:IW_CULL_PLACES];
+            [compute dispatchThreads:MTLSizeMake(IW_CLUSTERS_X, IW_CLUSTERS_Y, IW_CLUSTERS_Z)
+                threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+        }
         if (b->cleared) {
             dispatch(compute, IW_CLEAR_INDIRECT, b->cleared);
             [compute memoryBarrierWithResources:&counts count:1];
@@ -311,17 +320,10 @@ void GPU_PrepareBrushes(const gpu_brushes *b)
             [compute setBuffer:buffers[b->draws] offset:0 atIndex:IW_CULL_DRAWS];
         }
         dispatch(compute, b->batched ? IW_GATHER_BATCH : IW_GATHER_INDIRECT, b->call_count);
-        if (b->light_count) {
-            [compute setComputePipelineState:kernels[IW_CLUSTER_LIGHTS]];
-            [compute setTexture:metal_textures[b->clusters] atIndex:IW_CULL_CLUSTERS];
-            [compute setBuffer:buffers[b->stream] offset:b->lights atIndex:IW_CULL_LIGHTS];
-            [compute setBytes:b->places length:b->light_count * sizeof(*b->places) atIndex:IW_CULL_PLACES];
-            [compute dispatchThreads:MTLSizeMake(IW_CLUSTERS_X, IW_CLUSTERS_Y, IW_CLUSTERS_Z)
-                threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
-        }
         [compute updateFence:culled];
         [compute endEncoding];
-        culling = fenced = true;
+        culled_stages = MTLRenderStageVertex | (b->light_count ? MTLRenderStageFragment : 0);
+        fenced = true;
     }
 }
 
@@ -343,8 +345,8 @@ void GPU_BeginPass(unsigned color, unsigned depth)
         pass.stencilAttachment.loadAction = MTLLoadActionClear;
         pass.stencilAttachment.storeAction = MTLStoreActionDontCare;
         encoder = [commands renderCommandEncoderWithDescriptor:pass];
-        if (culling)
-            [encoder waitForFence:culled beforeStages:MTLRenderStageVertex | MTLRenderStageFragment];
+        if (culled_stages)
+            [encoder waitForFence:culled beforeStages:culled_stages];
         bound = IW_PIPELINES;
         bound_texture = bound_glow = IW_RESOURCES;
         bound_sampler = IW_SAMPLERS;
@@ -421,7 +423,7 @@ void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, qboolea
 
 void GPU_EndView(void)
 {
-    if (culling)
+    if (culled_stages)
         [encoder updateFence:culled afterStages:MTLRenderStageVertex];
     [encoder setViewport:(MTLViewport){0, 0, scene_color.width, scene_color.height, 0, 1}];
     [encoder setDepthStencilState:depth_ignore];

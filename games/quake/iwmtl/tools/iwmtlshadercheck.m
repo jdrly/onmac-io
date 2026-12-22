@@ -197,7 +197,9 @@ int main(int argc, char **argv)
             layout(find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"world fragment"), "gpulightbuffer_t",
                 sizeof(gpulightbuffer_t), light_fields, 8);
             if (which >= IW_BATCH_SOLID) {
-                find(fragment, count, MTLBindingTypeBuffer, IW_BATCH_CLUSTERS, @"batch fragment");
+                id<MTLBufferBinding> clusters = (id<MTLBufferBinding>)find(fragment, count, MTLBindingTypeBuffer,
+                    IW_BATCH_CLUSTERS, @"batch fragment");
+                require(clusters.bufferDataSize == sizeof(MTLResourceID), @"batch fragment clusters drifted");
                 find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_MATERIALS, @"batch fragment");
                 lodbias(find(fragment, count, MTLBindingTypeBuffer, IW_LODBIAS, @"batch fragment"));
                 continue;

@@ -39,7 +39,8 @@ def hall():
     def slope(style, s, t):
         return 10 + s * 5, 150 - t * 4, 20 + style * 30
 
-    floor = [Face(rect(2, -128, (-256, -256), (256, 256), 1), "wall", slope, (0, 1))]
+    floor = [Face(rect(2, -128, (-256, -256), (256, 256), 1), "wall", slope, (0, 1)),
+             Face(rect(2, -128, (320, -64), (448, 64), 1), "wall", (40, 80, 120), (73,))]
     walls = [
         Face(rect(0, 256, (-256, -128), (0, 0)), "wall", (12, 20, 28)),
         Face(rect(0, 256, (0, -128), (256, 0)), "wall", pulses, (0, 3)),
@@ -304,6 +305,7 @@ for point, shades in (((0, 0, 0), (16, 16)), ((-256, 100, 20), (0, 22.25)), ((40
     s, t = shades
     step("sample " + " ".join(map(str, point)), check_sample, lambda weights, s=s, t=t: [
         (10 + s * 5) * (weights[0] + weights[1]), (150 - t * 4) * (weights[0] + weights[1]), 20 * weights[0] + 50 * weights[1]], True)
+step("sample 384 0 0", check_sample, lambda weights: (41.25, 82.5, 123.75), True)
 step("sample 600 0 0", check_sample, lambda weights: (0, 0, 0), False)
 shoot("styles")
 light(1, (200, -60, 40), 180, (1, 0.5, 0.2))

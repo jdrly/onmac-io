@@ -69,21 +69,31 @@ static float3 baked_light(world_varyings in, texture2d<float> lightmap)
     return float3(dot(light, in.styles), dot(second, in.styles), dot(third, in.styles));
 }
 
-static float3 plane_normal(world_varyings in, constant gpulightbuffer_t &frame)
+struct tangents {
+    float3 across, down;
+};
+
+static tangents surface(world_varyings in, constant gpulightbuffer_t &frame)
 {
-    return frame.numlights ? normalize(cross(dfdx(in.place.xyz), dfdy(in.place.xyz))) : float3(0);
+    if (!frame.numlights)
+        return {float3(0), float3(0)};
+    return {dfdx(in.place.xyz), dfdy(in.place.xyz)};
 }
 
-static float3 dynamic_light(world_varyings in, float3 normal, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
+static float3 dynamic_light(world_varyings in, tangents plane, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
 {
     int3 cell(float3(in.position.x * frame.tiles[0] + frame.tiles[2], in.position.y * frame.tiles[1] + frame.tiles[3],
         log2(in.place.w) * frame.zlogscale + frame.zlogbias));
     uint2 masks = clusters.read(uint3(clamp(cell, int3(0), int3(IW_CLUSTERS_X - 1, IW_CLUSTERS_Y - 1, IW_CLUSTERS_Z - 1)))).xy;
-    float3 eye(frame.origin[0], frame.origin[1], frame.origin[2]), total(0);
+    float3 total(0);
+    if (!(masks.x | masks.y))
+        return total;
+    float3 normal = normalize(cross(plane.across, plane.down));
+    float3 point = float3(frame.origin[0], frame.origin[1], frame.origin[2]) + in.place.xyz;
     for (uint word = 0; word < 2; ++word)
         for (uint mask = masks[word]; mask; mask &= mask - 1) {
             constant gpulight_t &light = frame.lights[word * 32 + ctz(mask)];
-            float3 offset = float3(light.pos[0], light.pos[1], light.pos[2]) - eye - in.place.xyz;
+            float3 offset = float3(light.pos[0], light.pos[1], light.pos[2]) - point;
             float height = dot(offset, normal), radius = light.radius - abs(height);
             if (radius < light.minlight)
                 continue;
@@ -94,12 +104,12 @@ static float3 dynamic_light(world_varyings in, float3 normal, constant gpulightb
     return total;
 }
 
-static float3 lighting(world_varyings in, float3 normal, texture2d<float> lightmap, constant gpulightbuffer_t &frame,
+static float3 lighting(world_varyings in, tangents plane, texture2d<float> lightmap, constant gpulightbuffer_t &frame,
     texture3d<uint> clusters)
 {
     float3 light = baked_light(in, lightmap);
     if (frame.numlights)
-        light += max(min(dynamic_light(in, normal, frame, clusters), 1 - light), 0.0f);
+        light += max(min(dynamic_light(in, plane, frame, clusters), 1 - light), float3(0));
     return light * 2;
 }
 
@@ -107,7 +117,7 @@ static float4 solid(world_varyings in, texture2d<float> image, texture2d<float> 
     sampler filter, float lodbias, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
 {
     float4 color = image.sample(filter, in.uv, bias(lodbias));
-    float3 light = lighting(in, plane_normal(in, frame), lightmap, frame, clusters);
+    float3 light = lighting(in, surface(in, frame), lightmap, frame, clusters);
     float3 lit = mix(color.rgb, color.rgb * light, color.a);
     if (in.glow)
         lit += glow.sample(filter, in.uv, bias(lodbias)).rgb;
@@ -118,10 +128,10 @@ static float4 cutout(world_varyings in, texture2d<float> image, texture2d<float>
     sampler filter, float lodbias, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
 {
     float4 color = image.sample(filter, in.uv, bias(lodbias));
-    float3 normal = plane_normal(in, frame);
+    tangents plane = surface(in, frame);
     if (color.a < 0.666)
         discard_fragment();
-    float3 lit = color.rgb * lighting(in, normal, lightmap, frame, clusters);
+    float3 lit = color.rgb * lighting(in, plane, lightmap, frame, clusters);
     if (in.glow)
         lit += glow.sample(filter, in.uv, bias(lodbias)).rgb;
     return float4(saturate(lit), 1);

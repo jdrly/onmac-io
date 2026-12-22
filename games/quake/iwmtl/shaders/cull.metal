@@ -96,7 +96,7 @@ kernel void cluster_lights(uint3 id [[thread_position_in_grid]],
     uint2 mask(0);
     for (uint i = 0; i < frame.numlights; ++i) {
         float4 light = places[i];
-        float3 outside = max(max(mins - light.xyz, light.xyz - maxs), 0.0f);
+        float3 outside = max(max(mins - light.xyz, light.xyz - maxs), float3(0));
         if (dot(outside, outside) < light.w * light.w)
             mask[i >> 5] |= 1u << (i & 31);
     }
