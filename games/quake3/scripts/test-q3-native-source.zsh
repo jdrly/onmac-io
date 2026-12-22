@@ -77,7 +77,7 @@ ok "Q3 docs contain no em-dashes or en-dashes" eval '
     "$repo/patches/quake3e/README.md"
     "$repo/q3mtl/README.md"
     "$repo/q3mtl/DELTA.md"
-    "$repo/release/release-notes/1.0.0.md"
+    "$repo"/release/release-notes/*.md
   )
   [[ ! -f "$repo/docs/q3-native.md" ]] || doc_files+=("$repo/docs/q3-native.md")
   for rf in README.md ART.md; do
@@ -487,7 +487,7 @@ for forbidden in (
     assert forbidden not in patch, f"forbidden player-model override still in 0005-q3mac-defaults.patch: {forbidden}"
 PY
 
-ok "patches/quake3e/0006-sv-master-writable.patch keeps default masters, drops CVAR_INIT, and archives overrides" python3 -B - "$repo/patches/quake3e/0006-sv-master-writable.patch" <<'PY'
+ok "patches/quake3e/0006-sv-master-writable.patch sets five default masters, drops CVAR_INIT, and archives overrides" python3 -B - "$repo/patches/quake3e/0006-sv-master-writable.patch" <<'PY'
 import sys
 
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
@@ -497,10 +497,13 @@ masters = (
     ("sv_master1", "MASTER_SERVER_NAME"),
     ("sv_master2", '"directory.ioquake3.org"'),
     ("sv_master3", '"master.maverickservers.com"'),
+    ("sv_master4", '"master.ioquake3.org"'),
+    ("sv_master5", '"master.quakeservers.net"'),
 )
-for sign, flags in (("-", "CVAR_INIT"), ("+", "CVAR_ARCHIVE_ND")):
+startup = [f'+\tCom_StartupVariable( "{name}" );' for name, _ in masters[3:]]
+for sign, flags, slots, before in (("-", "CVAR_INIT", masters[:3], []), ("+", "CVAR_ARCHIVE_ND", masters, startup)):
     got = [l for l in lines if l.startswith(sign) and not l.startswith(sign * 3)]
-    want = [f'{sign}\tCvar_Get( "{name}", {value}, {flags} );' for name, value in masters]
+    want = before + [f'{sign}\tCvar_Get( "{name}", {value}, {flags} );' for name, value in slots]
     assert got == want, f"unexpected {sign} lines: {got}"
 PY
 
@@ -1054,7 +1057,7 @@ if [[ -x "$repo/scripts/check-q3-isolation.zsh" ]]; then
   done
 fi
 
-ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.0 release metadata, functions, paths, and licenses" zsh -c '
+ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.1 release metadata, functions, paths, and licenses" zsh -c '
   set -euo pipefail
   repo=$1
   cd "$repo"
@@ -1064,14 +1067,14 @@ ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.0 release metadata, 
   [[ "$TAG_PREFIX" == "quake3-v" ]]
   [[ "$APP_NAME" == "Quake III Native" ]]
   [[ "$BUNDLE_ID" == "cz.jandrly.quake3onmac" ]]
-  [[ "$APP_VERSION" == "1.0.0" ]]
+  [[ "$APP_VERSION" == "1.0.1" ]]
   [[ "$FEED_URL" == "https://quake3.onmac.io/appcast.xml" ]]
   [[ "$MACOS_MIN" == "15.0" ]]
   [[ "$NEEDS_COMPONENTS" == "0" ]]
   [[ "$ENTITLEMENTS" == "scripts/release/quake3-native.entitlements.plist" ]]
   [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/quake3e.aarch64" ]]
   [[ "$ENTITLEMENTS_APP" == "0" ]]
-  [[ "$NOTES" == "release/release-notes/1.0.0.md" && -s "$NOTES" ]]
+  [[ "$NOTES" == "release/release-notes/1.0.1.md" && -s "$NOTES" ]]
   [[ "$(head -n 1 "$NOTES")" == *"$APP_VERSION"* ]]
   for fn in release_build release_commit release_macho release_check release_verify_signed; do
     (( $+functions[$fn] ))
@@ -1083,7 +1086,7 @@ ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.0 release metadata, 
   for req in ../../.github/workflows/q3-native.yml ../shared/kit/LICENSE ../shared/kit/launcher-sources.list \
              ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt \
              app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png \
-             release/release-notes/1.0.0.md release/README.md release/ART.md release/LICENSE \
+             release/release-notes/1.0.1.md release/README.md release/ART.md release/LICENSE \
              release/AppIcon.icon/icon.json release/AppIcon.icon/Assets/medallion.svg \
              release/AppIcon.icon/Assets/crescent.svg release/AppIcon.icon/Assets/spikes.svg \
              release/images/quake3.jpg release/images/window.png; do
@@ -1104,12 +1107,12 @@ ok "release config and docs have zero jdrly/quake3-on-mac leftovers, valid paths
     "$repo/scripts/release/quake3-native.zsh" \
     "$repo/README.md" "$repo/release/README.md" \
     "$repo/ART.md" "$repo/release/ART.md" \
-    "$repo/release/release-notes/1.0.0.md" \
+    "$repo"/release/release-notes/*.md \
     "$repo/docs/q3-native.md" &&
   ! grep -nE "(^|[^/])release/quake3-native/" \
     "$repo/README.md" "$repo/release/README.md" \
     "$repo/ART.md" "$repo/release/ART.md" \
-    "$repo/release/release-notes/1.0.0.md" \
+    "$repo"/release/release-notes/*.md \
     "$repo/docs/q3-native.md" &&
   ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
   grep -qF "../shared/scripts/release-native.zsh" "$repo/README.md" &&
@@ -1117,9 +1120,9 @@ ok "release config and docs have zero jdrly/quake3-on-mac leftovers, valid paths
   grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/README.md" &&
   grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/release/release-notes/1.0.0.md" &&
   grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/docs/q3-native.md" &&
-  grep -qF "quake3-v1.0.0" "$repo/README.md" &&
-  grep -qF "quake3-v1.0.0" "$repo/docs/q3-native.md" &&
-  ! grep -nF "Metal Performance HUD" "$repo/release/release-notes/1.0.0.md" "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
+  grep -qF "quake3-v1.0.1" "$repo/README.md" &&
+  grep -qF "quake3-v1.0.1" "$repo/docs/q3-native.md" &&
+  ! grep -nF "Metal Performance HUD" "$repo"/release/release-notes/*.md "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
   [[ -s "$repo/release/README.md" ]] &&
   grep -qF "macOS 15.0" "$repo/README.md" &&
   grep -qF "macOS 15.0" "$repo/release/README.md" &&
