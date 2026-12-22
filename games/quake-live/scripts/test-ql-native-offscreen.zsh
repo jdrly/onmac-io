@@ -36,5 +36,6 @@ done
 offscreen 60 "$(prepare_3d_probe_fixture)" "$QLN_OFFSCREEN_HOME" +set sv_pure 1 +devmap qlm_box ffa +wait 20 +com_basegame +sv_referencedPakNames +quit
 grep -Fq 'gamename: baseqz' "$LOGS/ql-native.log" || die "I expected qagame to report gamename: baseqz in $LOGS/ql-native.log"
 grep -Eq '"com_basegame" is:"baseq3' "$LOGS/ql-native.log" || die "I expected com_basegame baseq3 in $LOGS/ql-native.log"
+grep -Fq 'CL_InitCGame:' "$LOGS/ql-native.log" || die "I expected cgame to finish CL_InitCGame in $LOGS/ql-native.log"
 grep -Eq '"sv_referencedPakNames" is:"baseq3/pak00' "$LOGS/ql-native.log" || die "I expected sv_pure pak names under baseq3/ in $LOGS/ql-native.log"
 ! grep -Fq 'game mismatch' "$LOGS/ql-native.log" || die "I found a cgame/server game mismatch in $LOGS/ql-native.log"

@@ -41,10 +41,10 @@ I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c3
 ---
  Makefile                   | 170 +++++++++++++++++++++-
  code/client/cl_main.c      |  12 ++
- code/qcommon/q_shared.h    |   5 +
+ code/qcommon/q_shared.h    |   4 +
  code/renderervk/tr_local.h |   4 +
  code/sdl/sdl_glimp.c       | 344 ++++++++++++++++++++++++++++++++++++++++++++-
- 5 files changed, 530 insertions(+), 5 deletions(-)
+ 5 files changed, 529 insertions(+), 5 deletions(-)
 
 diff --git a/Makefile b/Makefile
 index d1f5c60..ae015e3 100644
