@@ -9,8 +9,8 @@ constant uint corners[] = {0, 1, 2, 0, 2, 3};
 
 struct gui_varyings {
     float4 position [[position]];
-    float2 uv [[centroid_perspective]];
-    float4 color [[centroid_perspective]];
+    float2 uv;
+    float4 color;
 };
 
 vertex gui_varyings gui_vertex(uint id [[vertex_id]],

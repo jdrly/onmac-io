@@ -1,5 +1,5 @@
 from concurrent.futures import ProcessPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 from itertools import product
 import json
 from math import floor, pi, radians, sin, tan
@@ -413,6 +413,13 @@ def decode_tga(data):
     return width, height, b"".join(bytes((row[index + 2], row[index + 1], row[index])) for row in rows for index in range(0, width * 3, 3))
 
 
+def failure(check, item):
+    try:
+        check(item)
+    except SystemExit as error:
+        return str(error)
+
+
 def check_capture(item):
     tag, kind, index = item
     data = next(base.glob(f"{tag}_{kind}*.{kind}")).read_bytes()
@@ -507,10 +514,9 @@ if __name__ == "__main__":
         (base / "pak0.pak").write_bytes(pak(files))
         states = run()
         with ProcessPoolExecutor(3, get_context("fork")) as pool:
-            for _ in pool.map(inspect, shots):
-                pass
-            for _ in pool.map(check_capture, captures):
-                pass
+            failures = [*filter(None, [*pool.map(partial(failure, inspect), shots), *pool.map(partial(failure, check_capture), captures)])]
+        if failures:
+            sys.exit("\n".join(failures))
         period = len(CYCLE) * len(MODES)
         for turn, index in enumerate(cycles):
             setting, mode, now = CYCLE[turn % len(CYCLE)], MODES[turn % len(MODES)], states[index]
