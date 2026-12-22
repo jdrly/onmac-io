@@ -67,7 +67,7 @@ private struct Q1NativeWindowLevel: NSViewRepresentable {
 }
 
 @MainActor
-private enum Q1NativeBundleMetadata {
+enum Q1NativeBundleMetadata {
   static let profile = LauncherProfile.q1
 
   static let licenseSpecs: [LauncherLicenseSpec] = [
@@ -105,31 +105,124 @@ private enum Q1NativeBundleMetadata {
     ),
   ]
 
+  static let ironwailSpecs: [LauncherLicenseSpec] = [
+    LauncherLicenseSpec(
+      id: "ironwail",
+      title: "Ironwail and iwmtl",
+      subtitle: "GNU General Public License v2",
+      versionLine: "Version 2, June 1991",
+      filenames: ["Ironwail-GPL-2.0.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "mpg123",
+      title: "libmpg123",
+      subtitle: "GNU Lesser General Public License v2.1",
+      versionLine: "Version 2.1, February 1999",
+      filenames: ["libmpg123-LGPL-2.1.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "ogg",
+      title: "libogg",
+      subtitle: "BSD 3-Clause License",
+      filenames: ["libogg-BSD.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "vorbis",
+      title: "libvorbis",
+      subtitle: "BSD 3-Clause License",
+      filenames: ["libvorbis-BSD.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "flac",
+      title: "libFLAC",
+      subtitle: "BSD 3-Clause License",
+      filenames: ["libFLAC-BSD.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "opus",
+      title: "libopus",
+      subtitle: "BSD 3-Clause License",
+      filenames: ["libopus-BSD.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "opusfile",
+      title: "libopusfile",
+      subtitle: "BSD 3-Clause License",
+      filenames: ["libopusfile-BSD.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "xmp",
+      title: "libxmp",
+      subtitle: "MIT License",
+      filenames: ["libxmp-MIT.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "miniz",
+      title: "miniz",
+      subtitle: "MIT License",
+      filenames: ["miniz-MIT.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "jsmn",
+      title: "jsmn",
+      subtitle: "MIT License",
+      filenames: ["jsmn-MIT.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "stb",
+      title: "stb",
+      subtitle: "MIT License",
+      filenames: ["stb-MIT.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "lodepng",
+      title: "LodePNG",
+      subtitle: "zlib License",
+      filenames: ["lodepng-zlib.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "strlcpy",
+      title: "strlcpy and strlcat",
+      subtitle: "ISC License",
+      filenames: ["strlcpy-ISC.txt"]
+    ),
+    LauncherLicenseSpec(
+      id: "yuv2rgb",
+      title: "yuv2rgb",
+      subtitle: "BSD 3-Clause License",
+      filenames: ["yuv2rgb-BSD.txt"]
+    ),
+  ]
+
   static let legalModel: LauncherLegalModel = LauncherLegalModel(
     sectionTitle: "Quake on Mac",
-    notices: LauncherLicenseLoader.loadNotices(specs: licenseSpecs)
+    notices: LauncherLicenseLoader.loadNotices(
+      specs: licenseSpecs + (engineVersions.contains { $0.hasPrefix("Ironwail ") } ? ironwailSpecs : [])
+    )
   )
 
-  static let engineVersion: String = {
+  static let engineVersions: [String] = {
     let candidates = [
       Bundle.main.resourceURL?.appendingPathComponent("VERSION"),
       Kit.resources.appendingPathComponent("VERSION"),
     ].compactMap { $0 }
     for url in candidates {
-      if let raw = try? String(contentsOf: url, encoding: .utf8),
-         let firstLine = raw.split(separator: "\n").first {
-        let token = firstLine.split(separator: ",").first?
-          .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if token.lowercased().hasPrefix("ezquake ") {
-          let version = token.dropFirst("ezquake ".count).split(separator: " ").first.map(String.init) ?? ""
-          if !version.isEmpty {
-            return "ezQuake \(version)"
-          }
-        }
-      }
+      guard let raw = try? String(contentsOf: url, encoding: .utf8) else { continue }
+      let engines = raw.split(separator: "\n").compactMap(engineVersion)
+      if !engines.isEmpty { return engines }
     }
-    return "ezQuake 3.6.9"
+    return ["ezQuake 3.6.9"]
   }()
+
+  private nonisolated static func engineVersion(line: Substring) -> String? {
+    let words = line.prefix { $0 != "," }.split(separator: " ")
+    guard words.count > 1 else { return nil }
+    switch words[0].lowercased() {
+    case "ezquake": return "ezQuake \(words[1])"
+    case "ironwail": return "Ironwail \(words[1].trimmingPrefix("v"))"
+    default: return nil
+    }
+  }
 
   static var installedAppVersion: String? {
     let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -1018,14 +1111,10 @@ struct Q1NativeOnboardingWindow: View {
         ),
         LauncherSettingsSection(
           id: "engine",
-          title: "Engine",
-          rows: [
-            LauncherSettingsRow(
-              id: "engine-version",
-              title: Q1NativeBundleMetadata.engineVersion,
-              kind: .value(symbolName: "cpu", tone: .accent)
-            ),
-          ]
+          title: Q1NativeBundleMetadata.engineVersions.count > 1 ? "Engines" : "Engine",
+          rows: Q1NativeBundleMetadata.engineVersions.map {
+            LauncherSettingsRow(id: $0, title: $0, kind: .value(symbolName: "cpu", tone: .accent))
+          }
         ),
       ]
     )

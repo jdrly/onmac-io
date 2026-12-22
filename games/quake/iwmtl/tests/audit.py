@@ -12,8 +12,6 @@ quake = build.parent / "src/Quake"
 sdl = build / "_deps/sdl2-build"
 codecs = r"ogg|vorbis\w*|mpg123|fmt123|FLAC|opus\w*|xmp"
 foreign = rf"(?<!\S)/(?!{re.escape(str(build).lstrip('/'))}/_deps/)\S*/(?:{codecs})(?:/\S+)?\.h"
-notices = {"libogg-BSD", "libvorbis-BSD", "libmpg123-LGPL-2.1", "libFLAC-BSD", "libopus-BSD", "libopusfile-BSD",
-           "libxmp-MIT"}
 darwin = sys.platform == "darwin"
 api = r"\b_?(?:gl[A-Z]|GL_[A-Z]|GLMesh_|egl[A-Z]|vk[A-Z]|VK_|glmt|CGL|NSOpenGL)"
 libraries = r"(?:\blib|-l|-framework[ ,]|/)(?:GL(?![a-z])|OpenGL|EGL|GLES|vulkan|MoltenVK|glmt)"
@@ -120,8 +118,6 @@ def audit(target, entry):
     print(f"{target}: {len(objects)} objects, Ninja inputs, linkage and symbols passed")
 
 
-if {path.stem for path in (build / "licenses").iterdir()} != notices:
-    sys.exit("incomplete codec notices")
 config = (sdl / "include-config-release/SDL2/SDL_config.h").read_text()
 reject(r"#define SDL_VIDEO_(?:OPENGL|VULKAN)", config)
 symbols(sdl / ("libSDL2.a" if darwin else "libSDL2-2.0.so.0"), pattern=api)

@@ -42,7 +42,7 @@ target_include_directories(opusfile PUBLIC "${opusfile_SOURCE_DIR}/include")
 target_link_libraries(opusfile PUBLIC opus Ogg::ogg)
 foreach(notice ogg:COPYING:libogg-BSD vorbis:COPYING:libvorbis-BSD mpg123:COPYING:libmpg123-LGPL-2.1
         flac:COPYING.Xiph:libFLAC-BSD opus:COPYING:libopus-BSD opusfile:COPYING:libopusfile-BSD
-        xmp:docs/COPYING:libxmp-MIT)
+        xmp:docs/COPYING:libxmp-MIT sdl2:LICENSE.txt:SDL2-zlib sdl2:src/video/yuv2rgb/LICENSE:yuv2rgb-BSD)
     string(REPLACE ":" ";" notice "${notice}")
     list(GET notice 0 name)
     list(GET notice 1 text)
