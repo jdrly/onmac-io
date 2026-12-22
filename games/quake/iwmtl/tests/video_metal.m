@@ -42,10 +42,28 @@ qboolean check_pixels(void)
         float x, y;
         qboolean inside;
     } points[] = {{0.5, 0.5, true}, {0.7, 0.3, true}, {0.3, 0.3, true}, {0.7, 0.7, false}, {0.01, 0.01, false}};
+    static const glvert_t vertices[] = {
+        {.pos = {0, 0.5, 0.5}, .styles = ~0u}, {.pos = {0.5, -0.5, 0.5}, .styles = ~0u},
+        {.pos = {-0.5, -0.5, 0.5}, .styles = ~0u},
+    };
+    static const uint32_t indices[] = {0, 1, 2};
+    static const byte white[] = {255, 255, 255, 255}, red[] = {128, 0, 0, 255};
+    static const float identity[16] = {[0] = 1, [5] = 1, [10] = 1, [15] = 1};
+    static const iw_instance instance = {.world = {[0] = 1, [5] = 1, [10] = 1}};
+    const vrect_t rect = {.width = vid.width, .height = vid.height};
+    uint32_t brush = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices);
+    uint32_t order = IW_Buffer(IW_INDICES, sizeof(indices), indices);
+    uint32_t image = IW_Texture(IW_TEXTURE, 1, 1, 1, 1), light = IW_Texture(IW_TEXTURE, 1, 1, 1, 1);
+    IW_WriteTexture(image, 0, 0, white);
+    IW_WriteTexture(light, 0, 0, red);
     size_t pixels = (size_t)vid.width * vid.height;
     byte *rgb = malloc(pixels * 3);
     float *depth = malloc(pixels * sizeof(*depth));
     qboolean ok = IW_BeginFrame(vid.width, vid.height);
+    IW_BeginView(&rect, identity);
+    IW_BindBrushes(brush, order, light, &instance, 1);
+    IW_DrawBrush(image, false, 0, 3, 0);
+    IW_EndView();
     IW_EndFrame(false);
     ok = ok && IW_ReadRGB(rgb, vid.width, vid.height) && Metal_ReadDepth(depth);
     for (size_t i = 0; ok && i < Q_COUNTOF(points); ++i) {
@@ -56,6 +74,10 @@ qboolean check_pixels(void)
         ok = color[0] == (points[i].inside ? 255 : 0) && !color[1] && color[2] == (points[i].inside ? 0 : 255) &&
             z == (points[i].inside ? 0.5f : 0);
     }
+    IW_Release(brush);
+    IW_Release(order);
+    IW_Release(image);
+    IW_Release(light);
     free(rgb);
     free(depth);
     return ok;

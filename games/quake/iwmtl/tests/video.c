@@ -113,6 +113,7 @@ int main(int argc, char **argv)
     qboolean window = windowed();
     run(SETTLE);
     check(check_pixels(), "pixels");
+    run(SETTLE);
     presentation(window);
     nesting();
     resize();

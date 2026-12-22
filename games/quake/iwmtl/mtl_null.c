@@ -22,6 +22,13 @@ static qboolean samplers[IW_SAMPLERS];
 qboolean null_drawable = true;
 unsigned null_sampler;
 void (*null_draw)(void);
+void (*null_brush)(unsigned texture, unsigned first, unsigned count, qboolean cutout, const iw_instance *instance);
+static struct {
+    unsigned vertices, indices, stream;
+    size_t offset;
+    int count;
+    qboolean open;
+} view;
 
 static void expect(qboolean condition)
 {
@@ -142,24 +149,77 @@ void GPU_Begin(unsigned color, unsigned depth)
         null_draw();
 }
 
-void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
+static void record(unsigned stream, size_t offset, size_t size)
 {
-    draw d = {.stream = stream, .offset = offset, .size = count * 4 * sizeof(guivertex_t)};
-    expect(open.color && objects[stream].type == IW_STREAM && objects[texture].type == IW_TEXTURE &&
-        samplers[sampler] && !(offset & 15) && offset + d.size <= objects[stream].size);
+    draw d = {.stream = stream, .offset = offset, .size = size};
+    expect(open.color && objects[stream].type == IW_STREAM && !(offset & 15) && offset + size <= objects[stream].size);
     expect(open.count < DRAWS);
     if (open.count < DRAWS) {
         d.hash = checksum(&d);
         open.draws[open.count++] = d;
     }
     objects[stream].busy |= OPEN;
+}
+
+void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
+{
+    expect(open.color && !view.open);
+    for (int i = 0; i < 16; ++i)
+        expect(isfinite(viewproj[i]));
+    memset(&view, 0, sizeof(view));
+    view.open = true;
+}
+
+void GPU_BindBrushes(unsigned vertices, unsigned indices, unsigned lightmap, unsigned stream, size_t offset, int count)
+{
+    expect(view.open && objects[vertices].type == IW_VERTICES && objects[indices].type == IW_INDICES &&
+        objects[lightmap].type == IW_TEXTURE);
+    record(stream, offset, count * sizeof(iw_instance));
+    objects[vertices].busy |= OPEN;
+    objects[indices].busy |= OPEN;
+    objects[lightmap].busy |= OPEN;
+    view.vertices = vertices;
+    view.indices = indices;
+    view.stream = stream;
+    view.offset = offset;
+    view.count = count;
+}
+
+void GPU_DrawBrush(unsigned texture, unsigned sampler, qboolean cutout, unsigned first, unsigned count, unsigned instance)
+{
+    const uint32_t *indices = (const uint32_t *)objects[view.indices].data;
+    expect(view.open && view.count > 0 && instance < view.count && objects[texture].type == IW_TEXTURE &&
+        samplers[sampler] && (first + (size_t)count) * sizeof(*indices) <= objects[view.indices].size);
+    for (unsigned i = 0; i < count; ++i)
+        expect((indices[first + i] + (size_t)1) * sizeof(glvert_t) <= objects[view.vertices].size);
+    objects[texture].busy |= OPEN;
+    if (null_brush)
+        null_brush(texture, first, count, cutout, (const iw_instance *)(objects[view.stream].data + view.offset) + instance);
+}
+
+void GPU_EndView(void)
+{
+    expect(view.open);
+    view.open = false;
+}
+
+const void *Null_Contents(uint32_t handle, size_t *size)
+{
+    *size = objects[handle % IW_RESOURCES].size;
+    return objects[handle % IW_RESOURCES].data;
+}
+
+void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
+{
+    expect(!view.open && objects[texture].type == IW_TEXTURE && samplers[sampler]);
+    record(stream, offset, count * 4 * sizeof(guivertex_t));
     objects[texture].busy |= OPEN;
     null_sampler = sampler;
 }
 
 qboolean GPU_End(unsigned slot, qboolean present)
 {
-    expect(open.color && !pending[slot].color);
+    expect(open.color && !pending[slot].color && !view.open);
     pending[slot].color = open.color;
     pending[slot].count = open.count;
     memcpy(pending[slot].draws, open.draws, open.count * sizeof(draw));

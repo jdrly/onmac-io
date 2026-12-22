@@ -5,10 +5,12 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
     MTLRenderPipelineReflection * __autoreleasing *reflection)
 {
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
-    if (which == IW_SCENE) {
-        descriptor.label = @"scene";
-        descriptor.vertexFunction = [library newFunctionWithName:@"scene_vertex"];
-        descriptor.fragmentFunction = [library newFunctionWithName:@"scene_fragment"];
+    if (which == IW_WORLD_SOLID || which == IW_WORLD_CUTOUT) {
+        BOOL cutout = which == IW_WORLD_CUTOUT;
+        descriptor.label = cutout ? @"world cutout" : @"world solid";
+        descriptor.vertexFunction = [library newFunctionWithName:@"world_vertex"];
+        descriptor.fragmentFunction = cutout ? [library newFunctionWithName:@"world_cutout_fragment"] :
+            [library newFunctionWithName:@"world_solid_fragment"];
         descriptor.colorAttachments[0].pixelFormat = iw_color_format;
         descriptor.depthAttachmentPixelFormat = iw_depth_format;
         descriptor.stencilAttachmentPixelFormat = iw_depth_format;

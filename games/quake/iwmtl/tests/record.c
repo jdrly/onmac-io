@@ -166,6 +166,54 @@ static qboolean ranges(void)
     return ok;
 }
 
+static qboolean views(void)
+{
+    static const glvert_t vertices[3];
+    static const uint32_t indices[] = {0, 1, 2, 2, 1, 0};
+    static const float matrix[16];
+    static const iw_instance instances[2];
+    static const vrect_t whole = {.width = 640, .height = 480}, wide = {.x = 1, .width = 640, .height = 480}, empty;
+    uint32_t image = texture(), brush = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices);
+    uint32_t order = IW_Buffer(IW_INDICES, sizeof(indices), indices), marks = IW_Buffer(IW_STORAGE, 4, indices);
+    unsigned errors = iw.errors, live = iw.live;
+    IW_BeginView(&whole, matrix);
+    IW_BeginFrame(640, 480);
+    IW_BeginView(&wide, matrix);
+    IW_BeginView(&empty, matrix);
+    IW_BindBrushes(brush, order, image, instances, 2);
+    IW_EndView();
+    if (iw.errors != (errors += 5) || iw.in_view)
+        return false;
+    IW_BeginView(&whole, matrix);
+    IW_DrawBrush(image, false, 0, 3, 0);
+    IW_BindBrushes(order, brush, image, instances, 2);
+    IW_BindBrushes(marks, order, image, instances, 2);
+    IW_BindBrushes(brush, order, brush, instances, 2);
+    IW_BindBrushes(brush, order, image, instances, 0);
+    IW_BindBrushes(brush, order, image, instances, 2);
+    IW_DrawBrush(image, false, 3, 6, 0);
+    IW_DrawBrush(image, false, UINT32_MAX - 2, 3, 0);
+    IW_DrawBrush(image, false, 0, 4, 0);
+    IW_DrawBrush(image, false, 0, 0, 0);
+    IW_DrawBrush(image, false, 0, 3, 2);
+    IW_DrawBrush(brush, false, 0, 3, 0);
+    IW_DrawQuads(image, IW_ALPHA, quad, 1);
+    if (iw.errors != (errors += 12) || iw.brushes)
+        return false;
+    IW_DrawBrush(image, false, 0, 6, 0);
+    IW_DrawBrush(image, true, 3, 3, 1);
+    IW_Release(brush);
+    IW_Release(order);
+    IW_Release(marks);
+    IW_Release(image);
+    IW_EndFrame(true);
+    if (iw.errors != errors || iw.brushes != 2 || iw.triangles != 3 || iw.in_view || iw.live < live - 1)
+        return false;
+    for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
+        draw(0, 640);
+    return iw.errors == errors && !iw.brushes && iw.live == 3;
+}
+
 int main(void)
 {
     uint32_t stale = texture();
@@ -206,6 +254,9 @@ int main(void)
     if (iw.errors < 8 || iw.live || iw.batches != batches + 1 || IW_Finish())
         return 1;
     if (!ranges())
+        return 1;
+    IW_Shutdown();
+    if (!views())
         return 1;
     IW_Shutdown();
     if (iw.live)

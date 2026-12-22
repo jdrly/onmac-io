@@ -4,7 +4,7 @@ import subprocess
 import sys
 import tempfile
 
-from fixture import assets, level, pak, progs
+from fixture import assets, colormap, level, pak, progs
 
 
 build = Path(sys.argv[1]).resolve()
@@ -15,8 +15,7 @@ files = assets(skin)
 files |= {
     "quake.rc": b"\n",
     "localization/loc_english.txt": b"fixture = test\n",
-    "gfx/colormap.lmp": b"".join(bytes(index if index >= 224 else (index + row) % 224 for index in range(256))
-                                 for row in range(64)),
+    "gfx/colormap.lmp": colormap(),
     "progs/player.mdl": files["progs/triangle.mdl"],
     "progs.dat": progs(),
     "maps/start.bsp": level({"wall": plain, "lamp": bright, "{fence": bright}),

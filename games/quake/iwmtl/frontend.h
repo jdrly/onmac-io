@@ -84,7 +84,7 @@ extern int r_framecount;
 extern qboolean use_simd;
 #define NUMVERTEXNORMALS 162
 #define CONSOLE_RESPAM_TIME 3
-extern cvar_t r_dynamic;
+extern cvar_t r_dynamic, gl_zfix, gl_farclip;
 extern mplane_t frustum[4];
 extern vec3_t *r_pointfile;
 extern float r_matviewproj[16];
@@ -114,11 +114,29 @@ void Mesh_DeleteVertexBuffers(void);
 void Draw_Set2D(void);
 void R_Shutdown(void);
 
+#define LMBLOCK_WIDTH 512
+#define LMBLOCK_HEIGHT 512
+
+typedef struct {
+    int xofs, yofs;
+} lightmap_t;
+
 #include "layout.h"
+
+extern lightmap_t *lightmaps;
+extern int lightmap_count, lightmap_width, lightmap_height;
+extern gltexture_t *lightmap_texture;
+extern uint32_t gl_bmodel_vbo, gl_bmodel_ibo, gl_bmodel_indirect_buffer, gl_bmodel_surf_buffer, gl_bmodel_marksurf_buffer;
+extern bmodel_draw_indirect_t *gl_bmodel_cmds;
+texture_t *R_TextureAnimation(texture_t *base, int frame);
+void R_BuildLightmaps(void);
+void R_DeleteBModelBuffers(void);
+void R_BuildBModelVertexBuffer(void);
+void R_BuildBModelMarkBuffers(void);
 
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
 typedef enum {
-    IW_VERTICES = 1, IW_INDICES, IW_STREAM, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
+    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
 enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
@@ -143,10 +161,10 @@ void IW_EndFrame(qboolean present);
 qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
-    unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
+    unsigned frames, presented, missed, nested, batches, quads, brushes, triangles, views, clips, blends, live, errors;
     unsigned pipelines, samplers, writes, grown;
     size_t streamed;
-    qboolean in_frame;
+    qboolean in_frame, in_view;
 } iw_stats;
 
 extern iw_stats iw;
@@ -154,5 +172,8 @@ uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int lev
 void IW_WriteTexture(uint32_t handle, int layer, int level, const void *rgba);
 qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba);
 void IW_SetSampler(uint32_t handle, unsigned key);
-void IW_View(const refdef_t *view);
+void IW_BeginView(const vrect_t *rect, const float viewproj[16]);
+void IW_BindBrushes(uint32_t vertices, uint32_t indices, uint32_t lightmap, const iw_instance *instances, int count);
+void IW_DrawBrush(uint32_t texture, qboolean cutout, unsigned first, unsigned count, unsigned instance);
+void IW_EndView(void);
 qboolean IW_Finish(void);

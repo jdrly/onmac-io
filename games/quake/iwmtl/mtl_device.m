@@ -10,6 +10,7 @@ static id<MTLDepthStencilState> depth_test, depth_ignore;
 static id<MTLBuffer> buffers[IW_RESOURCES];
 static id<MTLSamplerState> samplers[IW_SAMPLERS];
 static iw_pipeline bound;
+static id<MTLBuffer> brush_indices;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
 static id<MTLCommandBuffer> commands;
 static id<MTLRenderCommandEncoder> encoder;
@@ -18,6 +19,9 @@ static CAMetalLayer *layer;
 static id<MTLTexture> scene_color, scene_depth;
 _Static_assert(sizeof(guivertex_t) == 20 && offsetof(guivertex_t, uv) == 8 && offsetof(guivertex_t, color) == 16,
     "guivertex_t must match MSL");
+_Static_assert(sizeof(glvert_t) == 36 && offsetof(glvert_t, st) == 12 && offsetof(glvert_t, lmofs) == 28 &&
+    offsetof(glvert_t, styles) == 32, "glvert_t must match MSL");
+_Static_assert(sizeof(iw_instance) == 64 && offsetof(iw_instance, bias) == 48, "iw_instance must match MSL");
 _Static_assert((int)IW_NEARESTMIP == MTLSamplerMipFilterNearest && (int)IW_LINEARMIP == MTLSamplerMipFilterLinear,
     "iw_mip must match MTLSamplerMipFilter");
 qboolean metal_store_depth;
@@ -180,11 +184,6 @@ void GPU_Wait(unsigned slot)
 
 void GPU_Begin(unsigned color, unsigned depth)
 {
-    static const iw_scene_vertex triangle[] = {
-        {{0, 0.5, 0.5, 1}, {1, 0, 0, 1}},
-        {{0.5, -0.5, 0.5, 1}, {1, 0, 0, 1}},
-        {{-0.5, -0.5, 0.5, 1}, {1, 0, 0, 1}},
-    };
     @autoreleasepool {
         scene_color = metal_textures[color];
         scene_depth = metal_textures[depth];
@@ -202,23 +201,59 @@ void GPU_Begin(unsigned color, unsigned depth)
         pass.stencilAttachment.storeAction = MTLStoreActionDontCare;
         commands = [queue commandBuffer];
         encoder = [commands renderCommandEncoderWithDescriptor:pass];
-        bound = IW_SCENE;
-        [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_GUI_LODBIAS];
-        [encoder setRenderPipelineState:pipelines[IW_SCENE]];
-        [encoder setDepthStencilState:depth_test];
-        [encoder setVertexBytes:triangle length:sizeof(triangle) atIndex:IW_SCENE_VERTICES];
-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        bound = IW_PIPELINES;
+        [encoder setDepthStencilState:depth_ignore];
+        [encoder setFrontFacingWinding:MTLWindingClockwise];
+        [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
     }
+}
+
+static void bind_pipeline(iw_pipeline which)
+{
+    if (which == bound)
+        return;
+    bound = which;
+    [encoder setRenderPipelineState:pipelines[which]];
+}
+
+void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
+{
+    [encoder setViewport:(MTLViewport){rect->x, rect->y, rect->width, rect->height, 0, 1}];
+    [encoder setDepthStencilState:depth_test];
+    [encoder setCullMode:MTLCullModeBack];
+    [encoder setVertexBytes:viewproj length:16 * sizeof(float) atIndex:IW_WORLD_VIEW];
+}
+
+void GPU_BindBrushes(unsigned vertices, unsigned indices, unsigned lightmap, unsigned stream, size_t offset, int count)
+{
+    brush_indices = buffers[indices];
+    [encoder setVertexBuffer:buffers[vertices] offset:0 atIndex:IW_WORLD_VERTICES];
+    [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_WORLD_INSTANCES];
+    [encoder setFragmentTexture:metal_textures[lightmap] atIndex:IW_WORLD_LIGHTMAP];
+}
+
+void GPU_DrawBrush(unsigned texture, unsigned sampler, qboolean cutout, unsigned first, unsigned count, unsigned instance)
+{
+    bind_pipeline(cutout ? IW_WORLD_CUTOUT : IW_WORLD_SOLID);
+    [encoder setFragmentTexture:metal_textures[texture] atIndex:IW_WORLD_TEXTURE];
+    [encoder setFragmentSamplerState:samplers[sampler] atIndex:IW_WORLD_SAMPLER];
+    [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:count indexType:MTLIndexTypeUInt32
+        indexBuffer:brush_indices indexBufferOffset:(NSUInteger)first * sizeof(uint32_t) instanceCount:1 baseVertex:0
+        baseInstance:instance];
+}
+
+void GPU_EndView(void)
+{
+    brush_indices = nil;
+    [encoder setViewport:(MTLViewport){0, 0, scene_color.width, scene_color.height, 0, 1}];
+    [encoder setDepthStencilState:depth_ignore];
+    [encoder setCullMode:MTLCullModeNone];
 }
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
 {
     iw_pipeline which = blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA;
-    if (which != bound) {
-        bound = which;
-        [encoder setRenderPipelineState:pipelines[which]];
-        [encoder setDepthStencilState:depth_ignore];
-    }
+    bind_pipeline(which);
     [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_GUI_VERTICES];
     [encoder setFragmentTexture:metal_textures[texture] atIndex:IW_GUI_TEXTURE];
     [encoder setFragmentSamplerState:samplers[sampler] atIndex:IW_GUI_SAMPLER];

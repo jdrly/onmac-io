@@ -4,6 +4,7 @@ iw_stats iw;
 
 typedef struct {
     uint64_t used;
+    size_t size;
     uint32_t handle;
     unsigned next;
     iw_resource type;
@@ -24,6 +25,10 @@ static struct {
     size_t size;
     byte *data;
 } streams[IW_FRAMES];
+static struct {
+    size_t indices;
+    unsigned instances;
+} brushes;
 static size_t stream_size = 1 << 20;
 static qboolean samplers[IW_SAMPLERS];
 
@@ -90,6 +95,7 @@ void IW_Release(uint32_t handle)
 static unsigned create_buffer(iw_resource type, size_t size, const void *data, byte **contents)
 {
     unsigned index = allocate(type);
+    resources[index].size = size;
     *contents = GPU_CreateBuffer(index, type, size, data);
     if (!*contents)
         Sys_Error("iwmtl: could not create a %" SDL_PRIu64 " byte buffer", (uint64_t)size);
@@ -99,7 +105,7 @@ static unsigned create_buffer(iw_resource type, size_t size, const void *data, b
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data)
 {
     byte *contents;
-    if (!data || !size || (type != IW_VERTICES && type != IW_INDICES)) {
+    if (!data || !size || (type != IW_VERTICES && type != IW_INDICES && type != IW_STORAGE)) {
         ++iw.errors;
         return 0;
     }
@@ -259,16 +265,68 @@ qboolean IW_BeginFrame(int width, int height)
     }
     resources[target.color].used = resources[target.depth].used = frame;
     iw.in_frame = true;
-    iw.streamed = 0;
+    iw.streamed = iw.brushes = iw.triangles = 0;
     GPU_Begin(target.color, target.depth);
     return true;
 }
 
-void IW_View(const refdef_t *view)
+static slot *use(uint32_t handle, iw_resource type)
 {
-    if (!iw.in_frame || !view || view->vrect.width <= 0 || view->vrect.height <= 0)
+    slot *s = lookup(handle);
+    if (!s || s->type != type)
+        return NULL;
+    s->used = frame;
+    return s;
+}
+
+void IW_BeginView(const vrect_t *rect, const float viewproj[16])
+{
+    if (!iw.in_frame || iw.in_view || rect->x < 0 || rect->y < 0 || rect->width <= 0 || rect->height <= 0 ||
+        rect->x > target.width - rect->width || rect->y > target.height - rect->height) {
         ++iw.errors;
+        return;
+    }
+    iw.in_view = true;
+    memset(&brushes, 0, sizeof(brushes));
     ++iw.views;
+    GPU_BeginView(rect, viewproj);
+}
+
+void IW_BindBrushes(uint32_t vertices, uint32_t indices, uint32_t lightmap, const iw_instance *instances, int count)
+{
+    slot *v = use(vertices, IW_VERTICES), *i = use(indices, IW_INDICES), *l = use(lightmap, IW_TEXTURE);
+    if (!iw.in_view || !v || !i || !l || !instances || count <= 0) {
+        ++iw.errors;
+        return;
+    }
+    size_t offset;
+    unsigned buffer = stream(instances, count * sizeof(*instances), &offset);
+    brushes.indices = i->size / sizeof(uint32_t);
+    brushes.instances = count;
+    GPU_BindBrushes(v - resources, i - resources, l - resources, buffer, offset, count);
+}
+
+void IW_DrawBrush(uint32_t texture, qboolean cutout, unsigned first, unsigned count, unsigned instance)
+{
+    slot *s = use(texture, IW_TEXTURE);
+    if (!iw.in_view || !s || !count || count % 3 || count > brushes.indices || first > brushes.indices - count ||
+        instance >= brushes.instances) {
+        ++iw.errors;
+        return;
+    }
+    GPU_DrawBrush(s - resources, s->sampler, cutout, first, count, instance);
+    ++iw.brushes;
+    iw.triangles += count / 3;
+}
+
+void IW_EndView(void)
+{
+    if (!iw.in_view) {
+        ++iw.errors;
+        return;
+    }
+    iw.in_view = false;
+    GPU_EndView();
 }
 
 void IW_ViewBlend(const float rgba[4])
@@ -288,7 +346,7 @@ void IW_Clip(const vrect_t *rect)
 void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices, int count)
 {
     slot *s = lookup(texture);
-    if (!iw.in_frame || !s || s->type != IW_TEXTURE || !vertices || count <= 0 ||
+    if (!iw.in_frame || iw.in_view || !s || s->type != IW_TEXTURE || !vertices || count <= 0 ||
         (blend != IW_ALPHA && blend != IW_MULTIPLY)) {
         ++iw.errors;
         return;
@@ -307,6 +365,8 @@ void IW_EndFrame(qboolean present)
         ++iw.errors;
         return;
     }
+    if (iw.in_view)
+        IW_EndView();
     if (GPU_End(frame % IW_FRAMES, present))
         ++iw.presented;
     else if (present)

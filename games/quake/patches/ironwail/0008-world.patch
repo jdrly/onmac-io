@@ -1,0 +1,674 @@
+diff --git a/Quake/gl_model.c b/Quake/gl_model.c
+index ef3653d..153096e 100644
+--- a/Quake/gl_model.c
++++ b/Quake/gl_model.c
+@@ -369,3 +369,3 @@ static qmodel_t *Mod_LoadModel (qmodel_t *mod, qboolean crash)
+ {
+-	byte	*buf;
++	static byte	*buf;
+ 	int		mod_type;
+@@ -394,2 +394,3 @@ static qmodel_t *Mod_LoadModel (qmodel_t *mod, qboolean crash)
+ //
++	free (buf);
+ 	buf = COM_LoadMallocFile (mod->name, &mod->path_id);
+@@ -452,2 +453,3 @@ static qmodel_t *Mod_LoadModel (qmodel_t *mod, qboolean crash)
+ 	free (buf);
++	buf = NULL;
+ 
+@@ -482,2 +484,3 @@ qmodel_t *Mod_ForName (const char *name, qboolean crash)
+ static byte	*mod_base;
++static int	mod_visdatasize;
+ 
+@@ -577,4 +580,5 @@ static void Mod_LoadTextures (lump_t *l)
+ 		m = (dmiptexlump_t *)(mod_base + l->fileofs);
+-		m->nummiptex = LittleLong (m->nummiptex);
+-		nummiptex = m->nummiptex;
++		nummiptex = l->filelen < 4 ? -1 : LittleLong (m->nummiptex);
++		if (nummiptex < 0 || nummiptex > l->filelen / 4 - 1)
++			Host_Error ("Mod_LoadTextures: bad texture count in %s", loadmodel->name);
+ 	}
+@@ -590,2 +594,7 @@ static void Mod_LoadTextures (lump_t *l)
+ 			continue;
++		if (m->dataofs[i] < 0 || m->dataofs[i] > l->filelen - (int) sizeof(*mt))
++		{
++			Con_Warning ("Texture %d is outside of %s\n", i, loadmodel->name);
++			continue;
++		}
+ 		mt = (miptex_t *)((byte *)m + m->dataofs[i]);
+@@ -601,2 +610,7 @@ static void Mod_LoadTextures (lump_t *l)
+ 		}
++		if (mt->width > IW_MAX_TEXTURE || mt->height > IW_MAX_TEXTURE || mt->width * mt->height > (unsigned) l->filelen)
++		{
++			Con_Warning ("Oversized texture %.16s in %s\n", mt->name, loadmodel->name);
++			continue;
++		}
+ 
+@@ -794,3 +808,3 @@ static void Mod_LoadTextures (lump_t *l)
+ 		else
+-			Sys_Error ("Bad animating texture %s", tx->name);
++			Host_Error ("Bad animating texture %s", tx->name);
+ 
+@@ -822,3 +836,3 @@ static void Mod_LoadTextures (lump_t *l)
+ 			else
+-				Sys_Error ("Bad animating texture %s", tx->name);
++				Host_Error ("Bad animating texture %s", tx->name);
+ 		}
+@@ -834,3 +848,3 @@ static void Mod_LoadTextures (lump_t *l)
+ 			if (!tx2)
+-				Sys_Error ("Missing frame %i of %s",j, tx->name);
++				Host_Error ("Missing frame %i of %s",j, tx->name);
+ 			tx2->anim_total = maxanim * ANIM_CYCLE;
+@@ -846,3 +860,3 @@ static void Mod_LoadTextures (lump_t *l)
+ 			if (!tx2)
+-				Sys_Error ("Missing frame %i of %s",j, tx->name);
++				Host_Error ("Missing frame %i of %s",j, tx->name);
+ 			tx2->anim_total = altmax * ANIM_CYCLE;
+@@ -963,2 +977,3 @@ static void Mod_LoadVisibility (lump_t *l)
+ 	loadmodel->viswarn = false;
++	mod_visdatasize = l->filelen;
+ 	if (!l->filelen)
+@@ -1054,3 +1069,3 @@ static void Mod_LoadVertexes (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++		Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 	count = l->filelen / sizeof(*in);
+@@ -1084,3 +1099,3 @@ static void Mod_LoadEdges (lump_t *l, int bsp2)
+ 		if (l->filelen % sizeof(*in))
+-			Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++			Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 
+@@ -1103,3 +1118,3 @@ static void Mod_LoadEdges (lump_t *l, int bsp2)
+ 		if (l->filelen % sizeof(*in))
+-			Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++			Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 
+@@ -1133,3 +1148,3 @@ static void Mod_LoadTexinfo (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++		Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 	count = l->filelen / sizeof(*in);
+@@ -1152,3 +1167,3 @@ static void Mod_LoadTexinfo (lump_t *l)
+ 		//johnfitz -- rewrote this section
+-		if (miptex >= loadmodel->numtextures-1 || !loadmodel->textures[miptex])
++		if ((unsigned) miptex >= (unsigned) loadmodel->numtextures-1 || !loadmodel->textures[miptex])
+ 		{
+@@ -1255,10 +1270,10 @@ static void CalcSurfaceExtents (msurface_t *s)
+ 	{
+-		int bmin = 16 * (int) floor (mins[i]/16);
+-		int bmax = 16 * (int) ceil (maxs[i]/16);
++		double bmin = 16 * floor (mins[i]/16);
++		double bmax = 16 * ceil (maxs[i]/16);
+ 
+-		s->texturemins[i] = bmin;
+-		s->extents[i] = bmax - bmin;
++		if (!isfinite (bmin) || !isfinite (bmax) || (!(tex->flags & TEX_SPECIAL) && bmax - bmin > 2000))
++			Host_Error ("Bad surface extents in %s", loadmodel->name);
+ 
+-		if ( !(tex->flags & TEX_SPECIAL) && s->extents[i] > 2000) //johnfitz -- was 512 in glquake, 256 in winquake
+-			Sys_Error ("Bad surface extents");
++		s->texturemins[i] = CLAMP (-(1 << 30), bmin, 1 << 30);
++		s->extents[i] = CLAMP (0, bmax - bmin, SHRT_MAX & ~15);
+ 	}
+@@ -1302,3 +1317,3 @@ Mod_LoadFaces
+ */
+-static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
++static void Mod_LoadFaces (lump_t *l, qboolean bsp2, int numsamples)
+ {
+@@ -1308,3 +1323,3 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 	int			i, count, surfnum, lofs;
+-	int			planenum, side, texinfon;
++	int			planenum, side, texinfon, numedges, numstyles;
+ 
+@@ -1315,3 +1330,3 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 		if (l->filelen % sizeof(*inl))
+-			Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++			Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 		count = l->filelen / sizeof(*inl);
+@@ -1323,3 +1338,3 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 		if (l->filelen % sizeof(*ins))
+-			Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++			Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 		count = l->filelen / sizeof(*ins);
+@@ -1342,3 +1357,3 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 			out->firstedge = LittleLong(inl->firstedge);
+-			out->numedges = LittleLong(inl->numedges);
++			numedges = LittleLong(inl->numedges);
+ 			planenum = LittleLong(inl->planenum);
+@@ -1354,3 +1369,3 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 			out->firstedge = LittleLong(ins->firstedge);
+-			out->numedges = LittleShort(ins->numedges);
++			numedges = LittleShort(ins->numedges);
+ 			planenum = LittleShort(ins->planenum);
+@@ -1364,3 +1379,9 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 
++		if (numedges < 0 || numedges > SHRT_MAX || numedges > loadmodel->numsurfedges ||
++			out->firstedge < 0 || out->firstedge > loadmodel->numsurfedges - numedges ||
++			(unsigned) planenum >= (unsigned) loadmodel->numplanes || (unsigned) texinfon >= (unsigned) loadmodel->numtexinfo)
++			Host_Error ("Mod_LoadFaces: bad face %d in %s", surfnum, loadmodel->name);
++
+ 		out->flags = 0;
++		out->numedges = numedges;
+ 		if (out->numedges < 3)
+@@ -1383,3 +1404,5 @@ static void Mod_LoadFaces (lump_t *l, qboolean bsp2)
+ 
+-		if (lofs == -1)
++		for (numstyles=0 ; numstyles<MAXLIGHTMAPS && out->styles[numstyles] != 255 ; numstyles++)
++			;
++		if (lofs < 0 || lofs > numsamples - ((out->extents[0]>>4)+1) * ((out->extents[1]>>4)+1) * (int64_t) numstyles)
+ 			out->samples = NULL;
+@@ -1439,9 +1462,23 @@ Mod_SetParent
+ */
+-static void Mod_SetParent (mnode_t *node, mnode_t *parent)
++static void Mod_SetParent (void)
+ {
+-	node->parent = parent;
+-	if (node->contents < 0)
+-		return;
+-	Mod_SetParent (node->children[0], node);
+-	Mod_SetParent (node->children[1], node);
++	int		i, j;
++	mnode_t	*node, *child;
++
++	if (loadmodel->numnodes < 1 || loadmodel->numleafs < 1)
++		Host_Error ("Mod_LoadNodes: no nodes or leafs in %s", loadmodel->name);
++
++	for (i=0, node=loadmodel->nodes ; i<loadmodel->numnodes ; i++, node++)
++	{
++		if ((size_t) (node->plane - loadmodel->planes) >= loadmodel->numplanes ||
++			(node->numsurfaces && (uint64_t) node->firstsurface + node->numsurfaces > loadmodel->numsurfaces))
++			Host_Error ("Mod_LoadNodes: bad node %d in %s", i, loadmodel->name);
++		for (j=0 ; j<2 ; j++)
++		{
++			child = node->children[j];
++			if (child->contents >= 0 && (child->parent || child == loadmodel->nodes))
++				Host_Error ("Mod_LoadNodes: node %d in %s has more than one parent", (int) (child - loadmodel->nodes), loadmodel->name);
++			child->parent = node;
++		}
++	}
+ }
+@@ -1461,3 +1498,3 @@ static void Mod_LoadNodes_S (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++		Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 	count = l->filelen / sizeof(*in);
+@@ -1517,3 +1554,3 @@ static void Mod_LoadNodes_L1 (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("Mod_LoadNodes: funny lump size in %s",loadmodel->name);
++		Host_Error ("Mod_LoadNodes: funny lump size in %s",loadmodel->name);
+ 
+@@ -1569,3 +1606,3 @@ static void Mod_LoadNodes_L2 (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("Mod_LoadNodes: funny lump size in %s",loadmodel->name);
++		Host_Error ("Mod_LoadNodes: funny lump size in %s",loadmodel->name);
+ 
+@@ -1622,3 +1659,10 @@ static void Mod_LoadNodes (lump_t *l, int bsp2)
+ 
+-	Mod_SetParent (loadmodel->nodes, NULL);	// sets nodes and leafs
++	Mod_SetParent ();
++}
++
++static void Mod_CheckLeaf (const mleaf_t *leaf, unsigned firstmarksurface)
++{
++	unsigned count = leaf->nummarksurfaces;
++	if (leaf->contents >= 0 || (count && (uint64_t) firstmarksurface + count > loadmodel->nummarksurfaces))
++		Host_Error ("Mod_LoadLeafs: bad leaf %d in %s", (int) (leaf - loadmodel->leafs), loadmodel->name);
+ }
+@@ -1631,3 +1675,3 @@ static void Mod_ProcessLeafs_S (dsleaf_t *in, int filelen)
+ 	if (filelen % sizeof(*in))
+-		Sys_Error ("Mod_ProcessLeafs: funny lump size in %s", loadmodel->name);
++		Host_Error ("Mod_ProcessLeafs: funny lump size in %s", loadmodel->name);
+ 	count = filelen / sizeof(*in);
+@@ -1656,5 +1700,6 @@ static void Mod_ProcessLeafs_S (dsleaf_t *in, int filelen)
+ 		out->nummarksurfaces = (unsigned short)LittleShort(in->nummarksurfaces); //johnfitz -- unsigned short
++		Mod_CheckLeaf (out, (unsigned short)LittleShort(in->firstmarksurface));
+ 
+ 		p = LittleLong(in->visofs);
+-		if (p == -1)
++		if (p < 0 || p >= mod_visdatasize)
+ 			out->compressed_vis = NULL;
+@@ -1676,3 +1721,3 @@ static void Mod_ProcessLeafs_L1 (dl1leaf_t *in, int filelen)
+ 	if (filelen % sizeof(*in))
+-		Sys_Error ("Mod_ProcessLeafs: funny lump size in %s", loadmodel->name);
++		Host_Error ("Mod_ProcessLeafs: funny lump size in %s", loadmodel->name);
+ 
+@@ -1698,5 +1743,6 @@ static void Mod_ProcessLeafs_L1 (dl1leaf_t *in, int filelen)
+ 		out->nummarksurfaces = LittleLong(in->nummarksurfaces); //johnfitz -- unsigned short
++		Mod_CheckLeaf (out, LittleLong(in->firstmarksurface));
+ 
+ 		p = LittleLong(in->visofs);
+-		if (p == -1)
++		if (p < 0 || p >= mod_visdatasize)
+ 			out->compressed_vis = NULL;
+@@ -1718,3 +1764,3 @@ static void Mod_ProcessLeafs_L2 (dl2leaf_t *in, int filelen)
+ 	if (filelen % sizeof(*in))
+-		Sys_Error ("Mod_ProcessLeafs: funny lump size in %s", loadmodel->name);
++		Host_Error ("Mod_ProcessLeafs: funny lump size in %s", loadmodel->name);
+ 
+@@ -1740,5 +1786,6 @@ static void Mod_ProcessLeafs_L2 (dl2leaf_t *in, int filelen)
+ 		out->nummarksurfaces = LittleLong(in->nummarksurfaces); //johnfitz -- unsigned short
++		Mod_CheckLeaf (out, LittleLong(in->firstmarksurface));
+ 
+ 		p = LittleLong(in->visofs);
+-		if (p == -1)
++		if (p < 0 || p >= mod_visdatasize)
+ 			out->compressed_vis = NULL;
+@@ -1949,3 +1996,3 @@ static void Mod_LoadClipnodes (lump_t *l, qboolean bsp2)
+ 		if (l->filelen % sizeof(*inl))
+-			Sys_Error ("Mod_LoadClipnodes: funny lump size in %s",loadmodel->name);
++			Host_Error ("Mod_LoadClipnodes: funny lump size in %s",loadmodel->name);
+ 
+@@ -1958,3 +2005,3 @@ static void Mod_LoadClipnodes (lump_t *l, qboolean bsp2)
+ 		if (l->filelen % sizeof(*ins))
+-			Sys_Error ("Mod_LoadClipnodes: funny lump size in %s",loadmodel->name);
++			Host_Error ("Mod_LoadClipnodes: funny lump size in %s",loadmodel->name);
+ 
+@@ -2100,3 +2147,3 @@ static void Mod_LoadMarksurfaces (lump_t *l, int bsp2)
+ 			j = LittleLong(in[i]);
+-			if (j >= loadmodel->numsurfaces)
++			if ((unsigned) j >= (unsigned) loadmodel->numsurfaces)
+ 				Host_Error ("Mod_LoadMarksurfaces: bad surface number");
+@@ -2126,4 +2173,4 @@ static void Mod_LoadMarksurfaces (lump_t *l, int bsp2)
+ 			j = (unsigned short)LittleShort(in[i]); //johnfitz -- explicit cast as unsigned short
+-			if (j >= loadmodel->numsurfaces)
+-				Sys_Error ("Mod_LoadMarksurfaces: bad surface number");
++			if ((unsigned) j >= (unsigned) loadmodel->numsurfaces)
++				Host_Error ("Mod_LoadMarksurfaces: bad surface number");
+ 			out[i] = j;
+@@ -2145,3 +2192,3 @@ static void Mod_LoadSurfedges (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++		Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 	count = l->filelen / sizeof(*in);
+@@ -2153,3 +2200,10 @@ static void Mod_LoadSurfedges (lump_t *l)
+ 	for (i=0 ; i<count ; i++)
++	{
++		unsigned edge;
+ 		out[i] = LittleLong (in[i]);
++		edge = out[i] < 0 ? 0u - out[i] : out[i];
++		if (edge >= loadmodel->numedges || loadmodel->edges[edge].v[0] >= loadmodel->numvertexes ||
++			loadmodel->edges[edge].v[1] >= loadmodel->numvertexes)
++			Host_Error ("Mod_LoadSurfedges: bad edge %d in %s", out[i], loadmodel->name);
++	}
+ }
+@@ -2172,3 +2226,3 @@ static void Mod_LoadPlanes (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++		Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 	count = l->filelen / sizeof(*in);
+@@ -2227,3 +2281,3 @@ static void Mod_LoadSubmodels (lump_t *l)
+ 	if (l->filelen % sizeof(*in))
+-		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
++		Host_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
+ 	count = l->filelen / sizeof(*in);
+@@ -2247,3 +2301,8 @@ static void Mod_LoadSubmodels (lump_t *l)
+ 		out->numfaces = LittleLong (in->numfaces);
++		if (out->firstface < 0 || out->numfaces < 0 || out->firstface > loadmodel->numsurfaces - out->numfaces ||
++			out->visleafs < 0 || (!i && out->visleafs >= loadmodel->numleafs))
++			Host_Error ("Mod_LoadSubmodels: bad submodel %d in %s", i, loadmodel->name);
+ 	}
++	if (count < 1)
++		Host_Error ("Mod_LoadSubmodels: no models in %s", loadmodel->name);
+ 
+@@ -2392,2 +2451,3 @@ static byte *Mod_LoadVisibilityExternal(FILE* f)
+ 	}
++	mod_visdatasize = filelen;
+ 	return visdata;
+@@ -2435,2 +2495,4 @@ static void Mod_LoadBrushModel (qmodel_t *mod, void *buffer)
+ 	header = (dheader_t *)buffer;
++	if (com_filesize < (qfileofs_t) sizeof(*header))
++		Host_Error ("Mod_LoadBrushModel: %s is truncated", mod->name);
+ 
+@@ -2453,3 +2515,3 @@ static void Mod_LoadBrushModel (qmodel_t *mod, void *buffer)
+ 	default:
+-		Sys_Error ("Mod_LoadBrushModel: %s has unsupported version number (%i)", mod->name, mod->bspversion);
++		Host_Error ("Mod_LoadBrushModel: %s has unsupported version number (%i)", mod->name, mod->bspversion);
+ 		break;
+@@ -2463,2 +2525,9 @@ static void Mod_LoadBrushModel (qmodel_t *mod, void *buffer)
+ 
++	for (i = 0; i < HEADER_LUMPS; i++)
++	{
++		const lump_t *l = &header->lumps[i];
++		if (l->filelen && (l->fileofs < 0 || l->filelen < 0 || (qfileofs_t) l->fileofs + l->filelen > com_filesize))
++			Host_Error ("Mod_LoadBrushModel: lump %d is outside of %s", i, mod->name);
++	}
++
+ // load into heap
+@@ -2472,3 +2541,4 @@ static void Mod_LoadBrushModel (qmodel_t *mod, void *buffer)
+ 	Mod_LoadTexinfo (&header->lumps[LUMP_TEXINFO]);
+-	Mod_LoadFaces (&header->lumps[LUMP_FACES], bsp2);
++	i = header->lumps[LUMP_LIGHTING].filelen / (mod->bspversion == BSPVERSION_QUAKE64 ? 2 : 1);
++	Mod_LoadFaces (&header->lumps[LUMP_FACES], bsp2, loadmodel->lightdata ? i : 0);
+ 	Mod_LoadMarksurfaces (&header->lumps[LUMP_MARKSURFACES], bsp2);
+diff --git a/Quake/gl_model.h b/Quake/gl_model.h
+index 202b862..81e27d0 100644
+--- a/Quake/gl_model.h
++++ b/Quake/gl_model.h
+@@ -129,9 +129,2 @@ typedef struct
+ 
+-typedef struct glvert_s {
+-	vec3_t		pos;
+-	float		st[4];
+-	float		lmofs;
+-	unsigned	styles;
+-} glvert_t;
+-
+ typedef struct msurface_s
+diff --git a/Quake/gl_refrag.c b/Quake/gl_refrag.c
+index 753ff91..64240e7 100644
+--- a/Quake/gl_refrag.c
++++ b/Quake/gl_refrag.c
+@@ -69,3 +69,3 @@ static void R_SplitEntityOnNode (mnode_t *node)
+ 		idx = (mleaf_t *)node - cl.worldmodel->leafs;
+-		if (idx >= 1)
++		if (idx >= 1 && idx <= cl.worldmodel->numleafs)
+ 			VEC_PUSH (cl_efrags, idx - 1);
+diff --git a/Quake/r_brush.c b/Quake/r_brush.c
+index b00f987..10f5d74 100644
+--- a/Quake/r_brush.c
++++ b/Quake/r_brush.c
+@@ -26,7 +26,2 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ 
+-extern cvar_t gl_fullbrights, gl_overbright; //johnfitz
+-
+-int		gl_lightmap_format;
+-int		lightmap_bytes;
+-
+ typedef struct {
+@@ -122,3 +117,3 @@ static qboolean Chart_Add (chart_t *chart, int w, int h, short *outx, short *out
+ 	if (chart->width < w || chart->height < h)
+-		Sys_Error ("Chart_Add: block too large %dx%d, max is %dx%d", w, h, chart->width, chart->height);
++		Host_Error ("Chart_Add: block too large %dx%d, max is %dx%d", w, h, chart->width, chart->height);
+ 
+@@ -211,6 +206,6 @@ static int AllocBlock (int w, int h, short *x, short *y)
+ ========================
+-GL_NumLightmapTaps
++R_NumLightmapTaps
+ ========================
+ */
+-static int GL_NumLightmapTaps (const msurface_t *surf)
++static int R_NumLightmapTaps (const msurface_t *surf)
+ {
+@@ -225,6 +220,6 @@ static int GL_NumLightmapTaps (const msurface_t *surf)
+ ========================
+-GL_FillSurfaceLightmap
++R_FillSurfaceLightmap
+ ========================
+ */
+-static void GL_FillSurfaceLightmap (msurface_t *surf)
++static void R_FillSurfaceLightmap (msurface_t *surf)
+ {
+@@ -292,6 +287,6 @@ static void GL_FillSurfaceLightmap (msurface_t *surf)
+ ==================
+-GL_FreeLightmapData
++R_FreeLightmapData
+ ==================
+ */
+-static void GL_FreeLightmapData (void)
++static void R_FreeLightmapData (void)
+ {
+@@ -320,6 +315,6 @@ static void GL_FreeLightmapData (void)
+ ==================
+-GL_PackLitSurfaces
++R_PackLitSurfaces
+ ==================
+ */
+-static void GL_PackLitSurfaces (void)
++static void R_PackLitSurfaces (void)
+ {
+@@ -352,3 +347,3 @@ static void GL_PackLitSurfaces (void)
+ 			}
+-			w *= GL_NumLightmapTaps (surf);
++			w *= R_NumLightmapTaps (surf);
+ 			w = q_min (w, 255);
+@@ -370,3 +365,3 @@ static void GL_PackLitSurfaces (void)
+ 	if (!lit_surf_order[0] || !lit_surf_order[1])
+-		Sys_Error ("GL_PackLitSurfaces: out of memory (%" SDL_PRIu64 " surfs)", (uint64_t) VEC_SIZE (lit_surfs));
++		Sys_Error ("R_PackLitSurfaces: out of memory (%" SDL_PRIu64 " surfs)", (uint64_t) VEC_SIZE (lit_surfs));
+ 
+@@ -416,3 +411,3 @@ static void GL_PackLitSurfaces (void)
+ 		tmax = (surf->extents[1]>>4)+1;
+-		smax *= GL_NumLightmapTaps (surf);
++		smax *= R_NumLightmapTaps (surf);
+ 		num_lightmap_samples += smax * tmax;
+@@ -434,3 +429,3 @@ static void GL_PackLitSurfaces (void)
+ ==================
+-GL_BuildLightmaps -- called at level load time
++R_BuildLightmaps -- called at level load time
+ 
+@@ -440,3 +435,3 @@ with all the surfaces from all brush models
+ */
+-void GL_BuildLightmaps (void)
++void R_BuildLightmaps (void)
+ {
+@@ -448,20 +443,6 @@ void GL_BuildLightmaps (void)
+ 	//Spike -- wipe out all the lightmap data (johnfitz -- the gltexture objects were already freed by Mod_ClearAll)
+-	GL_FreeLightmapData ();
+-
+-	gl_lightmap_format = GL_RGBA;//FIXME: hardcoded for now!
+-
+-	switch (gl_lightmap_format)
+-	{
+-	case GL_RGBA:
+-		lightmap_bytes = 4;
+-		break;
+-	case GL_BGRA:
+-		lightmap_bytes = 4;
+-		break;
+-	default:
+-		Sys_Error ("GL_BuildLightmaps: bad lightmap format");
+-	}
++	R_FreeLightmapData ();
+ 
+ 	// allocate lightmap blocks
+-	GL_PackLitSurfaces ();
++	R_PackLitSurfaces ();
+ 
+@@ -473,9 +454,9 @@ void GL_BuildLightmaps (void)
+ 	lmsize = lightmap_width * lightmap_height;
+-	if (q_max(lightmap_width, lightmap_height) > gl_max_texture_size)
++	if (q_max(lightmap_width, lightmap_height) > IW_MAX_TEXTURE)
+ 	{
+-		// dimensions get zero-ed out in GL_FreeLightmapData, save them for the error message
++		// dimensions get zero-ed out in R_FreeLightmapData, save them for the error message
+ 		int w = lightmap_width;
+ 		int h = lightmap_height;
+-		GL_FreeLightmapData ();
+-		Host_Error ("Lightmap texture overflow: needed %dx%d, max is %dx%d\n", w, h, gl_max_texture_size, gl_max_texture_size);
++		R_FreeLightmapData ();
++		Host_Error ("Lightmap texture overflow: needed %dx%d, max is %dx%d\n", w, h, IW_MAX_TEXTURE, IW_MAX_TEXTURE);
+ 	}
+@@ -486,3 +467,3 @@ void GL_BuildLightmaps (void)
+ 		lightmap_width, lightmap_height, lightmap_count, xblocks * yblocks,
+-		(lightmap_bytes * lmsize) / (float)0x100000, 100.0 * num_lightmap_samples / lmsize
++		(4.0 * lmsize) / (float)0x100000, 100.0 * num_lightmap_samples / lmsize
+ 	);
+@@ -491,3 +472,3 @@ void GL_BuildLightmaps (void)
+ 	if (!lightmap_data)
+-		Sys_Error ("GL_BuildLightmaps: out of memory on %" SDL_PRIu64 " bytes", (uint64_t)(lmsize * sizeof (*lightmap_data)));
++		Sys_Error ("R_BuildLightmaps: out of memory on %" SDL_PRIu64 " bytes", (uint64_t)(lmsize * sizeof (*lightmap_data)));
+ 
+@@ -511,3 +492,3 @@ void GL_BuildLightmaps (void)
+ 	for (i = 0, j = VEC_SIZE (lit_surfs); i < j; i++)
+-		GL_FillSurfaceLightmap (lit_surfs[i]);
++		R_FillSurfaceLightmap (lit_surfs[i]);
+ 
+@@ -536,12 +517,4 @@ void GL_BuildLightmaps (void)
+ 
+-GLuint gl_bmodel_vbo = 0;
+-size_t gl_bmodel_vbo_size = 0;
+-
+-GLuint gl_bmodel_ibo = 0;
+-size_t gl_bmodel_ibo_size = 0;
+-GLuint gl_bmodel_indirect_buffer = 0;
+-size_t gl_bmodel_indirect_buffer_size = 0;
+-GLuint gl_bmodel_surf_buffer = 0;
+-GLuint gl_bmodel_marksurf_buffer = 0;
+-GLuint gl_bmodel_marksurf_buffer_size = 0;
++uint32_t gl_bmodel_vbo, gl_bmodel_ibo, gl_bmodel_indirect_buffer, gl_bmodel_surf_buffer, gl_bmodel_marksurf_buffer;
++bmodel_draw_indirect_t *gl_bmodel_cmds;
+ 
+@@ -549,21 +522,20 @@ GLuint gl_bmodel_marksurf_buffer_size = 0;
+ ==================
+-GL_DeleteBModelBuffers
++R_DeleteBModelBuffers
+ ==================
+ */
+-void GL_DeleteBModelBuffers (void)
++void R_DeleteBModelBuffers (void)
+ {
+-	GL_DeleteBuffer (gl_bmodel_vbo);
+-	GL_DeleteBuffer (gl_bmodel_ibo);
+-	GL_DeleteBuffer (gl_bmodel_indirect_buffer);
+-	GL_DeleteBuffer (gl_bmodel_surf_buffer);
+-	GL_DeleteBuffer (gl_bmodel_marksurf_buffer);
+-	gl_bmodel_vbo = 0;
+-	gl_bmodel_vbo_size = 0;
+-	gl_bmodel_ibo = 0;
+-	gl_bmodel_ibo_size = 0;
+-	gl_bmodel_indirect_buffer = 0;
+-	gl_bmodel_indirect_buffer_size = 0;
+-	gl_bmodel_surf_buffer = 0;
+-	gl_bmodel_marksurf_buffer = 0;
+-	gl_bmodel_marksurf_buffer_size = 0;
++	IW_Release (gl_bmodel_vbo);
++	IW_Release (gl_bmodel_ibo);
++	IW_Release (gl_bmodel_indirect_buffer);
++	IW_Release (gl_bmodel_surf_buffer);
++	IW_Release (gl_bmodel_marksurf_buffer);
++	gl_bmodel_vbo = gl_bmodel_ibo = gl_bmodel_indirect_buffer = gl_bmodel_surf_buffer = gl_bmodel_marksurf_buffer = 0;
++	free (gl_bmodel_cmds);
++	gl_bmodel_cmds = NULL;
++}
++
++static uint32_t R_CreateBModelBuffer (iw_resource type, size_t size, const void *data)
++{
++	return size ? IW_Buffer (type, size, data) : 0;
+ }
+@@ -572,3 +544,3 @@ void GL_DeleteBModelBuffers (void)
+ ==================
+-GL_BuildBModelVertexBuffer
++R_BuildBModelVertexBuffer
+ 
+@@ -577,5 +549,5 @@ Rebuilds gl_bmodel_vbo with all surfaces from world + all brush models
+ */
+-void GL_BuildBModelVertexBuffer (void)
++void R_BuildBModelVertexBuffer (void)
+ {
+-	unsigned int	numverts, varray_bytes, varray_index;
++	size_t		numverts, varray_bytes, varray_index;
+ 	int			i, j, k;
+@@ -600,2 +572,5 @@ void GL_BuildBModelVertexBuffer (void)
+ 	
++	if (numverts > INT_MAX)
++		Host_Error ("R_BuildBModelVertexBuffer: too many vertices");
++
+ // build vertex array
+@@ -604,3 +579,3 @@ void GL_BuildBModelVertexBuffer (void)
+ 	if (!varray)
+-		Sys_Error ("GL_BuildBModelVertexBuffer: out of memory on %u bytes", varray_bytes);
++		Sys_Error ("R_BuildBModelVertexBuffer: out of memory on %" SDL_PRIu64 " bytes", (uint64_t) varray_bytes);
+ 	varray_index = 0;
+@@ -711,3 +686,4 @@ void GL_BuildBModelVertexBuffer (void)
+ 					vert->lmofs = lmofs;
+-					vert->styles = fa->styles[0] | (fa->styles[1] << 8) | (fa->styles[2] << 16) | (fa->styles[3] << 24);
++					vert->styles = !cl.worldmodel->lightdata ? ~0u :
++						fa->styles[0] | (fa->styles[1] << 8) | (fa->styles[2] << 16) | ((unsigned) fa->styles[3] << 24);
+ 				}
+@@ -726,4 +702,3 @@ void GL_BuildBModelVertexBuffer (void)
+ // upload to GPU
+-	gl_bmodel_vbo_size = varray_bytes;
+-	gl_bmodel_vbo = GL_CreateBuffer (GL_ARRAY_BUFFER, GL_STATIC_DRAW, "brushverts", varray_bytes, varray);
++	gl_bmodel_vbo = R_CreateBModelBuffer (IW_VERTICES, varray_bytes, varray);
+ 	free (varray);
+@@ -745,11 +720,12 @@ static int CompareMarkSurface (const void *pa, const void *pb)
+ ===============
+-GL_BuildBModelMarkBuffers
++R_BuildBModelMarkBuffers
+ ===============
+ */
+-void GL_BuildBModelMarkBuffers (void)
++void R_BuildBModelMarkBuffers (void)
+ {
+-	int			i, j, k, sum;
+-	int			numtex = 0, numtris = 0, maxnumtex = 0, nummark = 0;
++	int			i, j, k;
++	int			numtex = 0, maxnumtex = 0;
++	size_t		sum, numtris = 0, nummark = 0;
+ 	int			*texidx = NULL;
+-	GLuint		*idx;
++	uint32_t		*idx;
+ 	bmodel_gpu_marksurf_t *mark;
+@@ -778,21 +754,21 @@ void GL_BuildBModelMarkBuffers (void)
+ 
++	if (numtris > UINT_MAX / 3 || nummark > INT_MAX)
++		Host_Error ("R_BuildBModelMarkBuffers: too many triangles or marksurfaces");
++
+ 	// allocate cpu-side buffers
+-	gl_bmodel_ibo_size = numtris * 3 * sizeof(idx[0]);
+-	gl_bmodel_indirect_buffer_size = numtex * sizeof(cmds[0]);
+-	gl_bmodel_marksurf_buffer_size = nummark * sizeof(mark[0]);
+ 	cmds = (bmodel_draw_indirect_t *) calloc (numtex, sizeof(cmds[0]));
+ 	if (!cmds)
+-		Sys_Error ("GL_BuildBModelMarkBuffers: out of memory (%d cmds)", numtex);
+-	idx = (GLuint *) calloc (numtris * 3, sizeof(idx[0]));
++		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%d cmds)", numtex);
++	idx = (uint32_t *) calloc (numtris * 3, sizeof(idx[0]));
+ 	if (!idx)
+-		Sys_Error ("GL_BuildBModelMarkBuffers: out of memory (%d indices)", numtris * 3);
++		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%" SDL_PRIu64 " indices)", (uint64_t) numtris * 3);
+ 	mark = (bmodel_gpu_marksurf_t *) calloc (nummark, sizeof (mark[0]));
+ 	if (!mark)
+-		Sys_Error ("GL_BuildBModelMarkBuffers: out of memory (%d marksurfs)", nummark);
++		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%" SDL_PRIu64 " marksurfs)", (uint64_t) nummark);
+ 	surfs = (bmodel_gpu_surf_t *) calloc (cl.worldmodel->numsurfaces, sizeof(surfs[0]));
+ 	if (!surfs)
+-		Sys_Error ("GL_BuildBModelMarkBuffers: out of memory (%d surfs)", cl.worldmodel->numsurfaces);
++		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%d surfs)", cl.worldmodel->numsurfaces);
+ 	texidx = (int *) calloc (maxnumtex, sizeof(texidx[0]));
+ 	if (!texidx)
+-		Sys_Error ("GL_BuildBModelMarkBuffers: out of memory (%d tex indices)", maxnumtex);
++		Sys_Error ("R_BuildBModelMarkBuffers: out of memory (%d tex indices)", maxnumtex);
+ 
+@@ -802,3 +778,3 @@ void GL_BuildBModelMarkBuffers (void)
+ 		mleaf_t *leaf = &cl.worldmodel->leafs[i + 1];
+-		GLuint packedleafsky = (i << 1) | (leaf->contents == CONTENTS_SKY);
++		uint32_t packedleafsky = (i << 1) | (leaf->contents == CONTENTS_SKY);
+ 		for (j = 0; j < leaf->nummarksurfaces; j++)
+@@ -823,3 +799,3 @@ void GL_BuildBModelMarkBuffers (void)
+ 		if (src->texinfo->texnum < 0 || src->texinfo->texnum >= cl.worldmodel->numtextures)
+-			Sys_Error ("GL_BuildBModelMarkBuffers: bad texnum %d (total=%d)", src->texinfo->texnum, cl.worldmodel->numtextures);
++			Sys_Error ("R_BuildBModelMarkBuffers: bad texnum %d (total=%d)", src->texinfo->texnum, cl.worldmodel->numtextures);
+ 
+@@ -894,14 +870,7 @@ void GL_BuildBModelMarkBuffers (void)
+ 	// create gpu buffers
+-	gl_bmodel_indirect_buffer = GL_CreateBuffer (GL_SHADER_STORAGE_BUFFER, GL_DYNAMIC_DRAW, "bmodel indirect cmds",
+-		sizeof (cmds[0]) * numtex, cmds
+-	);
+-	gl_bmodel_ibo = GL_CreateBuffer (GL_ELEMENT_ARRAY_BUFFER, GL_DYNAMIC_DRAW, "bmodel indices",
+-		sizeof (idx[0]) * numtris * 3, idx
+-	);
+-	gl_bmodel_surf_buffer = GL_CreateBuffer (GL_SHADER_STORAGE_BUFFER, GL_STATIC_DRAW, "bmodel surfs",
+-		sizeof (surfs[0]) * cl.worldmodel->numsurfaces, surfs
+-	);
+-	gl_bmodel_marksurf_buffer = GL_CreateBuffer (GL_SHADER_STORAGE_BUFFER, GL_STATIC_DRAW, "bmodel marksurfs",
+-		sizeof(mark[0]) * nummark, mark
+-	);
++	gl_bmodel_indirect_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (cmds[0]) * numtex, cmds);
++	gl_bmodel_ibo = R_CreateBModelBuffer (IW_INDICES, sizeof (idx[0]) * numtris * 3, idx);
++	gl_bmodel_surf_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (surfs[0]) * cl.worldmodel->numsurfaces, surfs);
++	gl_bmodel_marksurf_buffer = R_CreateBModelBuffer (IW_STORAGE, sizeof (mark[0]) * nummark, mark);
++	gl_bmodel_cmds = cmds;
+ 
+@@ -912,3 +881,2 @@ void GL_BuildBModelMarkBuffers (void)
+ 	free (idx);
+-	free (cmds);
+ }
+diff --git a/Quake/sv_main.c b/Quake/sv_main.c
+index 89631c5..6d824ae 100644
+--- a/Quake/sv_main.c
++++ b/Quake/sv_main.c
+@@ -1525,3 +1525,3 @@ int SV_ModelIndex (const char *name)
+ 	if (i==MAX_MODELS || !sv.model_precache[i])
+-		Sys_Error ("SV_ModelIndex: model %s not precached", name);
++		Host_Error ("SV_ModelIndex: model %s not precached", name);
+ 	return i;
