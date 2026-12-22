@@ -1,3 +1,4 @@
+import re
 from struct import pack, unpack
 
 
@@ -11,6 +12,11 @@ def pak(files):
         directory += pack("<56sii", name.encode(), len(data) + 12, len(content))
         data += content
     return pack("<4sii", b"PACK", len(data) + 12, len(directory)) + data + directory
+
+
+def registered(common):
+    table = common.read_text(errors="replace").split("pop[] =")[1].split("};")[0]
+    return {"maps/e2m1.bsp": level(), "gfx/pop.lmp": pack(">128H", *(int(word, 16) for word in re.findall(r"0x[0-9a-f]{4}", table)))}
 
 
 def assets(skin=bytes(range(64))):

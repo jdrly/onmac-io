@@ -351,13 +351,33 @@ jobs:
           name: legal
           path: ${{ runner.temp }}/legal
           if-no-files-found: error
-      - name: Stage both engines (default checkout, shared, app, and QuakeWorld-only pack), relocate the bundles, run codesign/linkage/zero-leakage audits and start each engine
+      - name: Package the prebuilt engines, shaders and launcher as a release dry run, audit its DMG, then upgrade the published 1.0.0 to it and roll back
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          mkdir "$RUNNER_TEMP"/{app,old,image}
+          unpack() {
+            hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" "$1" >/dev/null
+            ditto "$RUNNER_TEMP/image/Quake Native.app" "$2/Quake Native.app"
+            hdiutil detach -force "$RUNNER_TEMP/image" >/dev/null
+            codesign --verify --deep --strict "$2/Quake Native.app"
+          }
+          Q1M_PREBUILT=1 zsh scripts/release/quake-native.zsh --dry-run | tee "$RUNNER_TEMP/q1m-release.out"
+          unpack work/release/quake-native/1.1.0-dry-run/Quake-Native-1.1.0.dmg "$RUNNER_TEMP/app"
+          cmp work/q1-metal/bin/q1mtl.metallib "$RUNNER_TEMP/app/Quake Native.app/Contents/Resources/q1mtl.metallib"
+          cmp work/iw-metal/build/iwmtl.metallib "$RUNNER_TEMP/app/Quake Native.app/Contents/Resources/iwmtl.metallib"
+          bash scripts/q1-ci.sh pass release "$SECONDS"
+          SECONDS=0
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/old.dmg" https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg
+          echo "fe1e5dc4f48af15fbc97dc526a1ee9694ab3b384ad5bc432f561acbe7f5c9749  $RUNNER_TEMP/old.dmg" | shasum -a 256 -c -
+          unpack "$RUNNER_TEMP/old.dmg" "$RUNNER_TEMP/old"
+          python3 -B tools/test-q1-upgrade.py "$RUNNER_TEMP/old/Quake Native.app" "$RUNNER_TEMP/app/Quake Native.app" work/q1-metal/bin/mkq1fixture | tee "$RUNNER_TEMP/q1m-upgrade.out"
+          bash scripts/q1-ci.sh pass upgrade "$SECONDS"
+      - name: Stage both engines (default checkout, shared, and QuakeWorld-only pack), relocate them and the release app, run codesign/linkage/zero-leakage audits and start each engine
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
           Q1M_BUNDLE=shared Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
           Q1M_BUNDLE=pack Q1M_APP="$RUNNER_TEMP/pack/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-pack.out"
-          Q1M_BUNDLE=app Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/app/Quake Native.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-app.out"
           moved="$RUNNER_TEMP/moved here"
           mkdir "$moved"
           mv "$RUNNER_TEMP"/{shared,pack,app} "$moved/"
@@ -500,11 +520,12 @@ jobs:
             cat "$RUNNER_TEMP/q1m-timedemo-macos.out"
             echo "--- restart-test ---"
             cat "$RUNNER_TEMP/q1m-restart-macos.out"
-            echo "--- bundle install (checkout / shared / pack / app) ---"
+            echo "--- bundle install (checkout / shared / pack) ---"
             cat "$RUNNER_TEMP/q1m-install-checkout.out"
             cat "$RUNNER_TEMP/q1m-install-shared.out"
             cat "$RUNNER_TEMP/q1m-install-pack.out"
-            cat "$RUNNER_TEMP/q1m-install-app.out"
+            echo "--- release dry run, upgrade and rollback ---"
+            cat "$RUNNER_TEMP/q1m-release.out" "$RUNNER_TEMP/q1m-upgrade.out"
             echo "--- Ironwail session (relocated app) ---"
             cat "$RUNNER_TEMP/iw-session.out"
             echo "--- otool -L ---"

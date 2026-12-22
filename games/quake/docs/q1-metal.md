@@ -492,20 +492,23 @@ Play at least 30 minutes across 4v4 / FFA maps (for example `dm2`, `dm3`, `dm4`,
 - [ ] **Window lifecycle:** Cmd+Tab / Space switch / fullscreen toggle / sleep-wake recovers cleanly without black frames or lost mouse capture.
 - [ ] **Clean exit:** `quit` closes immediately with `presenter_threads=0` and zero hung background processes (`scripts/q1-metal.zsh status`).
 
-### 7. Quake Native 1.0.0 release checklist
+### 7. Quake Native 1.1.0 release checklist
 
-Sparkle feed architecture: `SUFeedURL` is fixed to `https://quake1.onmac.io/appcast.xml` rather than GitHub's single `releases/latest/download/appcast.xml` endpoint so Quake 1 never collides with Quake II, Quake III Arena, or Quake Live in the `jdrly/onmac-io` monorepo. Enclosures download from the per-game GitHub Release tag prefix `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/` (`Quake-Native-1.0.0.dmg`). `scripts/release/quake-native.zsh` never pushes tags or creates GitHub Releases.
+Sparkle feed architecture: `SUFeedURL` is fixed to `https://quake1.onmac.io/appcast.xml` rather than GitHub's single `releases/latest/download/appcast.xml` endpoint so Quake 1 never collides with Quake II, Quake III Arena, or Quake Live in the `jdrly/onmac-io` monorepo. Enclosures download from the per-game GitHub Release tag prefix `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.1.0/` (`Quake-Native-1.1.0.dmg`). `scripts/release/quake-native.zsh` never pushes tags or creates GitHub Releases.
+
+I refuse every mode except `--dry-run` until all [owner checks](../iwmtl/README.md#verification-and-owner-checks) have passed, and any Sparkle key other than the one in 1.0.0, because installed copies would reject the update.
 
 Run all commands below from `games/quake/` on an idle Apple Silicon Mac (no games or Wine running):
 
 - [ ] **Verify CI and local gates on `main`:** Confirm both `Q1 Metal (q1mtl)` CI jobs (`q1mtl Linux` and `q1mtl macOS arm64`) are green on the target `main` commit. Run `zsh scripts/q1-metal.zsh verify` on Linux and on an idle Apple Silicon Mac (covers source/isolation, shaders + `q1mtlshadercheck`, bundle, A/B harness, shots, feature-check including `cl_multiview 2`, timedemo, 20x `vid_restart`, Swift 6 previews, handover, and signed checkout install). Check the restart console for zero duplicate registrations and zero texture limit warnings.
 - [ ] **Verify live Steam depot and play checks:** With Steam depot `2310/2311` downloaded, run `Q1M_DEPOT_DIR="/absolute/path/to/depot_2311" zsh scripts/test-q1-metal-play.zsh` (and without `Q1M_DEPOT_DIR` for nQuake shareware). Verify complete `ktx.pk3/server.cfg` archive paths, live server browser UDP replies, KTX bot match replacement, 1-second depot stability waiting, and the live play/soak checklist above.
+- [ ] **Finish the owner checks:** Play what `zsh scripts/iw-metal.zsh owner` lists and record every result until it reports none pending.
 - [ ] **Run offline release dry-run:**
   ```zsh
   zsh scripts/release/quake-native.zsh --dry-run
   ```
-  Inspect `work/release/quake-native/1.0.0-dry-run/{Quake Native.app,Quake-Native-1.0.0.dmg,appcast.xml}`. This runs with an ad hoc signature and a throwaway Ed25519 key while verifying bundle metadata, empty entitlements, `Art` contents (`q1-background.jpg,q1-logo.png`), all bundled licenses (including `launcher-kit-MIT.txt`), `release/release-notes/1.0.0.md` embedding, zero host-path leakage, and `../shared/scripts/check-appcast.swift`. Never distribute dry-run output.
-- [ ] **Check release prerequisites on Mac:** Confirm a clean git working tree on the approved `main` commit (`git status --porcelain` empty), verify your Developer ID Application signing identity (`security find-identity -v -p codesigning`), confirm the Sparkle EdDSA public key is in Keychain (`../shared/.cache/sparkle-2.10.0/bin/generate_keys -p`) and its private key is backed up for future updates, confirm the `notarytool` keychain profile (`NOTARY_PROFILE`), and review `release/release-notes/1.0.0.md`, `README.md`, `ART.md`, and `../../LICENSING.md`.
+  Inspect `work/release/quake-native/1.1.0-dry-run/{Quake Native.app,Quake-Native-1.1.0.dmg,appcast.xml}`. This runs with an ad hoc signature and a throwaway Ed25519 key while verifying bundle metadata, empty entitlements, `Art` contents (`q1-background.jpg,q1-logo.png`), all bundled licenses (including `launcher-kit-MIT.txt`), `release/release-notes/1.1.0.md` embedding, zero host-path leakage, and `../shared/scripts/check-appcast.swift`. It mounts the DMG, compares the app in it with the audited one, and prints the size next to 1.0.0. `Q1M_PREBUILT=1` packages the engines, shaders and `app/.build` launcher that are already built, for a dry run only. Never distribute dry-run output.
+- [ ] **Check release prerequisites on Mac:** Confirm a clean git working tree on the approved `main` commit (`git status --porcelain` empty), verify your Developer ID Application signing identity (`security find-identity -v -p codesigning`), confirm the Sparkle EdDSA public key is in Keychain (`../shared/.cache/sparkle-2.10.0/bin/generate_keys -p`) and its private key is backed up for future updates, confirm the `notarytool` keychain profile (`NOTARY_PROFILE`), and review `release/release-notes/1.1.0.md`, `README.md`, `ART.md`, and `../../LICENSING.md`.
 - [ ] **Optional staged signing checks (separate output directories):**
   ```zsh
   IDENTITY="Developer ID Application: <Name> (<TeamID>)" \
@@ -513,33 +516,36 @@ Run all commands below from `games/quake/` on an idle Apple Silicon Mac (no game
   IDENTITY="Developer ID Application: <Name> (<TeamID>)" \
     zsh scripts/release/quake-native.zsh --no-notarize
   ```
-  Outputs go to `work/release/quake-native/1.0.0-sign-only/` and `work/release/quake-native/1.0.0-no-notarize/`. (`Q1M_RELEASE_REPO` defaults to `jdrly/onmac-io`.)
+  Outputs go to `work/release/quake-native/1.1.0-sign-only/` and `work/release/quake-native/1.1.0-no-notarize/`. (`Q1M_RELEASE_REPO` defaults to `jdrly/onmac-io`.)
 - [ ] **Build, sign, notarize, staple, and verify the release candidate:**
   ```zsh
   IDENTITY="Developer ID Application: <Name> (<TeamID>)" \
     NOTARY_PROFILE="<notarytool-keychain-profile>" \
     zsh scripts/release/quake-native.zsh
   ```
-  Confirm the script exits 0 and produces `work/release/quake-native/1.0.0/{Quake Native.app,Quake-Native-1.0.0.dmg,appcast.xml}` with:
-  - `CFBundleShortVersionString` and `CFBundleVersion` equal to `1.0.0`, `CFBundleIdentifier` equal to `cz.jandrly.quakenative`, `LSMinimumSystemVersion` equal to `15.0`.
+  Confirm the script exits 0 and produces `work/release/quake-native/1.1.0/{Quake Native.app,Quake-Native-1.1.0.dmg,appcast.xml}` with:
+  - `CFBundleShortVersionString` and `CFBundleVersion` equal to `1.1.0`, `CFBundleIdentifier` equal to `cz.jandrly.quakenative`, `LSMinimumSystemVersion` equal to `15.0`.
   - `SUFeedURL` equal to `https://quake1.onmac.io/appcast.xml` and `SUPublicEDKey` matching Keychain `generate_keys -p`.
-  - Hardened Runtime signatures verified via `codesign --verify --deep --strict`, empty entitlements on `ezquake`, `launch`, `FirstStart`, and `Quake Native.app`.
+  - Hardened Runtime signatures verified via `codesign --verify --deep --strict`, empty entitlements on `ezquake`, `ironwail`, `q1-sp`, `launch`, `FirstStart`, Sparkle's three executables, and `Quake Native.app`, and no other Mach-O file.
   - Apple notarization accepted, DMG stapled and validated (`xcrun stapler validate`), Gatekeeper checks passing on both DMG and `.app` (`spctl --assess`).
-  - Bundled `Art` exact pair (`q1-background.jpg,q1-logo.png`), `Licenses/` complete (`ezQuake-GPL-2.0.txt`, `applauncher-LGPL-2.1.txt`, `launcher-kit-MIT.txt`, `SDL2-zlib.txt`, `Sparkle-LICENSE.txt`, `BarlowCondensed-OFL.txt`, `README.txt`), and zero host-path leakage (`../shared/scripts/check-bundle.zsh`).
-  - `appcast.xml` verified by `../shared/scripts/check-appcast.swift`, pointing to `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg` with embedded notes from `release/release-notes/1.0.0.md`.
-- [ ] **Expose `https://quake1.onmac.io/appcast.xml` publicly (`area:web` prerequisite):** Today `quake1.onmac.io` sits behind Cloudflare Access and `sites/quake1/` does not yet serve `appcast.xml`. Before cutting the public `1.0.0` release (so installed copies do not hit an Access login redirect on update checks), land the `area:web` change that serves `https://quake1.onmac.io/appcast.xml` publicly outside Cloudflare Access (either a Cloudflare Redirect Rule via `cf` to `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/appcast.xml` or a public Pages asset).
-- [ ] **Tag and publish `quake1-v1.0.0` (only after explicit release approval):**
+  - Bundled `Art` exact pair (`q1-background.jpg,q1-logo.png`), `Licenses/` complete (`ezQuake-GPL-2.0.txt`, `Ironwail-GPL-2.0.txt` and every Ironwail notice in `../../LICENSING.md`, `applauncher-LGPL-2.1.txt`, `launcher-kit-MIT.txt`, `SDL2-zlib.txt`, `Sparkle-LICENSE.txt`, `BarlowCondensed-OFL.txt`, `README.txt`), and zero host-path leakage (`../shared/scripts/check-bundle.zsh`).
+  - `appcast.xml` verified by `../shared/scripts/check-appcast.swift`, pointing to `https://github.com/jdrly/onmac-io/releases/download/quake1-v1.1.0/Quake-Native-1.1.0.dmg` with embedded notes from `release/release-notes/1.1.0.md`.
+- [ ] **Check the upgrade and rollback:** On a Mac or user account with 1.0.0 and QuakeWorld data, replace the app with the candidate, check that it starts QuakeWorld with the old settings, then import and play single player. Put 1.0.0 back and check that QuakeWorld still starts with the same settings, and that 1.1.0 finds single player again. CI does the same with generated data:
+  ```zsh
+  python3 -B tools/test-q1-upgrade.py <1.0.0 app> <1.1.0 app> work/q1-metal/bin/mkq1fixture
+  ```
+- [ ] **Tag and publish `quake1-v1.1.0` (only after explicit release approval):**
   ```zsh
   SHA=$(git rev-parse HEAD)
-  git tag -a quake1-v1.0.0 "$SHA" -m "Quake Native 1.0.0"
-  git push origin quake1-v1.0.0
-  gh release create quake1-v1.0.0 \
+  git tag -a quake1-v1.1.0 "$SHA" -m "Quake Native 1.1.0"
+  git push origin quake1-v1.1.0
+  gh release create quake1-v1.1.0 \
     --repo jdrly/onmac-io \
     --draft \
     --target "$SHA" \
-    --title "Quake Native 1.0.0" \
-    --notes-file release/release-notes/1.0.0.md \
-    work/release/quake-native/1.0.0/Quake-Native-1.0.0.dmg \
-    work/release/quake-native/1.0.0/appcast.xml
+    --title "Quake Native 1.1.0" \
+    --notes-file release/release-notes/1.1.0.md \
+    work/release/quake-native/1.1.0/Quake-Native-1.1.0.dmg \
+    work/release/quake-native/1.1.0/appcast.xml
   ```
-  Review the draft release on GitHub, publish it, verify `curl -fsSL https://quake1.onmac.io/appcast.xml | xmllint --noout -` returns valid XML (no Cloudflare Access redirect), compare the downloaded `Quake-Native-1.0.0.dmg` SHA-256 against `shasum -a 256 work/release/quake-native/1.0.0/Quake-Native-1.0.0.dmg`, and test first launch and update checks on a clean Apple Silicon Mac.
+  Review the draft release on GitHub and publish it. The site serves the `appcast.xml` of the newest `quake1-v*` release after its rebuild. Verify that `curl -fsSL https://quake1.onmac.io/appcast.xml` offers 1.1.0, compare the downloaded `Quake-Native-1.1.0.dmg` SHA-256 against `shasum -a 256 work/release/quake-native/1.1.0/Quake-Native-1.1.0.dmg`, and test first launch and update checks on a clean Apple Silicon Mac and the update from an installed 1.0.0.

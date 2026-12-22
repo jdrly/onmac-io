@@ -73,3 +73,5 @@ M0 macos full iw-profile
 M0 macos full iw-audio
 M0 macos full iw-addons
 M3 macos full iw-session
+M4 macos full release
+M4 macos full upgrade

@@ -1,6 +1,6 @@
 # Quake Native for macOS
 
-Native Apple Silicon macOS port of Quake and QuakeWorld built on pinned ezQuake 3.6.9, the direct Metal 3 renderer `q1mtl`, and a native SwiftUI launcher.
+Native Apple Silicon macOS port of Quake and QuakeWorld with a native SwiftUI launcher. QuakeWorld runs on pinned ezQuake 3.6.9 with the direct Metal 3 renderer `q1mtl`, single player on pinned Ironwail 0.8.2 with `iwmtl`.
 
 ![Quake](docs/design-assets/q1-steam-library-hero.jpg)
 
@@ -13,7 +13,7 @@ Native Apple Silicon macOS port of Quake and QuakeWorld built on pinned ezQuake 
 
 ## Install & Setup
 
-- Download signed `Quake-Native-1.0.0.dmg` from [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake1-v1.0.0`), drag **Quake Native** to `/Applications`, and open it.
+- Download signed `Quake-Native-1.1.0.dmg` from [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake1-v1.1.0`), drag **Quake Native** to `/Applications`, and open it. An update from 1.0.0 keeps your QuakeWorld files, configs and settings. To go back, replace the app with the one from `quake1-v1.0.0`.
 - Choose **Single Player** or **QuakeWorld** in the launcher. The choice is saved, also for **Skip launcher on startup**.
 - **Single Player** plays Quake and its five expansions, classic or rerelease, and your mods in Ironwail. It imports your files from Steam or a folder and leaves the originals in place. **Settings > Game** adds more campaigns and unpacked mod folders.
 - **QuakeWorld** plays online and against bots in ezQuake. Choose its game data source:
@@ -27,6 +27,7 @@ Native Apple Silicon macOS port of Quake and QuakeWorld built on pinned ezQuake 
 
 ## Features
 
+- Pinned upstream [Ironwail](https://github.com/andrei-drexler/ironwail) `0.8.2` for single player on its own Metal 3 renderer ([`iwmtl`](iwmtl/README.md)), with Ogg Vorbis, MP3, FLAC, Opus, WAV and tracker music and add-on downloads in the Mods menu.
 - Pinned upstream [ezQuake](https://github.com/QW-Group/ezquake-source) `3.6.9` built natively for Apple Silicon `arm64`.
 - Direct Metal 3 renderer ([`q1mtl`](q1mtl/README.md)) with precompiled `-std=metal3.1` shaders (`q1mtl.metallib`), GPU compute dynamic lighting (`r_dynamic 2`), and zero OpenGL, `glmt`, Vulkan, MoltenVK, Wine, FEX, or Rosetta.
 - Native Retina resolution and native refresh rate fullscreen targeting Direct scanout with QuakeWorld 77 Hz-aligned frame caps (`154` / `231` / `308` FPS / `Uncapped`).

@@ -62,4 +62,4 @@ In the app, `Contents/Resources/launcher-sp.conf` starts `q1-sp run` with the bu
 | `Q1M_SP_FLAVOR` | `classic` or `rerelease` |
 | `Q1M_SP_GAME` | `id1`, another imported game or a mod name |
 
-Extra arguments of the launcher follow. `Q1M_LAUNCH_ARGS`, `Q1M_VIDEO` and the frame cap belong to ezQuake and never reach Ironwail. `python3 tools/test-q1-launch.py <app> [mkq1fixture]` starts both engines of a staged app on synthetic data.
+Extra arguments of the launcher follow. `Q1M_LAUNCH_ARGS`, `Q1M_VIDEO` and the frame cap belong to ezQuake and never reach Ironwail. `python3 tools/test-q1-launch.py <app> [mkq1fixture]` starts both engines of a staged app on synthetic data. `python3 tools/test-q1-upgrade.py <1.0.0 app> <1.1.0 app> <mkq1fixture>` gives 1.0.0 free or registered QuakeWorld data, upgrades it, imports and plays single player, rolls back and upgrades again.

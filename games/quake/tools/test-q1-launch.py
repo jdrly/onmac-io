@@ -1,7 +1,5 @@
 import os
 from pathlib import Path
-import re
-from struct import pack
 import subprocess
 import sys
 import tempfile
@@ -9,15 +7,13 @@ import zipfile
 
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / "iwmtl/tests"))
-from fixture import assets, level, pak, progs
+from fixture import assets, level, pak, progs, registered
 
 app = Path(sys.argv[1]).resolve() / "Contents"
 qw_fixture = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
-source = (root / "work/iw-metal/src/Quake/common.c").read_text(errors="replace")
-pop = [int(word, 16) for word in re.findall(r"0x[0-9a-f]{4}", source.split("pop[] =")[1].split("};")[0])]
 base = assets() | {"maps/start.bsp": level(), "progs.dat": progs(), "quake.rc": b"echo staged engine ran\nquit\n"}
 base["progs/player.mdl"] = base["progs/triangle.mdl"]
-registered = {"maps/e2m1.bsp": level(), "gfx/pop.lmp": pack(">128H", *pop)}
+full = registered(root / "work/iw-metal/src/Quake/common.c")
 foreign = {"Q1M_LAUNCH_ARGS": "+cl_maxfps 231 -condebug", "Q1M_FPS_IN_ARGS": "1", "Q1M_FPS": "231", "Q1M_VIDEO": "+set vid_fullscreen 0"}
 
 
@@ -63,8 +59,8 @@ with tempfile.TemporaryDirectory(prefix="q1 launch ") as temp:
     expect(code == 1 and "Quake single player has no game data yet." in output and not player.exists(), "started without data", output)
 
     write(box / "classic/id1/pak0.pak", pak(base))
-    write(box / "classic/id1/pak1.pak", pak(registered))
-    write(box / "remaster/id1/pak0.pak", pak(base | registered))
+    write(box / "classic/id1/pak1.pak", pak(full))
+    write(box / "remaster/id1/pak0.pak", pak(base | full))
     with zipfile.ZipFile(box / "remaster/QuakeEX.kpf", "w") as kpf:
         kpf.writestr("localization/loc_english.txt", "a = b\n")
     write(box / "remaster/QuakeEX.kpf", (box / "remaster/QuakeEX.kpf").read_bytes())
