@@ -23,6 +23,7 @@ bundle = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 quake = build.parent / "src/Quake"
 darwin = sys.platform == "darwin"
 WIDTH, HEIGHT, AHEAD = 640, 480, 128
+RESIZES = WIDTH + 8, WIDTH, WIDTH + 8, WIDTH
 COLORS = {"gray": (110, 110, 110), "red": (200, 20, 20), "green": (20, 200, 20), "blue": (20, 20, 200), "purple": (180, 20, 180),
           "cyan": (20, 180, 180), "gold": (200, 180, 20)}
 INDEX = {name: 16 * (place + 1) for place, name in enumerate(COLORS)}
@@ -36,8 +37,7 @@ SCENE = {"brushes": 5, "models": 4, "sprites": 1, "layered": 1}
 GAMES = {"hipnotic": ("BASE", "inv_laser"), "rogue": ("ROGUE", "r_lava"), "local": ("BASE", None), "addon": ("BASE", None)}
 SCENES = {"plain": ("plain", 100), "sorted": ("plain", 100), "hurt": ("plain", 75), "worse": ("plain", 50), "loaded": ("plain", 75),
           "wide_again": ("wide", 75), "huge_again": ("huge", 75), "plain_again": ("plain", 75), "restarted": ("plain", 75)}
-VIEW = ["viewsize 120; fov 90; fov_adapt 0; crosshair 0; con_notifytime 0; scr_centertime 0; r_dither 0; r_wateralpha 0.5; r_waterwarp 0; gl_polyblend 0",
-        f"vid_width {WIDTH}; vid_height {HEIGHT}; vid_restart"]
+VIEW = ["host_maxfps 72; viewsize 100; hudstyle 0; scr_sbaralpha 0.9; fov 90; fov_adapt 0; crosshair 0; con_notifytime 0; scr_conspeed 100000; scr_centertime 0; r_dither 0; r_wateralpha 0.5; r_waterwarp 0; gl_polyblend 0"]
 LEAVE = ["echo == end", "disconnect", "toggleconsole", "quit"]
 
 
@@ -258,19 +258,19 @@ def shot(name):
 
 
 def visit(name):
-    return [f"echo == {name}", *frames(12), "iwstats", "mapname", "edict 1", "imagelist", *shot(name)]
+    return [f"echo == {name}", *frames(8), "iwstats", "mapname", "edict 1", "imagelist", *shot(name), "iwstats"]
 
 
 def scripts():
-    setup = [*VIEW, "echo == start", "game", "sensitivity 7", "menu_main", *frames(3), "iwstats", *shot("menu")]
+    setup = [*VIEW, "echo == start", "game", "sensitivity 7", "menu_main", *frames(3), *shot("menu")]
     play = [*visit("plain"), "music", "r_oit 0", *visit("sorted"), "r_oit 1", "impulse 2", *frames(3), *visit("hurt"),
             "save session", *frames(6), "impulse 2", *frames(3), *visit("worse"), "load session", *visit("loaded")]
     final = visit("plain_again")
-    for _ in range(4):
-        final += ["vid_restart", *frames(4)]
+    for width in RESIZES:
+        final += [f"vid_width {width}", "vid_restart", *frames(4)]
     final += visit("restarted")
     for kind in CODECS:
-        final += [f"echo == {kind}", f"music tone.{kind}", *frames(6), "music"]
+        final += [f"echo == {kind}", f"music tone.{kind}", *frames(2), "music"]
     legs = [setup, play, visit("wide_again"), visit("huge_again"), final + LEAVE]
     for number, leg in enumerate(legs[:-1]):
         leg += [f'alias arrived "exec leg{number + 1}.cfg"', "impulse 1" if number else "map plain"]
@@ -326,14 +326,19 @@ def look(path):
     expect(both[0] > water[0] + 20 and both[2] < water[2] - 20 and both[1] > 60, f"{path.name}: the model behind water {water} shows as {both}")
 
 
-def check(output, scenes, shots):
+def check(output, scenes, shots, widths):
+    modes = re.findall(r"^Video mode: (\d+) x (\d+) ", output, re.MULTILINE)
+    expect(modes == [(str(width), str(HEIGHT)) for width in widths], f"wrong video modes: {modes}", output)
     parts, lives = sections(output), {}
     for name, (level, left) in scenes.items():
         expect(name in parts, f"never reached {name}", output)
         text = parts[name]
-        counters = re.search(r"^iwstats (.*)$", text, re.MULTILINE)
-        now = {key: int(value) for key, value in (pair.split("=") for pair in counters[1].split())} if counters else {}
-        drawn = SCENE | {"errors": 0, "layered": int(name != "sorted")}
+        counters = [{key: int(value) for key, value in (pair.split("=") for pair in line.split())}
+                    for line in re.findall(r"^iwstats (.*)$", text, re.MULTILINE)]
+        expect(len(counters) == 2 and counters[1]["frames"] > counters[0]["frames"], f"{name} drew no frame", output)
+        now = counters[1] | {"quads": (counters[1]["quads"] - counters[0]["quads"]) / (counters[1]["frames"] - counters[0]["frames"])}
+        hud = 10 + len(str(left)) + (GAMES.get(name, ("", None))[1] is not None)
+        drawn = SCENE | {"errors": 0, "layered": int(name != "sorted"), "quads": hud}
         expect({key: now.get(key) for key in drawn} == drawn, f"{name} drew {now} instead of {drawn}", output)
         health = re.search(r"^health +([\d.]+)", text, re.MULTILINE)
         expect(f'"mapname" is "{level}"' in text and health and float(health[1]) == left, f"{name}: not on {level} with {left} health", output)
@@ -351,7 +356,8 @@ def launch(exe, *args, steps=""):
     env |= {"HOME": str(box), "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "MTL_DEBUG_LAYER": "1"}
     began = monotonic()
     try:
-        result = subprocess.run([exe, *args, "-basedir", box / "data", "-basedir", box / "mods", "-noudp", "-addons", url], cwd=box, env=env,
+        result = subprocess.run([exe, *args, "-basedir", box / "data", "-basedir", box / "mods", "-noudp", "-addons", url,
+                                 "-width", str(WIDTH), "-height", str(HEIGHT)], cwd=box, env=env,
                                 input=steps.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
         code, output = result.returncode, result.stdout
     except subprocess.TimeoutExpired as error:
@@ -376,7 +382,7 @@ with tempfile.TemporaryDirectory(prefix="iw session ") as temp:
     for kind, data in tones.items():
         (box / f"data/id1/music/tone.{kind}").write_bytes(data)
     (box / "data/id1/music/track02.ogg").write_bytes(tones["ogg"])
-    again = ["echo == again", "sensitivity", "load session", *visit("reloaded"), *LEAVE]
+    again = ["echo == again", "sensitivity", *VIEW, "load session", *visit("reloaded"), *LEAVE]
     texts = scripts() | {"again": again}
     (box / "data/id1/pak0.pak").write_bytes(pak(content() | configs(texts)))
     for folder, following in (("data/hipnotic", "rogue"), ("data/rogue", "local"), ("mods/local", "addon")):
@@ -395,20 +401,22 @@ with tempfile.TemporaryDirectory(prefix="iw session ") as temp:
 
     engine = bundle / "Contents/MacOS/ironwail" if bundle else build / "ironwail"
     output, played = launch(engine, "+exec", "main.cfg", "-game", "hipnotic", "-profile", box / "profile")
-    parts, lives = check(output, SCENES | {name: ("plain", 75) for name in GAMES}, box / "profile")
+    parts, lives = check(output, SCENES | {name: ("plain", 75) for name in GAMES}, box / "profile", (WIDTH, *RESIZES))
     if darwin:
-        _, at = image(box / "profile/id1/menu0000.tga")
+        size, at = image(box / "profile/id1/menu0000.tga")
+        expect(size == (WIDTH, HEIGHT), f"the menu is {size}")
         expect(len({at(x, y) for x in range(0, WIDTH, 8) for y in range(0, HEIGHT, 8)}) > 2, "the menu is blank")
     earlier = dict(zip(parts, [output.partition("\n== ")[0], *parts.values()]))
     for name, (language, picture) in GAMES.items():
         expect(f'"game" is "id1;{name}"' in parts[name] and f"LOCALIZED {language}" in parts[name], f"{name} has the wrong game or language", output)
         wanted = {title for title in ("inv_laser", "r_lava") if f" {title} not found" in earlier[name]}
         expect(wanted == ({picture} if picture else set()), f"{name} asked for the pictures {wanted}", output)
+    expect('"game" is "id1"' in parts["start"], "did not return to Quake", output)
     expect("Playing track02" in parts["plain"], "the map did not start its track", output)
     for kind in CODECS:
         expect("Playing tone" in parts[kind], f"{kind} did not play", output)
     output, reloaded = launch(engine, "+exec", "again.cfg", "-profile", box / "profile")
-    parts, _ = check(output, {"reloaded": ("plain", 75)}, box / "profile")
+    parts, _ = check(output, {"reloaded": ("plain", 75)}, box / "profile", [WIDTH])
     expect('"sensitivity" is "7"' in parts["again"], "the profile lost its settings", output)
     print(f"{'GPU session with Metal API validation' if darwin else 'null session'}: {len(SCENES) + len(GAMES) + 1} scenes, {len(FORMS)} BSP forms, {len(GAMES)} game switches and {len(CODECS)} codecs, "
           f"{played:.1f} s, reloaded in {reloaded:.1f} s, add-on in {fetched:.1f} s, {lives['plain']} live resources, 0 errors")

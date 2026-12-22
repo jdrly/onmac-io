@@ -250,8 +250,8 @@ I test this with `addons` against a server on 127.0.0.1 and install one add-on b
 The checks above test one part each. `session` plays them together in the unmodified `ironwail` executable, or in the one inside an app when I pass its path. I generate the maps, game code, models and music, so it needs no game data.
 
 - It starts in the Scourge of Armagon folder and switches to Dissolution of Eternity, a local mod, a downloaded add-on and back to Quake. Each game must load its own HUD pictures and text.
-- It plays a BSP29, a `2PSB` and a `BSP2` map in a circle, with MDL, MD3 and MD5 models, a sprite, sky, water and both transparency modes. It saves, loads, runs `vid_restart` four times and plays every music format. A second process then finds the settings and the save.
-- `iwstats` prints the draw and resource counters. I require the exact draws of every scene, no renderer errors, and the same number of live resources from the first scene to the last. On macOS I also turn on Metal API validation and check the colors of each model, the water and the wall in a screenshot of every scene.
+- It plays a BSP29, a `2PSB` and a `BSP2` map in a circle, with MDL, MD3 and MD5 models, a sprite, sky, water and both transparency modes. It saves, loads, changes the window size four times with `vid_restart` and plays every music format. A second process then finds the settings and the save.
+- `iwstats` prints the draw and resource counters. I require the exact draws of every scene and its HUD, no renderer errors, and the same number of live resources from the first scene to the last. On macOS I also turn on Metal API validation and check the colors of each model, the water and the wall in a screenshot of every scene.
 
 Only the keyboard can start a download in the Mods menu, so the `addons` test client installs the add-on from a loopback server before `ironwail` plays it.
 
@@ -269,4 +269,4 @@ The results stay in `work/owner.txt`, outside Git. `owner` prints the table and 
 
 ## CI
 
-In CI I require every probe listed for the platform in [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt). Each row holds the milestone, the platform, `always` or `full` (skipped on launcher-only diffs) and the probe name. When a milestone lands a new check, I add its row and end its workflow step with `bash scripts/q1-ci.sh pass <probe> "$SECONDS"`. The job fails when a listed probe has not reported. The macOS job runs `session` on the relocated app. Neither job has owner results, so its summary lists all of them as pending.
+In CI I require every probe listed for the platform in [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt). Each row holds the milestone, the platform, `always` or `full` (skipped on launcher-only diffs) and the probe name. When a milestone lands a new check, I add its row and end its workflow step with `bash scripts/q1-ci.sh pass <probe> "$SECONDS"`. The job fails when a listed probe has not reported. The macOS job runs `session` on the relocated app. CI has no owner results, so the summary of that job lists every owner check as pending.

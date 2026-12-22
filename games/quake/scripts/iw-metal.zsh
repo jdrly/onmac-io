@@ -141,7 +141,7 @@ owner() {
     local -i pending=0
     if (( $# )); then
         [[ $# == 3 && $2 == (pass|fail) && -n $3 ]] || die "usage: iw-metal.zsh owner [<check> pass|fail <versions and notes>]"
-        [[ -n ${(M)${(f)"$(<$root/iwmtl/owner.txt)"}:#$1 *} ]] || die "unknown owner check $1"
+        cut -d' ' -f1 "$root/iwmtl/owner.txt" | grep -Fxq -- "$1" || die "unknown owner check $1"
         mkdir -p "${results:h}"
         print -r -- "$1 $2 $(date +%F) ${3//[$'\n'|]/ }" >>"$results"
     fi

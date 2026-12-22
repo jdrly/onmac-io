@@ -93,8 +93,8 @@ owner=(zsh "$here/iw-metal.zsh" owner)
 checks=(${(f)"$(cut -d' ' -f1 "$here/../iwmtl/owner.txt")"})
 ! out=$("${owner[@]}") || fail "owner checks passed without a result"
 [[ $(grep -c '| pending |' <<<$out) == $#checks ]] || fail "$out"
-for refused in "nothing pass 1.0" "ad maybe 1.0" "ad pass"; do
-  ! "${owner[@]}" ${=refused} 2>/dev/null || fail "recorded $refused"
+for refused in "nothing|pass|1.0" "id1 Quake:|pass|1.0" "ad|maybe|1.0" "ad|pass"; do
+  ! "${owner[@]}" "${(@s:|:)refused}" 2>/dev/null || fail "recorded $refused"
 done
 [[ ! -e $IW_OWNER ]] || fail "a refused result was written"
 for check in $checks; do out=$("${owner[@]}" $check pass "version 1.0") || [[ $check != $checks[-1] ]] || fail "$out"; done
