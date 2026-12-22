@@ -121,7 +121,7 @@ typedef enum {
     IW_VERTICES = 1, IW_INDICES, IW_STREAM, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
-enum { IW_MAX_TEXTURE = 16384, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
+enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
 
 static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, int anisotropy)
 {

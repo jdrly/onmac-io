@@ -267,6 +267,14 @@ static void reloading(void)
     t->source_offset = 0;
     TexMgr_ReloadImage(t, -1, -1);
     CHECK(t->handle == handle);
+    q_strlcpy(t->source_file, "quake.rc", sizeof(t->source_file));
+    t->source_offset = 1 << 30;
+    t->flags |= TEXPREF_NOBRIGHT;
+    Cvar_Set("gl_fullbrights", "0");
+    CHECK(t->handle == handle);
+    Cvar_Set("gl_fullbrights", "1");
+    TexMgr_FreeTexture(t);
+    CHECK(!TexMgr_FindTexture(NULL, "reload"));
 
     static const unsigned black = 0xff000000;
     texels(load("empty", 0, 0, SRC_RGBA, NULL, TEXPREF_MIPMAP), 1, 1, &black);

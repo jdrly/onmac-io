@@ -8,7 +8,7 @@ index 393a5a2..1145df6 100644
 +	IW_DrawQuads ((glcanvas.texture ? glcanvas.texture : nulltexture)->handle, glcanvas.blendmode, batchverts, numbatchquads);
  
 diff --git a/Quake/gl_texmgr.c b/Quake/gl_texmgr.c
-index c18b38b..1e2f7b9 100644
+index c18b38b..34b3767 100644
 --- a/Quake/gl_texmgr.c
 +++ b/Quake/gl_texmgr.c
 @@ -25,18 +25,4 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
@@ -703,12 +703,20 @@ index c18b38b..1e2f7b9 100644
 -			size *= lightmap_bytes;
 -		}
  		data = (byte *) Hunk_AllocNoFill (size);
-@@ -1648,3 +1417,3 @@ void TexMgr_ReloadImage (gltexture_t *glt, int shirt, int pants)
+@@ -1637,6 +1406,3 @@ void TexMgr_ReloadImage (gltexture_t *glt, int shirt, int pants)
+ 		fclose (f);
+-		if (sz != size) {
+-			Hunk_FreeToLowMark(mark);
+-			Host_Error("Read error for %s", glt->name);
+-		}
++		if (sz != size) goto invalid;
+ 	}
+@@ -1648,3 +1414,3 @@ void TexMgr_ReloadImage (gltexture_t *glt, int shirt, int pants)
  	}
 -	if (!data && shirt > -1 && pants > -1) {
 +	if (!data) {
  invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
-@@ -1717,24 +1486,3 @@ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
+@@ -1717,24 +1483,3 @@ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
  //
 -	GL_DeleteTexture (glt);
 -	glGenTextures (1, &glt->texnum);
@@ -734,7 +742,7 @@ index c18b38b..1e2f7b9 100644
 -	}
 +	TexMgr_Upload (glt, data);
  
-@@ -1743,32 +1491,2 @@ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
+@@ -1743,32 +1488,2 @@ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
  
 -/*
 -================
@@ -767,12 +775,12 @@ index c18b38b..1e2f7b9 100644
 -}
 -
  /*
-@@ -1782,2 +1500,4 @@ void TexMgr_ReloadNobrightImages (void)
+@@ -1782,2 +1497,4 @@ void TexMgr_ReloadNobrightImages (void)
  
 +	in_reload_images = true;
 +
  	for (glt = active_gltextures; glt; glt = glt->next)
-@@ -1785,335 +1505,4 @@ void TexMgr_ReloadNobrightImages (void)
+@@ -1785,335 +1502,4 @@ void TexMgr_ReloadNobrightImages (void)
  			TexMgr_ReloadImage(glt, -1, -1);
 -}
 -

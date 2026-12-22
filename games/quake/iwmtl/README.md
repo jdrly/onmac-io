@@ -45,7 +45,7 @@ The patched `gl_texmgr.c` converts and names the engine's images as before and h
 
 - I store every image as `RGBA8Unorm` in shared memory, readable by shaders only, and write it straight into the texture without a staging copy. I never write to a texture after a frame has used it. A reload fills a new one and frees the old one after its last frame.
 - I build mipmaps on the CPU, for cube maps and arrays too, and average odd sizes row by row. Upstream skews images with an odd width.
-- An empty upload becomes one opaque black texel. If the source file of a reload is gone, I keep the texture I have.
+- An empty upload becomes one opaque black texel. If the source file of a reload is gone or cut short, I keep the texture I have.
 - I create a sampler when a texture first asks for its combination of filter, wrap mode and anisotropy, and share it from then on. I apply `gl_lodbias` in the shader because a Metal sampler cannot hold it before macOS 26.
 - I build all pipelines and depth states at launch and none while drawing.
 - Each frame in flight streams its vertices into its own buffer, which starts at 1 MiB and is replaced by a larger one when a frame needs more.

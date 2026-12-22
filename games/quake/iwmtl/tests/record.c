@@ -124,6 +124,7 @@ static qboolean streaming(void)
 static qboolean ranges(void)
 {
     static const struct { iw_resource type; int width, height, layers, levels; } shapes[] = {
+        {IW_TEXTURE, 4, 4, 1, 33}, {IW_TEXTURE, 4, 4, 1, 257},
         {IW_TEXTURE, 0, 1, 1, 1}, {IW_TEXTURE, 1, -1, 1, 1}, {IW_TEXTURE, 16385, 1, 1, 1}, {IW_TEXTURE, 1, 16385, 1, 1},
         {IW_TEXTURE, 4, 4, 2, 1}, {IW_TEXTURE, 4, 4, 1, 0}, {IW_TEXTURE, 4, 4, 1, 4}, {IW_CUBE, 4, 2, 6, 1},
         {IW_CUBE, 4, 4, 1, 1}, {IW_ARRAY, 4, 4, 0, 1}, {IW_ARRAY, 4, 4, 2049, 1}, {IW_COLOR, 4, 4, 1, 1},

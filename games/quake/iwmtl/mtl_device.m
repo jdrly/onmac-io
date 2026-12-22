@@ -106,9 +106,11 @@ void *GPU_CreateBuffer(unsigned index, iw_resource type, size_t size, const void
     @autoreleasepool {
         if (type == IW_STREAM)
             buffers[index] = [metal_device newBufferWithLength:size
-                options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined];
+                options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined |
+                    MTLResourceHazardTrackingModeUntracked];
         else
-            buffers[index] = [metal_device newBufferWithBytes:data length:size options:MTLResourceStorageModeShared];
+            buffers[index] = [metal_device newBufferWithBytes:data length:size
+                options:MTLResourceStorageModeShared | MTLResourceHazardTrackingModeUntracked];
         return buffers[index].contents;
     }
 }
@@ -125,6 +127,7 @@ qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int heig
         descriptor.arrayLength = type == IW_ARRAY ? layers : 1;
         descriptor.mipmapLevelCount = levels;
         descriptor.storageMode = MTLStorageModeShared;
+        descriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
         descriptor.usage = MTLTextureUsageShaderRead;
         metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
         return metal_textures[index] != nil;

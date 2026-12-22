@@ -119,7 +119,8 @@ static qboolean valid_layers(iw_resource type, int width, int height, int layers
 uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels)
 {
     if (width < 1 || height < 1 || width > IW_MAX_TEXTURE || height > IW_MAX_TEXTURE ||
-        !valid_layers(type, width, height, layers) || levels < 1 || q_max(width, height) >> (levels - 1) < 1) {
+        !valid_layers(type, width, height, layers) || levels < 1 || levels > IW_MAX_LEVELS ||
+        q_max(width, height) >> (levels - 1) < 1) {
         ++iw.errors;
         return 0;
     }
