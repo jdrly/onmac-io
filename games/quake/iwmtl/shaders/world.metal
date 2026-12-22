@@ -3,9 +3,12 @@
 
 using namespace metal;
 
+#include "skin.h"
+
 static_assert(sizeof(glvert_t) == 36, "glvert_t must match C");
 static_assert(sizeof(iw_instance) == 64, "iw_instance must match C");
 static_assert(sizeof(iw_model) == 96, "iw_model must match C");
+static_assert(sizeof(iw_bonevert4) == 80 && sizeof(iw_bonevert8) == 148, "skeletons must match C");
 static_assert(sizeof(gpulightbuffer_t) == 2404, "gpulightbuffer_t must match C");
 
 struct world_varyings {
@@ -49,10 +52,6 @@ struct model_varyings {
     float3 light;
     float alpha [[flat]];
     float veil [[flat]];
-};
-
-struct model_pose {
-    float3 place, normal;
 };
 
 struct cluster_map {
@@ -420,7 +419,7 @@ static model_varyings pose_model(model_pose from, model_pose to, float2 uv, floa
 
 vertex model_varyings mdl_vertex(uint id [[vertex_id]], uint which [[instance_id]],
     const device uint2 *poses [[buffer(IW_MODEL_POSES)]],
-    const device float2 *uvs [[buffer(IW_MODEL_UVS)]],
+    const device float2 *uvs [[buffer(IW_MODEL_VERTS)]],
     const device iw_model *models [[buffer(IW_MODEL_INSTANCES)]],
     constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
@@ -431,13 +430,52 @@ vertex model_varyings mdl_vertex(uint id [[vertex_id]], uint which [[instance_id
 
 vertex model_varyings md3_vertex(uint id [[vertex_id]], uint which [[instance_id]],
     const device uint2 *poses [[buffer(IW_MODEL_POSES)]],
-    const device float2 *uvs [[buffer(IW_MODEL_UVS)]],
+    const device float2 *uvs [[buffer(IW_MODEL_VERTS)]],
     const device iw_model *models [[buffer(IW_MODEL_INSTANCES)]],
     constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
 {
     const device iw_model &m = models[which];
     return pose_model(md3_pose(poses[m.poses[0] + id]), md3_pose(poses[m.poses[1] + id]), uvs[id], 1, m, viewproj, frame);
+}
+
+template <typename bonevert>
+static model_varyings bone_model(const device bonevert &v, const device float4 *joints, const device iw_model &m,
+    constant float4x4 &viewproj, constant gpulightbuffer_t &frame)
+{
+    model_poses poses = skin(v, joints, uint2(m.poses[0], m.poses[1]), m.bind);
+    return pose_model(poses.from, poses.to, float2(v.st[0], v.st[1]), 0, m, viewproj, frame);
+}
+
+vertex model_varyings md5_vertex(uint id [[vertex_id]], uint which [[instance_id]],
+    const device float4 *joints [[buffer(IW_MODEL_POSES)]],
+    const device iw_bonevert4 *vertices [[buffer(IW_MODEL_VERTS)]],
+    const device iw_model *models [[buffer(IW_MODEL_INSTANCES)]],
+    constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
+{
+    return bone_model(vertices[id], joints, models[which], viewproj, frame);
+}
+
+vertex model_varyings md5_heavy_vertex(uint id [[vertex_id]], uint which [[instance_id]],
+    const device float4 *joints [[buffer(IW_MODEL_POSES)]],
+    const device iw_bonevert8 *vertices [[buffer(IW_MODEL_VERTS)]],
+    const device iw_model *models [[buffer(IW_MODEL_INSTANCES)]],
+    constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
+{
+    return bone_model(vertices[id], joints, models[which], viewproj, frame);
+}
+
+vertex float4 skeleton_vertex(uint id [[vertex_id]], const device packed_float3 *points [[buffer(IW_SKELETON_POINTS)]],
+    constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]])
+{
+    return viewproj * float4(float3(points[id]), 1);
+}
+
+fragment float4 skeleton_fragment()
+{
+    return float4(1, 0, 1, 1);
 }
 
 static float4 finish_model(model_varyings in, float3 lit, float alpha, texture2d<float> glow, sampler filter, float lodbias,

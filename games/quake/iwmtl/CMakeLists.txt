@@ -109,7 +109,7 @@ target_link_libraries(world-test PRIVATE client fixture)
 if(APPLE)
     foreach(shader shaders/frame.metal shaders/gui.metal shaders/world.metal shaders/cull.metal tests/probe.metal)
         get_filename_component(air ${shader} NAME_WE)
-        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h shaders.h VERBATIM
+        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h shaders.h skin.h VERBATIM
             COMMAND xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}"
                 -c "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" -o ${air}.air)
     endforeach()

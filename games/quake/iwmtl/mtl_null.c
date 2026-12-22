@@ -25,6 +25,7 @@ void (*null_draw)(void);
 void (*null_brush)(const null_call *call);
 void (*null_skybox)(const gpu_skin faces[6]);
 void (*null_model)(const null_model_call *call);
+void (*null_skeletons)(const vec3_t *points, unsigned count);
 static qboolean viewing, passing, armed, lit;
 static const iw_model *models;
 static unsigned model_count;
@@ -390,16 +391,27 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
 {
     const iw_model_call *call = mesh->call;
     const uint16_t *indices = (const uint16_t *)contents(mesh->indices, IW_INDICES, 1) + call->first;
-    unsigned verts = 0;
-    contents(mesh->vertices, IW_VERTICES, 1);
+    unsigned verts = 0, joints = 0;
+    size_t size = call->format < IW_MD5 ? sizeof(meshst_t) : IW_BoneVertSize(call->format == IW_MD5_HEAVY ? 8 : 4);
+    const byte *data = contents(mesh->vertices, IW_VERTICES, 1);
     contents(mesh->image, IW_TEXTURE, 1);
     contents(mesh->glow, IW_TEXTURE, 1);
     expect(viewing && lit && samplers[mesh->sampler] && call->instance + call->instances <= model_count);
     for (unsigned i = 0; i < call->count; ++i)
         verts = q_max(verts, indices[i] + 1u);
-    expect(call->uvs + verts * sizeof(meshst_t) <= objects[mesh->vertices].size);
+    expect(call->verts + verts * size <= (call->format < IW_MD5 ? objects[mesh->vertices].size : call->poses));
+    for (unsigned i = 0; call->format >= IW_MD5 && i < call->count; ++i) {
+        const byte *end = data + call->verts + (indices[i] + (size_t)1) * size;
+        for (int slot = 1; slot <= (call->format == IW_MD5_HEAVY ? 8 : 4); ++slot)
+            joints = q_max(joints, end[-slot] + 1u);
+    }
     for (const iw_model *model = models + call->instance; model < models + call->instance + call->instances; ++model) {
-        expect((q_max(model->poses[0], model->poses[1]) + (size_t)verts) * sizeof(meshxyz_t) <= call->uvs);
+        size_t last = q_max(model->poses[0], model->poses[1]);
+        if (call->format < IW_MD5)
+            expect((last + verts) * sizeof(meshxyz_t) <= call->verts);
+        else
+            expect(last + joints <= model->bind &&
+                call->poses + (model->bind + (size_t)joints) * sizeof(bonepose_t) <= objects[mesh->vertices].size);
         expect(pass != IW_MODEL_GHOST || model->alpha < 1);
         if (null_model)
             null_model(&(null_model_call){mesh, model, pass, armed});
@@ -410,6 +422,14 @@ void GPU_BeginWeapon(void)
 {
     expect(viewing && !armed);
     armed = true;
+}
+
+void GPU_DrawSkeletons(unsigned stream, size_t points, unsigned count)
+{
+    expect(viewing && !(count & 1));
+    record(stream, points, count * sizeof(vec3_t));
+    if (null_skeletons)
+        null_skeletons((const vec3_t *)(objects[stream].data + points), count);
 }
 
 void GPU_EndView(void)

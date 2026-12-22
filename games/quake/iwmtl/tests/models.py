@@ -13,6 +13,7 @@ import tempfile
 
 from bsp import BSP2, Face, Map, cross, dot, rect, sub
 from fixture import assets, colormap, lmp, md3, mdl, pak, progs, tga
+import md5
 from oracle import (CLEAR, FAR, TEXTURES, Entity, Lighting, add_lights, angle_vectors, compare, darwin, expect, facing_light, mixed, palette,
                     rasterize, read, trace)
 
@@ -82,8 +83,8 @@ class Mesh:
 
 
 class Model:
-    def __init__(self, meshes, poses, frames, holey=False, md3=False):
-        self.meshes, self.poses, self.frames, self.holey, self.md3 = meshes, poses, frames, holey, md3
+    def __init__(self, meshes, poses, frames, holey=False, md3=False, bones=None):
+        self.meshes, self.poses, self.frames, self.holey, self.md3, self.bones = meshes, poses, frames, holey, md3, bones
 
     def bounds(self):
         points = [point for pose in self.poses for mesh in pose for point, _ in mesh]
@@ -92,7 +93,7 @@ class Model:
     def firsts(self):
         firsts, count = [], 0
         for interval, poses in self.frames:
-            firsts.append([count, len(poses), unpack("<f", pack("<f", 0.1 if self.md3 else interval))[0]])
+            firsts.append([count, len(poses), unpack("<f", pack("<f", 0.1 if self.md3 or self.bones else interval))[0]])
             count += len(poses)
         return firsts
 
@@ -157,6 +158,55 @@ def replacement(parts, stances, ahead=0):
     return md3(surfaces), Model(meshes, poses, [(0, (pose,)) for pose in range(len(stances))], md3=True)
 
 
+JOINTS = [("origin", -1, (0, 0, 0), (0, 0, 0)), ("spine", 0, (0, 0, -8), (0.1, -0.2, 0.3)), ("chest", 1, (0, 1, 4), (-0.3, 0.1, 0.5)),
+          ("mount", 2, (4, 6, 8), (0.2, 0.6, -0.1)), ("launcher", 3, (8, 9, 12), (0.5, -0.5, -0.5)), ("head", 2, (1, -2, 20), (0, 0.3, -0.6)),
+          ("arm", 2, (-3, -9, 14), (0.4, 0.4, 0.4))]
+MOVED = [("origin", None), ("spine", "origin"), ("chest", "spine"), ("head", "chest"), ("launcher", "chest"), ("arm", "chest")]
+STILL = {}
+CROUCH = {"origin": ((2, 0, 1), (0, 0, 0.1)), "chest": ((1, -2, 2), (0.15, 0.1, 0)), "head": ((0, 2, 1), (0, 0.2, 0.1)), "launcher": ((3, 1, -2), (0.2, 0, 0.1)),
+          "arm": ((-2, -2, 1), (0, 0.1, -0.2))}
+REACH = {"spine": ((0, 1, 2), (0, -0.1, 0.1)), "chest": ((-2, 1, 1), (-0.1, 0, 0.15)), "head": ((2, 0, 3), (0.1, 0, -0.2)), "launcher": ((-1, 4, 2), (0, 0.25, 0)),
+         "arm": ((1, -3, 2), (0.2, 0, 0.1))}
+TWIST = {"origin": ((0, 0, 3), (0, 0, -0.3)), "chest": ((2, 2, 0), (0.1, -0.2, 0)), "head": ((-2, 0, 2), (-0.2, 0.1, 0)), "launcher": ((2, 0, 3), (0, 0, 0.3))}
+LIGHT = {0: (("spine", 1),), 1: (("spine", 0.6), ("arm", 0.4)), 2: (("chest", 0.5), ("mount", 0.3), ("spine", 0.2)),
+         3: (("chest", 0.4), ("arm", 0.3), ("launcher", 0.2), ("mount", 0.1))}
+HEAVY = "head", "chest", "mount", "arm", "launcher", "spine"
+
+
+def skeleton(shaders, skins, stances=(STILL, CROUCH, REACH), holey=False, ahead=0):
+    joints = [(name, parent, (spot[0] + ahead, *spot[1:]), quat) for name, parent, spot, quat in JOINTS]
+    names = [name for name, *_ in joints]
+    bind = {name: (spot, md5.full(quat)) for name, _, spot, quat in joints}
+    movers = [name for name, _ in MOVED]
+    moving = [(name, movers.index(parent) if parent else -1, 63, (0, 0, 0), (0, 0, 0)) for name, parent in MOVED]
+    frames = []
+    for stance in stances:
+        frames.append([])
+        for name, parent in MOVED:
+            spot, quat = md5.join(md5.undo(bind[parent]), bind[name]) if parent else bind[name]
+            shift, bow = stance.get(name, ((0, 0, 0), (0, 0, 0)))
+            spot, quat = md5.join((spot, quat), (shift, md5.full(bow)))
+            frames[-1].append((*spot, *(value * (-1 if quat[3] > 0 else 1) for value in quat[:3])))
+    surfaces, meshes = [], []
+    for part, (shader, images) in enumerate(zip(shaders, skins)):
+        verts = []
+        for (point, _), (s, t) in zip(block((ahead - 12, -12, -18 + part * 24), (ahead + 12, 12, 2 + part * 24)), BLOCK_UVS):
+            corner = (point[0] > ahead) + 2 * (point[1] > 0) + 4 * (point[2] > -8 + part * 24)
+            shares = [(HEAVY[(slot + corner) % 6], (0.3, 0.2, 0.1, 0.12, 0.2, 0.08)[slot]) for slot in range(6)] if part else LIGHT[corner % 2 + corner // 4 * 2]
+            verts.append((((s + 0.5) / WIDTH, (t + 0.5) / HEIGHT),
+                          [(names.index(name), share, md5.place(md5.undo(bind[name]), point)) for name, share in shares]))
+        surfaces.append(md5.Surface(shader, verts, BLOCK_TRIS))
+        meshes.append(Mesh(BLOCK_TRIS, BLOCK_UVS, images))
+    bones = md5.Skeleton(joints, moving, frames, surfaces)
+    poses = []
+    for pose in bones.poses():
+        poses.append([])
+        for surface in surfaces:
+            poses[-1].append([(md5.skin(pose, influences), md5.turn(bones.bind, pose, influences, normal)[0])
+                              for (_, influences), normal in zip(surface.kept(), surface.normals(bones.bind), strict=True)])
+    return (bones.mesh(), bones.anim()), Model(meshes, poses, [(0, (pose,)) for pose in range(len(stances))], holey, bones=bones)
+
+
 SKINS = [indices(3), [indices(30), indices(60, True)], [indices(shift, shift == 90) for shift in (80, 90, 100, 110)],
          [indices(120), indices(130), indices(140)], [indices(shift) for shift in (150, 160, 170, 180, 190, 200)]]
 HOLES = bytes(paint(lambda face, part: 255 if part == 0 else 230 if face == 0 and part == 3 else 50 + face * 9 if face % 2 else 20 + face * 15))
@@ -165,12 +215,18 @@ PAINTS = {name: Image(colors(shift)) for shift, name in enumerate(("twin_body", 
 PAINTS["glass_0"], PAINTS["glass_1"] = Image(colors(9, 90)), Image(colors(12, 200))
 SHINE = paint(lambda face, part: (0, 90, 60, 255) if part == 2 else (0, 0, 0, 255))
 PAINTS["glass_0"].glow = PAINTS["glass_1"].glow = SHINE
+for shift, name in enumerate(("body_00_00", "body_00_01", "body_01_00", "head_00_00", "head_00_01", "head_01_00", "claw_00_00", "talon_00_00",
+                              "web_00_00", "net_00_00"), 13):
+    PAINTS[name] = Image(colors(shift))
+PAINTS["web_01_00"], PAINTS["net_01_00"] = (Image(fix_edges(colors(shift, 0))) for shift in (4, 6))
+PAINTS["body_00_00"].glow = PAINTS["body_00_01"].glow = SHINE
 STANDING = [(12, 0, 0), (17, 6, 1), (9, -4, 4)]
 
 old = {name: quake(skins, **options) for name, skins, options in (
     ("guard", SKINS, {}), ("twin", SKINS[:1], {"flags": 64}), ("holey", [HOLES], {"holey": True}), ("glass", [indices(70)], {}),
     ("broken", [indices(45)], {}), ("flame", [indices(200, True)], {}), ("gun", [indices(15)], {"ahead": 40}), ("player", [CLOTH, indices(77)], {}),
-    ("low", [indices(25)], {}), ("high", [indices(35)], {}))}
+    ("low", [indices(25)], {}), ("high", [indices(35)], {}), ("ogre", [indices(65)], {}), ("claw", [indices(75)], {"ahead": 40}),
+    ("web", [indices(85)], {"holey": True}))}
 new = {name: replacement(parts, STANDING, 30 * (name == "gun")) for name, parts in (
     ("twin", [("body", [[PAINTS["twin_body"], PAINTS["twin_body_b"]] * 2, [PAINTS["twin_red"]] * 4]),
               ("head", [[PAINTS["twin_head"]] * 4, [PAINTS["twin_red"]] * 4])]),
@@ -181,6 +237,11 @@ new = {name: replacement(parts, STANDING, 30 * (name == "gun")) for name, parts 
 new["player"][1].meshes.reverse()
 for pose in new["player"][1].poses:
     pose.reverse()
+OGRE = [[[PAINTS[f"{part}_00_00"], PAINTS[f"{part}_00_01"]] * 2, [PAINTS[f"{part}_01_00"]] * 4] for part in ("body", "head")]
+boned = {"ogre": skeleton(("body", "head"), OGRE), "claw": skeleton(("claw", "talon"), [[[PAINTS["claw_00_00"]] * 4], [[PAINTS["talon_00_00"]] * 4]], ahead=40),
+         "web": skeleton(("web", "net"), [[[PAINTS[f"{part}_0{skin}_00"]] * 4 for skin in range(2)] for part in ("web", "net")], holey=True),
+         "player": skeleton(("cloth", "claw"), [[[CLOTH] * 4], [[PAINTS["claw_00_00"]] * 4]])}
+reboned = skeleton(("body", "head"), OGRE, (REACH, TWIST, CROUCH))
 
 
 class Actor:
@@ -191,14 +252,15 @@ class Actor:
 
 
 class Look:
-    fullbrights, overbright, lerp, still, dyed, enhanced, high = True, True, 1, (), True, True, False
+    fullbrights, overbright, lerp, still, dyed, enhanced, high, order = True, True, 1, (), True, True, False, ("md3", "md5")
 
 
 def choose(name, look):
-    if look.enhanced and name in new and (name != "high" or not look.high):
-        return new[name][1]
-    if name == "high" and look.high:
-        return modded[1]
+    if name in ("high", "ogre") and look.high and look.enhanced:
+        return (modded if name == "high" else reboned)[1]
+    for kind in look.order if look.enhanced else ():
+        if name in (new if kind == "md3" else boned):
+            return (new if kind == "md3" else boned)[name][1]
     return old[name][1]
 
 
@@ -252,11 +314,11 @@ def light_at(actor, look, lights):
 
 
 class Solid:
-    def __init__(self, tri, uvs, lights, image, mode, holey, veil):
+    def __init__(self, tri, uvs, lights, image, mode, holey, veil, mipped):
         self.a, b, c = tri
         self.b, self.c = sub(b, self.a), sub(c, self.a)
         self.normal = cross(self.c, self.b)
-        self.uvs, self.lights, self.image, self.mode, self.holey, self.veil = uvs, lights, image, mode, holey, veil
+        self.uvs, self.lights, self.image, self.mode, self.holey, self.veil, self.mipped = uvs, lights, image, mode, holey, veil, mipped
         self.density = max(abs(a - b) / dot(side, side) ** 0.5 for side, uv in ((self.b, uvs[1]), (self.c, uvs[2])) for a, b in zip(uv, uvs[0]))
 
     def hit(self, start, ray):
@@ -273,7 +335,7 @@ class Solid:
         return (distance, (1 - u - v, u, v)) if min(u, v, 1 - u - v) >= 0 else None
 
     def blurred(self, s, t, ray, distance, focal):
-        if not self.veil:
+        if not self.mipped:
             return False
         steep = abs(dot(self.normal, ray)) / (dot(self.normal, self.normal) * dot(ray, ray)) ** 0.5
         reach = 2 * self.density * distance / focal / steep
@@ -324,13 +386,16 @@ def build(actor, look, times, lights):
         dyed = actor.colors if part == 0 and look.dyed else None
         if isinstance(image, bytes):
             pixels = skin[0] if dyed is not None else image
-            image = indexed(pixels, model.holey, look.fullbrights and not model.md3, dyed)
-            if model.md3 and look.fullbrights:
+            image = indexed(pixels, model.holey, look.fullbrights and not (model.md3 or model.bones), dyed)
+            if model.bones and dyed is None:
+                image = Image([(0, 0, 0, 255) if index >= 224 else (*palette(index), 255) for index in pixels])
+            if (model.md3 or model.bones) and look.fullbrights:
                 image.glow = [palette(index) if index >= 224 else (0, 0, 0) for index in pixels]
         elif image.glow and not look.fullbrights:
             image = Image(image.rgba)
-        mode = "ghost" if 0 < actor.alpha < 1 else "sheer" if model.md3 and image.clear else "solid"
-        solids += [Solid([corners[at] for at in tri], [mesh.uvs[at] for at in tri], [lit[at] for at in tri], image, mode, model.holey, model.md3)
+        mode = "ghost" if 0 < actor.alpha < 1 else "sheer" if (model.md3 or model.bones) and image.clear else "solid"
+        solids += [Solid([corners[at] for at in tri], [mesh.uvs[at] for at in tri], [lit[at] for at in tri], image, mode, model.holey, model.md3,
+                         model.md3 or model.bones)
                    for tri in mesh.tris]
     center = [sum(solid.a[axis] for solid in solids) / len(solids) for axis in range(3)]
     reach = max(dot(offset, offset) for solid in solids for corner in (solid.a, [a + b for a, b in zip(solid.a, solid.b)],
@@ -480,6 +545,10 @@ def check(shot, text, view, actors, look, before, calls, unseen, fog, grid, leas
         built.append(build(actor, look, times, shot.get("lights", ())))
     if shot["aliases"] != calls:
         sys.exit(f"{name}: {shot['aliases']} model draws instead of {calls}")
+    if not darwin and not unseen:
+        shapes = {shape for actor in actors for model in [choose(actor.name, look)] for shape in ((2, 3) if model.bones else (int(model.md3),))}
+        if {mesh[3] for mesh in shot["meshes"]} != shapes:
+            sys.exit(f"{name}: drew other mesh formats than {shapes}")
     if fog and abs(shot["fog"][3] - fog) > fog * 1e-3:
         sys.exit(f"{name}: fog {shot['fog']}")
     lighting = Lighting(shot.get("styles", (1,) * 64), shot.get("lights", ()), look.fullbrights, shot["clock"], shot["fog"], shot["skyfog"])
@@ -493,6 +562,41 @@ def check(shot, text, view, actors, look, before, calls, unseen, fog, grid, leas
         drawn = rasterize(base / name, shot, scene, pixels)
         actual = lambda *pixel: drawn[pixel]
     compare(name, pixels, actual, least)
+
+
+def check_bones(shot, text, view, actors, look, before, shown):
+    name, lines = text.split()[1], []
+    times = [states[index].get("drawn", states[index]["time"]) for index in before] + [shot["drawn"]]
+    for actor in actors:
+        model = choose(actor.name, look)
+        if not model.bones:
+            continue
+        first, second, blend = pose_at(model, actor, look, times)
+        axes = angle_vectors((-actor.angles[0], *actor.angles[1:]))
+        poses, joints = [*model.bones.poses()], model.bones.joints
+        spots = [mixed(poses[first][at][0], poses[second][at][0], blend) for at in range(len(joints))]
+        spots = [tuple(actor.origin[axis] + actor.scale * (axes[0][axis] * x - axes[1][axis] * y + axes[2][axis] * z) for axis in range(3)) for x, y, z in spots]
+        lines += [(spots[parent], spots[at]) for at, (_, parent, *_) in enumerate(joints) if parent >= 0 and joints[parent][1] >= 0]
+    actual = read(base / name, shot)
+    if not actual:
+        seen = [*zip(shot["bones"][::2], shot["bones"][1::2])]
+        wanted = lines if shown else []
+        if len(seen) != len(wanted) or any(abs(a - b) > 1e-3 for line, other in zip(wanted, seen) for spot, place in zip(line, other) for a, b in zip(spot, place)):
+            sys.exit(f"{name}: bones {seen} instead of {wanted}")
+        return
+    forward, right, up = angle_vectors(view[3:])
+    left, top, width, height = shot["rect"]
+    slopes = [tan(radians(fov / 2)) for fov in shot["fov"]]
+    painted = 0
+    for start, end in lines:
+        for step_ in range(1, 20):
+            offset = sub(mixed(start, end, step_ / 20), shot["origin"])
+            depth = dot(offset, forward)
+            x = floor(left + (dot(offset, right) / depth / slopes[0] + 1) / 2 * width)
+            y = floor(top + (1 - dot(offset, up) / depth / slopes[1]) / 2 * height)
+            painted += any(actual(x + across, y + down)[0] == b"\xff\0\xff" for across in (-1, 0, 1) for down in (-1, 0, 1))
+    if painted != 19 * len(lines) * shown:
+        sys.exit(f"{name}: {painted} painted spots on {len(lines)} bones")
 
 
 FRONT, GRID = (0, 0, 0, 0, 0, 0), (48, 36)
@@ -732,6 +836,62 @@ shoot("md3_second")
 step("reset r_enhancedmodels_priority")
 step("vid_restart")
 shoot("restarted")
+
+
+def flex(title):
+    place(0, "ogre", (90, -25, 0), (0, 22.5, 0))
+    place(1, "ogre", (120, 45, 0), (0, 202.5, 0), 1, 0, 1)
+    shoot(f"{title}_bind", 0, 0.1)
+    turn(0, 1)
+    shoot(f"{title}_key", 0.15)
+    turn(0, 2)
+    shoot(f"{title}_mid", 0.05, 0.15)
+
+
+def show_bones(title, shown):
+    step(f"still {title} +0", check_bones, sight, [copy(actor) for actor in cast.values()], copy(look), [len(steps) - 1], shown)
+
+
+remove(2)
+hold("claw", 1)
+flex("bones")
+place(0, "ogre", (110, -50, 60), (0, 22.5, 0), 1)
+place(1, "ogre", (110, 40, 50), (0, 202.5, 0), 1, 0, 1)
+for cycle in range(3):
+    step("r_enhancedmodels 0")
+    look.enhanced = False
+    shoot(f"boneless{cycle}")
+    step("r_enhancedmodels 1")
+    look.enhanced = True
+    shoot(f"boned{cycle}")
+    step("flush")
+    shoot(f"reboned{cycle}")
+step("vid_restart")
+flex("restarted_bones")
+step("batch 1")
+shoot("batched_bones", 0.15)
+step("batch 0")
+place(0, "ogre", (90, -25, 0), (22.5, 45, 0), 1, 0, 0, 1.5)
+place(1, "guard", (120, 45, 0), (0, 22.5, 0))
+show_bones("unshown", False)
+step("r_showskel 1")
+show_bones("shown", True)
+step("r_enhancedmodels 0")
+look.enhanced = False
+show_bones("no_bones", True)
+step("r_enhancedmodels 1; r_showskel 0")
+look.enhanced = True
+show_bones("hidden", False)
+place(0, "ogre", (90, -25, 0), (0, 22.5, 0), 2, 0.5)
+place(1, "web", (100, 40, 0), (0, 22.5, 0), 1)
+shoot("faded_bones")
+place(1, "web", (100, 40, 0), (0, 22.5, 0), 1, 0, 1)
+shoot("webbed_bones")
+step("light 5 60 0 20 200 1 0.5 0.25 0 1000 0")
+place(0, "ogre", (90, -25, 0), (0, 22.5, 0), 1)
+shoot("lit_bones", lit=True)
+step("light 5 60 0 20 0 0 0 0 0 0 0")
+place(2, "broken", (160, 0, 85), (0, 22.5, 0))
 stands = [(200 + 60 * row, -120 + 30 * column, -40 + 45 * row) for column in range(8) for row in range(3)]
 remove(0, 1, 2)
 hold("guard")
@@ -777,6 +937,14 @@ look.dyed = False
 shoot("undyed", calls=1, unseen=1)
 step("gl_nocolors 0")
 look.dyed = True
+step("r_enhancedmodels_priority md5; r_enhancedmodels 1")
+look.enhanced, look.order = True, ("md5",)
+shoot("boned_players", calls=4, unseen=1)
+step("gl_nocolors 1")
+look.dyed = False
+shoot("undyed_bones", calls=2, unseen=1)
+step("gl_nocolors 0; r_enhancedmodels 0; reset r_enhancedmodels_priority")
+look.dyed, look.enhanced, look.order = True, False, ("md3", "md5")
 see((60, 220, 0, 0, 50, 0))
 shoot("dark_player", calls=1, unseen=2)
 step("disconnect")
@@ -799,6 +967,7 @@ inspect("high", path=2)
 place(0, "low", (100, -40, 0), (0, 22.5, 0))
 place(1, "high", (100, 40, 0), (0, 22.5, 0))
 shoot("modded")
+flex("modded_bones")
 step("disconnect")
 FAULTS = {
     "cut_header": "is truncated", "cut_skin": "is truncated", "cut_verts": "is truncated", "cut_tris": "is truncated", "cut_frame": "is truncated",
@@ -873,11 +1042,19 @@ files |= {
     "progs/twin_2.skin": b"arm,progs/twin_red.tga\n",
     "gfx/ranking.lmp": lmp(bytes(64), 8),
     "progs/cloth.lmp": lmp(CLOTH, WIDTH),
+    "progs/cloth_00_00.lmp": lmp(CLOTH, WIDTH),
     "progs/glass_0_0_glow.tga": tga(SHINE, WIDTH, HEIGHT),
+    "progs/body_00_00_glow.tga": tga(SHINE, WIDTH, HEIGHT),
+    "progs/body_00_00_luma.tga": tga([(255, 255, 255, 255)] * 64, 8),
+    "progs/body_00_01_luma.tga": tga(SHINE, WIDTH, HEIGHT),
     "progs/broken.md3": broken["cut"],
 }
 for name, image in PAINTS.items():
     files[f"progs/{name.replace('glass_', 'glass_0_')}.tga"] = tga(image.rgba, WIDTH, HEIGHT)
+for name in ("web_01_00", "net_01_00"):
+    files[f"progs/{name}.tga"] = tga(colors({"web": 4, "net": 6}[name[:3]], 0), WIDTH, HEIGHT)
+for name, ((mesh, anim), _) in boned.items():
+    files |= {f"progs/{name}.md5mesh": mesh, f"progs/{name}.md5anim": anim}
 for name, (data, _) in old.items():
     files[f"progs/{name}.mdl"] = data
 for name, (data, _) in new.items():
@@ -886,7 +1063,7 @@ for name, data in broken.items():
     files |= {f"progs/fault_{name}.mdl": old["low"][0], f"progs/fault_{name}.md3": data}
 for name, data in broken_models().items():
     files[f"progs/{name}.mdl"] = data
-mod = {"progs/low.md3": new["low"][0], "progs/high.mdl": modded[0]}
+mod = {"progs/low.md3": new["low"][0], "progs/high.mdl": modded[0], "progs/ogre.md5mesh": reboned[0][0], "progs/ogre.md5anim": reboned[0][1]}
 
 with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
     build_dir, base = Path(sys.argv[1]).resolve(), Path(temp) / "id1"
@@ -903,7 +1080,8 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
         if f"progs/{name}.mdl {message}" not in output:
             sys.exit(output[-3000:] + f"\n{name}: no error about a model that {message}")
     live = {text.split()[1]: now["live"] for text, now in zip(steps, states) if text.startswith("still ")}
-    for title, names in (("enhanced", ["enhanced_0", "md3_second_0", "restarted_0"]), ("classic", ["no_md3_0"]), ("flushed", [])):
+    for title, names in (("enhanced", ["enhanced_0", "md3_second_0", "restarted_0"]), ("classic", []), ("flushed", []), ("boneless", []),
+                          ("boned", ["bones_mid_1"]), ("reboned", ["restarted_bones_mid_1"])):
         counts = {live[name] for name in (*names, *(f"{title}{cycle}_0" for cycle in range(3)))}
         if len(counts) != 1:
             sys.exit(f"reloading {title} models leaked resources: {counts}")
@@ -919,8 +1097,10 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
     crowd = [f"static progs/{name}.mdl {numbers(150 + 12 * (index // 16), -150 + 20 * (index % 16), -40 + index % 3 * 25)}"
              for index, name in enumerate(["twin", "guard"] * 60)]
     timed = [*setup[:-1], "vid_width 1280; vid_height 720; vid_restart", "map hall", "look 0 0 0 0 0 0", "bench", *crowd, "bench"]
+    crowd = [f"static progs/ogre.mdl {numbers(150 + 12 * (index // 16), -150 + 20 * (index % 16), -65 + index % 3 * 25)}" for index in range(120)]
+    timed += ["disconnect", "map hall", "look 0 0 0 0 0 0", *crowd, "bench"]
     reports = [now for text, now in zip(timed, run(timed, True)[0]) if text == "bench"]
-    for title, calls, report in zip(("no models", "120 models"), (0, 3), reports):
+    for title, calls, report in zip(("no models", "120 models", "120 skeletons"), (0, 3, 2), reports, strict=True):
         if report["built"] or report["calls"] != calls:
             sys.exit(f"{title}: {report['calls']} calls, {report['built']} pipelines or samplers built while drawing")
         times = "".join(f", {what} {median(report['paths'][0][what]):.3f} ms ({min(report['paths'][0][what]):.3f}-{max(report['paths'][0][what]):.3f})"

@@ -183,7 +183,7 @@ static void inspect(FILE *json, const char *name)
     fprintf(json, "]");
 }
 
-static void inspect_bones(FILE *json, const char *step)
+static qboolean inspect_bones(FILE *json, const char *step)
 {
     char name[MAX_QPATH], path[MAX_QPATH];
     if (sscanf(step, "%63s %63s", name, path) != 2)
@@ -197,6 +197,7 @@ static void inspect_bones(FILE *json, const char *step)
     fprintf(json, "]");
     write_resource(name, "vertices", model->meshvbo);
     write_resource(name, "indices", model->meshindexesvbo);
+    return header->poseverttype != PV_IQM || write_skin(name, model, header);
 }
 
 static void spawn_static(int model, const vec3_t origin)
@@ -609,7 +610,7 @@ int main(int argc, char **argv)
         if (!strncmp(step, "inspect ", 8))
             inspect(json, step + 8);
         else if (!strncmp(step, "bones ", 6))
-            inspect_bones(json, step + 6);
+            ok = inspect_bones(json, step + 6);
         fprintf(json, "}");
     }
     fprintf(json, "]\n");

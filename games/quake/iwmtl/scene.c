@@ -324,6 +324,7 @@ void R_RenderView(void)
     draw_passes(blend_pass, pass_count);
     R_DrawModels(IW_MODEL_GHOST);
     R_DrawWeapon();
+    R_DrawSkeletons();
     IW_EndView();
     cl_numvisedicts = visedicts;
 }

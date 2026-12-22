@@ -128,7 +128,7 @@ typedef struct {
     vec3_t origin, angles;
 } lerpdata_t;
 
-extern cvar_t r_drawentities, r_drawviewmodel, gl_overbright_models;
+extern cvar_t r_drawentities, r_drawviewmodel, r_showskel, gl_overbright_models;
 extern gltexture_t *playertextures[MAX_SCOREBOARD];
 void R_SetupAliasFrame(entity_t *entity, aliashdr_t *header, lerpdata_t *lerp);
 void R_SetupEntityTransform(entity_t *entity, lerpdata_t *lerp);
@@ -177,6 +177,7 @@ typedef enum {
     IW_SOLID, IW_CUTOUT, IW_LAYERED_SKY, IW_WATER, IW_WATER_BLEND, IW_LIT_WATER, IW_LIT_WATER_BLEND, IW_CUBE_SKY, IW_WINDY_SKY,
     IW_SKY_MASK, IW_PASSES
 } iw_pass;
+typedef enum { IW_MDL, IW_MD3, IW_MD5, IW_MD5_HEAVY, IW_MODEL_FORMATS } iw_model_format;
 typedef enum { IW_MODEL_SOLID, IW_MODEL_SHEER, IW_MODEL_GHOST, IW_MODEL_PASSES } iw_model_pass;
 enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
 
@@ -229,8 +230,9 @@ typedef struct {
 
 typedef struct {
     uint32_t vertices, indices, image, glow;
-    unsigned uvs, first, count, instance, instances;
-    qboolean md3, cutout;
+    unsigned poses, verts, first, count, instance, instances;
+    iw_model_format format;
+    qboolean cutout;
 } iw_model_call;
 
 uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels);
@@ -244,9 +246,11 @@ void IW_DrawSkybox(void);
 void IW_PrepareModels(const iw_model *models, unsigned count, const gpulightbuffer_t *frame);
 void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned count);
 void IW_BeginWeapon(void);
+void IW_DrawSkeletons(const vec3_t *points, unsigned count);
 void R_PrepareModels(void);
 void R_DrawModels(iw_model_pass pass);
 void R_DrawWeapon(void);
+void R_DrawSkeletons(void);
 qboolean IW_SetBatching(qboolean enabled);
 void IW_EndView(void);
 qboolean IW_Finish(void);

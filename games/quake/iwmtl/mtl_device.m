@@ -16,7 +16,7 @@ static id<MTLFence> culled;
 static uint64_t texture_ids[IW_RESOURCES], sampler_ids[IW_SAMPLERS];
 static id<MTLSamplerState> samplers[IW_SAMPLERS];
 static iw_pipeline bound;
-static unsigned bound_texture, bound_glow, bound_sampler, bound_vertices, bound_uvs, bound_shine;
+static unsigned bound_texture, bound_glow, bound_sampler, bound_poses, bound_places, bound_verts, bound_offset, bound_shine;
 static MTLCullMode bound_cull;
 static MTLViewport viewport;
 static qboolean fenced;
@@ -33,10 +33,13 @@ _Static_assert(sizeof(glvert_t) == 36 && offsetof(glvert_t, st) == 12 && offseto
     offsetof(glvert_t, styles) == 32, "glvert_t must match MSL");
 _Static_assert(sizeof(iw_instance) == 64 && offsetof(iw_instance, bias) == 48, "iw_instance must match MSL");
 _Static_assert(sizeof(iw_model) == 96 && offsetof(iw_model, light) == 48 && offsetof(iw_model, shade) == 64 &&
-    offsetof(iw_model, poses) == 80, "iw_model must match MSL");
+    offsetof(iw_model, poses) == 80 && offsetof(iw_model, bind) == 92, "iw_model must match MSL");
 _Static_assert(sizeof(meshxyz_t) == 8 && offsetof(meshxyz_t, normal) == 4 && sizeof(md3pose_t) == 8 &&
     offsetof(md3pose_t, normal) == 6 && sizeof(meshst_t) == 8, "packed poses must match MSL");
-_Static_assert((int)IW_MD3_SOLID == IW_MDL_SOLID + 4 && (int)IW_MDL_BLEND == IW_MDL_SOLID + 2, "model pipelines must keep their order");
+_Static_assert(sizeof(iw_bonevert4) == 80 && sizeof(iw_bonevert8) == 148 && sizeof(bonepose_t) == 48, "skeletons must match MSL");
+_Static_assert((int)IW_MD3_SOLID == IW_MDL_SOLID + 4 * IW_MD3 && (int)IW_MD5_SOLID == IW_MDL_SOLID + 4 * IW_MD5 &&
+    (int)IW_MD5_HEAVY_SOLID == IW_MDL_SOLID + 4 * IW_MD5_HEAVY && (int)IW_MDL_BLEND == IW_MDL_SOLID + 2,
+    "model pipelines must follow iw_model_format");
 _Static_assert((int)IW_NEARESTMIP == MTLSamplerMipFilterNearest && (int)IW_LINEARMIP == MTLSamplerMipFilterLinear,
     "iw_mip must match MTLSamplerMipFilter");
 _Static_assert(sizeof(iw_call) == 20 && sizeof(iw_cull) == 96 && offsetof(iw_cull, origin) == 64 &&
@@ -382,7 +385,7 @@ void GPU_BeginPass(unsigned color, unsigned depth)
         bound_texture = bound_glow = IW_RESOURCES;
         bound_sampler = IW_SAMPLERS;
         bound_depth = DEPTHS;
-        bound_vertices = IW_RESOURCES;
+        bound_poses = bound_verts = IW_RESOURCES;
         bound_shine = ~0u;
         bound_cull = MTLCullModeNone;
         [encoder setStencilReferenceValue:1];
@@ -414,7 +417,8 @@ static void bind_pipeline(iw_pipeline which)
     static const byte modes[IW_PIPELINES] = {
         [IW_WORLD_WATER_BLEND] = DEPTH_READ, [IW_WORLD_LIT_WATER_BLEND] = DEPTH_READ, [IW_BATCH_WATER_BLEND] = DEPTH_READ,
         [IW_BATCH_LIT_WATER_BLEND] = DEPTH_READ, [IW_WORLD_SKY_MASK] = DEPTH_MASK, [IW_SKYBOX] = DEPTH_SKYBOX,
-        [IW_MDL_SOLID ... IW_MD3_CUTOUT_BLEND] = DEPTHS, [IW_GUI_ALPHA] = DEPTH_IGNORE, [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
+        [IW_MDL_SOLID ... IW_MD5_HEAVY_CUTOUT_BLEND] = DEPTHS, [IW_SKELETON] = DEPTH_IGNORE, [IW_GUI_ALPHA] = DEPTH_IGNORE,
+        [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
     };
     if (which == bound)
         return;
@@ -506,7 +510,7 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
 {
     const iw_model_call *call = mesh->call;
     unsigned shine = call->glow != 0;
-    bind_image(IW_MDL_SOLID + (call->md3 ? 4 : 0) + (pass == IW_MODEL_SOLID ? 0 : 2) + (call->cutout ? 1 : 0), mesh->image,
+    bind_image(IW_MDL_SOLID + call->format * 4 + (pass == IW_MODEL_SOLID ? 0 : 2) + (call->cutout ? 1 : 0), mesh->image,
         mesh->sampler);
     bind_depth(pass == IW_MODEL_GHOST ? DEPTH_READ : DEPTH_TEST);
     bind_cull(pass == IW_MODEL_SOLID ? MTLCullModeBack : MTLCullModeNone);
@@ -515,11 +519,17 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
         bound_shine = shine;
         [encoder setFragmentBytes:&shine length:sizeof(shine) atIndex:IW_MODEL_GLOW];
     }
-    if (mesh->vertices != bound_vertices || call->uvs != bound_uvs) {
-        bound_vertices = mesh->vertices;
-        bound_uvs = call->uvs;
-        [encoder setVertexBuffer:buffers[bound_vertices] offset:0 atIndex:IW_MODEL_POSES];
-        [encoder setVertexBuffer:buffers[bound_vertices] offset:bound_uvs atIndex:IW_MODEL_UVS];
+    if (mesh->vertices != bound_poses || call->poses != bound_places) {
+        bound_poses = mesh->vertices;
+        bound_places = call->poses;
+        [encoder setVertexBuffer:buffers[bound_poses] offset:bound_places atIndex:IW_MODEL_POSES];
+    }
+    if (mesh->vertices != bound_verts) {
+        bound_verts = mesh->vertices;
+        bound_offset = call->verts;
+        [encoder setVertexBuffer:buffers[bound_verts] offset:bound_offset atIndex:IW_MODEL_VERTS];
+    } else if (call->verts != bound_offset) {
+        [encoder setVertexBufferOffset:(bound_offset = call->verts) atIndex:IW_MODEL_VERTS];
     }
     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:call->count indexType:MTLIndexTypeUInt16
         indexBuffer:buffers[mesh->indices] indexBufferOffset:call->first * sizeof(uint16_t) instanceCount:call->instances
@@ -530,6 +540,13 @@ void GPU_BeginWeapon(void)
 {
     viewport.znear = 0.7;
     [encoder setViewport:viewport];
+}
+
+void GPU_DrawSkeletons(unsigned stream, size_t points, unsigned count)
+{
+    bind_pipeline(IW_SKELETON);
+    [encoder setVertexBuffer:buffers[stream] offset:points atIndex:IW_SKELETON_POINTS];
+    [encoder drawPrimitives:MTLPrimitiveTypeLine vertexStart:0 vertexCount:count];
 }
 
 void GPU_EndView(void)

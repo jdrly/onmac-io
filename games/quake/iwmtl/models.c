@@ -27,13 +27,14 @@ extern cvar_t cl_gun_fovscale, cl_gun_x, cl_gun_y, cl_gun_z;
 
 typedef struct {
     const entity_t *entity;
-    unsigned first, count, verts;
+    unsigned first, count, stride, bind;
 } model_batch;
 
 static entity_t *listed[MAX_VISEDICTS];
 static iw_model *models;
 static model_batch *batches;
 static iw_model_call *calls;
+static vec3_t *bones;
 static struct {
     unsigned first, count;
 } ranges[2][IW_MODEL_PASSES];
@@ -78,15 +79,33 @@ static float hold_weapon(const aliashdr_t *header, vec3_t origin)
     return wide;
 }
 
+static void add_skeleton(const aliashdr_t *header, const iw_model *model, const float matrix[16])
+{
+    const boneinfo_t *joints = (const boneinfo_t *)((const byte *)header + header->boneinfo);
+    const bonepose_t *poses = (const bonepose_t *)((const byte *)header + header->boneposedata);
+    vec3_t places[MAXALIASBONES];
+    for (int i = 0; i < header->numbones; ++i) {
+        const float *from = poses[model->poses[0] + i].mat, *to = poses[model->poses[1] + i].mat;
+        vec3_t place;
+        for (int axis = 0; axis < 3; ++axis)
+            place[axis] = from[axis * 4 + 3] + (to[axis * 4 + 3] - from[axis * 4 + 3]) * model->blend;
+        for (int axis = 0; axis < 3; ++axis)
+            places[i][axis] = matrix[axis] * place[0] + matrix[4 + axis] * place[1] + matrix[8 + axis] * place[2] + matrix[12 + axis];
+        int parent = joints[i].parent;
+        if (parent < 0 || joints[parent].parent < 0)
+            continue;
+        Vec_Append((void **)&bones, sizeof(*bones), &places[parent], 1);
+        Vec_Append((void **)&bones, sizeof(*bones), &places[i], 1);
+    }
+}
+
 static void add_model(entity_t *entity, unsigned start)
 {
     aliashdr_t *header = Mod_Extradata(entity->model);
     model_batch *last = VEC_SIZE(batches) > start ? &VEC_LAST(batches) : NULL;
-    unsigned verts = 0;
+    unsigned stride = 0, bind = 0;
     lerpdata_t lerp;
     float matrix[16], wide = 1, limit = gl_overbright_models.value ? 2 : 1;
-    if (header->poseverttype == PV_IQM)
-        return;
     R_SetupAliasFrame(entity, header, &lerp);
     R_SetupEntityTransform(entity, &lerp);
     if (entity == &cl.viewent)
@@ -96,15 +115,20 @@ static void add_model(entity_t *entity, unsigned start)
     if (last && (last->entity->model != entity->model || last->entity->skinnum != entity->skinnum || recolored(last->entity) ||
         recolored(entity)))
         last = NULL;
-    if (last)
-        verts = last->verts;
-    else
+    if (last) {
+        stride = last->stride;
+        bind = last->bind;
+    } else if (header->poseverttype == PV_IQM) {
+        stride = header->numbones;
+        bind = header->numposes * stride;
+    } else {
         for (aliashdr_t *surface = header; surface; surface = Mod_NextSurface(surface))
-            verts += surface->numverts_vbo;
+            stride += surface->numverts_vbo;
+    }
 
     iw_model model = {
         .alpha = ENTALPHA_DECODE(entity->alpha), .blend = lerp.pose1 == lerp.pose2 ? 0 : lerp.blend,
-        .poses = {lerp.pose1 * verts, lerp.pose2 * verts}, .limit = limit,
+        .poses = {lerp.pose1 * stride, lerp.pose2 * stride}, .limit = limit, .bind = bind,
     };
     R_EntityMatrix(matrix, lerp.origin, lerp.angles, ENTSCALE_DEFAULT);
     for (int i = 0; i < 3; ++i)
@@ -114,12 +138,14 @@ static void add_model(entity_t *entity, unsigned start)
     ApplyTranslation(matrix, header->scale_origin[0], header->scale_origin[1] * wide, header->scale_origin[2] * wide);
     ApplyScale(matrix, header->scale[0], header->scale[1] * wide, header->scale[2] * wide);
     MatrixTranspose4x3(matrix, model.world);
+    if (header->poseverttype == PV_IQM && r_showskel.value && cl.maxclients <= 1 && entity != &cl.viewent)
+        add_skeleton(header, &model, matrix);
     R_SetupAliasLighting(entity);
     VectorScale(lightcolor, limit, model.light);
     if (last)
         ++last->count;
     else
-        VEC_PUSH(batches, ((model_batch){entity, VEC_SIZE(models), 1, verts}));
+        VEC_PUSH(batches, ((model_batch){entity, VEC_SIZE(models), 1, stride, bind}));
     VEC_PUSH(models, model);
 }
 
@@ -129,6 +155,15 @@ static unsigned add_models(entity_t **entities, int count)
     for (int i = 0; i < count; ++i)
         add_model(entities[i], start);
     return VEC_SIZE(batches);
+}
+
+static iw_model_format format_of(const aliashdr_t *surface)
+{
+    switch (surface->poseverttype) {
+    case PV_MD3: return IW_MD3;
+    case PV_IQM: return surface->numinfluences == 8 ? IW_MD5_HEAVY : IW_MD5;
+    default: return IW_MDL;
+    }
 }
 
 static void add_surfaces(const model_batch *batch, iw_model_pass pass)
@@ -144,11 +179,13 @@ static void add_surfaces(const model_batch *batch, iw_model_pass pass)
             continue;
         if (surface == header && entity->colormap != vid.colormap && recolored(entity) && playertextures[entity - cl_entities - 1])
             image = playertextures[entity - cl_entities - 1];
+        iw_model_format format = format_of(surface);
         VEC_PUSH(calls, ((iw_model_call){
             .vertices = model->meshvbo, .indices = model->meshindexesvbo, .image = image->handle,
-            .glow = glow && gl_fullbrights.value ? glow->handle : 0, .uvs = surface->vbostofs,
+            .glow = glow && gl_fullbrights.value ? glow->handle : 0, .poses = format < IW_MD5 ? 0 : surface->vboposeofs,
+            .verts = format < IW_MD5 ? surface->vbostofs : surface->vbovertofs,
             .first = surface->eboofs / sizeof(unsigned short), .count = surface->numindexes, .instance = batch->first,
-            .instances = batch->count, .md3 = surface->poseverttype == PV_MD3, .cutout = (model->flags & MF_HOLEY) != 0}));
+            .instances = batch->count, .format = format, .cutout = (model->flags & MF_HOLEY) != 0}));
     }
 }
 
@@ -168,6 +205,7 @@ void R_PrepareModels(void)
     VEC_CLEAR(models);
     VEC_CLEAR(batches);
     VEC_CLEAR(calls);
+    VEC_CLEAR(bones);
     for (int i = 0; i < cl_numvisedicts; ++i) {
         entity_t *entity = cl_visedicts[i];
         if (!entity->model || entity->model->type != mod_alias || entity->alpha == ENTALPHA_ZERO)
@@ -203,4 +241,10 @@ void R_DrawWeapon(void)
     IW_BeginWeapon();
     for (iw_model_pass pass = 0; pass < IW_MODEL_PASSES; ++pass)
         draw_models(1, pass);
+}
+
+void R_DrawSkeletons(void)
+{
+    if (VEC_SIZE(bones))
+        IW_DrawSkeletons(bones, VEC_SIZE(bones));
 }

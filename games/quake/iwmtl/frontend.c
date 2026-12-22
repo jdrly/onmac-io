@@ -15,7 +15,7 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 #define SETTINGS(X) \
     X(gl_clear, "1") X(gl_polyblend, "1") X(gl_fullbrights, "1") X(gl_nocolors, "0") \
     X(r_dynamic, "1") X(r_flatlightstyles, "0") X(r_lerplightstyles, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_litwater, "1") X(r_scale, "1") \
-    X(r_drawentities, "1") X(r_drawviewmodel, "1") \
+    X(r_drawentities, "1") X(r_drawviewmodel, "1") X(r_showskel, "0") \
     X(r_nolerp_list, "progs/flame.mdl,progs/flame2.mdl,progs/braztall.mdl,progs/brazshrt.mdl,progs/longtrch.mdl,progs/flame_pyre.mdl,progs/v_saw.mdl,progs/v_xfist.mdl,progs/h2stuff/newfire.mdl") \
     X(r_noshadow_list, "progs/flame2.mdl,progs/flame.mdl,progs/bolt1.mdl,progs/bolt2.mdl,progs/bolt3.mdl,progs/laser.mdl") \
     X(r_showfields, "0") X(r_showfields_align, "1")
