@@ -47,9 +47,9 @@ static float3 lighting(world_varyings in, texture2d<float> lightmap)
 }
 
 fragment float4 world_solid_fragment(world_varyings in [[stage_in]],
-    texture2d<float> image [[texture(IW_WORLD_TEXTURE)]],
+    texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> lightmap [[texture(IW_WORLD_LIGHTMAP)]],
-    sampler filter [[sampler(IW_WORLD_SAMPLER)]],
+    sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]])
 {
     float4 color = image.sample(filter, in.uv, bias(lodbias));
@@ -57,9 +57,9 @@ fragment float4 world_solid_fragment(world_varyings in [[stage_in]],
 }
 
 fragment float4 world_cutout_fragment(world_varyings in [[stage_in]],
-    texture2d<float> image [[texture(IW_WORLD_TEXTURE)]],
+    texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> lightmap [[texture(IW_WORLD_LIGHTMAP)]],
-    sampler filter [[sampler(IW_WORLD_SAMPLER)]],
+    sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]])
 {
     float4 color = image.sample(filter, in.uv, bias(lodbias));

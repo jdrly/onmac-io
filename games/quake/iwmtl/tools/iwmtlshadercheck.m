@@ -118,9 +118,9 @@ int main(int argc, char **argv)
             require(view.bufferDataType == MTLDataTypeFloat4x4 && view.bufferDataSize == 16 * sizeof(float),
                 @"world_vertex view drifted");
             NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
-            texture2d(find(fragment, 4, MTLBindingTypeTexture, IW_WORLD_TEXTURE, @"world fragment"), @"world texture");
+            texture2d(find(fragment, 4, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"world fragment"), @"world texture");
             texture2d(find(fragment, 4, MTLBindingTypeTexture, IW_WORLD_LIGHTMAP, @"world fragment"), @"world lightmap");
-            find(fragment, 4, MTLBindingTypeSampler, IW_WORLD_SAMPLER, @"world fragment");
+            find(fragment, 4, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"world fragment");
             lodbias(find(fragment, 4, MTLBindingTypeBuffer, IW_LODBIAS, @"world fragment"));
         }
         const field gui_fields[] = {
@@ -130,8 +130,8 @@ int main(int argc, char **argv)
             NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
             layout(find(reflections[which].vertexBindings, 1, MTLBindingTypeBuffer, IW_GUI_VERTICES, @"gui_vertex"),
                 "guivertex_t", sizeof(guivertex_t), gui_fields, 3);
-            texture2d(find(fragment, 3, MTLBindingTypeTexture, IW_GUI_TEXTURE, @"gui_fragment"), @"gui texture");
-            find(fragment, 3, MTLBindingTypeSampler, IW_GUI_SAMPLER, @"gui_fragment");
+            texture2d(find(fragment, 3, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"gui_fragment"), @"gui texture");
+            find(fragment, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"gui_fragment");
             lodbias(find(fragment, 3, MTLBindingTypeBuffer, IW_LODBIAS, @"gui_fragment"));
         }
         texture2d(find(present.fragmentBindings, 1, MTLBindingTypeTexture, IW_PRESENT_COLOR, @"present_fragment"),

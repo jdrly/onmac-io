@@ -58,7 +58,7 @@ def room():
         Face(rect(0, 160, (-160, -120), (-32, -60)), "{fence", (70, 100, 40), scale=8),
         Face(rect(0, 150, (40, -100), (100, -40)), "*water", special=True),
         Face(rect(0, 150, (110, -100), (150, -40)), "sky1", special=True),
-        Face(rect(0, 180, (-20, 60), (20, 100)), "wall"),
+        Face(rect(0, 180, (-20, 60), (20, 100)), "wall", styles=(0, 3)),
         Face(rect(0, -700, (-300, -100), (300, 200)), "missing"),
         Face(rect(0, 128, (32, 32), (96, 96)), "wall", (90, 30, 60)),
     ]
@@ -107,7 +107,7 @@ def shade(entity, face, point):
     if index >= 224:
         return color
     if not face.light:
-        return 0, 0, 0
+        return color if entity.lit is None else (0, 0, 0)
     total = [0, 0, 0]
     s, t = (s - face.mins[0]) / 16, (t - face.mins[1]) / 16
     for style in range(len(face.styles)):
@@ -283,6 +283,7 @@ def verify(name, path, shot, maps, lit):
         sys.exit(f"{name}: {len(vertices)} vertices, {width}x{height} atlas")
     used, black, index = bytearray(width * height), set(), 0
     starts, luxel_bytes = {}, {}
+    gray = not any(face.light for face in maps[0].faces)
     for level, bright in zip(maps, lit):
         for face in level.faces:
             starts[id(face)] = index
@@ -304,7 +305,7 @@ def verify(name, path, shot, maps, lit):
                     if corner is corners[0]:
                         x, y = round((corner[5] * width * 16 - 8 - s) / 16), round((corner[6] * height * 16 - 8 - t) / 16)
                     wanted += (x * 16 + 8 + s) / 16 / width, (y * 16 + 8 + t) / 16 / height, face.width / width
-                    styles = int.from_bytes(bytes((*face.styles, 255, 255, 255)[:4]), "little")
+                    styles = 0xffffffff if gray or not face.light else int.from_bytes(bytes((*face.styles, 255, 255, 255)[:4]), "little")
                 if corner[8] != styles or max(abs(a - b) for a, b in zip(corner, wanted)) > 1e-5 * max(map(abs, wanted)) + 1e-6:
                     sys.exit(f"{name}: vertex {corner} instead of {wanted}, {styles:x}")
             if tiled:
@@ -334,7 +335,8 @@ def verify(name, path, shot, maps, lit):
                     else:
                         values = [bytes((*value, 255 if face.light else 0)) for value in values]
                     for tap in range(taps):
-                        if atlas[start + tap * face.width + column] != int.from_bytes(values[tap], "little"):
+                        wanted = 0xff808080 if gray else int.from_bytes(values[tap], "little")
+                        if atlas[start + tap * face.width + column] != wanted:
                             sys.exit(f"{name}: wrong luxel at {start + tap * face.width + column}")
     if len(black) > 1 or any(used[y * width + x] for x, y in black) or atlas[0] != 0xff808080:
         sys.exit(f"{name}: unlit faces share {black}")
@@ -385,6 +387,12 @@ def verify(name, path, shot, maps, lit):
     return {"vertices": vertices, "indices": indices, "atlas": (width, height, load("atlas"))}
 
 
+def unlit():
+    return Map({"wall": flat(84), "lamp": flat(230)}, [[
+        Face(rect(0, 128, (-64, -64), (0, 64)), "wall", styles=(0, 3)), Face(rect(0, 128, (0, -64), (64, 64)), "wall"),
+        Face(rect(0, 160, (-160, -120), (160, 120)), "lamp", styles=(0, 1, 2, 3))]])
+
+
 def broken(version):
     wide, base = version != BSP29, Map({"wall": flat(84)}, [
         [Face(rect(0, 128, (-64, -64), (64, 64)), "wall", (9, 9, 9))], cube((-8,) * 3, (8,) * 3, "wall", [(9, 9, 9)] * 6)], splits=(100, 0))
@@ -412,6 +420,7 @@ def broken(version):
     whole = base.bsp(version)
     fatal = {
         "header": whole[:60],
+        "short": whole[:2],
         "version": b"\x1e\0\0\0" + whole[4:],
         "lump": header(7, len(whole) - 4, 4096),
         "offset": header(3, -16, 48),
@@ -437,7 +446,13 @@ def broken(version):
         "textures": edit(2, "<i", 0, 1 << 28),
         "entities": replace(0, b""),
     }
+    flattened = base.lumps(version)
+    data = bytearray(flattened[7])
+    for offset in range(0, len(data), 28 if wide else 20):
+        pack_into(number[0], data, offset + (12 if wide else 8), 2)
+    flattened[7] = bytes(data)
     tolerated = {
+        "lines": join(version, flattened),
         "light": edit(7, "<i", 24 if wide else 16, 1 << 20),
         "vis": edit(10, "<i", size + 4, 1 << 20),
         "miptex": edit(2, "<i", 4, 1 << 20),
@@ -448,6 +463,8 @@ def broken(version):
 
 
 rooms = {f"room_{name}": (room(), version, name != "2psb") for name, version in VERSIONS.items()}
+seen = Map({"wall": flat(84)}, [[Face(rect(0, 128, (-64, -64), (64, 64)), "wall", (9, 9, 9))],
+                               cube((-8,) * 3, (8,) * 3, "wall", [(9, 9, 9)] * 6)], splits=range(200, -1, -20), vis=(0,) * 12)
 grids = {f"grid_{name}": (grid(*((130, 130) if version == BSP29 else (272, 256))), version, True)
          for name, version in VERSIONS.items()}
 items = [(item((50, 50, 50)), False), (item(None), False)]
@@ -467,6 +484,8 @@ for name, (level, version, bright) in (rooms | grids).items():
         files[f"maps/{name}.lit"] = level.lit()
 fatal, tolerated = [], []
 for name, version in VERSIONS.items():
+    files[f"maps/unlit_{name}.bsp"] = unlit().bsp(version)
+    files[f"maps/seen_{name}.bsp"] = seen.bsp(version)
     for group, names in zip(broken(version), (fatal, tolerated)):
         for what, data in group.items():
             names.append(f"{what}_{name}")
@@ -563,6 +582,16 @@ for name, (level, version, bright) in rooms.items():
     shoot(f"{grid_name}_0", (corner[0] - 100, corner[1] - 100, 60, 90, 0, 0), [Entity(level.models[0], lit=bright)], 1, 5, 4, 8)
 
 
+def visible(state, now, text):
+    if now["statics"] != 1 or now["brushes"] != 2:
+        sys.exit(f"cut visibility hid a static entity: {now}")
+
+
+def empty(state, now, text):
+    if not now["spawned"] or now["brushes"]:
+        sys.exit(f"{text} drew faces without triangles: {now}")
+
+
 def rejected(state, now, text):
     if now["spawned"] or now["errors"]:
         sys.exit(f"{text} accepted a broken map: {now}")
@@ -572,9 +601,20 @@ for name in fatal:
     step(f"map {name}", rejected)
 for name in tolerated:
     load(name)
+for name in VERSIONS:
+    load(f"unlit_{name}")
+    dump(f"unlit_{name}", [unlit(), *(item for item, _ in items)], [False, *(lit for _, lit in items)])
+    shoot(f"unlit_{name}_0", (0, 0, 0, 0, 0, 0), [Entity(unlit().models[0], lit=None)], 2, 16, 12, 100)
+    load(f"seen_{name}")
+    step("static *1 30 0 0")
+    step("viewsize 120", visible)
 name, (level, version, bright) = next(iter(rooms.items()))
 step("vid_restart")
 tour(name, level, bright, "_again")
+step("disconnect")
+step("game bare")
+for name in VERSIONS:
+    step(f"map lines_{name}", empty)
 step("disconnect")
 
 
@@ -588,6 +628,8 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
     build, base = Path(sys.argv[1]).resolve(), Path(temp) / "id1"
     base.mkdir()
     (base / "pak0.pak").write_bytes(pak(files))
+    (Path(temp) / "bare").mkdir()
+    (Path(temp) / "bare/progs.dat").write_bytes(progs((b"progs/player.mdl",)))
     (Path(temp) / "script.txt").write_text("".join(f"{text}\n" for text in steps))
     env = dict(os.environ, HOME=temp, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", MTL_DEBUG_LAYER="1")
     try:
@@ -598,6 +640,9 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
     output = result.stdout.decode(errors="replace")
     if result.returncode or "world steps finished" not in output:
         sys.exit(output[-6000:] + f"\nworld failed ({result.returncode})")
+    for name in VERSIONS:
+        if f"Mod_LoadModel: maps/short_{name}.bsp is truncated" not in output:
+            sys.exit(output[-6000:] + f"\nread past the end of short_{name}")
     if darwin and "Metal API Validation Enabled" not in output:
         sys.exit(output[-6000:] + "\nran without Metal validation")
     states = json.loads((Path(temp) / "report.json").read_text())
@@ -607,4 +652,4 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
         for _ in pool.map(inspect, groups):
             pass
     print(output.strip().splitlines()[-1])
-print(f"{len(rooms) + len(grids)} maps, {len(fatal)} rejected and {len(tolerated)} repaired maps passed")
+print(f"{len(rooms) + len(grids) + 2 * len(VERSIONS)} maps, {len(fatal)} rejected and {len(tolerated)} repaired maps passed")

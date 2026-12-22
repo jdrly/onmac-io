@@ -13,11 +13,9 @@
     X(present_fragment, Fragment)
 
 enum { IW_WORLD_VERTICES, IW_WORLD_INSTANCES, IW_WORLD_VIEW };
-enum { IW_WORLD_TEXTURE, IW_WORLD_LIGHTMAP };
-enum { IW_WORLD_SAMPLER };
+enum { IW_IMAGE_TEXTURE, IW_WORLD_LIGHTMAP };
+enum { IW_IMAGE_SAMPLER };
 enum { IW_GUI_VERTICES };
-enum { IW_GUI_TEXTURE };
-enum { IW_GUI_SAMPLER };
 enum { IW_LODBIAS };
 enum { IW_PRESENT_COLOR };
 

@@ -85,7 +85,7 @@ static void frustum_plane(mplane_t *plane, int axis, float side)
 static void set_frustum(void)
 {
     float width = 1 / tanf(DEG2RAD(r_refdef.fov_x) * 0.5f), height = 1 / tanf(DEG2RAD(r_refdef.fov_y) * 0.5f);
-    float nearest = CLAMP(0.5f, 12 * q_min(width, height), 4.0f), farthest = gl_farclip.value;
+    float nearest = CLAMP(0.5f, 12 * q_min(width, height), 4.0f), farthest = q_max(gl_farclip.value, nearest + 1);
     float matrix[16];
     memset(r_matviewproj, 0, sizeof(r_matviewproj));
     r_matviewproj[2] = -nearest / (farthest - nearest);
@@ -163,7 +163,7 @@ void R_RenderView(void)
         R_AddStaticModels(visible_leafs(leaf));
     int count = add_brushes();
     IW_BeginView(&r_refdef.vrect, r_matviewproj);
-    if (count) {
+    if (count && gl_bmodel_ibo) {
         IW_BindBrushes(gl_bmodel_vbo, gl_bmodel_ibo, lightmap_texture->handle, instances, count);
         draw_brushes(count, false);
         draw_brushes(count, true);

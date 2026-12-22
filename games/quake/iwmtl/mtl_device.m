@@ -10,6 +10,7 @@ static id<MTLDepthStencilState> depth_test, depth_ignore;
 static id<MTLBuffer> buffers[IW_RESOURCES];
 static id<MTLSamplerState> samplers[IW_SAMPLERS];
 static iw_pipeline bound;
+static unsigned bound_texture, bound_sampler;
 static id<MTLBuffer> brush_indices;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
 static id<MTLCommandBuffer> commands;
@@ -202,18 +203,22 @@ void GPU_Begin(unsigned color, unsigned depth)
         commands = [queue commandBuffer];
         encoder = [commands renderCommandEncoderWithDescriptor:pass];
         bound = IW_PIPELINES;
+        bound_texture = IW_RESOURCES;
+        bound_sampler = IW_SAMPLERS;
         [encoder setDepthStencilState:depth_ignore];
         [encoder setFrontFacingWinding:MTLWindingClockwise];
         [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
     }
 }
 
-static void bind_pipeline(iw_pipeline which)
+static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
 {
-    if (which == bound)
-        return;
-    bound = which;
-    [encoder setRenderPipelineState:pipelines[which]];
+    if (which != bound)
+        [encoder setRenderPipelineState:pipelines[bound = which]];
+    if (texture != bound_texture)
+        [encoder setFragmentTexture:metal_textures[bound_texture = texture] atIndex:IW_IMAGE_TEXTURE];
+    if (sampler != bound_sampler)
+        [encoder setFragmentSamplerState:samplers[bound_sampler = sampler] atIndex:IW_IMAGE_SAMPLER];
 }
 
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
@@ -234,9 +239,7 @@ void GPU_BindBrushes(unsigned vertices, unsigned indices, unsigned lightmap, uns
 
 void GPU_DrawBrush(unsigned texture, unsigned sampler, qboolean cutout, unsigned first, unsigned count, unsigned instance)
 {
-    bind_pipeline(cutout ? IW_WORLD_CUTOUT : IW_WORLD_SOLID);
-    [encoder setFragmentTexture:metal_textures[texture] atIndex:IW_WORLD_TEXTURE];
-    [encoder setFragmentSamplerState:samplers[sampler] atIndex:IW_WORLD_SAMPLER];
+    bind_image(cutout ? IW_WORLD_CUTOUT : IW_WORLD_SOLID, texture, sampler);
     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:count indexType:MTLIndexTypeUInt32
         indexBuffer:brush_indices indexBufferOffset:(NSUInteger)first * sizeof(uint32_t) instanceCount:1 baseVertex:0
         baseInstance:instance];
@@ -252,11 +255,8 @@ void GPU_EndView(void)
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
 {
-    iw_pipeline which = blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA;
-    bind_pipeline(which);
+    bind_image(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, texture, sampler);
     [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_GUI_VERTICES];
-    [encoder setFragmentTexture:metal_textures[texture] atIndex:IW_GUI_TEXTURE];
-    [encoder setFragmentSamplerState:samplers[sampler] atIndex:IW_GUI_SAMPLER];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count * 6];
 }
 

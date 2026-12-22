@@ -22,8 +22,8 @@ vertex gui_varyings gui_vertex(uint id [[vertex_id]],
 }
 
 fragment float4 gui_fragment(gui_varyings in [[stage_in]],
-    texture2d<float> image [[texture(IW_GUI_TEXTURE)]],
-    sampler filter [[sampler(IW_GUI_SAMPLER)]],
+    texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
+    sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]])
 {
     return image.sample(filter, in.uv, bias(lodbias)) * in.color;
