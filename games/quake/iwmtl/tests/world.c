@@ -183,6 +183,22 @@ static void inspect(FILE *json, const char *name)
     fprintf(json, "]");
 }
 
+static void inspect_bones(FILE *json, const char *step)
+{
+    char name[MAX_QPATH], path[MAX_QPATH];
+    if (sscanf(step, "%63s %63s", name, path) != 2)
+        Sys_Error("bad step: %s", step);
+    inspect(json, path);
+    qmodel_t *model = Mod_ForName(path, false);
+    aliashdr_t *header = Mod_Extradata(model);
+    fprintf(json, ",\"bones\":%d,\"places\":%d,\"layouts\":[", header->numbones, (int)header->vboposeofs);
+    for (aliashdr_t *surface = header; surface; surface = Mod_NextSurface(surface))
+        fprintf(json, "%s[%d,%d,%d]", surface == header ? "" : ",", surface->numinfluences, (int)surface->vbovertofs, (int)surface->eboofs);
+    fprintf(json, "]");
+    write_resource(name, "vertices", model->meshvbo);
+    write_resource(name, "indices", model->meshindexesvbo);
+}
+
 static void spawn_static(int model, const vec3_t origin)
 {
     MSG_WriteByte(&sv.reliable_datagram, svc_spawnstatic);
@@ -567,7 +583,7 @@ int main(int argc, char **argv)
         else if (!strncmp(step, "at ", 3))
             run_at(step + 3);
         else if (strncmp(step, "lit ", 4) && strncmp(step, "still ", 6) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
-            strncmp(step, "sample ", 7) && strncmp(step, "inspect ", 8) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
+            strncmp(step, "sample ", 7) && strncmp(step, "inspect ", 8) && strncmp(step, "bones ", 6) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
             strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
             run(SETTLE);
@@ -592,6 +608,8 @@ int main(int argc, char **argv)
             report(json);
         if (!strncmp(step, "inspect ", 8))
             inspect(json, step + 8);
+        else if (!strncmp(step, "bones ", 6))
+            inspect_bones(json, step + 6);
         fprintf(json, "}");
     }
     fprintf(json, "]\n");

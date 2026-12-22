@@ -186,6 +186,7 @@ static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, i
 }
 
 static inline size_t IW_AlignMesh(size_t n) { return (n + 15) & ~(size_t)15; }
+static inline size_t IW_BoneVertSize(int influences) { return influences == 8 ? sizeof(iw_bonevert8) : sizeof(iw_bonevert4); }
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data);
 uint32_t IW_MapBuffer(iw_resource type, size_t size, void **contents);
 void IW_Release(uint32_t handle);

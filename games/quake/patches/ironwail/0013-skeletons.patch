@@ -1,0 +1,788 @@
+diff --git a/Quake/gl_mesh.c b/Quake/gl_mesh.c
+index 8f5ca39..73abaee 100644
+--- a/Quake/gl_mesh.c
++++ b/Quake/gl_mesh.c
+@@ -152,5 +152,5 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 			break;
+ 		case PV_IQM:
+-			totalvbosize += hdr->numverts_vbo * sizeof (iqmvert_t);
++			totalvbosize += hdr->numverts_vbo * IW_BoneVertSize (hdr->numinfluences);
+ 			break;
+ 		case PV_MD3:
+@@ -174,5 +174,5 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 		totalvbosize += numverts * sizeof (meshst_t);
+ 	else
+-		totalvbosize += mainhdr->numposes * mainhdr->numbones * sizeof (bonepose_t);
++		totalvbosize += (mainhdr->numposes + 1) * mainhdr->numbones * sizeof (bonepose_t);
+ 
+ 	if (!totalvbosize) return;
+@@ -205,5 +205,6 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 			dstidx[f] = srcidx[f] + numverts;
+ 		numindexes += hdr->numindexes;
+-		numverts += hdr->numverts_vbo;
++		if (hdr->poseverttype != PV_IQM)
++			numverts += hdr->numverts_vbo;
+ 	}
+ 
+@@ -261,6 +262,8 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 		for (hdr = mainhdr; hdr; hdr = Mod_NextSurface (hdr))
+ 		{
+-			memcpy (vbodata + vertofs, (byte *)hdr + hdr->vertexes, hdr->numverts_vbo * sizeof (iqmvert_t));
+-			vertofs += hdr->numverts_vbo * sizeof (iqmvert_t);
++			size_t size = hdr->numverts_vbo * IW_BoneVertSize (hdr->numinfluences);
++			hdr->vbovertofs = vertofs;
++			memcpy (vbodata + vertofs, (byte *)hdr + hdr->vertexes, size);
++			vertofs += size;
+ 		}
+ 
+@@ -269,5 +272,5 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 		for (hdr = mainhdr; hdr; hdr = Mod_NextSurface (hdr))
+ 			hdr->vboposeofs = vertofs;
+-		memcpy (vbodata + mainhdr->vboposeofs, (byte *)mainhdr + mainhdr->boneposedata, mainhdr->numposes * mainhdr->numbones * sizeof (bonepose_t));
++		memcpy (vbodata + mainhdr->vboposeofs, (byte *)mainhdr + mainhdr->boneposedata, (mainhdr->numposes + 1) * mainhdr->numbones * sizeof (bonepose_t));
+ 	}
+ 
+diff --git a/Quake/gl_model.c b/Quake/gl_model.c
+index a9d5030..36c214e 100644
+--- a/Quake/gl_model.c
++++ b/Quake/gl_model.c
+@@ -33,5 +33,5 @@ static void Mod_LoadBrushModel (qmodel_t *mod, void *buffer);
+ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer);
+ static qboolean Mod_LoadMD3Model (qmodel_t* mod, const char* buffer, size_t size);
+-static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer);
++static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer, size_t size);
+ static qmodel_t *Mod_LoadModel (qmodel_t *mod, qboolean crash);
+ 
+@@ -3183,5 +3183,5 @@ Mod_CalcAliasBounds -- johnfitz -- calculate bounds of alias model for nonrotate
+ =================
+ */
+-static void Mod_CalcAliasBounds (aliashdr_t *a)
++static void Mod_CalcAliasBounds (aliashdr_t *a, const float *points)
+ {
+ 	int			i,j,k;
+@@ -3254,9 +3254,8 @@ static void Mod_CalcAliasBounds (aliashdr_t *a)
+ 			case PV_IQM:
+ 			{
+-				const iqmvert_t *pv = (const iqmvert_t *)((byte*)a+a->vertexes);
+-				for (j=0; j<a->numverts; j++)
++				for (j=0; j<a->numverts; j++, points += 3)
+ 				{
+ 					for (k=0; k<3;k++)
+-						v[k] = pv[j].xyz[k];
++						v[k] = points[k];
+ 
+ 					for (k=0; k<3;k++)
+@@ -3368,5 +3367,5 @@ qboolean loadMd5Replacement(qmodel_t* mod, char	*path)
+ 		if (md5buffer)
+ 		{
+-			qboolean result = Mod_LoadMD5MeshModel (mod, md5buffer);
++			qboolean result = Mod_LoadMD5MeshModel (mod, md5buffer, com_filesize);
+ 			free (md5buffer);
+ 			return result;
+@@ -3613,5 +3612,5 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 	Mod_SetExtraFlags (mod); //johnfitz
+ 
+-	Mod_CalcAliasBounds (pheader); //johnfitz
++	Mod_CalcAliasBounds (pheader, NULL); //johnfitz
+ 
+ 	//
+@@ -3891,20 +3890,33 @@ static qboolean MD5_ParseCheck(const char *s, const char **buffer)
+ 	return true;
+ }
++static void MD5_ParseNumber(const char **buffer, qboolean valid)
++{
++	if (valid)
++		*buffer = COM_Parse(*buffer);
++	else
++	{
++		q_strlcpy (com_token, "a bad number", sizeof (com_token));
++		*buffer = NULL;
++	}
++}
+ static size_t MD5_ParseUInt(const char **buffer)
+ {
+-	size_t i = strtoull(com_token, NULL, 0);
+-	*buffer = COM_Parse(*buffer);
++	char *end;
++	size_t i = strtoull(com_token, &end, 10);
++	MD5_ParseNumber (buffer, *com_token >= '0' && *com_token <= '9' && !*end);
+ 	return i;
+ }
+ static long MD5_ParseSInt(const char **buffer)
+ {
+-	long i = strtol(com_token, NULL, 0);
+-	*buffer = COM_Parse(*buffer);
++	char *end;
++	long i = strtol(com_token, &end, 10);
++	MD5_ParseNumber (buffer, *com_token && !*end);
+ 	return i;
+ }
+-static double MD5_ParseFloat(const char **buffer)
++static float MD5_ParseFloat(const char **buffer)
+ {
+-	double i = strtod(com_token, NULL);
+-	*buffer = COM_Parse(*buffer);
++	char *end;
++	float i = strtof(com_token, &end);
++	MD5_ParseNumber (buffer, *com_token && !*end && isfinite(i));
+ 	return i;
+ }
+@@ -3920,6 +3932,6 @@ static double MD5_ParseFloat(const char **buffer)
+ typedef struct
+ {
+-	size_t firstweight;
+-	unsigned int count;
++	size_t firstweight, count;
++	float st[2];
+ } md5vertinfo_t;
+ typedef struct
+@@ -3996,72 +4008,59 @@ static void Matrix3x4_Invert_Simple (const float *in1, float *out)
+ }
+ 
+-static qboolean MD5_BakeInfluences(const char *fname, bonepose_t *outposes, iqmvert_t *vert, md5vertinfo_t *vinfo, md5weightinfo_t *weight, size_t numverts, size_t numweights)
++static qboolean MD5_BakeInfluences(const char *fname, const bonepose_t *bindposes, byte *vert, size_t influences, vec3_t *xyz, const md5vertinfo_t *vinfo, const md5weightinfo_t *weight, size_t numverts, size_t numweights)
+ {
+-	size_t v, i, lowidx, k;
+-	md5weightinfo_t *w;
++	size_t v, i, k, slot, maxinfluences = 0;
+ 	vec3_t pos;
+-	float lowval, scale;
+-	unsigned int maxinfluences = 0;
+-	float scaleimprecision = 1;
+-	for (v = 0; v < numverts; v++, vert++, vinfo++)
++	float scale;
++	for (v = 0; v < numverts; v++, vert += IW_BoneVertSize (influences), vinfo++)
+ 	{
+-		// unquantized weights
+-		float weights[countof (vert->weight)];
+-		memset (weights, 0, sizeof (weights));
+-
+-		//st were already loaded
+-		//norm will need to be calculated after we have xyz info
+-		vert->xyz[0] = vert->xyz[1] = vert->xyz[2] = 0;
+-		vert->idx[0] = vert->idx[1] = vert->idx[2] = vert->idx[3] = 0;
+-
+-		if (vinfo->firstweight + vinfo->count > numweights)
++		const md5weightinfo_t *w;
++		float (*points)[4] = (float (*)[4]) vert;
++		byte *joints = vert + IW_BoneVertSize (influences) - influences;
++		if (vinfo->firstweight > numweights || vinfo->count > numweights - vinfo->firstweight)
+ 			MD5ERROR ("%s: weight index out of bounds\n", fname);
+-		if (maxinfluences < vinfo->count)
+-			maxinfluences = vinfo->count;
++		maxinfluences = q_max(maxinfluences, vinfo->count);
+ 		w = weight + vinfo->firstweight;
++
++		memcpy (points[influences], vinfo->st, sizeof (vinfo->st));
+ 		for (i = 0; i < vinfo->count; i++, w++)
+ 		{
+-			Matrix3x4_RM_Transform4(outposes[w->bone].mat, w->pos, pos);
+-			VectorAdd(vert->xyz, pos, vert->xyz);
+-
+-			if (i < countof(weights))
+-			{
+-				weights[i] = w->pos[3];
+-				vert->idx[i] = w->bone;
+-			}
+-			else
++			slot = i;
++			if (i >= influences)
+ 			{
+-				//obnoxious code to find the lowest of the current possible bone indexes.
+-				lowval = weights[0];
+-				lowidx = 0;
+-				for (k = 1; k < countof(weights); k++)
+-					if (weights[k] < lowval)
+-					{
+-						lowval = weights[k];
+-						lowidx = k;
+-					}
+-				if (weights[lowidx] < w->pos[3])
+-				{	//found a lower/unset weight, replace it.
+-					weights[lowidx] = w->pos[3];
+-					vert->idx[lowidx] = w->bone;
+-				}
++				for (slot = 0, k = 1; k < influences; k++)
++					if (points[k][3] < points[slot][3])
++						slot = k;
++				if (points[slot][3] >= w->pos[3])
++					continue;
+ 			}
++			memcpy (points[slot], w->pos, sizeof (w->pos));
++			joints[slot] = w->bone;
+ 		}
+ 
+ 		//normalize in case we dropped some weights.
+-		scale = weights[0] + weights[1] + weights[2] + weights[3];
+-		if (scale>0)
++		for (scale = 0, k = 0; k < influences; k++)
++			scale += points[k][3];
++		if (scale > 0)
+ 		{
+-			if (scaleimprecision < scale)
+-				scaleimprecision = scale;
+-			scale = 255.f/scale;
+-			for (k = 0; k < countof(vert->weight); k++)
+-				vert->weight[k] = (int) (weights[k] * scale);
++			scale = 1 / scale;
++			for (k = 0; k < influences * 4; k++)
++				points[k / 4][k % 4] *= scale;
+ 		}
+ 		else	//something bad...
+-			vert->weight[0] = 255, vert->weight[1] = vert->weight[2] = vert->weight[3] = 0;
++		{
++			memset (points, 0, influences * sizeof (*points));
++			points[0][3] = 1;
++		}
++
++		VectorCopy (vec3_origin, xyz[v]);
++		for (k = 0; k < influences; k++)
++		{
++			Matrix3x4_RM_Transform4 (bindposes[joints[k]].mat, points[k], pos);
++			VectorAdd (xyz[v], pos, xyz[v]);
++		}
+ 	}
+-	if (maxinfluences > countof(vert->weight))
+-		Con_DWarning("%s uses up to %u influences per vertex (weakest: %g)\n", fname, maxinfluences, scaleimprecision);
++	if (maxinfluences > influences)
++		Con_DWarning("%s uses up to %u influences per vertex\n", fname, (unsigned int)maxinfluences);
+ 	return true;
+ 
+@@ -4075,5 +4074,5 @@ static uint32_t HashVert (const vec3_t v)
+ }
+ 
+-static void MD5_ComputeNormals(iqmvert_t *vert, size_t numverts, unsigned short *indexes, size_t numindexes)
++static void MD5_ComputeNormals(signed char *normal, size_t stride, vec3_t *xyz, size_t numverts, unsigned short *indexes, size_t numindexes)
+ {
+ 	size_t			v, t, hashsize;
+@@ -4091,5 +4090,5 @@ static void MD5_ComputeNormals(iqmvert_t *vert, size_t numverts, unsigned short
+ 	for (v = 0; v < numverts; v++)
+ 	{
+-		uint32_t pos = HashVert (vert[v].xyz) % hashsize;
++		uint32_t pos = HashVert (xyz[v]) % hashsize;
+ 		uint32_t end = pos;
+ 
+@@ -4104,5 +4103,5 @@ static void MD5_ComputeNormals(iqmvert_t *vert, size_t numverts, unsigned short
+ 
+ 			t = hashmap[pos] - 1;
+-			if (VectorCompare (vert[t].xyz, vert[v].xyz))
++			if (VectorCompare (xyz[t], xyz[v]))
+ 			{
+ 				weld[v] = weld[t];
+@@ -4123,10 +4122,7 @@ static void MD5_ComputeNormals(iqmvert_t *vert, size_t numverts, unsigned short
+ 		int i1 = weld[indexes[t+1]];
+ 		int i2 = weld[indexes[t+2]];
+-		iqmvert_t *v0 = &vert[i0];
+-		iqmvert_t *v1 = &vert[i1];
+-		iqmvert_t *v2 = &vert[i2];
+ 
+-		VectorSubtract(v1->xyz, v0->xyz, d1);
+-		VectorSubtract(v2->xyz, v0->xyz, d2);
++		VectorSubtract(xyz[i1], xyz[i0], d1);
++		VectorSubtract(xyz[i2], xyz[i0], d2);
+ 		CrossProduct(d2, d1, norm);
+ 
+@@ -4136,20 +4132,16 @@ static void MD5_ComputeNormals(iqmvert_t *vert, size_t numverts, unsigned short
+ 	}
+ 
+-	for (v = 0; v < numverts; v++)
++	for (v = 0; v < numverts; v++, normal += stride)
+ 	{
+ 		if (v == weld[v])
+ 		{
+ 			VectorNormalize(normals[v]);
+-			vert[v].norm[0] = (int) (normals[v][0] * 127.f);
+-			vert[v].norm[1] = (int) (normals[v][1] * 127.f);
+-			vert[v].norm[2] = (int) (normals[v][2] * 127.f);
+-			vert[v].norm[3] = 0;
++			normal[0] = (int) (normals[v][0] * 127.f);
++			normal[1] = (int) (normals[v][1] * 127.f);
++			normal[2] = (int) (normals[v][2] * 127.f);
+ 		}
+ 		else
+ 		{
+-			vert[v].norm[0] = vert[weld[v]].norm[0];
+-			vert[v].norm[1] = vert[weld[v]].norm[1];
+-			vert[v].norm[2] = vert[weld[v]].norm[2];
+-			vert[v].norm[3] = vert[weld[v]].norm[3];
++			memcpy (normal, normal - (v - weld[v]) * stride, 3);
+ 		}
+ 	}
+@@ -4165,4 +4157,5 @@ typedef struct
+ 	const char *buffer;
+ 	char fname[MAX_QPATH];
++	size_t size;
+ 	size_t numposes;
+ 	size_t numjoints;
+@@ -4177,4 +4170,5 @@ static qboolean MD5Anim_Begin(md5animctx_t *ctx, const char *fname)
+ 	fname = ctx->fname;
+ 	ctx->animfile = (char *) COM_LoadMallocFile(fname, NULL);
++	ctx->size = com_filesize;
+ 	ctx->numposes = 0;
+ 
+@@ -4189,6 +4183,6 @@ static qboolean MD5Anim_Begin(md5animctx_t *ctx, const char *fname)
+ 		MD5EXPECT("frameRate"); /*irrelevant here*/
+ 
+-		if (ctx->numposes <= 0)
+-			MD5ERROR ("%s has no poses\n", fname);
++		if (ctx->numposes <= 0 || ctx->numposes > MAXALIASFRAMES)
++			MD5ERROR ("%s has a bad pose count\n", fname);
+ 
+ 		ctx->buffer = buffer;
+@@ -4197,37 +4191,45 @@ static qboolean MD5Anim_Begin(md5animctx_t *ctx, const char *fname)
+ 
+ error:
+-	free (ctx->animfile);
+ 	return false;
+ }
+-static qboolean MD5Anim_Load(md5animctx_t *ctx, boneinfo_t *bones, size_t numbones)
++static qboolean MD5Anim_Load(md5animctx_t *ctx, const boneinfo_t *bones, const bonepose_t *bindposes, size_t numbones)
+ {
+-	typedef struct { unsigned int flags, offset;} md5animbase_t;
++	typedef struct
++	{
++		size_t offset;
++		unsigned int flags;
++		int parent, bone;
++		vec3_t pos, quat;
++	} md5animjoint_t;
+ 	const char *fname = ctx->fname;
+-	md5animbase_t *ab = NULL;
+-	size_t rawcount;
++	md5animjoint_t *joints = NULL;
++	size_t rawcount, loaded = 0;
+ 	float *raw = NULL, *r;
+-	bonepose_t *outposes = NULL, *frameposes = NULL;
++	bonepose_t *pose;
++	bonepose_t still[MAXALIASBONES];
++	int joint_of[MAXALIASBONES], parents[MAXALIASBONES];
++	qboolean seen[MAXALIASFRAMES] = {false};
+ 	const char *buffer = COM_Parse(ctx->buffer);
+-	size_t j;
+-
+-	if (!buffer)
+-	{
+-		free(ctx->animfile);
+-		return false;
+-	}
++	size_t i, j, k;
+ 
+ 	MD5EXPECT("numAnimatedComponents");	rawcount = MD5UINT();
++	if (rawcount > ctx->size || ctx->numjoints > ctx->size / strlen("a 0 0 0(0 0 0)(0 0 0)"))
++		MD5ERROR ("%s is truncated\n", fname);
+ 
+-	if (ctx->numjoints != numbones)
+-		MD5ERROR ("%s has incorrect bone count (expected %d, found %d)\n", fname, (int)numbones, (int)ctx->numjoints);
+-
+-	raw = (float *) Z_Malloc(sizeof(*raw)*(rawcount+6));
+-	ab = (md5animbase_t *) Z_Malloc(sizeof(*ab)*ctx->numjoints);
+-
+-	ctx->posedata = outposes = (bonepose_t *) Hunk_Alloc(sizeof(*outposes)*ctx->numjoints*ctx->numposes);
+-	frameposes = (bonepose_t *) malloc (sizeof (*frameposes) * ctx->numjoints);
+-	if (!frameposes)
+-		Sys_Error ("MD5Anim_Load: out of memory (%u joints)", (unsigned int)ctx->numjoints);
++	raw = (float *) calloc(rawcount + 1, sizeof(*raw));
++	joints = (md5animjoint_t *) calloc(ctx->numjoints + 1, sizeof(*joints));
++	if (!raw || !joints)
++		MD5ERROR ("%s: out of memory\n", fname);
+ 
++	ctx->posedata = pose = (bonepose_t *) Hunk_AllocNoFill(sizeof(*pose)*numbones*(ctx->numposes + 1));
++	for (j = 0; j < numbones; j++)
++	{
++		joint_of[j] = -1;
++		if (bones[j].parent < 0)
++			still[j] = bindposes[j];
++		else
++			R_ConcatTransforms ((void *) bones[bones[j].parent].inverse.mat, (void *) bindposes[j].mat, (void *) still[j].mat);
++		pose[ctx->numposes*numbones + j] = bones[j].inverse;
++	}
+ 
+ 	MD5EXPECT("hierarchy");
+@@ -4235,19 +4237,62 @@ static qboolean MD5Anim_Load(md5animctx_t *ctx, boneinfo_t *bones, size_t numbon
+ 	for (j = 0; j < ctx->numjoints; j++)
+ 	{
+-		//validate stuff
+-		if (strcmp(bones[j].name, com_token))
+-			MD5ERROR ("%s: bone %s was renamed\n", fname, bones[j].name);
++		char name[countof(bones->name)];
++		qboolean known = false;
++		size_t flags, count = 0;
++		long parent;
++
++		q_strlcpy(name, com_token, sizeof(name));
+ 		buffer = COM_Parse(buffer);
+-		if (bones[j].parent != MD5SINT())
+-			MD5ERROR ("%s: bone %s has wrong parent\n", fname, bones[j].name);
+-		//new info
+-		ab[j].flags = MD5UINT();
+-		if (ab[j].flags & ~63)
+-			MD5ERROR ("%s: bone %s has unsupported flags\n", fname, bones[j].name);
+-		ab[j].offset = MD5UINT();
+-		if (ab[j].offset > rawcount+6)
+-			MD5ERROR ("%s: bone %s has bad offset\n", fname, bones[j].name);
++		parent = MD5SINT();
++		if (parent < -1 || parent >= (long)j)
++			MD5ERROR ("%s: bone %s has a bad parent\n", fname, name);
++		flags = MD5UINT();
++		if (flags & ~(size_t)63)
++			MD5ERROR ("%s: bone %s has unsupported flags\n", fname, name);
++		for (k = 0; k < 6; k++)
++			count += flags >> k & 1;
++		joints[j].offset = MD5UINT();
++		if (joints[j].offset > rawcount || count > rawcount - joints[j].offset)
++			MD5ERROR ("%s: bone %s has bad offset\n", fname, name);
++		joints[j].parent = parent;
++		joints[j].flags = flags;
++		joints[j].bone = -1;
++
++		for (k = 0; k < numbones && joints[j].bone < 0; k++)
++		{
++			i = (j + k) % numbones;
++			if (strcmp(bones[i].name, name))
++				continue;
++			known = true;
++			if (joint_of[i] < 0)
++			{
++				joint_of[i] = j;
++				joints[j].bone = i;
++			}
++		}
++		if (known && joints[j].bone < 0)
++			MD5ERROR ("%s: bone %s is duplicated\n", fname, name);
+ 	}
+ 	MD5EXPECT("}");
++
++	for (j = 0; j < numbones; j++)
++	{
++		int parent = bones[j].parent;
++		parents[j] = parent < 0 || joint_of[parent] >= 0 ? parent : parents[parent];
++	}
++	for (j = 0; j < ctx->numjoints; j++)
++	{
++		int parent = joints[j].parent;
++		if (joints[j].bone < 0)
++			continue;
++		if (parent >= 0 && joints[parent].bone < 0)
++			MD5ERROR ("%s: bone %s has an unknown parent\n", fname, bones[joints[j].bone].name);
++		if (parents[joints[j].bone] != (parent < 0 ? -1 : joints[parent].bone))
++			MD5ERROR ("%s: bone %s has wrong parent\n", fname, bones[joints[j].bone].name);
++	}
++	for (j = 0; j < numbones; j++)
++		if (joint_of[j] < 0)
++			parents[j] = bones[j].parent;
++
+ 	MD5EXPECT("bounds");
+ 	MD5EXPECT("{");
+@@ -4269,15 +4314,16 @@ static qboolean MD5Anim_Load(md5animctx_t *ctx, boneinfo_t *bones, size_t numbon
+ 	MD5EXPECT("baseframe");
+ 	MD5EXPECT("{");
+-	while(MD5CHECK("("))
++	for (j = 0; j < ctx->numjoints; j++)
+ 	{
+-		MD5IGNORE();
+-		MD5IGNORE();
+-		MD5IGNORE();
++		MD5EXPECT("(");
++		joints[j].pos[0] = MD5FLOAT();
++		joints[j].pos[1] = MD5FLOAT();
++		joints[j].pos[2] = MD5FLOAT();
+ 		MD5EXPECT(")");
+ 
+ 		MD5EXPECT("(");
+-		MD5IGNORE();
+-		MD5IGNORE();
+-		MD5IGNORE();
++		joints[j].quat[0] = MD5FLOAT();
++		joints[j].quat[1] = MD5FLOAT();
++		joints[j].quat[2] = MD5FLOAT();
+ 		MD5EXPECT(")");
+ 	}
+@@ -4289,24 +4335,31 @@ static qboolean MD5Anim_Load(md5animctx_t *ctx, boneinfo_t *bones, size_t numbon
+ 		if (idx >= ctx->numposes)
+ 			MD5ERROR ("%s: invalid pose index %d (max=%d)\n", fname, (int)idx, (int)ctx->numposes);
++		if (seen[idx])
++			MD5ERROR ("%s: pose %d is repeated\n", fname, (int)idx);
++		seen[idx] = true;
+ 		MD5EXPECT("{");
+ 		for (j = 0; j < rawcount; j++)
+ 			raw[j] = MD5FLOAT();
+ 		MD5EXPECT("}");
++		loaded++;
+ 
+ 		//okay, we have our raw info, unpack the actual bone info.
+ 		for (j = 0; j < ctx->numjoints; j++)
+ 		{
+-			bonepose_t local;
+-			vec3_t pos = {0,0,0};
++			vec3_t pos;
+ 			static vec3_t scale = {1,1,1};
+-			vec4_t quat = {0,0,0};
+-			r = raw + ab[j].offset;
+-			if (ab[j].flags & 1)	pos[0] = *r++;
+-			if (ab[j].flags & 2)	pos[1] = *r++;
+-			if (ab[j].flags & 4)	pos[2] = *r++;
++			vec4_t quat;
++			if (joints[j].bone < 0)
++				continue;
++			VectorCopy (joints[j].pos, pos);
++			VectorCopy (joints[j].quat, quat);
++			r = raw + joints[j].offset;
++			if (joints[j].flags & 1)	pos[0] = *r++;
++			if (joints[j].flags & 2)	pos[1] = *r++;
++			if (joints[j].flags & 4)	pos[2] = *r++;
+ 
+-			if (ab[j].flags & 8)	quat[0] = *r++;
+-			if (ab[j].flags & 16)	quat[1] = *r++;
+-			if (ab[j].flags & 32)	quat[2] = *r++;
++			if (joints[j].flags & 8)	quat[0] = *r++;
++			if (joints[j].flags & 16)	quat[1] = *r++;
++			if (joints[j].flags & 32)	quat[2] = *r++;
+ 
+ 			quat[3] = 1 - DotProduct(quat,quat);
+@@ -4315,29 +4368,29 @@ static qboolean MD5Anim_Load(md5animctx_t *ctx, boneinfo_t *bones, size_t numbon
+ 			quat[3] = -sqrt(quat[3]);
+ 
+-			GenMatrixPosQuat4Scale(pos, quat, scale, local.mat);
++			GenMatrixPosQuat4Scale(pos, quat, scale, pose[idx*numbones + joints[j].bone].mat);
++		}
++	}
++	if (loaded < ctx->numposes)
++		MD5ERROR ("%s has %d of %d poses\n", fname, (int)loaded, (int)ctx->numposes);
+ 
+-			if (bones[j].parent < 0)
+-				frameposes[j] = local;
++	for (i = 0; i < ctx->numposes; i++, pose += numbones)
++	{
++		for (j = 0; j < numbones; j++)
++		{
++			bonepose_t local = joint_of[j] < 0 ? still[j] : pose[j];
++			if (parents[j] < 0)
++				pose[j] = local;
+ 			else
+-				R_ConcatTransforms ((void *) frameposes[bones[j].parent].mat, (void *) local.mat, (void *) frameposes[j].mat);
++				R_ConcatTransforms ((void *) pose[parents[j]].mat, (void *) local.mat, (void *) pose[j].mat);
+ 		}
+-
+-		for (j = 0; j < ctx->numjoints; j++)
+-			R_ConcatTransforms ((void *) frameposes[j].mat, (void *) bones[j].inverse.mat, (void *) outposes[idx*ctx->numjoints + j].mat);
+ 	}
+ 
+-	Z_Free(raw);
+-	Z_Free(ab);
+-	free(frameposes);
+-	free(ctx->animfile);
++	free(raw);
++	free(joints);
+ 	return true;
+ 
+ error:
+-	if (raw)
+-		Z_Free(raw);
+-	if (ab)
+-		Z_Free(ab);
+-	free(frameposes);
+-	free(ctx->animfile);
++	free(raw);
++	free(joints);
+ 	return false;
+ }
+@@ -4414,9 +4467,8 @@ static void Mod_LoadMD5Skins (qmodel_t *mod, aliashdr_t *surf, const char *shade
+ }
+ 
+-static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
++static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer, size_t size)
+ {
+ 	const char			*fname = mod->name;
+ 	unsigned short		*poutindexes;
+-	iqmvert_t			*poutvert;
+ 	int					start, end, total;
+ 	aliashdr_t			*outhdr = NULL, *surf;
+@@ -4430,5 +4482,7 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 	md5vertinfo_t		*vinfo = NULL;
+ 	md5weightinfo_t		*weight = NULL;
+-	size_t				numweights;
++	byte				*verts;
++	float				*points = NULL;
++	size_t				numverts, numtris, numweights, stride, totalverts = 0, totaltris = 0;
+ 
+ 	md5animctx_t		anim = {NULL};
+@@ -4445,12 +4499,12 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 	MD5EXPECT("numMeshes");	nummeshes = MD5UINT();
+ 
+-	if (numjoints <= 0)
+-		MD5ERROR ("%s has no bones\n", mod->name);
+-	if (nummeshes <= 0)
+-		MD5ERROR ("%s has no meshes\n", mod->name);
++	if (numjoints <= 0 || numjoints > MAXALIASBONES)
++		MD5ERROR ("%s has a bad bone count\n", mod->name);
++	if (nummeshes <= 0 || nummeshes > MAXALIASMESHES)
++		MD5ERROR ("%s has a bad mesh count\n", mod->name);
+ 
+ 	if (strcmp(com_token, "joints")) MD5ERROR ("Mod_LoadMD5MeshModel(%s): Expected \"%s\"\n", fname, "joints");
+ 	if (!MD5Anim_Begin(&anim, fname))
+-		return false;
++		goto error;
+ 
+ 	if (anim.numposes <= 0)
+@@ -4470,8 +4524,10 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 		static vec3_t scale = {1,1,1};
+ 		vec4_t quat;
++		long parent;
+ 		q_strlcpy(outbones[j].name, com_token, sizeof(outbones[j].name));	buffer = COM_Parse(buffer);
+-		outbones[j].parent = MD5SINT();
+-		if (outbones[j].parent < -1 || outbones[j].parent >= (int)numjoints)
+-			MD5ERROR ("%s: bone index %d out of bounds (max=%d)\n", fname, outbones[j].parent, (int)numjoints);
++		parent = MD5SINT();
++		if (parent < -1 || parent >= (long)j)
++			MD5ERROR ("%s: bone %s has a bad parent\n", fname, outbones[j].name);
++		outbones[j].parent = parent;
+ 		MD5EXPECT("(");
+ 		pos[0] = MD5FLOAT();
+@@ -4494,5 +4550,5 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 
+ 	if (strcmp(com_token, "}")) MD5ERROR ("Mod_LoadMD5MeshModel(%s): Expected \"%s\"\n", fname, "}");
+-	if (!MD5Anim_Load(&anim, outbones, numjoints))
++	if (!MD5Anim_Load(&anim, outbones, outposes, numjoints))
+ 		goto error;
+ 	buffer = COM_Parse(buffer);
+@@ -4539,23 +4595,33 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 		buffer = COM_Parse(buffer);
+ 		MD5EXPECT("numverts");
+-		surf->numverts_vbo = surf->numverts = MD5UINT();
+-
+-		vinfo = (md5vertinfo_t *) Z_Malloc(sizeof(*vinfo)*surf->numverts);
+-		poutvert = (iqmvert_t *) Hunk_Alloc(sizeof(*poutvert)*surf->numverts);
+-		surf->vertexes = (byte*)poutvert-(byte*)surf;
++		numverts = MD5UINT();
++		if (numverts < 1 || numverts >= 65535 - totalverts)
++			MD5ERROR ("%s has a bad vertex count\n", fname);
++		surf->numverts_vbo = surf->numverts = numverts;
++		surf->numinfluences = 4;
++
++		vinfo = (md5vertinfo_t *) calloc(numverts, sizeof(*vinfo));
++		if (!vinfo)
++			MD5ERROR ("%s: out of memory\n", fname);
+ 		while (MD5CHECK("vert"))
+ 		{
+ 			size_t idx = MD5UINT();
+-			if (idx >= (size_t)surf->numverts)
++			if (idx >= numverts)
+ 				MD5ERROR ("%s: vertex index %d out of bounds (max=%d)\n", fname, (int)idx, surf->numverts);
+ 			MD5EXPECT("(");
+-			poutvert[idx].st[0] = MD5FLOAT();
+-			poutvert[idx].st[1] = MD5FLOAT();
++			vinfo[idx].st[0] = MD5FLOAT();
++			vinfo[idx].st[1] = MD5FLOAT();
+ 			MD5EXPECT(")");
+ 			vinfo[idx].firstweight = MD5UINT();
+ 			vinfo[idx].count = MD5UINT();
++			if (vinfo[idx].count > 4)
++				surf->numinfluences = 8;
+ 		}
+ 		MD5EXPECT("numtris");
+-		surf->numtris = MD5UINT();
++		numtris = MD5UINT();
++		if (numtris < 1 || numtris > size / strlen("tri 0 0 0 0") - totaltris)
++			MD5ERROR ("%s has a bad triangle count\n", fname);
++		totaltris += numtris;
++		surf->numtris = numtris;
+ 		surf->numindexes = surf->numtris*3;
+ 		poutindexes = (unsigned short *) Hunk_Alloc(sizeof(*poutindexes)*surf->numindexes);
+@@ -4579,5 +4645,9 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 		MD5EXPECT("numweights");
+ 		numweights = MD5UINT();
+-		weight = (md5weightinfo_t *) Z_Malloc(sizeof(*weight)*numweights);
++		if (numweights < 1 || numweights > size / strlen("weight 0 0 0(0 0 0)"))
++			MD5ERROR ("%s has a bad weight count\n", fname);
++		weight = (md5weightinfo_t *) calloc(numweights, sizeof(*weight));
++		if (!weight)
++			MD5ERROR ("%s: out of memory\n", fname);
+ 		while (MD5CHECK("weight"))
+ 		{
+@@ -4597,11 +4667,18 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 		}
+ 		//so make it gpu-friendly.
+-		if (!MD5_BakeInfluences(fname, outposes, poutvert, vinfo, weight, surf->numverts, numweights))
++		stride = IW_BoneVertSize (surf->numinfluences);
++		verts = (byte *) Hunk_Alloc (stride*numverts);
++		surf->vertexes = verts - (byte *)surf;
++		Vec_Grow ((void **)&points, sizeof(vec3_t), totalverts + numverts);
++		if (!MD5_BakeInfluences(fname, outposes, verts, surf->numinfluences, (vec3_t *)points + totalverts, vinfo, weight, numverts, numweights))
+ 			goto error;
+ 		//and now make up the normals that the format lacks. we'll still probably have issues from seams, but then so did qme, so at least its faithful... :P
+-		MD5_ComputeNormals(poutvert, surf->numverts, poutindexes, surf->numindexes);
++		MD5_ComputeNormals((signed char *)verts + stride - surf->numinfluences - 4, stride, (vec3_t *)points + totalverts, numverts, poutindexes, surf->numindexes);
++		totalverts += numverts;
+ 
+-		Z_Free(weight);
+-		Z_Free(vinfo);
++		free (weight);
++		free (vinfo);
++		weight = NULL;
++		vinfo = NULL;
+ 
+ 		MD5EXPECT("}");
+@@ -4615,5 +4692,7 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 	mod->type = mod_alias;
+ 
+-	Mod_CalcAliasBounds (outhdr); //johnfitz
++	Mod_CalcAliasBounds (outhdr, points); //johnfitz
++	VEC_FREE (points);
++	free (anim.animfile);
+ 
+ 	// Load textures after parsing and validation to avoid having to free them on error
+@@ -4640,4 +4719,8 @@ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer)
+ 
+ error:
++	free (weight);
++	free (vinfo);
++	free (anim.animfile);
++	VEC_FREE (points);
+ 	VEC_FREE (shaders);
+ 	Hunk_FreeToLowMark (start);
+@@ -5349,5 +5432,5 @@ static qboolean Mod_LoadMD3Model (qmodel_t* mod, const char* buffer, size_t size
+ 
+ 	Mesh_LoadVertexBuffer (mod, mainhdr);
+-	Mod_CalcAliasBounds (mainhdr);
++	Mod_CalcAliasBounds (mainhdr, NULL);
+ 
+ 	end = Hunk_LowMark ();
+diff --git a/Quake/gl_model.h b/Quake/gl_model.h
+index 7478e49..9d813fa 100644
+--- a/Quake/gl_model.h
++++ b/Quake/gl_model.h
+@@ -323,11 +323,12 @@ typedef struct {
+ 	intptr_t			nextsurface;		//spike
+ 	int					numbones;			//spike -- for iqm
++	int					numinfluences;
+ 	intptr_t			boneinfo;			//spike -- for iqm, boneinfo_t[numbones]
+ 	intptr_t			bindpose;			//      -- for iqm, bonepose_t[numbones]
+-	intptr_t			boneposedata;		//spike -- for iqm, bonepose_t[numboneposes*numbones]
++	intptr_t			boneposedata;
+ 	enum
+ 	{
+ 		PV_QUAKE1,		//trivertx_t
+-		PV_IQM,			//iqmvert_t
++		PV_IQM,
+ 		PV_MD3
+ 	} poseverttype;	//spike
+@@ -340,12 +341,4 @@ typedef struct {
+ static inline aliashdr_t *Mod_NextSurface (aliashdr_t *hdr) { return hdr->nextsurface ? (aliashdr_t*)((byte*)hdr + hdr->nextsurface) : NULL; }
+ 
+-typedef struct
+-{
+-	float		xyz[3];
+-	int8_t		norm[4];
+-	float		st[2];
+-	uint8_t		weight[4];
+-	uint8_t		idx[4];
+-} iqmvert_t;
+ typedef struct
+ {
+@@ -366,4 +359,6 @@ typedef struct
+ #define	MAXALIASVERTS_QS	2000 //johnfitz -- was 1024
+ #define	MAXALIASFRAMES		1024 //spike -- was 256
++#define	MAXALIASBONES		256
++#define	MAXALIASMESHES		256
+ #define	MAXALIASTRIS_QS		4096 //ericw -- was 2048
+ extern	aliashdr_t			*pheader;
