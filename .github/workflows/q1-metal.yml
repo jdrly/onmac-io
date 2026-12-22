@@ -107,6 +107,10 @@ jobs:
             ~/.cache/q1-metal/deps
             ~/.cache/q1-metal/downloads
           key: deps-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
+          restore-keys: deps-${{ steps.build.outputs.key }}-
+      - name: Drop installed dependencies built from other settings
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: rm -rf ~/.cache/q1-metal/deps
       - name: Cache compiler outputs
         id: ccache
         uses: actions/cache@v4
@@ -283,6 +287,10 @@ jobs:
             ~/.cache/q1-metal/downloads
             ~/.cache/q1-metal/vcpkg-cache
           key: deps-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
+          restore-keys: deps-${{ steps.build.outputs.key }}-
+      - name: Drop installed dependencies built from other settings
+        if: needs.scope.outputs.launcher != 'true' && steps.deps.outputs.cache-hit != 'true'
+        run: rm -rf ~/.cache/q1-metal/deps
       - name: Cache compiler outputs
         id: ccache
         if: needs.scope.outputs.launcher != 'true'
@@ -337,25 +345,31 @@ jobs:
           name: legal
           path: ${{ runner.temp }}/legal
           if-no-files-found: error
-      - name: Stage QuakeNative.app (default checkout, shared, and pack) and run codesign/linkage/zero-leakage audits
+      - name: Stage both engines (default checkout, shared, app, and QuakeWorld-only pack), relocate the bundles, run codesign/linkage/zero-leakage audits and start each engine
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
-          Q1M_BUNDLE=shared Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
+          Q1M_BUNDLE=shared Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
           Q1M_BUNDLE=pack Q1M_APP="$RUNNER_TEMP/pack/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-pack.out"
+          Q1M_BUNDLE=app Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/app/Quake Native.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-app.out"
+          moved="$RUNNER_TEMP/moved here"
+          mkdir "$moved"
+          mv "$RUNNER_TEMP"/{shared,pack,app} "$moved/"
           for bundle in \
             "work/q1-metal/QuakeNative.app" \
-            "$RUNNER_TEMP/shared/QuakeNative.app" \
-            "$RUNNER_TEMP/pack/QuakeNative.app"; do
+            "$moved/shared/QuakeNative.app" \
+            "$moved/app/Quake Native.app" \
+            "$moved/pack/QuakeNative.app"; do
             zsh scripts/q1-metal.zsh check "$bundle"
             for exe in "$bundle"/Contents/MacOS/*; do
               case "${exe##*/}" in
                 launch|FirstStart|ezquake) ;;
+                ironwail) test "$bundle" != "$moved/pack/QuakeNative.app" ;;
                 *) echo "Unexpected executable $exe" >&2; exit 1 ;;
               esac
             done
             codesign --verify --deep --strict "$bundle"
-            for bin in "$bundle"/Contents/MacOS/* \
+            for bin in "$bundle"/Contents/MacOS/* "$bundle"/Contents/Helpers/* \
               "$bundle/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" \
               "$bundle/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
               "$bundle/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater"; do
@@ -365,24 +379,41 @@ jobs:
               if test "$(basename "$bin")" = "FirstStart"; then
                 ! LC_ALL=C grep -a -F -e "/home/runner" -e "$GITHUB_WORKSPACE" -e "$HOME/" "$bin" || exit 1
                 test -z "$(LC_ALL=C grep -a -oE '/Users/[A-Za-z0-9._-]+/' "$bin" | grep -vxF '/Users/you/' || true)"
-              elif [[ "$bin" == *"/Contents/MacOS/"* ]]; then
+              elif [[ "$bin" == *"/Contents/MacOS/"* || "$bin" == *"/Contents/Helpers/"* ]]; then
                 ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" "$bin" || exit 1
               fi
             done
             ! nm -m "$bundle/Contents/MacOS/ezquake" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE ' _glConfig($| )' || exit 1
             ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
-              "$bundle/Contents/Resources/q1mtl.metallib" "$bundle/Contents/Info.plist" "$bundle/Contents/Resources/VERSION" || exit 1
+              "$bundle"/Contents/Resources/*.metallib "$bundle/Contents/Info.plist" "$bundle/Contents/Resources/VERSION" || exit 1
           done
-          for bundle in "$RUNNER_TEMP/shared/QuakeNative.app" "$RUNNER_TEMP/pack/QuakeNative.app"; do
+          for bundle in "$moved/shared/QuakeNative.app" "$moved/app/Quake Native.app" "$moved/pack/QuakeNative.app"; do
+            zsh ../shared/scripts/check-bundle.zsh "$bundle"
             ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
-              "$bundle/Contents/Resources/launcher.conf" || exit 1
+              "$bundle"/Contents/Resources/launcher*.conf || exit 1
             if test -f "$bundle/Contents/Resources/first-start.conf"; then
               ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
                 "$bundle/Contents/Resources/first-start.conf" || exit 1
             fi
           done
-          test ! -e "$RUNNER_TEMP/pack/QuakeNative.app/Contents/MacOS/FirstStart"
-          test ! -e "$RUNNER_TEMP/pack/QuakeNative.app/Contents/Frameworks/Sparkle.framework"
+          for f in MacOS/FirstStart MacOS/ironwail Helpers Frameworks Resources/iwmtl.metallib Resources/launcher-qw.conf Resources/launcher-sp.conf; do
+            test ! -e "$moved/pack/QuakeNative.app/Contents/$f"
+          done
+          refuses() {
+            local says="$1" bad="$RUNNER_TEMP/bad.app"
+            local bin="$bad/Contents/$2"
+            shift 2
+            rm -rf "$bad"
+            ditto "$moved/app/Quake Native.app" "$bad"
+            "$@" "$bin"
+            codesign --force --sign - "$bin"
+            codesign --force --sign - "$bad"
+            ! zsh scripts/q1-metal.zsh check "$bad" > "$RUNNER_TEMP/bad.out" 2>&1 || exit 1
+            grep -F "$says" "$RUNNER_TEMP/bad.out" || { cat "$RUNNER_TEMP/bad.out"; exit 1; }
+          }
+          refuses "ironwail links non-system library" MacOS/ironwail install_name_tool -change /usr/lib/libcurl.4.dylib /opt/x/libcurl.dylib
+          refuses "q1-sp has an rpath outside the bundle" Helpers/q1-sp install_name_tool -add_rpath /opt/x
+          python3 -B tools/test-q1-launch.py "$moved/app/Quake Native.app" work/q1-metal/bin/mkq1fixture
           test -z "$(git status --porcelain -- ../shared/applauncher/)"
           test ! -e work/q1
           bash scripts/q1-ci.sh pass qw-staging "$SECONDS"
@@ -458,12 +489,13 @@ jobs:
             cat "$RUNNER_TEMP/q1m-timedemo-macos.out"
             echo "--- restart-test ---"
             cat "$RUNNER_TEMP/q1m-restart-macos.out"
-            echo "--- bundle install (checkout / shared / pack) ---"
+            echo "--- bundle install (checkout / shared / pack / app) ---"
             cat "$RUNNER_TEMP/q1m-install-checkout.out"
             cat "$RUNNER_TEMP/q1m-install-shared.out"
             cat "$RUNNER_TEMP/q1m-install-pack.out"
+            cat "$RUNNER_TEMP/q1m-install-app.out"
             echo "--- otool -L ---"
-            otool -L work/q1-metal/QuakeNative.app/Contents/MacOS/ezquake
+            otool -L work/q1-metal/QuakeNative.app/Contents/MacOS/{ezquake,ironwail}
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report cache hits

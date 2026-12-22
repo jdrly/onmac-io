@@ -76,7 +76,7 @@ zsh scripts/q1-metal.zsh build
 Q1N_SWIFT6=1 zsh app/build.zsh --render work/q1-firststart-renders
 zsh app/test-handover.zsh
 
-# Stage QuakeNative.app (macOS arm64: Quake Native, cz.jandrly.quakenative, Liquid Glass AppIcon, compiled Game Mode applauncher, Q1Native FirstStart, q1mtl.metallib, strip, codesign & audits)
+# Stage QuakeNative.app (macOS arm64: Quake Native, cz.jandrly.quakenative, Liquid Glass AppIcon, compiled Game Mode applauncher, Q1Native FirstStart, ezQuake + q1mtl.metallib, Ironwail + iwmtl.metallib + q1-sp, strip, codesign & audits). pack holds only ezQuake
 zsh scripts/q1-metal.zsh install
 Q1M_BUNDLE=shared zsh scripts/q1-metal.zsh install
 Q1M_BUNDLE=pack zsh scripts/q1-metal.zsh install
@@ -163,8 +163,13 @@ Renderer checks use a short temporary directory because ezQuake truncates long s
 Full also stages and audits the app on macOS. The separate play test needs network access.
 
 With matching settings, inputs and a valid ad hoc signature, `install --fast` copies
-the app (APFS clone where available), replaces ezquake, q1mtl.metallib and VERSION,
+the app (APFS clone where available), replaces both engines, their metallibs and VERSION,
 signs and audits before replacing the old app. Otherwise it runs the full install.
+
+Every bundle but `pack` has two applauncher profiles. `launcher.conf` holds what they
+share and lists `qw` first, so a plain start is QuakeWorld. `launcher-qw.conf` starts
+ezQuake, `launcher-sp.conf` starts Ironwail through `q1-sp`
+([`tools/README.md`](../tools/README.md)). `pack` has one flat `launcher.conf`.
 
 ### Clean build timings
 

@@ -1,6 +1,6 @@
 # Ironwail client boot
 
-I run [Ironwail v0.8.2](https://github.com/andrei-drexler/ironwail/tree/1eabd0df21130e55d94496c7af177e2dcbed75df) on a Metal 3 device layer on macOS and on a recording renderer on Linux, without game data. I keep ezQuake as the only engine in QuakeNative.app.
+I run [Ironwail v0.8.2](https://github.com/andrei-drexler/ironwail/tree/1eabd0df21130e55d94496c7af177e2dcbed75df) on a Metal 3 device layer on macOS and on a recording renderer on Linux, without game data. [`q1-metal.zsh install`](../scripts/q1-metal.zsh) stages it beside ezQuake in QuakeNative.app.
 
 From `games/quake` I run the following with Git, curl, shasum, OpenSSL, Python 3, zsh, C and C++ compilers, CMake 3.28, Ninja and nm, plus ldd, readelf and the libcurl headers on Linux or the Xcode command line tools on an Apple Silicon Mac. I use ccache for the engine and SDL objects when it is installed.
 

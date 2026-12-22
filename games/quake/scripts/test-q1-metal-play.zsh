@@ -6,7 +6,7 @@ bin=${Q1M_BIN:-${Q1M_WORK:-$work/q1-metal}/bin}
 bin=${bin:A}
 [[ -x "$bin/ezquake" ]] || { print -u2 "Run scripts/q1-metal.zsh build first"; exit 1; }
 check_idle() {
-  if [[ "$(uname -s)" == Darwin ]] && pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|openq4|wine|wine64|wineserver'; then
+  if [[ "$(uname -s)" == Darwin ]] && pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|ironwail|openq4|wine|wine64|wineserver'; then
     exit 1
   fi
 }

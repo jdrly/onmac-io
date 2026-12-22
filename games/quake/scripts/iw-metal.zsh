@@ -133,6 +133,7 @@ compile_client() {
         "${platform[@]}" -DSDL_TEST=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF \
         -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
     cmake --build "$build" -j 4
+    print -r -- "ironwail $tag (${pin[1,8]}), SDL2 ${${archives[3]:t:r:r}#SDL2-}, iwmtl $(git -C "$root" rev-parse --short HEAD)" >"$build/VERSION"
 }
 
 case ${1:-} in
