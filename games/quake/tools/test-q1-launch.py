@@ -72,9 +72,9 @@ with tempfile.TemporaryDirectory(prefix="q1 launch ") as temp:
 
     for flavor, game in (("classic", "id1"), ("rerelease", "id1"), ("rerelease", "my-mod")):
         before = tree(player)
-        code, output = single(flavor, game, "-noudp")
+        code, output = single(flavor, game, "-noudp", "-noaddons")
         expect(code == 0 and "Playing registered version" in output and "staged engine ran" in output, f"{flavor}/{game} exited with {code}", output)
-        command = f"{sp.parent.parent / 'MacOS'}/../Helpers/q1-sp run {store} {flavor} {game} {app / 'MacOS/ironwail'} -fullscreen -noudp"
+        command = f"{sp.parent.parent / 'MacOS'}/../Helpers/q1-sp run {store} {flavor} {game} {app / 'MacOS/ironwail'} -fullscreen -noudp -noaddons"
         expect(output.splitlines()[0].endswith(f" {command}"), f"wrong command, wanted {command}", output)
         expect([log.name for log in logs.glob("*")] == ["q1-metal-sp.log"], "wrong logs", output)
         written = {name for name in tree(player) - before if not name.startswith(("sp/home/", f"sp/profiles/{flavor}/"))}

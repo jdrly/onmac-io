@@ -59,6 +59,7 @@ dmg="$out/Quake-Native-$version.dmg"
 source "$shared/scripts/sparkle.zsh"
 sparkle=$(sparkle_dir "$shared/.cache")
 driver="$root/scripts/q1-metal.zsh"
+unset Q1M_WINDOW Q1M_FPS Q1M_SPACE
 if [[ -n ${Q1M_PREBUILT:-} ]]; then
   export Q1M_FIRSTSTART="$root/app/.build"
 else

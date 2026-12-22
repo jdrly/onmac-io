@@ -76,7 +76,7 @@ def upgrade(box, source):
         expect("q1mtl: init complete" in output and '"4.75"' in output, f"{source}: ezQuake lost the saved settings", output)
 
     def single(app):
-        output = launch(app, APPLAUNCHER_PROFILE="sp", Q1M_SP_FLAVOR="classic", Q1M_SP_GAME="id1")
+        output = launch(app, "-noudp", "-noaddons", APPLAUNCHER_PROFILE="sp", Q1M_SP_FLAVOR="classic", Q1M_SP_GAME="id1")
         expect("Playing registered version" in output and "staged engine ran" in output, f"{source}: Ironwail did not start", output)
 
     def status(app):
