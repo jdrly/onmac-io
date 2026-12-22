@@ -120,7 +120,7 @@ conf="$app/Contents/Resources/launcher.conf"
 plist="$app/Contents/Info.plist"
 ok "checkout bundle has launch, Info.plist, PkgInfo, launcher.conf" eval '[[ -x "$app/Contents/MacOS/launch" && -f "$plist" && -f "$app/Contents/PkgInfo" && -f "$conf" ]]'
 is "checkout Info.plist CFBundleExecutable" "$(pl CFBundleExecutable "$plist")" "launch"
-is "checkout Info.plist CFBundleShortVersionString" "$(pl CFBundleShortVersionString "$plist")" "1.0.0-dev"
+is "checkout Info.plist CFBundleShortVersionString" "$(pl CFBundleShortVersionString "$plist")" "$(sed -n 's/^APP_VERSION=//p' "$repo/scripts/release/quake3-native.zsh")-dev"
 is "checkout Info.plist LSApplicationCategoryType" "$(pl LSApplicationCategoryType "$plist")" "public.app-category.action-games"
 is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "15.0"
 ok "checkout Info.plist has LSSupportsGameMode, NSHighResolutionCapable, NSDesktopFolderUsageDescription" eval '
@@ -1641,11 +1641,13 @@ ok "no leftover .q3n-mod staging directories remain after success or rejection" 
 ok "zero perl/python calls during mod-catalog and install-mod runs" test ! -e "$box/runtime.calls"
 
 rel_app="$box/release-check/Quake III Native.app"
-ok "standalone 1.0.0 release app bundle passes release_check with zero host paths and rejects forbidden binaries/art/debug/host-paths" zsh -c '
+ok "standalone release app bundle passes release_check with zero host paths and rejects forbidden binaries/art/debug/host-paths" zsh -c '
   set -euo pipefail
   repo=$1 here=$2 fs=$3 app=$4 box=$5
+  cd "$repo"
+  source scripts/release/quake3-native.zsh
   env -u Q3N_BUNDLE_ID -u Q3N_BUNDLE_NAME Q3N_BUNDLE=app Q3N_FIRSTSTART="$fs" \
-    Q3N_APP="$app" Q3N_APP_VERSION=1.0.0 \
+    Q3N_APP="$app" Q3N_APP_VERSION="$APP_VERSION" \
     Q3N_FEED_URL=https://quake3.onmac.io/appcast.xml \
     Q3N_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== \
     "$here/q3-native.zsh" bundle-conf
@@ -1658,12 +1660,10 @@ ok "standalone 1.0.0 release app bundle passes release_check with zero host path
   print -r -- "commit deadbeef" >"$app/Contents/Resources/VERSION"
   grep -q "<key>CFBundleName</key><string>Quake III Native</string>" "$app/Contents/Info.plist"
   grep -q "<key>CFBundleIdentifier</key><string>cz.jandrly.quake3onmac</string>" "$app/Contents/Info.plist"
-  grep -q "<key>CFBundleShortVersionString</key><string>1.0.0</string>" "$app/Contents/Info.plist"
-  grep -q "<key>CFBundleVersion</key><string>1.0.0</string>" "$app/Contents/Info.plist"
+  grep -qF "<key>CFBundleShortVersionString</key><string>$APP_VERSION</string>" "$app/Contents/Info.plist"
+  grep -qF "<key>CFBundleVersion</key><string>$APP_VERSION</string>" "$app/Contents/Info.plist"
   grep -q "<key>SUFeedURL</key><string>https://quake3.onmac.io/appcast.xml</string>" "$app/Contents/Info.plist"
   ! grep -q -F -e "$box" -e "$repo" -e "$HOME" "$app/Contents/Info.plist" "$app/Contents/Resources/launcher.conf" "$app/Contents/Resources/first-start.conf"
-  cd "$repo"
-  source scripts/release/quake3-native.zsh
   [[ "$(release_commit "$app")" == "deadbeef" ]]
   [[ "$(release_macho "$app" | tr "\n" ",")" == "Contents/MacOS/quake3e.aarch64,Contents/MacOS/FirstStart," ]]
   [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/quake3e.aarch64" && "$ENTITLEMENTS_APP" == "0" ]]

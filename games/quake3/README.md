@@ -15,7 +15,7 @@ Quake III Arena (and optional Team Arena) running natively on Apple Silicon macO
 
 ## Install & Setup
 
-- Download `Quake-III-Native-1.0.0.dmg` from the [quake3-v1.0.0 release](https://github.com/jdrly/onmac-io/releases/tag/quake3-v1.0.0) (signed with my Developer ID and notarized by Apple) and drag **Quake III Native** to `/Applications`.
+- Download `Quake-III-Native-1.0.1.dmg` from the [quake3-v1.0.1 release](https://github.com/jdrly/onmac-io/releases/tag/quake3-v1.0.1) (signed with my Developer ID and notarized by Apple) and drag **Quake III Native** to `/Applications`.
 - On first launch, use the SwiftUI launcher to import retail game files:
   - **Download via macOS Steam:** copies `download_depot 2200 2201` (and optional `download_depot 2350 2351` for Team Arena), opens the Steam console, validates each `.pk3` ZIP header and EOCD record, and APFS-clones clean retail paks into `~/Library/Application Support/Quakes on Mac/games/quake3/data`.
   - **Import from Steam or folder:** reads an existing `Quake 3 Arena` Steam install or any Quake III Arena folder, `baseq3` folder, or `pak0.pk3` without modifying the source.
