@@ -62,6 +62,7 @@ These components are compiled into the `ironwail` executable, the second engine 
 | `libopus` | 1.6.1 | 3-clause BSD License | `libopus.a` | `libopus-BSD.txt` |
 | `libopusfile` | 0.12 | 3-clause BSD License | `libopusfile.a` | `libopusfile-BSD.txt` |
 | `libxmp` | 4.7.4 | MIT License | `libxmp.a` | `libxmp-MIT.txt` |
+| `Pro-Wizard` | in libxmp | MIT License | libxmp sources | `prowizard-MIT.txt` |
 | `miniz` | 2.2.0, also in libxmp | MIT License | `miniz.c`, `miniz.h` | `miniz-MIT.txt` |
 | `jsmn` | in Ironwail | MIT License | `jsmn.h` | `jsmn-MIT.txt` |
 | `stb_image`, `stb_image_write`, `stb_vorbis` | 2.29, 1.07, 1.22 (in libxmp) | MIT License | `stb_image.h`, `stb_image_write.h` | `stb-MIT.txt` |
@@ -83,7 +84,7 @@ cmake work/iw-metal/build -DFETCHCONTENT_SOURCE_DIR_MPG123=/absolute/path/to/mpg
 cmake --build work/iw-metal/build --target ironwail
 ```
 
-To use the result, replace the `ironwail` executable in the app and run `codesign --force --deep --sign - <app>`.
+To use the result, replace the `ironwail` executable in the app, then sign that executable and the app, in that order, with `codesign --force --sign - <path>`.
 
 ## Brand, Artwork, Media, and Social Assets (All Rights Reserved)
 

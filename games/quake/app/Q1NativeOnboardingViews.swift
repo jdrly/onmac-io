@@ -157,6 +157,12 @@ enum Q1NativeBundleMetadata {
       filenames: ["libxmp-MIT.txt"]
     ),
     LauncherLicenseSpec(
+      id: "prowizard",
+      title: "Pro-Wizard",
+      subtitle: "MIT License",
+      filenames: ["prowizard-MIT.txt"]
+    ),
+    LauncherLicenseSpec(
       id: "miniz",
       title: "miniz",
       subtitle: "MIT License",

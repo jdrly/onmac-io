@@ -86,6 +86,7 @@ fetch() {
 
 engine_notices() {
     local to=$build/licenses quake=$src/Quake
+    rm -rf -- "$to"
     mkdir -p "$to"
     git --git-dir="$mirror" show "$pin:LICENSE.txt" >"$to/Ironwail-GPL-2.0.txt"
     sed -n '/^ \* Copyright 20/,/^ \* THE SOFTWARE\.$/{s/^ \* \{0,1\}//;p;}' "$quake/miniz.c" >"$to/miniz-MIT.txt"
