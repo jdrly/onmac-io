@@ -182,7 +182,7 @@ def check(name, shot, level, novis, oldsky, statics):
                 sys.exit(f"{name}: {title} draws unknown triangles {sorted(left)[:4]}")
         if not sure <= drawn <= maybe:
             sys.exit(f"{name}: path {batching} drew {sorted(drawn)}, expected {sorted(sure)} to {sorted(maybe)} from leaves {leaves}")
-        passes = len({title.startswith("{") for title in order})
+        passes = len({kind(title) for title in order})
         if (seen["batched"], seen["encoded"]) != ((seen["brushes"], passes) if batching else (0, seen["brushes"])):
             sys.exit(f"{name}: path {batching} encoded {seen}")
         results.append((sets, drawn))
@@ -198,19 +198,23 @@ def check(name, shot, level, novis, oldsky, statics):
     return sure
 
 
+def kind(title):
+    return 1 if title[0] == "{" else 2 if title.startswith("sky") else 3 if title[0] == "*" else 0
+
+
 def check_draws(name, draws, commands, titles, pairs, statics):
     wanted = []
     groups = [(0, [((0, 0, 0), 0)])] + [(model, places) for model, places in statics.items()]
     for model, places in groups:
         for number, (owner, title) in enumerate(titles):
-            if owner != (model or titles[0][0]) or title[0] in "*s" and title != "sign":
+            if owner != (model or titles[0][0]) :
                 continue
             image, glow = pairs[number]
-            if (glow > 0) != (title == "{glow"):
+            if (glow > 0) != (title in ("{glow", "sky1")):
                 sys.exit(f"{name}: {title} has the material pair {pairs[number]}")
             for (x, y, z), bias in places:
                 if commands[number][0]:
-                    wanted.append((image, glow, number, commands[number][2], commands[number][0], title[0] == "{", bias,
+                    wanted.append((image, glow, number, commands[number][2], commands[number][0], kind(title), 1, bias,
                                    1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z))
     actual = [tuple(draw) for draw in draws]
     if sorted(actual) != sorted(wanted) or [draw[5] for draw in actual] != sorted(draw[5] for draw in actual):

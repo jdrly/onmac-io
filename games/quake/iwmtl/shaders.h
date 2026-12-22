@@ -14,6 +14,19 @@
     X(world_cutout_fragment, Fragment) \
     X(batch_solid_fragment, Fragment) \
     X(batch_cutout_fragment, Fragment) \
+    X(world_water_fragment, Fragment) \
+    X(world_lit_water_fragment, Fragment) \
+    X(batch_water_fragment, Fragment) \
+    X(batch_lit_water_fragment, Fragment) \
+    X(sky_vertex, Vertex) \
+    X(layered_sky_fragment, Fragment) \
+    X(batch_layered_sky_fragment, Fragment) \
+    X(cube_sky_fragment, Fragment) \
+    X(windy_sky_fragment, Fragment) \
+    X(batch_cube_sky_fragment, Fragment) \
+    X(batch_windy_sky_fragment, Fragment) \
+    X(skybox_vertex, Vertex) \
+    X(skybox_fragment, Fragment) \
     X(gui_vertex, Vertex) \
     X(gui_fragment, Fragment) \
     X(present_vertex, Vertex) \

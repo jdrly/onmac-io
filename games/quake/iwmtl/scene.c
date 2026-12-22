@@ -30,6 +30,12 @@ static const entity_t *drawn[MAX_VISEDICTS + 1];
 static iw_call *calls;
 static iw_skin *skins;
 static float places[IW_LIGHTS][4];
+typedef struct {
+    iw_pass pass;
+    unsigned first, count;
+} brush_pass;
+static brush_pass passes[5];
+static unsigned pass_count;
 _Static_assert((int)IW_STYLES == MAX_LIGHTSTYLES && (int)IW_LIGHTS == MAX_DLIGHTS, "lights must match the engine");
 
 static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
@@ -151,25 +157,35 @@ static const qmodel_t *brush_model(const entity_t *entity)
 static int compare_brushes(const void *a, const void *b)
 {
     const entity_t *left = *(const entity_t **)a, *right = *(const entity_t **)b;
+    int opaque = ENTALPHA_OPAQUE(right->alpha) - ENTALPHA_OPAQUE(left->alpha);
+    if (opaque)
+        return opaque;
     if (left->model != right->model)
         return left->model < right->model ? -1 : 1;
     if (left->frame != right->frame)
         return left->frame < right->frame ? -1 : 1;
+    if (left->alpha != right->alpha)
+        return left->alpha < right->alpha ? -1 : 1;
     return (left > right) - (left < right);
 }
 
-static int add_brushes(void)
+static int add_brushes(int *opaque)
 {
     int count = 0;
-    if (cl.worldmodel->texofs[TEXTYPE_SKY])
+    if (cl.worldmodel->texofs[TEXTYPE_COUNT])
         drawn[count++] = cl_entities;
     int first = count;
+    *opaque = count;
     for (int i = 0; i < cl_numvisedicts; ++i) {
         const entity_t *entity = cl_visedicts[i];
         const qmodel_t *model = entity->model;
-        if (model && model->type == mod_brush && model->texofs[TEXTYPE_SKY] && ENTALPHA_OPAQUE(entity->alpha) &&
-            !cull_entity(entity))
-            drawn[count++] = entity;
+        if (!model || model->type != mod_brush || entity->alpha == ENTALPHA_ZERO)
+            continue;
+        qboolean solid = ENTALPHA_OPAQUE(entity->alpha);
+        if (model->texofs[TEXTYPE_COUNT] == (solid ? 0 : model->texofs[TEXTYPE_FIRSTLIQUID]) || cull_entity(entity))
+            continue;
+        drawn[count++] = entity;
+        *opaque += solid;
     }
     qsort(drawn + first, count - first, sizeof(*drawn), compare_brushes);
     for (int i = 0; i < count; ++i) {
@@ -181,23 +197,62 @@ static int add_brushes(void)
     return count;
 }
 
-static void add_calls(int count, qboolean cutout)
+static float liquid_alpha(const entity_t *entity, textype_t type)
 {
+    float alpha = map_wateralpha;
+    if (entity->alpha != ENTALPHA_DEFAULT)
+        alpha = ENTALPHA_DECODE(entity->alpha);
+    else if (type != TEXTYPE_WATER) {
+        alpha = type == TEXTYPE_LAVA ? map_lavaalpha : type == TEXTYPE_SLIME ? map_slimealpha : map_telealpha;
+        if (alpha <= 0)
+            alpha = map_fallbackalpha;
+    }
+    return CLAMP(0, alpha, 1);
+}
+
+static void add_calls(iw_pass pass, int count, textype_t begin, textype_t end)
+{
+    qboolean liquid = begin == TEXTYPE_FIRSTLIQUID, blend = pass == IW_WATER_BLEND || pass == IW_LIT_WATER_BLEND;
+    unsigned start = VEC_SIZE(calls);
     for (int i = 0, next; i < count; i = next) {
-        const qmodel_t *model = brush_model(drawn[i]);
-        int frame = drawn[i] == cl_entities ? 0 : drawn[i]->frame;
-        for (next = i + 1; next < count && drawn[i] != cl_entities && drawn[next]->model == model &&
-             drawn[next]->frame == frame; ++next)
+        const entity_t *entity = drawn[i];
+        const qmodel_t *model = brush_model(entity);
+        int frame = entity == cl_entities ? 0 : entity->frame;
+        for (next = i + 1; next < count && entity != cl_entities && drawn[next]->model == model &&
+             drawn[next]->frame == frame && (!liquid || drawn[next]->alpha == entity->alpha); ++next)
             ;
-        for (int j = model->texofs[cutout ? TEXTYPE_CUTOUT : 0]; j < model->texofs[TEXTYPE_CUTOUT + cutout]; ++j) {
+        for (int j = model->texofs[begin]; j < model->texofs[end]; ++j) {
             const texture_t *texture = R_TextureAnimation(model->textures[model->usedtextures[j]], frame);
-            iw_skin skin = {texture->gltexture->handle};
-            if (texture->fullbright && gl_fullbrights.value)
-                skin.glow = texture->fullbright->handle;
-            VEC_PUSH(skins, skin);
-            VEC_PUSH(calls, ((iw_call){model->firstcmd + j, i, next - i, skin.glow != 0}));
+            float alpha = liquid ? liquid_alpha(entity, texture->type) : 1;
+            if (!alpha || (alpha < 1) != blend)
+                continue;
+            const gltexture_t *image = texture->gltexture ? texture->gltexture : greytexture, *glow = texture->fullbright;
+            if (pass == IW_LAYERED_SKY)
+                glow = glow ? glow : blacktexture;
+            else if (begin == TEXTYPE_SKY || !gl_fullbrights.value)
+                glow = NULL;
+            if (pass == IW_CUBE_SKY || pass == IW_WINDY_SKY)
+                image = skybox->cubemap;
+            VEC_PUSH(skins, ((iw_skin){image->handle, glow ? glow->handle : 0}));
+            VEC_PUSH(calls, ((iw_call){model->firstcmd + j, i, next - i, glow != NULL, alpha}));
         }
     }
+    if (VEC_SIZE(calls) > start)
+        passes[pass_count++] = (brush_pass){pass, start, VEC_SIZE(calls) - start};
+}
+
+static void add_passes(int opaque, int count)
+{
+    iw_pass sky = !skybox ? IW_LAYERED_SKY : !skybox->cubemap ? IW_SKY_MASK : Sky_IsAnimated() ? IW_WINDY_SKY : IW_CUBE_SKY;
+    qboolean lit = cl.worldmodel->haslitwater && r_litwater.value;
+    VEC_CLEAR(calls);
+    VEC_CLEAR(skins);
+    pass_count = 0;
+    add_calls(IW_SOLID, opaque, TEXTYPE_DEFAULT, TEXTYPE_CUTOUT);
+    add_calls(IW_CUTOUT, opaque, TEXTYPE_CUTOUT, TEXTYPE_SKY);
+    add_calls(sky, opaque, TEXTYPE_SKY, TEXTYPE_FIRSTLIQUID);
+    add_calls(lit ? IW_LIT_WATER : IW_WATER, opaque, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
+    add_calls(lit ? IW_LIT_WATER_BLEND : IW_WATER_BLEND, count, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
 }
 
 static void prepare_brushes(const byte *vis, int count)
@@ -215,6 +270,9 @@ static void prepare_brushes(const byte *vis, int count)
         brushes.cull.planes[i * 4 + 3] = frustum[i].dist;
     }
     VectorCopy(r_origin, brushes.cull.origin);
+    if (skybox && !skybox->cubemap)
+        for (int i = 0; i < 6; ++i)
+            brushes.faces[i] = skybox->textures[i]->handle;
     IW_PrepareBrushes(&brushes);
 }
 
@@ -229,6 +287,9 @@ void R_RenderView(void)
     V_SetContentsColor(leaf->contents);
     V_CalcBlend();
     R_AnimateLight();
+    Fog_SetupFrame();
+    Sky_SetupFrame();
+    r_lightbuffer.time = cl.time;
     set_frustum();
     place_lights();
 
@@ -236,20 +297,16 @@ void R_RenderView(void)
     const byte *vis = visible_leafs(leaf);
     if (cl.num_statics)
         R_AddStaticModels(vis);
-    int count = gl_bmodel_ibo ? add_brushes() : 0;
-    VEC_CLEAR(calls);
-    VEC_CLEAR(skins);
-    add_calls(count, false);
-    unsigned solid = VEC_SIZE(calls);
-    add_calls(count, true);
-    unsigned total = VEC_SIZE(calls);
-    if (total)
+    int opaque = 0, count = gl_bmodel_ibo ? add_brushes(&opaque) : 0;
+    add_passes(opaque, count);
+    if (pass_count)
         prepare_brushes(vis, count);
     IW_BeginView(&r_refdef.vrect, r_matviewproj);
-    if (solid)
-        IW_DrawBrushes(false, 0, solid);
-    if (total > solid)
-        IW_DrawBrushes(true, solid, total - solid);
+    for (unsigned i = 0; i < pass_count; ++i) {
+        IW_DrawBrushes(passes[i].pass, passes[i].first, passes[i].count);
+        if (passes[i].pass == IW_SKY_MASK)
+            IW_DrawSkybox();
+    }
     IW_EndView();
     cl_numvisedicts = visedicts;
 }

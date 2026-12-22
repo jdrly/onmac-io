@@ -63,17 +63,25 @@ static void clusters3d(id<MTLBinding> binding, MTLBindingAccess access, NSString
         texture.access == access, [name stringByAppendingString:@" clusters drifted"]);
 }
 
-static void texture2d(id<MTLBinding> binding, NSString *name)
+static void image(id<MTLBinding> binding, MTLTextureType type, NSString *name)
 {
     id<MTLTextureBinding> texture = (id<MTLTextureBinding>)binding;
-    require(texture.textureType == MTLTextureType2D && texture.textureDataType == MTLDataTypeFloat,
+    require(texture.textureType == type && texture.textureDataType == MTLDataTypeFloat,
         [name stringByAppendingString:@" drifted"]);
 }
+
+static void texture2d(id<MTLBinding> binding, NSString *name) { image(binding, MTLTextureType2D, name); }
 
 static void lodbias(id<MTLBinding> binding)
 {
     id<MTLBufferBinding> buffer = (id<MTLBufferBinding>)binding;
     require(buffer.bufferDataType == MTLDataTypeFloat && buffer.bufferDataSize == sizeof(float), @"lodbias drifted");
+}
+
+static void matrix(id<MTLBinding> binding)
+{
+    id<MTLBufferBinding> view = (id<MTLBufferBinding>)binding;
+    require(view.bufferDataType == MTLDataTypeFloat4x4 && view.bufferDataSize == 16 * sizeof(float), @"view matrix drifted");
 }
 
 int main(int argc, char **argv)
@@ -116,7 +124,7 @@ int main(int argc, char **argv)
         };
         const field call_fields[] = {
             FIELD(iw_call, command, UInt, 0), FIELD(iw_call, instance, UInt, 0), FIELD(iw_call, count, UInt, 0),
-            FIELD(iw_call, glow, UInt, 0),
+            FIELD(iw_call, glow, UInt, 0), FIELD(iw_call, alpha, Float, 0),
         };
         const field command_fields[] = {
             FIELD(bmodel_draw_indirect_t, count, UInt, 0), FIELD(bmodel_draw_indirect_t, instanceCount, UInt, 0),
@@ -141,6 +149,9 @@ int main(int argc, char **argv)
             FIELD(gpulightbuffer_t, tiles, Float, 4), FIELD(gpulightbuffer_t, slopes, Float, 2),
             FIELD(gpulightbuffer_t, zlogscale, Float, 0), FIELD(gpulightbuffer_t, zlogbias, Float, 0),
             FIELD(gpulightbuffer_t, origin, Float, 3), FIELD(gpulightbuffer_t, numlights, UInt, 0),
+            FIELD(gpulightbuffer_t, fogdata, Float, 4), FIELD(gpulightbuffer_t, skyfogdata, Float, 4),
+            FIELD(gpulightbuffer_t, winddir, Float, 3), FIELD(gpulightbuffer_t, windphase, Float, 0),
+            FIELD(gpulightbuffer_t, time, Float, 0),
             FIELD(gpulightbuffer_t, lightstyles, Float, IW_STYLES), FIELD(gpulightbuffer_t, lights, Struct, IW_LIGHTS),
         };
         const NSUInteger buffers[IW_KERNELS] = {
@@ -155,7 +166,7 @@ int main(int argc, char **argv)
                 clusters3d(find(kernel, count, MTLBindingTypeTexture, IW_CULL_CLUSTERS, @"cluster_lights"),
                     MTLBindingAccessWriteOnly, @"cluster_lights");
                 layout(find(kernel, count, MTLBindingTypeBuffer, IW_CULL_LIGHTS, @"cluster_lights"), "gpulightbuffer_t",
-                    sizeof(gpulightbuffer_t), light_fields, 8);
+                    sizeof(gpulightbuffer_t), light_fields, 13);
                 find(kernel, count, MTLBindingTypeBuffer, IW_CULL_PLACES, @"cluster_lights");
                 continue;
             }
@@ -172,46 +183,64 @@ int main(int argc, char **argv)
                     sizeof(iw_cull), cull_fields, 5);
             } else if (which != IW_CLEAR_INDIRECT) {
                 layout(find(kernel, count, MTLBindingTypeBuffer, IW_CULL_CALLS, @"gather"), "iw_call", sizeof(iw_call),
-                    call_fields, 4);
+                    call_fields, 5);
                 find(kernel, count, MTLBindingTypeBuffer, IW_CULL_DRAWS, @"gather");
             }
             if (which == IW_GATHER_BATCH)
                 find(kernel, count, MTLBindingTypeBuffer, IW_CULL_INDICES, @"gather_batch");
         }
-        for (iw_pipeline which = IW_WORLD_SOLID; which <= IW_BATCH_CUTOUT; ++which) {
-            NSArray<id<MTLBinding>> *vertex = reflections[which].vertexBindings;
-            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VERTICES, @"world_vertex"), "glvert_t",
-                sizeof(glvert_t), vertex_fields, 4);
-            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_INSTANCES, @"world_vertex"), "iw_instance",
-                sizeof(iw_instance), instance_fields, 3);
-            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_CALLS, @"world_vertex"), "iw_call", sizeof(iw_call),
-                call_fields, 4);
-            id<MTLBufferBinding> view = (id<MTLBufferBinding>)find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VIEW,
-                @"world_vertex");
-            require(view.bufferDataType == MTLDataTypeFloat4x4 && view.bufferDataSize == 16 * sizeof(float),
-                @"world_vertex view drifted");
-            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_STYLES, @"world_vertex"), "gpulightbuffer_t",
-                sizeof(gpulightbuffer_t), light_fields, 8);
-            NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
-            NSUInteger count = which >= IW_BATCH_SOLID ? 4 : 7;
-            layout(find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"world fragment"), "gpulightbuffer_t",
-                sizeof(gpulightbuffer_t), light_fields, 8);
-            if (which >= IW_BATCH_SOLID) {
-                id<MTLBufferBinding> clusters = (id<MTLBufferBinding>)find(fragment, count, MTLBindingTypeBuffer,
-                    IW_BATCH_CLUSTERS, @"batch fragment");
-                require(clusters.bufferDataSize == sizeof(MTLResourceID), @"batch fragment clusters drifted");
-                find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_MATERIALS, @"batch fragment");
-                lodbias(find(fragment, count, MTLBindingTypeBuffer, IW_LODBIAS, @"batch fragment"));
+        for (iw_pipeline which = IW_WORLD_SOLID; which <= IW_BATCH_WINDY_SKY; ++which) {
+            if (which == IW_WORLD_SKY_MASK) {
+                require(!reflections[which].fragmentBindings.count, @"sky mask has fragment bindings");
                 continue;
             }
-            texture2d(find(fragment, count, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"world fragment"), @"world texture");
-            texture2d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_LIGHTMAP, @"world fragment"), @"world lightmap");
-            texture2d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_GLOW, @"world fragment"), @"world glow");
-            clusters3d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_CLUSTERS, @"world fragment"),
-                MTLBindingAccessReadOnly, @"world fragment");
-            find(fragment, count, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"world fragment");
-            lodbias(find(fragment, count, MTLBindingTypeBuffer, IW_LODBIAS, @"world fragment"));
+            NSArray<id<MTLBinding>> *vertex = reflections[which].vertexBindings;
+            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VERTICES, @"world vertex"), "glvert_t",
+                sizeof(glvert_t), vertex_fields, 4);
+            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_INSTANCES, @"world vertex"), "iw_instance",
+                sizeof(iw_instance), instance_fields, 3);
+            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_CALLS, @"world vertex"), "iw_call", sizeof(iw_call),
+                call_fields, 5);
+            matrix(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"world vertex"));
+            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_STYLES, @"world vertex"), "gpulightbuffer_t",
+                sizeof(gpulightbuffer_t), light_fields, 13);
+            BOOL batch = which >= IW_BATCH_SOLID;
+            iw_pipeline pass = batch ? which - IW_BATCH_SOLID : which;
+            BOOL layered = pass == IW_WORLD_LAYERED_SKY, cube = pass == IW_WORLD_CUBE_SKY || pass == IW_WORLD_WINDY_SKY;
+            BOOL sky = layered || cube, water = pass == IW_WORLD_WATER || pass == IW_WORLD_WATER_BLEND;
+            NSString *name = [NSString stringWithFormat:@"pipeline %d fragment", which];
+            NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
+            NSUInteger count = batch ? (sky ? 2 : water ? 3 : 4) : cube ? 3 : sky || water ? 4 : 7;
+            layout(find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, name), "gpulightbuffer_t",
+                sizeof(gpulightbuffer_t), light_fields, 13);
+            if (!sky)
+                lodbias(find(fragment, count, MTLBindingTypeBuffer, IW_LODBIAS, name));
+            if (batch) {
+                find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_MATERIALS, name);
+                if (sky || water)
+                    continue;
+                id<MTLBufferBinding> clusters = (id<MTLBufferBinding>)find(fragment, count, MTLBindingTypeBuffer,
+                    IW_BATCH_CLUSTERS, name);
+                require(clusters.bufferDataSize == sizeof(MTLResourceID), @"batch fragment clusters drifted");
+                continue;
+            }
+            image(find(fragment, count, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, name),
+                cube ? MTLTextureTypeCube : MTLTextureType2D, name);
+            find(fragment, count, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, name);
+            if (cube || water)
+                continue;
+            texture2d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_GLOW, name), name);
+            if (layered)
+                continue;
+            texture2d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_LIGHTMAP, name), name);
+            clusters3d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_CLUSTERS, name), MTLBindingAccessReadOnly, name);
         }
+        NSArray<id<MTLBinding>> *skybox = reflections[IW_SKYBOX].fragmentBindings;
+        matrix(find(reflections[IW_SKYBOX].vertexBindings, 1, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"skybox_vertex"));
+        texture2d(find(skybox, 3, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"skybox_fragment"), @"skybox texture");
+        find(skybox, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"skybox_fragment");
+        layout(find(skybox, 3, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"skybox_fragment"), "gpulightbuffer_t",
+            sizeof(gpulightbuffer_t), light_fields, 13);
         const field gui_fields[] = {
             FIELD(guivertex_t, pos, Float, 2), FIELD(guivertex_t, uv, Float, 2), FIELD(guivertex_t, color, UChar, 4),
         };

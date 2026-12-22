@@ -338,7 +338,7 @@ def tour(name, level, bright, again):
     world, box, poster, sign = level.models
     load(name)
     dump(f"{name}{again}", [level, *(item for item, _ in items)], [bright, *(lit for _, lit in items)])
-    shoot(f"{name}{again}_0", (0, 0, 0, 0, 0, 0), [Entity(world, lit=bright)], 4)
+    shoot(f"{name}{again}_0", (0, 0, 0, 0, 0, 0), [Entity(world, lit=bright)], 6)
     placed = [
         ("*1", (120, -10, 0), (0, 0, 0), 0, box, bright), ("*2", (0, 0, 0), (0, 0, 0), 0, poster, bright),
         ("*3", (110, 60, 0), (0, 0, 0), 1, sign, bright), ("maps/b_box.bsp", (140, 20, -40), (0, 45, 0), 0, items[0][0].faces, False),
@@ -353,9 +353,9 @@ def tour(name, level, bright, again):
                                                  for _, origin, angles, frame, faces, lit in placed]
         if turn:
             step("viewsize 80")
-        shoot(f"{name}{again}_{1 + turn}", ((0, 0, 0, 0, 0, 0), (-60, 30, 0, 10, -20, 5))[turn], entities, 9)
+        shoot(f"{name}{again}_{1 + turn}", ((0, 0, 0, 0, 0, 0), (-60, 30, 0, 10, -20, 5))[turn], entities, 11)
     step("viewsize 120")
-    shoot(f"{name}{again}_3", (0, 0, 0, 0, 180, 0), [Entity(world, lit=bright)], 4)
+    shoot(f"{name}{again}_3", (0, 0, 0, 0, 180, 0), [Entity(world, lit=bright)], 6)
 
 
 def statics():

@@ -169,7 +169,7 @@ static qboolean ranges(void)
 
 static struct {
     unsigned image, glow, command, first, count;
-    qboolean cutout;
+    iw_pass pass;
     float x;
 } seen[8];
 static unsigned drawn;
@@ -182,7 +182,7 @@ static void see(const null_call *call)
         seen[drawn].command = call->command;
         seen[drawn].first = call->first;
         seen[drawn].count = call->count;
-        seen[drawn].cutout = call->cutout;
+        seen[drawn].pass = call->pass;
         seen[drawn].x = call->instance->world[3];
     }
     ++drawn;
@@ -200,9 +200,9 @@ static qboolean brush_frame(const iw_brushes *brushes, unsigned solid)
         IW_PrepareBrushes(brushes);
     IW_BeginView(&whole, matrix);
     if (solid)
-        IW_DrawBrushes(false, 0, solid);
+        IW_DrawBrushes(IW_SOLID, 0, solid);
     if (brushes->call_count > solid)
-        IW_DrawBrushes(true, solid, brushes->call_count - solid);
+        IW_DrawBrushes(IW_CUTOUT, solid, brushes->call_count - solid);
     IW_EndView();
     encoded = iw.encoded;
     IW_EndFrame(true);
@@ -264,6 +264,54 @@ static qboolean clusters(const iw_brushes *good)
     return brush_frame(&b, 2) && iw.clusters == used[0];
 }
 
+static unsigned faces[6];
+
+static void see_sky(const gpu_skin skins[6])
+{
+    for (int i = 0; i < 6; ++i)
+        faces[i] = skins[i].image;
+}
+
+static qboolean skies(const iw_brushes *good, uint32_t cube)
+{
+    static const iw_pass passes[] = {IW_CUBE_SKY, IW_WINDY_SKY, IW_WATER_BLEND};
+    uint32_t handles[6];
+    iw_call call = {1, 0, 1, 0, 1};
+    iw_skin skin = {cube};
+    iw_brushes b = *good;
+    unsigned errors = iw.errors;
+    b.calls = &call;
+    b.skins = &skin;
+    b.call_count = 1;
+    for (int i = 0; i < 6; ++i)
+        handles[i] = b.faces[i] = texture();
+    null_skybox = see_sky;
+    for (int i = 0; i < 2 * (int)Q_COUNTOF(passes); ++i) {
+        qboolean blend = i % 3 == 2;
+        IW_SetBatching(i / 3);
+        call.alpha = blend ? 0.5f : 1;
+        skin.image = blend ? good->skins[0].image : cube;
+        drawn = 0;
+        memset(faces, 0, sizeof(faces));
+        ++b.cull.framecount;
+        IW_BeginFrame(640, 480);
+        IW_PrepareBrushes(&b);
+        IW_BeginView(&whole, matrix);
+        IW_DrawBrushes(passes[i % 3], 0, 1);
+        IW_DrawSkybox();
+        IW_EndFrame(true);
+        if (iw.errors != errors || drawn != 1 || seen[0].pass != passes[i % 3] || seen[0].image != skin.image % IW_RESOURCES)
+            return false;
+        for (int face = 0; face < 6; ++face)
+            if (faces[face] != handles[face] % IW_RESOURCES)
+                return false;
+    }
+    for (int i = 0; i < 6; ++i)
+        IW_Release(handles[i]);
+    null_skybox = NULL;
+    return iw.errors == errors;
+}
+
 static qboolean views(void)
 {
     enum { MANY = 700 };
@@ -282,7 +330,7 @@ static qboolean views(void)
     static iw_skin skins[MANY];
     for (int i = 0; i < 3; ++i)
         instances[i].world[3] = i;
-    uint32_t image = texture(), glow = texture(), light = texture();
+    uint32_t image = texture(), glow = texture(), light = texture(), cube = IW_Texture(IW_CUBE, 1, 1, 6, 1);
     iw_brushes good = {
         .vertices = IW_Buffer(IW_VERTICES, sizeof(vertices), vertices), .indices = IW_Buffer(IW_INDICES, sizeof(indices), indices),
         .commands = IW_Buffer(IW_STORAGE, sizeof(commands), commands), .surfaces = IW_Buffer(IW_STORAGE, sizeof(surfaces), surfaces),
@@ -291,12 +339,12 @@ static qboolean views(void)
         .cull = {.planes = {[3] = -1, [7] = -1, [11] = -1, [15] = -1}, .framecount = 1}, .lights = &lighting,
     };
     for (int i = 0; i < MANY; ++i) {
-        calls[i] = (iw_call){0, 0, 1, 0};
+        calls[i] = (iw_call){0, 0, 1, 0, 1};
         skins[i] = (iw_skin){image, 0};
     }
-    calls[1] = (iw_call){1, 1, 2, 1};
+    calls[1] = (iw_call){1, 1, 2, 1, 1};
     skins[1].glow = glow;
-    calls[2] = (iw_call){1, 2, 1, 0};
+    calls[2] = (iw_call){1, 2, 1, 0, 1};
     null_brush = see;
     unsigned errors = iw.errors, live = iw.live;
     for (int batching = 0; batching < 2; ++batching) {
@@ -306,7 +354,7 @@ static qboolean views(void)
         b.cull.framecount += batching * 100;
         if (!brush_frame(&b, 2) || drawn != 4 || seen[0].count != 6 || seen[0].image != image % IW_RESOURCES || seen[0].glow ||
             seen[1].count != 3 || seen[1].first != 6 || seen[1].glow != glow % IW_RESOURCES || seen[1].x != 1 ||
-            seen[2].x != 2 || seen[2].cutout || !seen[3].cutout || seen[3].x != 2 || seen[3].glow)
+            seen[2].x != 2 || seen[2].pass != IW_SOLID || seen[3].pass != IW_CUTOUT || seen[3].x != 2 || seen[3].glow)
             return false;
         if (!brush_frame(&b, 2) || drawn != 3)
             return false;
@@ -352,7 +400,7 @@ static qboolean views(void)
                 return false;
         }
     }
-    if (iw.errors != errors || !clusters(&good))
+    if (iw.errors != errors || !clusters(&good) || !skies(&good, cube))
         return false;
 
     IW_BeginView(&whole, matrix);
@@ -365,7 +413,7 @@ static qboolean views(void)
     IW_EndView();
     if (iw.errors != (errors += 3) || iw.in_view || iw.in_pass)
         return false;
-    for (int broken = 0; broken < 23; ++broken) {
+    for (int broken = 0; broken < 26; ++broken) {
         iw_brushes b = good;
         iw_call call = calls[0];
         iw_skin skin = skins[0];
@@ -396,6 +444,9 @@ static qboolean views(void)
         case 20: b.lights = NULL; break;
         case 21: lighting.numlights = IW_LIGHTS + 1; break;
         case 22: lighting.numlights = 1; break;
+        case 23: b.faces[0] = image; break;
+        case 24: b.faces[5] = image; break;
+        case 25: memcpy(b.faces, (uint32_t[]){image, image, cube, image, image, image}, sizeof(b.faces)); break;
         }
         IW_PrepareBrushes(&b);
         lighting.numlights = 0;
@@ -406,16 +457,18 @@ static qboolean views(void)
     good.cull.framecount = 500;
     IW_PrepareBrushes(&good);
     IW_PrepareBrushes(&good);
-    IW_DrawBrushes(false, 0, 1);
+    IW_DrawBrushes(IW_SOLID, 0, 1);
     IW_BeginView(&whole, matrix);
     IW_PrepareBrushes(&good);
-    IW_DrawBrushes(false, 0, 0);
-    IW_DrawBrushes(false, 3, 1);
-    IW_DrawBrushes(false, 1, UINT32_MAX);
+    IW_DrawBrushes(IW_SOLID, 0, 0);
+    IW_DrawBrushes(IW_SOLID, 3, 1);
+    IW_DrawBrushes(IW_SOLID, 1, UINT32_MAX);
+    IW_DrawBrushes(IW_PASSES, 0, 1);
+    IW_DrawSkybox();
     IW_DrawQuads(image, IW_ALPHA, quad, 1);
-    if (iw.errors != (errors += 7) || iw.brushes)
+    if (iw.errors != (errors += 9) || iw.brushes)
         return false;
-    IW_DrawBrushes(false, 0, 3);
+    IW_DrawBrushes(IW_SOLID, 0, 3);
     IW_Release(good.vertices);
     IW_Release(good.indices);
     IW_Release(good.commands);
@@ -424,6 +477,7 @@ static qboolean views(void)
     IW_Release(image);
     IW_Release(glow);
     IW_Release(light);
+    IW_Release(cube);
     IW_EndFrame(true);
     if (iw.errors != errors || iw.brushes != 3 || iw.in_view || iw.live < live)
         return false;

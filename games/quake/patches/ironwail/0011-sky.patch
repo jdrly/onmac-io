@@ -1,0 +1,201 @@
+diff --git a/Quake/gl_sky.c b/Quake/gl_sky.c
+index 0148427..3058895 100644
+--- a/Quake/gl_sky.c
++++ b/Quake/gl_sky.c
+@@ -25,6 +25,4 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #include "quakedef.h"
+ 
+-extern	int	rs_skypolys; //for r_speeds readout
+-extern	int rs_skypasses; //for r_speeds readout
+ float	skyflatcolor[3];
+ 
+@@ -32,5 +30,4 @@ static skybox_t	*skybox_list;
+ skybox_t		*skybox;
+ 
+-extern cvar_t gl_farclip;
+ cvar_t r_fastsky = {"r_fastsky", "0", CVAR_NONE};
+ cvar_t r_skyalpha = {"r_skyalpha", "1", CVAR_NONE};
+@@ -38,16 +35,4 @@ cvar_t r_skyfog = {"r_skyfog","0.5",CVAR_NONE};
+ cvar_t r_skywind = {"r_skywind","1",CVAR_ARCHIVE};
+ 
+-static const int skytexorder[6] = {0,2,1,3,4,5}; //for skybox
+-
+-static const char st_to_vec[6][3] =
+-{
+-	{3,-1,2},
+-	{-3,1,2},
+-	{1,3,2},
+-	{-1,-3,2},
+- 	{-2,-1,3},		// straight up
+- 	{2,-1,-3}		// straight down
+-};
+-
+ float skyfog; // ericw
+ 
+@@ -415,6 +400,6 @@ void Sky_LoadSkyBox (const char *name)
+ 	enum srcformat	fmt;
+ 
+-	if (skybox && strcmp(skybox->name, name) == 0)
+-		return; //no change
++	if (!cl.worldmodel || (skybox && strcmp(skybox->name, name) == 0))
++		return;
+ 
+ 	//turn off skybox if sky is set to ""
+@@ -457,4 +442,5 @@ void Sky_LoadSkyBox (const char *name)
+ 		{
+ 			Con_Printf ("Couldn't load %s\n", filename);
++			width[i] = height[i] = 0;
+ 		}
+ 	}
+@@ -468,5 +454,5 @@ void Sky_LoadSkyBox (const char *name)
+ 	memset (&newsky, 0, sizeof (newsky));
+ 
+-	if (samesize > 0) // create a single cubemap texture if all faces are the same size
++	if (samesize > 0 && samesize <= IW_MAX_TEXTURE)
+ 	{
+ 		const int cubemap_order[6] = {3, 1, 4, 5, 0, 2}; // ft/bk/up/dn/rt/lf
+@@ -660,144 +646,4 @@ void Sky_Init (void)
+ }
+ 
+-//==============================================================================
+-//
+-//  RENDER SKYBOX
+-//
+-//==============================================================================
+-
+-/*
+-==============
+-Sky_EmitSkyBoxVertex
+-==============
+-*/
+-void Sky_EmitSkyBoxVertex (float s, float t, int axis, float *uv, float *pos)
+-{
+-	vec3_t		v, b;
+-	int			j, k;
+-	float		w, h;
+-
+-	b[0] = s * gl_farclip.value / sqrt(3.0);
+-	b[1] = t * gl_farclip.value / sqrt(3.0);
+-	b[2] = gl_farclip.value / sqrt(3.0);
+-
+-	for (j=0 ; j<3 ; j++)
+-	{
+-		k = st_to_vec[axis][j];
+-		if (k < 0)
+-			v[j] = -b[-k - 1];
+-		else
+-			v[j] = b[k - 1];
+-	}
+-
+-	// convert from range [-1,1] to [0,1]
+-	s = (s+1)*0.5;
+-	t = (t+1)*0.5;
+-
+-	// avoid bilerp seam
+-	w = skybox->textures[skytexorder[axis]]->width;
+-	h = skybox->textures[skytexorder[axis]]->height;
+-	s = s * (w-1)/w + 0.5/w;
+-	t = t * (h-1)/h + 0.5/h;
+-
+-	t = 1.0 - t;
+-	uv[0] = s;
+-	uv[1] = t;
+-	VectorCopy(v, pos);
+-}
+-
+-/*
+-==============
+-Sky_DrawSkyBox
+-==============
+-*/
+-void Sky_DrawSkyBox (void)
+-{
+-	int i, j;
+-
+-	vec4_t fog;
+-	fog[0] = r_framedata.fogdata[0];
+-	fog[1] = r_framedata.fogdata[1];
+-	fog[2] = r_framedata.fogdata[2];
+-	fog[3] = r_framedata.fogdata[3] > 0.f ? skyfog : 0.f;
+-
+-	GL_UseProgram (glprogs.skyboxside[softemu == SOFTEMU_COARSE]);
+-	GL_SetState (GLS_BLEND_OPAQUE | GLS_NO_ZTEST | GLS_NO_ZWRITE | GLS_CULL_NONE | GLS_ATTRIBS(2));
+-
+-	GL_UniformMatrix4fvFunc (0, 1, GL_FALSE, r_matviewproj);
+-	GL_Uniform3fvFunc (1, 1, r_refdef.vieworg);
+-	GL_Uniform4fvFunc (2, 1, fog);
+-	GL_Uniform1fFunc (3, r_framedata.screendither);
+-
+-	for (i = 0; i < 6; i++)
+-	{
+-		struct skyboxvert_s {
+-			vec3_t pos;
+-			float uv[2];
+-		} verts[4];
+-
+-		GLuint buf;
+-		GLbyte *ofs;
+-
+-		float st[2] = {1.f, 1.f};
+-		for (j = 0; j < 4; j++)
+-		{
+-			Sky_EmitSkyBoxVertex(st[0], st[1], i, verts[j].uv, verts[j].pos);
+-			st[j & 1] *= -1.f;
+-		}
+-
+-		GL_Upload (GL_ARRAY_BUFFER, verts, sizeof(verts), &buf, &ofs);
+-		GL_BindBuffer (GL_ARRAY_BUFFER, buf);
+-		GL_VertexAttribPointerFunc (0, 3, GL_FLOAT, GL_FALSE, sizeof(verts[0]), ofs + offsetof(struct skyboxvert_s, pos));
+-		GL_VertexAttribPointerFunc (1, 2, GL_FLOAT, GL_FALSE, sizeof(verts[0]), ofs + offsetof(struct skyboxvert_s, uv));
+-
+-		GL_Bind (GL_TEXTURE0, skybox->textures[skytexorder[i]]);
+-		glDrawArrays (GL_TRIANGLE_FAN, 0, 4);
+-	}
+-}
+-
+-/*
+-==============
+-Sky_DrawSky
+-==============
+-*/
+-void Sky_DrawSky (void)
+-{
+-	entity_t **ents;
+-	int count;
+-
+-	GL_BeginGroup ("Sky");
+-
+-	ents = R_GetVisEntities (mod_brush, false, &count);
+-
+-	if (skybox && skybox->cubemap)
+-	{
+-		R_DrawBrushModels_SkyCubemap (ents, count);
+-	}
+-	else if (skybox)
+-	{
+-		glEnable (GL_STENCIL_TEST);
+-		glStencilMask (1);
+-		glStencilFunc (GL_ALWAYS, 1, 1);
+-		glStencilOp (GL_KEEP, GL_KEEP, GL_REPLACE);
+-		glColorMask (GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+-
+-		R_DrawBrushModels_SkyStencil (ents, count);
+-
+-		glStencilFunc (GL_EQUAL, 1, 1);
+-		glStencilOp (GL_KEEP, GL_KEEP, GL_KEEP);
+-		glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+-
+-		Sky_DrawSkyBox ();
+-
+-		glDisable (GL_STENCIL_TEST);
+-	}
+-	else
+-	{
+-		R_DrawBrushModels_SkyLayers (ents, count);
+-	}
+-
+-	GL_EndGroup ();
+-}
+-
+ /*
+ ==============

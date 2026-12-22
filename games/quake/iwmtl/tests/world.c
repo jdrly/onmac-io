@@ -68,10 +68,11 @@ static void place(const char *step)
 {
     unsigned slot;
     int frame;
+    float alpha = 0;
     char model[MAX_QPATH];
     vec3_t origin, turn;
-    if (sscanf(step, "%u %63s %d %f %f %f %f %f %f", &slot, model, &frame, &origin[0], &origin[1], &origin[2],
-            &turn[0], &turn[1], &turn[2]) != 9 || slot >= PLACED)
+    if (sscanf(step, "%u %63s %d %f %f %f %f %f %f %f", &slot, model, &frame, &origin[0], &origin[1], &origin[2],
+            &turn[0], &turn[1], &turn[2], &alpha) < 9 || slot >= PLACED)
         Sys_Error("bad step: %s", step);
     PR_SwitchQCVM(&sv.qcvm);
     edict_t *entity = placed[slot] ? placed[slot] : ED_Alloc();
@@ -80,6 +81,7 @@ static void place(const char *step)
     entity->v.model = PR_SetEngineString(sv.model_precache[index]);
     entity->v.modelindex = index;
     entity->v.frame = frame;
+    GetEdictFieldValueByName(entity, "alpha")->_float = alpha;
     VectorCopy(sv.models[index]->mins, entity->v.mins);
     VectorCopy(sv.models[index]->maxs, entity->v.maxs);
     VectorCopy(origin, entity->v.origin);
@@ -170,6 +172,12 @@ static void report_view(FILE *json)
         view->vieworg[0], view->vieworg[1], view->vieworg[2], view->viewangles[0], view->viewangles[1],
         view->viewangles[2], view->fov_x, view->fov_y, view->vrect.x, view->vrect.y, view->vrect.width,
         view->vrect.height, vid.width, vid.height);
+    const gpulightbuffer_t *frame = &r_lightbuffer;
+    fprintf(json, ",\"clock\":%.9g,\"fog\":[%.9g,%.9g,%.9g,%.9g],\"skyfog\":%.9g,\"wind\":[%.9g,%.9g,%.9g,%.9g]", frame->time,
+        frame->fogdata[0], frame->fogdata[1], frame->fogdata[2], frame->fogdata[3], frame->skyfogdata[3], frame->winddir[0],
+        frame->winddir[1], frame->winddir[2], frame->windphase);
+    fprintf(json, ",\"alphas\":[%.9g,%.9g,%.9g,%.9g],\"sky\":\"%s\",\"cubemap\":%d", map_wateralpha, map_lavaalpha,
+        map_slimealpha, map_telealpha, skybox ? skybox->name : "", skybox && skybox->cubemap);
 }
 
 static dlight_t *light(const char *step)
@@ -321,6 +329,35 @@ static qboolean cull(FILE *json, const char *name)
     return IW_SetBatching(false) && ok;
 }
 
+static qboolean still(FILE *json, const char *step)
+{
+    char name[MAX_QPATH];
+    double now = cl.time, time;
+    if (sscanf(step, "%63s %lf", name, &time) != 2)
+        Sys_Error("bad step: %s", step);
+    cl.time = time;
+    if (!IW_BeginFrame(vid.width, vid.height))
+        return false;
+    R_RenderView();
+    IW_EndFrame(false);
+    cl.time = now;
+    report(json);
+    report_view(json);
+    write_resource(name, "indices", gl_bmodel_ibo);
+    return capture(json, name);
+}
+
+static void run_at(const char *step)
+{
+    int used;
+    double now = cl.time, time;
+    if (sscanf(step, "%lf %n", &time, &used) != 1)
+        Sys_Error("bad step: %s", step);
+    cl.time = time;
+    Cmd_ExecuteString(step + used, src_command);
+    cl.time = now;
+}
+
 static int compare_times(const void *a, const void *b)
 {
     return (*(const double *)a > *(const double *)b) - (*(const double *)a < *(const double *)b);
@@ -423,7 +460,9 @@ int main(int argc, char **argv)
             ok = IW_SetBatching(atoi(step + 6));
         else if (!strncmp(step, "wait ", 5))
             run(atoi(step + 5));
-        else if (strncmp(step, "lit ", 4) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
+        else if (!strncmp(step, "at ", 3))
+            run_at(step + 3);
+        else if (strncmp(step, "lit ", 4) && strncmp(step, "still ", 6) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
             strncmp(step, "sample ", 7) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
             strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
@@ -431,6 +470,8 @@ int main(int argc, char **argv)
         }
         if (!strncmp(step, "shot ", 5) || !strncmp(step, "dump ", 5))
             ok = shoot(json, step + 5, *step == 'd');
+        else if (!strncmp(step, "still ", 6))
+            ok = still(json, step + 6);
         else if (!strncmp(step, "cull ", 5))
             ok = cull(json, step + 5);
         else if (!strcmp(step, "bench"))

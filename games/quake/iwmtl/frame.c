@@ -31,9 +31,7 @@ static struct {
 } outputs[IW_FRAMES];
 static uint32_t clusters[IW_FRAMES];
 static gpu_brushes brushes;
-static struct {
-    unsigned image, glow, sampler;
-} *skins;
+static gpu_skin *skins;
 static unsigned *textures, skin_count;
 static qboolean batching;
 static size_t stream_size = 1 << 20;
@@ -387,6 +385,14 @@ static slot *cluster_map(void)
     return use(iw.clusters = *handle, IW_CLUSTERS);
 }
 
+static qboolean use_faces(const iw_brushes *b)
+{
+    for (int i = 0; i < 6; ++i)
+        if (!b->faces[i] != !b->faces[0] || (b->faces[i] && !use(b->faces[i], IW_TEXTURE)))
+            return false;
+    return true;
+}
+
 static void list(slot *s)
 {
     if (s->listed != frame)
@@ -403,13 +409,13 @@ void IW_PrepareBrushes(const iw_brushes *b)
     if (!iw.in_frame || iw.in_pass || brushes.call_count || !vertices || !indices || !count || !lightmap ||
         (b->marks && !(marks && surfaces && b->cleared)) || b->cleared > count || !b->vis || !b->vis_size || !b->instances ||
         !b->instance_count || !b->calls || !b->skins || !b->call_count || !b->lights || b->lights->numlights > IW_LIGHTS ||
-        (b->lights->numlights && !b->places)) {
+        (b->lights->numlights && !b->places) || !use_faces(b)) {
         ++iw.errors;
         return;
     }
     for (unsigned i = 0; i < b->call_count; ++i) {
         const iw_call *call = &b->calls[i];
-        if (!use(b->skins[i].image, IW_TEXTURE) || !call->glow != !b->skins[i].glow ||
+        if ((!use(b->skins[i].image, IW_TEXTURE) && !use(b->skins[i].image, IW_CUBE)) || !call->glow != !b->skins[i].glow ||
             (call->glow && !use(b->skins[i].glow, IW_TEXTURE)) || call->command >= count || !call->count ||
             call->count > b->instance_count || call->instance > b->instance_count - call->count) {
             ++iw.errors;
@@ -435,6 +441,8 @@ void IW_PrepareBrushes(const iw_brushes *b)
         .call_count = b->call_count, .batched = batching, .textures = textures,
         .cull = &b->cull, .clusters = map - resources, .light_count = b->lights->numlights, .places = b->places,
     };
+    for (int i = 0; i < 6; ++i)
+        brushes.faces[i] = (gpu_skin){b->faces[i] % IW_RESOURCES, 0, resources[b->faces[i] % IW_RESOURCES].sampler};
     brushes.lights = place(&size, sizeof(*b->lights));
     brushes.vis = place(&size, b->vis_size);
     brushes.instances = place(&size, b->instance_count * sizeof(*b->instances));
@@ -460,9 +468,7 @@ void IW_PrepareBrushes(const iw_brushes *b)
             list(image);
             list(glow);
         } else {
-            skins[i].image = image - resources;
-            skins[i].glow = glow - resources;
-            skins[i].sampler = image->sampler;
+            skins[i] = (gpu_skin){image - resources, glow - resources, image->sampler};
         }
     }
     brushes.lights += start;
@@ -475,22 +481,31 @@ void IW_PrepareBrushes(const iw_brushes *b)
     brushes.places = NULL;
 }
 
-void IW_DrawBrushes(qboolean cutout, unsigned first, unsigned count)
+void IW_DrawBrushes(iw_pass pass, unsigned first, unsigned count)
 {
-    if (!iw.in_view || !count || count > brushes.call_count || first > brushes.call_count - count) {
+    if (!iw.in_view || (unsigned)pass >= IW_PASSES || !count || count > brushes.call_count || first > brushes.call_count - count) {
         ++iw.errors;
         return;
     }
     if (brushes.batched) {
-        GPU_DrawBatch(&brushes, first, count, cutout);
+        GPU_DrawBatch(&brushes, first, count, pass);
         iw.batched += count;
         ++iw.encoded;
     } else {
         for (unsigned i = first; i < first + count; ++i)
-            GPU_DrawBrush(&brushes, i, skins[i].image, skins[i].glow, skins[i].sampler, cutout);
+            GPU_DrawBrush(&brushes, i, &skins[i], pass);
         iw.encoded += count;
     }
     iw.brushes += count;
+}
+
+void IW_DrawSkybox(void)
+{
+    if (!iw.in_view || !brushes.faces[0].image) {
+        ++iw.errors;
+        return;
+    }
+    GPU_DrawSkybox(brushes.faces);
 }
 
 void IW_EndView(void)

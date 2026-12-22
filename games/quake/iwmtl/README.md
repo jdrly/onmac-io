@@ -18,12 +18,13 @@ zsh scripts/iw-metal.zsh resources
 zsh scripts/iw-metal.zsh world
 zsh scripts/iw-metal.zsh cull
 zsh scripts/iw-metal.zsh lights
+zsh scripts/iw-metal.zsh sky
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the opaque [world](#world) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility and lighting patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting and sky patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -58,7 +59,7 @@ I test this with `resources`: palettes, transparency, fullbright and recolored s
 
 ## World
 
-The patched `r_brush.c` packs the lightmaps and builds one vertex and one index buffer for every brush model on the map, plus the surface, mark and draw command buffers. [`scene.c`](scene.c) sets up the camera and frustum and lists the opaque textures and then the `{` cutouts of the world, moving submodels, static entities and external models such as ammo boxes. The GPU decides [what is visible](#visibility).
+The patched `r_brush.c` packs the lightmaps and builds one vertex and one index buffer for every brush model on the map, plus the surface, mark and draw command buffers. [`scene.c`](scene.c) sets up the camera and frustum and lists the opaque textures, the `{` cutouts, the sky and the liquids of the world, moving submodels, static entities and external models such as ammo boxes. The GPU decides [what is visible](#visibility).
 
 - I load BSP29 and both BSP2 layouts (`2PSB` and `BSP2`) with 32-bit indices, so a map can have more than 65,536 vertices or faces.
 - I check every lump against the file and every face, edge, leaf, node and submodel range against its lump. A broken map prints an error and returns to the console. Upstream reads out of bounds or quits. I only repair what upstream repairs, plus a bad light, visibility or texture offset. I do not check clip node children, and neither does upstream.
@@ -66,7 +67,7 @@ The patched `r_brush.c` packs the lightmaps and builds one vertex and one index 
 - Loading a map clears the static entities' leaf lists and replaces all buffers. The old ones live until the last frame that used them has finished.
 - The loader writes the index, surface, mark and command buffers in place instead of filling a copy first.
 - I add a texture's glowing texels on top of the lit image, for cutouts too.
-- I do not draw sky, liquids, fog or translucent entities yet, and I ignore `r_scale`.
+- I do not draw the solid parts of translucent entities yet, and I ignore `r_scale`.
 
 I test this with `world`. [`bsp.py`](tests/bsp.py) generates a room, a map with more than 65,536 vertices and 26 broken variants in each format, and the host loop loads and unloads them. I trace rays through the generated geometry to predict the color and depth of sampled pixels: winding, culling, draw order, atlas seams, light styles, fullbright texels, cutouts and turned submodels. On macOS I compare the pixels of the off-screen frame with Metal API validation on. On Linux I compare every uploaded vertex, index, luxel, mark and command, and rasterize the recorded draws in Python to compare the same pixels.
 
@@ -83,7 +84,7 @@ The CPU never reads a count back. The kernels and the vertex stage of all frames
 - I cull entities against the frustum on the CPU. Entities that share a model and an animation frame become one instanced call per texture.
 - `r_novis` and `r_oldskyleaf` work as upstream. Near water I also use the leaves on the other side of the surface.
 - The world's mark list can name faces of other submodels in a crafted map. I drop those marks while loading, because their triangles would overflow another texture's index range.
-- `gather_batch` replaces the last step in a second path. It encodes the calls into a Metal indirect command buffer, so the CPU submits at most one command for the opaque calls and one for the cutouts. Textures and samplers come from an argument buffer, which needs argument buffers tier 2.
+- `gather_batch` replaces the last step in a second path. It encodes the calls into a Metal indirect command buffer, so the CPU submits at most one command each for the opaque calls, the cutouts, the sky, the opaque liquids and the translucent liquids. Textures and samplers come from an argument buffer, which needs argument buffers tier 2.
 - I keep the batched path off and without a setting until measurements on a real GPU show that it is faster. The tests draw every view with both.
 
 I test this with `cull`. [`cull.py`](tests/cull.py) works out in Python which faces each view must draw: leaf visibility, water boundaries, sky leaves, `r_novis`, maps without visibility data, views that see nothing, and standing and moving submodels. I compare the counts, triangles, materials and instances of both paths with that, and on macOS also the color and depth of every pixel between the paths. I then draw a scene with 368 calls and print how many commands each path encodes and, on macOS, the CPU and GPU time per frame. `test` runs the same kernels on Linux with stale frame counters, zero calls, buffer growth and invalid input.
@@ -101,6 +102,20 @@ The patched `gl_rlight.c` works out the brightness of all 64 light styles and th
 - `R_LightPoint` samples the lightmap below an entity as upstream. Nothing calls it until I draw alias models.
 
 I test this with `lights`: style values at fixed times, and scenes with no light, overlapping, culled, moving, fading and expired lights, 64 lights at once, faces with one to four styles, turned submodels, a smaller tilted view, map switches and a `vid_restart`. Python works out the light list, the mask of every cell and the color of sampled pixels. I read three frames back that were in flight together, and require that no texture is written while the lights change. On macOS I compare the GPU's cells and pixels on both draw paths and print the frame time with 0, 8 and 64 lights. `test` compares hand-computed cells on Linux.
+
+## Sky, fog and liquids
+
+The patched `gl_sky.c` loads the sky textures, skyboxes and wind settings, and `gl_fog.c` runs unchanged. Every frame I add the fog, the sky fog, the wind and the time to the buffer that holds the lights. Upstream's `sky`, `fog` and `skywind` commands and worldspawn keys all work.
+
+- I draw the sky on the sky brushes only, after the solid surfaces, and it writes depth. A wall behind a sky brush stays hidden, and a moving sky brush shows the sky too.
+- A layered sky scrolls its two layers. Six square skybox images of one size become a cube map, which the wind can animate. For any other mix I mark the sky brushes in the stencil buffer and draw six faces where the mark is set. Missing images are black.
+- Fog depends on the distance from the eye and fades over the time the `fog` command gives, also from the middle of another fade. It covers walls and liquids, and `r_skyfog` or the `skyfog` key sets how much it covers the sky.
+- Liquids warp in the fragment stage. A map with lit liquids lights them like walls unless `r_litwater` is `0`.
+- Water, lava, slime and teleporters each take their alpha from the entity, the worldspawn key or `r_wateralpha`, `r_lavaalpha`, `r_slimealpha` and `r_telealpha`. I draw opaque liquids with depth writes, and then translucent ones blended without them.
+- Overlapping translucent liquids blend in draw order, because I do not sort them yet.
+- I leave out the screen distortion under water.
+
+I test this with `sky`: all three kinds of sky in six directions, wind at fixed times, missing images, switches between skies and maps, sky brushes that move, fog fades, opaque and translucent liquids from above and below, turned and sunken liquid entities, a resize and both draw paths. Python predicts color, depth and stencil of sampled pixels, and I compare 77 more with fixed values. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time for each kind of sky and for lit liquids.
 
 ## Managed profiles
 

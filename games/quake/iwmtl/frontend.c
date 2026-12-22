@@ -6,8 +6,8 @@ refdef_t r_refdef;
 int r_framecount, d_lightstylevalue[256];
 vec3_t r_origin, vpn, vright, vup, *r_pointfile;
 mplane_t frustum[4];
-float r_matviewproj[16], skyfog;
-struct fog_state r_framedata;
+float r_matviewproj[16];
+float map_wateralpha, map_lavaalpha, map_telealpha, map_slimealpha, map_fallbackalpha;
 edict_t **bbox_linked;
 const float r_avertexnormals[NUMVERTEXNORMALS][3] = {
 #include "anorms.h"
@@ -17,11 +17,25 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 
 #define SETTINGS(X) \
     X(gl_clear, "1") X(gl_polyblend, "1") X(gl_fullbrights, "1") X(gl_nocolors, "0") \
-    X(r_dynamic, "1") X(r_flatlightstyles, "0") X(r_lerplightstyles, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
+    X(r_dynamic, "1") X(r_flatlightstyles, "0") X(r_lerplightstyles, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_litwater, "1") X(r_scale, "1") X(r_lerpmodels, "1") \
     X(r_lerpmove, "1") X(r_nolerp_list, "") X(r_noshadow_list, "") \
     X(r_showfields, "0") X(r_showfields_align, "1")
 #define DEFINE(name, value) cvar_t name = {#name, value, CVAR_NONE};
 SETTINGS(DEFINE)
+cvar_t r_wateralpha = {"r_wateralpha", "1", CVAR_ARCHIVE};
+cvar_t r_lavaalpha = {"r_lavaalpha", "0"}, r_telealpha = {"r_telealpha", "0"}, r_slimealpha = {"r_slimealpha", "0"};
+
+static const struct {
+    cvar_t *setting;
+    float *alpha;
+    int surfaces;
+    const char *key, *vised;
+} liquids[] = {
+    {&r_wateralpha, &map_wateralpha, SURF_DRAWWATER, "wateralpha", "water"},
+    {&r_lavaalpha, &map_lavaalpha, SURF_DRAWLAVA, "lavaalpha", "lava"},
+    {&r_telealpha, &map_telealpha, SURF_DRAWTELE, "telealpha", "tele"},
+    {&r_slimealpha, &map_slimealpha, SURF_DRAWSLIME, "slimealpha", "slime"},
+};
 
 void R_Shutdown(void)
 {
@@ -35,11 +49,51 @@ static void reload_fullbrights(cvar_t *setting)
     TexMgr_ReloadNobrightImages();
 }
 
+static void set_liquid_alpha(cvar_t *setting)
+{
+    for (unsigned i = 0; i < Q_COUNTOF(liquids); ++i) {
+        if (liquids[i].setting != setting)
+            continue;
+        qboolean translucent = setting->value < 1 && (setting->value || setting == &r_wateralpha);
+        if (translucent && cls.signon == SIGNONS && cl.worldmodel &&
+            !(cl.worldmodel->contentstransparent & liquids[i].surfaces))
+            Con_Warning("Map does not appear to be %s-vised\n", liquids[i].vised);
+        *liquids[i].alpha = setting->value;
+    }
+    map_fallbackalpha = r_wateralpha.value;
+}
+
+static void read_liquid_alphas(void)
+{
+    map_fallbackalpha = r_wateralpha.value;
+    for (unsigned i = 0; i < Q_COUNTOF(liquids); ++i)
+        *liquids[i].alpha = cl.worldmodel->contentstransparent & liquids[i].surfaces ? liquids[i].setting->value : 1;
+    const char *data = COM_Parse(cl.worldmodel->entities);
+    if (!data || *com_token != '{')
+        return;
+    while ((data = COM_Parse(data)) && *com_token != '}') {
+        char key[128];
+        q_strlcpy(key, com_token + (*com_token == '_'), sizeof(key));
+        for (size_t length = strlen(key); length && key[length - 1] == ' ';)
+            key[--length] = 0;
+        if (!(data = COM_ParseEx(data, CPE_ALLOWTRUNC)))
+            return;
+        for (unsigned i = 0; i < Q_COUNTOF(liquids); ++i)
+            if (!strcmp(key, liquids[i].key))
+                *liquids[i].alpha = atof(com_token);
+    }
+}
+
 void R_Init(void)
 {
 #define REGISTER(name, value) Cvar_RegisterVariable(&name);
     SETTINGS(REGISTER)
     Cvar_SetCallback(&gl_fullbrights, reload_fullbrights);
+    for (unsigned i = 0; i < Q_COUNTOF(liquids); ++i) {
+        Cvar_RegisterVariable(liquids[i].setting);
+        Cvar_SetCallback(liquids[i].setting, set_liquid_alpha);
+    }
+    Sky_Init();
     Fog_Init();
     R_InitParticles();
 }
@@ -61,7 +115,9 @@ void R_NewMap(void)
     R_BuildLightmaps();
     R_BuildBModelVertexBuffer();
     R_BuildBModelMarkBuffers();
+    Sky_NewMap();
     Fog_NewMap();
+    read_liquid_alphas();
 }
 
 void R_TranslatePlayerSkin(int player)
@@ -88,8 +144,3 @@ void R_TranslateNewPlayerSkin(int player)
         pixels, base->source_file, base->source_offset, TEXPREF_PAD | TEXPREF_OVERWRITE);
     R_TranslatePlayerSkin(player);
 }
-
-void Sky_ClearAll(void) {}
-void Sky_LoadSkyBox(const char *name) {}
-void Sky_LoadTexture(qmodel_t *model, texture_t *texture) {}
-void Sky_LoadTextureQ64(qmodel_t *model, texture_t *texture) {}

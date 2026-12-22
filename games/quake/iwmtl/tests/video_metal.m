@@ -51,7 +51,7 @@ qboolean check_pixels(void)
     static const float identity[16] = {[0] = 1, [5] = 1, [10] = 1, [15] = 1};
     static const iw_instance instance = {.world = {[0] = 1, [5] = 1, [10] = 1}};
     static const bmodel_draw_indirect_t command = {3, 1};
-    static const iw_call call = {.count = 1};
+    static const iw_call call = {.count = 1, .alpha = 1};
     static const gpulightbuffer_t lights;
     static const byte vis;
     const vrect_t rect = {.width = vid.width, .height = vid.height};
@@ -71,7 +71,7 @@ qboolean check_pixels(void)
         .lights = &lights,
     });
     IW_BeginView(&rect, identity);
-    IW_DrawBrushes(false, 0, 1);
+    IW_DrawBrushes(IW_SOLID, 0, 1);
     IW_EndView();
     IW_EndFrame(false);
     ok = ok && IW_ReadRGB(rgb, vid.width, vid.height) && Metal_ReadDepth(depth);
