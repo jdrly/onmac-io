@@ -370,17 +370,30 @@ struct Q1NativeOnboardingWindow: View {
     return flavor.label
   }
 
-  private var modeCards: [LauncherSourceCard] {
-    [
-      LauncherSourceCard(id: "single", title: "Single Player", symbolName: "person", selected: model.isSingle) {
-        resetSetup()
-        model.chooseSinglePlayer()
-      },
-      LauncherSourceCard(id: "quakeworld", title: "QuakeWorld", symbolName: "globe", selected: !model.isSingle) {
-        resetSetup()
-        model.choose(.quakeWorld)
-      },
-    ]
+  private func modeContent(campaigns: Q1NativeCampaignPicker? = nil) -> AnyView {
+    AnyView(
+      VStack(alignment: .leading, spacing: 14) {
+        Picker("Game mode", selection: Binding(get: { model.isSingle }, set: { selectMode(single: $0) })) {
+          Text("Single Player").tag(true)
+          Text("QuakeWorld").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
+        .fixedSize()
+        campaigns
+      }
+    )
+  }
+
+  private func selectMode(single: Bool) {
+    guard single != model.isSingle, !isBusy else { return }
+    resetSetup()
+    if single {
+      model.chooseSinglePlayer()
+    } else {
+      model.choose(.quakeWorld)
+    }
   }
 
   private func resetSetup() {
@@ -605,15 +618,12 @@ struct Q1NativeOnboardingWindow: View {
         badge: singleBadge
       ),
       header: .logo,
-      sourceCards: modeCards,
-      customContent: AnyView(
-        Q1NativeCampaignPicker(
-          entries: single.entries(keeping: game),
-          selected: game,
-          summary: model.problem ?? summary,
-          tone: model.problem == nil && single.isKnown ? .muted : .danger
-        ) { model.choose($0) }
-      )
+      customContent: modeContent(campaigns: Q1NativeCampaignPicker(
+        entries: single.entries(keeping: game),
+        selected: game,
+        summary: model.problem ?? summary,
+        tone: model.problem == nil && single.isKnown ? .muted : .danger
+      ) { model.choose($0) })
     )
     if ready || found {
       return (stage, LauncherActionBar(
@@ -771,8 +781,8 @@ struct Q1NativeOnboardingWindow: View {
       bodyText: model.problem,
       bodyTone: .danger,
       summaryChips: chips,
-      sourceCards: modeCards,
-      inlinePill: inlinePill
+      inlinePill: inlinePill,
+      customContent: modeContent()
     )
     let secondary: LauncherSecondaryAction?
     if (model.readyOn == .depot || model.readyOn == .steam) && model.steamApp != .absent {
@@ -804,7 +814,7 @@ struct Q1NativeOnboardingWindow: View {
         bodyText: model.problem ?? "Play Quake on Apple silicon. Use your full game files or start with the free first episode.",
         bodyTone: model.problem != nil ? .danger : .muted,
         footnoteText: "Independent fan project by \(profile.footerDomain)",
-        sourceCards: modeCards
+        customContent: modeContent()
       )
       let actions = LauncherActionBar(
         primary: .button("Get started", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
