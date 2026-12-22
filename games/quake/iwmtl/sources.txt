@@ -17,6 +17,7 @@ gl_mesh.c
 gl_model.c
 gl_refrag.c
 gl_screen.c
+gl_vidsdl.c
 gl_warp.c
 host.c
 host_cmd.c

@@ -111,6 +111,7 @@ void Mesh_PrepareAlias(qmodel_t *model, aliashdr_t *header);
 void Mesh_LoadVertexBuffer(qmodel_t *model, aliashdr_t *header);
 void Mesh_DeleteVertexBuffers(void);
 void Draw_Set2D(void);
+void R_Shutdown(void);
 
 typedef struct guivertex_t {
     float pos[2], uv[2];
@@ -118,20 +119,24 @@ typedef struct guivertex_t {
 } guivertex_t;
 
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
-typedef enum { IW_VERTICES, IW_INDICES, IW_TEXTURE } iw_resource;
+typedef enum { IW_VERTICES = 1, IW_INDICES, IW_TEXTURE, IW_COLOR, IW_DEPTH } iw_resource;
 
 static inline size_t IW_AlignMesh(size_t n) { return (n + 15) & ~(size_t)15; }
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data);
 void IW_Release(uint32_t handle);
-void IW_BeginFrame(int *x, int *y, int *width, int *height);
+Uint32 IW_WindowFlags(void);
+void IW_SetVSync(qboolean enabled);
+void IW_Init(SDL_Window *window);
+void IW_Shutdown(void);
+qboolean IW_BeginFrame(int width, int height);
 void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices, int count);
 void IW_Clip(const vrect_t *rect);
 void IW_ViewBlend(const float rgba[4]);
-void IW_EndFrame(void);
+void IW_EndFrame(qboolean present);
 qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
-    unsigned frames, batches, quads, views, clips, blends, live, errors;
+    unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
     qboolean in_frame;
 } iw_stats;
 

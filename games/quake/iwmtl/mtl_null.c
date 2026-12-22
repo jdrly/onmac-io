@@ -1,127 +1,62 @@
-#include "quakedef.h"
+#include "null.h"
 
-iw_stats iw;
+static struct {
+    unsigned color, depth;
+} open, pending[IW_FRAMES];
+static iw_resource targets[IW_RESOURCES];
+qboolean null_drawable = true;
+void (*null_draw)(void);
 
-typedef struct {
-    uint32_t handle;
-    unsigned next;
-    iw_resource type;
-} slot;
-
-static slot resources[8192];
-static unsigned first_free, next_slot = 1;
-
-static uint32_t allocate(iw_resource type)
+static void expect(qboolean condition)
 {
-    unsigned index = first_free ? first_free : next_slot++;
-    if (index >= Q_COUNTOF(resources))
-        Sys_Error("iwmtl resource capacity exceeded");
-    slot *s = &resources[index];
-    first_free = s->next;
-    s->next = 0;
-    s->type = type;
-    s->handle |= index;
-    ++iw.live;
-    return s->handle;
-}
-
-static slot *lookup(uint32_t handle)
-{
-    unsigned index = handle % Q_COUNTOF(resources);
-    slot *s = &resources[index];
-    return index && s->handle == handle ? s : NULL;
-}
-
-void IW_Release(uint32_t handle)
-{
-    if (!handle)
-        return;
-    slot *s = lookup(handle);
-    if (!s) {
+    if (!condition)
         ++iw.errors;
-        return;
-    }
-    s->handle = handle - (s - resources) + Q_COUNTOF(resources);
-    s->next = first_free;
-    first_free = s - resources;
-    --iw.live;
 }
 
-uint32_t IW_Buffer(iw_resource type, size_t size, const void *data)
+Uint32 IW_WindowFlags(void) { return 0; }
+void IW_SetVSync(qboolean enabled) {}
+void GPU_Init(SDL_Window *window) {}
+
+void GPU_Shutdown(void)
 {
-    if (!data || !size || (type != IW_VERTICES && type != IW_INDICES)) {
-        ++iw.errors;
-        return 0;
-    }
-    return allocate(type);
+    for (unsigned slot = 0; slot < IW_FRAMES; ++slot)
+        expect(!pending[slot].color);
 }
 
-uint32_t IW_Texture(int width, int height, enum srcformat format, const byte *pixels)
+qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int height)
 {
-    if (width <= 0 || height <= 0 || format > SRC_RGBA || !pixels) {
-        ++iw.errors;
-        return 0;
-    }
-    return allocate(IW_TEXTURE);
+    expect(!targets[index] && width > 0 && height > 0);
+    targets[index] = type;
+    return true;
 }
 
-void IW_BeginFrame(int *x, int *y, int *width, int *height)
+void GPU_Destroy(unsigned index)
 {
-    if (iw.in_frame)
-        ++iw.errors;
-    iw.in_frame = true;
-    *x = *y = 0;
-    *width = vid.width;
-    *height = vid.height;
+    for (unsigned slot = 0; slot < IW_FRAMES; ++slot)
+        expect(pending[slot].color != index && pending[slot].depth != index);
+    targets[index] = 0;
 }
 
-void IW_View(const refdef_t *view)
+void GPU_Wait(unsigned slot)
 {
-    if (!iw.in_frame || !view || view->vrect.width <= 0 || view->vrect.height <= 0)
-        ++iw.errors;
-    ++iw.views;
+    memset(&pending[slot], 0, sizeof(pending[slot]));
 }
 
-void IW_ViewBlend(const float rgba[4])
+void GPU_Begin(unsigned color, unsigned depth)
 {
-    if (!iw.in_frame || !rgba)
-        ++iw.errors;
-    ++iw.blends;
+    expect(!open.color && targets[color] == IW_COLOR && targets[depth] == IW_DEPTH);
+    open.color = color;
+    open.depth = depth;
+    if (null_draw)
+        null_draw();
 }
 
-void IW_Clip(const vrect_t *rect)
+qboolean GPU_End(unsigned slot, qboolean present)
 {
-    if (!iw.in_frame || (rect && (rect->width < 0 || rect->height < 0)))
-        ++iw.errors;
-    ++iw.clips;
+    expect(open.color && !pending[slot].color);
+    pending[slot] = open;
+    memset(&open, 0, sizeof(open));
+    return present && null_drawable;
 }
 
-void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices, int count)
-{
-    slot *s = lookup(texture);
-    if (!iw.in_frame || !s || s->type != IW_TEXTURE || !vertices || count <= 0 ||
-        (blend != IW_ALPHA && blend != IW_MULTIPLY)) {
-        ++iw.errors;
-        return;
-    }
-    ++iw.batches;
-    iw.quads += count;
-}
-
-void IW_EndFrame(void)
-{
-    if (!iw.in_frame)
-        ++iw.errors;
-    iw.in_frame = false;
-    ++iw.frames;
-}
-
-__attribute__((weak)) qboolean IW_ReadRGB(byte *buffer, int width, int height)
-{
-    return false;
-}
-
-qboolean IW_Finish(void)
-{
-    return !iw.in_frame && !iw.live && !iw.errors;
-}
+qboolean GPU_ReadRGB(byte *rgb) { return false; }

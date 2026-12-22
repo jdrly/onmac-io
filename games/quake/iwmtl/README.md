@@ -1,6 +1,6 @@
 # Ironwail client boot
 
-I use a recording renderer to exercise [Ironwail v0.8.2](https://github.com/andrei-drexler/ironwail/tree/1eabd0df21130e55d94496c7af177e2dcbed75df) without a GPU or game data. I keep ezQuake as the only engine in QuakeNative.app.
+I run [Ironwail v0.8.2](https://github.com/andrei-drexler/ironwail/tree/1eabd0df21130e55d94496c7af177e2dcbed75df) on a Metal 3 device layer on macOS and on a recording renderer on Linux, without game data. I keep ezQuake as the only engine in QuakeNative.app.
 
 From `games/quake` I run the following with Git, curl, shasum, OpenSSL, Python 3, zsh, C and C++ compilers, CMake 3.28, Ninja and nm, plus ldd, readelf and the libcurl headers on Linux or the Xcode command line tools on an Apple Silicon Mac. I use ccache for the engine and SDL objects when it is installed.
 
@@ -10,18 +10,33 @@ zsh scripts/iw-metal.zsh source
 zsh scripts/iw-metal.zsh build
 zsh scripts/iw-metal.zsh audit
 zsh scripts/iw-metal.zsh licenses
+zsh scripts/iw-metal.zsh shaders
 zsh scripts/iw-metal.zsh test
 zsh scripts/iw-metal.zsh boot
+zsh scripts/iw-metal.zsh video
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and still use the recorder, so nothing renders yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio and add-on patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw a test triangle. I do not draw the menus, HUD or world yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on and video patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
-I retain the host, filesystem, model loaders, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
+I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
 I generate a temporary PAK with a sprite and a triangle. Only the test clients compile a separate copy of the filesystem code that accepts this modified shareware fixture. I first require the production `ironwail` executable to reject the same PAK. I then run the test client with SDL dummy video and audio through initialization, one host frame and shutdown.
+
+## Frames and video modes
+
+[`frame.c`](frame.c) owns every frame and resource on both platforms. [`mtl_device.m`](mtl_device.m) runs it on Metal and [`mtl_null.c`](mtl_null.c) on Linux, where a submission finishes only when the engine waits for it.
+
+- Up to three frames are in flight. I wait only for the submission that last used the slot I am about to reuse.
+- I free a released resource once the last frame that used it has finished. A resize or `vid_restart` replaces the color and depth targets this way and never waits for the GPU to go idle. The window, Metal view, device and pipelines survive a restart.
+- I draw into one `RGB10A2Unorm` target and one `Depth32Float_Stencil8` target with reversed depth, at the window's size in pixels, and scale the result to the drawable. If no drawable is available, I still submit the frame and count it as missed.
+- Printing to the console while a frame is open makes the engine ask for another one. I refuse that nested frame. If an error leaves a frame early, I submit it without presenting.
+
+I compile [`shaders/`](shaders) into `iwmtl.metallib` during the build and never at run time. The engine loads it from its resource directory, which is the executable's own directory outside an app bundle. [`shaders.h`](shaders.h) lists every entry point and the layouts C shares with Metal.
+
+I test this with `video`: missing drawables, skipped presentation, a drawable scale change, nested and abandoned frames, a resize, 20 `vid_restart` cycles and fullscreen toggles through the host loop, with a stable resource count. On macOS I run it without a window and in a real one, with Metal API validation on, and read back color and depth. I leave shader validation off because the GPU on the CI runners renders blank with it. `shaders` compares the entry points with the sources and the pipelines, and on macOS also checks the built library's reflection.
 
 ## Managed profiles
 

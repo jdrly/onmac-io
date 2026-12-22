@@ -1,12 +1,6 @@
 #include "quakedef.h"
 
-viddef_t vid;
-modestate_t modestate;
-vmode_t modelist[MAX_MODE_LIST] = {{640, 480, 60, 32}};
-int nummodes = 1;
-qboolean scr_skipupdate;
 qboolean use_simd;
-static SDL_Window *window;
 
 refdef_t r_refdef;
 int r_framecount;
@@ -25,59 +19,12 @@ texfilter_t gl_texfilter = {.anisotropy = 1};
 const glmode_t glmodes[NUM_GLMODES] = {{.uiname = "Off"}};
 
 #define SETTINGS(X) \
-    X(vid_width, "640") X(vid_height, "480") X(vid_refreshrate, "60") \
-    X(vid_fullscreen, "0") X(vid_borderless, "0") X(vid_vsync, "0") \
-    X(vid_gamma, "1") X(vid_contrast, "1") X(vid_fsaa, "1") X(vid_fsaamode, "0") \
     X(gl_texture_anisotropy, "1") X(gl_clear, "1") X(gl_polyblend, "1") \
     X(r_dynamic, "1") X(r_novis, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
     X(r_lerpmove, "1") X(r_nolerp_list, "") X(r_noshadow_list, "") \
     X(r_softemu, "0") X(r_softemu_mdl_warp, "0") X(r_showfields, "0") X(r_showfields_align, "1")
 #define DEFINE(name, value) cvar_t name = {#name, value, CVAR_NONE};
 SETTINGS(DEFINE)
-
-void VID_RecalcConsoleSize(void)
-{
-    vid.conwidth = vid.width;
-    vid.conheight = vid.height;
-    vid.recalc_refdef = true;
-}
-
-void VID_RecalcInterfaceSize(void)
-{
-    vid.guiwidth = vid.width;
-    vid.guiheight = vid.height;
-    vid.guipixelaspect = 1;
-    VID_RecalcConsoleSize();
-}
-
-static void unlock(void) {}
-
-void VID_Init(void)
-{
-#define REGISTER(name, value) Cvar_RegisterVariable(&name);
-    SETTINGS(REGISTER)
-    Cmd_AddCommand("vid_unlock", unlock);
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0)
-        Sys_Error("SDL video: %s", SDL_GetError());
-    window = SDL_CreateWindow("Ironwail", 0, 0, modelist[0].width, modelist[0].height, SDL_WINDOW_HIDDEN);
-    if (!window)
-        Sys_Error("SDL window: %s", SDL_GetError());
-    SDL_GetWindowSize(window, &vid.width, &vid.height);
-    vid.colormap = host_colormap;
-    vid.maxscale = 1;
-    vid.refreshrate = modelist[0].refreshrate;
-    modestate = MS_WINDOWED;
-    VID_RecalcInterfaceSize();
-}
-
-void *VID_GetWindow(void) { return window; }
-void VID_SetWindowTitle(const char *title) { SDL_SetWindowTitle(window, title); }
-qboolean VID_HasMouseOrInputFocus(void) { return false; }
-qboolean VID_IsMinimized(void) { return false; }
-void VID_Lock(void) {}
-void VID_Toggle(void) {}
-void VID_SyncCvars(void) {}
-void VID_SetMouseCursor(mousecursor_t cursor) {}
 
 unsigned d_8to24table[256];
 uint32_t is_fullbright[8];
@@ -145,21 +92,16 @@ void TexMgr_Init(void)
     whitetexture = TexMgr_LoadImage(NULL, "white", 1, 1, SRC_RGBA, (byte *)&white, "", 0, TEXPREF_PERSIST);
 }
 
-void VID_Shutdown(void)
+void R_Shutdown(void)
 {
-    if (!window)
-        return;
     Mesh_DeleteVertexBuffers();
     free_textures(NULL, true);
-    SDL_DestroyWindow(window);
-    window = NULL;
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
-    if (!host_parms->errstate && !IW_Finish())
-        Sys_Error("iwmtl: live=%u errors=%u", iw.live, iw.errors);
 }
 
 void R_Init(void)
 {
+#define REGISTER(name, value) Cvar_RegisterVariable(&name);
+    SETTINGS(REGISTER)
     Fog_Init();
     R_InitParticles();
 }

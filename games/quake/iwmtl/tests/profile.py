@@ -1,6 +1,7 @@
 from hashlib import sha256
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -186,6 +187,11 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
         target = tree / "Quake Native.app/Contents/MacOS" / exe
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(build / exe, target)
+    if sys.platform == "darwin":
+        contents = tree / "Quake Native.app/Contents"
+        (contents / "Resources").mkdir()
+        shutil.copy(build / "iwmtl.metallib", contents / "Resources")
+        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "ironwail", "CFBundlePackageType": "APPL"}))
     for flavor in ("classic", "remaster"):
         content(tree / "data" / flavor, flavor == "remaster")
         write(tree / "mods" / flavor / "arcane/first.cfg", script("arcane", "disconnect\ntoggleconsole\nquit"))

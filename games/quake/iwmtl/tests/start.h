@@ -15,7 +15,7 @@ static qboolean start(int argc, char **argv)
     if (!parms.membase)
         return false;
     Host_Init();
-    return host_initialized && cls.state != ca_dedicated && !strcmp(SDL_GetCurrentVideoDriver(), "dummy");
+    return host_initialized && cls.state != ca_dedicated && !strcmp(SDL_GetCurrentVideoDriver(), getenv("SDL_VIDEODRIVER"));
 }
 
 static void finish(void)

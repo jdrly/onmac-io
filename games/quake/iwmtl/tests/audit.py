@@ -51,14 +51,14 @@ def macho(target):
         sys.exit(f"system libcurl is not linked in {target}:\n{linked}")
     reject(libraries, linked)
     symbols(target, pattern=api)
-    leaks(target, "/Users/", "/opt/homebrew", "/usr/local", str(Path.home()), str(build.parent))
+    leaks(target, "/Users/", "/opt/homebrew", "/usr/local", str(Path.home()), str(build.parent), "newLibraryWithSource")
 
 
 def leaks(target, *paths, runpath=""):
     data = (build / target).read_bytes().replace(f"{runpath}\0".encode(), b"\0")
     for path in paths:
         if path.encode() in data:
-            sys.exit(f"{target} leaks {path}")
+            sys.exit(f"{target} contains {path}")
 
 
 def elf(target):
@@ -79,7 +79,8 @@ def audit(target, entry):
     if darwin:
         names[names.index("pl_linux.c")] = "pl_osx.m"
     expected = {quake / name for name in names}
-    expected.update([iwmtl / "frontend.c", iwmtl / "mtl_null.c", *entry])
+    renderer = ("mtl_device.m", "mtl_pipeline.m") if darwin else ("mtl_null.c",)
+    expected.update([*(iwmtl / name for name in ("frontend.c", "frame.c", *renderer)), *entry])
     commands = run("ninja", "-t", "commands", target).splitlines()
     objects = []
     pinned = []
@@ -122,6 +123,8 @@ config = (sdl / "include-config-release/SDL2/SDL_config.h").read_text()
 reject(r"#define SDL_VIDEO_(?:OPENGL|VULKAN)", config)
 symbols(sdl / ("libSDL2.a" if darwin else "libSDL2-2.0.so.0"), pattern=api)
 audit("ironwail", [quake / "main_sdl.c", quake / "common.c"])
+if darwin:
+    leaks("iwmtl.metallib", "/Users/", str(Path.home()), str(build.parent))
 audit("ironwail-test", [iwmtl / "tests/boot.c", build / "fixture.c"])
 
 for library in ("libGL.so.1", "libvulkan.so.1", "-lOpenGL", "-lEGL", "-framework OpenGL", "/OpenGL.framework"):
