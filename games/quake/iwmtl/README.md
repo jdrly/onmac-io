@@ -14,12 +14,13 @@ zsh scripts/iw-metal.zsh shaders
 zsh scripts/iw-metal.zsh test
 zsh scripts/iw-metal.zsh boot
 zsh scripts/iw-metal.zsh video
+zsh scripts/iw-metal.zsh resources
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw a test triangle. I do not draw the menus, HUD or world yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on and video patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw a test triangle under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet, and I do not draw the world. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video and texture patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -37,6 +38,20 @@ I generate a temporary PAK with a sprite and a triangle. Only the test clients c
 I compile [`shaders/`](shaders) into `iwmtl.metallib` during the build and never at run time. The engine loads it from its resource directory, which is the executable's own directory outside an app bundle. [`shaders.h`](shaders.h) lists every entry point and the layouts C shares with Metal.
 
 I test this with `video`: missing drawables, skipped presentation, a drawable scale change, nested and abandoned frames, a resize, 20 `vid_restart` cycles and fullscreen toggles through the host loop, with a stable resource count. On macOS I run it without a window and in a real one, with Metal API validation on, and read back color and depth. I leave shader validation off because the GPU on the CI runners renders blank with it. `shaders` compares the entry points with the sources and the pipelines, and on macOS also checks the built library's reflection.
+
+## Textures and buffers
+
+The patched `gl_texmgr.c` converts and names the engine's images as before and hands the texels to [`frame.c`](frame.c). [`layout.h`](layout.h) holds the vertex layout that C and the shaders share.
+
+- I store every image as `RGBA8Unorm` in shared memory, readable by shaders only, and write it straight into the texture without a staging copy. I never write to a texture after a frame has used it. A reload fills a new one and frees the old one after its last frame.
+- I build mipmaps on the CPU, for cube maps and arrays too, and average odd sizes row by row. Upstream skews images with an odd width.
+- An empty upload becomes one opaque black texel. If the source file of a reload is gone or cut short, I keep the texture I have.
+- I create a sampler when a texture first asks for its combination of filter, wrap mode and anisotropy, and share it from then on. I apply `gl_lodbias` in the shader because a Metal sampler cannot hold it before macOS 26.
+- I build all pipelines and depth states at launch and none while drawing.
+- Each frame in flight streams its vertices into its own buffer, which starts at 1 MiB and is replaced by a larger one when a frame needs more.
+- I do not support compressed textures. `gl_compress_textures 1` prints a message and returns to `0`, the default.
+
+I test this with `resources`: palettes, transparency, fullbright and recolored skins, odd sizes, cube maps, arrays, every sampler setting, reloads with changed sizes and formats, colliding names, and map unloads while frames are in flight. On Linux I compare the stored texels and refuse a write to anything a pending frame uses. On macOS I run it with Metal API validation, read the texels back from the GPU, compare drawn pixels, and require that no pipeline or sampler is created once the scene is warm.
 
 ## Managed profiles
 

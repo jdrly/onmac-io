@@ -2,17 +2,24 @@
 #import <QuartzCore/CAMetalLayer.h>
 #import "pipeline.h"
 
-static id<MTLDevice> device;
+id<MTLDevice> metal_device;
+id<MTLTexture> metal_textures[IW_RESOURCES];
 static id<MTLCommandQueue> queue;
 static id<MTLRenderPipelineState> pipelines[IW_PIPELINES];
-static id<MTLDepthStencilState> depth_test;
-static id<MTLTexture> textures[IW_RESOURCES];
+static id<MTLDepthStencilState> depth_test, depth_ignore;
+static id<MTLBuffer> buffers[IW_RESOURCES];
+static id<MTLSamplerState> samplers[IW_SAMPLERS];
+static iw_pipeline bound;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
 static id<MTLCommandBuffer> commands;
 static id<MTLRenderCommandEncoder> encoder;
 static SDL_MetalView view;
 static CAMetalLayer *layer;
 static id<MTLTexture> scene_color, scene_depth;
+_Static_assert(sizeof(guivertex_t) == 20 && offsetof(guivertex_t, uv) == 8 && offsetof(guivertex_t, color) == 16,
+    "guivertex_t must match MSL");
+_Static_assert((int)IW_NEARESTMIP == MTLSamplerMipFilterNearest && (int)IW_LINEARMIP == MTLSamplerMipFilterLinear,
+    "iw_mip must match MTLSamplerMipFilter");
 qboolean metal_store_depth;
 
 Uint32 IW_WindowFlags(void)
@@ -28,31 +35,32 @@ void IW_SetVSync(qboolean enabled)
 void GPU_Init(SDL_Window *window)
 {
     @autoreleasepool {
-        device = MTLCreateSystemDefaultDevice();
-        queue = [device newCommandQueue];
+        metal_device = MTLCreateSystemDefaultDevice();
+        queue = [metal_device newCommandQueue];
         if (!queue)
             Sys_Error("iwmtl: no Metal device");
         char *directory = SDL_GetBasePath();
         const char *path = va("%siwmtl.metallib", directory ? directory : "");
         SDL_free(directory);
         NSError *error = nil;
-        id<MTLLibrary> library = [device newLibraryWithURL:[NSURL fileURLWithPath:@(path)] error:&error];
+        id<MTLLibrary> library = [metal_device newLibraryWithURL:[NSURL fileURLWithPath:@(path)] error:&error];
         if (!library)
             Sys_Error("iwmtl: could not load %s: %s", path, error.localizedDescription.UTF8String);
-        for (iw_pipeline which = 0; which < IW_PIPELINES; ++which)
+        for (iw_pipeline which = 0; which < IW_PIPELINES; ++which, ++iw.pipelines)
             if (!(pipelines[which] = IW_Pipeline(library, which, NULL)))
                 Sys_Error("iwmtl: could not create a render pipeline");
         MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
+        depth_ignore = [metal_device newDepthStencilStateWithDescriptor:depth];
         depth.depthCompareFunction = MTLCompareFunctionGreaterEqual;
         depth.depthWriteEnabled = YES;
-        depth_test = [device newDepthStencilStateWithDescriptor:depth];
+        depth_test = [metal_device newDepthStencilStateWithDescriptor:depth];
         if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_METAL))
             return;
         view = SDL_Metal_CreateView(window);
         layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(view);
         if (!layer)
             Sys_Error("iwmtl: could not create a Metal view: %s", SDL_GetError());
-        layer.device = device;
+        layer.device = metal_device;
         layer.pixelFormat = iw_drawable_format;
     }
 }
@@ -66,9 +74,11 @@ void GPU_Shutdown(void)
         view = NULL;
         for (iw_pipeline which = 0; which < IW_PIPELINES; ++which)
             pipelines[which] = nil;
-        depth_test = nil;
+        for (unsigned key = 0; key < IW_SAMPLERS; ++key)
+            samplers[key] = nil;
+        depth_test = depth_ignore = nil;
         queue = nil;
-        device = nil;
+        metal_device = nil;
     }
 }
 
@@ -80,14 +90,75 @@ qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int heigh
             width:width height:height mipmapped:NO];
         descriptor.storageMode = MTLStorageModePrivate;
         descriptor.usage = MTLTextureUsageRenderTarget | (type == IW_COLOR ? MTLTextureUsageShaderRead : 0);
-        textures[index] = [device newTextureWithDescriptor:descriptor];
-        return textures[index] != nil;
+        metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
+        return metal_textures[index] != nil;
     }
 }
 
 void GPU_Destroy(unsigned index)
 {
-    textures[index] = nil;
+    metal_textures[index] = nil;
+    buffers[index] = nil;
+}
+
+void *GPU_CreateBuffer(unsigned index, iw_resource type, size_t size, const void *data)
+{
+    @autoreleasepool {
+        if (type == IW_STREAM)
+            buffers[index] = [metal_device newBufferWithLength:size
+                options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined |
+                    MTLResourceHazardTrackingModeUntracked];
+        else
+            buffers[index] = [metal_device newBufferWithBytes:data length:size
+                options:MTLResourceStorageModeShared | MTLResourceHazardTrackingModeUntracked];
+        return buffers[index].contents;
+    }
+}
+
+qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int height, int layers, int levels)
+{
+    @autoreleasepool {
+        MTLTextureDescriptor *descriptor = [MTLTextureDescriptor new];
+        descriptor.textureType = type == IW_CUBE ? MTLTextureTypeCube :
+            type == IW_ARRAY ? MTLTextureType2DArray : MTLTextureType2D;
+        descriptor.pixelFormat = MTLPixelFormatRGBA8Unorm;
+        descriptor.width = width;
+        descriptor.height = height;
+        descriptor.arrayLength = type == IW_ARRAY ? layers : 1;
+        descriptor.mipmapLevelCount = levels;
+        descriptor.storageMode = MTLStorageModeShared;
+        descriptor.hazardTrackingMode = MTLHazardTrackingModeUntracked;
+        descriptor.usage = MTLTextureUsageShaderRead;
+        metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
+        return metal_textures[index] != nil;
+    }
+}
+
+void GPU_WriteTexture(unsigned index, int layer, int level, int width, int height, const void *rgba)
+{
+    [metal_textures[index] replaceRegion:MTLRegionMake2D(0, 0, width, height) mipmapLevel:level slice:layer
+        withBytes:rgba bytesPerRow:width * 4 bytesPerImage:0];
+}
+
+void GPU_ReadTexture(unsigned index, int layer, int level, int width, int height, void *rgba)
+{
+    [metal_textures[index] getBytes:rgba bytesPerRow:width * 4 bytesPerImage:0
+        fromRegion:MTLRegionMake2D(0, 0, width, height) mipmapLevel:level slice:layer];
+}
+
+void GPU_CreateSampler(unsigned key)
+{
+    @autoreleasepool {
+        MTLSamplerDescriptor *descriptor = [MTLSamplerDescriptor new];
+        descriptor.minFilter = descriptor.magFilter = key & 1 ? MTLSamplerMinMagFilterLinear : MTLSamplerMinMagFilterNearest;
+        descriptor.mipFilter = (MTLSamplerMipFilter)(key >> 1 & 3);
+        descriptor.sAddressMode = descriptor.tAddressMode = descriptor.rAddressMode =
+            key & 8 ? MTLSamplerAddressModeClampToEdge : MTLSamplerAddressModeRepeat;
+        descriptor.maxAnisotropy = (key >> 4) + 1;
+        samplers[key] = [metal_device newSamplerStateWithDescriptor:descriptor];
+        if (!samplers[key])
+            Sys_Error("iwmtl: could not create a sampler");
+    }
 }
 
 static void complete(id<MTLCommandBuffer> buffer)
@@ -115,8 +186,8 @@ void GPU_Begin(unsigned color, unsigned depth)
         {{-0.5, -0.5, 0.5, 1}, {1, 0, 0, 1}},
     };
     @autoreleasepool {
-        scene_color = textures[color];
-        scene_depth = textures[depth];
+        scene_color = metal_textures[color];
+        scene_depth = metal_textures[depth];
         MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
         pass.colorAttachments[0].texture = scene_color;
         pass.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -131,11 +202,27 @@ void GPU_Begin(unsigned color, unsigned depth)
         pass.stencilAttachment.storeAction = MTLStoreActionDontCare;
         commands = [queue commandBuffer];
         encoder = [commands renderCommandEncoderWithDescriptor:pass];
+        bound = IW_SCENE;
+        [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_GUI_LODBIAS];
         [encoder setRenderPipelineState:pipelines[IW_SCENE]];
         [encoder setDepthStencilState:depth_test];
         [encoder setVertexBytes:triangle length:sizeof(triangle) atIndex:IW_SCENE_VERTICES];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     }
+}
+
+void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
+{
+    iw_pipeline which = blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA;
+    if (which != bound) {
+        bound = which;
+        [encoder setRenderPipelineState:pipelines[which]];
+        [encoder setDepthStencilState:depth_ignore];
+    }
+    [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_GUI_VERTICES];
+    [encoder setFragmentTexture:metal_textures[texture] atIndex:IW_GUI_TEXTURE];
+    [encoder setFragmentSamplerState:samplers[sampler] atIndex:IW_GUI_SAMPLER];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count * 6];
 }
 
 qboolean GPU_End(unsigned slot, qboolean present)
@@ -166,7 +253,7 @@ qboolean GPU_End(unsigned slot, qboolean present)
 static id<MTLBuffer> read_texture(id<MTLTexture> texture, MTLBlitOption option)
 {
     NSUInteger row = texture.width * 4;
-    id<MTLBuffer> buffer = [device newBufferWithLength:row * texture.height options:MTLResourceStorageModeShared];
+    id<MTLBuffer> buffer = [metal_device newBufferWithLength:row * texture.height options:MTLResourceStorageModeShared];
     if (!buffer)
         return nil;
     id<MTLCommandBuffer> copy = [queue commandBuffer];

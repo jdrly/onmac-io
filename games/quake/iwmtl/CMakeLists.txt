@@ -63,10 +63,12 @@ add_compile_definitions(USE_SDL2 USE_CODEC_WAVE USE_CODEC_VORBIS USE_CODEC_MP3 U
     USE_CODEC_XMP USE_CODEC_UMX _FILE_OFFSET_BITS=64)
 set(renderer mtl_null.c)
 set(video tests/video_null.c)
+set(resources tests/resources_null.c)
 if(APPLE)
     set(renderer mtl_device.m mtl_pipeline.m)
     set(video tests/video_metal.m)
-    set_source_files_properties(${video} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    set(resources tests/resources_metal.m)
+    set_source_files_properties(${video} ${resources} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 endif()
 add_library(client OBJECT ${engine} frontend.c frame.c ${renderer})
 target_link_libraries(client PUBLIC SDL2::SDL2 vorbisfile libmpg123 FLAC opusfile xmp_static curl m)
@@ -98,14 +100,20 @@ add_executable(record-test tests/record.c frame.c mtl_null.c)
 target_link_libraries(record-test PRIVATE SDL2::SDL2)
 add_executable(video-test tests/video.c ${video})
 target_link_libraries(video-test PRIVATE client fixture)
+add_executable(resources-test tests/resources.c ${resources})
+target_link_libraries(resources-test PRIVATE client fixture)
 if(APPLE)
-    set(shader "${CMAKE_CURRENT_SOURCE_DIR}/shaders/frame.metal")
-    add_custom_command(OUTPUT frame.air DEPENDS "${shader}" shaders.h VERBATIM
-        COMMAND xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}"
-            -c "${shader}" -o frame.air)
-    add_custom_command(OUTPUT iwmtl.metallib DEPENDS frame.air VERBATIM
-        COMMAND xcrun -sdk macosx metallib frame.air -o iwmtl.metallib)
-    add_custom_target(metallib ALL DEPENDS iwmtl.metallib)
+    foreach(shader shaders/frame.metal shaders/gui.metal tests/probe.metal)
+        get_filename_component(air ${shader} NAME_WE)
+        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h shaders.h VERBATIM
+            COMMAND xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}"
+                -c "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" -o ${air}.air)
+    endforeach()
+    add_custom_command(OUTPUT iwmtl.metallib DEPENDS frame.air gui.air VERBATIM
+        COMMAND xcrun -sdk macosx metallib frame.air gui.air -o iwmtl.metallib)
+    add_custom_command(OUTPUT probe.metallib DEPENDS probe.air VERBATIM
+        COMMAND xcrun -sdk macosx metallib probe.air -o probe.metallib)
+    add_custom_target(metallib ALL DEPENDS iwmtl.metallib probe.metallib)
     add_executable(iwmtlshadercheck tools/iwmtlshadercheck.m mtl_pipeline.m)
     target_compile_options(iwmtlshadercheck PRIVATE -fobjc-arc)
     target_link_libraries(iwmtlshadercheck PRIVATE "-framework Foundation" "-framework Metal")
