@@ -82,7 +82,7 @@ struct Q1NativeApp: App {
 enum Q1NativeFastPath {
   enum Decision: Equatable, Sendable {
     case showWindow(reason: String)
-    case handover(metalHUD: Bool, frameCap: Q1NativeFrameCap, debugLogging: Bool)
+    case handover(Q1NativeLaunchPlan)
   }
 
   static func optionKeyHeld() -> Bool {
@@ -103,12 +103,10 @@ enum Q1NativeFastPath {
     guard launchedByAppLauncher else { return .showWindow(reason: "not launched by launcher") }
     guard !optionHeld else { return .showWindow(reason: "option held") }
     guard !updatePending else { return .showWindow(reason: "update pending") }
-    guard status["ready"] == "1" else { return .showWindow(reason: "game files not ready") }
+    let plan = Q1NativeLaunchPlan(status: status)
+    guard plan.canStart(with: status) else { return .showWindow(reason: "game files not ready") }
     guard status["pref_skip_launcher"] == "1" else { return .showWindow(reason: "skip_launcher disabled") }
-    let metalHUD = status["pref_metal_hud"] == "1"
-    let frameCap = Q1NativeFrameCap(rawValue: status["pref_fps"] ?? "") ?? .fps308
-    let debugLogging = status["pref_debug_logging"] == "1"
-    return .handover(metalHUD: metalHUD, frameCap: frameCap, debugLogging: debugLogging)
+    return .handover(plan)
   }
 
   static func runScriptSync(script: URL, arguments: [String], environment: [String: String]) -> (output: String, code: Int32) {
@@ -154,7 +152,10 @@ enum Q1NativeFastPath {
   static func readStatusSync(script: URL, environment: [String: String]) -> [String: String] {
     let result = runScriptSync(script: script, arguments: ["source"], environment: environment)
     guard result.code == 0 else { return [:] }
-    return Backend.values(result.output)
+    let status = Backend.values(result.output)
+    guard Q1NativeLaunchPlan(status: status).game != .quakeWorld else { return status }
+    let single = runScriptSync(script: script, arguments: ["sp", "status"], environment: environment)
+    return status.merging(single.code == 0 ? Backend.values(single.output).filter { $0.key.hasPrefix("sp_") } : [:]) { $1 }
   }
 
   static func tryImmediateHandover(
@@ -172,7 +173,7 @@ enum Q1NativeFastPath {
     guard let resolvedScript = script ?? Q1NativeSetup.config().script else { return }
     guard isSkipLauncherEnabled(script: resolvedScript, environment: resolvedEnvironment) else { return }
     let status = readStatusSync(script: resolvedScript, environment: resolvedEnvironment)
-    guard case let .handover(metalHUD, frameCap, debugLogging) = evaluate(
+    guard case let .handover(plan) = evaluate(
       status: status,
       optionHeld: resolvedOptionHeld,
       updatePending: resolvedUpdatePending,
@@ -180,13 +181,7 @@ enum Q1NativeFastPath {
     ) else {
       return
     }
-    Q1NativeOnboardingModel.applyLaunchEnvironment(
-      metalHUD: metalHUD,
-      frameCap: frameCap,
-      debugLogging: debugLogging,
-      environment: resolvedEnvironment
-    )
-    _ = applauncher_play(CommandLine.unsafeArgv)
+    plan.start(environment: resolvedEnvironment)
   }
 }
 
@@ -458,10 +453,112 @@ enum Q1NativeRender {
       )),
     ]
 
-    for (name, view) in states {
+    let singleSteam = readyDepot.merging([
+      "sp_schema": "1",
+      "sp_rerelease_ready": "1",
+      "sp_rerelease_source": "depot",
+      "sp_rerelease_dir": "\(depotDir)/rerelease",
+      "sp_rerelease_id1": "ok",
+      "sp_rerelease_kpf": "ok",
+      "sp_rerelease_hipnotic": "ok",
+      "sp_classic_ready": "1",
+      "sp_classic_source": "depot",
+      "sp_classic_dir": depotDir,
+      "sp_classic_id1": "ok",
+      "sp_available": "classic/id1,rerelease/id1,rerelease/hipnotic",
+      "pref_game": "rerelease/hipnotic",
+    ]) { $1 }
+    let singleReady = singleSteam.merging([
+      "sp_installed": "classic/id1,rerelease/id1,rerelease/hipnotic,rerelease/mg1",
+      "sp_rerelease_mods": "ad_v1_81:local,copper:downloaded",
+    ]) { $1 }
+    let noSingle = empty.merging(["sp_schema": "1", "pref_game": "rerelease/mg3"]) { $1 }
+    func single(_ base: [String: String], _ changes: [String: String] = [:]) -> [String: String] { base.merging(changes) { $1 } }
+    let singleReadyModel = M(status: singleReady)
+    let picked = "~/Games/Quake"
+    let singleStates: [(String, Q1NativeOnboardingWindow)] = [
+      ("q1n-21-single-ready", Q1NativeOnboardingWindow(model: singleReadyModel)),
+      ("q1n-22-single-both-editions", Q1NativeOnboardingWindow(model: M(status: single(singleReady, ["pref_game": "classic/id1"])))),
+      ("q1n-23-single-import-found", Q1NativeOnboardingWindow(model: M(status: singleSteam))),
+      ("q1n-24-single-late-expansion", Q1NativeOnboardingWindow(model: M(status: single(singleSteam, [
+        "sp_installed": "rerelease/id1", "sp_rerelease_mg1": "ok", "sp_available": "rerelease/id1,rerelease/mg1", "pref_game": "rerelease/mg1",
+      ])))),
+      ("q1n-25-single-missing", Q1NativeOnboardingWindow(model: M(status: noSingle))),
+      ("q1n-26-single-damaged", Q1NativeOnboardingWindow(model: M(status: single(singleReady, [
+        "sp_rerelease_rogue": "truncated", "pref_game": "rerelease/rogue",
+      ])))),
+      ("q1n-27-single-changed-import", Q1NativeOnboardingWindow(model: M(status: single(noSingle, [
+        "sp_problem": "installed/rerelease/mg3/pak0.pak:missing",
+      ])))),
+      ("q1n-28-single-mod", Q1NativeOnboardingWindow(model: M(status: single(singleReady, ["pref_game": "rerelease/copper"])))),
+      ("q1n-29-single-long-mod", Q1NativeOnboardingWindow(model: M(status: single(singleReady, [
+        "sp_rerelease_mods": "\(String(repeating: "long-mod-name-", count: 4))v1.2.34:local",
+        "pref_game": "rerelease/\(String(repeating: "long-mod-name-", count: 4))v1.2.34",
+      ])))),
+      ("q1n-30-single-lost-mod", Q1NativeOnboardingWindow(model: M(status: single(singleReady, ["pref_game": "rerelease/gone-mod"])))),
+      ("q1n-31-single-unchecked", Q1NativeOnboardingWindow(model: M(status: single(empty, ["pref_game": "classic/id1"])))),
+      ("q1n-32-single-direct-window", Q1NativeOnboardingWindow(model: M(
+        status: singleReady,
+        problem: "This window was opened by itself, not by \(Q1NativeArt.name): there is no game to start from here."
+      ))),
+      ("q1n-33-single-files-steam", Q1NativeOnboardingWindow(model: M(status: noSingle, choice: .depot), setupStep: .chooseSource)),
+      ("q1n-34-single-files-steam-found", Q1NativeOnboardingWindow(model: M(status: singleSteam, choice: .depot), setupStep: .chooseSource)),
+      ("q1n-35-single-files-folder", Q1NativeOnboardingWindow(model: M(status: noSingle, choice: .folder), setupStep: .chooseSource)),
+      ("q1n-36-single-files-folder-found", Q1NativeOnboardingWindow(
+        model: M(status: single(noSingle, ["pref_game": "rerelease/hipnotic"]), choice: .folder, singleProbe: Q1NativeSinglePlayer(status: single(singleSteam, [
+          "sp_rerelease_source": "folder", "sp_rerelease_dir": picked,
+        ]), folder: picked)),
+        setupStep: .chooseSource
+      )),
+      ("q1n-37-single-files-folder-missing", Q1NativeOnboardingWindow(
+        model: M(status: noSingle, choice: .folder, singleProbe: Q1NativeSinglePlayer(status: noSingle, folder: picked)),
+        setupStep: .chooseSource
+      )),
+      ("q1n-38-single-files-folder-checking", Q1NativeOnboardingWindow(
+        model: M(status: noSingle, choice: .folder, probingSingle: true),
+        setupStep: .chooseSource
+      )),
+      ("q1n-39-single-guide", Q1NativeOnboardingWindow(model: M(status: noSingle, choice: .depot, phase: .depotGuide))),
+      ("q1n-40-single-guide-downloading", Q1NativeOnboardingWindow(model: M(
+        status: single(noSingle, ["sp_rerelease_id1": "ok", "sp_rerelease_kpf": "ok", "sp_rerelease_mg3": "growing", "sp_problem": "rerelease/mg3/pak0.pak:growing"]),
+        choice: .depot, phase: .depotGuide
+      ))),
+      ("q1n-41-single-guide-failed", Q1NativeOnboardingWindow(model: M(
+        status: singleSteam, choice: .depot, phase: .depotGuide, problem: "Lock: No space left on device."
+      ))),
+      ("q1n-42-single-importing", Q1NativeOnboardingWindow(model: M(
+        status: single(singleSteam, ["sp_busy": "import", "sp_import_bytes": "734003200", "sp_import_total": "1468006400"]),
+        importingSingle: true
+      ))),
+      ("q1n-43-single-importing-elsewhere", Q1NativeOnboardingWindow(model: M(status: single(singleSteam, ["sp_busy": "import"])))),
+      ("q1n-44-starting", Q1NativeOnboardingWindow(model: M(status: singleReady, starting: true))),
+      ("q1n-45-settings-game-single", Q1NativeOnboardingWindow(
+        model: singleReadyModel,
+        navigation: LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game")
+      )),
+      ("q1n-46-single-update-available", Q1NativeOnboardingWindow(
+        model: singleReadyModel,
+        offerVersion: "1.0.1",
+        releases: samplePatchNotes
+      )),
+      ("q1n-47-single-add-files", Q1NativeOnboardingWindow(
+        model: M(status: single(singleSteam, ["sp_installed": "rerelease/id1", "pref_game": "rerelease/id1"]), choice: .depot),
+        setupStep: .chooseSource
+      )),
+      ("q1n-49-single-add-other-edition", Q1NativeOnboardingWindow(
+        model: M(status: single(singleSteam, ["sp_installed": "rerelease/id1,rerelease/hipnotic"]), choice: .depot),
+        setupStep: .chooseSource
+      )),
+      ("q1n-48-single-add-files-nothing-new", Q1NativeOnboardingWindow(
+        model: M(status: singleReady, choice: .folder, singleProbe: Q1NativeSinglePlayer(status: singleReady, folder: picked)),
+        setupStep: .chooseSource
+      )),
+    ]
+
+    for (name, view) in states + singleStates {
       write(view, to: folder.appendingPathComponent("\(name).png"))
     }
-    print("rendered \(states.count) pictures into \(folder.path)")
+    print("rendered \(states.count + singleStates.count) pictures into \(folder.path)")
   }
 
   private static func fail(_ message: String) -> Never {
@@ -594,6 +691,31 @@ enum Q1NativeDrive {
 
       print(failures == 0 ? "q1-native watch: all hold" : "q1-native watch: \(failures) FAILED")
       exit(failures == 0 ? 0 : 5)
+    }
+
+    if mode == "single" {
+      guard let game = Q1NativeGame(ProcessInfo.processInfo.environment["FIRSTSTART_PICK"] ?? "") else {
+        print("not handed over: FIRSTSTART_PICK names no game")
+        exit(64)
+      }
+      model.choose(game)
+      model.setMetalHUD(!model.metalHUD)
+      guard model.singleReady else {
+        print("not handed over: \(model.single.summary(of: model.singleGame))")
+        exit(4)
+      }
+      guard model.hasPendingPrefsSave else {
+        print("FAIL: no pending prefs save to drain")
+        exit(5)
+      }
+      model.play()
+      _ = wait(30, until: { model.problem != nil })
+      print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
+      exit(3)
+    }
+
+    if mode == "single-import" {
+      runSingleImport(model, state)
     }
 
     if mode == "folder" {
@@ -740,8 +862,74 @@ enum Q1NativeDrive {
       exit(3)
     }
 
-    print("q1-native drive mode is watch, folder, free, play, launch-options, config-import, collect-logs, or skip-launcher")
+    print("q1-native drive mode is watch, folder, free, play, single, single-import, launch-options, config-import, collect-logs, or skip-launcher")
     exit(64)
+  }
+
+  private static func runSingleImport(_ model: Q1NativeOnboardingModel, _ state: DriveState) -> Never {
+    var failures = 0
+    func check(_ what: String, _ holds: Bool) {
+      print((holds ? "ok    " : "FAIL  ") + what)
+      if !holds { failures += 1 }
+    }
+    let environment = ProcessInfo.processInfo.environment
+    let hold = environment["FIRSTSTART_HOLD"] ?? ""
+    let quake = Q1NativeGame.single(.rerelease, "id1")
+    let expansion = Q1NativeGame.single(.rerelease, "hipnotic")
+
+    check("QuakeWorld stays the default", model.game == .quakeWorld)
+    model.chooseSinglePlayer()
+    check("Single Player starts with a game it can import", model.singleGame == quake && !model.singleReady && model.singleImportArguments != nil)
+
+    model.play()
+    check("Import & Play shows the import", model.importingSingle)
+    _ = wait(5, until: { FileManager.default.fileExists(atPath: hold + ".held") })
+    model.cancelSingleImport()
+    check("canceling ends the import without an error", wait(15, until: { !model.importingSingle }) && model.problem == nil)
+    check("a canceled import installs nothing and can be repeated", model.single.installed.isEmpty && model.singleImportArguments != nil)
+    try? FileManager.default.removeItem(atPath: hold)
+
+    model.importSingle(thenPlay: false)
+    check("import installs both editions", wait(30, until: { !model.importingSingle }) && model.problem == nil &&
+      model.single.installed == [quake, .single(.classic, "id1")])
+
+    model.choose(.single(.classic, "hipnotic"))
+    check("an expansion that is not there offers recovery", !model.singleReady && model.singleImportArguments == nil &&
+      model.single.summary(of: model.singleGame).contains("not imported yet"))
+    model.startSteamDepotGuide()
+    let late = model.depotURL.appendingPathComponent("rerelease/hipnotic")
+    try? FileManager.default.createDirectory(at: late, withIntermediateDirectories: true)
+    writePack(late.appendingPathComponent("pak0.pak"), entries: ["maps/hip1m1.bsp"])
+    check("a late expansion waits until it is complete", wait(4, until: { model.single.isDownloading }) && !model.importingSingle)
+    check("the guide imports a late expansion and returns", wait(20, until: { model.phase == .choices }) &&
+      model.singleGame == expansion && model.singleReady && state.activatedCount == 1)
+
+    let mod = Q1NativeGame.single(.rerelease, "My-Mod-1.8")
+    model.addMod(from: environment["FIRSTSTART_MOD"] ?? "")
+    check("a mod folder with spaces is added and chosen", wait(15, until: { !model.importingSingle }) && model.singleGame == mod && model.singleReady)
+
+    let folder = environment["FIRSTSTART_FOLDER"] ?? ""
+    let added = Q1NativeGame.single(.rerelease, "mg1")
+    model.probeSingle(folder)
+    check("a chosen folder is checked before import", model.probingSingle && model.singleImportArguments == nil &&
+      wait(10, until: { !model.probingSingle }))
+    check("files added next to an installed game are offered", model.singleReady && model.singleImport == added &&
+      model.singleImportArguments == ["sp", "import", "folder", folder])
+    model.dropSingleProbe()
+    check("leaving the folder goes back to the Steam files", model.singleImport == nil && model.single.source(of: .rerelease) == "depot")
+    model.probeSingle(folder)
+    _ = wait(10, until: { !model.probingSingle })
+    model.importSingle(thenPlay: false)
+    check("importing a folder chooses the new game and keeps the others", wait(30, until: { !model.importingSingle }) && model.singleGame == added && model.singleReady &&
+      model.single.installed.isSuperset(of: [quake, expansion, mod]))
+
+    model.choose(.single(.rerelease, "gone-mod"))
+    model.play()
+    check("a mod that is gone does not start", !model.singleReady && !model.starting && !model.importingSingle)
+    model.choose(expansion)
+    check("choices are saved", wait(10, until: { !model.hasPendingPrefsSave }) && model.prefsProblem == nil)
+    print(failures == 0 ? "q1-native single-import: all hold" : "q1-native single-import: \(failures) FAILED")
+    exit(failures == 0 ? 0 : 5)
   }
 
   private static func runSkipLauncher() -> Never {
@@ -829,11 +1017,33 @@ enum Q1NativeDrive {
     check("standalone launch without launcher shows window",
           Q1NativeFastPath.evaluate(status: readySkip, optionHeld: false, updatePending: false, launchedByAppLauncher: false) == .showWindow(reason: "not launched by launcher"))
     check("skip_launcher=1 with ready files hands over with saved HUD, 231 fps, and debug logging",
-          Q1NativeFastPath.evaluate(status: readySkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: true, frameCap: .fps231, debugLogging: true))
+          Q1NativeFastPath.evaluate(status: readySkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(Q1NativeLaunchPlan(game: .quakeWorld, metalHUD: true, frameCap: .fps231, debugLogging: true)))
     check("skip_launcher=1 supports uncapped fps=0",
-          Q1NativeFastPath.evaluate(status: readyUncapped, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: false, frameCap: .uncapped, debugLogging: false))
+          Q1NativeFastPath.evaluate(status: readyUncapped, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(Q1NativeLaunchPlan(game: .quakeWorld, metalHUD: false, frameCap: .uncapped, debugLogging: false)))
     check("skip_launcher=1 defaults unknown pref_fps to 308",
-          Q1NativeFastPath.evaluate(status: invalidFPSSkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(metalHUD: false, frameCap: .fps308, debugLogging: false))
+          Q1NativeFastPath.evaluate(status: invalidFPSSkip, optionHeld: false, updatePending: false, launchedByAppLauncher: true) == .handover(Q1NativeLaunchPlan(game: .quakeWorld, metalHUD: false, frameCap: .fps308, debugLogging: false)))
+    let singleSkip = readySkip.merging([
+      "ready": "0",
+      "pref_game": "rerelease/my mod",
+      "sp_installed": "classic/id1,rerelease/id1",
+      "sp_rerelease_mods": "my mod:local",
+    ]) { $1 }
+    func singleDecision(_ changes: [String: String]) -> Q1NativeFastPath.Decision {
+      Q1NativeFastPath.evaluate(status: singleSkip.merging(changes) { $1 }, optionHeld: false, updatePending: false, launchedByAppLauncher: true)
+    }
+    check("skip_launcher=1 hands over to a mod without QuakeWorld data",
+          singleDecision([:]) == .handover(Q1NativeLaunchPlan(game: .single(.rerelease, "my mod"), metalHUD: true, frameCap: .fps231, debugLogging: true)))
+    check("skip_launcher=1 shows the window for a lost mod, a lost campaign and a mod without its base game",
+          [["sp_rerelease_mods": ""], ["pref_game": "rerelease/hipnotic", "sp_available": "rerelease/hipnotic"], ["sp_installed": "classic/id1"]]
+            .allSatisfy { singleDecision($0) == .showWindow(reason: "game files not ready") })
+    func files(_ status: [String: String]) -> Q1NativeSinglePlayer { Q1NativeSinglePlayer(status: status) }
+    check("a rerelease that is still downloading holds back the finished original",
+          files(["sp_available": "classic/id1", "sp_classic_ready": "1", "sp_problem": "rerelease/QuakeEX.kpf:growing"]).isDownloading)
+    check("a changed QuakeEX.kpf is reported as a changed import",
+          files(["sp_problem": "installed/rerelease/QuakeEX.kpf:missing"]).summary(of: .single(.rerelease, "mg1")).contains("imported files of Quake changed"))
+    check("a saved game moves to the edition that is imported",
+          files(["sp_installed": "rerelease/id1,rerelease/rogue"]).resolve(.single(.classic, "rogue")) == .single(.rerelease, "rogue"))
+    check("skip_launcher=1 never swaps editions", singleDecision(["pref_game": "classic/id1", "sp_installed": "rerelease/id1"]) == .showWindow(reason: "game files not ready"))
     check("launchArguments omits -condebug when debugLogging is false",
           Q1NativeOnboardingModel.launchArguments(frameCap: .fps308, debugLogging: false) == "+cl_maxfps 308")
     check("launchArguments includes -condebug when debugLogging is true",

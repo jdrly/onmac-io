@@ -253,5 +253,177 @@ ok "skip-launcher: ready + skip=1 hands over immediately with saved 231 fps, HUD
   grep -qx "Q1M_STATS=1000" "$box/handed" &&
   grep -qx "Q1M_FLIP_TRACE=$box/q1-logs/flip-trace.log" "$box/handed"'
 
+app="${box:A}/Quake Native.app"
+player="$box/player data"
+clean=(env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$box/home" TMPDIR="${TMPDIR:-/tmp}" APPLAUNCHER_NO_ALERT=1
+  QL_WORK="$box/work" QL_DOWNLOADS="$box/downloads" QOM_GAME_DIR="$player" QOM_LOGS="$box/logs")
+mkdir -p "$box/home" "$player/sp/data" "$player/game/id1"
+"${clean[@]}" Q1M_BUNDLE=shared Q1M_FIRSTSTART="$here/.build" Q1M_APP="$app" zsh "$here/../scripts/q1-metal.zsh" bundle-conf >"$box/out-bundle" 2>&1 ||
+  { cat "$box/out-bundle"; exit 1; }
+cp -R "$here/.build/Frameworks" "$app/Contents/Frameworks"
+print -r -- free >"$player/source"
+pak "$player/game/id1/pak0.pak" maps/start.bsp
+
+campaigns=(rerelease/{id1,hipnotic,rogue,dopa,mg1,mg3} classic/{id1,hipnotic,rogue})
+picks=($campaigns "rerelease/my mod")
+print -rl -- sp_schema=1 "sp_installed=${(j:,:)campaigns}" "sp_rerelease_mods=my mod:local" >"$box/sp-status"
+
+for engine in MacOS/ezquake MacOS/ironwail Helpers/q1-sp; do
+  cat >"$app/Contents/$engine" <<ENGINE
+#!/bin/zsh
+[[ "\${0:t}:\${1:-}" != q1-sp:status ]] || { cat "$box/sp-status"; exit; }
+{
+  print -r -- "engine=\${0:t}"
+  for name in HOME MTL_HUD_ENABLED Q1M_SP_FLAVOR Q1M_SP_GAME Q1M_FPS Q1M_FPS_IN_ARGS Q1M_LAUNCH_ARGS Q1M_VIDEO Q1M_PRESENT Q1M_STATS Q1M_FLIP_TRACE Q1M_DEBUG APPLAUNCHER_PLAY APPLAUNCHER_PROFILE; do
+    print -r -- "\$name=\${(P)name-<unset>}"
+  done
+  sed -n 's/^game=/saved=/p' "$player/prefs.conf"
+  for argument in "\$@"; do print -r -- "argument=\$argument"; done
+} >>"$box/started"
+[[ "\${0:t}" != q1-sp ]] || exec "\$5" "\${@[6,-1]}"
+ENGINE
+  chmod +x "$app/Contents/$engine"
+done
+
+saved() { print -rl -- "game=$1" "skip_launcher=$2" metal_hud="$3" fps=231 debug_logging=1 >"$player/prefs.conf"; }
+open_app() {
+  local binary=$1 pick=$2 limit=$3; shift 3
+  rm -f "$box/started"
+  code=0
+  "${clean[@]}" "$@" FIRSTSTART_PICK="$pick" MTL_HUD_ENABLED=1 Q1M_FPS=60 Q1M_FPS_IN_ARGS=0 Q1M_LAUNCH_ARGS="+map stale" \
+    Q1M_VIDEO="+set vid_width 640" Q1M_STATS=1 Q1M_FLIP_TRACE=/stale Q1M_DEBUG=1 Q1M_SP_FLAVOR=remaster Q1M_SP_GAME=stale \
+    perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' "$limit" "$app/Contents/MacOS/$binary" "${extra[@]}" >"$box/out-app" 2>&1 || code=$?
+}
+sp_env() {
+  print -rl -- "HOME=$player/sp/home" "MTL_HUD_ENABLED=$2" "Q1M_SP_FLAVOR=${1%%/*}" "Q1M_SP_GAME=${1#*/}" \
+    Q1M_{FPS,FPS_IN_ARGS,LAUNCH_ARGS,VIDEO,PRESENT,STATS,FLIP_TRACE,DEBUG}"=<unset>" APPLAUNCHER_{PLAY,PROFILE}"=<unset>" "saved=$1"
+}
+sp_wanted() {
+  local pick=$1 hud=$2; shift 2
+  print -r -- engine=q1-sp
+  sp_env "$pick" "$hud"
+  print -rl -- argument={run,"$player/sp","${pick%%/*}","${pick#*/}","$app/Contents/MacOS/ironwail",-fullscreen}
+  for argument in "$@"; do print -r -- "argument=$argument"; done
+  print -r -- engine=ironwail
+  sp_env "$pick" "$hud"
+  print -r -- argument=-fullscreen
+  for argument in "$@"; do print -r -- "argument=$argument"; done
+}
+qw_wanted() {
+  print -rl -- engine=ezquake "HOME=$player/home" MTL_HUD_ENABLED=1 Q1M_SP_{FLAVOR,GAME}"=<unset>" Q1M_FPS=231 Q1M_FPS_IN_ARGS=1 \
+    "Q1M_LAUNCH_ARGS=+cl_maxfps 231 -condebug" "Q1M_VIDEO=+set vid_width 640" Q1M_PRESENT=async Q1M_STATS=1000 \
+    "Q1M_FLIP_TRACE=$box/logs/flip-trace.log" "Q1M_DEBUG=<unset>" APPLAUNCHER_{PLAY,PROFILE}"=<unset>" saved=qw \
+    argument={-basedir,"$player/game",+set,vid_width,640,+cl_maxfps,231,-condebug,+set,vid_hwgammacontrol,0}
+  for argument in "$@"; do print -r -- "argument=$argument"; done
+}
+started_is() {
+  local what=$1 wanted=$2 got
+  got=$(cat "$box/started" 2>/dev/null || true)
+  if [[ "$got" == "$wanted" ]]; then
+    pass=$((pass + 1))
+  else
+    failed=$((failed + 1))
+    print -r -- "FAIL: $what (exit $code)"
+    diff <(print -r -- "$wanted") <(print -r -- "$got") || true
+    cat "$box/out-app"
+  fi
+}
+
+extra=()
+for pick in $picks; do
+  saved "$pick" 1 1
+  open_app launch "" 60
+  started_is "app: skip-launcher starts $pick through the sp profile" "$(sp_wanted "$pick" 1)"
+done
+saved qw 1 1
+open_app launch "" 60
+started_is "app: skip-launcher starts QuakeWorld through the qw profile" "$(qw_wanted +menu_main)"
+
+extra=(--drive single)
+for pick in $picks; do
+  saved qw 0 0
+  open_app launch "$pick" 60
+  started_is "app: Play saves and starts $pick with nothing from QuakeWorld" "$(sp_wanted "$pick" 1 $extra)"
+done
+saved "rerelease/my mod" 0 1
+extra=(--drive single)
+open_app launch classic/id1 60
+started_is "app: a new choice wins over the saved mod" "$(sp_wanted classic/id1 "<unset>" $extra)"
+extra=(--drive play)
+saved qw 0 1
+open_app launch "" 60
+started_is "app: Play starts QuakeWorld with its own settings" "$(qw_wanted $extra)"
+
+extra=(--drive single)
+saved qw 0 0
+open_app FirstStart rerelease/mg3 60
+started_is "app: a window opened by itself starts nothing" ""
+ok "app: a window opened by itself says why" eval '[[ "$code" == 3 ]] && grep -q "opened by itself" "$box/out-app"'
+
+print -rl -- sp_schema=1 sp_installed=rerelease/id1 sp_rerelease_mods= >"$box/sp-status"
+for pick says in rerelease/mg1 "not imported yet" "rerelease/my mod" "no longer in Quake"; do
+  extra=(--drive single)
+  saved qw 0 0
+  open_app launch "$pick" 60
+  started_is "app: Play does not start a missing $pick" ""
+  ok "app: a missing $pick offers recovery" eval '[[ "$code" == 4 ]] && grep -q "$says" "$box/logs/q1-metal.log"'
+  extra=()
+  saved "$pick" 1 1
+  open_app launch "" 8
+  started_is "app: skip-launcher with a missing $pick starts nothing" ""
+  ok "app: skip-launcher with a missing $pick stays on the window" test "$code" = 142
+done
+
+python3 -B - "$box" <<'FIXTURE'
+import io, os, struct, sys, zipfile
+from pathlib import Path
+
+box = Path(sys.argv[1])
+
+def pak(path, *names):
+    body = table = b""
+    for name in names:
+        size = 256 if name == "gfx/pop.lmp" else 64
+        table += name.encode().ljust(56, b"\0") + struct.pack("<ii", 12 + len(body), size)
+        body += b"x" * size
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"PACK" + struct.pack("<ii", 12 + len(body), len(table)) + body + table)
+
+def rerelease(root):
+    pak(root / "id1/pak0.pak", "maps/start.bsp", "progs.dat", "gfx.wad", "gfx/pop.lmp", "maps/e2m1.bsp")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("localization/loc_english.txt", "a = b\n")
+    (root / "QuakeEX.kpf").write_bytes(out.getvalue())
+
+depot = box / "steam depot/depot_2311"
+pak(depot / "id1/pak0.pak", "maps/start.bsp", "progs.dat", "gfx.wad")
+pak(depot / "id1/pak1.pak", "gfx/pop.lmp", "maps/e2m1.bsp")
+rerelease(depot / "rerelease")
+copy = box / "My Games/Quake/rerelease"
+rerelease(copy)
+pak(copy / "mg1/pak0.pak", "maps/mge1m1.bsp")
+pak(box / "My Mod 1.8/pak0.pak", "maps/mine.bsp")
+for root in (depot, box / "My Games", box / "My Mod 1.8"):
+    for entry in (root, *root.rglob("*")):
+        os.utime(entry, (1767225600, 1767225600))
+FIXTURE
+cat >"$box/held-script" <<HELD
+#!/bin/zsh
+if [[ "\${1:-}:\${2:-}" == sp:import && -e "$box/hold" ]]; then
+  trap 'exit 143' TERM
+  : >"$box/hold.held"
+  while true; do sleep 0.1; done
+fi
+exec zsh "$here/../scripts/q1-metal.zsh" "\$@"
+HELD
+: >"$box/hold"
+code=0
+"${clean[@]}" QOM_GAME_DIR="$box/import data" Q1M_DEPOT_DIR="$box/steam depot/depot_2311" APPLAUNCHER_EXECUTABLE="$box/launcher" \
+  FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/held-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" \
+  FIRSTSTART_HOLD="$box/hold" FIRSTSTART_MOD="$box/My Mod 1.8" FIRSTSTART_FOLDER="$box/My Games/Quake" \
+  perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' 180 "$bin" --drive single-import >"$box/out8" 2>&1 || code=$?
+ok "single-import: cancel, retry, late expansion, mod and folder imports with the real script" test "$code" = 0
+
 print -r -- "$pass passed, $failed failed"
-(( failed == 0 )) || { for f in "$box"/out*; do print -r -- "--- ${f:t}"; cat "$f"; done; exit 1; }
+(( failed == 0 )) || { for f in "$box"/out* "$box"/logs/*(N); do print -r -- "--- ${f:t}"; cat "$f"; done; exit 1; }

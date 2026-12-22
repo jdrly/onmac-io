@@ -237,6 +237,74 @@ enum Q1NativeBundleMetadata {
   }
 }
 
+private struct Q1NativeCampaignPicker: View {
+  let entries: [Q1NativeSinglePlayer.Entry]
+  let selected: Q1NativeGame
+  let summary: String
+  let tone: LauncherTone
+  let onSelect: @MainActor (Q1NativeGame) -> Void
+
+  @Environment(\.launcherPalette) private var palette
+  @Environment(\.colorSchemeContrast) private var contrast
+  @State private var hovered = false
+
+  private var title: String {
+    entries.first { $0.game == selected }?.title ?? "Choose a campaign"
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      MenuButtonCore(items: {
+        entries.map { entry in
+          KitMenuItem(title: entry.title, checked: entry.game == selected) {
+            MainActor.assumeIsolated { onSelect(entry.game) }
+          }
+        }
+      }) {
+        HStack(spacing: 8) {
+          Image(systemName: "map")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(palette.accent)
+            .accessibilityHidden(true)
+          Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(palette.textPrimary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.up.chevron.down")
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(palette.textMuted)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: LauncherShellMetrics.patchNotesButtonHeight)
+        .background(
+          Capsule().fill(Color(.sRGB, red: 1, green: 1, blue: 1, opacity: hovered ? 0.12 : 0.075))
+        )
+        .overlay(
+          Capsule().strokeBorder(
+            Color(.sRGB, red: 1, green: 1, blue: 1, opacity: contrast == .increased ? 0.36 : hovered ? 0.28 : 0.16),
+            lineWidth: 1
+          )
+        )
+        .contentShape(Capsule())
+      }
+      .buttonStyle(.plain)
+      .onHover { hovered = $0 }
+      .help(title)
+      .accessibilityLabel("Campaign or mod")
+      .accessibilityValue(title)
+
+      Text(summary)
+        .font(.system(size: 14.5, weight: .regular))
+        .lineSpacing(4)
+        .foregroundStyle(tone.color(in: palette))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
 @MainActor
 struct Q1NativeOnboardingWindow: View {
   @ObservedObject var model: Q1NativeOnboardingModel
@@ -288,12 +356,37 @@ struct Q1NativeOnboardingWindow: View {
   }
 
   private var activeSourceBadge: String? {
+    if model.isSingle { return singleBadge }
     guard let source = model.readyOn else { return nil }
     switch source {
     case .depot, .steam: return "Steam"
     case .folder: return "Folder"
     case .free: return "nQuake"
     }
+  }
+
+  private var singleBadge: String? {
+    guard model.singleReady, case .single(let flavor, _) = model.singleGame else { return nil }
+    return flavor.label
+  }
+
+  private var modeCards: [LauncherSourceCard] {
+    [
+      LauncherSourceCard(id: "single", title: "Single Player", symbolName: "person", selected: model.isSingle) {
+        resetSetup()
+        model.chooseSinglePlayer()
+      },
+      LauncherSourceCard(id: "quakeworld", title: "QuakeWorld", symbolName: "globe", selected: !model.isSingle) {
+        resetSetup()
+        model.choose(.quakeWorld)
+      },
+    ]
+  }
+
+  private func resetSetup() {
+    changingSource = false
+    setupStep = .welcome
+    model.dropSingleProbe()
   }
 
   private var activeSourceTitle: String {
@@ -372,6 +465,11 @@ struct Q1NativeOnboardingWindow: View {
         changingSource = false
       }
     }
+    .onChange(of: model.importingSingle) { _, importing in
+      if !importing && model.singleReady && model.problem == nil {
+        resetSetup()
+      }
+    }
     .onDisappear {
       noticeTask?.cancel()
       noticeTask = nil
@@ -417,6 +515,19 @@ struct Q1NativeOnboardingWindow: View {
       return (stage, actions)
     }
 
+    if model.starting {
+      let stage = LauncherStageState(
+        status: LauncherStageStatus(indicator: .spinner, label: "Starting", tone: .accent, badge: activeSourceBadge),
+        header: .logo,
+        bodyText: "Saving your settings before Quake starts."
+      )
+      return (stage, LauncherActionBar(primary: .busy("Starting Quake...")))
+    }
+
+    if model.singleImportRunning {
+      return singleImportStageAndActions()
+    }
+
     if model.phase == .depotGuide {
       return depotGuideStageAndActions()
     }
@@ -427,6 +538,14 @@ struct Q1NativeOnboardingWindow: View {
 
     if showUpdateOffer {
       return updateOfferStageAndActions()
+    }
+
+    if model.isSingle {
+      switch setupStep {
+      case .welcome: return singleStageAndActions()
+      case .chooseSource: return singleSourceStageAndActions()
+      case .steamAction: return steamActionStageAndActions()
+      }
     }
 
     if model.readyOn != nil && !changingSource {
@@ -472,9 +591,168 @@ struct Q1NativeOnboardingWindow: View {
     return (stage, actions)
   }
 
+  private func singleStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let single = model.single
+    let game = model.singleGame
+    let ready = single.installed.contains(game)
+    let found = model.singleImportArguments != nil
+    let summary = single.isKnown ? single.summary(of: game) : "Your single player files could not be checked."
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(
+        indicator: ready ? .dot : .dash,
+        label: ready ? "Ready to play" : found ? "Game files found" : "Game files needed",
+        tone: .accent,
+        badge: singleBadge
+      ),
+      header: .logo,
+      sourceCards: modeCards,
+      customContent: AnyView(
+        Q1NativeCampaignPicker(
+          entries: single.entries(keeping: game),
+          selected: game,
+          summary: model.problem ?? summary,
+          tone: model.problem == nil && single.isKnown ? .muted : .danger
+        ) { model.choose($0) }
+      )
+    )
+    if ready || found {
+      return (stage, LauncherActionBar(
+        primary: .button(
+          ready ? "Play" : "Import & Play",
+          icon: LauncherActionIcon(ready ? "play" : "arrow.down.to.line", placement: .leading),
+          enabled: !model.isConfigBusy
+        ) { model.play() },
+        secondary: ready ? nil : LauncherSecondaryAction(title: "Other files") { setupStep = .chooseSource }
+      ))
+    }
+    if case .single(_, let name) = game, Q1NativeSinglePlayer.title(of: name) == nil, !single.modFlavors.isEmpty {
+      return (stage, LauncherActionBar(
+        primary: .button("Add mod", icon: LauncherActionIcon("folder", placement: .leading)) { model.chooseMod() }
+      ))
+    }
+    return (stage, LauncherActionBar(
+      primary: .button("Add game files", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
+        setupStep = .chooseSource
+      }
+    ))
+  }
+
+  private func singleSourceStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let single = model.single
+    let game = model.singleGame
+    let folderSelected = model.choice == .folder
+    let next = model.singleImport
+    let source: (kind: String, path: String)
+    if case .single(let flavor, _) = next {
+      source = (single.source(of: flavor), single.directory(of: flavor))
+    } else {
+      source = ("", "")
+    }
+    let found = next != nil && (source.kind == "folder") == folderSelected
+    let cards: [LauncherSourceCard] = [
+      LauncherSourceCard(id: "steam", title: "Steam", symbolName: "arrow.down.to.line", selected: !folderSelected) {
+        model.selectSourceOnly(.depot)
+      },
+      LauncherSourceCard(id: "folder", title: "Folder", symbolName: "folder", selected: folderSelected) {
+        model.selectSourceOnly(.folder)
+      },
+    ]
+
+    let bodyText: String
+    var bodyTone: LauncherTone = .muted
+    if let problem = model.problem {
+      bodyText = problem
+      bodyTone = .danger
+    } else if model.probingSingle && folderSelected {
+      bodyText = "Checking these files."
+    } else if found {
+      bodyText = single.importSummary(of: game)
+    } else if folderSelected {
+      if model.singleProbe == nil {
+        bodyText = "Choose the folder that contains id1. The launcher copies the files and leaves your originals in place."
+      } else {
+        bodyText = single.isKnown ? single.importSummary(of: game) : "This folder could not be checked. Choose another one."
+        bodyTone = single.isDownloading || (model.singleReady && !single.importable.isEmpty) ? .muted : .danger
+      }
+    } else if single.isDownloading {
+      bodyText = single.importSummary(of: game)
+    } else {
+      bodyText = "Download the full game with Steam for Mac. Sign in with an account that owns Quake."
+    }
+
+    let pill: LauncherInlinePill?
+    if folderSelected {
+      pill = found
+        ? LauncherInlinePill(title: q1ShortPath(source.path), symbolName: "checkmark.circle", kind: .verified) { model.chooseFolder() }
+        : LauncherInlinePill(
+          title: model.singleProbe == nil && !model.probingSingle ? "Choose a folder..." : "Choose again...", symbolName: "folder", kind: .action
+        ) { model.chooseFolder() }
+    } else {
+      pill = found ? LauncherInlinePill(title: q1ShortPath(source.path), symbolName: "checkmark.circle", kind: .verified) : nil
+    }
+
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(
+        indicator: model.probingSingle && folderSelected ? .spinner : .dash, label: "Single player", tone: .accent, badge: "Step 1 of 3"
+      ),
+      header: .heading("Choose game files"),
+      bodyText: bodyText,
+      bodyTone: bodyTone,
+      sourceCards: cards,
+      inlinePill: pill
+    )
+    let primary: LauncherPrimaryAction
+    if found {
+      let ready = model.singleReady
+      primary = .button(ready ? "Import" : "Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+        model.importSingle(thenPlay: !ready)
+      }
+    } else {
+      primary = .button("Continue", icon: LauncherActionIcon("arrow.right", placement: .trailing), enabled: !folderSelected) {
+        if model.steamApp == .running {
+          model.startSteamDepotGuide()
+        } else {
+          setupStep = .steamAction
+        }
+      }
+    }
+    return (stage, LauncherActionBar(primary: primary, secondary: LauncherSecondaryAction(title: "Back") { resetSetup() }))
+  }
+
+  private func singleImportStageAndActions() -> (LauncherStageState, LauncherActionBar) {
+    let progress = model.singleProgress
+    let fraction = progress.map { min(max(Double($0.done) / Double($0.total), 0), 1) }
+    let stage = LauncherStageState(
+      status: LauncherStageStatus(indicator: .dash, label: "Single player", tone: .accent),
+      header: .heading("Importing", trailingMetric: fraction.map { "\(Int(($0 * 100).rounded()))%" }),
+      bodyText: "Quake copies and checks your files. Your originals stay in place.",
+      progress: LauncherProgressBlock(
+        fraction: fraction,
+        detail: progress.map { "\(q1FormatBytes($0.done)) of \(q1FormatBytes($0.total))" } ?? "Preparing game files..."
+      )
+    )
+    return (stage, LauncherActionBar(
+      primary: .busy("Importing..."),
+      secondary: model.importingSingle ? LauncherSecondaryAction(title: "Cancel") { model.cancelSingleImport() } : nil
+    ))
+  }
+
+  private var singleFileChecks: [LauncherFileCheckRow] {
+    model.single.files(for: model.singleImport ?? model.singleGame).map { file in
+      let (text, state): (String, StepState)
+      switch file.state {
+      case "ok": (text, state) = ("Verified", .done)
+      case "missing": (text, state) = ("Waiting", .pending)
+      case "growing", "truncated": (text, state) = ("Downloading", .current)
+      default: (text, state) = ("Invalid", .failed)
+      }
+      return LauncherFileCheckRow(id: file.name, filename: file.name, statusText: text, state: state)
+    }
+  }
+
   private func readyStageAndActions() -> (LauncherStageState, LauncherActionBar) {
     let isShareware = model.readyOn == .free
-    let headline = isShareware ? "Episode one and online QuakeWorld" : "Full game and QuakeWorld"
+    let headline = isShareware ? "Episode one and online QuakeWorld" : "QuakeWorld multiplayer with the full game"
     let chips: [LauncherSummaryChip] = [
       LauncherSummaryChip(id: "fps", symbolName: "display", text: fpsChipText),
       LauncherSummaryChip(id: "cfg", symbolName: "slider.horizontal.3", text: activeConfigLabel),
@@ -493,6 +771,7 @@ struct Q1NativeOnboardingWindow: View {
       bodyText: model.problem,
       bodyTone: .danger,
       summaryChips: chips,
+      sourceCards: modeCards,
       inlinePill: inlinePill
     )
     let secondary: LauncherSecondaryAction?
@@ -524,7 +803,8 @@ struct Q1NativeOnboardingWindow: View {
         header: .logo,
         bodyText: model.problem ?? "Play Quake on Apple silicon. Use your full game files or start with the free first episode.",
         bodyTone: model.problem != nil ? .danger : .muted,
-        footnoteText: "Independent fan project by \(profile.footerDomain)"
+        footnoteText: "Independent fan project by \(profile.footerDomain)",
+        sourceCards: modeCards
       )
       let actions = LauncherActionBar(
         primary: .button("Get started", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
@@ -812,10 +1092,13 @@ struct Q1NativeOnboardingWindow: View {
     }
 
     let snap = model.depotSnapshot
+    let rows = model.isSingle ? singleFileChecks : snap.packRows
+    let verified = model.isSingle ? model.singleImportArguments != nil : snap.allReady
+    let downloading = model.isSingle ? rows.contains { $0.state == .current } : snap.presentPaks > 0 || snap.hasTempFiles
     let heading: String
-    if snap.allReady {
+    if verified {
       heading = "Files verified"
-    } else if snap.presentPaks > 0 || snap.hasTempFiles {
+    } else if downloading {
       heading = "Waiting for Steam"
     } else {
       heading = "Run the command"
@@ -826,11 +1109,15 @@ struct Q1NativeOnboardingWindow: View {
     if let problem = model.problem {
       bodyText = problem
       bodyTone = .danger
-    } else if snap.allReady {
-      bodyText = "Both game files are verified. Quake is ready to import them."
+    } else if verified {
+      bodyText = model.isSingle
+        ? "Your game files are verified. Quake is ready to import them."
+        : "Both game files are verified. Quake is ready to import them."
       bodyTone = .muted
-    } else if snap.presentPaks > 0 || snap.hasTempFiles {
-      bodyText = "Leave Steam open. Quake will prepare the game once both files finish downloading."
+    } else if downloading {
+      bodyText = model.isSingle
+        ? "Leave Steam open. Quake will prepare the game once these files finish downloading."
+        : "Leave Steam open. Quake will prepare the game once both files finish downloading."
       bodyTone = .muted
     } else {
       bodyText = "Copy this command, click the Steam console, then press \u{2318}V and Return."
@@ -863,12 +1150,12 @@ struct Q1NativeOnboardingWindow: View {
       commandBox: LauncherCommandBox(command: Q1NativeArt.depotCommand, copied: model.copiedFeedback) {
         model.copyDepotCommand()
       },
-      fileChecks: snap.packRows,
+      fileChecks: rows,
       inlinePill: inlinePill
     )
 
     let primary: LauncherPrimaryAction
-    if model.problem != nil && snap.allReady {
+    if model.problem != nil && verified {
       primary = .button("Retry import", icon: LauncherActionIcon("arrow.clockwise", placement: .leading)) {
         model.retryDepotImport()
       }
@@ -943,6 +1230,7 @@ struct Q1NativeOnboardingWindow: View {
             LauncherSettingsRow(
               id: "fps-cap",
               title: "FPS cap",
+              subtitle: "QuakeWorld only.",
               error: model.prefsProblem,
               kind: .menu(
                 options: Q1NativeFrameCap.allCases.map {
@@ -1081,7 +1369,7 @@ struct Q1NativeOnboardingWindow: View {
       sections: [
         LauncherSettingsSection(
           id: "game-files",
-          title: "Game files",
+          title: "QuakeWorld",
           rows: [
             LauncherSettingsRow(
               id: "source-name",
@@ -1108,8 +1396,46 @@ struct Q1NativeOnboardingWindow: View {
                 phase: isBusy ? .disabled : .idle,
                 onTap: {
                   _ = navigation.closeDrawer()
+                  model.choose(.quakeWorld)
                   changingSource = true
                   setupStep = .chooseSource
+                }
+              )
+            ),
+          ]
+        ),
+        LauncherSettingsSection(
+          id: "single-player",
+          title: "Single player",
+          rows: [
+            LauncherSettingsRow(
+              id: "single-files",
+              title: "Campaigns",
+              subtitle: "Import from Steam or a folder.",
+              kind: .action(
+                labels: LauncherActionLabels(idle: "Add files..."),
+                phase: controlsEnabled ? .idle : .disabled,
+                onTap: {
+                  _ = navigation.closeDrawer()
+                  model.chooseSinglePlayer()
+                  setupStep = .chooseSource
+                }
+              )
+            ),
+            LauncherSettingsRow(
+              id: "single-mods",
+              title: "Mods",
+              subtitle: model.single.modFlavors.isEmpty
+                ? "Import Quake first."
+                : "Add an unpacked mod folder. Add-ons you download in the game appear in the campaign list.",
+              kind: .action(
+                labels: LauncherActionLabels(idle: "Add mod..."),
+                phase: controlsEnabled && !model.single.modFlavors.isEmpty ? .idle : .disabled,
+                onTap: {
+                  _ = navigation.closeDrawer()
+                  model.chooseSinglePlayer()
+                  resetSetup()
+                  model.chooseMod()
                 }
               )
             ),
@@ -1183,6 +1509,7 @@ struct Q1NativeOnboardingWindow: View {
             LauncherSettingsRow(
               id: "debug-logging",
               title: "Debug logging",
+              subtitle: "QuakeWorld only.",
               error: model.prefsProblem,
               kind: .toggle(
                 isOn: model.debugLogging,

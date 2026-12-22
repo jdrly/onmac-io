@@ -303,7 +303,7 @@ run sp status >/dev/null; run sp probe "$depot" >/dev/null
 is "QuakeWorld source output is unchanged by sp commands" "$(qw)" "$qw_before"
 is "QuakeWorld source output has no sp keys" "$(qw | grep -c '^sp_')" "0"
 is "source keys and their order" "$(qw | sed 's/=.*//' | tr '\n' ' ')" \
-  "ready source data data_kind in_use_path in_use_label depot depot_state depot_dir depot_paks depot_bytes depot_message steam steam_app folder_state imported_from folder_message free free_message home_config_dir home_config_present detected_config_dir detected_config_label detected_config_count imported_config_from pro_defaults_applied pref_fps pref_metal_hud pref_skip_launcher pref_debug_logging busy "
+  "ready source data data_kind in_use_path in_use_label depot depot_state depot_dir depot_paks depot_bytes depot_message steam steam_app folder_state imported_from folder_message free free_message home_config_dir home_config_present detected_config_dir detected_config_label detected_config_count imported_config_from pro_defaults_applied pref_fps pref_metal_hud pref_skip_launcher pref_debug_logging pref_game busy "
 env=(Q1M_DEPOT_DIR="$depot")
 status
 is "explicit depot replaces both default locations" "$(brief)|$got[sp_rerelease_dir]" "1|1|$all_classic,$all_remaster||$depot/rerelease"

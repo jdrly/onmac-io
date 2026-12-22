@@ -339,6 +339,12 @@ jobs:
           SECONDS=0
           zsh app/test-legal.zsh "$RUNNER_TEMP/legal"
           bash scripts/q1-ci.sh pass legal "$SECONDS"
+      - name: Save launcher renders
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: launcher
+          path: ${{ runner.temp }}/q1n-renders
+          if-no-files-found: error
       - name: Save Legal and engine version renders
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

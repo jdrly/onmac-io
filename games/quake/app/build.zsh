@@ -75,6 +75,7 @@ swiftc "${swift_flags[@]}" \
   "${kit_sources[@]}" \
   "$here/Q1Theme.swift" \
   "$here/Q1NativeUpdates.swift" \
+  "$here/Q1NativeSinglePlayer.swift" \
   "$here/Q1NativeOnboardingModel.swift" \
   "$here/Q1NativeOnboardingViews.swift" \
   "$here/Q1NativeMain.swift" >"$build_log" 2>&1 || {
