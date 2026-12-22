@@ -133,11 +133,11 @@ int main(int argc, char **argv)
             FIELD(iw_model, limit, Float, 0), FIELD(iw_model, bind, UInt, 0),
         };
         const field bone4_fields[] = {
-            FIELD(iw_bonevert4, points, Array, 4), FIELD(iw_bonevert4, st, Float, 2), FIELD(iw_bonevert4, normal, Char, 4),
+            FIELD(iw_bonevert4, points, Float, 16), FIELD(iw_bonevert4, st, Float, 2), FIELD(iw_bonevert4, normal, Char, 4),
             FIELD(iw_bonevert4, joints, UChar, 4),
         };
         const field bone8_fields[] = {
-            FIELD(iw_bonevert8, points, Array, 8), FIELD(iw_bonevert8, st, Float, 2), FIELD(iw_bonevert8, normal, Char, 4),
+            FIELD(iw_bonevert8, points, Float, 32), FIELD(iw_bonevert8, st, Float, 2), FIELD(iw_bonevert8, normal, Char, 4),
             FIELD(iw_bonevert8, joints, UChar, 8),
         };
         const field call_fields[] = {

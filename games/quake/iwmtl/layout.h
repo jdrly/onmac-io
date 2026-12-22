@@ -23,13 +23,13 @@ typedef struct {
 } iw_model;
 
 typedef struct {
-    float points[4][4], st[2];
+    float points[16], st[2];
     signed char normal[4];
     unsigned char joints[4];
 } iw_bonevert4;
 
 typedef struct {
-    float points[8][4], st[2];
+    float points[32], st[2];
     signed char normal[4];
     unsigned char joints[8];
 } iw_bonevert8;

@@ -23,7 +23,7 @@ static model_poses skin(const device bonevert &v, const device float4 *joints, u
     float3 normal(v.normal[0], v.normal[1], v.normal[2]), places[2] = {float3(0), float3(0)}, normals[2] = {float3(0), float3(0)};
     uint sides = poses.x == poses.y ? 1 : 2;
     for (uint i = 0; i < sizeof(v.joints); ++i) {
-        float4 point(v.points[i][0], v.points[i][1], v.points[i][2], v.points[i][3]);
+        float4 point(v.points[i * 4], v.points[i * 4 + 1], v.points[i * 4 + 2], v.points[i * 4 + 3]);
         if (point.w == 0)
             continue;
         uint joint = v.joints[i];
