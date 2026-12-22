@@ -135,9 +135,7 @@ int main(int argc, char **argv)
         };
         for (iw_kernel which = 0; which < IW_KERNELS; ++which) {
             MTLComputePipelineReflection *reflection = nil;
-            id<MTLArgumentEncoder> arguments = nil;
-            require(IW_Kernel(library, which, &reflection, which == IW_GATHER_BATCH ? &arguments : NULL) != nil,
-                @"kernel creation failed");
+            require(IW_Kernel(library, which, &reflection) != nil, @"kernel creation failed");
             NSArray<id<MTLBinding>> *kernel = reflection.bindings;
             NSUInteger count = buffers[which];
             layout(find(kernel, count, MTLBindingTypeBuffer, IW_CULL_COMMANDS, @"kernel"), "bmodel_draw_indirect_t",
@@ -156,7 +154,8 @@ int main(int argc, char **argv)
                     call_fields, 4);
                 find(kernel, count, MTLBindingTypeBuffer, IW_CULL_DRAWS, @"gather");
             }
-            require(which != IW_GATHER_BATCH || arguments.encodedLength, @"gather_batch takes no command buffer");
+            if (which == IW_GATHER_BATCH)
+                find(kernel, count, MTLBindingTypeBuffer, IW_CULL_INDICES, @"gather_batch");
         }
         for (iw_pipeline which = IW_WORLD_SOLID; which <= IW_BATCH_CUTOUT; ++which) {
             NSArray<id<MTLBinding>> *vertex = reflections[which].vertexBindings;

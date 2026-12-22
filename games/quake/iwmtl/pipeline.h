@@ -13,4 +13,4 @@ static const MTLPixelFormat iw_drawable_format = MTLPixelFormatBGRA8Unorm;
 id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which,
     MTLRenderPipelineReflection * __autoreleasing *reflection);
 id<MTLComputePipelineState> IW_Kernel(id<MTLLibrary> library, iw_kernel which,
-    MTLComputePipelineReflection * __autoreleasing *reflection, id<MTLArgumentEncoder> __strong *arguments);
+    MTLComputePipelineReflection * __autoreleasing *reflection);

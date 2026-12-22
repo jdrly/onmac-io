@@ -49,7 +49,7 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
 }
 
 id<MTLComputePipelineState> IW_Kernel(id<MTLLibrary> library, iw_kernel which,
-    MTLComputePipelineReflection * __autoreleasing *reflection, id<MTLArgumentEncoder> __strong *arguments)
+    MTLComputePipelineReflection * __autoreleasing *reflection)
 {
     id<MTLFunction> function = nil;
     switch (which) {
@@ -58,8 +58,6 @@ id<MTLComputePipelineState> IW_Kernel(id<MTLLibrary> library, iw_kernel which,
     case IW_GATHER_INDIRECT: function = [library newFunctionWithName:@"gather_indirect"]; break;
     default: function = [library newFunctionWithName:@"gather_batch"]; break;
     }
-    if (arguments)
-        *arguments = [function newArgumentEncoderWithBufferIndex:IW_CULL_DRAWS];
     NSError *error = nil;
     MTLPipelineOption options = reflection ? MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo : 0;
     id<MTLComputePipelineState> pipeline = [library.device newComputePipelineStateWithFunction:function

@@ -385,7 +385,7 @@ void IW_PrepareBrushes(const iw_brushes *b)
     slot *surfaces = use(b->surfaces, IW_STORAGE), *marks = use(b->marks, IW_STORAGE);
     unsigned count = commands ? commands->size / sizeof(bmodel_draw_indirect_t) : 0;
     if (!iw.in_frame || iw.in_pass || brushes.call_count || !vertices || !indices || !count || !lightmap ||
-        (b->marks && !(marks && surfaces)) || b->cleared > count || !b->vis || !b->vis_size || !b->instances ||
+        (b->marks && !(marks && surfaces && b->cleared)) || b->cleared > count || !b->vis || !b->vis_size || !b->instances ||
         !b->instance_count || !b->calls || !b->skins || !b->call_count) {
         ++iw.errors;
         return;
@@ -426,6 +426,7 @@ void IW_PrepareBrushes(const iw_brushes *b)
     memcpy(data + brushes.instances, b->instances, b->instance_count * sizeof(*b->instances));
     memcpy(data + brushes.calls, b->calls, b->call_count * sizeof(*b->calls));
     gpu_material *materials = (gpu_material *)(data + brushes.materials);
+    uint64_t light = batching ? GPU_TextureID(brushes.lightmap) : 0;
     if (batching)
         list(lightmap);
     for (unsigned i = 0; i < b->call_count; ++i) {
@@ -433,7 +434,7 @@ void IW_PrepareBrushes(const iw_brushes *b)
         slot *glow = b->skins[i].glow ? &resources[b->skins[i].glow % IW_RESOURCES] : image;
         if (batching) {
             materials[i] = (gpu_material){GPU_TextureID(image - resources), GPU_TextureID(glow - resources),
-                GPU_TextureID(brushes.lightmap), GPU_SamplerID(image->sampler)};
+                light, GPU_SamplerID(image->sampler)};
             list(image);
             list(glow);
         } else {

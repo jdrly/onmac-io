@@ -350,11 +350,11 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
             not sure["slabs_oldsky"] - sure["slabs_middle"] or sure["slabs_near"] == sure["slabs_back"] or \
             not sure["slabs_novis"] - sure["slabs_near"]:
         sys.exit(f"a scene lost its purpose: {sure}")
-    report = run([*setup, "map dense", "look 0 0 0 0 0 0", f"crowd {DENSE[1]}", "bench"], True)[-1]
+    report = run([*setup[:-1], "vid_width 1280; vid_height 720; vid_restart", "map dense", "look 0 0 0 0 0 0", f"crowd {DENSE[1]}", "bench"], True)[-1]
     single, batch = report["paths"]
     if single["brushes"] != sum(DENSE) or batch["batched"] != sum(DENSE) or single["encoded"] != sum(DENSE) or batch["encoded"] != 1 or report["built"]:
         sys.exit(f"dense scene: {report}")
-    print(f"dense scene: {len(dense().faces)} faces, {sum(DENSE)} draw calls, {report['built']} pipelines or samplers built while drawing")
+    print(f"dense scene at {report['width']}x{report['height']}: {len(dense().faces)} faces, {sum(DENSE)} draw calls, {report['built']} pipelines or samplers built while drawing")
     for title, path in (("indirect", single), ("batched", batch)):
         times = "" if not darwin else "".join(
             f", {what} {median(path[what]):.3f} ms ({min(path[what]):.3f}-{max(path[what]):.3f})" for what in ("cpu", "gpu"))

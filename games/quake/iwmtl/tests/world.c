@@ -214,6 +214,7 @@ static qboolean bench(FILE *json)
 {
     unsigned pipelines = iw.pipelines, samplers = iw.samplers, calls[2], batched[2], encoded[2];
     double cpu[2][ROUNDS], gpu[2][ROUNDS];
+    keep_depth(false);
     for (int turn = 0; turn < 2 * ROUNDS; ++turn) {
         double cpu_times[SAMPLES], gpu_times[SAMPLES];
         int batching = turn & 1;
@@ -237,7 +238,8 @@ static qboolean bench(FILE *json)
         gpu[batching][turn / 2] = median(gpu_times);
     }
     report(json);
-    fprintf(json, ",\"built\":%u,\"paths\":[", iw.pipelines - pipelines + iw.samplers - samplers);
+    keep_depth(true);
+    fprintf(json, ",\"width\":%d,\"height\":%d,\"built\":%u,\"paths\":[", vid.width, vid.height, iw.pipelines - pipelines + iw.samplers - samplers);
     for (int batching = 0; batching < 2; ++batching) {
         fprintf(json, "%s{\"brushes\":%u,\"batched\":%u,\"encoded\":%u,\"cpu\":[", batching ? "," : "", calls[batching],
             batched[batching], encoded[batching]);
@@ -259,10 +261,10 @@ static qboolean shoot(FILE *json, const char *name, qboolean full)
         return false;
     report(json);
     report_view(json);
-    if (full && !dump(json, name))
-        return false;
     if (!capture(json, name))
         return false;
+    if (full)
+        return dump(json, name);
     write_resource(name, "indices", gl_bmodel_ibo);
     return true;
 }

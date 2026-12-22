@@ -312,7 +312,7 @@ static qboolean views(void)
     IW_EndView();
     if (iw.errors != (errors += 3) || iw.in_view || iw.in_pass)
         return false;
-    for (int broken = 0; broken < 19; ++broken) {
+    for (int broken = 0; broken < 20; ++broken) {
         iw_brushes b = good;
         iw_call call = calls[0];
         iw_skin skin = skins[0];
@@ -339,6 +339,7 @@ static qboolean views(void)
         case 16: call.count = UINT32_MAX; break;
         case 17: skin.image = good.vertices; break;
         case 18: call.glow = 1; break;
+        case 19: b.cleared = 0; break;
         }
         IW_PrepareBrushes(&b);
         if (iw.errors != ++errors)

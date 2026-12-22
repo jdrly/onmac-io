@@ -72,7 +72,7 @@ kernel void gather_batch(uint id [[thread_position_in_grid]],
     const device bmodel_draw_indirect_t *commands [[buffer(IW_CULL_COMMANDS)]],
     device uint *indices [[buffer(IW_CULL_INDICES)]],
     const device iw_call *calls [[buffer(IW_CULL_CALLS)]],
-    device batch &draws [[buffer(IW_CULL_DRAWS)]])
+    constant batch &draws [[buffer(IW_CULL_DRAWS)]])
 {
     render_command draw(draws.commands, id);
     draw.reset();
