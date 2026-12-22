@@ -25,7 +25,10 @@ pass() {
 gate() {
   local platform=$1 launcher=$2 milestone on when probe seconds missing=""
   touch "$RUNNER_TEMP/q1-probes"
-  echo "### Expected probes ($platform)"
+  case $platform in
+    linux) echo "### Results on the null renderer (Linux)" ;;
+    macos) echo "### Results on the GPU (macOS)" ;;
+  esac
   echo "| Milestone | Probe | Seconds |"
   echo "|---|---|---|"
   while read -r milestone on when probe; do

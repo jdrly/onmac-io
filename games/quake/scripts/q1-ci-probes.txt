@@ -32,6 +32,7 @@ M2 linux full iw-post
 M0 linux full iw-profile
 M0 linux full iw-audio
 M0 linux full iw-addons
+M3 linux full iw-session
 QW macos always kit-releases
 QW macos always swift-renders
 QW macos always handover
@@ -71,3 +72,4 @@ M2 macos full iw-post
 M0 macos full iw-profile
 M0 macos full iw-audio
 M0 macos full iw-addons
+M3 macos full iw-session

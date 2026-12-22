@@ -1,0 +1,10 @@
+id1 Quake: every episode, its end text, the four runes, Shub-Niggurath, and a save that loads after a restart
+hipnotic Scourge of Armagon: Laser Cannon, Mjolnir and proximity mines from their bound keys and in the HUD, then the ending
+rogue Dissolution of Eternity: lava nails, multi-rockets and plasma in the HUD, the power-ups, then the ending
+dopa Dimension of the Past: all maps in order, then the ending
+mg1 Dimension of the Machine: the lights of the hub, the way each finished realm changes it, then the ending
+mg3 Dawn of the Machine: rocket ogres that move and take light, the Laser Cannon from its bound key, progression, then the ending
+addons Mods menu: browse the real server, download one add-on, play it, and find it again after a restart
+ad Current Arcane Dimensions: start map, one large map, a save and a level change. Record its version
+copper Current Copper: start map, one episode start, a save and a level change. Record its version
+quakeworld Back to QuakeWorld after single player: same settings, one bot match and one server from the browser

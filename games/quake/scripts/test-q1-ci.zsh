@@ -88,4 +88,16 @@ print "M1 macos full iw-scene" >>"$box/ci/q1-ci-probes.txt"
 missing iw-scene macos false
 "${ci[@]}" pass iw-scene 3
 "${ci[@]}" gate macos false >/dev/null
-print "diff scopes and expected probes passed"
+export IW_OWNER=$box/owner.txt
+owner=(zsh "$here/iw-metal.zsh" owner)
+checks=(${(f)"$(cut -d' ' -f1 "$here/../iwmtl/owner.txt")"})
+! out=$("${owner[@]}") || fail "owner checks passed without a result"
+[[ $(grep -c '| pending |' <<<$out) == $#checks ]] || fail "$out"
+for refused in "nothing pass 1.0" "ad maybe 1.0" "ad pass"; do
+  ! "${owner[@]}" ${=refused} 2>/dev/null || fail "recorded $refused"
+done
+[[ ! -e $IW_OWNER ]] || fail "a refused result was written"
+for check in $checks; do out=$("${owner[@]}" $check pass "version 1.0") || [[ $check != $checks[-1] ]] || fail "$out"; done
+! out=$("${owner[@]}" ad fail "version 1.1 | crash") || fail "a failed check passed"
+[[ $out == *"| ad | fail | "*" version 1.1   crash |"* && $(grep -c '| pass |' <<<$out) == $(( $#checks - 1 )) ]] || fail "$out"
+print "diff scopes, expected probes and owner checks passed"
