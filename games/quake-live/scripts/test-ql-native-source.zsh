@@ -154,6 +154,13 @@ ok "patch 0003 touches cl_update.c and sys_unix.c with USE_QLMAC and CVAR_ROM" e
   grep -q "CVAR_ROM" "$p3"
 '
 ok "patches never touch code/SDL3/" eval '! grep -q "^diff --git a/code/SDL3/" "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"'
+basegame_macros() {
+  awk '/^diff --git /{f=($3=="a/code/qcommon/q_shared.h"); h=0} f && /^@@/{h=1; next} f && h && /^[ +]/{print substr($0,2)} f && h && /^$/{print ""}' "$p1" >"$box/q_shared_hunk.h" &&
+  ${CC:-cc} -dM -E "$@" -x c "$box/q_shared_hunk.h" | awk '$2 ~ /^BASEGAME(_DIR|_DIR_RETAIL)?$/ {print $2 "=" $3}' | LC_ALL=C sort | tr "\n" ","
+}
+is "patch 0001 keeps BASEGAME baseqz and moves only BASEGAME_DIR to baseq3 under USE_QLMAC" "$(basegame_macros -DUSE_QLMAC)" 'BASEGAME="baseqz",BASEGAME_DIR="baseq3",BASEGAME_DIR_RETAIL="baseq3",'
+is "patch 0001 leaves upstream BASEGAME/BASEGAME_DIR baseqz without USE_QLMAC" "$(basegame_macros)" 'BASEGAME="baseqz",BASEGAME_DIR="baseqz",BASEGAME_DIR_RETAIL="baseq3",'
+ok "patches never redefine GAME_VERSION or GAMEVERSION" eval '! grep -qE "^[+-]#define[[:space:]]+(GAME_VERSION|GAMEVERSION)[[:space:]]" "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"'
 
 ok "renderermtl/ contains no Vulkan/OpenGL/MoltenVK #include/#import directives" eval '
   ! grep -rnE "^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]*[<\"][^>\"]*(vulkan|SDL_opengl|GL/gl|OpenGL/gl|MoltenVK)" "$repo/renderermtl"
