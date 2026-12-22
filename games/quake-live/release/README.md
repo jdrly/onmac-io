@@ -15,7 +15,7 @@ Play [Quake Live](https://store.steampowered.com/app/282440/) natively on an App
 
 ## Install & Play
 
-- Download `Quake-Live-Native-1.0.0.dmg` from the [`quakelive-v1.0.0` release](https://github.com/jdrly/onmac-io/releases/tag/quakelive-v1.0.0) and drag **Quake Live Native** to `/Applications`.
+- Download `Quake-Live-Native-1.0.1.dmg` from the [`quakelive-v1.0.1` release](https://github.com/jdrly/onmac-io/releases/tag/quakelive-v1.0.1) and drag **Quake Live Native** to `/Applications`.
 - Open the app and import your retail game files from the launcher:
   - **Download via Steam:** copies `download_depot 282440 282441` and opens `steam://open/console`; once `baseq3/pak00.pk3`, `baseq3/bin.pk3`, and `web.pak` finish, the launcher validates and clones them into the app store.
   - **Existing install or folder:** imports read-only from a Wine or CrossOver Steam bottle, any Quake Live folder, `baseq3`, or `pak00.pk3` directly.

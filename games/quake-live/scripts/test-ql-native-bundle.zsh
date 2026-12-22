@@ -1312,8 +1312,8 @@ ok "release app bundle passes quakelive-native.zsh metadata, release_commit, rel
     QLN_FEED_URL="$FEED_URL" QLN_ED_PUBLIC_KEY="AAAAC3NzaC1lZDI1NTE5AAAAIA==" \
     scripts/ql-native.zsh bundle-conf >/dev/null
   plist="$app/Contents/Info.plist"
-  grep -qF "<key>CFBundleShortVersionString</key><string>1.0.0</string>" "$plist"
-  grep -qF "<key>CFBundleVersion</key><string>1.0.0</string>" "$plist"
+  grep -qF "<key>CFBundleShortVersionString</key><string>$APP_VERSION</string>" "$plist"
+  grep -qF "<key>CFBundleVersion</key><string>$APP_VERSION</string>" "$plist"
   grep -qF "<key>CFBundleIdentifier</key><string>cz.jandrly.quakeliveonmac</string>" "$plist"
   grep -qF "<key>SUFeedURL</key><string>https://quakelive.onmac.io/appcast.xml</string>" "$plist"
   mkdir -p "$app/Contents/Resources/baseq3"

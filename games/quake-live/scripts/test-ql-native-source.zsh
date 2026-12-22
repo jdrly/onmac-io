@@ -505,7 +505,7 @@ ceil_out=$("$repo/scripts/ql-ab.zsh" --parse-dir "$ab_ceil" 2>&1)
 is "ql-ab.zsh --parse-dir names 10 fps minMsec=1 clamp tolerance in verdict" "$(print -r -- "$ceil_out" | grep -c 'minMsec=1 tick clamp')" 1
 
 ok "scripts/release/quakelive-native.zsh passes zsh -n" zsh -n "$repo/scripts/release/quakelive-native.zsh"
-ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.0 release metadata, functions, paths, and licenses" zsh -c '
+ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.1 release metadata, functions, paths, and licenses" zsh -c '
   set -euo pipefail
   repo=$1
   cd "$repo"
@@ -515,13 +515,13 @@ ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.0 release metadat
   [[ "$TAG_PREFIX" == "quakelive-v" ]]
   [[ "$APP_NAME" == "Quake Live Native" ]]
   [[ "$BUNDLE_ID" == "cz.jandrly.quakeliveonmac" ]]
-  [[ "$APP_VERSION" == "1.0.0" ]]
+  [[ "$APP_VERSION" == "1.0.1" ]]
   [[ "$FEED_URL" == "https://quakelive.onmac.io/appcast.xml" ]]
   [[ "$MACOS_MIN" == "15.0" ]]
   [[ "$NEEDS_COMPONENTS" == "0" ]]
   [[ "$ENTITLEMENTS" == "scripts/release/quakelive-native.entitlements.plist" ]]
   [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/ioquakelive.arm64" ]]
-  [[ "$NOTES" == "release/release-notes/1.0.0.md" && -s "$NOTES" ]]
+  [[ "$NOTES" == "release/release-notes/1.0.1.md" && -s "$NOTES" ]]
   [[ "$(head -n 1 "$NOTES")" == *"$APP_VERSION"* ]]
   for fn in release_build release_commit release_macho release_check release_sign_extra; do
     (( $+functions[$fn] ))
@@ -531,7 +531,7 @@ ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.0 release metadat
     [[ -e "$p" ]] || { print -u2 -r -- "missing release path: $p"; exit 1; }
   done
   for req in ../shared/kit/LICENSE ../shared/kit/launcher-sources.list \
-             release/release-notes/1.0.0.md app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png \
+             release/release-notes/1.0.1.md app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png \
              release/AppIcon.icon/icon.json release/AppIcon.icon/Assets/medallion.svg \
              release/AppIcon.icon/Assets/crescent.svg release/AppIcon.icon/Assets/spike.svg; do
     (( ${PUBLIC_NEED[(Ie)$req]} )) || { print -u2 -r -- "PUBLIC_NEED missing: $req"; exit 1; }
@@ -547,18 +547,18 @@ ok "release config and docs have zero jdrly/ql-on-mac leftovers, valid paths, an
     "$repo/scripts/release/quakelive-native.zsh" \
     "$repo/README.md" "$repo/release/README.md" \
     "$repo/ART.md" "$repo/release/ART.md" \
-    "$repo/release/release-notes/1.0.0.md" \
+    "$repo"/release/release-notes/*.md \
     "$repo/docs/ql-native.md" "$repo/renderermtl/README.md" &&
   ! grep -nF "release/quakelive-native/" \
     "$repo/README.md" "$repo/release/README.md" \
     "$repo/ART.md" "$repo/release/ART.md" \
-    "$repo/release/release-notes/1.0.0.md" &&
+    "$repo"/release/release-notes/*.md &&
   ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/release/README.md" &&
   grep -qF "../shared/scripts/release-native.zsh" "$repo/README.md" &&
   grep -qF "https://quakelive.onmac.io/appcast.xml" "$repo/README.md" &&
-  grep -qF "quakelive-v1.0.0" "$repo/README.md" &&
-  grep -qF "quakelive-v1.0.0" "$repo/docs/ql-native.md" &&
-  ! grep -nF "Metal Performance HUD" "$repo/release/release-notes/1.0.0.md" "$repo/README.md" "$repo/release/README.md" &&
+  grep -qF "quakelive-v1.0.1" "$repo/README.md" &&
+  grep -qF "quakelive-v1.0.1" "$repo/docs/ql-native.md" &&
+  ! grep -nF "Metal Performance HUD" "$repo"/release/release-notes/*.md "$repo/README.md" "$repo/release/README.md" &&
   [[ -s "$repo/release/README.md" ]] &&
   grep -qF "macOS 15.0" "$repo/README.md" &&
   grep -qF "macOS 15.0" "$repo/release/README.md" &&

@@ -17,7 +17,7 @@ Native Apple Silicon macOS port of [Quake Live](https://store.steampowered.com/a
 
 ## Install & Setup
 
-- Download `Quake-Live-Native-1.0.0.dmg` from the [`quakelive-v1.0.0` release](https://github.com/jdrly/onmac-io/releases/tag/quakelive-v1.0.0) (signed with my Developer ID and notarized by Apple) and drag **Quake Live Native** into `/Applications`.
+- Download `Quake-Live-Native-1.0.1.dmg` from the [`quakelive-v1.0.1` release](https://github.com/jdrly/onmac-io/releases/tag/quakelive-v1.0.1) (signed with my Developer ID and notarized by Apple) and drag **Quake Live Native** into `/Applications`.
 - Open the app to import your retail game files from the SwiftUI launcher without Wine:
   - **Download via Steam:** copies `download_depot 282440 282441`, opens `steam://open/console`, watches Steam's depot folder, validates `baseq3/pak00.pk3`, `baseq3/bin.pk3`, and `web.pak`, and clones them into the app store.
   - **Existing install:** detects local Wine or CrossOver Steam bottles read-only and copies the validated files without touching the original install.
@@ -70,7 +70,7 @@ games/quake-live/
   patches/       Six patches on pinned ioquakezero (f38a5be1)
   app/           Quake Live SwiftUI launcher (FirstStart) and handover tests
   scripts/       Build, bundle, import, verification, and release config scripts
-  release/       Release README, 1.0.0 notes, Liquid Glass AppIcon.icon, screenshots
+  release/       Release README, release notes, Liquid Glass AppIcon.icon, screenshots
   docs/          Architecture notes, benchmarks, and release checklist
 ```
 
