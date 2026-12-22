@@ -18,6 +18,7 @@ M0 linux full iw-licenses
 M1 linux full iw-shaders
 M0 linux full iw-test
 M0 linux full iw-boot
+M1 linux full iw-input
 M1 linux full iw-video
 M1 linux full iw-resources
 M2 linux full iw-world
@@ -58,6 +59,7 @@ M0 macos full iw-build
 M0 macos full iw-audit
 M0 macos full iw-licenses
 M1 macos full iw-shaders
+M1 macos full iw-input
 M1 macos full iw-video
 M1 macos full iw-resources
 M2 macos full iw-world

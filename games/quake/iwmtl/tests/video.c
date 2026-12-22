@@ -4,6 +4,9 @@
 
 enum { CYCLES = 20, SETTLE = 4 };
 
+extern cvar_t vid_desktopfullscreen;
+static qboolean spaces;
+
 static void check(qboolean condition, const char *what)
 {
     if (condition)
@@ -29,6 +32,32 @@ static qboolean sized(void)
 static qboolean fullscreen(void)
 {
     return (SDL_GetWindowFlags(VID_GetWindow()) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+static void check_mode(qboolean full, const char *what)
+{
+    check(fullscreen() == full && sized() && !iw.errors, what);
+    if (!spaces)
+        return;
+    Uint32 flags = SDL_GetWindowFlags(VID_GetWindow());
+    check(in_space() == full && !vid_desktopfullscreen.value && !(flags & SDL_WINDOW_KEYBOARD_GRABBED), what);
+    check(!full || ((flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP && fills_screen()), what);
+}
+
+static void toggle(qboolean full)
+{
+    VID_Toggle();
+    run(SETTLE);
+    check_mode(full, "fullscreen toggle");
+}
+
+static void startup(void)
+{
+    check_mode(true, "startup in a Space");
+    unsigned presented = iw.presented;
+    run(SETTLE);
+    check(iw.presented > presented, "presentation in a Space");
+    toggle(false);
 }
 
 static void presentation(qboolean window)
@@ -99,11 +128,11 @@ static void restart(void)
         check(check_pixels(), "restart pixels");
         run(SETTLE);
     }
-    Cvar_Set("vid_desktopfullscreen", "1");
-    for (int toggle = 0; toggle < 4; ++toggle) {
-        VID_Toggle();
-        run(SETTLE);
-        check(fullscreen() == !(toggle & 1) && sized() && iw.live == live && !iw.errors, "fullscreen toggle");
+    if (!spaces)
+        Cvar_Set("vid_desktopfullscreen", "1");
+    for (int half = 0; half < 4; ++half) {
+        toggle(!(half & 1));
+        check(iw.live == live, "fullscreen toggle");
     }
 }
 
@@ -112,10 +141,13 @@ int main(int argc, char **argv)
     if (!start(argc, argv))
         return 1;
     qboolean window = windowed();
+    spaces = COM_CheckParm("-fullscreen") != 0;
     run(SETTLE);
     for (int ring = 0; ring < IW_FRAMES; ++ring)
         check(check_pixels(), "pixels");
     run(SETTLE);
+    if (spaces)
+        startup();
     presentation(window);
     nesting();
     resize();

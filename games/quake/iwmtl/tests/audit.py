@@ -13,7 +13,7 @@ sdl = build / "_deps/sdl2-build"
 codecs = r"ogg|vorbis\w*|mpg123|fmt123|FLAC|opus\w*|xmp"
 foreign = rf"(?<!\S)/(?!{re.escape(str(build).lstrip('/'))}/_deps/)\S*/(?:{codecs})(?:/\S+)?\.h"
 darwin = sys.platform == "darwin"
-api = r"\b_?(?:gl[A-Z]|GL_[A-Z]|GLMesh_|egl[A-Z]|vk[A-Z]|VK_|glmt|CGL|NSOpenGL)"
+api = r"\b_?(?:gl[A-Z]|GL_[A-Z]|GLMesh_|egl[A-Z]|vk[A-Z]|VK_|glmt|CGL|NSOpenGL|IOHIDSetAcceleration)"
 libraries = r"(?:\blib|-l|-framework[ ,]|/)(?:GL(?![a-z])|OpenGL|EGL|GLES|vulkan|MoltenVK|glmt)"
 
 
@@ -79,7 +79,7 @@ def audit(target, entry):
     if darwin:
         names[names.index("pl_linux.c")] = "pl_osx.m"
     expected = {quake / name for name in names}
-    renderer = ("mtl_device.m", "mtl_pipeline.m") if darwin else ("mtl_null.c",)
+    renderer = ("mtl_device.m", "mtl_pipeline.m", "mouse_macos.m") if darwin else ("mtl_null.c",)
     expected.update([*(iwmtl / name for name in ("frontend.c", "frame.c", "scene.c", "models.c", "effects.c", "lights.c", "debug.c", *renderer)), *entry])
     commands = run("ninja", "-t", "commands", target).splitlines()
     objects = []
@@ -137,7 +137,7 @@ for header in ("/usr/include/mpg123.h", "/opt/homebrew/include/ogg/ogg.h", "/usr
 
 with tempfile.TemporaryDirectory(dir=build) as temp:
     obj = Path(temp) / "forbidden.o"
-    for name in ("glDrawArrays", "vkCreateInstance", "SDL_GL_CreateContext"):
+    for name in ("glDrawArrays", "vkCreateInstance", "IOHIDSetAccelerationWithKey", "SDL_GL_CreateContext"):
         subprocess.run(["cc", "-x", "c", "-c", "-", "-o", obj], check=True,
                        input=f"extern void {name}(void); void forbidden(void) {{ {name}(); }}", text=True)
         try:

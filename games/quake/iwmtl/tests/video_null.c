@@ -13,6 +13,8 @@ void SDL_GetWindowSizeInPixels(SDL_Window *window, int *width, int *height)
 qboolean windowed(void) { return true; }
 void set_drawable(qboolean available) { null_drawable = available; }
 size_t allocated(void) { return 0; }
+qboolean in_space(void) { return false; }
+qboolean fills_screen(void) { return false; }
 
 void set_scale(int value)
 {

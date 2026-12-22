@@ -38,7 +38,7 @@ index 24f98bf..8ce3e6f 100644
 +	VID_EndFrame ();
  }
 diff --git a/Quake/gl_vidsdl.c b/Quake/gl_vidsdl.c
-index 012ed0f..a082cd2 100644
+index 012ed0f..2fdd214 100644
 --- a/Quake/gl_vidsdl.c
 +++ b/Quake/gl_vidsdl.c
 @@ -34,7 +34,2 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
@@ -158,11 +158,25 @@ index 012ed0f..a082cd2 100644
 -static int fsaa;
 -
  /*
-@@ -439,3 +348,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -406,2 +315,8 @@ static SDL_DisplayMode *VID_SDL2_GetDisplayMode(int width, int height, int refre
+ 
++static qboolean VID_WantsDesktopFullscreen (void)
++{
++	return vid_desktopfullscreen.value ||
++		(!strcmp (SDL_GetCurrentVideoDriver (), "cocoa") && SDL_GetHintBoolean (SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, SDL_TRUE));
++}
++
+ /*
+@@ -414,3 +329,3 @@ static qboolean VID_ValidMode (int width, int height, int refreshrate, qboolean
+ // ignore width / height if vid_desktopfullscreen is enabled
+-	if (fullscreen && vid_desktopfullscreen.value)
++	if (fullscreen && VID_WantsDesktopFullscreen ())
+ 		return true;
+@@ -439,3 +354,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  	char		caption[50];
 -	int		depthbits, stencilbits;
  	int		previous_display;
-@@ -449,8 +357,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -449,8 +363,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  
 -	/* z-buffer depth */
 -	depthbits = 24;
@@ -171,12 +185,12 @@ index 012ed0f..a082cd2 100644
 -	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, stencilbits);
 -
  	q_snprintf(caption, sizeof(caption), WINDOW_TITLE_STRING);
-@@ -460,3 +362,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -460,3 +368,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  	{
 -		flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
 +		flags = IW_WindowFlags () | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
  
-@@ -465,13 +367,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -465,13 +373,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  
 -		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, MIN_GL_VERSION_MAJOR);
 -		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, MIN_GL_VERSION_MINOR);
@@ -190,11 +204,16 @@ index 012ed0f..a082cd2 100644
 -			draw_context = SDL_CreateWindow (caption, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, flags);
 -		}
  		if (!draw_context)
-@@ -480,2 +372,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -480,2 +378,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  		SDL_SetWindowMinimumSize (draw_context, 320, 240);
 +		IW_Init (draw_context);
  
-@@ -516,42 +409,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -507,3 +406,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+ 	if (fullscreen) {
+-		const Uint32 flag = vid_desktopfullscreen.value ?
++		const Uint32 flag = VID_WantsDesktopFullscreen () ?
+ 				SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
+@@ -516,42 +415,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  
 -	/* Create GL context if needed */
 -	if (!gl_context) {
@@ -238,7 +257,7 @@ index 012ed0f..a082cd2 100644
 -	vid.height = VID_GetCurrentHeight();
 +	SDL_GetWindowSizeInPixels (draw_context, &vid.width, &vid.height);
  	vid.maxscale = q_max (4, vid.height / 240);
-@@ -564,10 +418,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -564,10 +424,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  
 -// read the obtained z-buffer depth
 -	if (SDL_GL_GetAttribute(SDL_GL_DEPTH_SIZE, &depthbits) == -1)
@@ -249,17 +268,17 @@ index 012ed0f..a082cd2 100644
 -		gl_stencilbits = 0;
 -
  	modestate = VID_GetFullscreen() ? MS_FULLSCREEN : MS_WINDOWED;
-@@ -581,3 +427,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -581,3 +433,3 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  
 -	Con_SafePrintf ("Video mode: %d x %d %dbit Z%d S%d %dHz\n",
 +	Con_SafePrintf ("Video mode: %d x %d %dbit %dHz\n",
  				VID_GetCurrentWidth(),
-@@ -585,4 +431,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
+@@ -585,4 +437,2 @@ static qboolean VID_SetMode (int width, int height, int refreshrate, qboolean fu
  				VID_GetCurrentBPP(),
 -				depthbits,
 -				gl_stencilbits,
  				VID_GetCurrentRefreshRate());
-@@ -604,16 +448,3 @@ static void VID_ApplyVSync (void)
+@@ -604,16 +454,3 @@ static void VID_ApplyVSync (void)
  {
 -	const int MAX_INTERVAL = 4;
 -	int interval = (int) vid_vsync.value;
@@ -277,7 +296,7 @@ index 012ed0f..a082cd2 100644
 -	}
 +	IW_SetVSync (vid_vsync.value != 0);
  }
-@@ -632,33 +463,2 @@ static void VID_VSync_f (cvar_t *cvar)
+@@ -632,33 +469,2 @@ static void VID_VSync_f (cvar_t *cvar)
  
 -/*
 -=================
@@ -311,16 +330,16 @@ index 012ed0f..a082cd2 100644
 -}
 -
  /*
-@@ -731,4 +531,2 @@ static void VID_Restart (void)
+@@ -731,4 +537,2 @@ static void VID_Restart (void)
  
 -	GL_DeleteFrameBuffers ();
 -
  //
-@@ -741,3 +539,2 @@ static void VID_Restart (void)
+@@ -741,3 +545,2 @@ static void VID_Restart (void)
  
 -	GL_CreateFrameBuffers ();
  //
-@@ -815,521 +612,8 @@ void VID_Lock (void)
+@@ -815,521 +618,8 @@ void VID_Lock (void)
  
 -//==============================================================================
 -//
@@ -844,18 +863,18 @@ index 012ed0f..a082cd2 100644
 -void GL_BeginRendering (int *x, int *y, int *width, int *height)
 +qboolean VID_BeginFrame (int *x, int *y, int *width, int *height)
  {
-@@ -1338,2 +622,3 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
+@@ -1338,2 +628,3 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
  		vid.resized = false;
 +		SDL_GetWindowSizeInPixels (draw_context, &vid.width, &vid.height);
  		vid.recalc_refdef = true;
-@@ -1343,4 +628,4 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
+@@ -1343,4 +634,4 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
  			vid_locked = true; // avoid "vid_width will be applied after a vid_restart" spam
 -			Cvar_SetValueQuick (&vid_width, vid.width);
 -			Cvar_SetValueQuick (&vid_height, vid.height);
 +			Cvar_SetValueQuick (&vid_width, VID_GetCurrentWidth ());
 +			Cvar_SetValueQuick (&vid_height, VID_GetCurrentHeight ());
  			vid_locked = was_locked;
-@@ -1348,6 +633,7 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
+@@ -1348,6 +639,7 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
  		VID_RecalcInterfaceSize ();
 -		GL_DeleteFrameBuffers ();
 -		GL_CreateFrameBuffers ();
@@ -865,7 +884,7 @@ index 012ed0f..a082cd2 100644
 +		return false;
 +
  	*x = *y = 0;
-@@ -1355,15 +641,3 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
+@@ -1355,15 +647,3 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
  	*height = vid.height;
 -
 -	// reset state/bindings, just in case some other process
@@ -882,7 +901,7 @@ index 012ed0f..a082cd2 100644
 -	GL_BindFramebufferFunc (GL_FRAMEBUFFER, GL_NeedsPostprocess () ? framebufs.composite.fbo : 0);
 +	return true;
  }
-@@ -1372,14 +646,8 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
+@@ -1372,14 +652,8 @@ void GL_BeginRendering (int *x, int *y, int *width, int *height)
  =================
 -GL_EndRendering
 +VID_EndFrame
@@ -900,36 +919,36 @@ index 012ed0f..a082cd2 100644
 -	}
 +	IW_EndFrame (!scr_skipupdate);
  }
-@@ -1392,4 +660,4 @@ void	VID_Shutdown (void)
+@@ -1392,4 +666,4 @@ void	VID_Shutdown (void)
  		VID_FreeMouseCursors();
 -		SDL_GL_DeleteContext(gl_context);
 -		gl_context = NULL;
 +		R_Shutdown ();
 +		IW_Shutdown ();
  		SDL_DestroyWindow(draw_context);
-@@ -1398,4 +666,5 @@ void	VID_Shutdown (void)
+@@ -1398,4 +672,5 @@ void	VID_Shutdown (void)
  		draw_context = NULL;
 -		gl_context = NULL;
  		PL_VID_Shutdown();
 +		if (!host_parms->errstate && !IW_Finish ())
 +			Sys_Error ("iwmtl: live=%u errors=%u", iw.live, iw.errors);
  	}
-@@ -1571,3 +840,2 @@ void	VID_Init (void)
+@@ -1571,3 +846,2 @@ void	VID_Init (void)
  	qboolean	fullscreen;
 -	cmd_function_t	*cmd;
  	const char	*read_vars[] =
-@@ -1582,5 +850,2 @@ void	VID_Init (void)
+@@ -1582,5 +856,2 @@ void	VID_Init (void)
  		"vid_borderless",
 -		"gl_texture_anisotropy",
 -		"gl_compress_textures",
 -		"r_softemu_metric",
  		"scr_pixelaspect",
-@@ -1606,4 +871,2 @@ void	VID_Init (void)
+@@ -1606,4 +877,2 @@ void	VID_Init (void)
  	Cvar_SetCallback (&vid_vsync, VID_VSync_f);
 -	Cvar_SetCallback (&vid_fsaa, VID_FSAA_f);
 -	Cvar_SetCallback (&vid_fsaamode, VID_FSAAMode_f);
  	Cvar_SetCallback (&vid_desktopfullscreen, VID_Changed_f);
-@@ -1615,10 +878,2 @@ void	VID_Init (void)
+@@ -1615,10 +884,2 @@ void	VID_Init (void)
  
 -	Cvar_RegisterVariable (&gl_texture_anisotropy);
 -	Cvar_SetCallback (&gl_texture_anisotropy, &TexMgr_Anisotropy_f);
@@ -940,18 +959,18 @@ index 012ed0f..a082cd2 100644
 -	Cvar_RegisterVariable (&r_softemu_metric);
 -
  	Cvar_RegisterVariable (&scr_pixelaspect);
-@@ -1665,3 +920,2 @@ void	VID_Init (void)
+@@ -1665,3 +926,2 @@ void	VID_Init (void)
  	fullscreen = (int)vid_fullscreen.value;
 -	fsaa = (int)vid_fsaa.value;
  
-@@ -1704,6 +958,2 @@ void	VID_Init (void)
+@@ -1704,6 +964,2 @@ void	VID_Init (void)
  
 -	p = COM_CheckParm ("-fsaa");
 -	if (p && p < com_argc-1)
 -		fsaa = atoi(com_argv[p+1]);
 -
  	if (!VID_ValidMode(width, height, refreshrate, fullscreen))
-@@ -1734,8 +984,2 @@ void	VID_Init (void)
+@@ -1734,8 +990,2 @@ void	VID_Init (void)
  
 -	GL_Init ();
 -	GL_SetupState ();
@@ -960,6 +979,11 @@ index 012ed0f..a082cd2 100644
 -		cmd->completion = GL_Info_Completion_f;
 -
  	//johnfitz -- removed code creating "glquake" subdirectory
+@@ -1769,3 +1019,3 @@ void	VID_Toggle (void)
+ 	if (!VID_GetFullscreen()) {
+-		flags = vid_desktopfullscreen.value ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
++		flags = VID_WantsDesktopFullscreen () ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
+ 	}
 diff --git a/Quake/host.c b/Quake/host.c
 index 40d02eb..099d54c 100644
 --- a/Quake/host.c
