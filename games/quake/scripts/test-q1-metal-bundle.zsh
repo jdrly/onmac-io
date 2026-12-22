@@ -287,18 +287,20 @@ ok "bundle-window stages FirstStart, exact Q1 art pair only, q1-metal.zsh (no q1
      -f "$bw/Contents/Resources/scripts/q1-metal.zsh" &&
      -f "$bw/Contents/Resources/scripts/common.zsh" &&
      -f "$bw/Contents/Resources/scripts/q1-nquake.list" &&
-     -x "$bw/Contents/Helpers/q1-sp-probe" &&
+     -x "$bw/Contents/Helpers/q1-sp" &&
      ! -e "$bw/Contents/Resources/scripts/q1.zsh" ]]'
-ok "bundled q1-sp-probe has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$bw/Contents/Helpers/q1-sp-probe"'
+ok "bundled q1-sp has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$bw/Contents/Helpers/q1-sp"'
 if [[ "$(uname -s)" == Darwin ]]; then
-  is "bundled q1-sp-probe is arm64 for macOS 15.0" "$(lipo -archs "$bw/Contents/Helpers/q1-sp-probe") $(otool -l "$bw/Contents/Helpers/q1-sp-probe" | awk '$1 == "minos" { print $2 }')" "arm64 15.0"
+  is "bundled q1-sp is arm64 for macOS 15.0" "$(lipo -archs "$bw/Contents/Helpers/q1-sp") $(otool -l "$bw/Contents/Helpers/q1-sp" | awk '$1 == "minos" { print $2 }')" "arm64 15.0"
 fi
 checks=$((checks + 1))
 zsh "$repo/tools/test-q1-sp-probe.zsh" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box/sp probe" || failures=$((failures + 1))
-ok "bundle_stamp invalidates when Q1 artwork or q1-sp-probe changes" eval '
+checks=$((checks + 1))
+python3 -B "$repo/tools/test-q1-sp-import.py" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box" || failures=$((failures + 1))
+ok "bundle_stamp invalidates when Q1 artwork or q1-sp changes" eval '
   stamp_dir="$box/stamp-root"
   mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release" "$stamp_dir/tools"
-  cp "$repo/tools/q1-sp-probe.c" "$stamp_dir/tools/"
+  cp "$repo"/tools/q1-sp*.(c|h) "$stamp_dir/tools/"
   cp "$repo"/app/*.swift "$repo/app/build.zsh" "$stamp_dir/app/"
   cp "$repo/app/Resources/Art/q1-background.jpg" "$repo/app/Resources/Art/q1-logo.png" "$stamp_dir/app/Resources/Art/"
   cp "$here/q1-metal.zsh" "$here/q1-nquake.list" "$stamp_dir/scripts/"
@@ -319,7 +321,7 @@ ok "bundle_stamp invalidates when Q1 artwork or q1-sp-probe changes" eval '
   s1=$(stamp_fn)
   print -n "x" >>"$stamp_dir/app/Resources/Art/q1-background.jpg"
   s2=$(stamp_fn)
-  print >>"$stamp_dir/tools/q1-sp-probe.c"
+  print >>"$stamp_dir/tools/q1-sp-media.c"
   s3=$(stamp_fn)
   [[ -n "$s1" && -n "$s2" && -n "$s3" && "$s1" != "$s2" && "$s2" != "$s3" ]]'
 ok "invalid Q1M_BUNDLE value is refused" eval '! Q1M_BUNDLE=bogus Q1M_APP="$box/bogus.app" q bundle-conf'

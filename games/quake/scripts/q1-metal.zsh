@@ -1723,50 +1723,81 @@ use_source() {
   esac
 }
 
-build_sp_probe() {
+build_sp() {
   local out=$1
   mkdir -p "${out:h}"
   cc -std=c99 -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -Werror -ffile-prefix-map="$ROOT/"= \
-    -o "$out.$$" "$ROOT/tools/q1-sp-probe.c" || die "q1-sp-probe failed to compile"
+    -o "$out.$$" "$ROOT"/tools/q1-sp-*.c -lz || die "q1-sp failed to compile"
   if [[ "$UNAME_S" == Darwin ]]; then
-    strip -x "$out.$$" >/dev/null 2>&1 || die "strip failed on q1-sp-probe"
+    strip -x "$out.$$" >/dev/null 2>&1 || die "strip failed on q1-sp"
   fi
   mv -f "$out.$$" "$out"
 }
 
-sp_probe() {
-  local bin="${Q1M_HERE:h:h}/Helpers/q1-sp-probe"
-  if [[ ! -x "$bin" ]]; then
-    bin="$Q1M_BIN/q1-sp-probe"
-    [[ -x "$bin" && ! "$ROOT/tools/q1-sp-probe.c" -nt "$bin" ]] || build_sp_probe "$bin"
-  fi
-  "$bin" "$@"
+find_sp() {
+  local source
+  SP_BIN="${Q1M_HERE:h:h}/Helpers/q1-sp"
+  [[ ! -x "$SP_BIN" ]] || return 0
+  SP_BIN="$Q1M_BIN/q1-sp"
+  for source in "$ROOT"/tools/q1-sp*.(c|h); do
+    [[ "$SP_BIN" -nt "$source" ]] || { build_sp "$SP_BIN"; return 0; }
+  done
 }
 
-sp_status() {
-  local -a sources=() depots=("${STEAM_DEPOT_DIRS[@]}") bottles=(${(f)"$(extra_bottles)"})
-  local dir steam state folder="$(note_of folder)"
+sp_depots() {
+  local dir
+  local -a depots=("${STEAM_DEPOT_DIRS[@]}")
   (( ! Q1M_DEPOT_DIR_EXPLICIT )) || depots=(${Q1M_DEPOT_DIR:+"${Q1M_DEPOT_DIR:A}"})
   for dir in "${depots[@]}"; do
-    sources+=(depot settled "$dir")
+    SP_SOURCES+=(depot settled "$dir")
   done
+}
+
+sp_steam() {
+  local steam state
+  local -a bottles=(${(f)"$(extra_bottles)"})
   for steam in "$STEAM_DIR" "${(@)^bottles}/drive_c/Program Files (x86)/Steam" \
     "${Q1M_STEAM_NATIVE:-${HOME:-}/Library/Application Support/Steam}"; do
     state=settled
     [[ "$(steam_manifest_state "$steam/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf")" != installing ]] || state=growing
-    sources+=(steam $state "$steam/steamapps/common/Quake")
+    SP_SOURCES+=(steam $state "$steam/steamapps/common/Quake")
   done
-  [[ -z "$folder" ]] || sources+=(folder settled "$folder")
-  sp_probe "${sources[@]}"
 }
 
 cmd_sp() {
-  case "${1:-}:$#" in
-    status:1) sp_status ;;
-    probe:2)
+  local SP_BIN store="${Q1M_PLAYER:A}/sp" folder="$(note_of folder)" dir="${3:+${3:A}}"
+  local -a SP_SOURCES=()
+  case "${1:-}:${2:-}:$#" in
+    status::1)
+      sp_depots
+      sp_steam
+      [[ -z "$folder" ]] || SP_SOURCES+=(folder settled "$folder")
+      find_sp
+      "$SP_BIN" status "$store" "${SP_SOURCES[@]}" ;;
+    probe:?*:2)
       [[ -d "$2" ]] || die "not a folder: $2"
-      sp_probe folder settled "${2:A}" ;;
-    *) die "usage: scripts/q1-metal.zsh sp probe <dir> | sp status" ;;
+      find_sp
+      "$SP_BIN" status "$store" folder settled "${2:A}" ;;
+    import:depot:2|import:steam:2|import:(depot|folder):3)
+      [[ $# == 2 || -d "$dir" ]] || die "not a folder: $3"
+      case "$2:$#" in
+        depot:2) sp_depots ;;
+        steam:2) sp_steam ;;
+        *) SP_SOURCES=("$2" settled "$dir") ;;
+      esac
+      find_sp
+      mkdir -p "$Q1M_PLAYER"
+      exec "$SP_BIN" import "$store" "${SP_SOURCES[@]}" ;;
+    mod:(classic|rerelease):[34])
+      [[ -d "$dir" ]] || die "not a folder: $3"
+      find_sp
+      mkdir -p "$Q1M_PLAYER"
+      exec "$SP_BIN" mod "$store" "$2" "$dir" "${@[4,-1]}" ;;
+    run:(classic|rerelease):*)
+      [[ $# -ge 4 && -x "$4" ]] || die "usage: scripts/q1-metal.zsh sp run <classic|rerelease> <game> <engine> [argument]..."
+      find_sp
+      exec "$SP_BIN" run "$store" "$2" "$3" "${4:A}" "${@[5,-1]}" ;;
+    *) die "usage: scripts/q1-metal.zsh sp status | sp probe <dir> | sp import depot [dir]|steam|folder <dir> | sp mod <classic|rerelease> <dir> [name] | sp run <classic|rerelease> <game> <engine> [argument]..." ;;
   esac
 }
 
@@ -1836,7 +1867,7 @@ put_firststart() {
   done
   local csrc="$Q1M_HERE/common.zsh"; [[ -f "$csrc" ]] || csrc="$SHARED/scripts/common.zsh"
   cp -p "$csrc" "$res/scripts/common.zsh" || die "scripts/common.zsh does not copy into bundle"
-  build_sp_probe "$app/Contents/Helpers/q1-sp-probe"
+  build_sp "$app/Contents/Helpers/q1-sp"
   print -rl -- "game=quake-metal" "script=scripts/q1-metal.zsh" >"$res/first-start.conf"
 }
 
@@ -2092,12 +2123,12 @@ audit_bundle() {
   local ver="$app/Contents/Resources/VERSION"
   local exe="$app/Contents/MacOS/$Q1M_EXE_NAME"
   local launcher="$app/Contents/MacOS/launch"
-  local -a helpers=("$app/Contents/Helpers/q1-sp-probe"(N.))
+  local -a helpers=("$app/Contents/Helpers/q1-sp"(N.))
 
   [[ -d "$app" ]] || die "bundle not found: $app"
   [[ -f "$plist" && -f "$conf" && -f "$ver" && -f "$app/Contents/PkgInfo" ]] || die "bundle missing core metadata in $app"
   [[ -x "$exe" && -x "$launcher" ]] || die "bundle missing ezquake or launch executable in $app/Contents/MacOS"
-  [[ ! -f "$app/Contents/MacOS/FirstStart" || -x "$app/Contents/Helpers/q1-sp-probe" ]] || die "bundle missing q1-sp-probe in $app/Contents/Helpers"
+  [[ ! -f "$app/Contents/MacOS/FirstStart" || -x "$app/Contents/Helpers/q1-sp" ]] || die "bundle missing q1-sp in $app/Contents/Helpers"
   [[ -f "$mlib" && "$(LC_ALL=C head -c 4 "$mlib")" == "MTLB" ]] || die "bundle missing valid q1mtl.metallib (MTLB header): $mlib"
   [[ -f "$app/Contents/Resources/ezquake.icns" || -f "$app/Contents/Resources/AppIcon.icns" ]] || die "bundle missing icon in $app/Contents/Resources"
 
@@ -2196,7 +2227,7 @@ bundle_stamp() {
   local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$SHARED/.cache/sparkle-$SPARKLE_VERSION}}"
   local -a inputs=(
     "$SHARED"/scripts/{common,platform,sparkle}.zsh "$Q1M_HERE/q1-metal.zsh" "$Q1M_HERE/q1-nquake.list"
-    "$ROOT"/tools/q1-sp-probe.c
+    "$ROOT"/tools/q1-sp*.(c|h)
     "$SHARED"/applauncher/applauncher*.(c|h) "$SHARED"/applauncher/LICENSE(N.)
     "$swift"/*.swift(.) "$swift"/build.zsh(.)
     "$swift"/Resources/Art/q1-background.jpg(N.) "$swift"/Resources/Art/q1-logo.png(N.)
@@ -2265,7 +2296,7 @@ cmd_install() {
 
     if [[ -f "$tmp/Contents/MacOS/FirstStart" ]]; then
       strip -x "$tmp/Contents/MacOS/FirstStart" >/dev/null 2>&1 || die "strip failed on FirstStart"
-      sign_item "$tmp/Contents/Helpers/q1-sp-probe" >/dev/null 2>&1 || die "codesign failed on q1-sp-probe"
+      sign_item "$tmp/Contents/Helpers/q1-sp" >/dev/null 2>&1 || die "codesign failed on q1-sp"
       put_sparkle "$tmp"
       sign_item "$tmp/Contents/MacOS/FirstStart" >/dev/null 2>&1 || die "codesign failed on FirstStart"
     else
@@ -4844,5 +4875,5 @@ case "${1:-}" in
   status)        cmd_status ;;
   logs)          cmd_logs ;;
   stop)          cmd_stop ;;
-  *)             die "usage: scripts/q1-metal.zsh verify [--scope auto|renderer|launcher|scripts|docs|full] [--dry-run] | fetch | build | install [--fast] | bundle-conf | bundle-window <bundle> | source | use depot [dir]|steam|folder <dir>|free|none | sp probe <dir>|status | pref [get [key]|set key=val...|<key> [val]] | pro-defaults | import-config [dir] | open-config | collect-logs [out.zip|dest_dir] | check [folder <dir> | <app>] | play | debug | shot [demo] | feature-check | timedemo [demo] | parity [--compare <a.png> <b.png> | demo] | restart-test | status | logs | stop" ;;
+  *)             die "usage: scripts/q1-metal.zsh verify [--scope auto|renderer|launcher|scripts|docs|full] [--dry-run] | fetch | build | install [--fast] | bundle-conf | bundle-window <bundle> | source | use depot [dir]|steam|folder <dir>|free|none | sp status|probe <dir>|import depot [dir]|steam|folder <dir>|mod <classic|rerelease> <dir> [name]|run <classic|rerelease> <game> <engine> | pref [get [key]|set key=val...|<key> [val]] | pro-defaults | import-config [dir] | open-config | collect-logs [out.zip|dest_dir] | check [folder <dir> | <app>] | play | debug | shot [demo] | feature-check | timedemo [demo] | parity [--compare <a.png> <b.png> | demo] | restart-test | status | logs | stop" ;;
 esac

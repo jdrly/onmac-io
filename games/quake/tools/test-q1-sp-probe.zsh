@@ -147,6 +147,11 @@ sp_rerelease_kpf=ok
 sp_rerelease_localization=localization,mg1/localization
 sp_available=$all_classic,$all_remaster
 sp_installed=
+sp_classic_mods=
+sp_rerelease_mods=
+sp_busy=
+sp_import_bytes=0
+sp_import_total=0
 sp_problem="
 is "whole depot in a Unicode path with spaces reports every key exactly" "$(run sp probe "$depot")" "$expected"
 for poll in 1 2 3 4 5; do
