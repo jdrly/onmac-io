@@ -130,7 +130,15 @@ int main(int argc, char **argv)
         const field model_fields[] = {
             FIELD(iw_model, world, Float, 12), FIELD(iw_model, light, Float, 3), FIELD(iw_model, alpha, Float, 0),
             FIELD(iw_model, shade, Float, 3), FIELD(iw_model, blend, Float, 0), FIELD(iw_model, poses, UInt, 2),
-            FIELD(iw_model, limit, Float, 0), FIELD(iw_model, padding, Float, 0),
+            FIELD(iw_model, limit, Float, 0), FIELD(iw_model, bind, UInt, 0),
+        };
+        const field bone4_fields[] = {
+            FIELD(iw_bonevert4, points, Array, 4), FIELD(iw_bonevert4, st, Float, 2), FIELD(iw_bonevert4, normal, Char, 4),
+            FIELD(iw_bonevert4, joints, UChar, 4),
+        };
+        const field bone8_fields[] = {
+            FIELD(iw_bonevert8, points, Array, 8), FIELD(iw_bonevert8, st, Float, 2), FIELD(iw_bonevert8, normal, Char, 4),
+            FIELD(iw_bonevert8, joints, UChar, 8),
         };
         const field call_fields[] = {
             FIELD(iw_call, command, UInt, 0), FIELD(iw_call, instance, UInt, 0), FIELD(iw_call, count, UInt, 0),
@@ -251,11 +259,18 @@ int main(int argc, char **argv)
         find(skybox, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"skybox_fragment");
         layout(find(skybox, 3, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"skybox_fragment"), "gpulightbuffer_t",
             sizeof(gpulightbuffer_t), light_fields, 13);
-        for (iw_pipeline which = IW_MDL_SOLID; which <= IW_MD3_CUTOUT_BLEND; ++which) {
+        for (iw_pipeline which = IW_MDL_SOLID; which <= IW_MD5_HEAVY_CUTOUT_BLEND; ++which) {
             NSString *name = [NSString stringWithFormat:@"model pipeline %d", which];
             NSArray<id<MTLBinding>> *vertex = reflections[which].vertexBindings, *fragment = reflections[which].fragmentBindings;
-            words(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_POSES, name), 2 * sizeof(uint32_t), name);
-            words(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_UVS, name), 2 * sizeof(float), name);
+            id<MTLBinding> verts = find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_VERTS, name);
+            words(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_POSES, name),
+                (which < IW_MD5_SOLID ? 2 : 4) * sizeof(float), name);
+            if (which < IW_MD5_SOLID)
+                words(verts, 2 * sizeof(float), name);
+            else if (which < IW_MD5_HEAVY_SOLID)
+                layout(verts, "iw_bonevert4", sizeof(iw_bonevert4), bone4_fields, 4);
+            else
+                layout(verts, "iw_bonevert8", sizeof(iw_bonevert8), bone8_fields, 4);
             layout(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_INSTANCES, name), "iw_model", sizeof(iw_model), model_fields, 8);
             matrix(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VIEW, name));
             layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_STYLES, name), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
@@ -268,6 +283,11 @@ int main(int argc, char **argv)
             layout(find(fragment, 6, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, name), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
                 light_fields, 13);
         }
+        NSArray<id<MTLBinding>> *skeleton = reflections[IW_SKELETON].vertexBindings;
+        words(find(skeleton, 2, MTLBindingTypeBuffer, IW_SKELETON_POINTS, @"skeleton_vertex"), 3 * sizeof(float),
+            @"skeleton points");
+        matrix(find(skeleton, 2, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"skeleton_vertex"));
+        require(!reflections[IW_SKELETON].fragmentBindings.count, @"skeleton has fragment bindings");
         const field gui_fields[] = {
             FIELD(guivertex_t, pos, Float, 2), FIELD(guivertex_t, uv, Float, 2), FIELD(guivertex_t, color, UChar, 4),
         };

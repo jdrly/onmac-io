@@ -38,7 +38,7 @@ check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] |
 
 checkout() (
     local -a series=($patches/*.patch(N))
-    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch" ]] || die "unexpected patch order"
+    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch 0014-skins.patch" ]] || die "unexpected patch order"
     [[ $(shasum -a 256 <"$series[1]") == "75c085e4bb0f951553323e9566c3903b87e16b62d16f6787b3b410db915cc05b  -" &&
        $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" &&
        $(shasum -a 256 <"$series[3]") == "55dd03e05419239bd9cd9722698f61b019cbe2de4ecbc7af78e3369bf4b59ba0  -" &&
@@ -51,7 +51,8 @@ checkout() (
        $(shasum -a 256 <"$series[10]") == "e5820bc9b55ee928f2ae0bad503b40b7753e8c1096a62d8b422030ac2de41d99  -" &&
        $(shasum -a 256 <"$series[11]") == "088ec90d85eaac00816884fa4a5ba48af33bf1a6ac07b0c351f29000ff7fb4bc  -" &&
        $(shasum -a 256 <"$series[12]") == "5fb5430b66aa843f9831196a9ee081b46601ccaaa3722648621fa3a3e68f47f4  -" &&
-       $(shasum -a 256 <"$series[13]") == "c93648b08881c6ec998623206d553308087a9e616cf4a6d9be77e7c23eae4e65  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[13]") == "c93648b08881c6ec998623206d553308087a9e616cf4a6d9be77e7c23eae4e65  -" &&
+       $(shasum -a 256 <"$series[14]") == "cba2f69a4b73bb9ee54185a742222cd7c6d747a103fb9106a170f5272ca0acc0  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD

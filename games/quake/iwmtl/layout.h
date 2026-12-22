@@ -18,7 +18,8 @@ typedef struct {
 typedef struct {
     float world[12], light[3], alpha, shade[3], blend;
     unsigned poses[2];
-    float limit, padding;
+    float limit;
+    unsigned bind;
 } iw_model;
 
 typedef struct {

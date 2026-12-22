@@ -523,10 +523,11 @@ static qboolean meshes(void)
     } vertices;
     static const uint16_t indices[] = {0, 1, 2, 2, 1, 0};
     static iw_model crowd[CROWD];
+    static const vec3_t bones[2] = {{0, 0, 0}, {1, 0, 0}};
     unsigned uvs = offsetof(typeof(vertices), uvs), errors = iw.errors;
     uint32_t image = texture(), glow = texture(), mesh = IW_Buffer(IW_VERTICES, sizeof(vertices), &vertices);
     uint32_t corners = IW_Buffer(IW_INDICES, sizeof(indices), indices);
-    const iw_model_call good = {mesh, corners, image, 0, uvs, 0, 3, 0, 1, false, false};
+    const iw_model_call good = {mesh, corners, image, 0, 0, uvs, 0, 3, 0, 1, IW_MDL, false};
     iw_model_call calls[] = {good, good};
     for (int i = 0; i < CROWD; ++i)
         crowd[i] = (iw_model){.world = {1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0}, .alpha = 0.5f, .blend = 0.5f, .poses = {0, VERTS}, .limit = 1};
@@ -554,6 +555,7 @@ static qboolean meshes(void)
     IW_PrepareModels(crowd, 1, &lighting);
     IW_DrawModels(IW_MODEL_SOLID, calls, 1);
     IW_BeginWeapon();
+    IW_DrawSkeletons(bones, 2);
     IW_BeginFrame(640, 480);
     IW_PrepareModels(NULL, 1, &lighting);
     IW_PrepareModels(crowd, 0, &lighting);
@@ -567,11 +569,14 @@ static qboolean meshes(void)
     IW_DrawModels(IW_MODEL_PASSES, calls, 1);
     IW_DrawModels(IW_MODEL_SOLID, NULL, 1);
     IW_DrawModels(IW_MODEL_SOLID, calls, 0);
-    if (iw.errors != (errors += 13) || iw.models)
+    IW_DrawSkeletons(NULL, 2);
+    IW_DrawSkeletons(bones, 0);
+    IW_DrawSkeletons(bones, 1);
+    if (iw.errors != (errors += 17) || iw.models)
         return false;
     uint32_t stale = texture();
     IW_Release(stale);
-    for (int broken = 0; broken < 15; ++broken) {
+    for (int broken = 0; broken < 19; ++broken) {
         iw_model_call bad[] = {good, good};
         switch (broken) {
         case 0: bad->vertices = corners; break;
@@ -579,8 +584,8 @@ static qboolean meshes(void)
         case 2: bad->image = stale; break;
         case 3: bad->glow = stale; break;
         case 4: bad->image = 0; break;
-        case 5: bad->uvs = uvs + 4; break;
-        case 6: bad->uvs = sizeof(vertices); break;
+        case 5: bad->verts = uvs + 4; break;
+        case 6: bad->verts = sizeof(vertices); break;
         case 7: bad->count = 0; break;
         case 8: bad->count = 4; break;
         case 9: bad->first = 6; break;
@@ -589,6 +594,10 @@ static qboolean meshes(void)
         case 12: bad->instance = 3; break;
         case 13: bad->instances = UINT32_MAX; break;
         case 14: bad->instance = UINT32_MAX; break;
+        case 15: bad->format = IW_MODEL_FORMATS; break;
+        case 16: bad->format = IW_MD5; bad->verts = 2; break;
+        case 17: bad->poses = 8; break;
+        case 18: bad->poses = sizeof(vertices) + 8; break;
         }
         IW_DrawModels(IW_MODEL_SOLID, bad, 2);
         if (iw.errors != ++errors || iw.models != (unsigned)broken + 1)

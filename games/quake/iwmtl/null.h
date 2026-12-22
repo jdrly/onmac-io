@@ -18,6 +18,7 @@ typedef struct {
 } null_model_call;
 
 extern void (*null_model)(const null_model_call *call);
+extern void (*null_skeletons)(const vec3_t *points, unsigned count);
 extern void (*null_brush)(const null_call *call);
 extern void (*null_skybox)(const gpu_skin faces[6]);
 const void *Null_Contents(uint32_t handle, size_t *size);

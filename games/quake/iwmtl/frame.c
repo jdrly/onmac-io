@@ -546,7 +546,9 @@ void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned coun
     for (const iw_model_call *call = calls; call < calls + count; ++call) {
         slot *vertices = use(call->vertices, IW_VERTICES), *indices = use(call->indices, IW_INDICES);
         slot *image = use(call->image, IW_TEXTURE), *glow = call->glow ? use(call->glow, IW_TEXTURE) : image;
-        if (!vertices || !indices || !image || !glow || call->uvs & 7 || call->uvs >= vertices->size || !call->count ||
+        if (!vertices || !indices || !image || !glow || (unsigned)call->format >= IW_MODEL_FORMATS ||
+            call->verts & (call->format < IW_MD5 ? 7 : 3) || call->verts >= vertices->size || call->poses & 15 ||
+            call->poses >= vertices->size || !call->count ||
             call->count % 3 || ((size_t)call->first + call->count) * sizeof(uint16_t) > indices->size || !call->instances ||
             call->instances > models.count || call->instance > models.count - call->instances) {
             ++iw.errors;
@@ -565,6 +567,19 @@ void IW_BeginWeapon(void)
         return;
     }
     GPU_BeginWeapon();
+}
+
+void IW_DrawSkeletons(const vec3_t *points, unsigned count)
+{
+    if (!iw.in_view || !points || !count || count & 1) {
+        ++iw.errors;
+        return;
+    }
+    size_t offset, size = count * sizeof(*points);
+    byte *data;
+    unsigned stream = reserve(size, 16, &offset, &data);
+    memcpy(data, points, size);
+    GPU_DrawSkeletons(stream, offset, count);
 }
 
 void IW_EndView(void)

@@ -12,7 +12,7 @@ root = Path(__file__).resolve().parents[2]
 cache = Path(sys.argv[1])
 pin = "1eabd0df21130e55d94496c7af177e2dcbed75df"
 mirror = f"ironwail-{pin}.git"
-series = "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch"
+series = "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch 0014-skins.patch"
 archives = re.findall(r"^    https://\S+/(\S+)$", (root / "scripts/iw-metal.zsh").read_text(), re.MULTILINE)
 
 

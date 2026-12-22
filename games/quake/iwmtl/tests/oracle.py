@@ -5,6 +5,7 @@ import sys
 
 from bsp import cross, dot, sub
 from fixture import SIZES
+from md5 import STRIDE, bone_vertex
 
 
 CLEAR = (0, 0, 255)
@@ -389,6 +390,7 @@ def draw_skybox(shot, view, images, points, columns, rows, pixels):
 
 
 SHEER, GHOST = 1, 2
+MD3, MD5, MD5_HEAVY = 1, 2, 3
 
 
 def mesh_vertex(data, place, md3):
@@ -406,17 +408,23 @@ def facing_light(normal, toward):
 
 
 def draw_mesh(shot, mesh, buffers, images, points, columns, rows, pixels):
-    _, kind, weapon, md3, cutout, image, glow, vertices, indices, uvs, first, count, *model = mesh
-    world, light, alpha, toward, blend, (*poses, limit) = model[:12], model[12:15], model[15], model[16:19], model[19], model[20:]
+    _, kind, weapon, shape, cutout, image, glow, vertices, indices, joints, verts, first, count, *model = mesh
+    world, light, alpha, toward, blend, (*poses, limit, bind) = model[:12], model[12:15], model[15], model[16:19], model[19], model[20:]
     view, data, image, glow = shot["viewproj"], buffers[vertices], images[image], images.get(glow)
     order, corners = unpack_from(f"<{count}H", buffers[indices], first * 2), {}
     for index in {*order}:
-        (old, old_normal), (new, new_normal) = (mesh_vertex(data, pose + index, md3) for pose in poses)
+        if shape < MD5:
+            uv = unpack_from("<2f", data, verts + index * 8)
+            (old, old_normal), (new, new_normal) = (mesh_vertex(data, pose + index, shape == MD3) for pose in poses)
+        else:
+            influences = 8 if shape == MD5_HEAVY else 4
+            (old, old_normal, uv), (new, new_normal, _) = (
+                bone_vertex(data, joints, verts + index * STRIDE[influences], influences, pose, bind) for pose in poses)
         point = mixed(old, new, blend)
         place = [dot(world[row:row + 3], point) + world[row + 3] for row in (0, 4, 8)]
         strength = facing_light(old_normal, toward) * (1 - blend) + facing_light(new_normal, toward) * blend
         corners[index] = ([view[row] * place[0] + view[4 + row] * place[1] + view[8 + row] * place[2] + view[12 + row] for row in range(4)],
-                          (*unpack_from("<2f", data, uvs + index * 8), *(min(max(value * strength, 0), limit) for value in light),
+                          (*uv, *(min(max(value * strength, 0), limit) for value in light),
                            *sub(place, shot["origin"])))
     for start in range(0, count, 3):
         triangle = [corners[index] for index in order[start:start + 3]]
@@ -438,7 +446,7 @@ def draw_mesh(shot, mesh, buffers, images, points, columns, rows, pixels):
                 result = mixed(shot["fog"], result, 2 ** (-shot["fog"][3] * dot(lit[3:], lit[3:])))
             result = [value * 255 for value in result]
             if kind:
-                result = mixed(behind, result, alpha * (color[3] if md3 else 1))
+                result = mixed(behind, result, alpha * (color[3] if shape == MD3 else 1))
             pixels[pixel] = result, nearest if kind == GHOST else depth, stencil
 
 

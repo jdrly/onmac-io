@@ -58,6 +58,7 @@ void GPU_BindModels(unsigned stream, size_t instances, unsigned count);
 void GPU_BindLights(unsigned stream, size_t lights);
 void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass);
 void GPU_BeginWeapon(void);
+void GPU_DrawSkeletons(unsigned stream, size_t points, unsigned count);
 void GPU_EndView(void);
 qboolean GPU_End(unsigned slot, qboolean present);
 qboolean GPU_ReadRGB(byte *rgb);
