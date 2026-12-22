@@ -94,6 +94,20 @@ index 1145df6..f7ff75c 100644
  }
  
  /*
+diff --git a/Quake/in_sdl.c b/Quake/in_sdl.c
+index 0f91602..a675b86 100644
+--- a/Quake/in_sdl.c
++++ b/Quake/in_sdl.c
+@@ -289,8 +289,8 @@ void IN_Activate (void)
+ 		IN_DisableOSXMouseAccel();
+ #endif
+ 
+-	IN_HideCursor();
+ 	IN_EndIgnoringMouseEvents();
++	IN_HideCursor();
+ 
+ 	total_dx = 0;
+ 	total_dy = 0;
 diff --git a/Quake/menu.c b/Quake/menu.c
 index c96984d..d0d8ec9 100644
 --- a/Quake/menu.c
