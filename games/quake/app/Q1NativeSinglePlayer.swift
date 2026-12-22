@@ -44,11 +44,12 @@ struct Q1NativeSinglePlayer: Sendable {
   ]
 
   let status: [String: String]
+  let folder: String?
   let installed: Set<Q1NativeGame>
   let importable: Set<Q1NativeGame>
   private let mods: [Q1NativeGame: String]
 
-  init(status: [String: String]) {
+  init(status: [String: String], folder: String? = nil) {
     func list(_ key: String) -> [String] {
       (status[key] ?? "").split(separator: ",").map(String.init)
     }
@@ -61,6 +62,7 @@ struct Q1NativeSinglePlayer: Sendable {
       }
     }
     self.status = status
+    self.folder = folder
     self.mods = mods
     installed = imported.union(mods.keys)
     importable = Set(list("sp_available").compactMap(Q1NativeGame.init).filter { game in
@@ -81,9 +83,7 @@ struct Q1NativeSinglePlayer: Sendable {
   var isKnown: Bool { status["sp_schema"] == "1" }
 
   var isDownloading: Bool {
-    Q1NativeFlavor.allCases.contains { flavor in
-      Self.campaigns.contains { state(flavor, $0.name) == "growing" }
-    }
+    problems.contains { $0.hasSuffix(":growing") }
   }
 
   var modFlavors: [Q1NativeFlavor] {
@@ -124,9 +124,16 @@ struct Q1NativeSinglePlayer: Sendable {
     return games.first(where: installed.contains) ?? games.first(where: importable.contains) ?? games[0]
   }
 
+  func nextImport(for game: Q1NativeGame) -> Q1NativeGame? {
+    guard case .single(let current, _) = game, installed.contains(game) else { return importable.contains(game) ? game : nil }
+    return ([current] + Q1NativeFlavor.allCases)
+      .flatMap { flavor in Self.campaigns.map { Q1NativeGame.single(flavor, $0.name) } }
+      .first { importable.contains($0) && !installed.contains($0) }
+  }
+
   func importArguments(for game: Q1NativeGame) -> [String]? {
     guard importable.contains(game), case .single(let flavor, _) = game else { return nil }
-    if let folder = status["sp_folder"] { return ["sp", "import", "folder", folder] }
+    if let folder { return ["sp", "import", "folder", folder] }
     switch source(of: flavor) {
     case "depot": return ["sp", "import", "depot"]
     case "steam": return ["sp", "import", "steam"]
@@ -155,10 +162,20 @@ struct Q1NativeSinglePlayer: Sendable {
     if installed.contains(game) { return "Played with your \(files) files." }
     let title = Self.title(of: name) ?? name
     if importable.contains(game) {
-      return "\(title) is ready to import. Quake copies the files and leaves your originals in place."
+      let edition = Q1NativeFlavor.allCases.contains { $0 != flavor && installed.contains(.single($0, name)) } ? " (\(flavor.label))" : ""
+      return "\(title)\(edition) is ready to import. Quake copies the files and leaves your originals in place."
     }
     return need(flavor, name, title)
   }
+
+  func importSummary(of game: Q1NativeGame) -> String {
+    guard installed.contains(game) else { return summary(of: game) }
+    if let next = nextImport(for: game) { return summary(of: next) }
+    if isDownloading { return "These files are not complete yet. They can be imported once the download ends." }
+    return importable.isEmpty ? "No Quake games were found here." : "Every game found here is already imported."
+  }
+
+  private var problems: [Substring] { (status["sp_problem"] ?? "").split(separator: ",") }
 
   private func need(_ flavor: Q1NativeFlavor, _ name: String, _ title: String) -> String {
     let base = installed.contains(.single(flavor, "id1"))
@@ -167,8 +184,10 @@ struct Q1NativeSinglePlayer: Sendable {
         ? "This mod is no longer in Quake. Add it again or choose another game."
         : "This mod needs Quake (\(flavor.label)). Add your game files first."
     }
-    let problems = (status["sp_problem"] ?? "").split(separator: ",")
-    if let lost = [name, "id1"].first(where: { game in problems.contains { $0.hasPrefix("installed/\(flavor.rawValue)/\(game)/") } }) {
+    let imported = "installed/\(flavor.rawValue)/"
+    let changed = problems.filter { $0.hasPrefix(imported) }.map { $0.dropFirst(imported.count) }
+    if let lost = [name, "id1"].first(where: { game in changed.contains { $0.hasPrefix("\(game)/") } })
+      ?? (changed.contains { $0.hasPrefix("QuakeEX.kpf:") } ? "id1" : nil) {
       return "The imported files of \(Self.title(of: lost) ?? lost) changed or are missing. Add them again."
     }
     let states = files(for: .single(flavor, name)).map(\.state).suffix(base ? 1 : 3)
@@ -187,7 +206,7 @@ struct Q1NativeSinglePlayer: Sendable {
     if name != "id1", state(flavor, name) == "ok" {
       return "\(title) also needs the base game. Add the folder that contains both."
     }
-    if status["sp_folder"] != nil {
+    if folder != nil {
       return "\(title) is not in this folder. Choose the folder that contains it."
     }
     return "\(title) is not imported yet. Add it from Steam or from a folder with your copy."

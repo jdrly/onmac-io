@@ -292,6 +292,7 @@ private struct Q1NativeCampaignPicker: View {
       }
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
+      .help(title)
       .accessibilityLabel("Campaign or mod")
       .accessibilityValue(title)
 
@@ -385,6 +386,7 @@ struct Q1NativeOnboardingWindow: View {
   private func resetSetup() {
     changingSource = false
     setupStep = .welcome
+    model.dropSingleProbe()
   }
 
   private var activeSourceTitle: String {
@@ -464,7 +466,7 @@ struct Q1NativeOnboardingWindow: View {
       }
     }
     .onChange(of: model.importingSingle) { _, importing in
-      if !importing && model.singleReady {
+      if !importing && model.singleReady && model.problem == nil {
         resetSetup()
       }
     }
@@ -639,13 +641,14 @@ struct Q1NativeOnboardingWindow: View {
     let single = model.single
     let game = model.singleGame
     let folderSelected = model.choice == .folder
+    let next = model.singleImport
     let source: (kind: String, path: String)
-    if case .single(let flavor, _) = game {
+    if case .single(let flavor, _) = next {
       source = (single.source(of: flavor), single.directory(of: flavor))
     } else {
       source = ("", "")
     }
-    let found = model.singleImportArguments != nil && (source.kind == "folder") == folderSelected
+    let found = next != nil && (source.kind == "folder") == folderSelected
     let cards: [LauncherSourceCard] = [
       LauncherSourceCard(id: "steam", title: "Steam", symbolName: "arrow.down.to.line", selected: !folderSelected) {
         model.selectSourceOnly(.depot)
@@ -660,17 +663,19 @@ struct Q1NativeOnboardingWindow: View {
     if let problem = model.problem {
       bodyText = problem
       bodyTone = .danger
-    } else if found || !model.singleChecked {
-      bodyText = found ? single.summary(of: game) : "Checking these files."
+    } else if model.probingSingle && folderSelected {
+      bodyText = "Checking these files."
+    } else if found {
+      bodyText = single.importSummary(of: game)
     } else if folderSelected {
-      if model.singleFolder == nil {
+      if model.singleProbe == nil {
         bodyText = "Choose the folder that contains id1. The launcher copies the files and leaves your originals in place."
       } else {
-        bodyText = single.isKnown ? single.summary(of: game) : "This folder could not be checked. Choose another one."
-        bodyTone = single.isDownloading ? .muted : .danger
+        bodyText = single.isKnown ? single.importSummary(of: game) : "This folder could not be checked. Choose another one."
+        bodyTone = single.isDownloading || (model.singleReady && !single.importable.isEmpty) ? .muted : .danger
       }
     } else if single.isDownloading {
-      bodyText = single.summary(of: game)
+      bodyText = single.importSummary(of: game)
     } else {
       bodyText = "Download the full game with Steam for Mac. Sign in with an account that owns Quake."
     }
@@ -680,14 +685,16 @@ struct Q1NativeOnboardingWindow: View {
       pill = found
         ? LauncherInlinePill(title: q1ShortPath(source.path), symbolName: "checkmark.circle", kind: .verified) { model.chooseFolder() }
         : LauncherInlinePill(
-          title: model.singleFolder == nil ? "Choose a folder..." : "Choose again...", symbolName: "folder", kind: .action
+          title: model.singleProbe == nil && !model.probingSingle ? "Choose a folder..." : "Choose again...", symbolName: "folder", kind: .action
         ) { model.chooseFolder() }
     } else {
       pill = found ? LauncherInlinePill(title: q1ShortPath(source.path), symbolName: "checkmark.circle", kind: .verified) : nil
     }
 
     let stage = LauncherStageState(
-      status: LauncherStageStatus(indicator: .dash, label: "Single player", tone: .accent, badge: "Step 1 of 3"),
+      status: LauncherStageStatus(
+        indicator: model.probingSingle && folderSelected ? .spinner : .dash, label: "Single player", tone: .accent, badge: "Step 1 of 3"
+      ),
       header: .heading("Choose game files"),
       bodyText: bodyText,
       bodyTone: bodyTone,
@@ -696,7 +703,10 @@ struct Q1NativeOnboardingWindow: View {
     )
     let primary: LauncherPrimaryAction
     if found {
-      primary = .button("Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) { model.play() }
+      let ready = model.singleReady
+      primary = .button(ready ? "Import" : "Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+        model.importSingle(thenPlay: !ready)
+      }
     } else {
       primary = .button("Continue", icon: LauncherActionIcon("arrow.right", placement: .trailing), enabled: !folderSelected) {
         if model.steamApp == .running {
@@ -706,7 +716,7 @@ struct Q1NativeOnboardingWindow: View {
         }
       }
     }
-    return (stage, LauncherActionBar(primary: primary, secondary: LauncherSecondaryAction(title: "Back") { setupStep = .welcome }))
+    return (stage, LauncherActionBar(primary: primary, secondary: LauncherSecondaryAction(title: "Back") { resetSetup() }))
   }
 
   private func singleImportStageAndActions() -> (LauncherStageState, LauncherActionBar) {
@@ -728,7 +738,7 @@ struct Q1NativeOnboardingWindow: View {
   }
 
   private var singleFileChecks: [LauncherFileCheckRow] {
-    model.single.files(for: model.singleGame).map { file in
+    model.single.files(for: model.singleImport ?? model.singleGame).map { file in
       let (text, state): (String, StepState)
       switch file.state {
       case "ok": (text, state) = ("Verified", .done)

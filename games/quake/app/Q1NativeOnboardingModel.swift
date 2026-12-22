@@ -388,7 +388,8 @@ final class Q1NativeOnboardingModel: ObservableObject {
   @Published private(set) var game: Q1NativeGame {
     didSet { if game != .quakeWorld { lastSingleGame = game } }
   }
-  @Published private(set) var singleFolder: String?
+  @Published private(set) var singleProbe: Q1NativeSinglePlayer?
+  @Published private(set) var probingSingle = false
   @Published private(set) var importingSingle = false
   @Published var problem: String?
   @Published var metalHUD: Bool
@@ -484,7 +485,8 @@ final class Q1NativeOnboardingModel: ObservableObject {
   private var pendingPrefUpdates: [String: String] = [:]
   private var prefsSaveTask: Task<Void, Never>?
   private var lastSingleGame: Q1NativeGame?
-  private var singleImport: Process?
+  private var singleImportProcess: Process?
+  private var singleProbeTask: Task<Void, Never>?
   private var singleImportCanceled = false
   private var staleUpTo = 0
 
@@ -522,7 +524,8 @@ final class Q1NativeOnboardingModel: ObservableObject {
     configNotice: String? = nil,
     prefsProblem: String? = nil,
     openedOn: Source? = nil,
-    singleFolder: String? = nil,
+    singleProbe: Q1NativeSinglePlayer? = nil,
+    probingSingle: Bool = false,
     importingSingle: Bool = false,
     starting: Bool = false
   ) {
@@ -546,7 +549,8 @@ final class Q1NativeOnboardingModel: ObservableObject {
     self.configNotice = configNotice
     self.prefsProblem = prefsProblem
     self.openedOn = openedOn
-    self.singleFolder = singleFolder
+    self.singleProbe = singleProbe
+    self.probingSingle = probingSingle
     self.importingSingle = importingSingle
     self.starting = starting
     let plan = Q1NativeLaunchPlan(status: status)
@@ -626,12 +630,14 @@ final class Q1NativeOnboardingModel: ObservableObject {
   var fetching: Bool { using || starting || singleImportRunning || !busyState.isEmpty }
 
   var isSingle: Bool { game != .quakeWorld }
-  var single: Q1NativeSinglePlayer { Q1NativeSinglePlayer(status: status) }
+  var single: Q1NativeSinglePlayer {
+    choice == .folder ? singleProbe ?? Q1NativeSinglePlayer(status: status) : Q1NativeSinglePlayer(status: status)
+  }
   var singleGame: Q1NativeGame { single.resolve(game) }
   var singleReady: Bool { single.installed.contains(singleGame) }
-  var singleChecked: Bool { status["sp_folder"] == probedFolder }
-  var singleImportArguments: [String]? { singleChecked ? single.importArguments(for: singleGame) : nil }
-  private var probedFolder: String? { isSingle && choice == .folder ? singleFolder : nil }
+  var singleImport: Q1NativeGame? { probingSingle ? nil : single.nextImport(for: singleGame) }
+  var singleImportArguments: [String]? { singleImport.flatMap(single.importArguments) }
+  private var readsSingle: Bool { !loaded || isSingle || singleImportRunning }
 
   var singleProgress: Q1NativeByteProgress? {
     guard let done = Int64(status["sp_import_bytes"] ?? ""),
@@ -785,12 +791,12 @@ final class Q1NativeOnboardingModel: ObservableObject {
     asked += 1
     let number = asked
     let generation = prefsGeneration
-    let folder = probedFolder
+    let withSingle = readsSingle
     Task {
-      let values = await Self.readStatus(script: script, folder: folder)
+      let values = await Self.readStatus(script: script, withSingle: withSingle)
       refreshing = false
       guard !values.isEmpty, number > staleUpTo else { return }
-      applyStatus(values, generation: generation)
+      applyStatus(values, generation: generation, withSingle: withSingle)
       if let from = verdictFrom, number >= from {
         verdictFrom = nil
         if let target = playing, readyOn == target {
@@ -804,22 +810,24 @@ final class Q1NativeOnboardingModel: ObservableObject {
     }
   }
 
-  private static func readStatus(script: URL, folder: String?) async -> [String: String] {
+  private static func readStatus(script: URL, withSingle: Bool) async -> [String: String] {
     let env = ProcessInfo.processInfo.environment
     async let source = Backend.capture(script: script, arguments: ["source"], environment: env)
-    async let single = Backend.capture(script: script, arguments: folder.map { ["sp", "probe", $0] } ?? ["sp", "status"], environment: env)
-    var values = Backend.values(await source)
-    let singleValues = Backend.values(await single)
-    guard !values.isEmpty else { return [:] }
-    values.merge(singleValues.filter { $0.key.hasPrefix("sp_") }) { $1 }
-    values["sp_folder"] = folder
-    return values
+    async let single = withSingle ? singleStatus(script: script, arguments: ["sp", "status"]) : [:]
+    let values = Backend.values(await source)
+    let singleValues = await single
+    return values.isEmpty ? [:] : values.merging(singleValues) { $1 }
   }
 
-  private func applyStatus(_ values: [String: String], generation: Int) {
+  private static func singleStatus(script: URL, arguments: [String]) async -> [String: String] {
+    let output = await Backend.capture(script: script, arguments: arguments, environment: ProcessInfo.processInfo.environment)
+    return Backend.values(output).filter { $0.key.hasPrefix("sp_") }
+  }
+
+  private func applyStatus(_ values: [String: String], generation: Int, withSingle: Bool) {
     guard !values.isEmpty else { return }
     let first = !loaded
-    status = values
+    status = withSingle ? values : values.merging(status.filter { $0.key.hasPrefix("sp_") }) { $1 }
     loaded = true
     if generation == prefsGeneration && !hasPendingPrefsSave {
       if let rawGame = values["pref_game"] {
@@ -862,6 +870,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
     game = next
     problem = nil
     queuePrefUpdate(key: "game", value: next.id)
+    refresh()
   }
 
   func chooseSinglePlayer() {
@@ -1059,8 +1068,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
         configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
       }
       let generation = prefsGeneration
-      let values = await Self.readStatus(script: script, folder: probedFolder)
-      applyStatus(values, generation: generation)
+      let withSingle = readsSingle
+      let values = await Self.readStatus(script: script, withSingle: withSingle)
+      applyStatus(values, generation: generation, withSingle: withSingle)
       completion?(ok)
     }
   }
@@ -1084,8 +1094,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
         configProblem = Backend.reason(in: result.output) ?? "Pro defaults could not be applied."
       }
       let generation = prefsGeneration
-      let values = await Self.readStatus(script: script, folder: probedFolder)
-      applyStatus(values, generation: generation)
+      let withSingle = readsSingle
+      let values = await Self.readStatus(script: script, withSingle: withSingle)
+      applyStatus(values, generation: generation, withSingle: withSingle)
       completion?(ok)
     }
   }
@@ -1134,10 +1145,24 @@ final class Q1NativeOnboardingModel: ObservableObject {
   }
 
   func probeSingle(_ folder: String) {
+    guard !preview, let script else { return }
+    dropSingleProbe()
     choice = .folder
-    singleFolder = folder
     problem = nil
-    refresh()
+    probingSingle = true
+    singleProbeTask = Task {
+      let values = await Self.singleStatus(script: script, arguments: ["sp", "probe", folder])
+      guard !Task.isCancelled else { return }
+      singleProbe = Q1NativeSinglePlayer(status: values, folder: folder)
+      probingSingle = false
+    }
+  }
+
+  func dropSingleProbe() {
+    singleProbeTask?.cancel()
+    singleProbeTask = nil
+    singleProbe = nil
+    probingSingle = false
   }
 
   func chooseMod() {
@@ -1164,26 +1189,25 @@ final class Q1NativeOnboardingModel: ObservableObject {
   }
 
   func importSingle(thenPlay: Bool) {
-    guard let arguments = singleImportArguments else { return }
-    let wanted = singleGame
+    guard let wanted = singleImport, let arguments = singleImportArguments else { return }
     runSingleImport(arguments) { [weak self] _ in
       guard let self else { return }
-      self.singleFolder = nil
       let opened = self.phase == .depotGuide
       self.phase = .choices
       if opened { self.activateWindow() }
       if !self.single.installed.contains(wanted) {
         self.problem = "These files were imported without the game you chose. Check them and try again."
-      } else if thenPlay {
-        self.playSingle()
+        return
       }
+      self.choose(wanted)
+      if thenPlay { self.playSingle() }
     }
   }
 
   func cancelSingleImport() {
-    guard let singleImport else { return }
+    guard let singleImportProcess else { return }
     singleImportCanceled = true
-    Backend.stop(singleImport)
+    Backend.stop(singleImportProcess)
   }
 
   private func importFinishedDepot() {
@@ -1208,7 +1232,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
       problem = "The import could not be started: \(error.localizedDescription)"
       return
     }
-    singleImport = process
+    singleImportProcess = process
     singleImportCanceled = false
     importingSingle = true
     Task {
@@ -1220,12 +1244,13 @@ final class Q1NativeOnboardingModel: ObservableObject {
         }
       }
       let generation = prefsGeneration
-      let values = await Self.readStatus(script: script, folder: nil)
+      let values = await Self.readStatus(script: script, withSingle: true)
       staleUpTo = asked
-      applyStatus(values, generation: generation)
-      singleImport = nil
+      applyStatus(values, generation: generation, withSingle: true)
+      singleImportProcess = nil
       importingSingle = false
       if code == 0 {
+        dropSingleProbe()
         completion(output)
       } else if singleImportCanceled {
         phase = .choices
@@ -1238,7 +1263,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
   private static func singleReason(in output: String) -> String {
     guard let line = Backend.reason(in: output) else { return "The files could not be imported." }
     let reason = line.hasPrefix("q1-sp: ") ? String(line.dropFirst(7)) : line
-    return reason.prefix(1).uppercased() + reason.dropFirst() + "."
+    return reason.prefix(1).uppercased() + reason.dropFirst() + (reason.hasSuffix(".") ? "" : ".")
   }
 
   func look(at path: String, then: (@MainActor () -> Void)? = nil) {
