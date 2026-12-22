@@ -82,7 +82,7 @@ static tangents surface(world_varyings in, constant gpulightbuffer_t &frame)
 
 static float3 dynamic_light(world_varyings in, tangents plane, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
 {
-    int3 cell(float3(in.position.x * frame.tiles[0] + frame.tiles[2], in.position.y * frame.tiles[1] + frame.tiles[3],
+    int3 cell = int3(float3(in.position.x * frame.tiles[0] + frame.tiles[2], in.position.y * frame.tiles[1] + frame.tiles[3],
         log2(in.place.w) * frame.zlogscale + frame.zlogbias));
     uint2 masks = clusters.read(uint3(clamp(cell, int3(0), int3(IW_CLUSTERS_X - 1, IW_CLUSTERS_Y - 1, IW_CLUSTERS_Z - 1)))).xy;
     float3 total(0);
