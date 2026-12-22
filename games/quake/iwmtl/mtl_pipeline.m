@@ -19,7 +19,7 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
         descriptor.colorAttachments[0].pixelFormat = iw_drawable_format;
     }
     NSError *error = nil;
-    MTLPipelineOption options = reflection ? MTLPipelineOptionArgumentInfo | MTLPipelineOptionBufferTypeInfo : 0;
+    MTLPipelineOption options = reflection ? MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo : 0;
     id<MTLRenderPipelineState> pipeline = [library.device newRenderPipelineStateWithDescriptor:descriptor
         options:options reflection:reflection error:&error];
     if (!pipeline)
