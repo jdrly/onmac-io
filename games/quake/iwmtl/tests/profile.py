@@ -186,6 +186,9 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
         target = tree / "Quake Native.app/Contents/MacOS" / exe
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(build / exe, target)
+    if sys.platform == "darwin":
+        (tree / "Quake Native.app/Contents/Resources").mkdir()
+        shutil.copy(build / "iwmtl.metallib", tree / "Quake Native.app/Contents/Resources")
     for flavor in ("classic", "remaster"):
         content(tree / "data" / flavor, flavor == "remaster")
         write(tree / "mods" / flavor / "arcane/first.cfg", script("arcane", "disconnect\ntoggleconsole\nquit"))

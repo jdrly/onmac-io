@@ -14,8 +14,10 @@ QW linux full qw-restart
 M0 linux full iw-source
 M0 linux full iw-build
 M0 linux full iw-audit
+M1 linux full iw-shaders
 M0 linux full iw-test
 M0 linux full iw-boot
+M1 linux full iw-video
 M0 linux full iw-profile
 M0 linux full iw-audio
 M0 linux full iw-addons
@@ -41,6 +43,8 @@ QW macos full qw-restart
 M0 macos full iw-source
 M0 macos full iw-build
 M0 macos full iw-audit
+M1 macos full iw-shaders
+M1 macos full iw-video
 M0 macos full iw-profile
 M0 macos full iw-audio
 M0 macos full iw-addons
