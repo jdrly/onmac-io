@@ -1,6 +1,11 @@
 #include "null.h"
+#include <tgmath.h>
+#include "palette.h"
 
-enum { OPEN = 1 << IW_FRAMES, DRAWS = 4096 };
+enum { OPEN = 1 << IW_FRAMES, DRAWS = 4096, CELLS = IW_TABLE_SIZE * IW_TABLE_SIZE * IW_TABLE_SIZE };
+
+_Static_assert((int)SOFTEMU_METRIC_NAIVE == IW_NAIVE && (int)SOFTEMU_METRIC_RIEMERSMA == IW_RIEMERSMA && (int)SOFTEMU_METRIC_OKLAB == IW_OKLAB,
+    "softemu_metric_t must match palette.h");
 
 typedef struct {
     unsigned stream, hash;
@@ -15,9 +20,11 @@ static struct {
     unsigned busy;
 } objects[IW_RESOURCES];
 static struct {
-    unsigned color, count;
+    unsigned count;
+    qboolean busy;
     draw draws[DRAWS];
 } open, pending[IW_FRAMES];
+static unsigned attached;
 static qboolean samplers[IW_SAMPLERS];
 qboolean null_drawable = true;
 unsigned null_sampler;
@@ -30,8 +37,10 @@ void (*null_points)(const null_point_call *call);
 void (*null_quads)(const null_quad_call *call);
 void (*null_mark)(null_step step);
 null_state null_bound;
-unsigned null_samples, null_unsupported;
-static qboolean viewing, passing, armed, lit, layered, veiling, resolved;
+unsigned null_samples, null_unsupported, null_look;
+null_frame null_last;
+static iw_layout layout;
+static qboolean viewing, passing, armed, lit, resolved;
 static const iw_model *models;
 static unsigned model_count;
 
@@ -48,23 +57,22 @@ void GPU_Init(SDL_Window *window) {}
 void GPU_Shutdown(void)
 {
     for (unsigned slot = 0; slot < IW_FRAMES; ++slot)
-        expect(!pending[slot].color);
+        expect(!pending[slot].busy);
     memset(samplers, 0, sizeof(samplers));
 }
 
 qboolean GPU_CanSample(unsigned samples) { return samples <= IW_MAX_SAMPLES && samples != null_unsupported; }
 
-void GPU_SetSamples(unsigned samples)
+void GPU_BuildPipelines(unsigned samples, unsigned look)
 {
-    expect(!passing && !open.color && GPU_CanSample(samples));
+    expect(!open.busy && GPU_CanSample(samples) && (look >> IW_LOOK_WORLD & IW_LOOK_BITS) < 3 && look >> IW_LOOK_AFFINE < 2);
     null_samples = samples;
+    null_look = look;
 }
-
-static iw_layout current_layout(void) { return !layered ? IW_PLAIN : veiling ? IW_VEILED : IW_DIRECT; }
 
 static void bind(iw_pipeline which, iw_depth depth)
 {
-    null_bound = (null_state){which, current_layout(), depth};
+    null_bound = (null_state){which, layout, depth};
     expect(passing && null_samples && IW_HasLayout(which, null_bound.layout));
 }
 
@@ -163,24 +171,33 @@ void GPU_Wait(unsigned slot)
 {
     for (unsigned i = 0; i < pending[slot].count; ++i)
         expect(checksum(&pending[slot].draws[i]) == pending[slot].draws[i].hash);
-    pending[slot].color = pending[slot].count = 0;
+    pending[slot].busy = false;
+    pending[slot].count = 0;
     for (unsigned index = 0; index < IW_RESOURCES; ++index)
         objects[index].busy &= ~(1u << slot);
 }
 
 void GPU_Begin(void)
 {
-    expect(!open.color && !passing);
+    expect(!open.busy && !passing);
+    open.busy = true;
+    null_last = (null_frame){0};
+}
+
+static void attach(unsigned color, iw_layout as)
+{
+    expect(open.busy && !passing && objects[color].type == IW_COLOR);
+    attached = color;
+    passing = true;
+    layout = as;
+    objects[color].busy |= OPEN;
+    ++null_last.passes;
 }
 
 void GPU_BeginPass(unsigned color, qboolean layers)
 {
-    expect(!open.color && !passing && objects[color].type == IW_COLOR);
-    open.color = color;
-    passing = true;
-    layered = layers;
-    veiling = resolved = false;
-    objects[color].busy |= OPEN;
+    attach(color, layers ? IW_DIRECT : IW_PLAIN);
+    resolved = false;
     if (null_draw)
         null_draw();
 }
@@ -320,7 +337,9 @@ void GPU_PrepareBrushes(const gpu_brushes *b)
 
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
 {
-    expect(open.color && !viewing);
+    expect(passing && !viewing && rect->x >= 0 && rect->y >= 0 && rect->x + rect->width <= objects[attached].width &&
+        rect->y + rect->height <= objects[attached].height);
+    null_last.view = *rect;
     for (int i = 0; i < 16; ++i)
         expect(isfinite(viewproj[i]));
     viewing = true;
@@ -357,7 +376,7 @@ static void draw_brush(const gpu_brushes *b, unsigned id, const gpu_skin *skin, 
         (draw->firstIndex + (size_t)draw->count) * sizeof(*indices) <= objects[b->indices].size);
     for (unsigned i = 0; i < draw->count; ++i)
         expect((indices[draw->firstIndex + i] + (size_t)1) * sizeof(glvert_t) <= objects[b->vertices].size);
-    bind(IW_BrushPipeline(pass, b->batched), IW_DepthMode(IW_BrushPipeline(pass, b->batched), current_layout()));
+    bind(IW_BrushPipeline(pass, b->batched), IW_DepthMode(IW_BrushPipeline(pass, b->batched), layout));
     for (unsigned i = 0; null_brush && i < draw->instanceCount; ++i)
         null_brush(&(null_call){skin->image, call->glow ? skin->glow : 0, call->command, draw->firstIndex, draw->count, pass,
             call->alpha, (const iw_instance *)(stream + b->instances) + call->instance + i});
@@ -386,7 +405,7 @@ void GPU_DrawSkybox(const gpu_skin faces[6])
         contents(faces[i].image, IW_TEXTURE, 1);
         expect(samplers[faces[i].sampler]);
     }
-    bind(IW_SKYBOX, IW_DepthMode(IW_SKYBOX, current_layout()));
+    bind(IW_SKYBOX, IW_DepthMode(IW_SKYBOX, layout));
     if (null_skybox)
         null_skybox(faces);
 }
@@ -439,7 +458,7 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
             expect(last + joints <= model->bind &&
                 call->poses + (model->bind + (size_t)joints) * sizeof(bonepose_t) <= objects[mesh->vertices].size);
         expect(pass != IW_MODEL_GHOST || model->alpha < 1);
-        bind(IW_ModelPipeline(call, pass), IW_ModelDepth(pass, current_layout()));
+        bind(IW_ModelPipeline(call, pass), IW_ModelDepth(pass, layout));
         if (null_model)
             null_model(&(null_model_call){mesh, model, pass, armed});
     }
@@ -453,24 +472,24 @@ static void mark(null_step step)
 
 void GPU_BeginWeapon(void)
 {
-    expect(viewing && !armed && !veiling);
+    expect(viewing && !armed && layout != IW_VEILED);
     armed = true;
     mark(NULL_WEAPON);
 }
 
 void GPU_BeginVeils(void)
 {
-    expect(viewing && layered && !veiling && !resolved);
-    veiling = true;
+    expect(viewing && layout == IW_DIRECT && !resolved);
+    layout = IW_VEILED;
     mark(NULL_VEILS);
 }
 
 void GPU_ResolveVeils(void)
 {
-    expect(viewing && veiling);
-    veiling = false;
+    expect(viewing && layout == IW_VEILED);
+    layout = IW_DIRECT;
     resolved = true;
-    bind(IW_RESOLVE, IW_DepthMode(IW_RESOLVE, current_layout()));
+    bind(IW_RESOLVE, IW_DepthMode(IW_RESOLVE, layout));
     mark(NULL_RESOLVE);
 }
 
@@ -479,7 +498,7 @@ void GPU_DrawSprites(unsigned stream, size_t corners, unsigned texture, unsigned
     expect(viewing && lit && samplers[sampler]);
     record(stream, corners, count * 4 * sizeof(iw_corner));
     contents(texture, IW_TEXTURE, 1);
-    bind(IW_SPRITE, IW_DepthMode(IW_SPRITE, current_layout()));
+    bind(IW_SPRITE, IW_DepthMode(IW_SPRITE, layout));
     if (null_sprites)
         null_sprites(&(null_sprite_call){texture, count, decal, (const iw_corner *)(objects[stream].data + corners)});
 }
@@ -496,7 +515,7 @@ static void draw_points(iw_pipeline which, iw_depth depth, unsigned stream, size
 void GPU_DrawParticles(unsigned stream, size_t points, unsigned count, float size, qboolean round)
 {
     iw_pipeline which = round ? IW_PARTICLE_ROUND : IW_PARTICLE_SQUARE;
-    draw_points(which, IW_DepthMode(which, current_layout()), stream, points, count, size);
+    draw_points(which, IW_DepthMode(which, layout), stream, points, count, size);
 }
 
 void GPU_DrawLines(unsigned stream, size_t points, unsigned count, qboolean tested)
@@ -507,9 +526,74 @@ void GPU_DrawLines(unsigned stream, size_t points, unsigned count, qboolean test
 
 void GPU_EndView(void)
 {
-    expect(viewing && !veiling);
+    expect(viewing && layout != IW_VEILED);
     viewing = armed = lit = false;
     model_count = 0;
+}
+
+void GPU_EndPass(void)
+{
+    expect(passing && !viewing);
+    passing = false;
+}
+
+static void draw_view(iw_pipeline which, unsigned scene, const vrect_t *rect, const iw_lens *lens)
+{
+    expect(!viewing && rect->x >= 0 && rect->y >= 0 && rect->x + rect->width <= objects[attached].width &&
+        rect->y + rect->height <= objects[attached].height);
+    bind(which, IW_DEPTH_IGNORE);
+    null_last.lens = *lens;
+    null_last.rect = *rect;
+    null_last.scene = scene;
+    null_last.drawn = which;
+    null_last.blended += lens->blend[3] != 0;
+}
+
+void GPU_DrawBlend(const vrect_t *rect, const iw_lens *lens) { draw_view(IW_VIEW_BLEND, 0, rect, lens); }
+
+void GPU_BeginComposite(unsigned color, unsigned scene, const vrect_t *rect, const iw_lens *lens)
+{
+    attach(color, IW_FLAT);
+    expect(scene != color && objects[scene].type == IW_COLOR && objects[scene].busy & OPEN);
+    draw_view(lens->warp ? IW_VIEW_WARP : IW_VIEW_SCALE, scene, rect, lens);
+}
+
+qboolean GPU_CreatePalette(unsigned index)
+{
+    create(index, IW_PALETTE, CELLS + IW_PALETTE_SIZE * sizeof(unsigned));
+    return objects[index].data != NULL;
+}
+
+void GPU_InitPalette(unsigned index, const unsigned *colors, unsigned metric)
+{
+    expect(open.busy && !passing);
+    byte *table = contents(index, IW_PALETTE, CELLS);
+    iw_shade shades[IW_PALETTE_SIZE];
+    for (int i = 0; i < IW_PALETTE_SIZE; ++i)
+        shades[i] = iw_measure(iw_unpack(colors[i]), metric);
+    for (unsigned cell = 0; cell < CELLS; ++cell) {
+        iw_shade wanted = iw_measure(iw_cell(cell % IW_TABLE_SIZE, cell / IW_TABLE_SIZE % IW_TABLE_SIZE, cell / IW_TABLE_SIZE / IW_TABLE_SIZE), metric);
+        float nearest = INFINITY;
+        for (int i = 0; i < IW_PALETTE_SIZE; ++i) {
+            float distance = iw_distance(wanted, shades[i], metric);
+            if (distance < nearest) {
+                nearest = distance;
+                table[cell] = i;
+            }
+        }
+    }
+}
+
+void GPU_RemapPalette(unsigned index, const unsigned *colors, const iw_grade *grade)
+{
+    expect(open.busy && !passing);
+    unsigned *remapped = (unsigned *)((byte *)contents(index, IW_PALETTE, CELLS + IW_PALETTE_SIZE * sizeof(*remapped)) + CELLS);
+    for (int i = 0; i < IW_PALETTE_SIZE; ++i) {
+        iw_shade color = iw_unpack(colors[i]);
+        remapped[i] = iw_pack(iw_regrade(color.x, grade->blend[0], grade->blend[3], grade->gamma, grade->contrast),
+            iw_regrade(color.y, grade->blend[1], grade->blend[3], grade->gamma, grade->contrast),
+            iw_regrade(color.z, grade->blend[2], grade->blend[3], grade->gamma, grade->contrast));
+    }
 }
 
 const void *Null_Contents(uint32_t handle, size_t *size)
@@ -532,23 +616,29 @@ void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sa
     null_sampler = sampler;
     bind(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, IW_DEPTH_IGNORE);
     expect(clip->x >= 0 && clip->y >= 0 && clip->width > 0 && clip->height > 0 &&
-        clip->x <= objects[open.color].width - clip->width && clip->y <= objects[open.color].height - clip->height);
+        clip->x <= objects[attached].width - clip->width && clip->y <= objects[attached].height - clip->height);
     if (null_quads)
         null_quads(&(null_quad_call){texture, sampler, count, blend, *clip, (const guivertex_t *)(objects[stream].data + offset)});
 }
 
-qboolean GPU_End(unsigned slot, qboolean present)
+qboolean GPU_End(unsigned slot, unsigned color, const gpu_output *output)
 {
-    expect(open.color && !pending[slot].color && !viewing);
-    pending[slot].color = open.color;
+    expect(open.busy && !pending[slot].busy && !passing && attached == color);
+    if (output) {
+        expect(IW_HasLayout(output->pipeline, IW_OUTPUT) && !output->palette == (output->pipeline < IW_PRESENT_PALETTE));
+        if (output->palette)
+            contents(output->palette, IW_PALETTE, CELLS);
+        null_last.output = *output;
+    }
+    pending[slot].busy = true;
     pending[slot].count = open.count;
     memcpy(pending[slot].draws, open.draws, open.count * sizeof(draw));
-    open.color = open.count = 0;
-    passing = false;
+    open.count = 0;
+    open.busy = false;
     for (unsigned index = 0; index < IW_RESOURCES; ++index)
         if (objects[index].busy & OPEN)
             objects[index].busy ^= OPEN | 1u << slot;
-    return present && null_drawable;
+    return output && null_drawable;
 }
 
-qboolean GPU_ReadRGB(byte *rgb) { return false; }
+qboolean GPU_ReadRGB(unsigned color, const gpu_output *output, byte *rgb) { return false; }

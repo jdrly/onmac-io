@@ -30,7 +30,7 @@ static id<MTLCommandBuffer> commands;
 static id<MTLRenderCommandEncoder> encoder;
 static SDL_MetalView view;
 static CAMetalLayer *layer;
-static id<MTLTexture> scene_color;
+static id<MTLTexture> drawn;
 _Static_assert(sizeof(guivertex_t) == 20 && offsetof(guivertex_t, uv) == 8 && offsetof(guivertex_t, color) == 16,
     "guivertex_t must match MSL");
 _Static_assert(sizeof(glvert_t) == 36 && offsetof(glvert_t, st) == 12 && offsetof(glvert_t, lmofs) == 28 &&
@@ -52,8 +52,9 @@ _Static_assert(sizeof(bmodel_draw_indirect_t) == sizeof(MTLDrawIndexedPrimitives
     offsetof(bmodel_draw_indirect_t, baseInstance) == offsetof(MTLDrawIndexedPrimitivesIndirectArguments, baseInstance),
     "bmodel_draw_indirect_t must match Metal");
 _Static_assert(sizeof(MTLResourceID) == sizeof(uint64_t), "gpu_material must match MSL");
-_Static_assert(sizeof(gpulightbuffer_t) == 2404 && offsetof(gpulightbuffer_t, lights) == 356 && sizeof(gpulight_t) == 32,
+_Static_assert(sizeof(gpulightbuffer_t) == 2412 && offsetof(gpulightbuffer_t, lights) == 364 && sizeof(gpulight_t) == 32,
     "gpulightbuffer_t must match MSL");
+_Static_assert(sizeof(iw_lens) == 32 && sizeof(iw_grade) == 32, "postprocessing must match MSL");
 _Static_assert(sizeof(iw_corner) == 20 && sizeof(iw_point) == 16, "effects must match MSL");
 _Static_assert((int)IW_WORLD_SOLID_BLEND == IW_SOLID_BLEND && (int)IW_WORLD_CUTOUT_BLEND == IW_CUTOUT_BLEND &&
     (int)IW_WORLD_LAYERED_SKY == IW_LAYERED_SKY && (int)IW_WORLD_WATER == IW_WATER &&
@@ -97,7 +98,7 @@ qboolean GPU_CanSample(unsigned samples)
     return [metal_device supportsTextureSampleCount:samples];
 }
 
-void GPU_SetSamples(unsigned samples)
+void GPU_BuildPipelines(unsigned samples, unsigned look)
 {
     @autoreleasepool {
         sample_count = samples;
@@ -105,7 +106,7 @@ void GPU_SetSamples(unsigned samples)
             iw_layout layout = (iw_layout)(i / IW_PIPELINES);
             iw_pipeline which = (iw_pipeline)(i % IW_PIPELINES);
             if (IW_HasLayout(which, layout))
-                pipelines[layout][which] = IW_Pipeline(library, which, layout, samples, NULL);
+                pipelines[layout][which] = IW_Pipeline(library, which, layout, samples, look, NULL);
         });
         for (iw_layout layout = 0; layout < IW_LAYOUTS; ++layout)
             for (iw_pipeline which = 0; which < IW_PIPELINES; ++which) {
@@ -152,7 +153,7 @@ void GPU_Init(SDL_Window *window)
 void GPU_Shutdown(void)
 {
     @autoreleasepool {
-        scene_color = nil;
+        drawn = nil;
         layer = nil;
         SDL_Metal_DestroyView(view);
         view = NULL;
@@ -184,6 +185,22 @@ qboolean GPU_CreateTarget(unsigned index, int width, int height)
         descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
         metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
         return metal_textures[index] != nil;
+    }
+}
+
+qboolean GPU_CreatePalette(unsigned index)
+{
+    @autoreleasepool {
+        MTLTextureDescriptor *descriptor = [MTLTextureDescriptor new];
+        descriptor.textureType = MTLTextureType3D;
+        descriptor.pixelFormat = MTLPixelFormatR8Uint;
+        descriptor.width = descriptor.height = descriptor.depth = IW_TABLE_SIZE;
+        descriptor.storageMode = MTLStorageModePrivate;
+        descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+        metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
+        buffers[index] = [metal_device newBufferWithLength:IW_PALETTE_SIZE * sizeof(unsigned)
+            options:MTLResourceStorageModeShared | MTLResourceHazardTrackingModeTracked];
+        return metal_textures[index] && buffers[index];
     }
 }
 
@@ -396,11 +413,11 @@ static id<MTLTexture> tile(unsigned slot, MTLPixelFormat format, qboolean stored
 {
     MTLStorageMode storage = stored ? MTLStorageModePrivate : MTLStorageModeMemoryless;
     id<MTLTexture> texture = tiles[slot];
-    if (texture && texture.width == scene_color.width && texture.height == scene_color.height && texture.sampleCount == sample_count &&
+    if (texture && texture.width == drawn.width && texture.height == drawn.height && texture.sampleCount == sample_count &&
         texture.storageMode == storage)
         return texture;
-    MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:scene_color.width
-        height:scene_color.height mipmapped:NO];
+    MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:drawn.width
+        height:drawn.height mipmapped:NO];
     descriptor.textureType = sample_count > 1 ? MTLTextureType2DMultisample : MTLTextureType2D;
     descriptor.sampleCount = sample_count;
     descriptor.storageMode = storage;
@@ -417,17 +434,33 @@ static void attach(MTLRenderPassAttachmentDescriptor *attachment, id<MTLTexture>
     attachment.storeAction = store ? MTLStoreActionStore : MTLStoreActionDontCare;
 }
 
+static void begin_encoder(MTLRenderPassDescriptor *pass, iw_layout layout)
+{
+    encoder = [commands renderCommandEncoderWithDescriptor:pass];
+    current = layout;
+    bound = IW_PIPELINES;
+    bound_texture = bound_glow = IW_RESOURCES;
+    bound_sampler = IW_SAMPLERS;
+    bound_depth = IW_DEPTHS;
+    bound_poses = bound_verts = IW_RESOURCES;
+    bound_shine = ~0u;
+    bound_cull = MTLCullModeNone;
+    bound_clip = (vrect_t){.width = drawn.width, .height = drawn.height};
+    [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
+    [encoder setVertexBytes:(float[]){drawn.width, drawn.height} length:2 * sizeof(float) atIndex:IW_GUI_SIZE];
+}
+
 void GPU_BeginPass(unsigned color, qboolean layered)
 {
     @autoreleasepool {
-        scene_color = metal_textures[color];
+        drawn = metal_textures[color];
         MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
         qboolean multisampled = sample_count > 1, stored = metal_store_depth && !multisampled;
         id<MTLTexture> depth = tile(IW_TARGETS, iw_depth_format, stored);
-        attach(pass.colorAttachments[IW_COLOR_TARGET], multisampled ? tile(IW_COLOR_TARGET, iw_color_format, false) : scene_color, true);
+        attach(pass.colorAttachments[IW_COLOR_TARGET], multisampled ? tile(IW_COLOR_TARGET, iw_color_format, false) : drawn, true);
         pass.colorAttachments[IW_COLOR_TARGET].clearColor = MTLClearColorMake(0, 0, 1, 1);
         if (multisampled) {
-            pass.colorAttachments[IW_COLOR_TARGET].resolveTexture = scene_color;
+            pass.colorAttachments[IW_COLOR_TARGET].resolveTexture = drawn;
             pass.colorAttachments[IW_COLOR_TARGET].storeAction = MTLStoreActionMultisampleResolve;
         }
         attach(pass.depthAttachment, depth, stored);
@@ -439,21 +472,11 @@ void GPU_BeginPass(unsigned color, qboolean layered)
             pass.colorAttachments[IW_ACCUM_TARGET].clearColor = MTLClearColorMake(0, 0, 0, 0);
             pass.colorAttachments[IW_REVEAL_TARGET].clearColor = MTLClearColorMake(1, 1, 1, 1);
         }
-        encoder = [commands renderCommandEncoderWithDescriptor:pass];
+        begin_encoder(pass, layered ? IW_DIRECT : IW_PLAIN);
         if (culled_stages)
             [encoder waitForFence:culled beforeStages:culled_stages];
-        current = layered ? IW_DIRECT : IW_PLAIN;
-        bound = IW_PIPELINES;
-        bound_texture = bound_glow = IW_RESOURCES;
-        bound_sampler = IW_SAMPLERS;
-        bound_depth = IW_DEPTHS;
-        bound_poses = bound_verts = IW_RESOURCES;
-        bound_shine = ~0u;
-        bound_cull = MTLCullModeNone;
-        bound_clip = (vrect_t){.width = scene_color.width, .height = scene_color.height};
         [encoder setStencilReferenceValue:IW_STENCIL_REFERENCE];
         [encoder setFrontFacingWinding:MTLWindingClockwise];
-        [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
     }
 }
 
@@ -506,7 +529,7 @@ static void bind_clip(const vrect_t *clip)
 
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
 {
-    bind_clip(&(vrect_t){.width = scene_color.width, .height = scene_color.height});
+    bind_clip(&(vrect_t){.width = drawn.width, .height = drawn.height});
     viewport = (MTLViewport){rect->x, rect->y, rect->width, rect->height, 0, 1};
     [encoder setViewport:viewport];
     [encoder setVertexBytes:viewproj length:16 * sizeof(float) atIndex:IW_WORLD_VIEW];
@@ -661,12 +684,51 @@ void GPU_DrawLines(unsigned stream, size_t points, unsigned count, qboolean test
     [encoder drawPrimitives:MTLPrimitiveTypeLine vertexStart:0 vertexCount:count];
 }
 
+static void reset_viewport(void)
+{
+    [encoder setViewport:(MTLViewport){0, 0, drawn.width, drawn.height, 0, 1}];
+}
+
+static void draw_view(iw_pipeline which, const vrect_t *rect, const iw_lens *lens)
+{
+    bind_pipeline(which, IW_DEPTH_IGNORE);
+    bind_clip(rect);
+    [encoder setViewport:(MTLViewport){rect->x, rect->y, rect->width, rect->height, 0, 1}];
+    [encoder setFragmentBytes:lens length:sizeof(*lens) atIndex:IW_VIEW_LENS];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    reset_viewport();
+}
+
 void GPU_EndView(void)
 {
     if (culled_stages)
         [encoder updateFence:culled afterStages:MTLRenderStageVertex];
-    [encoder setViewport:(MTLViewport){0, 0, scene_color.width, scene_color.height, 0, 1}];
+    reset_viewport();
     bind_cull(MTLCullModeNone);
+}
+
+void GPU_EndPass(void)
+{
+    [encoder endEncoding];
+    encoder = nil;
+}
+
+void GPU_DrawBlend(const vrect_t *rect, const iw_lens *lens)
+{
+    draw_view(IW_VIEW_BLEND, rect, lens);
+}
+
+void GPU_BeginComposite(unsigned color, unsigned scene, const vrect_t *rect, const iw_lens *lens)
+{
+    @autoreleasepool {
+        drawn = metal_textures[color];
+        MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+        attach(pass.colorAttachments[IW_COLOR_TARGET], drawn, true);
+        pass.colorAttachments[IW_COLOR_TARGET].clearColor = MTLClearColorMake(0, 0, 1, 1);
+        begin_encoder(pass, IW_FLAT);
+        [encoder setFragmentTexture:metal_textures[bound_texture = scene] atIndex:IW_IMAGE_TEXTURE];
+        draw_view(lens->warp ? IW_VIEW_WARP : IW_VIEW_SCALE, rect, lens);
+    }
 }
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count, const vrect_t *clip)
@@ -678,22 +740,59 @@ void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sa
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count * 6];
 }
 
-qboolean GPU_End(unsigned slot, qboolean present)
+void GPU_InitPalette(unsigned index, const unsigned *colors, unsigned metric)
 {
     @autoreleasepool {
-        [encoder endEncoding];
-        encoder = nil;
-        id<CAMetalDrawable> drawable = present ? [layer nextDrawable] : nil;
+        id<MTLComputeCommandEncoder> compute = [commands computeCommandEncoder];
+        [compute setComputePipelineState:kernels[IW_PALETTE_INIT]];
+        [compute setBytes:colors length:IW_PALETTE_SIZE * sizeof(*colors) atIndex:IW_INIT_COLORS];
+        [compute setBytes:&metric length:sizeof(metric) atIndex:IW_INIT_METRIC];
+        [compute setTexture:metal_textures[index] atIndex:IW_INIT_TABLE];
+        [compute dispatchThreads:MTLSizeMake(IW_TABLE_SIZE, IW_TABLE_SIZE, IW_TABLE_SIZE)
+            threadsPerThreadgroup:MTLSizeMake(IW_TABLE_SIZE, 1, 1)];
+        [compute endEncoding];
+    }
+}
+
+void GPU_RemapPalette(unsigned index, const unsigned *colors, const iw_grade *grade)
+{
+    @autoreleasepool {
+        id<MTLComputeCommandEncoder> compute = [commands computeCommandEncoder];
+        [compute setComputePipelineState:kernels[IW_PALETTE_POSTPROCESS]];
+        [compute setBytes:colors length:IW_PALETTE_SIZE * sizeof(*colors) atIndex:IW_REMAP_COLORS];
+        [compute setBytes:grade length:sizeof(*grade) atIndex:IW_REMAP_GRADE];
+        [compute setBuffer:buffers[index] offset:0 atIndex:IW_REMAPPED];
+        [compute dispatchThreads:MTLSizeMake(IW_PALETTE_SIZE, 1, 1) threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
+        [compute endEncoding];
+    }
+}
+
+static void draw_output(id<MTLCommandBuffer> into, unsigned color, id<MTLTexture> texture, const gpu_output *output)
+{
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = texture;
+    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> final = [into renderCommandEncoderWithDescriptor:pass];
+    [final setRenderPipelineState:pipelines[IW_OUTPUT][output->pipeline]];
+    [final setFragmentTexture:metal_textures[color] atIndex:IW_PRESENT_COLOR];
+    [final setFragmentBytes:&output->grade length:sizeof(output->grade) atIndex:IW_PRESENT_GRADE];
+    if (output->palette)
+        [final setFragmentTexture:metal_textures[output->palette] atIndex:IW_PRESENT_TABLE];
+    if (output->colors)
+        [final setFragmentBytes:output->colors length:IW_PALETTE_SIZE * sizeof(*output->colors) atIndex:IW_PRESENT_COLORS];
+    else if (output->palette)
+        [final setFragmentBuffer:buffers[output->palette] offset:0 atIndex:IW_PRESENT_COLORS];
+    [final drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [final endEncoding];
+}
+
+qboolean GPU_End(unsigned slot, unsigned color, const gpu_output *output)
+{
+    @autoreleasepool {
+        id<CAMetalDrawable> drawable = output ? [layer nextDrawable] : nil;
         if (drawable) {
-            MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
-            pass.colorAttachments[0].texture = drawable.texture;
-            pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
-            pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-            id<MTLRenderCommandEncoder> output = [commands renderCommandEncoderWithDescriptor:pass];
-            [output setRenderPipelineState:pipelines[IW_PLAIN][IW_PRESENT]];
-            [output setFragmentTexture:scene_color atIndex:IW_PRESENT_COLOR];
-            [output drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-            [output endEncoding];
+            draw_output(commands, color, drawable.texture, output);
             [commands presentDrawable:drawable];
         }
         [commands commit];
@@ -703,13 +802,12 @@ qboolean GPU_End(unsigned slot, qboolean present)
     }
 }
 
-static id<MTLBuffer> read_texture(id<MTLTexture> texture, NSUInteger size, MTLBlitOption option)
+static id<MTLBuffer> read_texture(id<MTLCommandBuffer> copy, id<MTLTexture> texture, NSUInteger size, MTLBlitOption option)
 {
     NSUInteger row = texture.width * size, slice = row * texture.height;
     id<MTLBuffer> buffer = [metal_device newBufferWithLength:slice * texture.depth options:MTLResourceStorageModeShared];
     if (!buffer)
         return nil;
-    id<MTLCommandBuffer> copy = [queue commandBuffer];
     id<MTLBlitCommandEncoder> blit = [copy blitCommandEncoder];
     [blit copyFromTexture:texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
         sourceSize:MTLSizeMake(texture.width, texture.height, texture.depth) toBuffer:buffer destinationOffset:0
@@ -720,20 +818,27 @@ static id<MTLBuffer> read_texture(id<MTLTexture> texture, NSUInteger size, MTLBl
     return copy.status == MTLCommandBufferStatusCompleted ? buffer : nil;
 }
 
-qboolean GPU_ReadRGB(byte *rgb)
+qboolean GPU_ReadRGB(unsigned color, const gpu_output *output, byte *rgb)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(scene_color, 4, MTLBlitOptionNone);
-        const uint32_t *pixels = buffer.contents;
+        NSUInteger width = metal_textures[color].width, height = metal_textures[color].height;
+        MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:iw_drawable_format width:width
+            height:height mipmapped:NO];
+        descriptor.storageMode = MTLStorageModePrivate;
+        descriptor.usage = MTLTextureUsageRenderTarget;
+        id<MTLTexture> texture = [metal_device newTextureWithDescriptor:descriptor];
+        if (!texture)
+            return false;
+        id<MTLCommandBuffer> capture = [queue commandBuffer];
+        draw_output(capture, color, texture, output);
+        NS_VALID_UNTIL_END_OF_SCOPE id<MTLBuffer> buffer = read_texture(capture, texture, 4, MTLBlitOptionNone);
+        const byte *pixels = buffer.contents;
         if (!pixels)
             return false;
-        NSUInteger width = scene_color.width;
-        for (NSUInteger y = scene_color.height; y--;)
-            for (NSUInteger x = 0; x < width; ++x) {
-                uint32_t pixel = pixels[y * width + x];
-                for (int channel = 0; channel < 3; ++channel, pixel >>= 10)
-                    *rgb++ = ((pixel & 1023) * 255 + 511) / 1023;
-            }
+        for (NSUInteger y = height; y--;)
+            for (const byte *pixel = pixels + y * width * 4, *end = pixel + width * 4; pixel < end; pixel += 4)
+                for (int channel = 2; channel >= 0; --channel)
+                    *rgb++ = pixel[channel];
         return true;
     }
 }
@@ -741,7 +846,7 @@ qboolean GPU_ReadRGB(byte *rgb)
 qboolean Metal_ReadDepth(float *values)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(tiles[IW_TARGETS], 4, MTLBlitOptionDepthFromDepthStencil);
+        id<MTLBuffer> buffer = read_texture([queue commandBuffer], tiles[IW_TARGETS], 4, MTLBlitOptionDepthFromDepthStencil);
         if (!buffer)
             return false;
         memcpy(values, buffer.contents, buffer.length);
@@ -752,7 +857,7 @@ qboolean Metal_ReadDepth(float *values)
 qboolean Metal_ReadStencil(byte *values)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(tiles[IW_TARGETS], 1, MTLBlitOptionStencilFromDepthStencil);
+        id<MTLBuffer> buffer = read_texture([queue commandBuffer], tiles[IW_TARGETS], 1, MTLBlitOptionStencilFromDepthStencil);
         if (!buffer)
             return false;
         memcpy(values, buffer.contents, buffer.length);
@@ -760,12 +865,12 @@ qboolean Metal_ReadStencil(byte *values)
     }
 }
 
-qboolean Metal_ReadClusters(uint32_t handle, void *cells)
+qboolean Metal_ReadVolume(uint32_t handle, size_t size, void *cells)
 {
     @autoreleasepool {
         for (unsigned slot = 0; slot < IW_FRAMES; ++slot)
             complete(submitted[slot]);
-        id<MTLBuffer> buffer = read_texture(metal_textures[handle % IW_RESOURCES], 8, MTLBlitOptionNone);
+        id<MTLBuffer> buffer = read_texture([queue commandBuffer], metal_textures[handle % IW_RESOURCES], size, MTLBlitOptionNone);
         if (!buffer)
             return false;
         memcpy(cells, buffer.contents, buffer.length);

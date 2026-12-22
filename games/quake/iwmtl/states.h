@@ -10,10 +10,11 @@ typedef enum {
     IW_BATCH_LIT_WATER_BLEND, IW_BATCH_CUBE_SKY, IW_BATCH_WINDY_SKY, IW_SKYBOX, IW_MDL_SOLID, IW_MDL_CUTOUT, IW_MDL_BLEND, IW_MDL_CUTOUT_BLEND,
     IW_MD3_SOLID, IW_MD3_CUTOUT, IW_MD3_BLEND, IW_MD3_CUTOUT_BLEND, IW_MD5_SOLID, IW_MD5_CUTOUT, IW_MD5_BLEND, IW_MD5_CUTOUT_BLEND,
     IW_MD5_HEAVY_SOLID, IW_MD5_HEAVY_CUTOUT, IW_MD5_HEAVY_BLEND, IW_MD5_HEAVY_CUTOUT_BLEND, IW_SPRITE, IW_PARTICLE_SQUARE, IW_PARTICLE_ROUND,
-    IW_RESOLVE, IW_LINES, IW_GUI_ALPHA, IW_GUI_MULTIPLY, IW_PRESENT, IW_PIPELINES
+    IW_RESOLVE, IW_LINES, IW_VIEW_BLEND, IW_GUI_ALPHA, IW_GUI_MULTIPLY, IW_VIEW_SCALE, IW_VIEW_WARP, IW_PRESENT, IW_PRESENT_GRADED,
+    IW_PRESENT_PALETTE, IW_PRESENT_DITHERED, IW_PIPELINES
 } iw_pipeline;
 
-typedef enum { IW_PLAIN, IW_DIRECT, IW_VEILED, IW_LAYOUTS } iw_layout;
+typedef enum { IW_PLAIN, IW_DIRECT, IW_VEILED, IW_FLAT, IW_OUTPUT, IW_LAYOUTS } iw_layout;
 typedef enum { IW_DISCARD, IW_REPLACE, IW_MIX, IW_SCALE, IW_SUM, IW_FADE, IW_MIXINGS } iw_mixing;
 typedef enum {
     IW_DEPTH_TEST, IW_DEPTH_READ, IW_DEPTH_MASK, IW_DEPTH_SKYBOX, IW_DEPTH_VEIL, IW_DEPTH_RESOLVE, IW_DEPTH_IGNORE, IW_DEPTHS
@@ -37,6 +38,8 @@ static const iw_depth_rule iw_depth_rules[IW_DEPTHS] = {
 
 static inline bool IW_IsModel(iw_pipeline which) { return which >= IW_MDL_SOLID && which <= IW_MD5_HEAVY_CUTOUT_BLEND; }
 
+static inline bool IW_IsGui(iw_pipeline which) { return which == IW_GUI_ALPHA || which == IW_GUI_MULTIPLY; }
+
 static inline bool IW_IsVeil(iw_pipeline which)
 {
     switch (which) {
@@ -52,9 +55,26 @@ static inline bool IW_IsVeil(iw_pipeline which)
 static inline bool IW_HasLayout(iw_pipeline which, iw_layout layout)
 {
     switch (layout) {
-    case IW_PLAIN: return which != IW_RESOLVE;
-    case IW_DIRECT: return which != IW_PRESENT && (!IW_IsVeil(which) || IW_IsModel(which));
-    default: return IW_IsVeil(which);
+    case IW_PLAIN: return which != IW_RESOLVE && which < IW_VIEW_SCALE;
+    case IW_DIRECT: return which < IW_VIEW_SCALE && (!IW_IsVeil(which) || IW_IsModel(which));
+    case IW_VEILED: return IW_IsVeil(which);
+    case IW_FLAT: return IW_IsGui(which) || which == IW_VIEW_SCALE || which == IW_VIEW_WARP;
+    default: return which >= IW_PRESENT;
+    }
+}
+
+enum { IW_LOOK_WORLD = 0, IW_LOOK_WATER = 2, IW_LOOK_EFFECTS = 4, IW_LOOK_MODELS = 6, IW_LOOK_AFFINE = 8, IW_LOOK_BITS = 3 };
+
+static inline unsigned IW_Dither(iw_pipeline which, unsigned look)
+{
+    switch (which) {
+    case IW_WORLD_SOLID: case IW_WORLD_CUTOUT: case IW_WORLD_SOLID_BLEND: case IW_WORLD_CUTOUT_BLEND:
+    case IW_BATCH_SOLID: case IW_BATCH_CUTOUT: case IW_BATCH_SOLID_BLEND: case IW_BATCH_CUTOUT_BLEND:
+        return look >> IW_LOOK_WORLD & IW_LOOK_BITS;
+    case IW_WORLD_LIT_WATER: case IW_WORLD_LIT_WATER_BLEND: case IW_BATCH_LIT_WATER: case IW_BATCH_LIT_WATER_BLEND:
+        return look >> IW_LOOK_WATER & IW_LOOK_BITS;
+    default:
+        return look >> (IW_IsModel(which) ? IW_LOOK_MODELS : IW_LOOK_EFFECTS) & IW_LOOK_BITS;
     }
 }
 
@@ -66,7 +86,7 @@ static inline iw_mixing IW_Mixing(iw_pipeline which, iw_layout layout, unsigned 
         return IW_DISCARD;
     if (which == IW_GUI_MULTIPLY)
         return IW_SCALE;
-    return IW_IsVeil(which) || which == IW_RESOLVE || which == IW_LINES || which == IW_GUI_ALPHA ? IW_MIX : IW_REPLACE;
+    return IW_IsVeil(which) || which == IW_RESOLVE || which == IW_LINES || which == IW_VIEW_BLEND || which == IW_GUI_ALPHA ? IW_MIX : IW_REPLACE;
 }
 
 static inline iw_depth IW_DepthMode(iw_pipeline which, iw_layout layout)
@@ -77,8 +97,7 @@ static inline iw_depth IW_DepthMode(iw_pipeline which, iw_layout layout)
     case IW_WORLD_SKY_MASK: return IW_DEPTH_MASK;
     case IW_SKYBOX: return IW_DEPTH_SKYBOX;
     case IW_RESOLVE: return IW_DEPTH_RESOLVE;
-    case IW_LINES: case IW_GUI_ALPHA: case IW_GUI_MULTIPLY: case IW_PRESENT: return IW_DEPTH_IGNORE;
-    default: return IW_IsVeil(which) ? IW_DEPTH_READ : IW_DEPTH_TEST;
+    default: return which >= IW_LINES ? IW_DEPTH_IGNORE : IW_IsVeil(which) ? IW_DEPTH_READ : IW_DEPTH_TEST;
     }
 }
 

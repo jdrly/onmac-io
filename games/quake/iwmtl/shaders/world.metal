@@ -10,7 +10,7 @@ static_assert(sizeof(glvert_t) == 36, "glvert_t must match C");
 static_assert(sizeof(iw_instance) == 64, "iw_instance must match C");
 static_assert(sizeof(iw_model) == 96, "iw_model must match C");
 static_assert(sizeof(iw_bonevert4) == 80 && sizeof(iw_bonevert8) == 148, "skeletons must match C");
-static_assert(sizeof(gpulightbuffer_t) == 2404, "gpulightbuffer_t must match C");
+static_assert(sizeof(gpulightbuffer_t) == 2412, "gpulightbuffer_t must match C");
 
 struct world_varyings {
     float4 position [[position]];
@@ -50,6 +50,7 @@ struct model_varyings {
     float4 position [[position]];
     float3 place;
     float2 uv;
+    float2 flat_uv [[center_no_perspective]];
     float3 light;
     float alpha [[flat]];
     float veil [[flat]];
@@ -92,9 +93,18 @@ vertex world_varyings world_vertex(uint id [[vertex_id]], uint which [[instance_
         base, call.alpha};
 }
 
+static float2 lightmap_grid(texture2d<float> lightmap)
+{
+    return float2(lightmap.get_width(), lightmap.get_height()) * 16;
+}
+
 static float3 baked_light(world_varyings in, texture2d<float> lightmap)
 {
     constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+    if (dither) {
+        float2 grid = lightmap_grid(lightmap);
+        in.light = (floor(in.light * grid) + 0.5f) / grid;
+    }
     float4 light = lightmap.sample(smooth, in.light, level(0));
     uint taps = in.flags & 3;
     if (taps == 1)
@@ -112,7 +122,7 @@ struct tangents {
 
 static tangents surface(world_varyings in, constant gpulightbuffer_t &frame)
 {
-    if (!frame.numlights)
+    if (!frame.numlights && dither != 1)
         return {float3(0), float3(0)};
     return {dfdx(in.place.xyz), dfdy(in.place.xyz)};
 }
@@ -147,7 +157,27 @@ static float3 lighting(world_varyings in, tangents plane, texture2d<float> light
     float3 light = baked_light(in, lightmap);
     if (frame.numlights)
         light += max(min(dynamic_light(in, plane, frame, clusters), 1 - light), float3(0));
-    return light * 2;
+    return (dither == 2 ? floor(light * 63 + 0.5f) / 63 : light) * 2;
+}
+
+static float sharpen(float lodbias)
+{
+    return lodbias - dither * 0.5f;
+}
+
+static float4 finish(world_varyings in, float3 lit, tangents plane, texture2d<float> lightmap, constant gpulightbuffer_t &frame)
+{
+    float3 color = fog(saturate(lit), in.place.xyz, frame);
+    if (dither == 1) {
+        float3 step = abs(plane.across) + abs(plane.down);
+        float away = saturate(max3(step.x, step.y, step.z) * 0.5f - 0.125f);
+        float near = peaked(white(uint2(in.light * lightmap_grid(lightmap)))) * dot(sqrt(color), float3(0.25f, 0.625f, 0.125f)) * frame.texturedither;
+        float far = frame.fogdata[3] > 0 ? peaked(bayer(in.position.xy)) * frame.screendither : 0;
+        color = grain(color, mix(near, far, away * away));
+    } else {
+        color = dither ? floor(color * 255 + 0.5f) / 255 : smoothed(color, in.position, frame);
+    }
+    return float4(color, in.alpha);
 }
 
 static float2 warp(float2 uv, constant gpulightbuffer_t &frame)
@@ -158,32 +188,33 @@ static float2 warp(float2 uv, constant gpulightbuffer_t &frame)
 static float4 solid(world_varyings in, float2 uv, texture2d<float> image, texture2d<float> glow, texture2d<float> lightmap,
     sampler filter, float lodbias, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
 {
-    float4 color = image.sample(filter, uv, bias(lodbias));
-    float3 light = lighting(in, surface(in, frame), lightmap, frame, clusters);
+    float4 color = image.sample(filter, uv, bias(sharpen(lodbias)));
+    tangents plane = surface(in, frame);
+    float3 light = lighting(in, plane, lightmap, frame, clusters);
     float3 lit = mix(color.rgb, color.rgb * light, color.a);
     if (in.flags & 4)
         lit += glow.sample(filter, uv, bias(lodbias)).rgb;
-    return float4(fog(saturate(lit), in.place.xyz, frame), in.alpha);
+    return finish(in, lit, plane, lightmap, frame);
 }
 
 static float4 cutout(world_varyings in, texture2d<float> image, texture2d<float> glow, texture2d<float> lightmap,
     sampler filter, float lodbias, constant gpulightbuffer_t &frame, texture3d<uint> clusters)
 {
-    float4 color = image.sample(filter, in.uv, bias(lodbias));
+    float4 color = image.sample(filter, in.uv, bias(sharpen(lodbias)));
     tangents plane = surface(in, frame);
     if (color.a < 0.666)
         discard_fragment();
     float3 lit = color.rgb * lighting(in, plane, lightmap, frame, clusters);
     if (in.flags & 4)
         lit += glow.sample(filter, in.uv, bias(lodbias)).rgb;
-    return float4(fog(saturate(lit), in.place.xyz, frame), in.alpha);
+    return finish(in, lit, plane, lightmap, frame);
 }
 
 static float4 water(world_varyings in, texture2d<float> image, sampler filter, float lodbias,
     constant gpulightbuffer_t &frame)
 {
     float4 color = image.sample(filter, warp(in.uv, frame), bias(lodbias));
-    return float4(fog(color.rgb, in.place.xyz, frame), color.a * in.alpha);
+    return float4(dithered(fog(color.rgb, in.place.xyz, frame), in.position, frame.fogdata[3] > 0, frame), color.a * in.alpha);
 }
 
 fragment blended world_solid_fragment(world_varyings in [[stage_in]],
@@ -282,33 +313,38 @@ vertex sky_varyings sky_vertex(uint id [[vertex_id]], uint which [[instance_id]]
     return {viewproj * world, world.xyz - float3(frame.origin[0], frame.origin[1], frame.origin[2]), base};
 }
 
-static float4 sky_fog(float3 color, constant gpulightbuffer_t &frame)
+static float3 sky_fog(float3 color, constant gpulightbuffer_t &frame)
 {
-    return float4(mix(color, float3(frame.skyfogdata[0], frame.skyfogdata[1], frame.skyfogdata[2]), frame.skyfogdata[3]), 1);
+    return mix(color, float3(frame.skyfogdata[0], frame.skyfogdata[1], frame.skyfogdata[2]), frame.skyfogdata[3]);
 }
 
-static float4 layered_sky(float3 way, texture2d<float> back, texture2d<float> front, sampler filter,
+static float4 box_sky(float3 color, float4 position, constant gpulightbuffer_t &frame)
+{
+    return float4(dithered(sky_fog(color, frame), position, true, frame), 1);
+}
+
+static float4 layered_sky(sky_varyings in, texture2d<float> back, texture2d<float> front, sampler filter,
     constant gpulightbuffer_t &frame)
 {
-    float2 uv = normalize(float3(way.xy, way.z * 3)).xy * (189.0f / 64);
+    float2 uv = normalize(float3(in.way.xy, in.way.z * 3)).xy * (189.0f / 64);
     float4 color = back.sample(filter, uv + frame.time / 16), cloud = front.sample(filter, uv + frame.time / 8);
-    return sky_fog(mix(color.rgb, cloud.rgb, cloud.a), frame);
+    return float4(smoothed(sky_fog(mix(color.rgb, cloud.rgb, cloud.a), frame), in.position, frame), 1);
 }
 
-static float4 cube_sky(float3 way, texturecube<float> image, sampler filter, constant gpulightbuffer_t &frame)
+static float4 cube_sky(sky_varyings in, texturecube<float> image, sampler filter, constant gpulightbuffer_t &frame)
 {
-    return sky_fog(image.sample(filter, float3(-way.y, way.z, way.x)).rgb, frame);
+    return box_sky(image.sample(filter, float3(-in.way.y, in.way.z, in.way.x)).rgb, in.position, frame);
 }
 
-static float4 windy_sky(float3 way, texturecube<float> image, sampler filter, constant gpulightbuffer_t &frame)
+static float4 windy_sky(sky_varyings in, texturecube<float> image, sampler filter, constant gpulightbuffer_t &frame)
 {
-    float3 dir = normalize(float3(-way.y, way.z, way.x)), wind(frame.winddir[0], frame.winddir[1], frame.winddir[2]);
+    float3 dir = normalize(float3(-in.way.y, in.way.z, in.way.x)), wind(frame.winddir[0], frame.winddir[1], frame.winddir[2]);
     float phase = frame.windphase, blend = abs(phase * 2);
     float4 color = image.sample(filter, dir), first = image.sample(filter, dir + phase * wind);
     float4 second = image.sample(filter, dir + (fract(phase) - 0.5f) * wind);
     first.a *= 1 - blend;
     second.a *= blend;
-    return sky_fog(color.rgb * (1 - first.a - second.a) + first.rgb * first.a + second.rgb * second.a, frame);
+    return box_sky(color.rgb * (1 - first.a - second.a) + first.rgb * first.a + second.rgb * second.a, in.position, frame);
 }
 
 fragment float4 layered_sky_fragment(sky_varyings in [[stage_in]],
@@ -317,7 +353,7 @@ fragment float4 layered_sky_fragment(sky_varyings in [[stage_in]],
     sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return layered_sky(in.way, back, front, filter, frame);
+    return layered_sky(in, back, front, filter, frame);
 }
 
 fragment float4 batch_layered_sky_fragment(sky_varyings in [[stage_in]],
@@ -325,7 +361,7 @@ fragment float4 batch_layered_sky_fragment(sky_varyings in [[stage_in]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device material &m = materials[in.call];
-    return layered_sky(in.way, m.image, m.glow, m.filter, frame);
+    return layered_sky(in, m.image, m.glow, m.filter, frame);
 }
 
 fragment float4 cube_sky_fragment(sky_varyings in [[stage_in]],
@@ -333,7 +369,7 @@ fragment float4 cube_sky_fragment(sky_varyings in [[stage_in]],
     sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return cube_sky(in.way, image, filter, frame);
+    return cube_sky(in, image, filter, frame);
 }
 
 fragment float4 windy_sky_fragment(sky_varyings in [[stage_in]],
@@ -341,7 +377,7 @@ fragment float4 windy_sky_fragment(sky_varyings in [[stage_in]],
     sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return windy_sky(in.way, image, filter, frame);
+    return windy_sky(in, image, filter, frame);
 }
 
 fragment float4 batch_cube_sky_fragment(sky_varyings in [[stage_in]],
@@ -349,7 +385,7 @@ fragment float4 batch_cube_sky_fragment(sky_varyings in [[stage_in]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device sky_material &m = materials[in.call];
-    return cube_sky(in.way, m.image, m.filter, frame);
+    return cube_sky(in, m.image, m.filter, frame);
 }
 
 fragment float4 batch_windy_sky_fragment(sky_varyings in [[stage_in]],
@@ -357,7 +393,7 @@ fragment float4 batch_windy_sky_fragment(sky_varyings in [[stage_in]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device sky_material &m = materials[in.call];
-    return windy_sky(in.way, m.image, m.filter, frame);
+    return windy_sky(in, m.image, m.filter, frame);
 }
 
 constant float3 fronts[] = {float3(1, 0, 0), float3(0, 1, 0), float3(-1, 0, 0), float3(0, -1, 0), float3(0, 0, 1), float3(0, 0, -1)};
@@ -378,7 +414,7 @@ fragment float4 skybox_fragment(skybox_varyings in [[stage_in]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     float2 size(image.get_width(), image.get_height());
-    return sky_fog(image.sample(filter, (in.uv * (size - 1) + 0.5f) / size).rgb, frame);
+    return box_sky(image.sample(filter, (in.uv * (size - 1) + 0.5f) / size).rgb, in.position, frame);
 }
 
 static model_pose mdl_pose(uint2 data)
@@ -406,7 +442,7 @@ static model_varyings pose_model(model_pose from, model_pose to, float2 uv, floa
     float4 world = place(mix(from.place, to.place, m.blend), m.world);
     float3 toward(m.shade[0], m.shade[1], m.shade[2]);
     float3 light = float3(m.light[0], m.light[1], m.light[2]) * mix(shade(from.normal, toward), shade(to.normal, toward), m.blend);
-    return {viewproj * world, world.xyz - float3(frame.origin[0], frame.origin[1], frame.origin[2]), uv,
+    return {viewproj * world, world.xyz - float3(frame.origin[0], frame.origin[1], frame.origin[2]), uv, uv,
         clamp(light, float3(0), float3(m.limit)), m.alpha, veil};
 }
 
@@ -460,12 +496,19 @@ vertex model_varyings md5_heavy_vertex(uint id [[vertex_id]], uint which [[insta
     return bone_model(vertices[id], joints, models[which], viewproj, frame);
 }
 
+static float4 fetch(model_varyings in, texture2d<float> image, sampler filter, float lodbias)
+{
+    if (!affine)
+        return image.sample(filter, in.uv, bias(lodbias));
+    return image.sample(filter, in.flat_uv - 0.5f / float2(image.get_width(), image.get_height()), level(0));
+}
+
 static float4 finish_model(model_varyings in, float3 lit, float alpha, texture2d<float> glow, sampler filter, float lodbias,
     uint shine, constant gpulightbuffer_t &frame)
 {
     if (shine)
-        lit += glow.sample(filter, in.uv, bias(lodbias)).rgb;
-    return float4(fog(saturate(lit), in.place, frame), in.alpha * mix(1.0f, alpha, in.veil));
+        lit += fetch(in, glow, filter, lodbias).rgb;
+    return float4(dithered(fog(saturate(lit), in.place, frame), in.position, frame.fogdata[3] > 0, frame), in.alpha * mix(1.0f, alpha, in.veil));
 }
 
 fragment blended model_fragment(model_varyings in [[stage_in]],
@@ -476,7 +519,7 @@ fragment blended model_fragment(model_varyings in [[stage_in]],
     constant uint &shine [[buffer(IW_MODEL_GLOW)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    float4 color = image.sample(filter, in.uv, bias(lodbias));
+    float4 color = fetch(in, image, filter, lodbias);
     return veil(finish_model(in, mix(color.rgb, color.rgb * in.light, color.a), color.a, glow, filter, lodbias, shine, frame), in.position);
 }
 
@@ -488,7 +531,7 @@ fragment blended model_cutout_fragment(model_varyings in [[stage_in]],
     constant uint &shine [[buffer(IW_MODEL_GLOW)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    float4 color = image.sample(filter, in.uv, bias(lodbias));
+    float4 color = fetch(in, image, filter, lodbias);
     if (color.a < 0.666)
         discard_fragment();
     return veil(finish_model(in, color.rgb * in.light, color.a, glow, filter, lodbias, shine, frame), in.position);

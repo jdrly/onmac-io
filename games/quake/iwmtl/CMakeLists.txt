@@ -111,14 +111,14 @@ target_link_libraries(world-test PRIVATE client fixture)
 add_executable(gui-test tests/gui.c ${gui})
 target_link_libraries(gui-test PRIVATE client fixture)
 if(APPLE)
-    foreach(shader shaders/frame.metal shaders/gui.metal shaders/world.metal shaders/cull.metal shaders/effects.metal tests/probe.metal)
+    foreach(shader shaders/frame.metal shaders/gui.metal shaders/world.metal shaders/cull.metal shaders/effects.metal shaders/palette.metal tests/probe.metal)
         get_filename_component(air ${shader} NAME_WE)
-        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h output.h shaders.h skin.h VERBATIM
+        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h noise.h output.h palette.h shaders.h skin.h VERBATIM
             COMMAND xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}"
                 -c "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" -o ${air}.air)
     endforeach()
-    add_custom_command(OUTPUT iwmtl.metallib DEPENDS frame.air gui.air world.air cull.air effects.air VERBATIM
-        COMMAND xcrun -sdk macosx metallib frame.air gui.air world.air cull.air effects.air -o iwmtl.metallib)
+    add_custom_command(OUTPUT iwmtl.metallib DEPENDS frame.air gui.air world.air cull.air effects.air palette.air VERBATIM
+        COMMAND xcrun -sdk macosx metallib frame.air gui.air world.air cull.air effects.air palette.air -o iwmtl.metallib)
     add_custom_command(OUTPUT probe.metallib DEPENDS probe.air VERBATIM
         COMMAND xcrun -sdk macosx metallib probe.air -o probe.metallib)
     add_custom_target(metallib ALL DEPENDS iwmtl.metallib probe.metallib)

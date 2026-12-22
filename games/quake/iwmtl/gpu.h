@@ -31,6 +31,28 @@ typedef struct {
     const iw_model_call *call;
 } gpu_mesh;
 
+typedef struct {
+    iw_pipeline pipeline;
+    unsigned palette;
+    const unsigned *colors;
+    iw_grade grade;
+} gpu_output;
+
+static inline unsigned IW_Look(softemu_t mode, float banding, float warp)
+{
+    unsigned coarse = mode == SOFTEMU_COARSE, banded = mode == SOFTEMU_BANDED;
+    qboolean flat = banded ? banding != 0 : banding > 0, affine = banded ? warp != 0 : warp > 0;
+    return (flat ? 2 : coarse | banded) << IW_LOOK_WORLD | (coarse | banded << 1) << IW_LOOK_WATER | coarse << IW_LOOK_EFFECTS |
+        (coarse | affine) << IW_LOOK_MODELS | affine << IW_LOOK_AFFINE;
+}
+
+static inline iw_pipeline IW_OutputPipeline(const iw_grade *grade, qboolean palettized)
+{
+    if (palettized)
+        return grade->dither ? IW_PRESENT_DITHERED : IW_PRESENT_PALETTE;
+    return grade->gamma == 1 && grade->contrast == 1 ? IW_PRESENT : IW_PRESENT_GRADED;
+}
+
 static inline iw_pipeline IW_BrushPipeline(iw_pass pass, qboolean batched)
 {
     return (iw_pipeline)(pass + (batched && pass != IW_SKY_MASK ? IW_BATCH_SOLID : IW_WORLD_SOLID));
@@ -49,8 +71,9 @@ static inline iw_depth IW_ModelDepth(iw_model_pass pass, iw_layout layout)
 void GPU_Init(SDL_Window *window);
 void GPU_Shutdown(void);
 qboolean GPU_CanSample(unsigned samples);
-void GPU_SetSamples(unsigned samples);
+void GPU_BuildPipelines(unsigned samples, unsigned look);
 qboolean GPU_CreateTarget(unsigned index, int width, int height);
+qboolean GPU_CreatePalette(unsigned index);
 void *GPU_CreateBuffer(unsigned index, iw_resource type, size_t size, const void *data);
 qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int height, int layers, int levels);
 qboolean GPU_CreateClusters(unsigned index);
@@ -82,7 +105,12 @@ void GPU_DrawSprites(unsigned stream, size_t corners, unsigned texture, unsigned
 void GPU_DrawParticles(unsigned stream, size_t points, unsigned count, float size, qboolean round);
 void GPU_DrawLines(unsigned stream, size_t points, unsigned count, qboolean tested);
 void GPU_EndView(void);
-qboolean GPU_End(unsigned slot, qboolean present);
-qboolean GPU_ReadRGB(byte *rgb);
+void GPU_EndPass(void);
+void GPU_BeginComposite(unsigned color, unsigned scene, const vrect_t *rect, const iw_lens *lens);
+void GPU_DrawBlend(const vrect_t *rect, const iw_lens *lens);
+void GPU_InitPalette(unsigned index, const unsigned *colors, unsigned metric);
+void GPU_RemapPalette(unsigned index, const unsigned *colors, const iw_grade *grade);
+qboolean GPU_End(unsigned slot, unsigned color, const gpu_output *output);
+qboolean GPU_ReadRGB(unsigned color, const gpu_output *output, byte *rgb);
 
 #endif

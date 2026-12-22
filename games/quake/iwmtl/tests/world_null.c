@@ -121,6 +121,26 @@ qboolean read_clusters(uint32_t handle, void *cells)
     memcpy(cells, data, size);
     return true;
 }
+qboolean read_palette(uint32_t handle, void *table, void *colors)
+{
+    size_t size;
+    const byte *data = Null_Contents(handle, &size), *remapped = data + size - IW_PALETTE_SIZE * sizeof(unsigned);
+    memcpy(table, data, remapped - data);
+    memcpy(colors, remapped, IW_PALETTE_SIZE * sizeof(unsigned));
+    return true;
+}
+
+qboolean IW_ReadRGB(byte *rgb, int width, int height)
+{
+    for (int y = height; y--;)
+        for (int x = 0; x < width; ++x, rgb += 3) {
+            rgb[0] = x * 255 / (width - 1);
+            rgb[1] = y * 255 / (height - 1);
+            rgb[2] = 64;
+        }
+    return !iw.in_frame;
+}
+
 qboolean write_skin(const char *name, const qmodel_t *model, const aliashdr_t *header) { return true; }
 double gpu_time(void) { return 0; }
 void keep_depth(qboolean keep) {}
@@ -157,8 +177,25 @@ static void write_effects(FILE *json)
     }
 }
 
+static void write_frame(FILE *json)
+{
+    static const char *const views[] = {"scale", "warp"}, *const outputs[] = {"plain", "graded", "palette", "dithered"};
+    const null_frame *last = &null_last;
+    const float *blend = last->lens.blend, *shift = last->output.grade.blend;
+    fprintf(json, ",\"frame\":{\"passes\":%u,\"drawn\":\"%s\",\"blended\":%u,\"view\":[%d,%d,%d,%d],\"rect\":[%d,%d,%d,%d],"
+        "\"lens\":[%.9g,%.9g,%.9g,%.9g],\"blend\":[%.9g,%.9g,%.9g,%.9g],\"output\":\"%s\",\"grade\":[%.9g,%.9g,%.9g,%.9g],"
+        "\"shift\":[%.9g,%.9g,%.9g,%.9g],\"original\":%d}", last->passes,
+        !last->drawn ? "" : last->drawn == IW_VIEW_BLEND ? "blend" : views[last->drawn - IW_VIEW_SCALE], last->blended, last->view.x,
+        last->view.y, last->view.width, last->view.height, last->rect.x, last->rect.y, last->rect.width, last->rect.height,
+        last->lens.warp, last->lens.aspect, last->lens.time, last->lens.smooth, blend[0], blend[1], blend[2], blend[3],
+        outputs[last->output.pipeline - IW_PRESENT], last->output.grade.gamma, last->output.grade.contrast, last->output.grade.dither,
+        last->output.grade.scale, shift[0], shift[1], shift[2], shift[3], last->output.colors != NULL);
+}
+
 qboolean capture(FILE *json, const char *name)
 {
+    if (null_last.output.pipeline)
+        write_frame(json);
     fprintf(json, ",\"viewproj\":[%.9g", r_matviewproj[0]);
     for (int i = 1; i < 16; ++i)
         fprintf(json, ",%.9g", r_matviewproj[i]);

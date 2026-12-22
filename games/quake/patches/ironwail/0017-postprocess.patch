@@ -1,0 +1,16 @@
+diff --git a/Quake/gl_vidsdl.c b/Quake/gl_vidsdl.c
+index fd2084c..93b0012 100644
+--- a/Quake/gl_vidsdl.c
++++ b/Quake/gl_vidsdl.c
+@@ -636,4 +636,5 @@ qboolean VID_BeginFrame (int *x, int *y, int *width, int *height)
+ 	TexMgr_ApplySettings ();
+ 	IW_SetSamples (vid_fsaa.value);
++	R_SetupLook ();
+ 	if (!IW_BeginFrame (vid.width, vid.height))
+ 		return false;
+@@ -654,4 +655,5 @@ void VID_EndFrame (void)
+ 	dev_stats.gpu_upload = iw.streamed;
+ 	dev_peakstats.gpu_upload = q_max (dev_peakstats.gpu_upload, dev_stats.gpu_upload);
++	R_PostProcess ();
+ 	IW_EndFrame (!scr_skipupdate);
+ }

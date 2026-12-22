@@ -56,11 +56,11 @@ static void layout(id<MTLBinding> binding, const char *name, size_t size, const 
     }
 }
 
-static void clusters3d(id<MTLBinding> binding, MTLBindingAccess access, NSString *name)
+static void integers3d(id<MTLBinding> binding, MTLBindingAccess access, NSString *name)
 {
     id<MTLTextureBinding> texture = (id<MTLTextureBinding>)binding;
     require(texture.textureType == MTLTextureType3D && texture.textureDataType == MTLDataTypeUInt &&
-        texture.access == access, [name stringByAppendingString:@" clusters drifted"]);
+        texture.access == access, [name stringByAppendingString:@" table drifted"]);
 }
 
 static void image(id<MTLBinding> binding, MTLTextureType type, NSString *name)
@@ -88,8 +88,11 @@ static id<MTLFunction> entry(id<MTLLibrary> library, NSString *name, NSUInteger 
     if (stage != MTLFunctionTypeFragment)
         return [library newFunctionWithName:name];
     MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
-    BOOL accumulate = NO;
-    [constants setConstantValue:&accumulate type:MTLDataTypeBool atIndex:IW_ACCUMULATE];
+    BOOL off = NO;
+    unsigned dither = 0;
+    [constants setConstantValue:&off type:MTLDataTypeBool atIndex:IW_ACCUMULATE];
+    [constants setConstantValue:&dither type:MTLDataTypeUInt atIndex:IW_DITHER];
+    [constants setConstantValue:&off type:MTLDataTypeBool atIndex:IW_AFFINE];
     return [library newFunctionWithName:name constantValues:constants error:NULL];
 }
 
@@ -125,21 +128,26 @@ int main(int argc, char **argv)
 
         MTLRenderPipelineReflection *layouts[IW_LAYOUTS][IW_PIPELINES];
         unsigned pipelines = 0;
-        for (unsigned samples = 4; samples; samples /= 2) {
-            if (![device supportsTextureSampleCount:samples])
+        const struct {
+            unsigned samples, look;
+        } builds[] = {
+            {4, 0}, {2, 0}, {1, 1 << IW_LOOK_WORLD | 1 << IW_LOOK_WATER | 1 << IW_LOOK_EFFECTS | 1 << IW_LOOK_MODELS},
+            {1, 2 << IW_LOOK_WORLD | 2 << IW_LOOK_WATER | 1 << IW_LOOK_MODELS | 1 << IW_LOOK_AFFINE}, {1, 0},
+        };
+        for (size_t build = 0; build < sizeof(builds) / sizeof(*builds); ++build) {
+            if (![device supportsTextureSampleCount:builds[build].samples])
                 continue;
             for (iw_layout targets = 0; targets < IW_LAYOUTS; ++targets)
                 for (iw_pipeline which = 0; which < IW_PIPELINES; ++which) {
                     MTLRenderPipelineReflection *reflection = nil;
                     if (IW_HasLayout(which, targets)) {
-                        require(IW_Pipeline(library, which, targets, samples, &reflection) != nil, @"pipeline creation failed");
+                        require(IW_Pipeline(library, which, targets, builds[build].samples, builds[build].look, &reflection) != nil, @"pipeline creation failed");
                         ++pipelines;
                     }
                     layouts[targets][which] = reflection;
                 }
         }
         MTLRenderPipelineReflection * __strong *reflections = layouts[IW_PLAIN];
-        MTLRenderPipelineReflection *present = reflections[IW_PRESENT];
         const field vertex_fields[] = {
             FIELD(glvert_t, pos, Float, 3), FIELD(glvert_t, st, Float, 4), FIELD(glvert_t, lmofs, Float, 0),
             FIELD(glvert_t, styles, UInt, 0),
@@ -189,13 +197,23 @@ int main(int argc, char **argv)
             FIELD(gpulightbuffer_t, origin, Float, 3), FIELD(gpulightbuffer_t, numlights, UInt, 0),
             FIELD(gpulightbuffer_t, fogdata, Float, 4), FIELD(gpulightbuffer_t, skyfogdata, Float, 4),
             FIELD(gpulightbuffer_t, winddir, Float, 3), FIELD(gpulightbuffer_t, windphase, Float, 0),
-            FIELD(gpulightbuffer_t, time, Float, 0),
+            FIELD(gpulightbuffer_t, time, Float, 0), FIELD(gpulightbuffer_t, screendither, Float, 0),
+            FIELD(gpulightbuffer_t, texturedither, Float, 0),
             FIELD(gpulightbuffer_t, lightstyles, Float, IW_STYLES), FIELD(gpulightbuffer_t, lights, Struct, IW_LIGHTS),
         };
         const field corner_fields[] = {FIELD(iw_corner, pos, Float, 3), FIELD(iw_corner, uv, Float, 2)};
         const field point_fields[] = {FIELD(iw_point, pos, Float, 3), FIELD(iw_point, color, UChar, 4)};
+        const field lens_fields[] = {
+            FIELD(iw_lens, warp, Float, 0), FIELD(iw_lens, aspect, Float, 0), FIELD(iw_lens, time, Float, 0),
+            FIELD(iw_lens, smooth, Float, 0), FIELD(iw_lens, blend, Float, 4),
+        };
+        const field grade_fields[] = {
+            FIELD(iw_grade, gamma, Float, 0), FIELD(iw_grade, contrast, Float, 0), FIELD(iw_grade, dither, Float, 0),
+            FIELD(iw_grade, scale, Float, 0), FIELD(iw_grade, blend, Float, 4),
+        };
         const NSUInteger buffers[IW_KERNELS] = {
             [IW_CLEAR_INDIRECT] = 1, [IW_CULL_MARK] = 6, [IW_GATHER_INDIRECT] = 3, [IW_GATHER_BATCH] = 4, [IW_CLUSTER_LIGHTS] = 3,
+            [IW_PALETTE_INIT] = 3, [IW_PALETTE_POSTPROCESS] = 3,
         };
         for (iw_kernel which = 0; which < IW_KERNELS; ++which) {
             MTLComputePipelineReflection *reflection = nil;
@@ -203,11 +221,25 @@ int main(int argc, char **argv)
             NSArray<id<MTLBinding>> *kernel = reflection.bindings;
             NSUInteger count = buffers[which];
             if (which == IW_CLUSTER_LIGHTS) {
-                clusters3d(find(kernel, count, MTLBindingTypeTexture, IW_CULL_CLUSTERS, @"cluster_lights"),
+                integers3d(find(kernel, count, MTLBindingTypeTexture, IW_CULL_CLUSTERS, @"cluster_lights"),
                     MTLBindingAccessWriteOnly, @"cluster_lights");
                 layout(find(kernel, count, MTLBindingTypeBuffer, IW_CULL_LIGHTS, @"cluster_lights"), "gpulightbuffer_t",
-                    sizeof(gpulightbuffer_t), light_fields, 13);
+                    sizeof(gpulightbuffer_t), light_fields, 15);
                 find(kernel, count, MTLBindingTypeBuffer, IW_CULL_PLACES, @"cluster_lights");
+                continue;
+            }
+            if (which == IW_PALETTE_INIT) {
+                words(find(kernel, count, MTLBindingTypeBuffer, IW_INIT_COLORS, @"palette_init"), sizeof(unsigned), @"palette_init");
+                words(find(kernel, count, MTLBindingTypeBuffer, IW_INIT_METRIC, @"palette_init"), sizeof(unsigned), @"palette_init");
+                integers3d(find(kernel, count, MTLBindingTypeTexture, IW_INIT_TABLE, @"palette_init"), MTLBindingAccessWriteOnly,
+                    @"palette_init");
+                continue;
+            }
+            if (which == IW_PALETTE_POSTPROCESS) {
+                words(find(kernel, count, MTLBindingTypeBuffer, IW_REMAP_COLORS, @"palette_postprocess"), sizeof(unsigned), @"palette");
+                words(find(kernel, count, MTLBindingTypeBuffer, IW_REMAPPED, @"palette_postprocess"), sizeof(unsigned), @"palette");
+                layout(find(kernel, count, MTLBindingTypeBuffer, IW_REMAP_GRADE, @"palette_postprocess"), "iw_grade", sizeof(iw_grade),
+                    grade_fields, 5);
                 continue;
             }
             layout(find(kernel, count, MTLBindingTypeBuffer, IW_CULL_COMMANDS, @"kernel"), "bmodel_draw_indirect_t",
@@ -245,7 +277,7 @@ int main(int argc, char **argv)
                 call_fields, 5);
             matrix(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"world vertex"));
             layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_STYLES, @"world vertex"), "gpulightbuffer_t",
-                sizeof(gpulightbuffer_t), light_fields, 13);
+                sizeof(gpulightbuffer_t), light_fields, 15);
             BOOL batch = which >= IW_BATCH_SOLID;
             iw_pipeline pass = batch ? which - IW_BATCH_SOLID : which;
             BOOL layered = pass == IW_WORLD_LAYERED_SKY, cube = pass == IW_WORLD_CUBE_SKY || pass == IW_WORLD_WINDY_SKY;
@@ -254,7 +286,7 @@ int main(int argc, char **argv)
             NSArray<id<MTLBinding>> *fragment = reflection.fragmentBindings;
             NSUInteger count = batch ? (sky ? 2 : water ? 3 : 4) : cube ? 3 : sky || water ? 4 : 7;
             layout(find(fragment, count, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, name), "gpulightbuffer_t",
-                sizeof(gpulightbuffer_t), light_fields, 13);
+                sizeof(gpulightbuffer_t), light_fields, 15);
             if (!sky)
                 lodbias(find(fragment, count, MTLBindingTypeBuffer, IW_LODBIAS, name));
             if (batch) {
@@ -275,14 +307,14 @@ int main(int argc, char **argv)
             if (layered)
                 continue;
             texture2d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_LIGHTMAP, name), name);
-            clusters3d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_CLUSTERS, name), MTLBindingAccessReadOnly, name);
+            integers3d(find(fragment, count, MTLBindingTypeTexture, IW_WORLD_CLUSTERS, name), MTLBindingAccessReadOnly, name);
         }
         NSArray<id<MTLBinding>> *skybox = reflections[IW_SKYBOX].fragmentBindings;
         matrix(find(reflections[IW_SKYBOX].vertexBindings, 1, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"skybox_vertex"));
         texture2d(find(skybox, 3, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"skybox_fragment"), @"skybox texture");
         find(skybox, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"skybox_fragment");
         layout(find(skybox, 3, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"skybox_fragment"), "gpulightbuffer_t",
-            sizeof(gpulightbuffer_t), light_fields, 13);
+            sizeof(gpulightbuffer_t), light_fields, 15);
         for (unsigned i = IW_LAYOUTS * IW_MDL_SOLID; i < IW_LAYOUTS * (IW_MD5_HEAVY_CUTOUT_BLEND + 1); ++i) {
             iw_pipeline which = (iw_pipeline)(i / IW_LAYOUTS);
             MTLRenderPipelineReflection *reflection = layouts[i % IW_LAYOUTS][which];
@@ -302,25 +334,25 @@ int main(int argc, char **argv)
             layout(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_INSTANCES, name), "iw_model", sizeof(iw_model), model_fields, 8);
             matrix(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VIEW, name));
             layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_STYLES, name), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
-                light_fields, 13);
+                light_fields, 15);
             texture2d(find(fragment, 6, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, name), name);
             texture2d(find(fragment, 6, MTLBindingTypeTexture, IW_WORLD_GLOW, name), name);
             find(fragment, 6, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, name);
             lodbias(find(fragment, 6, MTLBindingTypeBuffer, IW_LODBIAS, name));
             words(find(fragment, 6, MTLBindingTypeBuffer, IW_MODEL_GLOW, name), sizeof(unsigned), name);
             layout(find(fragment, 6, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, name), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
-                light_fields, 13);
+                light_fields, 15);
         }
         NSArray<id<MTLBinding>> *sprite = reflections[IW_SPRITE].vertexBindings, *cloth = reflections[IW_SPRITE].fragmentBindings;
         layout(find(sprite, 3, MTLBindingTypeBuffer, IW_EFFECT_POINTS, @"sprite_vertex"), "iw_corner", sizeof(iw_corner), corner_fields, 2);
         matrix(find(sprite, 3, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"sprite_vertex"));
         layout(find(sprite, 3, MTLBindingTypeBuffer, IW_WORLD_STYLES, @"sprite_vertex"), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
-            light_fields, 13);
+            light_fields, 15);
         texture2d(find(cloth, 4, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"sprite_fragment"), @"sprite texture");
         find(cloth, 4, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"sprite_fragment");
         lodbias(find(cloth, 4, MTLBindingTypeBuffer, IW_LODBIAS, @"sprite_fragment"));
         layout(find(cloth, 4, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"sprite_fragment"), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
-            light_fields, 13);
+            light_fields, 15);
         MTLRenderPipelineReflection *const dots[] = {
             layouts[IW_PLAIN][IW_PARTICLE_SQUARE], layouts[IW_DIRECT][IW_PARTICLE_SQUARE], layouts[IW_PLAIN][IW_PARTICLE_ROUND],
             layouts[IW_VEILED][IW_PARTICLE_ROUND],
@@ -331,8 +363,9 @@ int main(int argc, char **argv)
             words(find(vertex, 4, MTLBindingTypeBuffer, IW_PARTICLE_SIZE, @"particle_vertex"), sizeof(float), @"particle size");
             matrix(find(vertex, 4, MTLBindingTypeBuffer, IW_WORLD_VIEW, @"particle_vertex"));
             layout(find(vertex, 4, MTLBindingTypeBuffer, IW_WORLD_STYLES, @"particle_vertex"), "gpulightbuffer_t",
-                sizeof(gpulightbuffer_t), light_fields, 13);
-            require(!dots[i].fragmentBindings.count, @"particles have fragment bindings");
+                sizeof(gpulightbuffer_t), light_fields, 15);
+            layout(find(dots[i].fragmentBindings, 1, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"particle fragment"), "gpulightbuffer_t",
+                sizeof(gpulightbuffer_t), light_fields, 15);
         }
         NSArray<id<MTLBinding>> *line = reflections[IW_LINES].vertexBindings;
         layout(find(line, 2, MTLBindingTypeBuffer, IW_EFFECT_POINTS, @"line_vertex"), "iw_point", sizeof(iw_point), point_fields, 2);
@@ -344,15 +377,39 @@ int main(int argc, char **argv)
         };
         for (iw_pipeline which = IW_GUI_ALPHA; which <= IW_GUI_MULTIPLY; ++which) {
             NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
-            layout(find(reflections[which].vertexBindings, 1, MTLBindingTypeBuffer, IW_GUI_VERTICES, @"gui_vertex"),
+            layout(find(reflections[which].vertexBindings, 2, MTLBindingTypeBuffer, IW_GUI_VERTICES, @"gui_vertex"),
                 "guivertex_t", sizeof(guivertex_t), gui_fields, 3);
+            words(find(reflections[which].vertexBindings, 2, MTLBindingTypeBuffer, IW_GUI_SIZE, @"gui_vertex"), 2 * sizeof(float), @"gui size");
             texture2d(find(fragment, 3, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"gui_fragment"), @"gui texture");
             find(fragment, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"gui_fragment");
             lodbias(find(fragment, 3, MTLBindingTypeBuffer, IW_LODBIAS, @"gui_fragment"));
         }
-        texture2d(find(present.fragmentBindings, 1, MTLBindingTypeTexture, IW_PRESENT_COLOR, @"present_fragment"),
-            @"present texture");
-        require(!present.vertexBindings.count, @"unexpected bindings");
+        const iw_pipeline views[] = {IW_VIEW_BLEND, IW_VIEW_SCALE, IW_VIEW_WARP};
+        for (size_t i = 0; i < sizeof(views) / sizeof(*views); ++i) {
+            BOOL blend = views[i] == IW_VIEW_BLEND;
+            MTLRenderPipelineReflection *reflection = layouts[blend ? IW_PLAIN : IW_FLAT][views[i]];
+            NSArray<id<MTLBinding>> *fragment = reflection.fragmentBindings;
+            layout(find(fragment, blend ? 1 : 2, MTLBindingTypeBuffer, IW_VIEW_LENS, @"view fragment"), "iw_lens", sizeof(iw_lens),
+                lens_fields, 5);
+            if (!blend)
+                texture2d(find(fragment, 2, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"view fragment"), @"view texture");
+            require(!reflection.vertexBindings.count, @"unexpected bindings");
+        }
+        for (iw_pipeline which = IW_PRESENT; which <= IW_PRESENT_DITHERED; ++which) {
+            NSArray<id<MTLBinding>> *fragment = layouts[IW_OUTPUT][which].fragmentBindings;
+            BOOL palette = which >= IW_PRESENT_PALETTE, graded = which == IW_PRESENT_GRADED || which == IW_PRESENT_DITHERED;
+            NSUInteger count = 1 + graded + palette * 2;
+            texture2d(find(fragment, count, MTLBindingTypeTexture, IW_PRESENT_COLOR, @"present fragment"), @"present texture");
+            if (graded)
+                layout(find(fragment, count, MTLBindingTypeBuffer, IW_PRESENT_GRADE, @"present fragment"), "iw_grade", sizeof(iw_grade),
+                    grade_fields, 5);
+            if (palette) {
+                integers3d(find(fragment, count, MTLBindingTypeTexture, IW_PRESENT_TABLE, @"present fragment"), MTLBindingAccessReadOnly,
+                    @"palette");
+                words(find(fragment, count, MTLBindingTypeBuffer, IW_PRESENT_COLORS, @"present fragment"), sizeof(unsigned), @"palette");
+            }
+            require(!layouts[IW_OUTPUT][which].vertexBindings.count, @"unexpected bindings");
+        }
         printf("MTLB with %lu entry points, %u pipelines, %d kernels and matching bindings on %s\n",
             (unsigned long)manifest.count, pipelines, IW_KERNELS, device.name.UTF8String);
     }

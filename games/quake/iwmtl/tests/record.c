@@ -642,13 +642,17 @@ static qboolean states(void)
         {IW_PARTICLE_ROUND, IW_VEILED, {IW_DISCARD, IW_SUM, IW_FADE}, IW_DEPTH_VEIL},
         {IW_RESOLVE, IW_DIRECT, {IW_MIX}, IW_DEPTH_RESOLVE}, {IW_LINES, IW_DIRECT, {IW_MIX}, IW_DEPTH_IGNORE},
         {IW_GUI_ALPHA, IW_DIRECT, {IW_MIX}, IW_DEPTH_IGNORE}, {IW_GUI_MULTIPLY, IW_PLAIN, {IW_SCALE}, IW_DEPTH_IGNORE},
-        {IW_PRESENT, IW_PLAIN, {IW_REPLACE}, IW_DEPTH_IGNORE},
+        {IW_PRESENT, IW_OUTPUT, {IW_REPLACE}, IW_DEPTH_IGNORE}, {IW_PRESENT_DITHERED, IW_OUTPUT, {IW_REPLACE}, IW_DEPTH_IGNORE},
+        {IW_VIEW_BLEND, IW_PLAIN, {IW_MIX}, IW_DEPTH_IGNORE}, {IW_VIEW_BLEND, IW_DIRECT, {IW_MIX}, IW_DEPTH_IGNORE},
+        {IW_VIEW_SCALE, IW_FLAT, {IW_REPLACE}, IW_DEPTH_IGNORE}, {IW_VIEW_WARP, IW_FLAT, {IW_REPLACE}, IW_DEPTH_IGNORE},
+        {IW_GUI_ALPHA, IW_FLAT, {IW_MIX}, IW_DEPTH_IGNORE}, {IW_GUI_MULTIPLY, IW_FLAT, {IW_SCALE}, IW_DEPTH_IGNORE},
     };
     static const struct {
         iw_pipeline pipeline;
         iw_layout layout;
     } absent[] = {
-        {IW_RESOLVE, IW_PLAIN}, {IW_RESOLVE, IW_VEILED}, {IW_PRESENT, IW_DIRECT}, {IW_WORLD_SOLID, IW_VEILED}, {IW_SPRITE, IW_VEILED},
+        {IW_RESOLVE, IW_PLAIN}, {IW_RESOLVE, IW_VEILED}, {IW_PRESENT, IW_PLAIN}, {IW_PRESENT, IW_FLAT}, {IW_GUI_ALPHA, IW_OUTPUT},
+        {IW_VIEW_BLEND, IW_FLAT}, {IW_VIEW_WARP, IW_PLAIN}, {IW_VIEW_SCALE, IW_OUTPUT}, {IW_WORLD_SOLID, IW_FLAT}, {IW_WORLD_SOLID, IW_VEILED}, {IW_SPRITE, IW_VEILED},
         {IW_WORLD_WATER_BLEND, IW_DIRECT}, {IW_PARTICLE_SQUARE, IW_VEILED}, {IW_MDL_SOLID, IW_VEILED},
     };
     for (unsigned i = 0; i < Q_COUNTOF(wanted); ++i) {
@@ -813,6 +817,166 @@ static qboolean samples(void)
     return ok;
 }
 
+static qboolean looks(void)
+{
+    enum { WORLD, LIT_WATER, OTHER, MODEL, KINDS };
+    static const iw_pipeline kinds[KINDS] = {IW_BATCH_CUTOUT, IW_WORLD_LIT_WATER, IW_BATCH_WATER, IW_MD5_SOLID};
+    static const struct {
+        softemu_t mode;
+        float banding, warp;
+        unsigned dither[KINDS], affine;
+    } cases[] = {
+        {SOFTEMU_OFF, -1, -1, {0, 0, 0, 0}, 0}, {SOFTEMU_OFF, 1, 1, {2, 0, 0, 1}, 1}, {SOFTEMU_FINE, -1, -1, {0, 0, 0, 0}, 0},
+        {SOFTEMU_COARSE, -1, -1, {1, 1, 1, 1}, 0}, {SOFTEMU_COARSE, 1, 0, {2, 1, 1, 1}, 0},
+        {SOFTEMU_BANDED, -1, -1, {2, 2, 0, 1}, 1}, {SOFTEMU_BANDED, 0, 0, {1, 2, 0, 0}, 0},
+    };
+    for (unsigned i = 0; i < Q_COUNTOF(cases); ++i) {
+        IW_SetLook(cases[i].mode, cases[i].banding, cases[i].warp);
+        draw(0, 640);
+        for (int kind = 0; kind < KINDS; ++kind)
+            if (IW_Dither(kinds[kind], null_look) != cases[i].dither[kind] || null_look >> IW_LOOK_AFFINE != cases[i].affine) {
+                printf("wrong look %u\n", i);
+                return false;
+            }
+    }
+    IW_SetLook(SOFTEMU_OFF, -1, -1);
+    draw(0, 640);
+    return !null_look;
+}
+
+static qboolean lenses(void)
+{
+    static const vrect_t rect = {10, 20, 321, 200};
+    static const float tint[4] = {1, 0.5, 0.25, 0.4};
+    static const struct {
+        int scale, samples;
+        qboolean warp, tinted, quads;
+        iw_pipeline drawn;
+    } cases[] = {
+        {1, 1, false, false, true, 0}, {1, 4, false, true, true, IW_VIEW_BLEND}, {2, 1, false, true, true, IW_VIEW_SCALE},
+        {3, 4, false, false, false, IW_VIEW_SCALE}, {1, 1, true, true, false, IW_VIEW_WARP}, {4, 4, true, false, true, IW_VIEW_WARP},
+    };
+    uint32_t image = texture();
+    unsigned errors = iw.errors, live = iw.live;
+    for (unsigned i = 0; i < Q_COUNTOF(cases); ++i) {
+        const typeof(*cases) *c = &cases[i];
+        qboolean apart = c->drawn >= IW_VIEW_SCALE;
+        IW_SetSamples(c->samples);
+        IW_BeginFrame(640, 480);
+        IW_SetLens(c->scale, c->warp, 7);
+        IW_BeginView(&rect, matrix, &lighting, true);
+        IW_EndView();
+        if (c->tinted)
+            IW_ViewBlend(tint);
+        if (c->quads)
+            IW_DrawQuads(image, IW_ALPHA, quad, 1);
+        IW_EndFrame(true);
+        const null_frame *last = &null_last;
+        vrect_t view = apart ? (vrect_t){0, 0, rect.width / c->scale, rect.height / c->scale} : rect;
+        if (iw.errors != errors || iw.composited != apart || last->passes != 1u + apart || last->drawn != c->drawn ||
+            last->blended != c->tinted || memcmp(&last->view, &view, sizeof(view)) || (c->quads && null_bound.layout != (apart ? IW_FLAT : IW_DIRECT)) ||
+            (c->drawn && memcmp(&last->rect, &rect, sizeof(rect))) || (c->tinted && memcmp(last->lens.blend, tint, sizeof(tint))) ||
+            (apart && (last->lens.time != 7 || last->lens.warp != (c->warp ? 1.0f / 256 : 0) || last->lens.aspect != 321.0f / 200 ||
+                last->lens.smooth != (c->warp && c->samples > 1)))) {
+            printf("wrong lens %u\n", i);
+            return false;
+        }
+    }
+    IW_SetLens(1, false, 0);
+    IW_ViewBlend(tint);
+    IW_BeginFrame(640, 480);
+    IW_ViewBlend(tint);
+    IW_SetLens(0, false, 0);
+    IW_SetLens(2, false, 0);
+    IW_BeginView(&rect, matrix, &lighting, false);
+    IW_SetLens(1, false, 0);
+    IW_ViewBlend(tint);
+    IW_EndView();
+    IW_BeginView(&rect, matrix, &lighting, false);
+    IW_EndFrame(true);
+    if (iw.errors != errors + 7 || null_last.passes != 2 || null_last.blended)
+        return false;
+    IW_BeginFrame(640, 480);
+    IW_DrawQuads(image, IW_ALPHA, quad, 1);
+    IW_SetLens(1, true, 0);
+    IW_BeginView(&rect, matrix, &lighting, false);
+    IW_EndFrame(true);
+    if (iw.errors != errors + 8 || null_last.passes != 1)
+        return false;
+    for (int scale = 1; scale <= 2; ++scale) {
+        IW_BeginFrame(640, 480);
+        IW_SetLens(scale, false, 0);
+        IW_BeginView(&rect, matrix, &lighting, false);
+        IW_EndView();
+        if (scale > 1)
+            IW_DrawQuads(image, IW_ALPHA, quad, 1);
+        else
+            IW_ViewBlend(tint);
+        IW_ViewBlend(tint);
+        IW_EndFrame(true);
+        if (iw.errors != errors + 8 + scale || null_last.blended != (scale == 1))
+            return false;
+    }
+    IW_Release(image);
+    IW_SetSamples(1);
+    for (int cycle = 0; cycle <= IW_FRAMES; ++cycle)
+        draw(0, 640);
+    if (iw.live != live)
+        return false;
+    draw(0, 800);
+    for (int cycle = 0; cycle <= IW_FRAMES; ++cycle)
+        draw(0, 640);
+    return iw.live == live - 1;
+}
+
+static qboolean outputs(void)
+{
+    static unsigned colors[2][IW_PALETTE_SIZE];
+    static const struct {
+        iw_grade grade;
+        int palette;
+        softemu_metric_t metric;
+        iw_pipeline pipeline;
+        unsigned tables, remaps;
+    } cases[] = {
+        {{1, 1}, -1, 0, IW_PRESENT, 0, 0}, {{0.8, 1}, -1, 0, IW_PRESENT_GRADED, 0, 0}, {{1, 1.5, 0, 1}, -1, 0, IW_PRESENT_GRADED, 0, 0},
+        {{1, 1}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_PALETTE, 1, 0}, {{1, 1, 0.1, 0.5}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_DITHERED, 1, 0},
+        {{0.8, 1}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_PALETTE, 1, 1}, {{0.8, 1, 0.1}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_DITHERED, 1, 1},
+        {{0.8, 1.2}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_PALETTE, 1, 2}, {{1, 1, 0, 1, {1, 0, 0, 0.5}}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_PALETTE, 1, 3},
+        {{1, 1}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_PALETTE, 1, 3}, {{1, 1, 0, 1, {1, 0, 0, 0.5}}, 0, SOFTEMU_METRIC_NAIVE, IW_PRESENT_PALETTE, 1, 3},
+        {{1, 1, 0, 1, {1, 0, 0, 0.5}}, 0, SOFTEMU_METRIC_RIEMERSMA, IW_PRESENT_PALETTE, 2, 4}, {{1, 1}, -1, 0, IW_PRESENT, 2, 4},
+        {{1, 1, 0, 1, {1, 0, 0, 0.5}}, 0, SOFTEMU_METRIC_RIEMERSMA, IW_PRESENT_PALETTE, 2, 4},
+        {{1, 1, 0, 1, {1, 0, 0, 0.5}}, 1, SOFTEMU_METRIC_RIEMERSMA, IW_PRESENT_PALETTE, 3, 5},
+    };
+    unsigned errors = iw.errors, live = iw.live, tables = iw.tables, remaps = iw.remaps;
+    for (int i = 0; i < IW_PALETTE_SIZE; ++i) {
+        colors[0][i] = 0xff000000 | i * 0x10101;
+        colors[1][i] = 0xff000000 | i;
+    }
+    for (unsigned i = 0; i < Q_COUNTOF(cases); ++i) {
+        const typeof(*cases) *c = &cases[i];
+        qboolean plain = c->grade.gamma == 1 && c->grade.contrast == 1 && !c->grade.blend[3];
+        IW_BeginFrame(640, 480);
+        IW_SetOutput(&c->grade, c->palette < 0 ? NULL : colors[c->palette], c->metric);
+        IW_EndFrame(true);
+        const gpu_output *seen = &null_last.output;
+        if (iw.errors != errors || seen->pipeline != c->pipeline || memcmp(&seen->grade, &c->grade, sizeof(c->grade)) ||
+            iw.tables - tables != c->tables || iw.remaps - remaps != c->remaps || !seen->palette != (c->palette < 0) ||
+            !seen->colors != (c->palette < 0 || !plain) || (seen->colors && memcmp(seen->colors, colors[c->palette], sizeof(*colors))) ||
+            iw.live != live + (i > 2)) {
+            printf("wrong output %u\n", i);
+            return false;
+        }
+    }
+    IW_SetOutput(&cases[0].grade, NULL, 0);
+    IW_BeginFrame(640, 480);
+    IW_SetOutput(NULL, NULL, 0);
+    IW_SetOutput(&cases[0].grade, colors[0], SOFTEMU_METRIC_COUNT);
+    IW_SetOutput(&cases[0].grade, NULL, 0);
+    IW_EndFrame(true);
+    return iw.errors == errors + 3 && null_last.output.pipeline == IW_PRESENT;
+}
+
 static vrect_t clipped;
 static void see_quads(const null_quad_call *call) { clipped = call->clip; }
 
@@ -906,10 +1070,10 @@ int main(void)
     if (!meshes())
         return 1;
     IW_Shutdown();
-    if (!states() || !veils() || !samples() || !clips())
+    if (!states() || !veils() || !samples() || !clips() || !looks() || !lenses() || !outputs())
         return 1;
     IW_Shutdown();
     if (iw.live)
         return 1;
-    puts("frame ring retired resources after their last use and rejected leaks, stale handles, invalid ranges and misuse");
+    puts("frame ring retired resources after their last use and rejected leaks, stale handles, invalid ranges and misuse, and drew each lens, blend and output once");
 }

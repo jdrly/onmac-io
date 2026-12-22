@@ -228,7 +228,7 @@ MODES = {"oit": "r_oit 1; r_alphasort 1", "sorted": "r_oit 0; r_alphasort 1", "b
 CLEAR = 1, 1, 1, 1
 LEVEL = hall()
 MODELS = {"pane": pane_model(pane()), "gun": pane_model(pane(30, (1, -3)))}
-setup = ["viewsize 120", "fov 30; fov_adapt 0", "crosshair 0; con_notifytime 0", "vid_width 640; vid_height 480; vid_restart"]
+setup = ["viewsize 120", "fov 30; fov_adapt 0", "crosshair 0; con_notifytime 0; r_dither 0; r_waterwarp 0; gl_polyblend 0", "vid_width 640; vid_height 480; vid_restart"]
 steps, jobs, twins, shown = [*setup, "map hall", "dump hall", 'sky "box"'], {}, [], None
 
 

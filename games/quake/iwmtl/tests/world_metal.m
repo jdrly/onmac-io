@@ -3,7 +3,16 @@
 
 void prepare(void) { metal_store_depth = true; }
 const void *contents(uint32_t handle, size_t *size) { return Metal_Contents(handle, size); }
-qboolean read_clusters(uint32_t handle, void *cells) { return Metal_ReadClusters(handle, cells); }
+qboolean read_clusters(uint32_t handle, void *cells) { return Metal_ReadVolume(handle, 2 * sizeof(uint32_t), cells); }
+qboolean read_palette(uint32_t handle, void *table, void *colors)
+{
+    size_t size;
+    if (!Metal_ReadVolume(handle, 1, table))
+        return false;
+    const void *data = Metal_Contents(handle, &size);
+    memcpy(colors, data, size);
+    return true;
+}
 double gpu_time(void) { return metal_gpu_time; }
 void keep_depth(qboolean keep) { metal_store_depth = keep; }
 

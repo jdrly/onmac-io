@@ -13,13 +13,15 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 
 #define SETTINGS(X) \
     X(gl_clear, "1") X(gl_polyblend, "1") X(gl_fullbrights, "1") X(gl_nocolors, "0") \
-    X(r_dynamic, "1") X(r_flatlightstyles, "0") X(r_lerplightstyles, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_litwater, "1") X(r_scale, "1") \
+    X(r_dynamic, "1") X(r_flatlightstyles, "0") X(r_lerplightstyles, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_litwater, "1") \
     X(r_drawentities, "1") X(r_drawviewmodel, "1") X(r_showskel, "0") \
     X(r_nolerp_list, "progs/flame.mdl,progs/flame2.mdl,progs/braztall.mdl,progs/brazshrt.mdl,progs/longtrch.mdl,progs/flame_pyre.mdl,progs/v_saw.mdl,progs/v_xfist.mdl,progs/h2stuff/newfire.mdl") \
     X(r_noshadow_list, "progs/flame2.mdl,progs/flame.mdl,progs/bolt1.mdl,progs/bolt2.mdl,progs/bolt3.mdl,progs/laser.mdl") \
     X(r_showfields, "0") X(r_showfields_align, "1")
 #define DEFINE(name, value) cvar_t name = {#name, value, CVAR_NONE};
 SETTINGS(DEFINE)
+cvar_t r_scale = {"r_scale", "1", CVAR_ARCHIVE}, r_dither = {"r_dither", "1.0", CVAR_ARCHIVE};
+cvar_t r_softemu_metric = {"r_softemu_metric", "-1", CVAR_ARCHIVE};
 cvar_t gl_overbright_models = {"gl_overbright_models", "1", CVAR_ARCHIVE};
 cvar_t r_lerpmodels = {"r_lerpmodels", "1", CVAR_ARCHIVE}, r_lerpmove = {"r_lerpmove", "1", CVAR_ARCHIVE};
 cvar_t r_oit = {"r_oit", "1", CVAR_ARCHIVE}, r_alphasort = {"r_alphasort", "1", CVAR_ARCHIVE};
@@ -106,6 +108,10 @@ void R_Init(void)
     Cvar_SetCallback(&gl_nocolors, recolor_players);
     Cvar_SetCallback(&r_nolerp_list, set_model_flags);
     Cvar_SetCallback(&r_noshadow_list, set_model_flags);
+    Cvar_RegisterVariable(&r_scale);
+    Cvar_RegisterVariable(&r_waterwarp);
+    Cvar_RegisterVariable(&r_dither);
+    Cvar_RegisterVariable(&r_softemu_metric);
     Cvar_RegisterVariable(&gl_overbright_models);
     Cvar_RegisterVariable(&r_lerpmodels);
     Cvar_RegisterVariable(&r_lerpmove);

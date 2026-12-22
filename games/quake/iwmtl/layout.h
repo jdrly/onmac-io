@@ -79,9 +79,19 @@ typedef struct {
 typedef struct {
     float tiles[4], slopes[2], zlogscale, zlogbias, origin[3];
     unsigned numlights;
-    float fogdata[4], skyfogdata[4], winddir[3], windphase, time;
+    float fogdata[4], skyfogdata[4], winddir[3], windphase, time, screendither, texturedither;
     float lightstyles[IW_STYLES];
     gpulight_t lights[IW_LIGHTS];
 } gpulightbuffer_t;
+
+typedef struct {
+    float warp, aspect, time, smooth, blend[4];
+} iw_lens;
+
+enum { IW_PALETTE_SIZE = 256, IW_TABLE_SIZE = 128 };
+
+typedef struct {
+    float gamma, contrast, dither, scale, blend[4];
+} iw_grade;
 
 #endif

@@ -23,12 +23,13 @@ zsh scripts/iw-metal.zsh models
 zsh scripts/iw-metal.zsh skeletons
 zsh scripts/iw-metal.zsh blend
 zsh scripts/iw-metal.zsh gui
+zsh scripts/iw-metal.zsh post
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the [menus, console and HUD](#menus-console-and-hud). I do not apply the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin, antialiasing and interface patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the [menus, console and HUD](#menus-console-and-hud), and finish the picture with the [screen effects](#screen-effects-and-captures). I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin, antialiasing, interface and postprocessing patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -55,7 +56,7 @@ The patched `gl_texmgr.c` converts and names the engine's images as before and h
 - I build mipmaps on the CPU, for cube maps and arrays too, and average odd sizes row by row. Upstream skews images with an odd width.
 - An empty upload becomes one opaque black texel. If the source file of a reload is gone or cut short, I keep the texture I have.
 - I create a sampler when a texture first asks for its combination of filter, wrap mode and anisotropy, and share it from then on. I apply `gl_lodbias` in the shader because a Metal sampler cannot hold it before macOS 26.
-- I build all pipelines and depth states at launch and none while drawing. Changing `vid_fsaa` builds the pipelines again for the new sample count, on all cores.
+- I build all pipelines and depth states at launch and none while drawing. Changing `vid_fsaa`, or a software emulation setting that the shaders depend on, builds the pipelines again on all cores.
 - Each frame in flight streams its vertices into its own buffer, which starts at 1 MiB and is replaced by a larger one when a frame needs more.
 - I do not support compressed textures. `gl_compress_textures 1` prints a message and returns to `0`, the default.
 
@@ -71,7 +72,6 @@ The patched `r_brush.c` packs the lightmaps and builds one vertex and one index 
 - Loading a map clears the static entities' leaf lists and replaces all buffers. The old ones live until the last frame that used them has finished.
 - The loader writes the index, surface, mark and command buffers in place instead of filling a copy first.
 - I add a texture's glowing texels on top of the lit image, for cutouts too.
-- I ignore `r_scale`.
 
 I test this with `world`. [`bsp.py`](tests/bsp.py) generates a room, a map with more than 65,536 vertices and 26 broken variants in each format, and the host loop loads and unloads them. I trace rays through the generated geometry to predict the color and depth of sampled pixels: winding, culling, draw order, atlas seams, light styles, fullbright texels, cutouts and turned submodels. On macOS I compare the pixels of the off-screen frame with Metal API validation on. On Linux I compare every uploaded vertex, index, luxel, mark and command, and rasterize the recorded draws in Python to compare the same pixels.
 
@@ -117,7 +117,6 @@ The patched `gl_sky.c` loads the sky textures, skyboxes and wind settings, and `
 - Liquids warp in the fragment stage. A map with lit liquids lights them like walls unless `r_litwater` is `0`.
 - Water, lava, slime and teleporters each take their alpha from the entity, the worldspawn key or `r_wateralpha`, `r_lavaalpha`, `r_slimealpha` and `r_telealpha`. I draw opaque liquids with depth writes, and then translucent ones blended without them.
 - [Transparency](#transparency) covers liquids that overlap.
-- I leave out the screen distortion under water.
 
 I test this with `sky`: all three kinds of sky in six directions, wind at fixed times, missing images, switches between skies and maps, sky brushes that move, fog fades, opaque and translucent liquids from above and below, turned and sunken liquid entities, a resize and both draw paths. Python predicts color, depth and stencil of sampled pixels, and I compare 77 more with fixed values. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time for each kind of sky and for lit liquids.
 
@@ -180,9 +179,25 @@ The patched `gl_draw.c` turns every glyph and picture into quads and starts a ne
 - Without `ironwail.pak` the main menu shows `MODS`, the single-player menu `LEVELS` and the skill menu its four choices as text in the game's own font. I do this only when `mainmenu.lmp` and `sp_menu.lmp` have the size of the original pictures, because a mod's own menu may use the space.
 - If a picture is missing or its size does not fit its file, I print a message and draw a small checkerboard. Upstream quits over a missing menu picture. I still refuse to start without `gfx.wad` or its font.
 - I check every entry of `gfx.wad` against the file before I read it.
+- Upstream moves all quads by a fraction of a pixel and draws them without antialiasing. I draw them in the antialiased pass, so the vertex stage snaps each quad to the pixels whose centers it covers and moves its texture coordinates along. Text and pictures stay as sharp as without `vid_fsaa`.
 - On macOS the engine moves the pointer to the middle of the window when a game starts. Upstream's menu still follows that move and can start another skill than the one chosen. I stop the menu from listening first.
 
 I test this with `gui`. [`gui.py`](tests/gui.py) generates a font, a palette and all pictures, and predicts the color of sampled pixels for the console, the main, single-player and skill menus, a menu background that multiplies, the classic HUD of Quake and both mission packs, the modern HUD, a scrolling level name inside its clip rectangle, text and fills cut by a small one, and a localized center print on two lines with both backgrounds. I draw all of them in a window of 640 by 480 points with one and with two pixels per point, in one of 1000 by 700 at a scale of 1.5, and once more after a `vid_restart`, which must not change a single byte. I walk the menus with the keyboard and the mouse from the main menu into a map on Hard, and hit every main menu row near its top and bottom edge. I then leave out pictures and damage others. On Linux I also cut `gfx.wad` short, check the draw order and clip rectangles and rasterize the recorded quads, on macOS I read the pixels back from the GPU, and I print the batches and the frame time of a menu, the console and the HUD. `test` covers clip rectangles that lie partly, entirely or absurdly far outside the target.
+
+## Screen effects and captures
+
+[`scene.c`](scene.c) picks the effects of a frame from the engine's settings, and [`frame.c`](frame.c) decides which passes they need.
+
+- The damage, item and water tint is one triangle over the view, drawn after the scene and before the HUD. It needs no pass of its own.
+- `r_scale` above 1 and `r_waterwarp 1` draw the scene into a second target, at the reduced size for `r_scale`. A pass without depth or antialiasing then draws the scaled or warped view with its tint into the full-size target, and the HUD follows in the same pass at full resolution. The second target exists only once a frame has needed it. `r_waterwarp 2` changes the field of view instead and needs neither.
+- `gamma` and `contrast` apply while I copy the frame to the drawable, to the HUD too. I never change the gamma of the display. Without them, that step stays a plain copy.
+- `r_softemu 1` reduces the finished frame to the game's palette in the same step. `palette_init` finds the nearest palette color for each of 128³ colors, by the distance `r_softemu_metric` selects, and runs again only when the palette or the metric changes. `palette_postprocess` applies tint, gamma and contrast to the 256 colors themselves, and runs only when one of them changes.
+- `r_softemu 2` and `3` dither or band the scene in its own shaders, chosen by function constants, so other modes pay nothing for them. `r_softemu_lightmap_banding`, `r_softemu_mdl_warp` and the two dither settings work as upstream.
+- `r_dither` counts its pattern from the top row, because that is where Metal starts, and upstream counts from the bottom. The noise on textures comes from a small integer hash of my own instead of upstream's. Both have the same strength, but single pixels differ from upstream.
+
+A screenshot runs the last step again into an 8-bit image, so it always has the size, gamma and palette of the window. The engine writes PNG, JPEG and TGA from it.
+
+I test this with `post`. [`post.py`](tests/post.py) draws 33 views of three rooms with every effect alone and in combination, at `r_scale` 1 to 4 and with 1 and 4 samples. It takes 9 screenshots in the three formats and runs 20 `vid_restart` cycles, each with a new window size and the effects on. The resource count and the palette table must stay the same, and warm frames must neither create a pipeline nor recompute the palette. On both platforms I compare the palette table and the regraded colors with ones worked out in Python. On Linux I also check the passes and settings of each frame, and decode screenshots of a known pattern. On macOS I predict the color of sampled pixels from an undistorted frame, decode screenshots of the real one, and require that a restart does not change a byte of the image. `test` covers effects set at the wrong time and frames without a view.
 
 ## Managed profiles
 
