@@ -548,13 +548,14 @@ struct LauncherSettingsMenuPanel: View {
       .onKeyPress(keys: [.upArrow, .downArrow, .return]) { press in
         let enabled = menu.options.filter(\.enabled)
         guard !enabled.isEmpty else { return .ignored }
-        let index = enabled.firstIndex { $0.id == (highlighted ?? menu.selectionID) }
+        let index = enabled.firstIndex { $0.id == (focusedRow ?? highlighted ?? menu.selectionID) }
         if press.key == .return {
           if let index { select(enabled[index]) }
         } else {
           let down = press.key == .downArrow
           let next = (index ?? (down ? -1 : 0)) + (down ? 1 : -1)
           let id = enabled[(next + enabled.count) % enabled.count].id
+          focusedRow = id
           highlighted = id
           reader.scrollTo(id)
         }
@@ -571,6 +572,7 @@ struct LauncherSettingsMenuPanel: View {
   }
 
   private func row(_ option: LauncherMenuOption) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
     let selected = option.id == menu.selectionID
     let tint = selected ? palette.toggleOn.opacity(0.34) : Color.clear
     return Button {
@@ -594,17 +596,13 @@ struct LauncherSettingsMenuPanel: View {
       .frame(height: 32)
       .background(highlighted == option.id ? Color.white.opacity(0.1) : .clear)
       .background(tint)
-      .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+      .clipShape(shape)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .focused($focusedRow, equals: option.id)
     .focusEffectDisabled()
-    .overlay {
-      if focusedRow == option.id {
-        RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(palette.accent, lineWidth: 2)
-      }
-    }
+    .overlay(shape.strokeBorder(focusedRow == option.id ? palette.accent : .clear, lineWidth: 2))
     .disabled(!option.enabled)
     .opacity(option.enabled ? 1 : 0.45)
     .onHover { inside in
