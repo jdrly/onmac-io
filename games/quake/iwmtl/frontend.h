@@ -128,7 +128,9 @@ typedef struct {
     vec3_t origin, angles;
 } lerpdata_t;
 
-extern cvar_t r_drawentities, r_drawviewmodel, r_showskel, gl_overbright_models;
+extern cvar_t r_drawentities, r_drawviewmodel, r_showskel, r_showfields, r_particles, gl_overbright_models;
+extern particle_t *particles;
+extern int r_numactiveparticles;
 extern gltexture_t *playertextures[MAX_SCOREBOARD];
 void R_SetupAliasFrame(entity_t *entity, aliashdr_t *header, lerpdata_t *lerp);
 void R_SetupEntityTransform(entity_t *entity, lerpdata_t *lerp);
@@ -169,17 +171,17 @@ void R_BuildBModelMarkBuffers(void);
 
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
 typedef enum {
-    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_DRAWS, IW_BATCH, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH,
+    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_DRAWS, IW_BATCH, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR,
     IW_CLUSTERS
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
 typedef enum {
-    IW_SOLID, IW_CUTOUT, IW_LAYERED_SKY, IW_WATER, IW_WATER_BLEND, IW_LIT_WATER, IW_LIT_WATER_BLEND, IW_CUBE_SKY, IW_WINDY_SKY,
-    IW_SKY_MASK, IW_PASSES
+    IW_SOLID, IW_CUTOUT, IW_SOLID_BLEND, IW_CUTOUT_BLEND, IW_LAYERED_SKY, IW_WATER, IW_WATER_BLEND, IW_LIT_WATER, IW_LIT_WATER_BLEND,
+    IW_CUBE_SKY, IW_WINDY_SKY, IW_SKY_MASK, IW_PASSES
 } iw_pass;
 typedef enum { IW_MDL, IW_MD3, IW_MD5, IW_MD5_HEAVY, IW_MODEL_FORMATS } iw_model_format;
 typedef enum { IW_MODEL_SOLID, IW_MODEL_SHEER, IW_MODEL_GHOST, IW_MODEL_PASSES } iw_model_pass;
-enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
+enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256, IW_MAX_SAMPLES = 4 };
 
 static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, int anisotropy)
 {
@@ -195,6 +197,8 @@ Uint32 IW_WindowFlags(void);
 void IW_SetVSync(qboolean enabled);
 void IW_Init(SDL_Window *window);
 void IW_Shutdown(void);
+unsigned IW_FitSamples(float wanted);
+void IW_SetSamples(float wanted);
 qboolean IW_BeginFrame(int width, int height);
 void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices, int count);
 void IW_Clip(const vrect_t *rect);
@@ -204,10 +208,10 @@ qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
     unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
-    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded, models;
+    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded, models, sprites, particles, lines, samples;
     uint32_t clusters;
     size_t streamed;
-    qboolean in_frame, in_pass, in_view;
+    qboolean in_frame, in_pass, in_view, layered, veiling;
 } iw_stats;
 
 extern iw_stats iw;
@@ -239,18 +243,32 @@ uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int lev
 void IW_WriteTexture(uint32_t handle, int layer, int level, const void *rgba);
 qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba);
 void IW_SetSampler(uint32_t handle, unsigned key);
-void IW_BeginView(const vrect_t *rect, const float viewproj[16]);
+void IW_BeginView(const vrect_t *rect, const float viewproj[16], const gpulightbuffer_t *lights, qboolean layered);
 void IW_PrepareBrushes(const iw_brushes *brushes);
 void IW_DrawBrushes(iw_pass pass, unsigned first, unsigned count);
 void IW_DrawSkybox(void);
-void IW_PrepareModels(const iw_model *models, unsigned count, const gpulightbuffer_t *frame);
+void IW_PrepareModels(const iw_model *models, unsigned count);
 void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned count);
 void IW_BeginWeapon(void);
-void IW_DrawSkeletons(const vec3_t *points, unsigned count);
+void IW_BeginVeils(void);
+void IW_ResolveVeils(void);
+void IW_DrawSprites(uint32_t texture, const iw_corner *corners, unsigned count, qboolean decal);
+void IW_DrawParticles(const iw_point *points, unsigned count, float size, qboolean round);
+void IW_DrawLines(const iw_point *points, unsigned count, qboolean tested);
 void R_PrepareModels(void);
 void R_DrawModels(iw_model_pass pass);
 void R_DrawWeapon(void);
-void R_DrawSkeletons(void);
+qboolean R_HasGhosts(void);
+void R_SortVeiled(entity_t **entities, int count, int (*batch)(const void *, const void *));
+void R_EntityBounds(const entity_t *entity, vec3_t mins, vec3_t maxs);
+qboolean R_CullBox(const vec3_t mins, const vec3_t maxs);
+void R_DrawSprites(void);
+qboolean R_HasRoundParticles(void);
+void R_DrawParticles(qboolean round);
+void R_InitDebug(void);
+void R_AddLine(const vec3_t from, const vec3_t to, unsigned color);
+void R_PrepareDebug(void);
+void R_DrawDebug(void);
 qboolean IW_SetBatching(qboolean enabled);
 void IW_EndView(void);
 qboolean IW_Finish(void);

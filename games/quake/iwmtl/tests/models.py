@@ -14,8 +14,8 @@ import tempfile
 from bsp import BSP2, Face, Map, cross, dot, rect, sub
 from fixture import assets, colormap, lmp, md3, mdl, pak, progs, tga
 import md5
-from oracle import (CLEAR, FAR, TEXTURES, Entity, Lighting, add_lights, angle_vectors, compare, darwin, expect, facing_light, mixed, palette,
-                    rasterize, read, trace)
+from oracle import (CLEAR, FAR, TEXTURES, Entity, Lighting, add_lights, angle_vectors, compare, composite, darwin, expect, facing_light, gather, mixed, palette,
+                    rasterize, read)
 
 
 AXES = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)]
@@ -411,7 +411,7 @@ def tracer(shot, built):
     counts = dict.fromkeys(range(len(built)), 0)
 
     def look(origin, ray, entities, lighting):
-        nearest, key, color, bias, stencil = trace(origin, ray, entities, lighting)
+        nearest, key, color, bias, stencil, veils = gather(origin, ray, entities, lighting)
         length, hits = dot(ray, ray), []
         for number, (actor, solids, center, reach) in enumerate(built):
             offset = sub(center, origin)
@@ -422,10 +422,11 @@ def tracer(shot, built):
                 hit = solid.hit(origin, ray)
                 if hit:
                     hits.append((actor.weapon, order[solid.mode], number, hit, solid))
-        limit, veiled = nearest, {hit[2] for hit in hits if hit[1]}
+        limit, sheer = nearest, {hit[2] for hit in hits if hit[1] == 1}
         held, shown = False, {}
         for weapon, _, number, (distance, weights), solid in sorted(hits, key=lambda hit: hit[:3]):
             if weapon and held != weapon:
+                color, key = composite(color, key, [veil for veil in veils if veil[0] <= nearest], lighting.order)
                 limit, held = float("inf"), weapon
             if distance > limit:
                 continue
@@ -438,15 +439,19 @@ def tracer(shot, built):
             shown = {number} if solid.mode == "solid" else {*shown, number}
             if solid.mode == "solid":
                 color, key = tint, (id(solid), skin)
+            elif solid.mode == "ghost" and not weapon:
+                veils.append((distance, (id(solid), skin), tint, (2, number), alpha * built_alpha(solid)))
             else:
                 color, key = mixed(color, tint, alpha * (built_alpha(solid) if solid.mode == "ghost" else 1)), (key, id(solid), skin)
             if solid.mode != "ghost":
                 nearest, limit, bias = distance, distance, 0
                 if weapon:
                     bias = distance * 0.7 * (1 - near * (FAR / distance - 1) / (FAR - near))
+        if not held:
+            color, key = composite(color, key, [veil for veil in veils if veil[0] <= nearest], lighting.order)
         for number in shown:
             counts[number] += 1
-        return nearest, key if len(veiled) < 2 else object(), color, bias, stencil
+        return nearest, key if len(sheer) < 2 else object(), color, bias, stencil
 
     alphas = {id(solid): actor.alpha for actor, solids, *_ in built for solid in solids}
 
@@ -547,7 +552,7 @@ def check(shot, text, view, actors, look, before, calls, unseen, fog, grid, leas
         sys.exit(f"{name}: {shot['aliases']} model draws instead of {calls}")
     if not darwin and not unseen:
         shapes = {shape for actor in actors for model in [choose(actor.name, look)] for shape in ((2, 3) if model.bones else (int(model.md3),))}
-        if {mesh[3] for mesh in shot["meshes"]} != shapes:
+        if {mesh[2] for mesh in shot["meshes"]} != shapes:
             sys.exit(f"{name}: drew other mesh formats than {shapes}")
     if fog and abs(shot["fog"][3] - fog) > fog * 1e-3:
         sys.exit(f"{name}: fog {shot['fog']}")
@@ -579,7 +584,8 @@ def check_bones(shot, text, view, actors, look, before, shown):
         lines += [(spots[parent], spots[at]) for at, (_, parent, *_) in enumerate(joints) if parent >= 0 and joints[parent][1] >= 0]
     actual = read(base / name, shot)
     if not actual:
-        seen = [*zip(shot["bones"][::2], shot["bones"][1::2])]
+        bones = [point[:3] for size, points in shot["points"] if not size for point in points if point[3:] == [255, 0, 255, 255]]
+        seen = [*zip(bones[::2], bones[1::2])]
         wanted = lines if shown else []
         if len(seen) != len(wanted) or any(abs(a - b) > 1e-3 for line, other in zip(wanted, seen) for spot, place in zip(line, other) for a, b in zip(spot, place)):
             sys.exit(f"{name}: bones {seen} instead of {wanted}")

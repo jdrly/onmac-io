@@ -72,7 +72,7 @@ if(APPLE)
     set(world tests/world_metal.m)
     set_source_files_properties(${video} ${resources} ${world} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 endif()
-add_library(client OBJECT ${engine} frontend.c frame.c scene.c models.c ${renderer})
+add_library(client OBJECT ${engine} frontend.c frame.c scene.c models.c effects.c debug.c ${renderer})
 target_link_libraries(client PUBLIC SDL2::SDL2 vorbisfile libmpg123 FLAC opusfile xmp_static curl m)
 if(APPLE)
     target_link_libraries(client PUBLIC "-framework Metal" "-framework QuartzCore")
@@ -107,14 +107,14 @@ target_link_libraries(resources-test PRIVATE client fixture)
 add_executable(world-test tests/world.c ${world})
 target_link_libraries(world-test PRIVATE client fixture)
 if(APPLE)
-    foreach(shader shaders/frame.metal shaders/gui.metal shaders/world.metal shaders/cull.metal tests/probe.metal)
+    foreach(shader shaders/frame.metal shaders/gui.metal shaders/world.metal shaders/cull.metal shaders/effects.metal tests/probe.metal)
         get_filename_component(air ${shader} NAME_WE)
-        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h shaders.h skin.h VERBATIM
+        add_custom_command(OUTPUT ${air}.air DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" layout.h output.h shaders.h skin.h VERBATIM
             COMMAND xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}"
                 -c "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" -o ${air}.air)
     endforeach()
-    add_custom_command(OUTPUT iwmtl.metallib DEPENDS frame.air gui.air world.air cull.air VERBATIM
-        COMMAND xcrun -sdk macosx metallib frame.air gui.air world.air cull.air -o iwmtl.metallib)
+    add_custom_command(OUTPUT iwmtl.metallib DEPENDS frame.air gui.air world.air cull.air effects.air VERBATIM
+        COMMAND xcrun -sdk macosx metallib frame.air gui.air world.air cull.air effects.air -o iwmtl.metallib)
     add_custom_command(OUTPUT probe.metallib DEPENDS probe.air VERBATIM
         COMMAND xcrun -sdk macosx metallib probe.air -o probe.metallib)
     add_custom_target(metallib ALL DEPENDS iwmtl.metallib probe.metallib)

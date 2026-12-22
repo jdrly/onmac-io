@@ -2,7 +2,7 @@
 #include "world.h"
 #include "../gpu.h"
 
-enum { SETTLE = 8, SPAWN = 100, PLACED = 8, ROUNDS = 7, WARM = 6, SAMPLES = 40, CELLS = IW_CLUSTERS_X * IW_CLUSTERS_Y * IW_CLUSTERS_Z * 2 };
+enum { SETTLE = 8, SPAWN = 100, PLACED = 16, ROUNDS = 7, WARM = 6, SAMPLES = 40, CELLS = IW_CLUSTERS_X * IW_CLUSTERS_Y * IW_CLUSTERS_Z * 2 };
 
 extern int *cl_efrags;
 static edict_t *placed[PLACED];
@@ -23,8 +23,9 @@ static qboolean spawned(void)
 
 static void report(FILE *json)
 {
-    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"aliases\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d,\"writes\":%u,\"time\":%.17g",
-        iw.live, iw.errors, iw.brushes, iw.models, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned(), iw.writes, cl.time);
+    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"aliases\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d,\"writes\":%u,\"time\":%.17g,\"layered\":%d,"
+        "\"sampled\":%u,\"supported\":[%d,%d],\"effects\":[%u,%u,%u]", iw.live, iw.errors, iw.brushes, iw.models, cl.num_statics, (int)VEC_SIZE(cl_efrags),
+        spawned(), iw.writes, cl.time, iw.layered, iw.samples, GPU_CanSample(2), GPU_CanSample(4), iw.sprites, iw.particles, iw.lines);
 }
 
 static int find_model(const char *name)
@@ -116,6 +117,44 @@ static void turn(const char *step)
     PR_SwitchQCVM(NULL);
     for (int i = 0; i < SETTLE && (seen->frame != frame || !VectorCompare(seen->origin, origin)); ++i)
         run(1);
+}
+
+static void empty(void)
+{
+    PR_SwitchQCVM(&sv.qcvm);
+    for (int slot = 0; slot < PLACED; ++slot)
+        if (placed[slot])
+            ED_Free(placed[slot]);
+    PR_SwitchQCVM(NULL);
+    memset(placed, 0, sizeof(placed));
+    R_ClearParticles();
+    run(SETTLE * 2);
+}
+
+static void tag(const char *step)
+{
+    unsigned slot;
+    float health;
+    char names[3][MAX_QPATH];
+    if (sscanf(step, "%u %f %63s %63s %63s", &slot, &health, names[0], names[1], names[2]) != 5 || slot >= PLACED || !placed[slot])
+        Sys_Error("bad step: %s", step);
+    PR_SwitchQCVM(&sv.qcvm);
+    entvars_t *entity = &placed[slot]->v;
+    entity->health = health;
+    entity->classname = PR_SetEngineString(Hunk_Strdup(names[0], "tag"));
+    entity->target = PR_SetEngineString(Hunk_Strdup(names[1], "tag"));
+    entity->targetname = PR_SetEngineString(Hunk_Strdup(names[2], "tag"));
+    PR_SwitchQCVM(NULL);
+}
+
+static void add_particle(const char *step)
+{
+    int color;
+    particle_t particle = {.type = pt_static, .die = cl.time + 1e6};
+    if (sscanf(step, "%f %f %f %d", &particle.org[0], &particle.org[1], &particle.org[2], &color) != 4)
+        Sys_Error("bad step: %s", step);
+    particle.color = color;
+    particles[r_numactiveparticles++] = particle;
 }
 
 static void adopt(const char *step)
@@ -563,6 +602,12 @@ int main(int argc, char **argv)
             place(step + 6);
         else if (!strncmp(step, "turn ", 5))
             turn(step + 5);
+        else if (!strcmp(step, "empty"))
+            empty();
+        else if (!strncmp(step, "tag ", 4))
+            tag(step + 4);
+        else if (!strncmp(step, "particle ", 9))
+            add_particle(step + 9);
         else if (!strncmp(step, "adopt ", 6))
             adopt(step + 6);
         else if (!strncmp(step, "hold ", 5))

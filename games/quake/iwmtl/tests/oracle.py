@@ -35,17 +35,19 @@ def angle_vectors(angles):
 
 
 class Entity:
-    def __init__(self, faces, origin=(0, 0, 0), angles=(0, 0, 0), frame=0, lit=False, bias=0, alpha=None):
+    def __init__(self, faces, origin=(0, 0, 0), angles=(0, 0, 0), frame=0, lit=False, bias=0, alpha=None, layer=1):
         self.faces, self.origin, self.frame, self.lit, self.bias, self.alpha = faces, origin, frame, lit, bias, alpha
+        self.layer = layer
         forward, right, up = angle_vectors(angles)
         self.axes = forward, tuple(-value for value in right), up
 
 
 class Lighting:
     def __init__(self, styles=(1,) * 64, lights=(), fullbrights=True, time=0, fog=(0, 0, 0, 0), skyfog=0, alphas=(1, 1, 1, 1),
-                 sky=None, lit_water=True):
+                 sky=None, lit_water=True, order=None):
         self.styles, self.lights, self.fullbrights, self.time = styles, lights, fullbrights, time
         self.fog, self.skyfog, self.alphas, self.sky, self.lit_water = fog, skyfog, alphas, sky, lit_water
+        self.order = order
 
     def alpha(self, entity, texture):
         return entity.alpha or self.alphas[next((index for index, name in enumerate(LIQUIDS) if texture.startswith(name)), 0)]
@@ -205,7 +207,27 @@ def light_up(entity, face, s, t, place, color, lighting):
     return tuple(min(255, color[channel] * total[channel] * 2) for channel in range(3))
 
 
-def trace(origin, direction, entities, lighting=STEADY):
+def weigh(alpha, depth):
+    return min(max(alpha * alpha * 0.03 / (1e-5 + depth * 1e-7), 1e-2), 3000)
+
+
+def composite(color, key, veils, order=None):
+    if not veils:
+        return color, key
+    if order:
+        for *_, tint, _, alpha in sorted(veils, key=lambda veil: order(*veil[3])):
+            color = mixed(color, tint, alpha)
+    else:
+        clear, total, sums = 1, 0, [0, 0, 0]
+        for distance, _, tint, _, alpha in veils:
+            weight = alpha * weigh(alpha, distance)
+            clear, total = clear * (1 - alpha), total + weight
+            sums = [value + channel * weight for value, channel in zip(sums, tint)]
+        color = mixed([value / total for value in sums], color, clear)
+    return color, (key, *sorted((veil[1] for veil in veils), key=str))
+
+
+def gather(origin, direction, entities, lighting=STEADY):
     void = float("inf"), None, CLEAR, 0
     solid = pool = void
     veils, reach, stencil = [], dot(direction, direction), 0
@@ -218,7 +240,7 @@ def trace(origin, direction, entities, lighting=STEADY):
                 continue
             distance = (face.dist - dot(face.normal, start)) / facing
             sky, wet = face.texture.startswith("sky"), face.texture.startswith("*")
-            alpha = lighting.alpha(entity, face.texture) if wet else 1
+            alpha = lighting.alpha(entity, face.texture) if wet else entity.alpha or 1
             best = void if alpha < 1 else pool if wet else solid
             if not 4 < distance < best[0] - 0.01 or not alpha:
                 continue
@@ -239,15 +261,18 @@ def trace(origin, direction, entities, lighting=STEADY):
                     color = mixed([value * 255 for value in lighting.fog[:3]], color, 2 ** (-lighting.fog[3] * distance * distance * reach))
             hit = distance, (id(entity), id(face), key), color, 0 if sky else entity.bias
             if alpha < 1:
-                veils.append((*hit, alpha))
+                veils.append((*hit[:3], (0 if wet else entity.layer, entity, face.texture), alpha))
             elif wet:
                 pool = hit
             else:
                 solid, stencil = hit, int(sky and lighting.sky is not None and not lighting.sky.cubemap)
     distance, key, color, bias = pool if pool[0] < solid[0] - 0.01 else solid
-    veils = [veil for veil in veils if veil[0] < distance]
-    for _, veil, tint, _, alpha in veils:
-        color, key = mixed(color, tint, alpha), (key, veil) if len(veils) == 1 else object()
+    return distance, key, color, bias, stencil, [veil for veil in veils if veil[0] < distance]
+
+
+def trace(origin, direction, entities, lighting=STEADY):
+    distance, key, color, bias, stencil, veils = gather(origin, direction, entities, lighting)
+    color, key = composite(color, key, veils, lighting.order)
     return distance, key, color, bias, stencil
 
 
@@ -316,8 +341,30 @@ def fragment(texture, glow, atlas, cutout, uv, light_uv, lmofs, styles, weights,
             for channel, value in enumerate(color[:3])]
 
 
-SOLID, CUTOUT, LAYERED_SKY, WATER, WATER_BLEND, LIT_WATER, LIT_WATER_BLEND, CUBE_SKY, WINDY_SKY, SKY_MASK, SKYBOX = range(11)
-BLENDS = WATER_BLEND, LIT_WATER_BLEND
+(SOLID, CUTOUT, SOLID_BLEND, CUTOUT_BLEND, LAYERED_SKY, WATER, WATER_BLEND, LIT_WATER, LIT_WATER_BLEND, CUBE_SKY, WINDY_SKY,
+ SKY_MASK) = range(12)
+DISCARD, REPLACE, MIX, SCALE, SUM, FADE = range(6)
+SKY_BIT, VEIL_BIT = 1, 2
+
+
+class Pixel:
+    def __init__(self):
+        self.color, self.depth, self.stencil, self.accum, self.reveal = CLEAR, 0, 0, (0, 0, 0, 0), 1
+
+    def passes(self, state, depth):
+        test, _, equal, *_ = state[1]
+        return not (test and not self.depth <= depth <= 1) and (not equal or self.stencil & equal == equal)
+
+    def merge(self, state, depth, reach, color, alpha=1):
+        mixing, (_, write, _, set_, clear) = state
+        self.depth = depth if write else self.depth
+        self.stencil = (self.stencil | set_) & ~clear
+        weight = alpha * weigh(alpha, reach) / 16 if mixing[1] else 0
+        tint = *(channel / 255 * weight for channel in color), weight
+        self.accum = tuple(a + b for a, b in zip(self.accum, tint)) if mixing[1] == SUM else self.accum
+        self.reveal = self.reveal * (1 - alpha) if mixing[2] == FADE else self.reveal
+        self.color = {DISCARD: lambda: self.color, REPLACE: lambda: color, MIX: lambda: mixed(self.color, color, alpha),
+                      SCALE: lambda: [a * b / 255 for a, b in zip(self.color, color)]}[mixing[0]]()
 
 
 def cube_sample(image, way):
@@ -348,7 +395,7 @@ def sky_fragment(kind, shot, image, front, way):
     return [value * (1 - one - two) + a * one + b * two for value, a, b in zip(base[:3], first, second)]
 
 
-def cover(corners, points, columns, rows, culled=True):
+def cover(corners, points, culled=True):
     (ax, ay, az, aw), (bx, by, bz, bw), (cx, cy, cz, cw) = corners
     edges = cross((bx, by, bw), (cx, cy, cw)), cross((cx, cy, cw), (ax, ay, aw)), cross((ax, ay, aw), (bx, by, bw))
     facing = dot((ax, ay, aw), edges[0])
@@ -360,10 +407,7 @@ def cover(corners, points, columns, rows, culled=True):
         bottom, over = min(ay / aw, by / bw, cy / cw), max(ay / aw, by / bw, cy / cw)
         if high < -1 or low > 1 or over < -1 or bottom > 1:
             return
-    for pixel in ((x, y) for x in columns for y in rows):
-        if pixel not in points:
-            continue
-        x, y = points[pixel]
+    for pixel, (x, y) in points.items():
         if not (low <= x <= high and bottom <= y <= over):
             continue
         weights = [dot(edge, (x, y, 1)) / facing for edge in edges]
@@ -371,7 +415,8 @@ def cover(corners, points, columns, rows, culled=True):
             yield pixel, weights, weights[0] * az + weights[1] * bz + weights[2] * cz
 
 
-def draw_skybox(shot, view, images, points, columns, rows, pixels):
+def draw_skybox(shot, state, images, points, pixels):
+    view = shot["viewproj"]
     for (front, right, top), name in zip(Skybox.SIDES.values(), shot["skybox"]):
         image = images[name]
         size = image[0]
@@ -381,15 +426,14 @@ def draw_skybox(shot, view, images, points, columns, rows, pixels):
             x, y, _, w = (view[row] * x + view[4 + row] * y + view[8 + row] * z for row in range(4))
             corners.append(((x, y, 0, w), ((s + 1) / 2, (1 - t) / 2)))
         for triangle in (corners[:3], corners[1:]):
-            for pixel, weights, _ in cover([corner for corner, _ in triangle], points, columns, rows, False):
-                if pixels[pixel][2] == 1:
+            for pixel, weights, _ in cover([corner for corner, _ in triangle], points, False):
+                if pixels[pixel].passes(state, 0):
                     uv = [sum(weight * place[axis] for weight, (_, place) in zip(weights, triangle)) / sum(weights) for axis in range(2)]
                     color = bilinear(image, *((value * (size - 1) + 0.5) / size for value in uv), True)
                     color = mixed(color[:3], shot["fog"][:3], shot["skyfog"])
-                    pixels[pixel] = [value * 255 for value in color], *pixels[pixel][1:]
+                    pixels[pixel].merge(state, 0, 1, [value * 255 for value in color])
 
 
-SHEER, GHOST = 1, 2
 MD3, MD5, MD5_HEAVY = 1, 2, 3
 
 
@@ -407,8 +451,8 @@ def facing_light(normal, toward):
     return 1 + facing * (13 / 44 if facing < 0 else 1)
 
 
-def draw_mesh(shot, mesh, buffers, images, points, columns, rows, pixels):
-    _, kind, weapon, shape, cutout, image, glow, vertices, indices, joints, verts, first, count, *model = mesh
+def draw_mesh(shot, state, mesh, weapon, buffers, images, points, pixels):
+    kind, _, shape, cutout, image, glow, vertices, indices, joints, verts, first, count, *model = mesh
     world, light, alpha, toward, blend, (*poses, limit, bind) = model[:12], model[12:15], model[15], model[16:19], model[19], model[20:]
     view, data, image, glow = shot["viewproj"], buffers[vertices], images[image], images.get(glow)
     order, corners = unpack_from(f"<{count}H", buffers[indices], first * 2), {}
@@ -428,11 +472,10 @@ def draw_mesh(shot, mesh, buffers, images, points, columns, rows, pixels):
                            *sub(place, shot["origin"])))
     for start in range(0, count, 3):
         triangle = [corners[index] for index in order[start:start + 3]]
-        for pixel, weights, depth in cover([corner for corner, _ in triangle], points, columns, rows, not kind):
-            behind, nearest, stencil = pixels[pixel]
+        for pixel, weights, depth in cover([corner for corner, _ in triangle], points, not kind):
             if weapon:
                 depth = 0.7 + 0.3 * depth
-            if not nearest <= depth <= 1:
+            if not pixels[pixel].passes(state, depth):
                 continue
             total = sum(weights)
             u, v, *lit = (sum(weight * values[slot] for weight, (_, values) in zip(weights, triangle)) / total for slot in range(8))
@@ -444,35 +487,89 @@ def draw_mesh(shot, mesh, buffers, images, points, columns, rows, pixels):
             result = [min(1, value * (1 - veil) + value * lit[channel] * veil + extra[channel]) for channel, value in enumerate(color[:3])]
             if shot["fog"][3]:
                 result = mixed(shot["fog"], result, 2 ** (-shot["fog"][3] * dot(lit[3:], lit[3:])))
-            result = [value * 255 for value in result]
-            if kind:
-                result = mixed(behind, result, alpha * (color[3] if shape == MD3 else 1))
-            pixels[pixel] = result, nearest if kind == GHOST else depth, stencil
+            pixels[pixel].merge(state, depth, 1 / total, [value * 255 for value in result], alpha * (color[3] if shape == MD3 else 1))
+
+
+def project(view, place):
+    return [view[row] * place[0] + view[4 + row] * place[1] + view[8 + row] * place[2] + view[12 + row] for row in range(4)]
+
+
+def fogged(shot, color, place):
+    way = sub(place, shot["origin"])
+    return mixed(shot["fog"], color, 2 ** (-shot["fog"][3] * dot(way, way))) if shot["fog"][3] else color
+
+
+def draw_sprites(shot, state, sprites, points, pixels):
+    image, decal, corners = sprites
+    width, height = shot["rect"][2:]
+    for start in range(0, len(corners), 4):
+        for order in ((0, 1, 2), (0, 2, 3)):
+            triangle = [corners[start + index] for index in order]
+            flat_ = [(x / w, y / w, z / w) for x, y, z, w in (project(shot["viewproj"], corner) for corner in triangle)]
+            normal = cross(sub(flat_[1], flat_[0]), sub(flat_[2], flat_[0]))
+            slope = max(abs(normal[0]) * 2 / width, abs(normal[1]) * 2 / height) / abs(normal[2])
+            bias = decal * (slope + 2 ** (floor(log2(max(z for *_, z in flat_))) - 23))
+            for pixel, weights, depth in cover([project(shot["viewproj"], corner) for corner in triangle], points):
+                total = sum(weights)
+                *place, u, v = (sum(weight * corner[slot] for weight, corner in zip(weights, triangle)) / total for slot in range(5))
+                color = bilinear(image, u, v, True)
+                if color[3] >= 0.666 and pixels[pixel].passes(state, depth + bias):
+                    pixels[pixel].merge(state, depth + bias, 1 / total, [value * 255 for value in fogged(shot, color[:3], place)])
+
+
+def draw_particles(shot, state, batch, points, pixels):
+    size, particles = batch
+    slopes, spots = [tan(radians(fov / 2)) for fov in shot["fov"]], shot["rect"][2:]
+    for *place, red, green, blue, alpha in particles:
+        x, y, z, w = project(shot["viewproj"], place)
+        if not 0 <= z <= w:
+            continue
+        spread = [size * max(1 + w * 0.004, 1.08) / slope for slope in slopes]
+        tint = [value * 255 for value in fogged(shot, (red / 255, green / 255, blue / 255), place)]
+        for pixel, (across, down) in points.items():
+            u, v = (across * w - x) / spread[0], (down * w - y) / spread[1]
+            if max(abs(u), abs(v)) > 1 or not pixels[pixel].passes(state, z / w):
+                continue
+            radius = (u * u + v * v) ** 0.5
+            blur = sum(abs(((u + step * 2 * w / spread[0] / spots[0] * (1 - axis)) ** 2 + (v + step * 2 * w / spread[1] / spots[1] * axis) ** 2) ** 0.5
+                           - radius) for axis, step in ((0, 1), (1, 1)))
+            veiled, round_ = state[0][1] == SUM, state[0][0] != REPLACE
+            coverage = min(max((1 - radius) / blur, 0), 1) * alpha / 255 * (0.9 if veiled else 1) if round_ else 1
+            pixels[pixel].merge(state, z / w, w, tint, coverage)
 
 
 def rasterize(path, shot, scene, wanted):
     view = shot["viewproj"]
     left, top, width, height = shot["rect"]
     points = {(x, y): ((x - left + 0.5) / width * 2 - 1, 1 - (y - top + 0.5) / height * 2) for x, y in wanted}
-    pixels = dict.fromkeys(points, (CLEAR, 0, 0))
+    pixels, weapon = {pixel: Pixel() for pixel in points}, False
     lights, styles, cells = shot.get("lights", ()), shot.get("styles", STEADY.styles), array("I")
     if lights:
         cells.frombytes(path.with_name(f"{path.name}.clusters").read_bytes())
     indices = array("I", path.with_name(f"{path.name}.indices").read_bytes())
-    columns, rows = sorted({x for x, _ in points}), sorted({y for _, y in points})
     images = {int(name): (*size, path.with_name(f"{path.name}.texture{name}").read_bytes())
               for name, size in shot["sizes"].items() if int(name)}
-    meshes = [*shot["meshes"]]
-    buffers = {name: path.with_name(f"{path.name}.mesh{name}").read_bytes() for name in {name for mesh in meshes for name in mesh[7:9]}}
-
-    def draw_meshes(number):
-        while meshes and meshes[0][0] <= number:
-            draw_mesh(shot, meshes.pop(0), buffers, images, points, columns, rows, pixels)
-
-    for number, (texture, glow, _, first, count, kind, alpha, bias, *world) in enumerate(shot["draws"]):
-        draw_meshes(number)
-        if shot["skybox"][0] and number == shot["before"]:
-            draw_skybox(shot, view, images, points, columns, rows, pixels)
+    buffers = {name: path.with_name(f"{path.name}.mesh{name}").read_bytes() for name in {name for mesh in shot["meshes"] for name in mesh[6:8]}}
+    for step, number, _, *state in shot["order"]:
+        if step == "weapon":
+            weapon = True
+        elif step == "resolve":
+            for pixel in pixels.values():
+                if pixel.passes(state, 0):
+                    *tint, total = pixel.accum
+                    pixel.merge(state, 0, 1, [min(value / max(total, 1e-6), 1) * 255 for value in tint], 1 - pixel.reveal)
+        elif step == "skybox":
+            draw_skybox(shot, state, images, points, pixels)
+        elif step == "model":
+            draw_mesh(shot, state, shot["meshes"][number], weapon, buffers, images, points, pixels)
+        elif step == "sprites":
+            image, *sprites = shot["sprites"][number]
+            draw_sprites(shot, state, (images[image], *sprites), points, pixels)
+        elif step == "particles":
+            draw_particles(shot, state, shot["points"][number], points, pixels)
+        if step != "brush":
+            continue
+        texture, glow, _, first, count, kind, alpha, bias, *world = shot["draws"][number]
         moved, places = {}, {}
         image, shine = images[texture], images.get(glow)
         for start in range(first, first + count, 3):
@@ -486,9 +583,8 @@ def rasterize(path, shot, scene, wanted):
                     moved[index] = [view[row] * x + view[4 + row] * y + view[8 + row] * z + view[12 + row]
                                     for row in range(4)]
                     moved[index][2] += bias * (kind < LAYERED_SKY or WATER <= kind <= LIT_WATER_BLEND)
-            for pixel, weights, depth in cover([moved[index] for index in corners], points, columns, rows):
-                behind, nearest, stencil = pixels[pixel]
-                if not nearest <= depth <= 1:
+            for pixel, weights, depth in cover([moved[index] for index in corners], points):
+                if not pixels[pixel].passes(state, depth):
                     continue
                 total = sum(weights)
                 vertices = [scene["vertices"][index] for index in corners]
@@ -496,11 +592,11 @@ def rasterize(path, shot, scene, wanted):
                 place = [sum(weight * places[index][axis] for weight, index in zip(weights, corners)) / total for axis in range(3)]
                 way = sub(place, shot["origin"])
                 if kind == SKY_MASK:
-                    pixels[pixel] = behind, depth, 1
+                    pixels[pixel].merge(state, depth, 1 / total, CLEAR)
                     continue
                 if kind in (LAYERED_SKY, CUBE_SKY, WINDY_SKY):
                     color = mixed(sky_fragment(kind, shot, image, shine, way), shot["fog"][:3], shot["skyfog"])
-                    pixels[pixel] = [value * 255 for value in color], depth, stencil
+                    pixels[pixel].merge(state, depth, 1 / total, [value * 255 for value in color])
                     continue
                 corner, *others = (places[index] for index in corners)
                 normal = cross(*(sub(other, corner) for other in others))
@@ -515,17 +611,13 @@ def rasterize(path, shot, scene, wanted):
                 if kind >= WATER:
                     uv = [uv[axis] * 2 + 0.125 * sin(uv[1 - axis] * 2 * pi + shot["clock"]) for axis in range(2)]
                 color = bilinear(image, *uv, True)[:3] if kind in (WATER, WATER_BLEND) else fragment(
-                    image, shine, scene["atlas"], kind == CUTOUT, uv, light_uv, *vertices[0][7:], styles, light_up)
+                    image, shine, scene["atlas"], kind in (CUTOUT, CUTOUT_BLEND), uv, light_uv, *vertices[0][7:], styles, light_up)
                 if not color:
                     continue
                 if shot["fog"][3]:
                     color = mixed(shot["fog"], color, 2 ** (-shot["fog"][3] * dot(way, way)))
-                color = [value * 255 for value in color[:3]]
-                pixels[pixel] = (mixed(behind, color, alpha), nearest, stencil) if kind in BLENDS else (color, depth, stencil)
-    if shot["skybox"][0] and shot["before"] == len(shot["draws"]):
-        draw_skybox(shot, view, images, points, columns, rows, pixels)
-    draw_meshes(len(shot["draws"]))
-    return pixels
+                pixels[pixel].merge(state, depth, 1 / total, [value * 255 for value in color[:3]], alpha)
+    return {place: (pixel.color, pixel.depth, pixel.stencil) for place, pixel in pixels.items()}
 
 
 def read(path, shot):

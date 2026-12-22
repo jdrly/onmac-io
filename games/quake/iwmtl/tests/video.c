@@ -66,7 +66,7 @@ static void resize(void)
     unsigned live = iw.live;
     SDL_SetWindowSize(VID_GetWindow(), 900, 640);
     run(1);
-    check(sized() && iw.live == live + 2, "resize in flight");
+    check(sized() && iw.live == live + 1, "resize in flight");
     run(SETTLE);
     check(iw.live == live && !iw.errors, "resize");
 }
