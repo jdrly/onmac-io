@@ -3800,6 +3800,11 @@ ALLOW
     }
   ' "$tmp_allow" "$src_cfg" >"$tmp_extract" || { rm -f "$tmp_allow" "$tmp_extract"; die "Could not read the player config."; }
   rm -f "$tmp_allow"
+  if [[ ! -s "$tmp_extract" ]]; then
+    rm -f "$tmp_extract"
+    say "nothing to sync: baseq3/q3config.cfg has no binds or syncable settings"
+    return 0
+  fi
 
   for m in "${targets[@]}"; do
     dst_dir="$Q3N_HOME/$m"

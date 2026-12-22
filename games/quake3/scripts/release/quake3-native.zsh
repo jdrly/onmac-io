@@ -56,6 +56,7 @@ PUBLIC_NEED=(
   patches/quake3e/0003-sdl3-platform.patch
   patches/quake3e/0004-macos-platform.patch
   patches/quake3e/0005-q3mac-defaults.patch
+  patches/quake3e/0006-sv-master-writable.patch
   tests/q3vm/vmtest.c
   ../shared/applauncher/LICENSE
   ../shared/applauncher/applauncher.c
