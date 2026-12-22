@@ -245,6 +245,7 @@ FAULTS = {
     "vert": ("vert 2", "vert 3", None, "vertex index 3 out of bounds"),
     "no_tris": ("numtris 1", "numtris 0", None, "bad triangle count"),
     "many_tris": ("numtris 1", "numtris 1431655766", None, "bad triangle count"),
+    "all_tris": (None, "", "", "bad triangle count"),
     "tri": ("tri 0", "tri 1", None, "triangle index 1 out of bounds"),
     "corner": ("tri 0 0 1 2", "tri 0 0 1 3", None, "vertex index 3 out of bounds"),
     "many_weights": ("numweights 4", "numweights 768614336404564651", None, "bad weight count"),
@@ -267,6 +268,9 @@ FAULTS = {
     "pose": (None, "frame 1", "frame 2", "invalid pose index 2"),
     "many_values": (None, "Components 2", "Components 4000000000", "is truncated"),
     "many_moves": (None, "numJoints 2", "numJoints 1000000", "is truncated"),
+    "repeated_pose": (None, "frame 1", "frame 0", "pose 0 is repeated"),
+    "anim_word": (None, '"arm"\t0', '"arm"\tx', BAD),
+    "few_fields": (None, "0 36 0", "0 36", BAD),
     "few_values": (None, "\t30 ", "\t", BAD),
     "flags": (None, "0 36 0", "0 100 0", "unsupported flags"),
     "offset": (None, "0 36 0", "0 36 3", "bad offset"),
@@ -301,12 +305,14 @@ for name, (old, changed, moved, _) in FAULTS.items():
         if ANIM.count(changed) < 1:
             sys.exit(f"{name}: nothing to break")
         anim = ANIM.replace(changed, moved, 1)
+    if name == "all_tris":
+        mesh = mesh.replace("numMeshes 1", "numMeshes 200") + "mesh { shader a numverts 1 numtris 90000 numweights 1 }\n" * 199 + "//" + "x" * 1000000
     files |= {f"progs/{name}.mdl": classic, f"progs/{name}.md5mesh": mesh.encode()}
     if name != "no_anim":
         files[f"progs/{name}.md5anim"] = anim.encode()
 mod = {"progs/old.mdl": classic, "progs/new.md5mesh": other.mesh(), "progs/new.md5anim": other.anim()}
 
-steps, jobs = [], {}
+steps, jobs = ["developer 1"], {}
 
 
 def step(text):
@@ -371,7 +377,7 @@ with tempfile.TemporaryDirectory(dir=build_dir) as temp:
         else:
             expect_kind(report[index], shot, kind, path)
     data = (base / "first.vertices").read_bytes()
-    places = report[0]["places"]
+    places = report[1]["places"]
     matrices = [*iter_unpack("<12f", data[places:])]
     for frame, wanted in enumerate(HINGED):
         for vertex, spot in zip(iter_unpack(VERTEX[4], data[:3 * STRIDE[4]]), wanted, strict=True):
@@ -382,6 +388,8 @@ with tempfile.TemporaryDirectory(dir=build_dir) as temp:
             sys.exit(f"reloading leaked resources: {live}")
     if live["again0"] != live["restarted"]:
         sys.exit(f"vid_restart leaked resources: {live}")
+    if "progs/ogre.mdl uses up to 12 influences per vertex" not in output:
+        sys.exit("no warning about dropped influences")
     lines = output.splitlines()
     for name, (*_, message) in FAULTS.items():
         if not any(f"progs/{name}." in line and message in line for line in lines):
