@@ -12,11 +12,12 @@ typedef struct {
 typedef struct {
     unsigned vertices, indices, commands, surfaces, lightmap, stream, draws;
     unsigned cleared, marked, instance_count, call_count, texture_count;
-    size_t vis, instances, calls, materials;
-    unsigned marks;
+    size_t lights, vis, instances, calls, materials;
+    unsigned marks, clusters, light_count;
     qboolean batched;
     const unsigned *textures;
     const iw_cull *cull;
+    const float (*places)[4];
 } gpu_brushes;
 
 void GPU_Init(SDL_Window *window);
@@ -24,6 +25,7 @@ void GPU_Shutdown(void);
 qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int height);
 void *GPU_CreateBuffer(unsigned index, iw_resource type, size_t size, const void *data);
 qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int height, int layers, int levels);
+qboolean GPU_CreateClusters(unsigned index);
 void GPU_WriteTexture(unsigned index, int layer, int level, int width, int height, const void *rgba);
 void GPU_ReadTexture(unsigned index, int layer, int level, int width, int height, void *rgba);
 void GPU_CreateSampler(unsigned key);

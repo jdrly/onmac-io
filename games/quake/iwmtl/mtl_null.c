@@ -92,6 +92,12 @@ qboolean GPU_CreateTexture(unsigned index, iw_resource type, int width, int heig
     return objects[index].data != NULL;
 }
 
+qboolean GPU_CreateClusters(unsigned index)
+{
+    create(index, IW_CLUSTERS, IW_CLUSTERS_X * IW_CLUSTERS_Y * IW_CLUSTERS_Z * 2 * sizeof(uint32_t));
+    return objects[index].data != NULL;
+}
+
 void GPU_WriteTexture(unsigned index, int layer, int level, int width, int height, const void *rgba)
 {
     expect(!objects[index].busy && (size_t)width * height * 4 == level_size(index, level));
@@ -221,11 +227,45 @@ static void cull_mark(const gpu_brushes *b, unsigned id)
     }
 }
 
+static void cluster_lights(const gpu_brushes *b)
+{
+    const gpulightbuffer_t *frame = (const gpulightbuffer_t *)(objects[b->stream].data + b->lights);
+    expect(frame->numlights == b->light_count && !objects[b->clusters].busy);
+    uint32_t *cell = contents(b->clusters, IW_CLUSTERS, 1);
+    for (unsigned i = 0; i < frame->numlights; ++i)
+        expect(frame->lights[i].radius == b->places[i][3]);
+    for (int z = 0; z < IW_CLUSTERS_Z; ++z) {
+        float nearest = exp2f((z - frame->zlogbias) / frame->zlogscale);
+        float farthest = exp2f((z + 1 - frame->zlogbias) / frame->zlogscale);
+        for (int id = 0; id < IW_CLUSTERS_X * IW_CLUSTERS_Y; ++id, cell += 2) {
+            const int xy[] = {id % IW_CLUSTERS_X, id / IW_CLUSTERS_X}, tiles[] = {IW_CLUSTERS_X, IW_CLUSTERS_Y};
+            float mins[3] = {0, 0, nearest}, maxs[3] = {0, 0, farthest};
+            for (int axis = 0; axis < 2; ++axis) {
+                float low = ((float)xy[axis] / tiles[axis] * 2 - 1) * frame->slopes[axis];
+                float high = ((float)(xy[axis] + 1) / tiles[axis] * 2 - 1) * frame->slopes[axis];
+                mins[axis] = q_min(low * nearest, low * farthest);
+                maxs[axis] = q_max(high * nearest, high * farthest);
+            }
+            cell[0] = cell[1] = 0;
+            for (unsigned i = 0; i < frame->numlights; ++i) {
+                const float *light = b->places[i];
+                float outside = 0;
+                for (int axis = 0; axis < 3; ++axis) {
+                    float distance = q_max(q_max(mins[axis] - light[axis], light[axis] - maxs[axis]), 0);
+                    outside += distance * distance;
+                }
+                if (outside < light[3] * light[3])
+                    cell[i >> 5] |= 1u << (i & 31);
+            }
+        }
+    }
+}
+
 void GPU_PrepareBrushes(const gpu_brushes *b)
 {
-    expect(!passing && b->vis < b->instances && b->instances < b->calls && b->calls < b->materials &&
+    expect(!passing && !(b->lights & 255) && b->lights < b->vis && b->vis < b->instances && b->instances < b->calls && b->calls < b->materials &&
         b->materials <= objects[b->stream].size);
-    record(b->stream, b->vis, b->materials - b->vis + (b->batched ? b->call_count * sizeof(gpu_material) : 0));
+    record(b->stream, b->lights, b->materials - b->lights + (b->batched ? b->call_count * sizeof(gpu_material) : 0));
     bmodel_draw_indirect_t *commands = contents(b->commands, IW_STORAGE, b->cleared * sizeof(*commands));
     contents(b->vertices, IW_VERTICES, sizeof(glvert_t));
     contents(b->indices, IW_INDICES, sizeof(uint32_t));
@@ -238,6 +278,8 @@ void GPU_PrepareBrushes(const gpu_brushes *b)
         for (unsigned i = b->marked; i--;)
             cull_mark(b, i);
     }
+    if (b->light_count)
+        cluster_lights(b);
     const iw_call *calls = (const iw_call *)(objects[b->stream].data + b->calls);
     for (unsigned i = 0; i < b->call_count; ++i) {
         expect((calls[i].command + (size_t)1) * sizeof(*commands) <= objects[b->commands].size);
@@ -259,11 +301,15 @@ void GPU_BindBrushes(const gpu_brushes *b)
 {
     expect(viewing);
     contents(b->lightmap, IW_TEXTURE, 1);
+    contents(b->clusters, IW_CLUSTERS, 1);
+    qboolean resident = !b->batched;
     for (unsigned i = 0; b->batched && i < b->texture_count; ++i) {
-        contents(b->textures[i], IW_TEXTURE, 1);
+        resident |= b->textures[i] == b->clusters;
+        contents(b->textures[i], b->textures[i] == b->clusters ? IW_CLUSTERS : IW_TEXTURE, 1);
         for (unsigned j = 0; j < i; ++j)
             expect(b->textures[i] != b->textures[j]);
     }
+    expect(resident);
 }
 
 static void draw_brush(const gpu_brushes *b, unsigned id, unsigned image, unsigned glow, unsigned sampler, qboolean cutout)

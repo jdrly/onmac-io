@@ -4,7 +4,7 @@
 typedef enum {
     IW_WORLD_SOLID, IW_WORLD_CUTOUT, IW_BATCH_SOLID, IW_BATCH_CUTOUT, IW_GUI_ALPHA, IW_GUI_MULTIPLY, IW_PRESENT, IW_PIPELINES
 } iw_pipeline;
-typedef enum { IW_CLEAR_INDIRECT, IW_CULL_MARK, IW_GATHER_INDIRECT, IW_GATHER_BATCH, IW_KERNELS } iw_kernel;
+typedef enum { IW_CLEAR_INDIRECT, IW_CULL_MARK, IW_GATHER_INDIRECT, IW_GATHER_BATCH, IW_CLUSTER_LIGHTS, IW_KERNELS } iw_kernel;
 
 static const MTLPixelFormat iw_color_format = MTLPixelFormatRGB10A2Unorm;
 static const MTLPixelFormat iw_depth_format = MTLPixelFormatDepth32Float_Stencil8;

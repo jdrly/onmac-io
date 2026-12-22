@@ -29,6 +29,7 @@ static struct {
     uint32_t handle;
     unsigned count;
 } outputs[IW_FRAMES];
+static uint32_t clusters[IW_FRAMES];
 static gpu_brushes brushes;
 static struct {
     unsigned image, glow, sampler;
@@ -210,10 +211,10 @@ void IW_SetSampler(uint32_t handle, unsigned key)
     s->sampler = key;
 }
 
-static unsigned reserve(size_t size, size_t *offset, byte **data)
+static unsigned reserve(size_t size, size_t alignment, size_t *offset, byte **data)
 {
     unsigned ring = frame % IW_FRAMES;
-    size_t end = (*offset = (iw.streamed + 15) & ~(size_t)15) + size;
+    size_t end = (*offset = (iw.streamed + alignment - 1) & ~(alignment - 1)) + size;
     if (end > streams[ring].size) {
         IW_Release(streams[ring].handle);
         if (end > stream_size) {
@@ -266,6 +267,9 @@ void IW_Shutdown(void)
         IW_Release(streams[ring].handle);
     memset(streams, 0, sizeof(streams));
     release_outputs();
+    for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
+        IW_Release(clusters[ring]);
+    memset(clusters, 0, sizeof(clusters));
     free(skins);
     free(textures);
     skins = NULL;
@@ -371,6 +375,18 @@ static unsigned output(unsigned count)
     return index;
 }
 
+static slot *cluster_map(void)
+{
+    uint32_t *handle = &clusters[frame % IW_FRAMES];
+    if (!*handle) {
+        unsigned index = allocate(IW_CLUSTERS);
+        if (!GPU_CreateClusters(index))
+            Sys_Error("iwmtl: could not create a light cluster texture");
+        *handle = resources[index].handle;
+    }
+    return use(iw.clusters = *handle, IW_CLUSTERS);
+}
+
 static void list(slot *s)
 {
     if (s->listed != frame)
@@ -386,7 +402,8 @@ void IW_PrepareBrushes(const iw_brushes *b)
     unsigned count = commands ? commands->size / sizeof(bmodel_draw_indirect_t) : 0;
     if (!iw.in_frame || iw.in_pass || brushes.call_count || !vertices || !indices || !count || !lightmap ||
         (b->marks && !(marks && surfaces && b->cleared)) || b->cleared > count || !b->vis || !b->vis_size || !b->instances ||
-        !b->instance_count || !b->calls || !b->skins || !b->call_count) {
+        !b->instance_count || !b->calls || !b->skins || !b->call_count || !b->lights || b->lights->numlights > IW_LIGHTS ||
+        (b->lights->numlights && !b->places)) {
         ++iw.errors;
         return;
     }
@@ -402,33 +419,38 @@ void IW_PrepareBrushes(const iw_brushes *b)
     if (b->call_count > skin_count) {
         skin_count = b->call_count + b->call_count / 2;
         skins = realloc(skins, skin_count * sizeof(*skins));
-        textures = realloc(textures, (skin_count * 2 + 1) * sizeof(*textures));
+        textures = realloc(textures, (skin_count * 2 + 2) * sizeof(*textures));
         if (!skins || !textures)
             Sys_Error("iwmtl: out of memory on %u brush calls", b->call_count);
     }
 
     size_t size = 0, start;
     byte *data;
+    slot *map = cluster_map();
     brushes = (gpu_brushes){
         .vertices = vertices - resources, .indices = indices - resources, .commands = commands - resources,
         .surfaces = marks ? surfaces - resources : 0, .marks = marks ? marks - resources : 0,
         .lightmap = lightmap - resources, .draws = output(b->call_count), .cleared = b->cleared,
         .marked = marks ? marks->size / sizeof(bmodel_gpu_marksurf_t) : 0, .instance_count = b->instance_count,
         .call_count = b->call_count, .batched = batching, .textures = textures,
-        .cull = &b->cull,
+        .cull = &b->cull, .clusters = map - resources, .light_count = b->lights->numlights, .places = b->places,
     };
+    brushes.lights = place(&size, sizeof(*b->lights));
     brushes.vis = place(&size, b->vis_size);
     brushes.instances = place(&size, b->instance_count * sizeof(*b->instances));
     brushes.calls = place(&size, b->call_count * sizeof(*b->calls));
     brushes.materials = place(&size, batching ? b->call_count * sizeof(gpu_material) : 0);
-    brushes.stream = reserve(size, &start, &data);
+    brushes.stream = reserve(size, 256, &start, &data);
+    memcpy(data + brushes.lights, b->lights, offsetof(gpulightbuffer_t, lights) + brushes.light_count * sizeof(gpulight_t));
     memcpy(data + brushes.vis, b->vis, b->vis_size);
     memcpy(data + brushes.instances, b->instances, b->instance_count * sizeof(*b->instances));
     memcpy(data + brushes.calls, b->calls, b->call_count * sizeof(*b->calls));
     gpu_material *materials = (gpu_material *)(data + brushes.materials);
     uint64_t light = batching ? GPU_TextureID(brushes.lightmap) : 0;
-    if (batching)
+    if (batching) {
         list(lightmap);
+        list(map);
+    }
     for (unsigned i = 0; i < b->call_count; ++i) {
         slot *image = &resources[b->skins[i].image % IW_RESOURCES];
         slot *glow = b->skins[i].glow ? &resources[b->skins[i].glow % IW_RESOURCES] : image;
@@ -443,12 +465,14 @@ void IW_PrepareBrushes(const iw_brushes *b)
             skins[i].sampler = image->sampler;
         }
     }
+    brushes.lights += start;
     brushes.vis += start;
     brushes.instances += start;
     brushes.calls += start;
     brushes.materials += start;
     GPU_PrepareBrushes(&brushes);
     brushes.cull = NULL;
+    brushes.places = NULL;
 }
 
 void IW_DrawBrushes(qboolean cutout, unsigned first, unsigned count)
@@ -503,7 +527,7 @@ void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices,
     }
     size_t offset, size = count * 4 * sizeof(*vertices);
     byte *data;
-    unsigned buffer = reserve(size, &offset, &data);
+    unsigned buffer = reserve(size, 16, &offset, &data);
     memcpy(data, vertices, size);
     s->used = frame;
     begin_pass();

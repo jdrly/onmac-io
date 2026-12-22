@@ -56,7 +56,8 @@ id<MTLComputePipelineState> IW_Kernel(id<MTLLibrary> library, iw_kernel which,
     case IW_CLEAR_INDIRECT: function = [library newFunctionWithName:@"clear_indirect"]; break;
     case IW_CULL_MARK: function = [library newFunctionWithName:@"cull_mark"]; break;
     case IW_GATHER_INDIRECT: function = [library newFunctionWithName:@"gather_indirect"]; break;
-    default: function = [library newFunctionWithName:@"gather_batch"]; break;
+    case IW_GATHER_BATCH: function = [library newFunctionWithName:@"gather_batch"]; break;
+    default: function = [library newFunctionWithName:@"cluster_lights"]; break;
     }
     NSError *error = nil;
     MTLPipelineOption options = reflection ? MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo : 0;

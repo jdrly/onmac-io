@@ -3,6 +3,7 @@
 
 void prepare(void) { metal_store_depth = true; }
 const void *contents(uint32_t handle, size_t *size) { return Metal_Contents(handle, size); }
+qboolean read_clusters(uint32_t handle, void *cells) { return Metal_ReadClusters(handle, cells); }
 double gpu_time(void) { return metal_gpu_time; }
 void keep_depth(qboolean keep) { metal_store_depth = keep; }
 

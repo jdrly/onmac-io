@@ -17,12 +17,13 @@ zsh scripts/iw-metal.zsh video
 zsh scripts/iw-metal.zsh resources
 zsh scripts/iw-metal.zsh world
 zsh scripts/iw-metal.zsh cull
+zsh scripts/iw-metal.zsh lights
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the opaque [world](#world) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world and visibility patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the opaque [world](#world) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility and lighting patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -65,7 +66,7 @@ The patched `r_brush.c` packs the lightmaps and builds one vertex and one index 
 - Loading a map clears the static entities' leaf lists and replaces all buffers. The old ones live until the last frame that used them has finished.
 - The loader writes the index, surface, mark and command buffers in place instead of filling a copy first.
 - I add a texture's glowing texels on top of the lit image, for cutouts too.
-- Every light style has its full brightness. I do not draw dynamic lights, sky, liquids, fog or translucent entities yet, and I ignore `r_scale`.
+- I do not draw sky, liquids, fog or translucent entities yet, and I ignore `r_scale`.
 
 I test this with `world`. [`bsp.py`](tests/bsp.py) generates a room, a map with more than 65,536 vertices and 26 broken variants in each format, and the host loop loads and unloads them. I trace rays through the generated geometry to predict the color and depth of sampled pixels: winding, culling, draw order, atlas seams, light styles, fullbright texels, cutouts and turned submodels. On macOS I compare the pixels of the off-screen frame with Metal API validation on. On Linux I compare every uploaded vertex, index, luxel, mark and command, and rasterize the recorded draws in Python to compare the same pixels.
 
@@ -86,6 +87,20 @@ The CPU never reads a count back. The kernels and the vertex stage of all frames
 - I keep the batched path off and without a setting until measurements on a real GPU show that it is faster. The tests draw every view with both.
 
 I test this with `cull`. [`cull.py`](tests/cull.py) works out in Python which faces each view must draw: leaf visibility, water boundaries, sky leaves, `r_novis`, maps without visibility data, views that see nothing, and standing and moving submodels. I compare the counts, triangles, materials and instances of both paths with that, and on macOS also the color and depth of every pixel between the paths. I then draw a scene with 368 calls and print how many commands each path encodes and, on macOS, the CPU and GPU time per frame. `test` runs the same kernels on Linux with stale frame counters, zero calls, buffer growth and invalid input.
+
+## Lighting
+
+The patched `gl_rlight.c` works out the brightness of all 64 light styles and the list of dynamic lights in view every frame. I send both to the GPU and never touch the lightmaps after the map has loaded.
+
+- The vertex stage looks up a face's light styles and the fragment stage blends up to four baked layers with them. `r_lerplightstyles`, `r_flatlightstyles` and `r_dynamic` work as upstream.
+- The `cluster_lights` kernel splits the view into 32 by 16 by 32 cells and stores a mask of the lights that reach each cell in an `RG32Uint` texture. A pixel reads the mask of its cell and adds only those lights. As upstream, a dynamic light brightens a surface up to the level the lightmap could reach.
+- The kernel shares the encoder of the visibility kernels. Without a light in view I do not run it, and the fragment stage neither waits for it nor looks anything up.
+- Every frame in flight has its own cell texture, so a frame never waits for the pixels of the one before.
+- I derive surface normals from positions relative to the eye, which keeps them precise far from the map's origin, and only for pixels in a cell with a light.
+- Glowing texels ignore all lights. With `gl_fullbrights 0` they are lit like the rest of the texture.
+- `R_LightPoint` samples the lightmap below an entity as upstream. Nothing calls it until I draw alias models.
+
+I test this with `lights`: style values at fixed times, and scenes with no light, overlapping, culled, moving, fading and expired lights, 64 lights at once, faces with one to four styles, turned submodels, a smaller tilted view, map switches and a `vid_restart`. Python works out the light list, the mask of every cell and the color of sampled pixels. I read three frames back that were in flight together, and require that no texture is written while the lights change. On macOS I compare the GPU's cells and pixels on both draw paths and print the frame time with 0, 8 and 64 lights. `test` compares hand-computed cells on Linux.
 
 ## Managed profiles
 

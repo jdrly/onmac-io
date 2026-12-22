@@ -2,7 +2,7 @@
 #include "world.h"
 #include "../gpu.h"
 
-enum { SETTLE = 8, SPAWN = 100, PLACED = 8, ROUNDS = 7, WARM = 6, SAMPLES = 40 };
+enum { SETTLE = 8, SPAWN = 100, PLACED = 8, ROUNDS = 7, WARM = 6, SAMPLES = 40, CELLS = IW_CLUSTERS_X * IW_CLUSTERS_Y * IW_CLUSTERS_Z * 2 };
 
 extern int *cl_efrags;
 static edict_t *placed[PLACED];
@@ -23,8 +23,8 @@ static qboolean spawned(void)
 
 static void report(FILE *json)
 {
-    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d",
-        iw.live, iw.errors, iw.brushes, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned());
+    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d,\"writes\":%u,\"time\":%.17g",
+        iw.live, iw.errors, iw.brushes, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned(), iw.writes, cl.time);
 }
 
 static int find_model(const char *name)
@@ -172,6 +172,128 @@ static void report_view(FILE *json)
         view->vrect.height, vid.width, vid.height);
 }
 
+static dlight_t *light(const char *step)
+{
+    int key;
+    vec3_t origin, color;
+    float radius, minlight, life, decay;
+    if (sscanf(step, "%d %f %f %f %f %f %f %f %f %f %f", &key, &origin[0], &origin[1], &origin[2], &radius, &color[0],
+            &color[1], &color[2], &minlight, &life, &decay) != 11)
+        Sys_Error("bad step: %s", step);
+    dlight_t *dl = CL_AllocDlight(key);
+    VectorCopy(origin, dl->origin);
+    VectorCopy(color, dl->color);
+    dl->radius = radius;
+    dl->minlight = minlight;
+    dl->die = cl.time + life;
+    dl->decay = decay;
+    return dl;
+}
+
+static void set_style(const char *step)
+{
+    int style = atoi(step);
+    const char *map = strchr(step, ' ');
+    MSG_WriteByte(&sv.reliable_datagram, svc_lightstyle);
+    MSG_WriteByte(&sv.reliable_datagram, style);
+    MSG_WriteString(&sv.reliable_datagram, map ? map + 1 : "");
+    run(1);
+}
+
+static void report_lights(FILE *json)
+{
+    fprintf(json, ",\"styles\":[%.9g", r_lightbuffer.lightstyles[0]);
+    for (int i = 1; i < IW_STYLES; ++i)
+        fprintf(json, ",%.9g", r_lightbuffer.lightstyles[i]);
+    fprintf(json, "],\"lights\":[");
+    for (unsigned i = 0; i < r_lightbuffer.numlights; ++i) {
+        const gpulight_t *l = &r_lightbuffer.lights[i];
+        fprintf(json, "%s[%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g]", i ? "," : "", l->pos[0], l->pos[1], l->pos[2],
+            l->radius, l->color[0], l->color[1], l->color[2], l->minlight);
+    }
+    fprintf(json, "],\"tiles\":[%.9g,%.9g,%.9g,%.9g],\"zlog\":[%.9g,%.9g]", r_lightbuffer.tiles[0], r_lightbuffer.tiles[1],
+        r_lightbuffer.tiles[2], r_lightbuffer.tiles[3], r_lightbuffer.zlogscale, r_lightbuffer.zlogbias);
+}
+
+static qboolean write_clusters(const char *name, uint32_t handle)
+{
+    static uint32_t cells[CELLS];
+    if (!read_clusters(handle, cells))
+        return false;
+    COM_WriteFile(va("%s.clusters", name), cells, sizeof(cells));
+    return true;
+}
+
+static qboolean shoot_lights(FILE *json, const char *name)
+{
+    run(1);
+    report(json);
+    report_view(json);
+    report_lights(json);
+    write_resource(name, "indices", gl_bmodel_ibo);
+    return capture(json, name) && (!r_lightbuffer.numlights || write_clusters(name, iw.clusters));
+}
+
+static qboolean burst(FILE *json, const char *step)
+{
+    char name[MAX_QPATH], frame[MAX_QPATH];
+    uint32_t handles[IW_FRAMES];
+    int used;
+    vec3_t move;
+    if (sscanf(step, "%63s %f %f %f %n", name, &move[0], &move[1], &move[2], &used) != 4)
+        Sys_Error("bad step: %s", step);
+    dlight_t *dl = light(step + used);
+    fprintf(json, "\"frames\":[");
+    for (int i = 0; i < IW_FRAMES; ++i) {
+        run(1);
+        handles[i] = iw.clusters;
+        fprintf(json, "%s{\"time\":%.17g", i ? "," : "", cl.time);
+        report_lights(json);
+        fprintf(json, "}");
+        if (i < IW_FRAMES - 1)
+            VectorAdd(dl->origin, move, dl->origin);
+    }
+    fprintf(json, "],");
+    report(json);
+    report_view(json);
+    report_lights(json);
+    write_resource(name, "indices", gl_bmodel_ibo);
+    for (int i = 0; i < IW_FRAMES; ++i) {
+        q_snprintf(frame, sizeof(frame), "%s_%d", name, i);
+        if (!write_clusters(frame, handles[i]))
+            return false;
+    }
+    return capture(json, name) && write_clusters(name, iw.clusters);
+}
+
+static void tick(FILE *json, double time)
+{
+    double now = cl.time;
+    cl.time = time;
+    R_AnimateLight();
+    cl.time = now;
+    report(json);
+    report_lights(json);
+}
+
+static void sample(FILE *json, const char *step)
+{
+    vec3_t point;
+    lightcache_t cache = {0};
+    if (sscanf(step, "%f %f %f", &point[0], &point[1], &point[2]) != 3)
+        Sys_Error("bad step: %s", step);
+    run(1);
+    report(json);
+    report_lights(json);
+    fprintf(json, ",\"samples\":[");
+    for (int i = 0; i < 2; ++i) {
+        int level = R_LightPoint(point, 0, &cache);
+        fprintf(json, "%s[%.9g,%.9g,%.9g,%d,%d]", i ? "," : "", lightcolor[0], lightcolor[1], lightcolor[2], level,
+            cache.surfidx);
+    }
+    fprintf(json, "]");
+}
+
 static qboolean cull(FILE *json, const char *name)
 {
     qboolean ok = true;
@@ -293,7 +415,16 @@ int main(int argc, char **argv)
             stand(step + 7);
         else if (!strncmp(step, "crowd ", 6))
             crowd(atoi(step + 6));
-        else if (strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
+        else if (!strncmp(step, "light ", 6))
+            light(step + 6);
+        else if (!strncmp(step, "style ", 6))
+            set_style(step + 6);
+        else if (!strncmp(step, "batch ", 6))
+            ok = IW_SetBatching(atoi(step + 6));
+        else if (!strncmp(step, "wait ", 5))
+            run(atoi(step + 5));
+        else if (strncmp(step, "lit ", 4) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
+            strncmp(step, "sample ", 7) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
             strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
             run(SETTLE);
@@ -304,6 +435,14 @@ int main(int argc, char **argv)
             ok = cull(json, step + 5);
         else if (!strcmp(step, "bench"))
             ok = bench(json);
+        else if (!strncmp(step, "lit ", 4))
+            ok = shoot_lights(json, step + 4);
+        else if (!strncmp(step, "burst ", 6))
+            ok = burst(json, step + 6);
+        else if (!strncmp(step, "tick ", 5))
+            tick(json, atof(step + 5));
+        else if (!strncmp(step, "sample ", 7))
+            sample(json, step + 7);
         else
             report(json);
         fprintf(json, "}");

@@ -3,7 +3,7 @@
 qboolean use_simd;
 
 refdef_t r_refdef;
-int r_framecount;
+int r_framecount, d_lightstylevalue[256];
 vec3_t r_origin, vpn, vright, vup, *r_pointfile;
 mplane_t frustum[4];
 float r_matviewproj[16], skyfog;
@@ -17,7 +17,7 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 
 #define SETTINGS(X) \
     X(gl_clear, "1") X(gl_polyblend, "1") X(gl_fullbrights, "1") X(gl_nocolors, "0") \
-    X(r_dynamic, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
+    X(r_dynamic, "1") X(r_flatlightstyles, "0") X(r_lerplightstyles, "1") X(gl_zfix, "1") X(gl_farclip, "65536") X(r_novis, "0") X(r_oldskyleaf, "0") X(r_scale, "1") X(r_lerpmodels, "1") \
     X(r_lerpmove, "1") X(r_nolerp_list, "") X(r_noshadow_list, "") \
     X(r_showfields, "0") X(r_showfields_align, "1")
 #define DEFINE(name, value) cvar_t name = {#name, value, CVAR_NONE};
@@ -53,6 +53,8 @@ void R_NewGame(void) {}
 
 void R_NewMap(void)
 {
+    for (unsigned i = 0; i < Q_COUNTOF(d_lightstylevalue); ++i)
+        d_lightstylevalue[i] = 264;
     R_ClearEfrags();
     R_ClearParticles();
     R_DeleteBModelBuffers();
