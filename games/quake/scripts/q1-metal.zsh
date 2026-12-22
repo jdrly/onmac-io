@@ -353,6 +353,11 @@ build_sdl2() {
   mv "$STAGE_DIR/install" "$Q1M_SDL"
 }
 
+vcpkg_errors() {
+  sed '/^Please ensure you.re using the latest port files/,$d' "$1" | tail -40
+  sed -n -e '/^<details><summary>vcpkg[.]json/q' -e '/^<details>/,$p' "$1" | tail -80
+}
+
 built_binary_path() {
   if [[ "$UNAME_S" == Darwin ]]; then
     if [[ -x "$Q1M_BUILD/ezquake.app/Contents/MacOS/ezquake" ]]; then
@@ -429,7 +434,7 @@ PY
             --overlay-ports="$STAGE_DIR/ports" \
             --x-install-root="$STAGE_DIR/install" --clean-after-build
       ) >"$LOGS/q1-metal-build-vcpkg.log" 2>&1 ||
-        { tail -30 "$LOGS/q1-metal-build-vcpkg.log" >&2; die "vcpkg install failed"; }
+        { vcpkg_errors "$LOGS/q1-metal-build-vcpkg.log" >&2; die "vcpkg install failed: $LOGS/q1-metal-build-vcpkg.log"; }
       mv "$STAGE_DIR/install" "$deps"
     fi
     cleanup

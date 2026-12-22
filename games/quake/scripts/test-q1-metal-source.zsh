@@ -57,6 +57,20 @@ mkdir -p "$lock_dir"
 ok "refused fetch does not steal existing lock" eval '! Q1M_BUILD_LOCK="$lock_dir" "$repo/scripts/q1-metal.zsh" fetch >/dev/null 2>&1 && [[ -d "$lock_dir" ]]'
 rmdir "$lock_dir"
 
+{
+  print -rl -- "Building zlib:arm64-osx@1.3.1..." "CMake Error at vcpkg_download_distfile.cmake:40 (message):" \
+    "error: building zlib:arm64-osx failed with: BUILD_FAILED" \
+    "Please ensure you're using the latest port files with \`git pull\` and \`vcpkg update\`." "::group::issue_body.md" \
+    "<details><summary>/buildtrees/zlib/install-arm64-osx-dbg-out.log</summary>" "adler32.c:166:2: error: broken" "</details>" \
+    "<details><summary>vcpkg.json</summary>"
+  for n in {1..60}; do print -r -- "manifest line $n"; done
+} >"$box/vcpkg.log"
+vcpkg_out=$(zsh -c 'eval "$(sed -n "/^vcpkg_errors() {$/,/^}$/p" "$1")"; vcpkg_errors "$2"' _ "$repo/scripts/q1-metal.zsh" "$box/vcpkg.log")
+ok "a failed vcpkg install shows its error and compiler output, not the manifest" eval '
+  [[ "$vcpkg_out" == *"CMake Error at"*"failed with: BUILD_FAILED"*"adler32.c:166:2: error: broken"* && "$vcpkg_out" != *"manifest line"* ]]'
+print -r -- "curl: (22) bootstrap failed" >"$box/vcpkg.log"
+is "a failed vcpkg bootstrap shows its log" "$(zsh -c 'eval "$(sed -n "/^vcpkg_errors() {$/,/^}$/p" "$1")"; vcpkg_errors "$2"' _ "$repo/scripts/q1-metal.zsh" "$box/vcpkg.log")" "curl: (22) bootstrap failed"
+
 ok "read-only ezQuake patches 0003-0005 exist" eval '
   [[ -f "$repo/patches/ezquake/0003-vcpkg-without-speex.patch" &&
      -f "$repo/patches/ezquake/0004-osx-raw-mouse.patch" &&

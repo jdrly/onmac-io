@@ -107,6 +107,10 @@ jobs:
             ~/.cache/q1-metal/deps
             ~/.cache/q1-metal/downloads
           key: deps-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
+          restore-keys: deps-${{ steps.build.outputs.key }}-
+      - name: Drop installed dependencies built from other settings
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: rm -rf ~/.cache/q1-metal/deps
       - name: Cache compiler outputs
         id: ccache
         uses: actions/cache@v4
@@ -283,6 +287,10 @@ jobs:
             ~/.cache/q1-metal/downloads
             ~/.cache/q1-metal/vcpkg-cache
           key: deps-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
+          restore-keys: deps-${{ steps.build.outputs.key }}-
+      - name: Drop installed dependencies built from other settings
+        if: needs.scope.outputs.launcher != 'true' && steps.deps.outputs.cache-hit != 'true'
+        run: rm -rf ~/.cache/q1-metal/deps
       - name: Cache compiler outputs
         id: ccache
         if: needs.scope.outputs.launcher != 'true'
