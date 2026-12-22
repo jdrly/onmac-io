@@ -195,7 +195,7 @@ def replacements():
     corners = box(-12, 12)
 
     def classic(color):
-        return mdl((8, 8), [bytes([INDEX[color]]) * 64], [(0, 1, 1)] * 24, [(1, *tri) for tri in tris],
+        return mdl((8, 8), [bytes(1) + bytes([INDEX[color]]) * 63], [(0, 4, 4)] * 24, [(1, *tri) for tri in tris],
                    [(0, [[(*point, 5) for point in box(0, 255)]])], (24 / 255,) * 3, (-12,) * 3)
 
     skeleton = Skeleton([("root", -1, (0, 0, 0), (0, 0, 0))], [("root", -1, 0, (0, 0, 0), (0, 0, 0))], [[()]],
@@ -212,13 +212,13 @@ def replacements():
 def scene(name, following):
     light = 90, 90, 90
     world = [
-        Face(rect(2, -64, (-256, -512), (512, 512), 1), "gray", light), Face(rect(0, 384, (-512, -64), (512, 512)), "gray", light),
+        Face(rect(2, -64, (-256, -512), (512, 512), 1), "gray", light), Face(rect(0, 384, (-512, -64), (512, 512)), "gray", (140,) * 3),
         Face(rect(2, 64, (-256, -512), (512, 512)), "sky1", special=True), Face(rect(0, 112, (VEIL - 12, -24), (VEIL + 12, 24)), "*water", special=True),
         Face(rect(0, 200, (-60, -60), (60, -40)), "{fence", light),
     ]
     models = {"red": "progs/red.mdl", "green": "progs/green.mdl", "blue": "progs/blue.mdl", "purple": "*1"}
     entities = [{"classname": "decor", "model": models[color], "origin": f"{AHEAD} {y} 0"} for color, y in SPOTS.items()]
-    entities += [{"classname": "decor", "model": "progs/ghost.mdl", "origin": f"{AHEAD + 16} {VEIL * 1.12:g} 0", "alpha": 0.5},
+    entities += [{"classname": "decor", "model": "progs/ghost.mdl", "origin": f"{AHEAD + 16} {VEIL * 1.12:g} 0", "alpha": 0.8},
                  {"classname": "decor", "model": "progs/fixture.spr", "origin": f"{AHEAD} 0 40"}]
     textures = {"gray": INDEX["gray"], "purple": INDEX["purple"], "*water": INDEX["cyan"], "sky1": INDEX["cyan"], "{fence": INDEX["gray"]}
     return Map({title: bytes([index]) * (32768 if title == "sky1" else 256) for title, index in textures.items()},
@@ -262,7 +262,7 @@ def visit(name):
 
 
 def scripts():
-    setup = [*VIEW, "echo == start", "game", "sensitivity 7", "menu_main", *frames(3), *shot("menu")]
+    setup = [*VIEW, "echo == start", "game", "sensitivity 7", "menu_options", *frames(3), "iwstats", *shot("menu"), "iwstats"]
     play = [*visit("plain"), "music", "r_oit 0", *visit("sorted"), "r_oit 1", "impulse 2", *frames(3), *visit("hurt"),
             "save session", *frames(6), "impulse 2", *frames(3), *visit("worse"), "load session", *visit("loaded")]
     final = visit("plain_again")
@@ -316,27 +316,34 @@ def dominant(color, name):
 def look(path):
     size, at = image(path)
     expect(size == (WIDTH, HEIGHT), f"{path.name} is {size}")
-    for name, y in SPOTS.items():
-        color = at(*spot(y, AHEAD - 12))
-        expect(dominant(color, name), f"{path.name}: {name} is {color}")
+    seen = {name: at(*spot(y, AHEAD - 12)) for name, y in SPOTS.items()}
+    good = {name: dominant(color, name) for name, color in seen.items()}
     wall, sprite, water, both = at(*spot(-180, 384)), at(*spot(0, AHEAD, 40)), at(*spot(VEIL, 112, 16)), at(*spot(VEIL, 112))
-    expect(min(wall) > 30 and max(wall) - min(wall) < 12, f"{path.name}: the wall is {wall}")
-    expect(max(sprite) < 12, f"{path.name}: the sprite is {sprite}")
-    expect(min(water[1:]) > water[0] + 30, f"{path.name}: the water is {water}")
-    expect(both[0] > water[0] + 20 and both[2] < water[2] - 20 and both[1] > 60, f"{path.name}: the model behind water {water} shows as {both}")
+    seen |= {"wall": wall, "sprite": sprite, "water": water, "both": both}
+    good |= {"wall": min(wall) > 30 and max(wall) - min(wall) < 12, "sprite": max(sprite) < 12, "water": min(water[1:]) > water[0] + 30,
+             "both": both[0] > water[0] + 20 and both[2] < water[2] - 20 and both[1] > 60}
+    wrong = [name for name, fine in good.items() if not fine]
+    return [f"{path.name}: wrong {', '.join(wrong)} in {seen}"] if wrong else []
+
+
+def measure(text):
+    counters = [{key: int(value) for key, value in (pair.split("=") for pair in line.split())}
+                for line in re.findall(r"^iwstats (.*)$", text, re.MULTILINE)]
+    if len(counters) != 2 or counters[1]["frames"] <= counters[0]["frames"]:
+        return None
+    first, last = counters
+    return last | {"quads": (last["quads"] - first["quads"]) / (last["frames"] - first["frames"])}
 
 
 def check(output, scenes, shots, widths):
     modes = re.findall(r"^Video mode: (\d+) x (\d+) ", output, re.MULTILINE)
     expect(modes == [(str(width), str(HEIGHT)) for width in widths], f"wrong video modes: {modes}", output)
-    parts, lives = sections(output), {}
+    parts, lives, wrong = sections(output), {}, []
     for name, (level, left) in scenes.items():
         expect(name in parts, f"never reached {name}", output)
         text = parts[name]
-        counters = [{key: int(value) for key, value in (pair.split("=") for pair in line.split())}
-                    for line in re.findall(r"^iwstats (.*)$", text, re.MULTILINE)]
-        expect(len(counters) == 2 and counters[1]["frames"] > counters[0]["frames"], f"{name} drew no frame", output)
-        now = counters[1] | {"quads": (counters[1]["quads"] - counters[0]["quads"]) / (counters[1]["frames"] - counters[0]["frames"])}
+        now = measure(text)
+        expect(now, f"{name} drew no frame", output)
         hud = 10 + len(str(left)) + (GAMES.get(name, ("", None))[1] is not None)
         drawn = SCENE | {"errors": 0, "layered": int(name != "sorted"), "quads": hud}
         expect({key: now.get(key) for key in drawn} == drawn, f"{name} drew {now} instead of {drawn}", output)
@@ -346,7 +353,8 @@ def check(output, scenes, shots, widths):
             expect(re.search(rf"^ .* {re.escape(image)}$", text, re.MULTILINE), f"{name} did not load {image}", output)
         lives[name] = now["live"]
         if darwin:
-            look(shots / (name if name in GAMES else "id1") / f"{name}0000.tga")
+            wrong += look(shots / (name if name in GAMES else "id1") / f"{name}0000.tga")
+    expect(not wrong, "\n".join(wrong))
     expect(len({*lives.values()}) == 1, f"leaked resources: {lives}", output)
     return parts, lives
 
@@ -402,6 +410,8 @@ with tempfile.TemporaryDirectory(prefix="iw session ") as temp:
     engine = bundle / "Contents/MacOS/ironwail" if bundle else build / "ironwail"
     output, played = launch(engine, "+exec", "main.cfg", "-game", "hipnotic", "-profile", box / "profile")
     parts, lives = check(output, SCENES | {name: ("plain", 75) for name in GAMES}, box / "profile", (WIDTH, *RESIZES))
+    menu = measure(parts["start"])
+    expect(menu and menu["quads"] > 100, f"the Options menu drew {menu}", output)
     if darwin:
         size, at = image(box / "profile/id1/menu0000.tga")
         expect(size == (WIDTH, HEIGHT), f"the menu is {size}")
