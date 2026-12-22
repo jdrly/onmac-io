@@ -27,6 +27,7 @@ void (*null_skybox)(const gpu_skin faces[6]);
 void (*null_model)(const null_model_call *call);
 void (*null_sprites)(const null_sprite_call *call);
 void (*null_points)(const null_point_call *call);
+void (*null_quads)(const null_quad_call *call);
 void (*null_mark)(null_step step);
 null_state null_bound;
 unsigned null_samples, null_unsupported;
@@ -79,6 +80,8 @@ qboolean GPU_CreateTarget(unsigned index, int width, int height)
 {
     expect(width > 0 && height > 0);
     create(index, IW_COLOR, 0);
+    objects[index].width = width;
+    objects[index].height = height;
     return true;
 }
 
@@ -521,13 +524,17 @@ void Null_Size(uint32_t handle, int *width, int *height)
     *height = objects[handle % IW_RESOURCES].height;
 }
 
-void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
+void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count, const vrect_t *clip)
 {
     expect(!viewing && objects[texture].type == IW_TEXTURE && samplers[sampler]);
     record(stream, offset, count * 4 * sizeof(guivertex_t));
     objects[texture].busy |= OPEN;
     null_sampler = sampler;
     bind(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, IW_DEPTH_IGNORE);
+    expect(clip->x >= 0 && clip->y >= 0 && clip->width > 0 && clip->height > 0 &&
+        clip->x <= objects[open.color].width - clip->width && clip->y <= objects[open.color].height - clip->height);
+    if (null_quads)
+        null_quads(&(null_quad_call){texture, sampler, count, blend, *clip, (const guivertex_t *)(objects[stream].data + offset)});
 }
 
 qboolean GPU_End(unsigned slot, qboolean present)

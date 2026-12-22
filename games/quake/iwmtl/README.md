@@ -22,12 +22,13 @@ zsh scripts/iw-metal.zsh sky
 zsh scripts/iw-metal.zsh models
 zsh scripts/iw-metal.zsh skeletons
 zsh scripts/iw-metal.zsh blend
+zsh scripts/iw-metal.zsh gui
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin and antialiasing patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the [menus, console and HUD](#menus-console-and-hud). I do not apply the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin, antialiasing and interface patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -170,6 +171,17 @@ I draw in this order: solid walls, solid models, sprites, square particles, sky,
 - `vid_fsaa` takes up to 4 samples, or fewer if the GPU cannot do that many. The resolve runs per sample, so the edges of overlapping translucent things are smooth too. I leave out upstream's full mode, `vid_fsaamode 1`, which shades every sample.
 
 I test this with `blend`. [`blend.py`](tests/blend.py) overlaps liquids, brush entities, cutouts, models, sprites and particles in all three modes and predicts color, depth and stencil of sampled pixels, also with fog, a solid or translucent weapon, square or no particles, and entities behind the eye. I draw the scene again with the input order reversed: with `r_oit 1` no pixel may differ by more than 2 of 255, sorted entities must look the same, and unsorted ones must not. A frame that follows a translucent one and has nothing translucent itself must show the plain scene. With 2 and 4 samples I predict each sample of the pixels where edges overlap and compare their average, also after a resize. On Linux I compare the exact pass order, blend factors and depth and stencil rules, and on macOS the pixels of both draw paths. I check every orientation and frame group of sprites, the lines of every filter and link setting, and print the frame time sorted, weighted and with 4 samples. `test` covers calls in the wrong order and empty work.
+
+## Menus, console and HUD
+
+The patched `gl_draw.c` turns every glyph and picture into quads and starts a new batch when the texture, blend mode or clip rectangle changes. Upstream's canvases, scales, wrapped center prints, menus and status bars run on top of it.
+
+- I clamp a clip rectangle to the render target in [`frame.c`](frame.c), because Metal stops on a scissor outside of it. I skip a draw with an empty one, and every frame starts without one.
+- Without `ironwail.pak` the main menu shows `MODS`, the single-player menu `LEVELS` and the skill menu its four choices as text in the game's own font. I do this only when `mainmenu.lmp` and `sp_menu.lmp` have the size of the original pictures, because a mod's own menu may use the space.
+- If a picture is missing or its size does not fit its file, I print a message and draw a small checkerboard. Upstream quits over a missing menu picture. I still refuse to start without `gfx.wad` or its font.
+- I check every entry of `gfx.wad` against the file before I read it.
+
+I test this with `gui`. [`gui.py`](tests/gui.py) generates a font, a palette and all pictures, and predicts the color of sampled pixels for the console, the main, single-player and skill menus, the classic HUD of Quake and both mission packs, the modern HUD, a scrolling level name inside its clip rectangle, text and fills cut by a small one, and a localized center print on two lines with both backgrounds. I draw all of them in a window of 640 by 480 points with one and with two pixels per point, in one of 1000 by 700 at a scale of 1.5, and once more after a `vid_restart`, which must not change a single byte. I walk the menus with the keyboard and the mouse from the main menu into a map on Hard, and hit every main menu row near its top and bottom edge. I then leave out pictures, damage others and cut `gfx.wad` short. On Linux I also check the draw order and clip rectangles and rasterize the recorded quads, on macOS I read the pixels back from the GPU, and I print the batches and the frame time of a menu, the console and the HUD. `test` covers clip rectangles that lie partly, entirely or absurdly far outside the target.
 
 ## Managed profiles
 

@@ -38,7 +38,7 @@ check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] |
 
 checkout() (
     local -a series=($patches/*.patch(N))
-    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch 0014-skins.patch 0015-samples.patch" ]] || die "unexpected patch order"
+    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch 0014-skins.patch 0015-samples.patch 0016-interface.patch" ]] || die "unexpected patch order"
     [[ $(shasum -a 256 <"$series[1]") == "75c085e4bb0f951553323e9566c3903b87e16b62d16f6787b3b410db915cc05b  -" &&
        $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" &&
        $(shasum -a 256 <"$series[3]") == "55dd03e05419239bd9cd9722698f61b019cbe2de4ecbc7af78e3369bf4b59ba0  -" &&
@@ -53,7 +53,8 @@ checkout() (
        $(shasum -a 256 <"$series[12]") == "5fb5430b66aa843f9831196a9ee081b46601ccaaa3722648621fa3a3e68f47f4  -" &&
        $(shasum -a 256 <"$series[13]") == "c93648b08881c6ec998623206d553308087a9e616cf4a6d9be77e7c23eae4e65  -" &&
        $(shasum -a 256 <"$series[14]") == "cba2f69a4b73bb9ee54185a742222cd7c6d747a103fb9106a170f5272ca0acc0  -" &&
-       $(shasum -a 256 <"$series[15]") == "1708584bfd7323c6422a9b4c2bdf479fe6082f99352354c3368b46fc2a6439fa  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[15]") == "1708584bfd7323c6422a9b4c2bdf479fe6082f99352354c3368b46fc2a6439fa  -" &&
+       $(shasum -a 256 <"$series[16]") == "3af59e95f855928d1b6aa47fa6f7841f6f5e256d41e3ea9e09cf1e0b8f6865ce  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD
@@ -148,10 +149,11 @@ case ${1:-} in
     models) python3 -B "$root/iwmtl/tests/models.py" "$build" ;;
     skeletons) python3 -B "$root/iwmtl/tests/skeletons.py" "$build" ;;
     blend) python3 -B "$root/iwmtl/tests/blend.py" "$build" ;;
+    gui) python3 -B "$root/iwmtl/tests/gui.py" "$build" ;;
     shaders) python3 "$root/iwmtl/tests/shaders.py" "$build" ;;
     audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
     licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|lights|sky|models|skeletons|blend|shaders|audit|licenses|source|test" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|shaders|audit|licenses|source|test" ;;
 esac

@@ -41,6 +41,7 @@ static gpu_skin *skins;
 static unsigned *textures, skin_count;
 static qboolean batching;
 static size_t stream_size = 1 << 20;
+static vrect_t clip;
 static qboolean samplers[IW_SAMPLERS];
 
 static unsigned allocate(iw_resource type)
@@ -323,6 +324,7 @@ qboolean IW_BeginFrame(int width, int height)
     iw.in_frame = true;
     iw.streamed = iw.brushes = iw.batched = iw.encoded = iw.models = iw.sprites = iw.particles = iw.lines = 0;
     iw.layered = resolved = false;
+    clip = (vrect_t){.width = width, .height = height};
     memset(&brushes, 0, sizeof(brushes));
     memset(&models, 0, sizeof(models));
     GPU_Begin();
@@ -675,8 +677,17 @@ void IW_ViewBlend(const float rgba[4])
 
 void IW_Clip(const vrect_t *rect)
 {
-    if (!iw.in_frame || (rect && (rect->width < 0 || rect->height < 0)))
+    if (!iw.in_frame) {
         ++iw.errors;
+        return;
+    }
+    clip = (vrect_t){.width = target.width, .height = target.height};
+    if (rect) {
+        clip.x = CLAMP(0, rect->x, target.width);
+        clip.y = CLAMP(0, rect->y, target.height);
+        clip.width = CLAMP(clip.x, (double)rect->x + rect->width, target.width) - clip.x;
+        clip.height = CLAMP(clip.y, (double)rect->y + rect->height, target.height) - clip.y;
+    }
     ++iw.clips;
 }
 
@@ -688,11 +699,13 @@ void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices,
         ++iw.errors;
         return;
     }
+    if (!clip.width || !clip.height)
+        return;
     size_t offset;
     unsigned buffer = upload(vertices, count * 4 * sizeof(*vertices), &offset);
     s->used = frame;
     begin_pass(false);
-    GPU_DrawQuads(buffer, offset, s - resources, s->sampler, blend, count);
+    GPU_DrawQuads(buffer, offset, s - resources, s->sampler, blend, count, &clip);
     ++iw.batches;
     iw.quads += count;
 }
