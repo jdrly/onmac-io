@@ -31,6 +31,10 @@ static struct {
 } outputs[IW_FRAMES];
 static uint32_t clusters[IW_FRAMES];
 static gpu_brushes brushes;
+static struct {
+    unsigned stream, count;
+    size_t lights, instances;
+} models;
 static gpu_skin *skins;
 static unsigned *textures, skin_count;
 static qboolean batching;
@@ -306,8 +310,9 @@ qboolean IW_BeginFrame(int width, int height)
     }
     resources[target.color].used = resources[target.depth].used = frame;
     iw.in_frame = true;
-    iw.streamed = iw.brushes = iw.batched = iw.encoded = 0;
+    iw.streamed = iw.brushes = iw.batched = iw.encoded = iw.models = 0;
     memset(&brushes, 0, sizeof(brushes));
+    memset(&models, 0, sizeof(models));
     GPU_Begin();
     return true;
 }
@@ -340,8 +345,12 @@ void IW_BeginView(const vrect_t *rect, const float viewproj[16])
     iw.in_view = true;
     ++iw.views;
     GPU_BeginView(rect, viewproj);
+    if (models.count)
+        GPU_BindModels(models.stream, models.instances, models.count);
     if (brushes.call_count)
         GPU_BindBrushes(&brushes);
+    else if (models.count)
+        GPU_BindLights(models.stream, models.lights);
 }
 
 static size_t place(size_t *end, size_t size)
@@ -506,6 +515,56 @@ void IW_DrawSkybox(void)
         return;
     }
     GPU_DrawSkybox(brushes.faces);
+}
+
+void IW_PrepareModels(const iw_model *instances, unsigned count, const gpulightbuffer_t *lights)
+{
+    if (!iw.in_frame || iw.in_pass || models.count || !instances || !count || !lights) {
+        ++iw.errors;
+        return;
+    }
+    size_t size = 0, start;
+    byte *data;
+    models.count = count;
+    if (!brushes.call_count)
+        models.lights = place(&size, sizeof(*lights));
+    models.instances = place(&size, count * sizeof(*instances));
+    models.stream = reserve(size, 256, &start, &data);
+    if (!brushes.call_count)
+        memcpy(data + models.lights, lights, offsetof(gpulightbuffer_t, lights));
+    memcpy(data + models.instances, instances, count * sizeof(*instances));
+    models.lights += start;
+    models.instances += start;
+}
+
+void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned count)
+{
+    if (!iw.in_view || (unsigned)pass >= IW_MODEL_PASSES || !calls || !count) {
+        ++iw.errors;
+        return;
+    }
+    for (const iw_model_call *call = calls; call < calls + count; ++call) {
+        slot *vertices = use(call->vertices, IW_VERTICES), *indices = use(call->indices, IW_INDICES);
+        slot *image = use(call->image, IW_TEXTURE), *glow = call->glow ? use(call->glow, IW_TEXTURE) : image;
+        if (!vertices || !indices || !image || !glow || call->uvs & 7 || call->uvs >= vertices->size || !call->count ||
+            call->count % 3 || ((size_t)call->first + call->count) * sizeof(uint16_t) > indices->size || !call->instances ||
+            call->instances > models.count || call->instance > models.count - call->instances) {
+            ++iw.errors;
+            continue;
+        }
+        GPU_DrawModel(&(gpu_mesh){vertices - resources, indices - resources, image - resources, glow - resources,
+            image->sampler, call}, pass);
+        ++iw.models;
+    }
+}
+
+void IW_BeginWeapon(void)
+{
+    if (!iw.in_view) {
+        ++iw.errors;
+        return;
+    }
+    GPU_BeginWeapon();
 }
 
 void IW_EndView(void)

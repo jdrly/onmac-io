@@ -6,13 +6,23 @@ typedef struct {
     iw_instance instance;
 } brush_draw;
 
+typedef struct {
+    null_model_call call;
+    gpu_mesh mesh;
+    iw_model_call range;
+    iw_model instance;
+    size_t before;
+} model_draw;
+
 static brush_draw *draws;
+static model_draw *meshes;
 static unsigned faces[6];
 static size_t before_skybox;
 
 static void clear(void)
 {
     VEC_CLEAR(draws);
+    VEC_CLEAR(meshes);
     memset(faces, 0, sizeof(faces));
 }
 
@@ -37,8 +47,15 @@ static void add(const null_call *call)
     VEC_PUSH(draws, draw);
 }
 
+static void add_model(const null_model_call *call)
+{
+    model_draw draw = {*call, *call->mesh, *call->mesh->call, *call->instance, VEC_SIZE(draws)};
+    VEC_PUSH(meshes, draw);
+}
+
 void prepare(void)
 {
+    null_model = add_model;
     null_draw = clear;
     null_brush = add;
     null_skybox = add_skybox;
@@ -69,12 +86,30 @@ qboolean capture(FILE *json, const char *name)
             fprintf(json, ",%.9g", draws[i].instance.world[j]);
         fprintf(json, "]");
     }
+    fprintf(json, "],\"meshes\":[");
+    for (size_t i = 0; i < VEC_SIZE(meshes); ++i) {
+        const model_draw *draw = &meshes[i];
+        const iw_model *model = &draw->instance;
+        fprintf(json, "%s[%zu,%u,%d,%d,%d,%u,%u,%u,%u,%u,%u,%u", i ? "," : "", draw->before, draw->call.pass, draw->call.weapon,
+            draw->range.md3, draw->range.cutout, draw->mesh.image, draw->range.glow ? draw->mesh.glow : 0, draw->mesh.vertices,
+            draw->mesh.indices, draw->range.uvs, draw->range.first, draw->range.count);
+        for (size_t j = 0; j < offsetof(iw_model, poses) / sizeof(float); ++j)
+            fprintf(json, ",%.9g", ((const float *)model)[j]);
+        fprintf(json, ",%u,%u,%.9g]", model->poses[0], model->poses[1], model->limit);
+        write_resource(name, va("mesh%u", draw->mesh.vertices), draw->mesh.vertices);
+        write_resource(name, va("mesh%u", draw->mesh.indices), draw->mesh.indices);
+    }
     fprintf(json, "],\"skybox\":[%u,%u,%u,%u,%u,%u],\"before\":%zu,\"sizes\":{\"0\":[0,0]", faces[0], faces[1], faces[2], faces[3], faces[4],
         faces[5], before_skybox);
     for (size_t i = 0; i < VEC_SIZE(draws); ++i) {
         write_image(json, name, draws[i].call.image);
         if (draws[i].call.glow)
             write_image(json, name, draws[i].call.glow);
+    }
+    for (size_t i = 0; i < VEC_SIZE(meshes); ++i) {
+        write_image(json, name, meshes[i].mesh.image);
+        if (meshes[i].range.glow)
+            write_image(json, name, meshes[i].mesh.glow);
     }
     for (int i = 0; i < 6 && faces[i]; ++i)
         write_image(json, name, faces[i]);

@@ -16,6 +16,12 @@ typedef struct {
 } iw_instance;
 
 typedef struct {
+    float world[12], light[3], alpha, shade[3], blend;
+    unsigned poses[2];
+    float limit, padding;
+} iw_model;
+
+typedef struct {
     unsigned command, instance, count, glow;
     float alpha;
 } iw_call;

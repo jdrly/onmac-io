@@ -121,6 +121,20 @@ typedef struct {
 extern skybox_t *skybox;
 extern float map_wateralpha, map_lavaalpha, map_telealpha, map_slimealpha, map_fallbackalpha;
 extern cvar_t r_litwater;
+
+typedef struct {
+    short pose1, pose2;
+    float blend;
+    vec3_t origin, angles;
+} lerpdata_t;
+
+extern cvar_t r_drawentities, r_drawviewmodel, gl_overbright_models;
+extern gltexture_t *playertextures[MAX_SCOREBOARD];
+void R_SetupAliasFrame(entity_t *entity, aliashdr_t *header, lerpdata_t *lerp);
+void R_SetupEntityTransform(entity_t *entity, lerpdata_t *lerp);
+void R_SetupAliasLighting(entity_t *entity);
+void R_EntityMatrix(float matrix[16], vec3_t origin, vec3_t angles, unsigned char scale);
+qboolean R_CullModelForEntity(entity_t *entity);
 void Mesh_PrepareAlias(qmodel_t *model, aliashdr_t *header);
 void Mesh_LoadVertexBuffer(qmodel_t *model, aliashdr_t *header);
 void Mesh_DeleteVertexBuffers(void);
@@ -163,6 +177,7 @@ typedef enum {
     IW_SOLID, IW_CUTOUT, IW_LAYERED_SKY, IW_WATER, IW_WATER_BLEND, IW_LIT_WATER, IW_LIT_WATER_BLEND, IW_CUBE_SKY, IW_WINDY_SKY,
     IW_SKY_MASK, IW_PASSES
 } iw_pass;
+typedef enum { IW_MODEL_SOLID, IW_MODEL_SHEER, IW_MODEL_GHOST, IW_MODEL_PASSES } iw_model_pass;
 enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
 
 static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, int anisotropy)
@@ -187,7 +202,7 @@ qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
     unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
-    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded;
+    unsigned pipelines, samplers, writes, grown, brushes, batched, encoded, models;
     uint32_t clusters;
     size_t streamed;
     qboolean in_frame, in_pass, in_view;
@@ -211,6 +226,12 @@ typedef struct {
     const float (*places)[4];
 } iw_brushes;
 
+typedef struct {
+    uint32_t vertices, indices, image, glow;
+    unsigned uvs, first, count, instance, instances;
+    qboolean md3, cutout;
+} iw_model_call;
+
 uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels);
 void IW_WriteTexture(uint32_t handle, int layer, int level, const void *rgba);
 qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba);
@@ -219,6 +240,12 @@ void IW_BeginView(const vrect_t *rect, const float viewproj[16]);
 void IW_PrepareBrushes(const iw_brushes *brushes);
 void IW_DrawBrushes(iw_pass pass, unsigned first, unsigned count);
 void IW_DrawSkybox(void);
+void IW_PrepareModels(const iw_model *models, unsigned count, const gpulightbuffer_t *frame);
+void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned count);
+void IW_BeginWeapon(void);
+void R_PrepareModels(void);
+void R_DrawModels(iw_model_pass pass);
+void R_DrawWeapon(void);
 qboolean IW_SetBatching(qboolean enabled);
 void IW_EndView(void);
 qboolean IW_Finish(void);

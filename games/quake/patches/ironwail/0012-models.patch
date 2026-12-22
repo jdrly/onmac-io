@@ -1,0 +1,776 @@
+diff --git a/Quake/gl_mesh.c b/Quake/gl_mesh.c
+index 89ef826..8f5ca39 100644
+--- a/Quake/gl_mesh.c
++++ b/Quake/gl_mesh.c
+@@ -205,5 +205,5 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 			dstidx[f] = srcidx[f] + numverts;
+ 		numindexes += hdr->numindexes;
+-		numverts += hdr->numverts;
++		numverts += hdr->numverts_vbo;
+ 	}
+ 
+@@ -229,4 +229,5 @@ void Mesh_LoadVertexBuffer (qmodel_t *m, aliashdr_t *mainhdr)
+ 					{
+ 						trivertx_t trivert = tv[desc[v].vertindex];
++						trivert.lightnormalindex = q_min (trivert.lightnormalindex, NUMVERTEXNORMALS - 1);
+ 
+ 						xyz[v].xyz[0] = trivert.v[0];
+diff --git a/Quake/gl_model.c b/Quake/gl_model.c
+index f123abe..a9d5030 100644
+--- a/Quake/gl_model.c
++++ b/Quake/gl_model.c
+@@ -32,5 +32,5 @@ static void Mod_LoadSpriteModel (qmodel_t *mod, void *buffer);
+ static void Mod_LoadBrushModel (qmodel_t *mod, void *buffer);
+ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer);
+-static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer);
++static qboolean Mod_LoadMD3Model (qmodel_t* mod, const char* buffer, size_t size);
+ static qboolean Mod_LoadMD5MeshModel (qmodel_t *mod, const char *buffer);
+ static qmodel_t *Mod_LoadModel (qmodel_t *mod, qboolean crash);
+@@ -137,4 +137,5 @@ void *Mod_Extradata (qmodel_t *mod)
+ {
+ 	void	*r;
++	int		i;
+ 
+ 	r = Cache_Check (&mod->cache);
+@@ -146,4 +147,7 @@ void *Mod_Extradata (qmodel_t *mod)
+ 	if (!mod->cache.data)
+ 		Sys_Error ("Mod_Extradata: caching failed");
++	for (i = 0; i < cl.maxclients; i++)
++		if (cl_entities[1 + i].model == mod)
++			R_TranslateNewPlayerSkin (i);
+ 	return mod->cache.data;
+ }
+@@ -2855,4 +2859,11 @@ const dtriangle_t	*triangles;
+ trivertx_t	*poseverts[MAXALIASFRAMES];
+ static int		posenum;
++static const byte	*alias_end;
++
++static void Mod_CheckAlias (const void *start, size_t count, size_t size)
++{
++	if ((const byte *)start > alias_end || count > (size_t)(alias_end - (const byte *)start) / size)
++		Host_Error ("Mod_LoadAliasModel: %s is truncated", loadmodel->name);
++}
+ 
+ /*
+@@ -2871,4 +2882,5 @@ static void *Mod_LoadAliasFrame (void * pin, maliasframedesc_t *frame)
+ 
+ 	pdaliasframe = (daliasframe_t *)pin;
++	Mod_CheckAlias (pdaliasframe, 1, sizeof (*pdaliasframe) + pheader->numverts * sizeof (trivertx_t));
+ 
+ 	q_strlcpy (frame->name, pdaliasframe->name, sizeof (frame->name));
+@@ -2908,6 +2920,9 @@ static void *Mod_LoadAliasGroup (void * pin,  maliasframedesc_t *frame)
+ 
+ 	pingroup = (daliasgroup_t *)pin;
++	Mod_CheckAlias (pingroup, 1, sizeof (*pingroup));
+ 
+ 	numframes = LittleLong (pingroup->numframes);
++	if (numframes < 1)
++		Host_Error ("Mod_LoadAliasGroup: %s has an empty frame group", loadmodel->name);
+ 
+ 	frame->firstpose = posenum;
+@@ -2922,6 +2937,9 @@ static void *Mod_LoadAliasGroup (void * pin,  maliasframedesc_t *frame)
+ 
+ 	pin_intervals = (daliasinterval_t *)(pingroup + 1);
++	Mod_CheckAlias (pin_intervals, numframes, sizeof (*pin_intervals) + sizeof (daliasframe_t) + pheader->numverts * sizeof (trivertx_t));
+ 
+ 	frame->interval = LittleFloat (pin_intervals->interval);
++	if (!(frame->interval > 0))
++		frame->interval = 0.1f;
+ 
+ 	pin_intervals += numframes;
+@@ -3041,4 +3059,6 @@ static void *Mod_LoadAllSkins (int numskins, daliasskintype_t *pskintype)
+ 	if (numskins < 1 || numskins > MAX_SKINS)
+ 		Sys_Error ("Mod_LoadAliasModel: Invalid # of skins: %d", numskins);
++	if (pheader->skinwidth < 1 || pheader->skinwidth > IW_MAX_TEXTURE || pheader->skinheight < 1 || pheader->skinheight > IW_MAX_TEXTURE)
++		Host_Error ("Mod_LoadAliasModel: %s has a bad skin size", loadmodel->name);
+ 
+ 	size = pheader->skinwidth * pheader->skinheight;
+@@ -3049,6 +3069,8 @@ static void *Mod_LoadAllSkins (int numskins, daliasskintype_t *pskintype)
+ 	for (i=0 ; i<numskins ; i++)
+ 	{
++		Mod_CheckAlias (pskintype, 1, sizeof (*pskintype));
+ 		if (pskintype->type == ALIAS_SKIN_SINGLE)
+ 		{
++			Mod_CheckAlias (pskintype + 1, 1, size);
+ 			Mod_FloodFillSkin( skin, pheader->skinwidth, pheader->skinheight );
+ 
+@@ -3095,6 +3117,10 @@ static void *Mod_LoadAllSkins (int numskins, daliasskintype_t *pskintype)
+ 			pskintype++;
+ 			pinskingroup = (daliasskingroup_t *)pskintype;
++			Mod_CheckAlias (pinskingroup, 1, sizeof (*pinskingroup));
+ 			groupskins = LittleLong (pinskingroup->numskins);
+ 			pinskinintervals = (daliasskininterval_t *)(pinskingroup + 1);
++			if (groupskins < 1)
++				Host_Error ("Mod_LoadAliasModel: %s has an empty skin group", loadmodel->name);
++			Mod_CheckAlias (pinskinintervals, groupskins, sizeof (*pinskinintervals) + size);
+ 
+ 			pskintype = (daliasskintype_t *)(pinskinintervals + groupskins);
+@@ -3140,5 +3166,8 @@ static void *Mod_LoadAllSkins (int numskins, daliasskintype_t *pskintype)
+ 			k = j;
+ 			for (/**/; j < 4; j++)
+-				pheader->gltextures[i][j&3] = pheader->gltextures[i][j - k];
++			{
++				pheader->gltextures[i][j] = pheader->gltextures[i][j - k];
++				pheader->fbtextures[i][j] = pheader->fbtextures[i][j - k];
++			}
+ 		}
+ 	}
+@@ -3359,7 +3388,7 @@ qboolean loadMd3Replacement (qmodel_t* mod, char *path)
+ 		if (md3buffer)
+ 		{
+-			Mod_LoadMD3Model (mod, md3buffer);
++			qboolean result = Mod_LoadMD3Model (mod, md3buffer, com_filesize);
+ 			free (md3buffer);
+-			return true; 
++			return result;
+ 		}
+ 	}
+@@ -3423,4 +3452,6 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 	pinmodel = (mdl_t *)buffer;
+ 	mod_base = (byte *)buffer; //johnfitz
++	alias_end = mod_base + com_filesize;
++	Mod_CheckAlias (pinmodel, 1, sizeof (*pinmodel));
+ 
+ 	version = LittleLong (pinmodel->version);
+@@ -3459,4 +3490,6 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 
+ 			if (loaders[iter].load_func (mod, path)) {
++				mod->numframes = ((aliashdr_t *) mod->cache.data)->numframes;
++				Mod_SetExtraFlags (mod);
+ 				return;
+ 			}
+@@ -3468,4 +3501,7 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ // skin and group info
+ //
++	numframes = LittleLong (pinmodel->numframes);
++	if (numframes < 1 || numframes > MAXALIASFRAMES)
++		Sys_Error ("Mod_LoadAliasModel: Invalid # of frames: %d", numframes);
+ 	size	= sizeof(aliashdr_t) +
+ 		 (LittleLong (pinmodel->numframes) - 1) * sizeof (pheader->frames[0]);
+@@ -3500,8 +3536,5 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 		Con_Warning ("model %s triangle count of %d exceeds QS limit of %d\n", mod->name, pheader->numtris, MAXALIASTRIS_QS);
+ 
+-	pheader->numframes = LittleLong (pinmodel->numframes);
+-	numframes = pheader->numframes;
+-	if (numframes < 1)
+-		Sys_Error ("Mod_LoadAliasModel: Invalid # of frames: %d", numframes);
++	pheader->numframes = numframes;
+ 
+ 	pheader->size = LittleFloat (pinmodel->size) * ALIAS_BASE_SIZE_RATIO;
+@@ -3527,4 +3560,5 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 	pinstverts = (stvert_t *)pskintype;
+ 	stverts = pinstverts;
++	Mod_CheckAlias (pinstverts, pheader->numverts, sizeof (*pinstverts));
+ 
+ 	for (i=0 ; i<pheader->numverts ; i++)
+@@ -3540,4 +3574,5 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 	pintriangles = (dtriangle_t *)&pinstverts[pheader->numverts];
+ 	triangles = pintriangles;
++	Mod_CheckAlias (pintriangles, pheader->numtris, sizeof (*pintriangles));
+ 
+ 	for (i=0 ; i<pheader->numtris ; i++)
+@@ -3549,4 +3584,6 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 			pintriangles[i].vertindex[j] =
+ 					LittleLong (pintriangles[i].vertindex[j]);
++			if ((unsigned)pintriangles[i].vertindex[j] >= (unsigned)pheader->numverts)
++				Host_Error ("Mod_LoadAliasModel: %s has a bad triangle", mod->name);
+ 		}
+ 	}
+@@ -3561,4 +3598,5 @@ static void Mod_LoadAliasModel (qmodel_t *mod, void *buffer)
+ 	{
+ 		aliasframetype_t	frametype;
++		Mod_CheckAlias (pframetype, 1, sizeof (*pframetype));
+ 		frametype = (aliasframetype_t) LittleLong (pframetype->type);
+ 		if (frametype == ALIAS_SINGLE)
+@@ -5004,4 +5042,47 @@ static void Mod_LoadMD3_PopulateAnimation (struct gltexture_s* textures[4], stru
+ }
+ 
++static qboolean Mod_FitsMD3 (size_t size, int ofs, size_t count, size_t stride)
++{
++	return ofs >= 0 && !(ofs & 3) && (size_t)ofs <= size && count <= (size - ofs) / stride;
++}
++
++static qboolean Mod_CheckMD3 (const byte *data, size_t size)
++{
++	const md3Header_t *header = (const md3Header_t *)data;
++	int i, j, frames, verts, tris, ofs, total = 0;
++
++	if (size < sizeof (*header) || LittleLong (header->ident) != MD3_IDENT || LittleLong (header->version) != MD3_VERSION)
++		return false;
++	frames = LittleLong (header->numFrames);
++	ofs = LittleLong (header->ofsSurfaces);
++	if (frames < 1 || frames > MAXALIASFRAMES || LittleLong (header->numSurfaces) < 1)
++		return false;
++	for (i = 0; i < LittleLong (header->numSurfaces); i++)
++	{
++		const md3Surface_t *surf;
++		const int *indexes;
++		if (!Mod_FitsMD3 (size, ofs, 1, sizeof (*surf)))
++			return false;
++		data += ofs;
++		surf = (const md3Surface_t *)data;
++		size -= ofs;
++		ofs = LittleLong (surf->ofsEnd);
++		verts = LittleLong (surf->numVerts);
++		tris = LittleLong (surf->numTriangles);
++		if (ofs < (int)sizeof (*surf) || !memchr (surf->name, 0, sizeof (surf->name)) || LittleLong (surf->numFrames) != frames ||
++			verts < 1 || verts >= 65535 - total || tris < 1 ||
++			!Mod_FitsMD3 (size, LittleLong (surf->ofsTriangles), tris, sizeof (md3Triangle_t)) ||
++			!Mod_FitsMD3 (size, LittleLong (surf->ofsSt), verts, sizeof (md3TexCoord_t)) ||
++			!Mod_FitsMD3 (size, LittleLong (surf->ofsXyzNormal), (size_t)verts * frames, sizeof (md3Vertex_t)))
++			return false;
++		total += verts;
++		indexes = (const int *)(data + LittleLong (surf->ofsTriangles));
++		for (j = 0; j < tris * 3; j++)
++			if ((unsigned)LittleLong (indexes[j]) >= (unsigned)verts)
++				return false;
++	}
++	return true;
++}
++
+ /*
+ =================
+@@ -5011,5 +5092,5 @@ Currently used only as an alternative to MD5.
+ =================
+ */
+-static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
++static qboolean Mod_LoadMD3Model (qmodel_t* mod, const char* buffer, size_t size)
+ {
+ 	int i, j, f, surf_i;
+@@ -5029,5 +5110,9 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+ 	in_header = (md3Header_t*)buffer;
+ 
+-	if (LittleLong (in_header->ident) != MD3_IDENT || LittleLong (in_header->version) != MD3_VERSION) { Sys_Error ("%s is not a valid MD3 file.", fname); return; }
++	if (!Mod_CheckMD3 ((const byte*)buffer, size))
++	{
++		Con_Warning ("%s has a broken MD3 replacement\n", fname);
++		return false;
++	}
+ 
+ 	start = Hunk_LowMark ();
+@@ -5040,7 +5125,4 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+ 	in_header->ofsSurfaces = LittleLong (in_header->ofsSurfaces);
+ 
+-	if (in_header->numFrames <= 0 || in_header->numFrames > MAXALIASFRAMES) Sys_Error ("%s has invalid frame count.", fname);
+-	if (in_header->numSurfaces <= 0) Sys_Error ("%s has no surfaces.", fname);
+-
+ 	size_t hdrsize = sizeof (aliashdr_t) + (in_header->numFrames - 1) * sizeof (maliasframedesc_t);
+ 	mainhdr = (aliashdr_t*)Hunk_Alloc (in_header->numSurfaces * hdrsize);
+@@ -5166,5 +5248,4 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+ 			for (j = 0; j < 3; j++) {
+ 				unsigned short vertindex = LittleLong (in_tris_md3[i].indexes[j]);
+-				if (vertindex >= (unsigned short)numVerts) Sys_Error ("Vertex index out of bounds");
+ 				if (!remap[vertindex]) {
+ 					out_meshdesc[hdr->numverts_vbo].vertindex = vertindex;
+@@ -5273,6 +5354,7 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+ 	total = end - start;
+ 	Cache_Alloc (&mod->cache, total, loadname);
+-	if (!mod->cache.data) return;
++	if (!mod->cache.data) return false;
+ 	memcpy (mod->cache.data, mainhdr, total);
+ 	Hunk_FreeToLowMark (start);
+-}
+\ No newline at end of file
++	return true;
++}
+diff --git a/Quake/r_alias.c b/Quake/r_alias.c
+index 5fdf615..4c64bb8 100644
+--- a/Quake/r_alias.c
++++ b/Quake/r_alias.c
+@@ -26,6 +26,4 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ 
+ extern cvar_t gl_overbright_models, gl_fullbrights, r_lerpmodels, r_lerpmove; //johnfitz
+-extern cvar_t scr_fov, cl_gun_fovscale, cl_gun_x, cl_gun_y, cl_gun_z;
+-extern cvar_t r_oit;
+ 
+ //up to 16 color translated skins
+@@ -36,47 +34,6 @@ const float	r_avertexnormals[NUMVERTEXNORMALS][3] = {
+ };
+ 
+-typedef enum { ALIAS_STANDARD, ALIAS_SHOWTRIS, ALIAS_SHOWSKEL, } aliasmode_t;
+-
+ extern vec3_t	lightcolor; //johnfitz -- replaces "float shadelight" for lit support
+ 
+-static float	entalpha; //johnfitz
+-
+-//johnfitz -- struct for passing lerp information to drawing functions
+-typedef struct {
+-	short pose1;
+-	short pose2;
+-	float blend;
+-	vec3_t origin;
+-	vec3_t angles;
+-} lerpdata_t;
+-//johnfitz
+-
+-#define MAX_ALIAS_INSTANCES 256
+-
+-typedef struct aliasinstance_s {
+-	float		worldmatrix[12];
+-	vec3_t		lightcolor;
+-	float		alpha;
+-	int32_t		pose1;
+-	int32_t		pose2;
+-	float		blend;
+-	int32_t		padding;
+-} aliasinstance_t;
+-
+-struct ibuf_s {
+-	int			count;
+-	entity_t	*ent;
+-
+-	struct {
+-		float	matviewproj[16];
+-		vec3_t	eyepos;
+-		float	_pad;
+-		vec4_t	fog;
+-		float	dither;
+-		float	_padding[3];
+-	} global;
+-	aliasinstance_t inst[MAX_ALIAS_INSTANCES];
+-} ibuf;
+-
+ /*
+ =================
+@@ -106,10 +63,10 @@ void R_SetupAliasFrame (entity_t *e, aliashdr_t *paliashdr, lerpdata_t *lerpdata
+ 		e->lerptime = 0.1;
+ 
+-	if (e->lerpflags & LERP_RESETANIM) //kill any lerp in progress
++	if (e->lerpflags & LERP_RESETANIM || e->previouspose >= paliashdr->numposes || e->currentpose >= paliashdr->numposes) //kill any lerp in progress
+ 	{
+ 		e->lerpstart = 0;
+ 		e->previouspose = posenum;
+ 		e->currentpose = posenum;
+-		e->lerpflags -= LERP_RESETANIM;
++		e->lerpflags &= ~LERP_RESETANIM;
+ 	}
+ 	else if (e->currentpose != posenum) // pose changed, start new lerp
+@@ -288,428 +245,2 @@ void R_SetupAliasLighting (entity_t	*e)
+ 	VectorScale (lightcolor, 1.0f / 200.0f, lightcolor);
+ }
+-
+-/*
+-=================
+-R_FlushAliasInstances
+-=================
+-*/
+-void R_FlushAliasInstances (qboolean showtris)
+-{
+-	extern cvar_t r_softemu_mdl_warp;
+-	qmodel_t* model;
+-	aliashdr_t* mainhdr, *hdr;
+-	qboolean	alphatest, translucent, oit;
+-	int			totalverts;
+-	int			poseverttype;
+-	int			skinnum, anim, mode;
+-	unsigned	state, opaque_state, transparent_state;
+-	GLuint		buf;
+-	GLbyte* ofs;
+-	size_t		ibuf_size;
+-	GLuint		buffers[2];
+-	GLintptr	offsets[2];
+-	GLsizeiptr	sizes[2];
+-	gltexture_t* textures[2];
+-
+-	if (!ibuf.count)
+-		return;
+-
+-	model = ibuf.ent->model;
+-	mainhdr = (aliashdr_t*)Mod_Extradata (model);
+-	anim = (int)(cl.time * 10) & 3;
+-
+-	GL_BeginGroup (model->name);
+-	poseverttype = mainhdr->poseverttype;
+-
+-	alphatest = model->flags & MF_HOLEY ? 1 : 0;
+-	translucent = !ENTALPHA_OPAQUE (ibuf.ent->alpha);
+-	oit = translucent && R_GetEffectiveAlphaMode () == ALPHAMODE_OIT;
+-	switch (softemu)
+-	{
+-	case SOFTEMU_BANDED:
+-		mode = r_softemu_mdl_warp.value != 0.f ? ALIASSHADER_NOPERSP : ALIASSHADER_STANDARD;
+-		break;
+-	case SOFTEMU_COARSE:
+-		mode = r_softemu_mdl_warp.value > 0.f ? ALIASSHADER_NOPERSP : ALIASSHADER_DITHER;
+-		break;
+-	default:
+-		mode = r_softemu_mdl_warp.value > 0.f ? ALIASSHADER_NOPERSP : ALIASSHADER_STANDARD;
+-		break;
+-	}
+-	GL_UseProgram (glprogs.alias[oit][mode][alphatest][poseverttype]);
+-
+-	if (poseverttype == PV_IQM)
+-		state = GLS_CULL_BACK | GLS_ATTRIBS (5);
+-	else
+-		state = GLS_CULL_BACK | GLS_ATTRIBS (1);
+-
+-	opaque_state = (state | GLS_BLEND_OPAQUE) & ~(GLS_BLEND_ALPHA_OIT | GLS_NO_ZWRITE);
+-	transparent_state = (state | GLS_BLEND_ALPHA) & ~(GLS_BLEND_OPAQUE | GLS_CULL_BACK);
+-
+-	if (translucent)
+-	{
+-		GL_SetState ((state | GLS_BLEND_ALPHA_OIT | GLS_NO_ZWRITE) & ~GLS_CULL_BACK);
+-	}
+-
+-	memcpy (ibuf.global.matviewproj, r_matviewproj, sizeof (r_matviewproj));
+-	memcpy (ibuf.global.eyepos, r_refdef.vieworg, sizeof (r_refdef.vieworg));
+-	memcpy (ibuf.global.fog, r_framedata.fogdata, 3 * sizeof (float));
+-	ibuf.global.fog[3] =
+-		gl_overbright_models.value ?
+-		-fabs (r_framedata.fogdata[3]) :
+-		fabs (r_framedata.fogdata[3])
+-		;
+-	ibuf.global.dither = r_framedata.screendither;
+-
+-	ibuf_size = sizeof (ibuf.global) + sizeof (ibuf.inst[0]) * ibuf.count;
+-	GL_Upload (GL_SHADER_STORAGE_BUFFER, &ibuf.global, ibuf_size, &buf, &ofs);
+-
+-	for (hdr = mainhdr, totalverts = 0; hdr; hdr = Mod_NextSurface (hdr))
+-		totalverts += hdr->numverts_vbo;
+-
+-	buffers[0] = buf;
+-	offsets[0] = (GLintptr)ofs;
+-	sizes[0] = ibuf_size;
+-	switch (poseverttype)
+-	{
+-	case PV_IQM:
+-		buffers[1] = model->meshvbo; offsets[1] = mainhdr->vboposeofs; sizes[1] = sizeof (bonepose_t) * mainhdr->numbones * mainhdr->numposes;
+-		break;
+-	case PV_MD3:
+-		buffers[1] = model->meshvbo; offsets[1] = mainhdr->vbovertofs; sizes[1] = sizeof (md3pose_t) * totalverts * mainhdr->numposes;
+-		break;
+-	case PV_QUAKE1:
+-		buffers[1] = model->meshvbo; offsets[1] = mainhdr->vbovertofs; sizes[1] = sizeof (meshxyz_t) * totalverts * mainhdr->numposes;
+-		break;
+-	default:
+-		return;
+-	}
+-
+-	GL_BindBuffer (GL_ARRAY_BUFFER, model->meshvbo);
+-	GL_BindBuffer (GL_ELEMENT_ARRAY_BUFFER, model->meshindexesvbo);
+-	GL_BindBuffersRange (GL_SHADER_STORAGE_BUFFER, 1, 2, buffers, offsets, sizes);
+-
+-	if (poseverttype == PV_IQM)
+-	{
+-		GL_VertexAttribPointerFunc (0, 3, GL_FLOAT, GL_FALSE, sizeof (iqmvert_t), (void*)(mainhdr->vbovertofs + offsetof (iqmvert_t, xyz)));
+-		GL_VertexAttribPointerFunc (1, 4, GL_BYTE, GL_TRUE, sizeof (iqmvert_t), (void*)(mainhdr->vbovertofs + offsetof (iqmvert_t, norm)));
+-		GL_VertexAttribPointerFunc (2, 2, GL_FLOAT, GL_FALSE, sizeof (iqmvert_t), (void*)(mainhdr->vbovertofs + offsetof (iqmvert_t, st)));
+-		GL_VertexAttribPointerFunc (3, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof (iqmvert_t), (void*)(mainhdr->vbovertofs + offsetof (iqmvert_t, weight)));
+-		GL_VertexAttribIPointerFunc (4, 4, GL_UNSIGNED_BYTE, sizeof (iqmvert_t), (void*)(mainhdr->vbovertofs + offsetof (iqmvert_t, idx)));
+-	}
+-	else // PV_QUAKE1 || PV_MD3
+-	{
+-		GL_VertexAttribPointerFunc (0, 2, GL_FLOAT, GL_FALSE, sizeof (meshst_t), (void*)mainhdr->vbostofs);
+-	}
+-
+-	if (!translucent)
+-		GL_SetState (opaque_state);
+-
+-	for (hdr = mainhdr; hdr; hdr = Mod_NextSurface (hdr))
+-	{
+-		skinnum = ibuf.ent->skinnum;
+-		if ((skinnum >= hdr->numskins) || (skinnum < 0)) skinnum = 0;
+-		textures[0] = hdr->gltextures[skinnum][anim];
+-		if (!textures[0]) continue;
+-
+-		if (!translucent && (textures[0]->flags & TEXPREF_ALPHAPIXELS))
+-		{
+-			continue;
+-		}
+-		textures[1] = hdr->fbtextures[skinnum][anim];
+-		if (hdr == mainhdr && ibuf.ent->colormap != vid.colormap && !gl_nocolors.value)
+-			if (CL_IsPlayerEnt (ibuf.ent)) textures[0] = playertextures[ibuf.ent - cl_entities - 1];
+-		if (!gl_fullbrights.value) textures[1] = blacktexture;
+-		if (r_lightmap_cheatsafe) { textures[0] = greytexture; textures[1] = blacktexture; }
+-		if (!textures[1]) textures[1] = blacktexture;
+-		if (showtris) { textures[0] = blacktexture; textures[1] = whitetexture; }
+-
+-		GL_BindTextures (0, 2, textures);
+-		GL_DrawElementsInstancedFunc (GL_TRIANGLES, hdr->numindexes, GL_UNSIGNED_SHORT, (void*)hdr->eboofs, ibuf.count);
+-		rs_aliaspasses += hdr->numtris * ibuf.count;
+-	}
+-
+-	if (!translucent)
+-	{
+-		GL_SetState (transparent_state);
+-
+-		for (hdr = mainhdr; hdr; hdr = Mod_NextSurface (hdr))
+-		{
+-			skinnum = ibuf.ent->skinnum;
+-			if ((skinnum >= hdr->numskins) || (skinnum < 0)) skinnum = 0;
+-			textures[0] = hdr->gltextures[skinnum][anim];
+-			if (!textures[0]) continue;
+-
+-			if (!(textures[0]->flags & TEXPREF_ALPHAPIXELS))
+-			{ 
+-				continue;
+-			}
+-
+-			textures[1] = hdr->fbtextures[skinnum][anim];
+-			if (hdr == mainhdr && ibuf.ent->colormap != vid.colormap && !gl_nocolors.value)
+-				if (CL_IsPlayerEnt (ibuf.ent)) textures[0] = playertextures[ibuf.ent - cl_entities - 1];
+-			if (!gl_fullbrights.value) textures[1] = blacktexture;
+-			if (r_lightmap_cheatsafe) { textures[0] = greytexture; textures[1] = blacktexture; }
+-			if (!textures[1]) textures[1] = blacktexture;
+-			if (showtris) { textures[0] = blacktexture; textures[1] = whitetexture; }
+-
+-			GL_BindTextures (0, 2, textures);
+-			GL_DrawElementsInstancedFunc (GL_TRIANGLES, hdr->numindexes, GL_UNSIGNED_SHORT, (void*)hdr->eboofs, ibuf.count);
+-			rs_aliaspasses += hdr->numtris * ibuf.count;
+-		}
+-
+-	}
+-
+-	ibuf.count = 0;
+-	GL_EndGroup ();
+-}
+-
+-/*
+-=================
+-R_Alias_CanAddToBatch
+-=================
+-*/
+-static qboolean R_Alias_CanAddToBatch (const entity_t *e)
+-{
+-	// empty batch
+-	if (!ibuf.count)
+-		return true;
+-
+-	// full batch
+-	if (ibuf.count == countof (ibuf.inst))
+-		return false;
+-
+-	// different models/skins
+-	if (ibuf.ent->model != e->model || ibuf.ent->skinnum != e->skinnum)
+-		return false;
+-
+-	// players have custom colors
+-	if (!gl_nocolors.value && CL_IsPlayerEnt (ibuf.ent))
+-		return false;
+-
+-	return true;
+-}
+-
+-static void R_ExtractPosePosition (const bonepose_t *pose, vec3_t out)
+-{
+-	out[0] = pose->mat[3];
+-	out[1] = pose->mat[7];
+-	out[2] = pose->mat[11];
+-}
+-
+-static void R_GetBonePosition (const bonepose_t *root, const bonepose_t *bindpose, const bonepose_t *animpose, vec3_t out)
+-{
+-	vec3_t base, anim;
+-	R_ExtractPosePosition (bindpose, base);
+-	Matrix3x4_RM_Transform3 (animpose->mat, base, anim);
+-	Matrix3x4_RM_Transform3 (root->mat, anim, out);
+-}
+-
+-static void R_GetLerpedBonePosition (const bonepose_t *root, const bonepose_t *bindpose, const bonepose_t *frame1, const bonepose_t *frame2, float t, vec3_t out)
+-{
+-	vec3_t pos1, pos2;
+-	R_GetBonePosition (root, bindpose, frame1, pos1);
+-	R_GetBonePosition (root, bindpose, frame2, pos2);
+-	VectorLerp (pos1, pos2, t, out); 
+-}
+-
+-static void R_DrawSkeleton (const aliashdr_t *paliashdr, const float model_matrix[16], const lerpdata_t *lerpdata)
+-{
+-	bonepose_t root;
+-	const bonepose_t *bindpose;
+-	const bonepose_t *animdata;
+-	const bonepose_t *frame1, *frame2;
+-	const boneinfo_t *boneinfo;
+-	vec3_t *positions;
+-	int i, mark;
+-
+-	if (paliashdr->poseverttype != PV_IQM)
+-		return;
+-
+-	mark = Hunk_LowMark ();
+-	positions = (vec3_t *) Hunk_AllocNoFill (sizeof (*positions) * paliashdr->numbones);
+-
+-	bindpose = (const bonepose_t *) ((const byte *) paliashdr + paliashdr->bindpose);
+-	boneinfo = (const boneinfo_t *) ((const byte *) paliashdr + paliashdr->boneinfo);
+-	animdata = (const bonepose_t *) ((const byte *) paliashdr + paliashdr->boneposedata);
+-	frame1 = animdata + paliashdr->numbones * lerpdata->pose1;
+-	frame2 = animdata + paliashdr->numbones * lerpdata->pose2;
+-
+-	root.mat[0] = model_matrix[0]; root.mat[1] = model_matrix[4]; root.mat[2] = model_matrix[8]; root.mat[3] = model_matrix[12];
+-	root.mat[4] = model_matrix[1]; root.mat[5] = model_matrix[5]; root.mat[6] = model_matrix[9]; root.mat[7] = model_matrix[13];
+-	root.mat[8] = model_matrix[2]; root.mat[9] = model_matrix[6]; root.mat[10] = model_matrix[10]; root.mat[11] = model_matrix[14];
+-
+-	for (i = 0; i < paliashdr->numbones; i++)
+-		R_GetLerpedBonePosition (&root, bindpose + i, frame1 + i, frame2 + i, lerpdata->blend, positions[i]);
+-
+-	for (i = 0; i < paliashdr->numbones; i++)
+-	{
+-		int parent = boneinfo[i].parent;
+-		if (parent < 0)
+-			continue;
+-		// skip lines starting from root (can get too busy for models with multiple parts, e.g. ogre)
+-		if (boneinfo[parent].parent < 0)
+-			continue;
+-		R_EmitLine (positions[parent], positions[i], 0xFFFF00FFu);
+-	}
+-
+-	Hunk_FreeToLowMark (mark);
+-}
+-
+-/*
+-=================
+-R_DrawAliasModel_Real
+-=================
+-*/
+-static void R_DrawAliasModel_Real (entity_t *e, aliasmode_t mode)
+-{
+-	aliashdr_t	*paliashdr, *hdr;
+-	lerpdata_t	lerpdata;
+-	float		fovscale = 1.0f;
+-	float		model_matrix[16];
+-	aliasinstance_t	*instance;
+-	int			totalverts;
+-
+-	//
+-	// setup pose/lerp data -- do it first so we don't miss updates due to culling
+-	//
+-	paliashdr = (aliashdr_t *)Mod_Extradata (e->model);
+-
+-	R_SetupAliasFrame (e, paliashdr, &lerpdata);
+-	R_SetupEntityTransform (e, &lerpdata);
+-
+-	if (lerpdata.pose1 == lerpdata.pose2)
+-		lerpdata.blend = 0.f;
+-
+-	//
+-	// viewmodel adjustments (position, fov distortion correction)
+-	//
+-	if (e == &cl.viewent)
+-	{
+-		if (r_refdef.basefov > 90.f && cl_gun_fovscale.value)
+-		{
+-			fovscale = tan (r_refdef.basefov * (0.5f * M_PI / 180.f));
+-			fovscale = 1.f + (fovscale - 1.f) * cl_gun_fovscale.value;
+-		}
+-
+-		VectorMA (lerpdata.origin, cl_gun_x.value * paliashdr->scale[0] * fovscale,	vright,	lerpdata.origin);
+-		VectorMA (lerpdata.origin, cl_gun_y.value * paliashdr->scale[1] * fovscale,	vup,	lerpdata.origin);
+-		VectorMA (lerpdata.origin, cl_gun_z.value * paliashdr->scale[2],			vpn,	lerpdata.origin);
+-	}
+-
+-	//
+-	// cull it
+-	//
+-	if (R_CullModelForEntity(e))
+-		return;
+-
+-	//
+-	// transform it
+-	//
+-	R_EntityMatrix (model_matrix, lerpdata.origin, lerpdata.angles, e->scale);
+-	ApplyTranslation (model_matrix, paliashdr->scale_origin[0], paliashdr->scale_origin[1] * fovscale, paliashdr->scale_origin[2] * fovscale);
+-	ApplyScale (model_matrix, paliashdr->scale[0], paliashdr->scale[1] * fovscale, paliashdr->scale[2] * fovscale);
+-
+-	//
+-	// set up for alpha blending
+-	//
+-	if (r_lightmap_cheatsafe) //no alpha in drawflat or lightmap mode
+-		entalpha = 1;
+-	else
+-		entalpha = ENTALPHA_DECODE(e->alpha);
+-
+-	if (entalpha == 0)
+-		return;
+-
+-	if (mode == ALIAS_SHOWSKEL)
+-	{
+-		R_DrawSkeleton (paliashdr, model_matrix, &lerpdata);
+-		return;
+-	}
+-
+-	//
+-	// set up lighting
+-	//
+-	rs_aliaspolys += paliashdr->numtris;
+-	R_SetupAliasLighting (e);
+-
+-	//
+-	// draw it
+-	//
+-
+-	if (r_fullbright_cheatsafe || mode == ALIAS_SHOWTRIS)
+-		lightcolor[0] = lightcolor[1] = lightcolor[2] = 0.5f;
+-
+-	if (mode == ALIAS_SHOWTRIS)
+-		entalpha = 1.f;
+-
+-	if (!R_Alias_CanAddToBatch (e))
+-		R_FlushAliasInstances (mode == ALIAS_SHOWTRIS);
+-
+-	if (!ibuf.count)
+-		ibuf.ent = e;
+-
+-	instance = &ibuf.inst[ibuf.count++];
+-
+-	MatrixTranspose4x3 (model_matrix, instance->worldmatrix);
+-
+-	instance->lightcolor[0] = lightcolor[0];
+-	instance->lightcolor[1] = lightcolor[1];
+-	instance->lightcolor[2] = lightcolor[2];
+-	instance->alpha = entalpha;
+-	instance->pose1 = lerpdata.pose1;
+-	instance->pose2 = lerpdata.pose2;
+-	instance->blend = lerpdata.blend;
+-
+-	for (hdr = paliashdr, totalverts = 0; hdr; hdr = Mod_NextSurface (hdr))
+-		totalverts += hdr->numverts_vbo;
+-
+-	if (paliashdr->poseverttype == PV_QUAKE1 || paliashdr->poseverttype == PV_MD3)
+-	{
+-		instance->pose1 *= totalverts;
+-		instance->pose2 *= totalverts;
+-	}
+-	else if (paliashdr->poseverttype == PV_IQM)
+-	{
+-		instance->pose1 *= paliashdr->numbones;
+-		instance->pose2 *= paliashdr->numbones;
+-	}
+-}
+-
+-/*
+-=================
+-R_DrawAliasModels
+-=================
+-*/
+-void R_DrawAliasModels (entity_t **ents, int count)
+-{
+-	int i;
+-	for (i = 0; i < count; i++)
+-		R_DrawAliasModel_Real (ents[i], ALIAS_STANDARD);
+-	R_FlushAliasInstances (false);
+-}
+-
+-/*
+-=================
+-R_DrawAliasModels_ShowTris
+-=================
+-*/
+-void R_DrawAliasModels_ShowTris (entity_t **ents, int count)
+-{
+-	int i;
+-	for (i = 0; i < count; i++)
+-		R_DrawAliasModel_Real (ents[i], ALIAS_SHOWTRIS);
+-	R_FlushAliasInstances (true);
+-}
+-
+-/*
+-=================
+-R_DrawAliasModels_ShowSkel
+-=================
+-*/
+-void R_DrawAliasModels_ShowSkel (entity_t **ents, int count)
+-{
+-	int i;
+-	for (i = 0; i < count; i++)
+-		R_DrawAliasModel_Real (ents[i], ALIAS_SHOWSKEL);
+-}

@@ -16,7 +16,9 @@ static id<MTLFence> culled;
 static uint64_t texture_ids[IW_RESOURCES], sampler_ids[IW_SAMPLERS];
 static id<MTLSamplerState> samplers[IW_SAMPLERS];
 static iw_pipeline bound;
-static unsigned bound_texture, bound_glow, bound_sampler;
+static unsigned bound_texture, bound_glow, bound_sampler, bound_vertices, bound_uvs, bound_shine;
+static MTLCullMode bound_cull;
+static MTLViewport viewport;
 static qboolean fenced;
 static MTLRenderStages culled_stages;
 static id<MTLCommandBuffer> submitted[IW_FRAMES];
@@ -30,6 +32,11 @@ _Static_assert(sizeof(guivertex_t) == 20 && offsetof(guivertex_t, uv) == 8 && of
 _Static_assert(sizeof(glvert_t) == 36 && offsetof(glvert_t, st) == 12 && offsetof(glvert_t, lmofs) == 28 &&
     offsetof(glvert_t, styles) == 32, "glvert_t must match MSL");
 _Static_assert(sizeof(iw_instance) == 64 && offsetof(iw_instance, bias) == 48, "iw_instance must match MSL");
+_Static_assert(sizeof(iw_model) == 96 && offsetof(iw_model, light) == 48 && offsetof(iw_model, shade) == 64 &&
+    offsetof(iw_model, poses) == 80, "iw_model must match MSL");
+_Static_assert(sizeof(meshxyz_t) == 8 && offsetof(meshxyz_t, normal) == 4 && sizeof(md3pose_t) == 8 &&
+    offsetof(md3pose_t, normal) == 6 && sizeof(meshst_t) == 8, "packed poses must match MSL");
+_Static_assert((int)IW_MD3_SOLID == IW_MDL_SOLID + 4 && (int)IW_MDL_BLEND == IW_MDL_SOLID + 2, "model pipelines must keep their order");
 _Static_assert((int)IW_NEARESTMIP == MTLSamplerMipFilterNearest && (int)IW_LINEARMIP == MTLSamplerMipFilterLinear,
     "iw_mip must match MTLSamplerMipFilter");
 _Static_assert(sizeof(iw_call) == 20 && sizeof(iw_cull) == 96 && offsetof(iw_cull, origin) == 64 &&
@@ -375,10 +382,31 @@ void GPU_BeginPass(unsigned color, unsigned depth)
         bound_texture = bound_glow = IW_RESOURCES;
         bound_sampler = IW_SAMPLERS;
         bound_depth = DEPTHS;
+        bound_vertices = IW_RESOURCES;
+        bound_shine = ~0u;
+        bound_cull = MTLCullModeNone;
         [encoder setStencilReferenceValue:1];
         [encoder setFrontFacingWinding:MTLWindingClockwise];
         [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
     }
+}
+
+static void bind_depth(depth_mode mode)
+{
+    if (mode != bound_depth)
+        [encoder setDepthStencilState:depths[bound_depth = mode]];
+}
+
+static void bind_cull(MTLCullMode mode)
+{
+    if (mode != bound_cull)
+        [encoder setCullMode:(bound_cull = mode)];
+}
+
+static void bind_glow(unsigned texture)
+{
+    if (texture != bound_glow)
+        [encoder setFragmentTexture:metal_textures[bound_glow = texture] atIndex:IW_WORLD_GLOW];
 }
 
 static void bind_pipeline(iw_pipeline which)
@@ -386,13 +414,13 @@ static void bind_pipeline(iw_pipeline which)
     static const byte modes[IW_PIPELINES] = {
         [IW_WORLD_WATER_BLEND] = DEPTH_READ, [IW_WORLD_LIT_WATER_BLEND] = DEPTH_READ, [IW_BATCH_WATER_BLEND] = DEPTH_READ,
         [IW_BATCH_LIT_WATER_BLEND] = DEPTH_READ, [IW_WORLD_SKY_MASK] = DEPTH_MASK, [IW_SKYBOX] = DEPTH_SKYBOX,
-        [IW_GUI_ALPHA] = DEPTH_IGNORE, [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
+        [IW_MDL_SOLID ... IW_MD3_CUTOUT_BLEND] = DEPTHS, [IW_GUI_ALPHA] = DEPTH_IGNORE, [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
     };
     if (which == bound)
         return;
     [encoder setRenderPipelineState:pipelines[bound = which]];
-    if (modes[which] != bound_depth)
-        [encoder setDepthStencilState:depths[bound_depth = modes[which]]];
+    if (modes[which] != DEPTHS)
+        bind_depth(modes[which]);
 }
 
 static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
@@ -406,8 +434,8 @@ static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
 
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
 {
-    [encoder setViewport:(MTLViewport){rect->x, rect->y, rect->width, rect->height, 0, 1}];
-    [encoder setCullMode:MTLCullModeBack];
+    viewport = (MTLViewport){rect->x, rect->y, rect->width, rect->height, 0, 1};
+    [encoder setViewport:viewport];
     [encoder setVertexBytes:viewproj length:16 * sizeof(float) atIndex:IW_WORLD_VIEW];
 }
 
@@ -440,8 +468,8 @@ void GPU_BindBrushes(const gpu_brushes *b)
 void GPU_DrawBrush(const gpu_brushes *b, unsigned call, const gpu_skin *skin, iw_pass pass)
 {
     bind_image((iw_pipeline)pass, skin->image, skin->sampler);
-    if (skin->glow != bound_glow)
-        [encoder setFragmentTexture:metal_textures[bound_glow = skin->glow] atIndex:IW_WORLD_GLOW];
+    bind_glow(skin->glow);
+    bind_cull(MTLCullModeBack);
     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexType:MTLIndexTypeUInt32
         indexBuffer:buffers[b->indices] indexBufferOffset:0 indirectBuffer:buffers[b->draws]
         indirectBufferOffset:call * sizeof(bmodel_draw_indirect_t)];
@@ -450,17 +478,58 @@ void GPU_DrawBrush(const gpu_brushes *b, unsigned call, const gpu_skin *skin, iw
 void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, iw_pass pass)
 {
     bind_pipeline(pass == IW_SKY_MASK ? IW_WORLD_SKY_MASK : IW_BATCH_SOLID + pass);
+    bind_cull(MTLCullModeBack);
     [encoder executeCommandsInBuffer:batches[b->draws] withRange:NSMakeRange(first, count)];
 }
 
 void GPU_DrawSkybox(const gpu_skin faces[6])
 {
-    [encoder setCullMode:MTLCullModeNone];
+    bind_cull(MTLCullModeNone);
     for (unsigned face = 0; face < 6; ++face) {
         bind_image(IW_SKYBOX, faces[face].image, faces[face].sampler);
         [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:face * 4 vertexCount:4];
     }
-    [encoder setCullMode:MTLCullModeBack];
+}
+
+void GPU_BindLights(unsigned stream, size_t lights)
+{
+    [encoder setVertexBuffer:buffers[stream] offset:lights atIndex:IW_WORLD_STYLES];
+    [encoder setFragmentBuffer:buffers[stream] offset:lights atIndex:IW_WORLD_LIGHTS];
+}
+
+void GPU_BindModels(unsigned stream, size_t instances, unsigned count)
+{
+    [encoder setVertexBuffer:buffers[stream] offset:instances atIndex:IW_MODEL_INSTANCES];
+}
+
+void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
+{
+    const iw_model_call *call = mesh->call;
+    unsigned shine = call->glow != 0;
+    bind_image(IW_MDL_SOLID + (call->md3 ? 4 : 0) + (pass == IW_MODEL_SOLID ? 0 : 2) + (call->cutout ? 1 : 0), mesh->image,
+        mesh->sampler);
+    bind_depth(pass == IW_MODEL_GHOST ? DEPTH_READ : DEPTH_TEST);
+    bind_cull(pass == IW_MODEL_SOLID ? MTLCullModeBack : MTLCullModeNone);
+    bind_glow(mesh->glow);
+    if (shine != bound_shine) {
+        bound_shine = shine;
+        [encoder setFragmentBytes:&shine length:sizeof(shine) atIndex:IW_MODEL_GLOW];
+    }
+    if (mesh->vertices != bound_vertices || call->uvs != bound_uvs) {
+        bound_vertices = mesh->vertices;
+        bound_uvs = call->uvs;
+        [encoder setVertexBuffer:buffers[bound_vertices] offset:0 atIndex:IW_MODEL_POSES];
+        [encoder setVertexBuffer:buffers[bound_vertices] offset:bound_uvs atIndex:IW_MODEL_UVS];
+    }
+    [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:call->count indexType:MTLIndexTypeUInt16
+        indexBuffer:buffers[mesh->indices] indexBufferOffset:call->first * sizeof(uint16_t) instanceCount:call->instances
+        baseVertex:0 baseInstance:call->instance];
+}
+
+void GPU_BeginWeapon(void)
+{
+    viewport.znear = 0.7;
+    [encoder setViewport:viewport];
 }
 
 void GPU_EndView(void)
@@ -468,7 +537,7 @@ void GPU_EndView(void)
     if (culled_stages)
         [encoder updateFence:culled afterStages:MTLRenderStageVertex];
     [encoder setViewport:(MTLViewport){0, 0, scene_color.width, scene_color.height, 0, 1}];
-    [encoder setCullMode:MTLCullModeNone];
+    bind_cull(MTLCullModeNone);
 }
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)

@@ -1,5 +1,6 @@
 from array import array
 from math import cos, floor, log2, pi, radians, sin, tan
+from struct import unpack_from
 import sys
 
 from bsp import cross, dot, sub
@@ -249,7 +250,7 @@ def trace(origin, direction, entities, lighting=STEADY):
     return distance, key, color, bias, stencil
 
 
-def expect(shot, view, entities, columns, rows, lighting=STEADY):
+def expect(shot, view, entities, columns, rows, lighting=STEADY, tracer=trace):
     angles = view[3:]
     eye = [value + 1 / 32 for value in view[:3]]
     if shot["origin"] != eye or any(abs((a - b + 180) % 360 - 180) > 0.01 for a, b in zip(shot["angles"], angles)):
@@ -266,7 +267,7 @@ def expect(shot, view, entities, columns, rows, lighting=STEADY):
                 across = ((px + 0.5 + dx) / width * 2 - 1) * slopes[0]
                 over = (1 - (py + 0.5 + dy) / height * 2) * slopes[1]
                 ray = [forward[axis] + right[axis] * across + up[axis] * over for axis in range(3)]
-                hits.append(trace(eye, ray, entities, lighting))
+                hits.append(tracer(eye, ray, entities, lighting))
                 if hits[-1][1] != hits[0][1]:
                     break
             else:
@@ -387,6 +388,60 @@ def draw_skybox(shot, view, images, points, columns, rows, pixels):
                     pixels[pixel] = [value * 255 for value in color], *pixels[pixel][1:]
 
 
+SHEER, GHOST = 1, 2
+
+
+def mesh_vertex(data, place, md3):
+    if md3:
+        *point, tilt, turn = unpack_from("<3H2B", data, place * 8)
+        tilt, turn = tilt * 2 * pi / 255, turn * 2 * pi / 255
+        return [value - 32768 for value in point], (cos(turn) * sin(tilt), sin(turn) * sin(tilt), cos(tilt))
+    x, y, z, _, *normal, _ = unpack_from("<4B4b", data, place * 8)
+    return (x, y, z), [max(value / 127, -1) for value in normal]
+
+
+def facing_light(normal, toward):
+    facing = dot(normal, toward)
+    return 1 + facing * (13 / 44 if facing < 0 else 1)
+
+
+def draw_mesh(shot, mesh, buffers, images, points, columns, rows, pixels):
+    _, kind, weapon, md3, cutout, image, glow, vertices, indices, uvs, first, count, *model = mesh
+    world, light, alpha, toward, blend, (*poses, limit) = model[:12], model[12:15], model[15], model[16:19], model[19], model[20:]
+    view, data, image, glow = shot["viewproj"], buffers[vertices], images[image], images.get(glow)
+    order, corners = unpack_from(f"<{count}H", buffers[indices], first * 2), {}
+    for index in {*order}:
+        (old, old_normal), (new, new_normal) = (mesh_vertex(data, pose + index, md3) for pose in poses)
+        point = mixed(old, new, blend)
+        place = [dot(world[row:row + 3], point) + world[row + 3] for row in (0, 4, 8)]
+        strength = facing_light(old_normal, toward) * (1 - blend) + facing_light(new_normal, toward) * blend
+        corners[index] = ([view[row] * place[0] + view[4 + row] * place[1] + view[8 + row] * place[2] + view[12 + row] for row in range(4)],
+                          (*unpack_from("<2f", data, uvs + index * 8), *(min(max(value * strength, 0), limit) for value in light),
+                           *sub(place, shot["origin"])))
+    for start in range(0, count, 3):
+        triangle = [corners[index] for index in order[start:start + 3]]
+        for pixel, weights, depth in cover([corner for corner, _ in triangle], points, columns, rows, not kind):
+            behind, nearest, stencil = pixels[pixel]
+            if weapon:
+                depth = 0.7 + 0.3 * depth
+            if not nearest <= depth <= 1:
+                continue
+            total = sum(weights)
+            u, v, *lit = (sum(weight * values[slot] for weight, (_, values) in zip(weights, triangle)) / total for slot in range(8))
+            color = bilinear(image, u, v, True)
+            if cutout and color[3] < 0.666:
+                continue
+            extra = bilinear(glow, u, v, True) if glow else (0, 0, 0)
+            veil = 1 if cutout else color[3]
+            result = [min(1, value * (1 - veil) + value * lit[channel] * veil + extra[channel]) for channel, value in enumerate(color[:3])]
+            if shot["fog"][3]:
+                result = mixed(shot["fog"], result, 2 ** (-shot["fog"][3] * dot(lit[3:], lit[3:])))
+            result = [value * 255 for value in result]
+            if kind:
+                result = mixed(behind, result, alpha * (color[3] if md3 else 1))
+            pixels[pixel] = result, nearest if kind == GHOST else depth, stencil
+
+
 def rasterize(path, shot, scene, wanted):
     view = shot["viewproj"]
     left, top, width, height = shot["rect"]
@@ -399,7 +454,15 @@ def rasterize(path, shot, scene, wanted):
     columns, rows = sorted({x for x, _ in points}), sorted({y for _, y in points})
     images = {int(name): (*size, path.with_name(f"{path.name}.texture{name}").read_bytes())
               for name, size in shot["sizes"].items() if int(name)}
+    meshes = [*shot["meshes"]]
+    buffers = {name: path.with_name(f"{path.name}.mesh{name}").read_bytes() for name in {name for mesh in meshes for name in mesh[7:9]}}
+
+    def draw_meshes(number):
+        while meshes and meshes[0][0] <= number:
+            draw_mesh(shot, meshes.pop(0), buffers, images, points, columns, rows, pixels)
+
     for number, (texture, glow, _, first, count, kind, alpha, bias, *world) in enumerate(shot["draws"]):
+        draw_meshes(number)
         if shot["skybox"][0] and number == shot["before"]:
             draw_skybox(shot, view, images, points, columns, rows, pixels)
         moved, places = {}, {}
@@ -453,6 +516,7 @@ def rasterize(path, shot, scene, wanted):
                 pixels[pixel] = (mixed(behind, color, alpha), nearest, stencil) if kind in BLENDS else (color, depth, stencil)
     if shot["skybox"][0] and shot["before"] == len(shot["draws"]):
         draw_skybox(shot, view, images, points, columns, rows, pixels)
+    draw_meshes(len(shot["draws"]))
     return pixels
 
 

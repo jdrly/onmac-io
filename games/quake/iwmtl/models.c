@@ -1,0 +1,206 @@
+/*
+Copyright (C) 1996-2001 Id Software, Inc.
+Copyright (C) 2002-2009 John Fitzgibbons and others
+Copyright (C) 2007-2008 Kristian Duske
+Copyright (C) 2010-2014 QuakeSpasm developers
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; either version 2
+of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+
+*/
+
+#include "quakedef.h"
+
+extern cvar_t cl_gun_fovscale, cl_gun_x, cl_gun_y, cl_gun_z;
+
+typedef struct {
+    const entity_t *entity;
+    unsigned first, count, verts;
+} model_batch;
+
+static entity_t *listed[MAX_VISEDICTS];
+static iw_model *models;
+static model_batch *batches;
+static iw_model_call *calls;
+static struct {
+    unsigned first, count;
+} ranges[2][IW_MODEL_PASSES];
+
+static int compare_models(const void *a, const void *b)
+{
+    const entity_t *left = *(const entity_t **)a, *right = *(const entity_t **)b;
+    int opaque = ENTALPHA_OPAQUE(right->alpha) - ENTALPHA_OPAQUE(left->alpha);
+    if (opaque)
+        return opaque;
+    int cutout = (left->model->flags & MF_HOLEY) - (right->model->flags & MF_HOLEY);
+    if (cutout)
+        return cutout;
+    if (left->model != right->model)
+        return left->model < right->model ? -1 : 1;
+    if (left->skinnum != right->skinnum)
+        return left->skinnum < right->skinnum ? -1 : 1;
+    return (left > right) - (left < right);
+}
+
+static qboolean recolored(const entity_t *entity)
+{
+    return !gl_nocolors.value && CL_IsPlayerEnt(entity);
+}
+
+static qboolean weapon_visible(void)
+{
+    const entity_t *weapon = &cl.viewent;
+    return r_drawviewmodel.value && r_drawentities.value && !chase_active.value && scr_viewsize.value < 130 &&
+        !(cl.items & IT_INVISIBILITY) && cl.stats[STAT_HEALTH] > 0 && weapon->model && weapon->model->type == mod_alias &&
+        weapon->alpha != ENTALPHA_ZERO;
+}
+
+static float hold_weapon(const aliashdr_t *header, vec3_t origin)
+{
+    float wide = 1;
+    if (r_refdef.basefov > 90 && cl_gun_fovscale.value)
+        wide += (tanf(DEG2RAD(r_refdef.basefov) * 0.5f) - 1) * cl_gun_fovscale.value;
+    VectorMA(origin, cl_gun_x.value * header->scale[0] * wide, vright, origin);
+    VectorMA(origin, cl_gun_y.value * header->scale[1] * wide, vup, origin);
+    VectorMA(origin, cl_gun_z.value * header->scale[2], vpn, origin);
+    return wide;
+}
+
+static void add_model(entity_t *entity, unsigned start)
+{
+    aliashdr_t *header = Mod_Extradata(entity->model);
+    model_batch *last = VEC_SIZE(batches) > start ? &VEC_LAST(batches) : NULL;
+    unsigned verts = 0;
+    lerpdata_t lerp;
+    float matrix[16], wide = 1, limit = gl_overbright_models.value ? 2 : 1;
+    if (header->poseverttype == PV_IQM)
+        return;
+    R_SetupAliasFrame(entity, header, &lerp);
+    R_SetupEntityTransform(entity, &lerp);
+    if (entity == &cl.viewent)
+        wide = hold_weapon(header, lerp.origin);
+    if (R_CullModelForEntity(entity))
+        return;
+    if (last && (last->entity->model != entity->model || last->entity->skinnum != entity->skinnum || recolored(last->entity) ||
+        recolored(entity)))
+        last = NULL;
+    if (last)
+        verts = last->verts;
+    else
+        for (aliashdr_t *surface = header; surface; surface = Mod_NextSurface(surface))
+            verts += surface->numverts_vbo;
+
+    iw_model model = {
+        .alpha = ENTALPHA_DECODE(entity->alpha), .blend = lerp.pose1 == lerp.pose2 ? 0 : lerp.blend,
+        .poses = {lerp.pose1 * verts, lerp.pose2 * verts}, .limit = limit,
+    };
+    R_EntityMatrix(matrix, lerp.origin, lerp.angles, ENTSCALE_DEFAULT);
+    for (int i = 0; i < 3; ++i)
+        model.shade[i] = (matrix[i * 4] + matrix[i * 4 + 2]) * (float)M_SQRT1_2;
+    float scale = ENTSCALE_DECODE(entity->scale);
+    ApplyScale(matrix, scale, scale, scale);
+    ApplyTranslation(matrix, header->scale_origin[0], header->scale_origin[1] * wide, header->scale_origin[2] * wide);
+    ApplyScale(matrix, header->scale[0], header->scale[1] * wide, header->scale[2] * wide);
+    MatrixTranspose4x3(matrix, model.world);
+    R_SetupAliasLighting(entity);
+    VectorScale(lightcolor, limit, model.light);
+    if (last)
+        ++last->count;
+    else
+        VEC_PUSH(batches, ((model_batch){entity, VEC_SIZE(models), 1, verts}));
+    VEC_PUSH(models, model);
+}
+
+static unsigned add_models(entity_t **entities, int count)
+{
+    unsigned start = VEC_SIZE(batches);
+    for (int i = 0; i < count; ++i)
+        add_model(entities[i], start);
+    return VEC_SIZE(batches);
+}
+
+static void add_surfaces(const model_batch *batch, iw_model_pass pass)
+{
+    const entity_t *entity = batch->entity;
+    const qmodel_t *model = entity->model;
+    aliashdr_t *header = Mod_Extradata(entity->model);
+    int frame = (int)(cl.time * 10) & 3;
+    for (aliashdr_t *surface = header; surface; surface = Mod_NextSurface(surface)) {
+        int skin = entity->skinnum >= 0 && entity->skinnum < surface->numskins ? entity->skinnum : 0;
+        const gltexture_t *image = surface->gltextures[skin][frame], *glow = surface->fbtextures[skin][frame];
+        if (!image || (pass != IW_MODEL_GHOST && !(image->flags & TEXPREF_ALPHAPIXELS) != (pass == IW_MODEL_SOLID)))
+            continue;
+        if (surface == header && entity->colormap != vid.colormap && recolored(entity) && playertextures[entity - cl_entities - 1])
+            image = playertextures[entity - cl_entities - 1];
+        VEC_PUSH(calls, ((iw_model_call){
+            .vertices = model->meshvbo, .indices = model->meshindexesvbo, .image = image->handle,
+            .glow = glow && gl_fullbrights.value ? glow->handle : 0, .uvs = surface->vbostofs,
+            .first = surface->eboofs / sizeof(unsigned short), .count = surface->numindexes, .instance = batch->first,
+            .instances = batch->count, .md3 = surface->poseverttype == PV_MD3, .cutout = (model->flags & MF_HOLEY) != 0}));
+    }
+}
+
+static void add_pass(int weapon, iw_model_pass pass, unsigned first, unsigned end)
+{
+    unsigned start = VEC_SIZE(calls);
+    for (unsigned i = first; i < end; ++i)
+        add_surfaces(&batches[i], pass);
+    ranges[weapon][pass].first = start;
+    ranges[weapon][pass].count = VEC_SIZE(calls) - start;
+}
+
+void R_PrepareModels(void)
+{
+    entity_t *weapon = &cl.viewent;
+    int count = 0, opaque = 0;
+    VEC_CLEAR(models);
+    VEC_CLEAR(batches);
+    VEC_CLEAR(calls);
+    for (int i = 0; i < cl_numvisedicts; ++i) {
+        entity_t *entity = cl_visedicts[i];
+        if (!entity->model || entity->model->type != mod_alias || entity->alpha == ENTALPHA_ZERO)
+            continue;
+        listed[count++] = entity;
+        opaque += ENTALPHA_OPAQUE(entity->alpha);
+    }
+    qsort(listed, count, sizeof(*listed), compare_models);
+    unsigned solid = add_models(listed, opaque), ghosts = add_models(listed + opaque, count - opaque);
+    unsigned held = add_models(&weapon, weapon_visible()), solid_held = ENTALPHA_OPAQUE(weapon->alpha) ? held : ghosts;
+    add_pass(0, IW_MODEL_SOLID, 0, solid);
+    add_pass(0, IW_MODEL_SHEER, 0, solid);
+    add_pass(0, IW_MODEL_GHOST, solid, ghosts);
+    add_pass(1, IW_MODEL_SOLID, ghosts, solid_held);
+    add_pass(1, IW_MODEL_SHEER, ghosts, solid_held);
+    add_pass(1, IW_MODEL_GHOST, solid_held, held);
+    if (VEC_SIZE(calls))
+        IW_PrepareModels(models, VEC_SIZE(models), &r_lightbuffer);
+}
+
+static void draw_models(int weapon, iw_model_pass pass)
+{
+    if (ranges[weapon][pass].count)
+        IW_DrawModels(pass, calls + ranges[weapon][pass].first, ranges[weapon][pass].count);
+}
+
+void R_DrawModels(iw_model_pass pass) { draw_models(0, pass); }
+
+void R_DrawWeapon(void)
+{
+    if (!(ranges[1][IW_MODEL_SOLID].count | ranges[1][IW_MODEL_SHEER].count | ranges[1][IW_MODEL_GHOST].count))
+        return;
+    IW_BeginWeapon();
+    for (iw_model_pass pass = 0; pass < IW_MODEL_PASSES; ++pass)
+        draw_models(1, pass);
+}

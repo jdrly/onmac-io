@@ -26,7 +26,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 byte *SV_FatPVS(vec3_t org, qmodel_t *worldmodel);
 
 static iw_instance instances[MAX_VISEDICTS + 1];
-static const entity_t *drawn[MAX_VISEDICTS + 1];
+static entity_t *drawn[MAX_VISEDICTS + 1];
 static iw_call *calls;
 static iw_skin *skins;
 static float places[IW_LIGHTS][4];
@@ -35,7 +35,7 @@ typedef struct {
     unsigned first, count;
 } brush_pass;
 static brush_pass passes[5];
-static unsigned pass_count;
+static unsigned pass_count, sky_pass, blend_pass;
 _Static_assert((int)IW_STYLES == MAX_LIGHTSTYLES && (int)IW_LIGHTS == MAX_DLIGHTS, "lights must match the engine");
 
 static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
@@ -51,7 +51,7 @@ static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
     return false;
 }
 
-static qboolean cull_entity(const entity_t *entity)
+qboolean R_CullModelForEntity(entity_t *entity)
 {
     const qmodel_t *model = entity->model;
     qboolean tilted = entity->angles[0] || entity->angles[2];
@@ -62,21 +62,19 @@ static qboolean cull_entity(const entity_t *entity)
     return cull_box(mins, maxs);
 }
 
-static void entity_matrix(float world[12], const entity_t *entity)
+void R_EntityMatrix(float matrix[16], vec3_t origin, vec3_t angles, unsigned char scale)
 {
-    float matrix[16], rotation[16];
-    float scale = entity == cl_entities ? 1 : ENTSCALE_DECODE(entity->scale);
-    TranslationMatrix(matrix, entity->origin[0], entity->origin[1], entity->origin[2]);
+    float sines[3], cosines[3], size = ENTSCALE_DECODE(scale);
     for (int i = 0; i < 3; ++i) {
-        static const byte order[] = {YAW, PITCH, ROLL}, axes[] = {2, 1, 0};
-        if (entity->angles[order[i]]) {
-            RotationMatrix(rotation, DEG2RAD(entity->angles[order[i]]), axes[i]);
-            MatrixMultiply(matrix, rotation);
-        }
+        sines[i] = angles[i] ? sinf(DEG2RAD(angles[i])) : 0;
+        cosines[i] = angles[i] ? cosf(DEG2RAD(angles[i])) : 1;
     }
-    for (int i = 0; i < 12; ++i)
-        matrix[i] *= scale;
-    MatrixTranspose4x3(matrix, world);
+    float sp = sines[PITCH], sy = sines[YAW], sr = sines[ROLL], cp = cosines[PITCH], cy = cosines[YAW], cr = cosines[ROLL];
+    memcpy(matrix, (float[16]){
+        cy * cp * size, sy * cp * size, sp * size, 0,
+        (-cy * sp * sr - cr * sy) * size, (cr * cy - sy * sp * sr) * size, cp * sr * size, 0,
+        (sy * sr - cr * cy * sp) * size, (-cy * sr - cr * sy * sp) * size, cr * cp * size, 0,
+        origin[0], origin[1], origin[2], 1}, 16 * sizeof(float));
 }
 
 static void frustum_plane(mplane_t *plane, int axis, float side)
@@ -177,21 +175,24 @@ static int add_brushes(int *opaque)
     int first = count;
     *opaque = count;
     for (int i = 0; i < cl_numvisedicts; ++i) {
-        const entity_t *entity = cl_visedicts[i];
+        entity_t *entity = cl_visedicts[i];
         const qmodel_t *model = entity->model;
         if (!model || model->type != mod_brush || entity->alpha == ENTALPHA_ZERO)
             continue;
         qboolean solid = ENTALPHA_OPAQUE(entity->alpha);
-        if (model->texofs[TEXTYPE_COUNT] == (solid ? 0 : model->texofs[TEXTYPE_FIRSTLIQUID]) || cull_entity(entity))
+        if (model->texofs[TEXTYPE_COUNT] == (solid ? 0 : model->texofs[TEXTYPE_FIRSTLIQUID]) || R_CullModelForEntity(entity))
             continue;
         drawn[count++] = entity;
         *opaque += solid;
     }
     qsort(drawn + first, count - first, sizeof(*drawn), compare_brushes);
     for (int i = 0; i < count; ++i) {
-        const entity_t *entity = drawn[i];
+        entity_t *entity = drawn[i];
+        float matrix[16];
+        vec3_t angles = {-entity->angles[PITCH], entity->angles[YAW], entity->angles[ROLL]};
         qboolean fixed = i < first || PTR_IN_RANGE(entity, cl_static_entities, cl_static_entities + MAX_STATIC_ENTITIES);
-        entity_matrix(instances[i].world, entity);
+        R_EntityMatrix(matrix, entity->origin, angles, i < first ? ENTSCALE_DEFAULT : entity->scale);
+        MatrixTranspose4x3(matrix, instances[i].world);
         instances[i].bias = fixed || !gl_zfix.value || map_checks.value ? 0 : -1.0f / 1024;
     }
     return count;
@@ -250,8 +251,10 @@ static void add_passes(int opaque, int count)
     pass_count = 0;
     add_calls(IW_SOLID, opaque, TEXTYPE_DEFAULT, TEXTYPE_CUTOUT);
     add_calls(IW_CUTOUT, opaque, TEXTYPE_CUTOUT, TEXTYPE_SKY);
+    sky_pass = pass_count;
     add_calls(sky, opaque, TEXTYPE_SKY, TEXTYPE_FIRSTLIQUID);
     add_calls(lit ? IW_LIT_WATER : IW_WATER, opaque, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
+    blend_pass = pass_count;
     add_calls(lit ? IW_LIT_WATER_BLEND : IW_WATER_BLEND, count, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
 }
 
@@ -276,6 +279,15 @@ static void prepare_brushes(const byte *vis, int count)
     IW_PrepareBrushes(&brushes);
 }
 
+static void draw_passes(unsigned first, unsigned end)
+{
+    for (unsigned i = first; i < end; ++i) {
+        IW_DrawBrushes(passes[i].pass, passes[i].first, passes[i].count);
+        if (passes[i].pass == IW_SKY_MASK)
+            IW_DrawSkybox();
+    }
+}
+
 void R_RenderView(void)
 {
     if (!cl.worldmodel)
@@ -297,16 +309,21 @@ void R_RenderView(void)
     const byte *vis = visible_leafs(leaf);
     if (cl.num_statics)
         R_AddStaticModels(vis);
+    if (!r_drawentities.value)
+        cl_numvisedicts = 0;
     int opaque = 0, count = gl_bmodel_ibo ? add_brushes(&opaque) : 0;
     add_passes(opaque, count);
     if (pass_count)
         prepare_brushes(vis, count);
+    R_PrepareModels();
     IW_BeginView(&r_refdef.vrect, r_matviewproj);
-    for (unsigned i = 0; i < pass_count; ++i) {
-        IW_DrawBrushes(passes[i].pass, passes[i].first, passes[i].count);
-        if (passes[i].pass == IW_SKY_MASK)
-            IW_DrawSkybox();
-    }
+    draw_passes(0, sky_pass);
+    R_DrawModels(IW_MODEL_SOLID);
+    draw_passes(sky_pass, blend_pass);
+    R_DrawModels(IW_MODEL_SHEER);
+    draw_passes(blend_pass, pass_count);
+    R_DrawModels(IW_MODEL_GHOST);
+    R_DrawWeapon();
     IW_EndView();
     cl_numvisedicts = visedicts;
 }

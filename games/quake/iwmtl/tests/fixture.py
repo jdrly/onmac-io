@@ -64,8 +64,42 @@ def level(textures=None):
     return header + data
 
 
-def tga(pixels, size):
-    return pack("<3B9x2H2B", 0, 0, 2, size, size, 32, 0x28) + b"".join(bytes((blue, green, red, alpha)) for red, green, blue, alpha in pixels)
+def tga(pixels, width, height=None):
+    return pack("<3B9x2H2B", 0, 0, 2, width, height or width, 32, 0x28) + b"".join(bytes((blue, green, red, alpha)) for red, green, blue, alpha in pixels)
+
+
+def mdl(size, skins, verts, tris, frames, scale, origin, flags=0):
+    def box(name, pose):
+        low, high = ([pick(vertex[axis] for vertex in pose) for axis in range(3)] for pick in (min, max))
+        return bytes((*low, 0, *high, 0)) + pack("<16s", name)
+
+    counts = len(skins), *size, len(verts), len(tris), len(frames)
+    data = pack("<4si10f8if", b"IDPO", 6, *scale, *origin, 64, 0, 0, 0, *counts, 0, flags, 1)
+    for skin in skins:
+        data += pack("<i", 0) + skin if isinstance(skin, bytes) else pack(f"<2i{len(skin)}f", 1, len(skin), *[0.1] * len(skin)) + b"".join(skin)
+    data += b"".join(pack("<3i", *vert) for vert in verts) + b"".join(pack("<4i", *tri) for tri in tris)
+    for index, (interval, poses) in enumerate(frames):
+        if interval:
+            data += pack("<2i", 1, len(poses)) + bytes(8) + pack(f"<{len(poses)}f", *[interval] * len(poses))
+        else:
+            data += pack("<i", 0)
+        for pose in poses:
+            data += box(b"pose%d" % index, pose) + b"".join(bytes(vertex) for vertex in pose)
+    return data
+
+
+def md3(surfaces):
+    count, body = len(surfaces[0][3]), b""
+    for name, tris, uvs, poses in surfaces:
+        parts = [b"".join(pack("<3i", *tri) for tri in tris), b"".join(pack("<2f", *uv) for uv in uvs),
+                 b"".join(pack("<3h2B", *vertex) for pose in poses for vertex in pose)]
+        places = [108 + sum(map(len, parts[:index])) for index in range(4)]
+        body += pack("<4s64s10i", b"IDP3", name.encode(), 0, count, 0, len(uvs), len(tris), places[0], places[0], *places[1:]) + b"".join(parts)
+    return pack("<4si64s9i", b"IDP3", 15, b"replacement", 0, count, 0, len(surfaces), 0, 108, 108, 108, 108 + len(body)) + body
+
+
+def lmp(pixels, width):
+    return pack("<ii", width, len(pixels) // width) + pixels
 
 
 def progs(models=(b"progs/player.mdl",)):

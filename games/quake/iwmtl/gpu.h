@@ -25,6 +25,11 @@ typedef struct {
     const float (*places)[4];
 } gpu_brushes;
 
+typedef struct {
+    unsigned vertices, indices, image, glow, sampler;
+    const iw_model_call *call;
+} gpu_mesh;
+
 void GPU_Init(SDL_Window *window);
 void GPU_Shutdown(void);
 qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int height);
@@ -49,6 +54,10 @@ void GPU_BindBrushes(const gpu_brushes *brushes);
 void GPU_DrawBrush(const gpu_brushes *brushes, unsigned call, const gpu_skin *skin, iw_pass pass);
 void GPU_DrawBatch(const gpu_brushes *brushes, unsigned first, unsigned count, iw_pass pass);
 void GPU_DrawSkybox(const gpu_skin faces[6]);
+void GPU_BindModels(unsigned stream, size_t instances, unsigned count);
+void GPU_BindLights(unsigned stream, size_t lights);
+void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass);
+void GPU_BeginWeapon(void);
 void GPU_EndView(void);
 qboolean GPU_End(unsigned slot, qboolean present);
 qboolean GPU_ReadRGB(byte *rgb);

@@ -80,7 +80,7 @@ def audit(target, entry):
         names[names.index("pl_linux.c")] = "pl_osx.m"
     expected = {quake / name for name in names}
     renderer = ("mtl_device.m", "mtl_pipeline.m") if darwin else ("mtl_null.c",)
-    expected.update([*(iwmtl / name for name in ("frontend.c", "frame.c", "scene.c", *renderer)), *entry])
+    expected.update([*(iwmtl / name for name in ("frontend.c", "frame.c", "scene.c", "models.c", *renderer)), *entry])
     commands = run("ninja", "-t", "commands", target).splitlines()
     objects = []
     pinned = []
