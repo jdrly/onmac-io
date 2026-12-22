@@ -55,7 +55,7 @@ Games the source does not have are kept from the previous generation as hard lin
 
 `sp run` starts the given engine with the generation, the mods folder, the flavor's profile and `-game`. The engine keeps the lock until it exits, so imports wait for the game and a game never starts during an import. Whatever launches Ironwail has to go through it.
 
-In the app, `Contents/Resources/launcher-sp.conf` starts `q1-sp run` with the bundled Ironwail, fullscreen, and logs to `q1-metal-sp.log`. The launcher selects it with `APPLAUNCHER_PLAY=1`, `APPLAUNCHER_PROFILE=sp` and both of these, which have no default:
+In the app, `Contents/Resources/launcher-sp.conf` starts `q1-sp run` with the bundled Ironwail, fullscreen, and logs to `q1-metal-sp.log`. The launcher takes the game from the `game` preference and selects it with `APPLAUNCHER_PLAY=1`, `APPLAUNCHER_PROFILE=sp` and both of these, which have no default:
 
 | Variable | Value |
 |---|---|

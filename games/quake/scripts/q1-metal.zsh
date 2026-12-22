@@ -902,6 +902,7 @@ pref_default() {
     metal_hud)     print -r -- 0 ;;
     skip_launcher) print -r -- 0 ;;
     debug_logging) print -r -- 0 ;;
+    game)          print -r -- qw ;;
     *)             return 1 ;;
   esac
 }
@@ -910,13 +911,14 @@ pref_valid() {
   case "$1" in
     fps)                                   [[ "$2" == (154|231|308|0) ]] ;;
     metal_hud|skip_launcher|debug_logging) [[ "$2" == (0|1) ]] ;;
+    game)                                  [[ "$2" == (qw|(classic|rerelease)/[^[:cntrl:]/]##) ]] ;;
     *)                                     return 1 ;;
   esac
 }
 
 pref_get() {
   local key=$1 val
-  pref_default "$key" >/dev/null || die "unknown preference key: $key (expected fps, metal_hud, skip_launcher, or debug_logging)"
+  pref_default "$key" >/dev/null || die "unknown preference key: $key (expected fps, metal_hud, skip_launcher, debug_logging, or game)"
   val=$(kv_get "$Q1M_PREFS_CONF" "$key")
   case "$key:$val" in
     fps:125) val=154 ;;
@@ -939,6 +941,7 @@ cmd_pref() {
     print -r -- "metal_hud=$(pref_get metal_hud)"
     print -r -- "skip_launcher=$(pref_get skip_launcher)"
     print -r -- "debug_logging=$(pref_get debug_logging)"
+    print -r -- "game=$(pref_get game)"
     return 0
   fi
   case "$1" in
@@ -949,6 +952,7 @@ cmd_pref() {
         print -r -- "metal_hud=$(pref_get metal_hud)"
         print -r -- "skip_launcher=$(pref_get skip_launcher)"
         print -r -- "debug_logging=$(pref_get debug_logging)"
+        print -r -- "game=$(pref_get game)"
       elif (( $# == 1 )); then
         pref_get "$1"
       else
@@ -983,7 +987,7 @@ cmd_pref() {
   esac
   for (( i = 1; i <= $#keys; i++ )); do
     k=$keys[i]; v=$vals[i]
-    pref_default "$k" >/dev/null || die "unknown preference key: $k (expected fps, metal_hud, skip_launcher, or debug_logging)"
+    pref_default "$k" >/dev/null || die "unknown preference key: $k (expected fps, metal_hud, skip_launcher, debug_logging, or game)"
     pref_valid "$k" "$v" || die "invalid value '$v' for preference $k"
   done
   for (( i = 1; i <= $#keys; i++ )); do
@@ -1626,6 +1630,7 @@ source_status() {
   print -r -- "pref_metal_hud=$(pref_get metal_hud)"
   print -r -- "pref_skip_launcher=$(pref_get skip_launcher)"
   print -r -- "pref_debug_logging=$(pref_get debug_logging)"
+  print -r -- "pref_game=$(pref_get game)"
   print -r -- "busy=$busy"
 }
 

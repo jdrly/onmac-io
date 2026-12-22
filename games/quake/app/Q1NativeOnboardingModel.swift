@@ -29,6 +29,38 @@ enum Q1NativeFrameCap: String, CaseIterable, Hashable, Sendable {
   }
 }
 
+struct Q1NativeLaunchPlan: Equatable, Sendable {
+  let game: Q1NativeGame
+  let metalHUD: Bool
+  let frameCap: Q1NativeFrameCap
+  let debugLogging: Bool
+
+  func canStart(with status: [String: String]) -> Bool {
+    game == .quakeWorld ? status["ready"] == "1" : Q1NativeSinglePlayer(status: status).installed.contains(game)
+  }
+
+  @MainActor
+  func start(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    Q1NativeOnboardingModel.applyLaunchEnvironment(self, environment: environment)
+    if game == .quakeWorld {
+      _ = applauncher_play(CommandLine.unsafeArgv)
+    } else {
+      _ = applauncher_play_profile(CommandLine.unsafeArgv, "sp")
+    }
+  }
+}
+
+extension Q1NativeLaunchPlan {
+  init(status: [String: String]) {
+    self.init(
+      game: Q1NativeGame(status["pref_game"] ?? "") ?? .quakeWorld,
+      metalHUD: status["pref_metal_hud"] == "1",
+      frameCap: Q1NativeFrameCap(rawValue: status["pref_fps"] ?? "") ?? .fps308,
+      debugLogging: status["pref_debug_logging"] == "1"
+    )
+  }
+}
+
 struct Q1NativeDepotSnapshot: Equatable, Sendable {
   var depotExists = false
   var totalBytes: Int64 = 0
@@ -352,6 +384,12 @@ final class Q1NativeOnboardingModel: ObservableObject {
   @Published var copiedFeedback = false
   @Published var openingSteam = false
   @Published var playing: Source?
+  @Published private(set) var starting = false
+  @Published private(set) var game: Q1NativeGame {
+    didSet { if game != .quakeWorld { lastSingleGame = game } }
+  }
+  @Published private(set) var singleFolder: String?
+  @Published private(set) var importingSingle = false
   @Published var problem: String?
   @Published var metalHUD: Bool
   @Published var frameCap: Q1NativeFrameCap
@@ -445,6 +483,10 @@ final class Q1NativeOnboardingModel: ObservableObject {
   private var prefsGeneration = 0
   private var pendingPrefUpdates: [String: String] = [:]
   private var prefsSaveTask: Task<Void, Never>?
+  private var lastSingleGame: Q1NativeGame?
+  private var singleImport: Process?
+  private var singleImportCanceled = false
+  private var staleUpTo = 0
 
   init(script: URL?) {
     self.script = script
@@ -455,6 +497,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
     phase = .choices
     steamApp = .absent
     depotSnapshot = Q1NativeDepotSnapshot()
+    game = .quakeWorld
     metalHUD = false
     frameCap = .fps308
     skipLauncher = false
@@ -478,7 +521,10 @@ final class Q1NativeOnboardingModel: ObservableObject {
     configProblem: String? = nil,
     configNotice: String? = nil,
     prefsProblem: String? = nil,
-    openedOn: Source? = nil
+    openedOn: Source? = nil,
+    singleFolder: String? = nil,
+    importingSingle: Bool = false,
+    starting: Bool = false
   ) {
     script = nil
     preview = true
@@ -500,10 +546,15 @@ final class Q1NativeOnboardingModel: ObservableObject {
     self.configNotice = configNotice
     self.prefsProblem = prefsProblem
     self.openedOn = openedOn
-    self.metalHUD = status["pref_metal_hud"] == "1"
-    self.frameCap = Q1NativeFrameCap(rawValue: status["pref_fps"] ?? "") ?? .fps308
+    self.singleFolder = singleFolder
+    self.importingSingle = importingSingle
+    self.starting = starting
+    let plan = Q1NativeLaunchPlan(status: status)
+    self.game = plan.game
+    self.metalHUD = plan.metalHUD
+    self.frameCap = plan.frameCap
     self.skipLauncher = status["pref_skip_launcher"] == "1"
-    self.debugLogging = status["pref_debug_logging"] == "1"
+    self.debugLogging = plan.debugLogging
   }
 
   private static var homeDirectoryPath: String {
@@ -571,7 +622,22 @@ final class Q1NativeOnboardingModel: ObservableObject {
   var readyOn: Source? { status["ready"] == "1" ? Source(rawValue: status["source"] ?? "") : nil }
   var inUse: Source? { openedOn != nil && openedOn == readyOn ? openedOn : nil }
   var busyState: String { status["busy"] ?? "" }
-  var fetching: Bool { using || !busyState.isEmpty }
+  var singleImportRunning: Bool { importingSingle || status["sp_busy"] == "import" }
+  var fetching: Bool { using || starting || singleImportRunning || !busyState.isEmpty }
+
+  var isSingle: Bool { game != .quakeWorld }
+  var single: Q1NativeSinglePlayer { Q1NativeSinglePlayer(status: status) }
+  var singleGame: Q1NativeGame { single.resolve(game) }
+  var singleReady: Bool { single.installed.contains(singleGame) }
+  var singleChecked: Bool { status["sp_folder"] == probedFolder }
+  var singleImportArguments: [String]? { singleChecked ? single.importArguments(for: singleGame) : nil }
+  private var probedFolder: String? { isSingle && choice == .folder ? singleFolder : nil }
+
+  var singleProgress: Q1NativeByteProgress? {
+    guard let done = Int64(status["sp_import_bytes"] ?? ""),
+          let total = Int64(status["sp_import_total"] ?? ""), total > 0 else { return nil }
+    return Q1NativeByteProgress(done: min(done, total), total: total)
+  }
 
   var isConfigBusy: Bool { importingConfig || applyingDefaults }
   var canApplyDefaults: Bool {
@@ -719,11 +785,11 @@ final class Q1NativeOnboardingModel: ObservableObject {
     asked += 1
     let number = asked
     let generation = prefsGeneration
-    let env = ProcessInfo.processInfo.environment
+    let folder = probedFolder
     Task {
-      let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
+      let values = await Self.readStatus(script: script, folder: folder)
       refreshing = false
-      guard !values.isEmpty else { return }
+      guard !values.isEmpty, number > staleUpTo else { return }
       applyStatus(values, generation: generation)
       if let from = verdictFrom, number >= from {
         verdictFrom = nil
@@ -738,12 +804,28 @@ final class Q1NativeOnboardingModel: ObservableObject {
     }
   }
 
+  private static func readStatus(script: URL, folder: String?) async -> [String: String] {
+    let env = ProcessInfo.processInfo.environment
+    async let source = Backend.capture(script: script, arguments: ["source"], environment: env)
+    async let single = Backend.capture(script: script, arguments: folder.map { ["sp", "probe", $0] } ?? ["sp", "status"], environment: env)
+    var values = Backend.values(await source)
+    let singleValues = Backend.values(await single)
+    guard !values.isEmpty else { return [:] }
+    values.merge(singleValues.filter { $0.key.hasPrefix("sp_") }) { $1 }
+    values["sp_folder"] = folder
+    return values
+  }
+
   private func applyStatus(_ values: [String: String], generation: Int) {
     guard !values.isEmpty else { return }
     let first = !loaded
     status = values
     loaded = true
     if generation == prefsGeneration && !hasPendingPrefsSave {
+      if let rawGame = values["pref_game"] {
+        let saved = Q1NativeGame(rawGame) ?? .quakeWorld
+        if game != saved { game = saved }
+      }
       if let rawHUD = values["pref_metal_hud"] {
         metalHUD = rawHUD == "1"
       }
@@ -772,6 +854,19 @@ final class Q1NativeOnboardingModel: ObservableObject {
         choice = .depot
       }
     }
+    importFinishedDepot()
+  }
+
+  func choose(_ next: Q1NativeGame) {
+    guard loaded, !fetching, playing == nil, game != next else { return }
+    game = next
+    problem = nil
+    queuePrefUpdate(key: "game", value: next.id)
+  }
+
+  func chooseSinglePlayer() {
+    guard !isSingle else { return }
+    choose(lastSingleGame ?? single.firstChoice)
   }
 
   func setMetalHUD(_ enabled: Bool) {
@@ -909,6 +1004,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
         }
       }
       self.prefsSaveTask = nil
+      self.prefsGeneration += 1
     }
   }
 
@@ -963,7 +1059,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
         configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
       }
       let generation = prefsGeneration
-      let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
+      let values = await Self.readStatus(script: script, folder: probedFolder)
       applyStatus(values, generation: generation)
       completion?(ok)
     }
@@ -988,7 +1084,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
         configProblem = Backend.reason(in: result.output) ?? "Pro defaults could not be applied."
       }
       let generation = prefsGeneration
-      let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
+      let values = await Self.readStatus(script: script, folder: probedFolder)
       applyStatus(values, generation: generation)
       completion?(ok)
     }
@@ -1024,13 +1120,125 @@ final class Q1NativeOnboardingModel: ObservableObject {
   func chooseFolder() {
     guard playing == nil, !fetching else { return }
     let panel = NSOpenPanel()
-    panel.canChooseFiles = true
+    panel.canChooseFiles = !isSingle
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = false
-    panel.message = "Choose a Quake folder or pak1.pak."
+    panel.message = isSingle ? "Choose the folder that contains your Quake files." : "Choose a Quake folder or pak1.pak."
     panel.prompt = "Choose"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    look(at: url.path)
+    if isSingle {
+      probeSingle(url.path)
+    } else {
+      look(at: url.path)
+    }
+  }
+
+  func probeSingle(_ folder: String) {
+    choice = .folder
+    singleFolder = folder
+    problem = nil
+    refresh()
+  }
+
+  func chooseMod() {
+    guard playing == nil, !fetching else { return }
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.message = "Choose an unpacked Quake mod folder."
+    panel.prompt = "Add"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    addMod(from: url.path)
+  }
+
+  func addMod(from folder: String) {
+    let flavors = single.modFlavors
+    guard var flavor = flavors.first else { return }
+    if case .single(let current, _) = singleGame, flavors.contains(current) { flavor = current }
+    let name = Q1NativeSinglePlayer.modName(for: (folder as NSString).lastPathComponent)
+    runSingleImport(["sp", "mod", flavor.rawValue, folder, name]) { [weak self] output in
+      guard let self, let added = Q1NativeGame(Backend.values(output)["sp_mod"] ?? "") else { return }
+      self.choose(added)
+    }
+  }
+
+  func importSingle(thenPlay: Bool) {
+    guard let arguments = singleImportArguments else { return }
+    let wanted = singleGame
+    runSingleImport(arguments) { [weak self] _ in
+      guard let self else { return }
+      self.singleFolder = nil
+      let opened = self.phase == .depotGuide
+      self.phase = .choices
+      if opened { self.activateWindow() }
+      if !self.single.installed.contains(wanted) {
+        self.problem = "These files were imported without the game you chose. Check them and try again."
+      } else if thenPlay {
+        self.playSingle()
+      }
+    }
+  }
+
+  func cancelSingleImport() {
+    guard let singleImport else { return }
+    singleImportCanceled = true
+    Backend.stop(singleImport)
+  }
+
+  private func importFinishedDepot() {
+    guard phase == .depotGuide, isSingle, !fetching, problem == nil, !single.isDownloading,
+          singleImportArguments != nil else { return }
+    importSingle(thenPlay: false)
+  }
+
+  private func runSingleImport(_ arguments: [String], completion: @escaping @MainActor (String) -> Void) {
+    guard !preview, !fetching, playing == nil, let script else { return }
+    problem = nil
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    process.arguments = [script.path] + arguments
+    process.standardInput = FileHandle.nullDevice
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    do {
+      try process.run()
+    } catch {
+      problem = "The import could not be started: \(error.localizedDescription)"
+      return
+    }
+    singleImport = process
+    singleImportCanceled = false
+    importingSingle = true
+    Task {
+      let (output, code) = await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+          let data = pipe.fileHandleForReading.readDataToEndOfFile()
+          process.waitUntilExit()
+          continuation.resume(returning: (String(decoding: data, as: UTF8.self), process.terminationStatus))
+        }
+      }
+      let generation = prefsGeneration
+      let values = await Self.readStatus(script: script, folder: nil)
+      staleUpTo = asked
+      applyStatus(values, generation: generation)
+      singleImport = nil
+      importingSingle = false
+      if code == 0 {
+        completion(output)
+      } else if singleImportCanceled {
+        phase = .choices
+      } else {
+        problem = Self.singleReason(in: output)
+      }
+    }
+  }
+
+  private static func singleReason(in output: String) -> String {
+    guard let line = Backend.reason(in: output) else { return "The files could not be imported." }
+    let reason = line.hasPrefix("q1-sp: ") ? String(line.dropFirst(7)) : line
+    return reason.prefix(1).uppercased() + reason.dropFirst() + "."
   }
 
   func look(at path: String, then: (@MainActor () -> Void)? = nil) {
@@ -1066,7 +1274,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
       } else if !openURL(Q1NativeArt.steamConsoleURL) {
         problem = "Steam could not be opened. Install Steam from store.steampowered.com first."
       }
-      startDepotWatcher()
+      if !isSingle { startDepotWatcher() }
     }
   }
 
@@ -1131,7 +1339,11 @@ final class Q1NativeOnboardingModel: ObservableObject {
   func retryDepotImport() {
     guard phase == .depotGuide, !using else { return }
     problem = nil
-    startDepotWatcher()
+    if isSingle {
+      importSingle(thenPlay: false)
+    } else {
+      startDepotWatcher()
+    }
   }
 
   private func startDepotWatcher(afterFailure failed: Q1NativeDepotSnapshot? = nil) {
@@ -1164,6 +1376,11 @@ final class Q1NativeOnboardingModel: ObservableObject {
   }
 
   func play() {
+    if isSingle {
+      guard !fetching, !isConfigBusy else { return }
+      playSingle()
+      return
+    }
     guard playing == nil, !fetching, !isConfigBusy, canPlaySelected else { return }
     problem = nil
     if playsAtOnce {
@@ -1174,6 +1391,17 @@ final class Q1NativeOnboardingModel: ObservableObject {
     runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] _ in
       guard let self else { return }
       self.verdictFrom = self.asked + 1
+    }
+  }
+
+  private func playSingle() {
+    let chosen = singleGame
+    choose(chosen)
+    if single.installed.contains(chosen) {
+      problem = nil
+      becomeTheGame()
+    } else {
+      importSingle(thenPlay: true)
     }
   }
 
@@ -1245,23 +1473,19 @@ final class Q1NativeOnboardingModel: ObservableObject {
     return parts.joined(separator: " ")
   }
 
-  static func applyLaunchEnvironment(
-    metalHUD: Bool,
-    frameCap: Q1NativeFrameCap,
-    debugLogging: Bool = false,
-    environment: [String: String]? = nil
-  ) {
-    if metalHUD {
+  static func applyLaunchEnvironment(_ plan: Q1NativeLaunchPlan, environment env: [String: String]) {
+    if plan.metalHUD {
       setenv("MTL_HUD_ENABLED", "1", 1)
     } else {
       unsetenv("MTL_HUD_ENABLED")
     }
-    setenv("Q1M_FPS", frameCap.rawValue, 1)
-    setenv("Q1M_FPS_IN_ARGS", "1", 1)
-    let launchArgs = launchArguments(frameCap: frameCap, debugLogging: debugLogging)
-    setenv("Q1M_LAUNCH_ARGS", launchArgs, 1)
+    for name in [
+      "Q1M_FPS", "Q1M_FPS_IN_ARGS", "Q1M_LAUNCH_ARGS", "Q1M_STATS", "Q1M_FLIP_TRACE", "Q1M_DEBUG",
+      "Q1M_SP_FLAVOR", "Q1M_SP_GAME",
+    ] {
+      unsetenv(name)
+    }
 
-    let env = environment ?? ProcessInfo.processInfo.environment
     let logsDir: String
     if let qom = env["QOM_LOGS"], !qom.isEmpty {
       logsDir = qom
@@ -1272,16 +1496,23 @@ final class Q1NativeOnboardingModel: ObservableObject {
         .appendingPathComponent("Library/Logs/Quakes on Mac").path
     }
     try? FileManager.default.createDirectory(atPath: logsDir, withIntermediateDirectories: true)
-    rotateLogFile(atPath: (logsDir as NSString).appendingPathComponent("q1-metal.log"))
-    if debugLogging {
-      let flipTrace = (logsDir as NSString).appendingPathComponent("flip-trace.log")
+    let logs = logsDir as NSString
+    if case .single(let flavor, let name) = plan.game {
+      unsetenv("Q1M_VIDEO")
+      setenv("Q1M_SP_FLAVOR", flavor.rawValue, 1)
+      setenv("Q1M_SP_GAME", name, 1)
+      rotateLogFile(atPath: logs.appendingPathComponent("q1-metal-sp.log"))
+      return
+    }
+    setenv("Q1M_FPS", plan.frameCap.rawValue, 1)
+    setenv("Q1M_FPS_IN_ARGS", "1", 1)
+    setenv("Q1M_LAUNCH_ARGS", launchArguments(frameCap: plan.frameCap, debugLogging: plan.debugLogging), 1)
+    rotateLogFile(atPath: logs.appendingPathComponent("q1-metal.log"))
+    if plan.debugLogging {
+      let flipTrace = logs.appendingPathComponent("flip-trace.log")
       rotateLogFile(atPath: flipTrace)
       setenv("Q1M_STATS", "1000", 1)
       setenv("Q1M_FLIP_TRACE", flipTrace, 1)
-    } else {
-      unsetenv("Q1M_STATS")
-      unsetenv("Q1M_FLIP_TRACE")
-      unsetenv("Q1M_DEBUG")
     }
   }
 
@@ -1293,7 +1524,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
       return
     }
     if hasPendingPrefsSave {
-      playing = choice
+      starting = true
       Task { [weak self] in
         guard let self else { return }
         while let pending = self.prefsSaveTask {
@@ -1309,13 +1540,11 @@ final class Q1NativeOnboardingModel: ObservableObject {
   private func execHandover() {
     guard !preview else { return }
     stop()
-    Self.applyLaunchEnvironment(
-      metalHUD: metalHUD,
-      frameCap: frameCap,
-      debugLogging: debugLogging
-    )
-    _ = applauncher_play(CommandLine.unsafeArgv)
+    Q1NativeLaunchPlan(
+      game: singleGame, metalHUD: metalHUD, frameCap: frameCap, debugLogging: debugLogging
+    ).start()
     playing = nil
+    starting = false
     problem = "\(Q1NativeArt.name) could not be started: \(String(cString: strerror(errno)))."
     start()
   }

@@ -792,6 +792,17 @@ ok "prefs.conf persists all 4 keys" eval '
   grep -qxF "metal_hud=1" "$q1m/prefs.conf" &&
   grep -qxF "skip_launcher=1" "$q1m/prefs.conf" &&
   grep -qxF "debug_logging=1" "$q1m/prefs.conf"'
+is "the game to start is QuakeWorld until another one is saved" "$(q_no_rt pref game):$(q_no_rt source | sed -n 's/^pref_game=//p')" "qw:qw"
+for game in "rerelease/my mod" classic/hipnotic qw; do
+  ok "pref saves game=$game with the other launch options" q_no_rt prefs set "game=$game" skip_launcher=1
+  is "saved game=$game reflected in source" "$(q_no_rt source | sed -n 's/^pref_game=//p')" "$game"
+done
+for game in "" id1 remaster/id1 rerelease/ $'rerelease/a\nfps=0'; do
+  ok "pref rejects game=${(q)game}" eval '! q_no_rt pref set "game=$game" && [[ "$(q_no_rt pref game):$(q_no_rt pref fps)" == qw:308 ]]'
+done
+print -r -- "game=remaster/id1" >>"$q1m/prefs.conf"
+is "an unknown saved game falls back to QuakeWorld" "$(q_no_rt pref game)" "qw"
+q_no_rt pref game qw >/dev/null
 ok "prefs set batch syntax accepts fps=0 and metal_hud=0" eval '
   q_no_rt prefs set fps=0 metal_hud=0 &&
   [[ "$(q_no_rt pref fps)" == "0" && "$(q_no_rt pref metal_hud)" == "0" ]]'

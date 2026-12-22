@@ -171,6 +171,10 @@ share and lists `qw` first, so a plain start is QuakeWorld. `launcher-qw.conf` s
 ezQuake, `launcher-sp.conf` starts Ironwail through `q1-sp`
 ([`tools/README.md`](../tools/README.md)). `pack` has one flat `launcher.conf`.
 
+The launcher keeps the game to start as `game` in `prefs.conf`: `qw` (default) or
+`<classic|rerelease>/<campaign or mod>`. Play and the skipped launcher both use it.
+The skipped launcher shows the window when that game is not imported.
+
 ### Clean build timings
 
 Each pair starts a new ccache namespace with mirrors and dependency installs

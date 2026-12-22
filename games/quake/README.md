@@ -14,12 +14,14 @@ Native Apple Silicon macOS port of Quake and QuakeWorld built on pinned ezQuake 
 ## Install & Setup
 
 - Download signed `Quake-Native-1.0.0.dmg` from [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake1-v1.0.0`), drag **Quake Native** to `/Applications`, and open it.
-- Choose a game data source in the first-run launcher:
+- Choose **Single Player** or **QuakeWorld** in the launcher. The choice is saved, also for **Skip launcher on startup**.
+- **Single Player** plays Quake and its five expansions, classic or rerelease, and your mods in Ironwail. It imports your files from Steam or a folder and leaves the originals in place. **Settings > Game** adds more campaigns and unpacked mod folders.
+- **QuakeWorld** plays online and against bots in ezQuake. Choose its game data source:
   - **Steam**: detects existing Steam installations or opens the Steam console to run `download_depot 2310 2311`, watching for and verifying `pak0.pak` and `pak1.pak` automatically.
   - **Folder**: imports `pak1.pak` from an existing Quake installation (including GOG or CD copies), `id1` directory, or `pak1.pak` file without modifying originals.
   - **nQuake Shareware (Free)**: downloads Episode One and online QuakeWorld files.
 - **Pro Defaults & Config**: fresh installs load `qw/quakemetal-pro.cfg` (smackdown ruleset, independent physics, FOV 110, bright-green enemy skin, raw mouse input, hardware compute lighting `r_dynamic 2`). Re-applying **Pro Defaults** backs up `qw/autoexec.cfg` while preserving personal binds and sensitivity; **Settings > Config** imports existing configs or opens `ezquake/configs`.
-- **Launch options & diagnostics**: pick a frame cap (`154`, `231`, `308` FPS default, or `Uncapped`), toggle **Performance HUD** or **Skip launcher on startup** (hold Option on launch to reopen), and use **Collect Logs** to export a local redacted ZIP archive.
+- **Launch options & diagnostics**: pick a QuakeWorld frame cap (`154`, `231`, `308` FPS default, or `Uncapped`), toggle **Performance HUD** or **Skip launcher on startup** (hold Option on launch to reopen), and use **Collect Logs** to export a local redacted ZIP archive.
 - **Updates**: signed in-app updates via Sparkle (`https://quake1.onmac.io/appcast.xml`, checked daily and installed on user confirmation).
 - Game data and preferences live in `~/Library/Application Support/Quakes on Mac/games/quake-metal/`; logs live in `~/Library/Logs/Quakes on Mac/`.
 
