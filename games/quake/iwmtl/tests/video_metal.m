@@ -45,7 +45,9 @@ qboolean check_pixels(void)
     size_t pixels = (size_t)vid.width * vid.height;
     byte *rgb = malloc(pixels * 3);
     float *depth = malloc(pixels * sizeof(*depth));
-    qboolean ok = IW_ReadRGB(rgb, vid.width, vid.height) && Metal_ReadDepth(depth);
+    qboolean ok = IW_BeginFrame(vid.width, vid.height);
+    IW_EndFrame(false);
+    ok = ok && IW_ReadRGB(rgb, vid.width, vid.height) && Metal_ReadDepth(depth);
     for (size_t i = 0; ok && i < Q_COUNTOF(points); ++i) {
         size_t x = points[i].x * vid.width, y = points[i].y * vid.height;
         const byte *color = &rgb[(y * vid.width + x) * 3];

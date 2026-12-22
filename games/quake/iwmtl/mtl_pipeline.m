@@ -12,6 +12,20 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
         descriptor.colorAttachments[0].pixelFormat = iw_color_format;
         descriptor.depthAttachmentPixelFormat = iw_depth_format;
         descriptor.stencilAttachmentPixelFormat = iw_depth_format;
+    } else if (which != IW_PRESENT) {
+        BOOL multiply = which == IW_GUI_MULTIPLY;
+        descriptor.label = multiply ? @"gui multiply" : @"gui alpha";
+        descriptor.vertexFunction = [library newFunctionWithName:@"gui_vertex"];
+        descriptor.fragmentFunction = [library newFunctionWithName:@"gui_fragment"];
+        MTLRenderPipelineColorAttachmentDescriptor *color = descriptor.colorAttachments[0];
+        color.pixelFormat = iw_color_format;
+        color.blendingEnabled = YES;
+        color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor =
+            multiply ? MTLBlendFactorZero : MTLBlendFactorSourceAlpha;
+        color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor =
+            multiply ? MTLBlendFactorSourceColor : MTLBlendFactorOneMinusSourceAlpha;
+        descriptor.depthAttachmentPixelFormat = iw_depth_format;
+        descriptor.stencilAttachmentPixelFormat = iw_depth_format;
     } else {
         descriptor.label = @"present";
         descriptor.vertexFunction = [library newFunctionWithName:@"present_vertex"];

@@ -1,0 +1,1146 @@
+diff --git a/Quake/gl_draw.c b/Quake/gl_draw.c
+index 393a5a2..1145df6 100644
+--- a/Quake/gl_draw.c
++++ b/Quake/gl_draw.c
+@@ -571,3 +571,3 @@ void Draw_Flush (void)
+ 
+-	IW_DrawQuads (glcanvas.texture ? glcanvas.texture->handle : 0, glcanvas.blendmode, batchverts, numbatchquads);
++	IW_DrawQuads ((glcanvas.texture ? glcanvas.texture : nulltexture)->handle, glcanvas.blendmode, batchverts, numbatchquads);
+ 
+diff --git a/Quake/gl_texmgr.c b/Quake/gl_texmgr.c
+index c18b38b..1e2f7b9 100644
+--- a/Quake/gl_texmgr.c
++++ b/Quake/gl_texmgr.c
+@@ -25,18 +25,4 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #include "quakedef.h"
+-#include "glquake.h"
+-
+-typedef struct {
+-	GLenum		id;
+-	int			ratio;
+-} glformat_t;
+-
+-static const struct {
+-	glformat_t	solid, alpha;
+-} glformats[2] = {
+-	{{GL_RGB, 1},							{GL_RGBA, 1}},
+-	{{GL_COMPRESSED_RGBA_BPTC_UNORM, 4},	{GL_COMPRESSED_RGBA_BPTC_UNORM, 4}},
+-};
+ 
+ cvar_t			r_softemu = {"r_softemu", "0", CVAR_ARCHIVE};
+-cvar_t			r_softemu_metric = {"r_softemu_metric", "-1", CVAR_ARCHIVE};
+ cvar_t			r_softemu_lightmap_banding = {"r_softemu_lightmap_banding", "-1", CVAR_ARCHIVE};
+@@ -52,3 +38,2 @@ cvar_t			gl_texture_anisotropy = {"gl_texture_anisotropy", "8", CVAR_ARCHIVE};
+ cvar_t			gl_compress_textures = {"gl_compress_textures", "0", CVAR_ARCHIVE};
+-GLint			gl_max_texture_size;
+ 
+@@ -73,4 +58,2 @@ uint32_t is_fullbright[256/32];
+ 
+-static void GL_DeleteTexture (gltexture_t *texture);
+-
+ /*
+@@ -85,8 +68,8 @@ const glmode_t glmodes[NUM_GLMODES] =
+ {
+-	{GL_NEAREST, GL_NEAREST,					"GL_NEAREST",					"Classic"},
+-	{GL_NEAREST, GL_NEAREST_MIPMAP_NEAREST,		"GL_NEAREST_MIPMAP_NEAREST",	"Classic"},
+-	{GL_NEAREST, GL_NEAREST_MIPMAP_LINEAR,		"GL_NEAREST_MIPMAP_LINEAR",		"Classic"},
+-	{GL_LINEAR,  GL_LINEAR,						"GL_LINEAR",					"Smooth"},
+-	{GL_LINEAR,  GL_LINEAR_MIPMAP_NEAREST,		"GL_LINEAR_MIPMAP_NEAREST",		"Smooth"},
+-	{GL_LINEAR,  GL_LINEAR_MIPMAP_LINEAR,		"GL_LINEAR_MIPMAP_LINEAR",		"Smooth"},
++	{false, IW_NOMIP,		"GL_NEAREST",					"Classic"},
++	{false, IW_NEARESTMIP,	"GL_NEAREST_MIPMAP_NEAREST",	"Classic"},
++	{false, IW_LINEARMIP,	"GL_NEAREST_MIPMAP_LINEAR",		"Classic"},
++	{true,  IW_NOMIP,		"GL_LINEAR",					"Smooth"},
++	{true,  IW_NEARESTMIP,	"GL_LINEAR_MIPMAP_NEAREST",		"Smooth"},
++	{true,  IW_LINEARMIP,	"GL_LINEAR_MIPMAP_LINEAR",		"Smooth"},
+ };
+@@ -94,4 +77,2 @@ static int glmode_idx = 2; /* nearest with linear mips */
+ 
+-static GLuint gl_samplers[NUM_GLMODES * 2]; // x2: nomip + mip
+-
+ texfilter_t gl_texfilter;
+@@ -99,39 +80,2 @@ texfilter_t gl_texfilter;
+ 
+-/*
+-===============
+-TexMgr_DeleteSamplers
+-===============
+-*/
+-static void TexMgr_DeleteSamplers (void)
+-{
+-	GL_DeleteSamplersFunc (countof(gl_samplers), gl_samplers);
+-	memset (gl_samplers, 0, sizeof(gl_samplers));
+-}
+-
+-/*
+-===============
+-TexMgr_CreateSamplers
+-===============
+-*/
+-static void TexMgr_CreateSamplers (void)
+-{
+-	int i;
+-
+-	TexMgr_DeleteSamplers ();
+-	GL_GenSamplersFunc (countof(gl_samplers), gl_samplers);
+-
+-	for (i = 0; i < NUM_GLMODES; i++)
+-	{
+-		GL_SamplerParameteriFunc (gl_samplers[i*2+0], GL_TEXTURE_MAG_FILTER, glmodes[i].magfilter);
+-		GL_SamplerParameteriFunc (gl_samplers[i*2+0], GL_TEXTURE_MIN_FILTER, glmodes[i].magfilter);
+-		GL_SamplerParameterfFunc (gl_samplers[i*2+0], GL_TEXTURE_MAX_ANISOTROPY_EXT, gl_texfilter.anisotropy);
+-		GL_SamplerParameterfFunc (gl_samplers[i*2+0], GL_TEXTURE_LOD_BIAS, gl_texfilter.lodbias);
+-
+-		GL_SamplerParameteriFunc (gl_samplers[i*2+1], GL_TEXTURE_MAG_FILTER, glmodes[i].magfilter);
+-		GL_SamplerParameteriFunc (gl_samplers[i*2+1], GL_TEXTURE_MIN_FILTER, glmodes[i].minfilter);
+-		GL_SamplerParameterfFunc (gl_samplers[i*2+1], GL_TEXTURE_MAX_ANISOTROPY_EXT, gl_texfilter.anisotropy);
+-		GL_SamplerParameterfFunc (gl_samplers[i*2+1], GL_TEXTURE_LOD_BIAS, gl_texfilter.lodbias);
+-	}
+-}
+-
+ /*
+@@ -156,48 +100,11 @@ static void TexMgr_SetFilterModes (gltexture_t *glt)
+ {
+-	if (glt->bindless_handle)
+-	{
+-		int sampleridx;
+-		if (glt->flags & (TEXPREF_NEAREST|TEXPREF_LINEAR))
+-			return;
+-
+-		GL_MakeTextureHandleNonResidentARBFunc (glt->bindless_handle);
+-		sampleridx = gl_texfilter.mode * 2;
+-		if (glt->flags & TEXPREF_MIPMAP)
+-			sampleridx++;
+-		glt->bindless_handle = GL_GetTextureSamplerHandleARBFunc (glt->texnum, gl_samplers[sampleridx]);
+-		GL_MakeTextureHandleResidentARBFunc (glt->bindless_handle);
++	const glmode_t *mode = &glmodes[gl_texfilter.mode];
++	qboolean clamp = (glt->flags & TEXPREF_CLAMP) != 0;
+ 
+-		return;
+-	}
+-
+-	GL_Bind (GL_TEXTURE0, glt);
+-
+-	if (glt->flags & TEXPREF_NEAREST)
+-	{
+-		glTexParameterf(glt->target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+-		glTexParameterf(glt->target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+-	}
+-	else if (glt->flags & TEXPREF_LINEAR)
+-	{
+-		glTexParameterf(glt->target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+-		glTexParameterf(glt->target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+-	}
++	if (glt->flags & (TEXPREF_NEAREST|TEXPREF_LINEAR))
++		IW_SetSampler (glt->handle, IW_Sampler (!(glt->flags & TEXPREF_NEAREST), IW_NOMIP, clamp, 1));
+ 	else if (glt->flags & TEXPREF_MIPMAP)
+-	{
+-		glTexParameterf(glt->target, GL_TEXTURE_MAG_FILTER, glmodes[gl_texfilter.mode].magfilter);
+-		glTexParameterf(glt->target, GL_TEXTURE_MIN_FILTER, glmodes[gl_texfilter.mode].minfilter);
+-		glTexParameterf(glt->target, GL_TEXTURE_MAX_ANISOTROPY_EXT, gl_texfilter.anisotropy);
+-		glTexParameterf(glt->target, GL_TEXTURE_LOD_BIAS, gl_texfilter.lodbias);
+-	}
++		IW_SetSampler (glt->handle, IW_Sampler (mode->magfilter, mode->minfilter, clamp, (int)gl_texfilter.anisotropy));
+ 	else
+-	{
+-		glTexParameterf(glt->target, GL_TEXTURE_MAG_FILTER, glmodes[gl_texfilter.mode].magfilter);
+-		glTexParameterf(glt->target, GL_TEXTURE_MIN_FILTER, glmodes[gl_texfilter.mode].magfilter);
+-	}
+-
+-	if (glt->flags & TEXPREF_CLAMP)
+-	{
+-		glTexParameteri(glt->target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+-		glTexParameteri(glt->target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+-	}
++		IW_SetSampler (glt->handle, IW_Sampler (mode->magfilter, IW_NOMIP, clamp, 1));
+ }
+@@ -352,7 +259,2 @@ void TexMgr_ApplySettings (void)
+ 
+-	if (gl_bindless_able)
+-		if (gl_texfilter.anisotropy	!= prev.anisotropy ||
+-			gl_texfilter.lodbias	!= prev.lodbias)
+-			TexMgr_CreateSamplers ();
+-
+ 	for (glt = active_gltextures; glt; glt = glt->next)
+@@ -451,4 +353,2 @@ static void TexMgr_Imagedump_f (void)
+ 
+-	glPixelStorei (GL_PACK_ALIGNMENT, 1);/* for widths that aren't a multiple of 4 */
+-
+ 	//loop through textures
+@@ -456,4 +356,4 @@ static void TexMgr_Imagedump_f (void)
+ 	{
+-		int channels = (glt->flags & TEXPREF_HASALPHA) ? 4 : 3;
+-		int format   = (glt->flags & TEXPREF_HASALPHA) ? GL_RGBA : GL_RGB;
++		int i, layers = (glt->flags & TEXPREF_CUBEMAP) ? 6 : glt->depth;
++		size_t layersize = (size_t)glt->width * glt->height * 4;
+ 
+@@ -467,6 +367,7 @@ static void TexMgr_Imagedump_f (void)
+ 
+-		GL_Bind (GL_TEXTURE0, glt);
+-		buffer = (byte *) malloc(glt->width * glt->height * glt->depth * channels);
++		buffer = (byte *) malloc(layersize * layers);
+ 		if (!buffer)
+-			Sys_Error ("TexMgr_Imagedump_f: out of memory (%dx%dx%d %d bpp)", glt->width, glt->height, glt->depth, channels * 8);
++			Sys_Error ("TexMgr_Imagedump_f: out of memory (%dx%dx%d)", glt->width, glt->height, layers);
++		for (i = 0; i < layers; i++)
++			IW_ReadTexture (glt->handle, i, 0, buffer + layersize * i);
+ 
+@@ -475,3 +376,2 @@ static void TexMgr_Imagedump_f (void)
+ 			const char *suf[6] = {"ft", "bk", "up", "dn", "rt", "lf"};
+-			int i;
+ 			for (i = 0; i < 6; i++)
+@@ -479,4 +379,3 @@ static void TexMgr_Imagedump_f (void)
+ 				q_snprintf(tganame, sizeof(tganame), "imagedump/%s%s.tga", tempname, suf[i]);
+-				glGetTexImage(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, format, GL_UNSIGNED_BYTE, buffer);
+-				Image_WriteTGA (tganame, buffer, glt->width, glt->height*glt->depth, channels*8, true);
++				Image_WriteTGA (tganame, buffer + layersize * i, glt->width, glt->height, 32, true);
+ 			}
+@@ -486,4 +385,3 @@ static void TexMgr_Imagedump_f (void)
+ 			q_snprintf(tganame, sizeof(tganame), "imagedump/%s.tga", tempname);
+-			glGetTexImage(glt->target, 0, format, GL_UNSIGNED_BYTE, buffer);
+-			Image_WriteTGA (tganame, buffer, glt->width, glt->height*glt->depth, channels*8, true);
++			Image_WriteTGA (tganame, buffer, glt->width, glt->height*layers, 32, true);
+ 		}
+@@ -502,39 +400,2 @@ static void TexMgr_Imagedump_f (void)
+ 
+-/*
+-===============
+-TexMgr_FrameUsage -- report texture memory usage for this frame
+-===============
+-*/
+-float TexMgr_FrameUsage (void)
+-{
+-	float mb;
+-	float texels = 0;
+-	gltexture_t	*glt;
+-
+-	for (glt = active_gltextures; glt; glt = glt->next)
+-	{
+-		if (glt->visframe == r_framecount)
+-		{
+-			int faces = glt->flags & TEXPREF_CUBEMAP ? 6 : 1;
+-			if (glt->flags & TEXPREF_MIPMAP)
+-				texels += glt->width * glt->height * glt->depth * faces * (4.0f / 3.0f);
+-			else
+-				texels += (glt->width * glt->height * glt->depth * faces);
+-		}
+-	}
+-
+-	mb = texels * 4.0f / 0x100000;
+-	return mb;
+-}
+-
+-/*
+-===============
+-TexMgr_CanCompress
+-===============
+-*/
+-static qboolean TexMgr_CanCompress (gltexture_t *glt)
+-{
+-	return glt->source_format != SRC_LIGHTMAP && (glt->flags & TEXPREF_UNCOMPRESSED) == 0;
+-}
+-
+ /*
+@@ -546,15 +407,6 @@ void TexMgr_CompressTextures_f (cvar_t *var)
+ {
+-	gltexture_t	*glt;
+-
+-	Con_SafePrintf ("Using %s textures\n", var->value ? "compressed" : "uncompressed");
+-
+-	// In an attempt to reduce VRAM fragmentation, instead of unloading and reloading
+-	// each texture sequentially, we first unload them all, then reload them
+-	for (glt = active_gltextures; glt; glt = glt->next)
+-		if (TexMgr_CanCompress (glt))
+-			GL_DeleteTexture (glt);
+-
+-	for (glt = active_gltextures; glt; glt = glt->next)
+-		if (TexMgr_CanCompress (glt))
+-			TexMgr_ReloadImage (glt, -1, -1);
++	if (!var->value)
++		return;
++	Con_SafePrintf ("Texture compression is not supported\n");
++	Cvar_SetQuick (var, "0");
+ }
+@@ -607,3 +459,2 @@ gltexture_t *TexMgr_NewTexture (void)
+ 
+-	glGenTextures(1, &glt->texnum);
+ 	numgltextures++;
+@@ -612,5 +463,11 @@ gltexture_t *TexMgr_NewTexture (void)
+ 
+-//ericw -- workaround for preventing TexMgr_FreeTexture during TexMgr_ReloadImages
++//ericw -- workaround for preventing TexMgr_FreeTexture during TexMgr_ReloadNobrightImages
+ static qboolean in_reload_images;
+ 
++static void TexMgr_DeleteTexture (gltexture_t *glt)
++{
++	IW_Release (glt->handle);
++	glt->handle = 0;
++}
++
+ /*
+@@ -639,3 +496,3 @@ void TexMgr_FreeTexture (gltexture_t *kill)
+ 
+-		GL_DeleteTexture(kill);
++		TexMgr_DeleteTexture (kill);
+ 		numgltextures--;
+@@ -652,3 +509,3 @@ void TexMgr_FreeTexture (gltexture_t *kill)
+ 
+-			GL_DeleteTexture(kill);
++			TexMgr_DeleteTexture (kill);
+ 			numgltextures--;
+@@ -708,5 +565,4 @@ void TexMgr_DeleteTextureObjects (void)
+ 	{
+-		GL_DeleteTexture (glt);
++		TexMgr_DeleteTexture (glt);
+ 	}
+-	TexMgr_DeleteSamplers ();
+ }
+@@ -855,2 +711,7 @@ void TexMgr_Init (void)
+ 
++	Cvar_RegisterVariable (&gl_texture_anisotropy);
++	Cvar_SetCallback (&gl_texture_anisotropy, &TexMgr_Anisotropy_f);
++	Cvar_RegisterVariable (&gl_compress_textures);
++	Cvar_SetCallback (&gl_compress_textures, &TexMgr_CompressTextures_f);
++
+ 	// init texture filter
+@@ -885,5 +746,2 @@ void TexMgr_Init (void)
+ 
+-	// poll max size from hardware
+-	glGetIntegerv (GL_MAX_TEXTURE_SIZE, &gl_max_texture_size);
+-
+ 	// load notexture images
+@@ -932,3 +790,3 @@ int TexMgr_SafeTextureSize (int s)
+ 	}
+-	s = CLAMP(1, s, gl_max_texture_size);
++	s = CLAMP(1, s, IW_MAX_TEXTURE);
+ 	return s;
+@@ -953,42 +811,16 @@ TexMgr_MipMapW
+ */
+-static unsigned *TexMgr_MipMapW (unsigned *data, int width, int height, int depth)
++static void TexMgr_MipMapW (byte *out, const byte *in, int width, int height)
+ {
+-	int	i, size;
+-	byte	*out, *in;
+-
+-	if (!data)
+-		return NULL;
+-
+-	out = in = (byte *)data;
+-	size = ((width*height)>>1)*depth;
+-
+-#ifdef USE_SSE2
+-	while (size >= 4)
+-	{
+-		__m128i v0, v1, v2, v3;
+-
+-		v0 = _mm_loadu_si128 ((const __m128i *)in);
+-		v1 = _mm_loadu_si128 ((const __m128i *)in + 1);
+-		v0 = _mm_shuffle_epi32 (v0, _MM_SHUFFLE (3, 1, 2, 0));
+-		v1 = _mm_shuffle_epi32 (v1, _MM_SHUFFLE (3, 1, 2, 0));
+-		v2 = _mm_unpacklo_epi64 (v0, v1);
+-		v3 = _mm_unpackhi_epi64 (v0, v1);
+-		v0 = _mm_avg_epu8 (v2, v3);
+-		_mm_storeu_si128 ((__m128i *)out, v0);
+-
+-		size -= 4;
+-		in += 32;
+-		out += 16;
+-	}
+-#endif
++	int	i;
+ 
+-	for (i = 0; i < size; i++, out += 4, in += 8)
++	for ( ; height > 0; height--, in += (width & 1) * 4)
+ 	{
+-		out[0] = (in[0] + in[4] + 1)>>1;
+-		out[1] = (in[1] + in[5] + 1)>>1;
+-		out[2] = (in[2] + in[6] + 1)>>1;
+-		out[3] = (in[3] + in[7] + 1)>>1;
++		for (i = 0; i < width>>1; i++, out += 4, in += 8)
++		{
++			out[0] = (in[0] + in[4] + 1)>>1;
++			out[1] = (in[1] + in[5] + 1)>>1;
++			out[2] = (in[2] + in[6] + 1)>>1;
++			out[3] = (in[3] + in[7] + 1)>>1;
++		}
+ 	}
+-
+-	return data;
+ }
+@@ -1000,43 +832,13 @@ TexMgr_MipMapH
+ */
+-static unsigned *TexMgr_MipMapH (unsigned *data, int width, int height, int depth)
++static void TexMgr_MipMapH (byte *out, const byte *in, int width, int height)
+ {
+-	int	i, j;
+-	byte	*out, *in;
++	int	i;
+ 
+-	if (!data)
+-		return NULL;
+-
+-	out = in = (byte *)data;
+-	height>>=1;
+-	height*=depth;
+ 	width<<=2;
+ 
+-	for (i = 0; i < height; i++, in += width)
++	for (height>>=1; height > 0; height--, in += width)
+ 	{
+-		j = 0;
+-#ifdef USE_SSE2
+-		while (j + 16 <= width)
+-		{
+-			__m128i v0, v1;
+-
+-			v0 = _mm_loadu_si128 ((const __m128i *)in);
+-			v1 = _mm_loadu_si128 ((const __m128i *)(in + width));
+-			v0 = _mm_avg_epu8 (v0, v1);
+-			_mm_storeu_si128 ((__m128i *)out, v0);
+-
+-			j += 16;
+-			in += 16;
+-			out += 16;
+-		}
+-#endif
+-		for (; j < width; j += 4, out += 4, in += 4)
+-		{
+-			out[0] = (in[0] + in[width+0] + 1)>>1;
+-			out[1] = (in[1] + in[width+1] + 1)>>1;
+-			out[2] = (in[2] + in[width+2] + 1)>>1;
+-			out[3] = (in[3] + in[width+3] + 1)>>1;
+-		}
++		for (i = 0; i < width; i++, in++)
++			*out++ = (in[0] + in[width] + 1)>>1;
+ 	}
+-
+-	return data;
+ }
+@@ -1248,33 +1050,21 @@ static byte *TexMgr_PadImageH (byte *in, int width, int height, byte padbyte)
+ 
+-/*
+-================
+-GL_TexImage -- calls glTexImage2D/3D based on texture type
+-================
+-*/
+-static void GL_TexImage (gltexture_t *glt, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLenum format, GLenum type, const GLvoid *pixels)
++static int TexMgr_CreateTexture (gltexture_t *glt, int levels)
+ {
+-	const GLvoid **images = (const GLvoid **)pixels; // for arrays/cubemaps "pixels" is actually an array of pointers
+-	unsigned int i;
++	iw_resource type = IW_TEXTURE;
++	int layers = 1;
+ 
+-	switch (glt->target)
++	if (glt->flags & TEXPREF_CUBEMAP)
+ 	{
+-	case GL_TEXTURE_2D_ARRAY:
+-		GL_TexImage3DFunc (glt->target, level, internalformat, width, height, glt->depth, 0, format, type, NULL);
+-		for (i = 0; i < glt->depth; i++)
+-			GL_TexSubImage3DFunc (glt->target, level, 0, 0, i, width, height, 1, format, type, images ? images[i] : NULL);
+-		break;
+-
+-	case GL_TEXTURE_CUBE_MAP:
+-		for (i = 0; i < 6; i++)
+-			glTexImage2D (GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, level, internalformat, width, height, 0, format, type, images ? images[i] : NULL);
+-		break;
+-
+-	case GL_TEXTURE_2D:
+-		glTexImage2D (glt->target, level, internalformat, width, height, 0, format, type, pixels);
+-		break;
+-
+-	default:
+-		Sys_Error ("GL_TexImage: unknown target %d for %s", glt->target, glt->name);
+-		break;
++		type = IW_CUBE;
++		layers = 6;
++	}
++	else if (glt->flags & TEXPREF_ARRAY)
++	{
++		type = IW_ARRAY;
++		layers = glt->depth;
+ 	}
++	TexMgr_DeleteTexture (glt);
++	glt->handle = IW_Texture (type, glt->width, glt->height, layers, levels);
++	TexMgr_SetFilterModes (glt);
++	return layers;
+ }
+@@ -1288,8 +1078,9 @@ static void TexMgr_LoadImage32 (gltexture_t *glt, unsigned *data)
+ {
+-	int	miplevel, mipwidth, mipheight, picmip;
+-	glformat_t internalformat;
+-	qboolean compress;
++	int	layer, layers, miplevel, levels, mipwidth, mipheight, picmip;
++	qboolean layered = (glt->flags & (TEXPREF_CUBEMAP|TEXPREF_ARRAY)) != 0;
++	byte **images = layered ? (byte **)data : (byte **)&data; // for arrays/cubemaps "data" is actually an array of pointers
++	byte *image, *mips;
+ 
+ 	// HASALPHA detection
+-	if (glt->source_format == SRC_RGBA && !(glt->flags & TEXPREF_ALPHAPIXELS))
++	if (glt->source_format == SRC_RGBA && !layered && !(glt->flags & TEXPREF_ALPHAPIXELS))
+ 	{
+@@ -1310,58 +1101,53 @@ static void TexMgr_LoadImage32 (gltexture_t *glt, unsigned *data)
+ 	// mipmap down
+-	picmip = (glt->flags & TEXPREF_NOPICMIP) ? 0 : q_max((int)gl_picmip.value, 0);
+-	mipwidth = TexMgr_SafeTextureSize (glt->width >> picmip);
+-	mipheight = TexMgr_SafeTextureSize (glt->height >> picmip);
+-	while ((int) glt->height > mipheight)
+-	{
+-		TexMgr_MipMapH (data, glt->width, glt->height, glt->depth);
+-		glt->height >>= 1;
+-		if (glt->flags & TEXPREF_ALPHA && glt->target == GL_TEXTURE_2D)
+-			TexMgr_AlphaEdgeFix ((byte *)data, glt->width, glt->height);
+-	}
+-	while ((int) glt->width > mipwidth)
++	if (!layered)
+ 	{
+-		TexMgr_MipMapW (data, glt->width, glt->height, glt->depth);
+-		glt->width >>= 1;
+-		if (glt->flags & TEXPREF_ALPHA && glt->target == GL_TEXTURE_2D)
+-			TexMgr_AlphaEdgeFix ((byte *)data, glt->width, glt->height);
+-	}
+-
+-	// upload
+-	compress = gl_compress_textures.value && TexMgr_CanCompress (glt);
+-	internalformat = (glt->flags & TEXPREF_HASALPHA) ? glformats[compress].alpha : glformats[compress].solid;
+-	glt->compression = internalformat.ratio;
+-	GL_Bind (GL_TEXTURE0, glt);
+-	GL_TexImage (glt, 0, internalformat.id, glt->width, glt->height, GL_RGBA, GL_UNSIGNED_BYTE, data);
+-
+-	// upload mipmaps
+-	if (glt->flags & TEXPREF_MIPMAP)
+-	{
+-		if (glt->flags & (TEXPREF_CUBEMAP|TEXPREF_ARRAY))
++		picmip = (glt->flags & TEXPREF_NOPICMIP) ? 0 : q_max((int)gl_picmip.value, 0);
++		mipwidth = TexMgr_SafeTextureSize (glt->width >> picmip);
++		mipheight = TexMgr_SafeTextureSize (glt->height >> picmip);
++		while ((int) glt->height > mipheight)
+ 		{
+-			GL_GenerateMipmapFunc (glt->target);
++			TexMgr_MipMapH ((byte *)data, (byte *)data, glt->width, glt->height);
++			glt->height >>= 1;
++			if (glt->flags & TEXPREF_ALPHA)
++				TexMgr_AlphaEdgeFix ((byte *)data, glt->width, glt->height);
+ 		}
+-		else
++		while ((int) glt->width > mipwidth)
+ 		{
+-			mipwidth = glt->width;
+-			mipheight = glt->height;
++			TexMgr_MipMapW ((byte *)data, (byte *)data, glt->width, glt->height);
++			glt->width >>= 1;
++			if (glt->flags & TEXPREF_ALPHA)
++				TexMgr_AlphaEdgeFix ((byte *)data, glt->width, glt->height);
++		}
++	}
+ 
+-			for (miplevel=1; mipwidth > 1 || mipheight > 1; miplevel++)
++	// upload
++	levels = (glt->flags & TEXPREF_MIPMAP) ? Q_log2 (q_max (glt->width, glt->height)) + 1 : 1;
++	layers = TexMgr_CreateTexture (glt, levels);
++	mips = layered && levels > 1 ? (byte *) Hunk_AllocNoFill (glt->width * glt->height * 2) : NULL;
++	for (layer = 0; layer < layers; layer++)
++	{
++		image = images[layer];
++		IW_WriteTexture (glt->handle, layer, 0, image);
++		mipwidth = glt->width;
++		mipheight = glt->height;
++		if (!layered)
++			mips = image;
++
++		for (miplevel=1; miplevel < levels; miplevel++)
++		{
++			if (mipheight > 1)
++			{
++				TexMgr_MipMapH (mips, image, mipwidth, mipheight);
++				mipheight >>= 1;
++				image = mips;
++			}
++			if (mipwidth > 1)
+ 			{
+-				if (mipheight > 1)
+-				{
+-					TexMgr_MipMapH (data, mipwidth, mipheight, glt->depth);
+-					mipheight >>= 1;
+-				}
+-				if (mipwidth > 1)
+-				{
+-					TexMgr_MipMapW (data, mipwidth, mipheight, glt->depth);
+-					mipwidth >>= 1;
+-				}
+-				GL_TexImage (glt, miplevel, internalformat.id, mipwidth, mipheight, GL_RGBA, GL_UNSIGNED_BYTE, data);
++				TexMgr_MipMapW (mips, image, mipwidth, mipheight);
++				mipwidth >>= 1;
++				image = mips;
+ 			}
++			IW_WriteTexture (glt->handle, layer, miplevel, image);
+ 		}
+ 	}
+-
+-	// set filter modes
+-	TexMgr_SetFilterModes (glt);
+ }
+@@ -1431,3 +1217,3 @@ static void TexMgr_LoadImage8 (gltexture_t *glt, byte *data)
+ 	{
+-		usepal = d_8to24table;
++		usepal = (glt->flags & TEXPREF_ALPHA) ? d_8to24table : d_8to24table_opaque;
+ 		padbyte = 255;
+@@ -1477,9 +1263,32 @@ static void TexMgr_LoadLightmap (gltexture_t *glt, byte *data)
+ {
+-	// upload it
+-	glt->compression = 1;
+-	GL_Bind (GL_TEXTURE0, glt);
+-	GL_TexImage (glt, 0, GL_RGBA8, glt->width, glt->height, gl_lightmap_format, GL_UNSIGNED_BYTE, data);
++	TexMgr_CreateTexture (glt, 1);
++	IW_WriteTexture (glt->handle, 0, 0, data);
++}
+ 
+-	// set filter modes
+-	TexMgr_SetFilterModes (glt);
++static void TexMgr_Upload (gltexture_t *glt, byte *data)
++{
++	static const byte black[4] = {0, 0, 0, 255};
++	int layer, layers;
++
++	if (!data || !glt->width || !glt->height)
++	{
++		glt->width = glt->height = 1;
++		layers = TexMgr_CreateTexture (glt, 1);
++		for (layer = 0; layer < layers; layer++)
++			IW_WriteTexture (glt->handle, layer, 0, black);
++		return;
++	}
++
++	switch (glt->source_format)
++	{
++	case SRC_INDEXED:
++		TexMgr_LoadImage8 (glt, data);
++		break;
++	case SRC_LIGHTMAP:
++		TexMgr_LoadLightmap (glt, data);
++		break;
++	case SRC_RGBA:
++		TexMgr_LoadImage32 (glt, (unsigned *)data);
++		break;
++	}
+ }
+@@ -1494,3 +1303,3 @@ gltexture_t *TexMgr_LoadImageEx (qmodel_t *owner, const char *name, int width, i
+ {
+-	unsigned short crc = 0;
++	unsigned hash = 0;
+ 	gltexture_t *glt = NULL;
+@@ -1506,21 +1315,9 @@ gltexture_t *TexMgr_LoadImageEx (qmodel_t *owner, const char *name, int width, i
+ 	// cache check
+-	if (data && (flags & TEXPREF_OVERWRITE))
++	if (flags & TEXPREF_OVERWRITE)
+ 	{
+-		switch (format)
+-		{
+-		case SRC_INDEXED:
+-			crc = CRC_Block(data, width * height * depth);
+-			break;
+-		case SRC_LIGHTMAP:
+-			crc = CRC_Block(data, width * height * depth * lightmap_bytes);
+-			break;
+-		case SRC_RGBA:
+-			crc = CRC_Block(data, width * height * depth * 4);
+-			break;
+-		default: /* not reachable but avoids compiler warnings */
+-			crc = 0;
+-			break;
+-		}
++		if (data)
++			hash = COM_HashBlock (data, (size_t)width * height * depth * (format == SRC_INDEXED ? 1 : 4));
+ 
+-		if ((glt = TexMgr_FindTexture (owner, name)) && glt->source_crc == crc)
++		if ((glt = TexMgr_FindTexture (owner, name)) && data && glt->source_hash == hash && glt->source_format == format &&
++			glt->source_width == width && glt->source_height == height)
+ 			return glt;
+@@ -1533,8 +1330,2 @@ gltexture_t *TexMgr_LoadImageEx (qmodel_t *owner, const char *name, int width, i
+ 	glt->owner = owner;
+-	if (flags & TEXPREF_CUBEMAP)
+-		glt->target = GL_TEXTURE_CUBE_MAP;
+-	else if (flags & TEXPREF_ARRAY)
+-		glt->target = GL_TEXTURE_2D_ARRAY;
+-	else
+-		glt->target = GL_TEXTURE_2D;
+ 	q_strlcpy (glt->name, name, sizeof(glt->name));
+@@ -1552,3 +1343,3 @@ gltexture_t *TexMgr_LoadImageEx (qmodel_t *owner, const char *name, int width, i
+ 	glt->source_height = height;
+-	glt->source_crc = crc;
++	glt->source_hash = hash;
+ 
+@@ -1557,21 +1348,3 @@ gltexture_t *TexMgr_LoadImageEx (qmodel_t *owner, const char *name, int width, i
+ 
+-	switch (glt->source_format)
+-	{
+-	case SRC_INDEXED:
+-		TexMgr_LoadImage8 (glt, data);
+-		break;
+-	case SRC_LIGHTMAP:
+-		TexMgr_LoadLightmap (glt, data);
+-		break;
+-	case SRC_RGBA:
+-		TexMgr_LoadImage32 (glt, (unsigned *)data);
+-		break;
+-	}
+-
+-	GL_ObjectLabelFunc (GL_TEXTURE, glt->texnum, -1, glt->name);
+-	if (flags & TEXPREF_BINDLESS && gl_bindless_able)
+-	{
+-		glt->bindless_handle = GL_GetTextureHandleARBFunc (glt->texnum);
+-		GL_MakeTextureHandleResidentARBFunc (glt->bindless_handle);
+-	}
++	TexMgr_Upload (glt, data);
+ 
+@@ -1628,8 +1401,4 @@ void TexMgr_ReloadImage (gltexture_t *glt, int shirt, int pants)
+ 		/* should be SRC_INDEXED, but no harm being paranoid:  */
+-		if (glt->source_format == SRC_RGBA) {
++		if (glt->source_format != SRC_INDEXED)
+ 			size *= 4;
+-		}
+-		else if (glt->source_format == SRC_LIGHTMAP) {
+-			size *= lightmap_bytes;
+-		}
+ 		data = (byte *) Hunk_AllocNoFill (size);
+@@ -1648,3 +1417,3 @@ void TexMgr_ReloadImage (gltexture_t *glt, int shirt, int pants)
+ 	}
+-	if (!data && shirt > -1 && pants > -1) {
++	if (!data) {
+ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
+@@ -1717,24 +1486,3 @@ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
+ //
+-	GL_DeleteTexture (glt);
+-	glGenTextures (1, &glt->texnum);
+-
+-	switch (glt->source_format)
+-	{
+-	case SRC_INDEXED:
+-		TexMgr_LoadImage8 (glt, data);
+-		break;
+-	case SRC_LIGHTMAP:
+-		TexMgr_LoadLightmap (glt, data);
+-		break;
+-	case SRC_RGBA:
+-		TexMgr_LoadImage32 (glt, (unsigned *)data);
+-		break;
+-	}
+-
+-	GL_ObjectLabelFunc (GL_TEXTURE, glt->texnum, -1, glt->name);
+-	if (glt->flags & TEXPREF_BINDLESS && gl_bindless_able)
+-	{
+-		glt->bindless_handle = GL_GetTextureHandleARBFunc (glt->texnum);
+-		GL_MakeTextureHandleResidentARBFunc (glt->bindless_handle);
+-	}
++	TexMgr_Upload (glt, data);
+ 
+@@ -1743,32 +1491,2 @@ invalid:	Con_Printf ("TexMgr_ReloadImage: invalid source for %s\n", glt->name);
+ 
+-/*
+-================
+-TexMgr_ReloadImages -- reloads all texture images. called only by vid_restart
+-================
+-*/
+-void TexMgr_ReloadImages (void)
+-{
+-	gltexture_t *glt;
+-
+-	TexMgr_CreateSamplers ();
+-
+-// ericw -- tricky bug: if the hunk is almost full, an allocation in TexMgr_ReloadImage
+-// triggers cache items to be freed, which calls back into TexMgr to free the
+-// texture. If this frees 'glt' in the loop below, the active_gltextures
+-// list gets corrupted.
+-// A test case is jam3_tronyn.bsp with -heapsize 65536, and do several mode
+-// switches/fullscreen toggles
+-// 2015-09-04 -- Cache_Flush workaround was causing issues (http://sourceforge.net/p/quakespasm/bugs/10/)
+-// switching to a boolean flag.
+-	in_reload_images = true;
+-
+-	for (glt = active_gltextures; glt; glt = glt->next)
+-	{
+-		glGenTextures(1, &glt->texnum);
+-		TexMgr_ReloadImage (glt, -1, -1);
+-	}
+-
+-	in_reload_images = false;
+-}
+-
+ /*
+@@ -1782,2 +1500,4 @@ void TexMgr_ReloadNobrightImages (void)
+ 
++	in_reload_images = true;
++
+ 	for (glt = active_gltextures; glt; glt = glt->next)
+@@ -1785,335 +1505,4 @@ void TexMgr_ReloadNobrightImages (void)
+ 			TexMgr_ReloadImage(glt, -1, -1);
+-}
+-
+-/*
+-================================================================================
+-
+-	TEXTURE BINDING / TEXTURE UNIT SWITCHING
+-
+-================================================================================
+-*/
+-
+-static GLuint	currenttexture[4]; // to avoid unnecessary texture sets
+-static GLenum	currenttexunit = GL_TEXTURE0_ARB;
+-
+-/*
+-================
+-GL_SelectTexture
+-================
+-*/
+-static void GL_SelectTexture (GLenum texunit)
+-{
+-	if (texunit == currenttexunit)
+-		return;
+-
+-	GL_ActiveTextureFunc(texunit);
+-	currenttexunit = texunit;
+-}
+-
+-/*
+-================
+-GL_Bind
+-================
+-*/
+-qboolean GL_Bind (GLenum texunit, gltexture_t *texture)
+-{
+-	if (!texture)
+-		texture = nulltexture;
+-	if (!GL_BindNative (texunit, texture->target, texture->texnum))
+-		return false;
+-	texture->visframe = r_framecount;
+-	return true;
+-}
+-
+-/*
+-================
+-GL_BindTextures
+-
+-Wrapper around glBindTextures with fallback
+-if ARB_multi_bind is not present
+-================
+-*/
+-void GL_BindTextures (GLuint first, GLsizei count, gltexture_t **textures)
+-{
+-	GLuint handles[8];
+-	GLsizei i;
+-
+-	if (gl_multi_bind_able && count < countof (handles))
+-	{
+-		for (i = 0; i < count; i++)
+-		{
+-			gltexture_t *tex = textures[i];
+-			if (!tex)
+-				tex = nulltexture;
+-			tex->visframe = r_framecount;
+-			handles[i] = tex->texnum;
+-			if (i + first < countof (currenttexture))
+-				currenttexture[i + first] = tex->texnum;
+-		}
+-		GL_BindTexturesFunc (first, count, handles);
+-	}
+-	else
+-	{
+-		for (i = 0; i < count; i++)
+-			GL_Bind (GL_TEXTURE0 + first + i, textures[i]);
+-	}
+-}
+-
+-/*
+-================
+-GL_BindNative
+-================
+-*/
+-qboolean GL_BindNative (GLenum texunit, GLenum type, GLuint handle)
+-{
+-	GLuint index = texunit - GL_TEXTURE0;
+-	SDL_assert(texunit >= GL_TEXTURE0);
+-
+-	if (index < countof (currenttexture))
+-	{
+-		if (currenttexture[index] == handle)
+-			return false;
+-		currenttexture[index] = handle;
+-	}
+-
+-	GL_SelectTexture (texunit);
+-	glBindTexture (type, handle);
+-
+-	return true;
+-}
+-
+-/*
+-================
+-GL_DeleteNativeTexture -- ericw
+-
+-Wrapper around glDeleteTextures that also clears the given texture number
+-from our per-TMU cached texture binding table.
+-================
+-*/
+-void GL_DeleteNativeTexture (GLuint texnum)
+-{
+-	int i;
+-	for (i = 0; i < countof(currenttexture); i++)
+-		if (texnum == currenttexture[i])
+-			currenttexture[i] = 0;
+-	glDeleteTextures (1, &texnum);
+-}
+ 
+-/*
+-================
+-GL_DeleteTexture -- ericw
+-================
+-*/
+-static void GL_DeleteTexture (gltexture_t *texture)
+-{
+-	if (!texture->texnum)
+-		return;
+-	if (texture->bindless_handle)
+-	{
+-		GL_MakeTextureHandleNonResidentARBFunc (texture->bindless_handle);
+-		texture->bindless_handle = 0;
+-	}
+-	GL_DeleteNativeTexture (texture->texnum);
+-	texture->texnum = 0;
+-}
+-
+-/*
+-================
+-GL_ClearBindings -- ericw
+-================
+-*/
+-void GL_ClearBindings(void)
+-{
+-	int i;
+-
+-	memset (&currenttexture, 0, sizeof (currenttexture));
+-	if (gl_multi_bind_able)
+-	{
+-		GL_BindTexturesFunc (0, countof (currenttexture), NULL);
+-		GL_BindSamplersFunc (0, countof (currenttexture), NULL);
+-	}
+-	else
+-		for (i = 0; i < countof (currenttexture); i++)
+-		{
+-			GL_SelectTexture (GL_TEXTURE0 + i);
+-			glBindTexture (GL_TEXTURE_2D, 0);
+-			GL_BindSamplerFunc (i, 0);
+-		}
+-}
+-
+-/*
+-================================================================================
+-
+-	PALETTIZATION
+-
+-================================================================================
+-*/
+-
+-GLuint gl_palette_lut;
+-GLuint gl_palette_buffer[2]; // original + postprocessed
+-
+-static unsigned int cached_palette[256];
+-static softemu_metric_t cached_softemu_metric = SOFTEMU_METRIC_INVALID;
+-static float cached_gamma;
+-static float cached_contrast;
+-static vec4_t cached_blendcolor;
+-
+-/*
+-================
+-GLPalette_DeleteResources
+-================
+-*/
+-static void GLPalette_InvalidateRemapped (void)
+-{
+-	int i;
+-	cached_gamma = -1.f;
+-	cached_contrast = -1.f;
+-	for (i = 0; i < 4; i++)
+-		cached_blendcolor[i] = -1.f;
+-}
+-
+-/*
+-================
+-GLPalette_DeleteResources
+-================
+-*/
+-void GLPalette_DeleteResources (void)
+-{
+-	GL_DeleteNativeTexture (gl_palette_lut);
+-	GL_DeleteBuffer (gl_palette_buffer[1]);
+-	GL_DeleteBuffer (gl_palette_buffer[0]);
+-	gl_palette_lut = 0;
+-	gl_palette_buffer[0] = 0;
+-	gl_palette_buffer[1] = 0;
+-}
+-
+-/*
+-================
+-GLPalette_CreateResources
+-================
+-*/
+-void GLPalette_CreateResources (void)
+-{
+-	int i;
+-
+-	glGenTextures (1, &gl_palette_lut);
+-	GL_BindNative (GL_TEXTURE0, GL_TEXTURE_3D, gl_palette_lut);
+-	GL_ObjectLabelFunc (GL_TEXTURE, gl_palette_lut, -1, "palette lut");
+-	GL_TexImage3DFunc (GL_TEXTURE_3D, 0, GL_R8UI, 128, 128, 128, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, NULL);
+-	glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_BASE_LEVEL, 0);
+-	glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 0);
+-	glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+-	glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+-
+-	for (i = 0; i < 2; i++)
+-		gl_palette_buffer[i] =
+-			GL_CreateBuffer (GL_SHADER_STORAGE_BUFFER, GL_STATIC_DRAW,
+-				i ? "remapped palette buffer" : "src palette buffer",
+-				256 * sizeof (GLuint), NULL
+-			);
+-
+-	memset (cached_palette, 0, sizeof (cached_palette));
+-	cached_softemu_metric = SOFTEMU_METRIC_INVALID;
+-	GLPalette_InvalidateRemapped ();
+-}
+-
+-/*
+-================
+-GLPalette_UpdateLookupTable
+-================
+-*/
+-void GLPalette_UpdateLookupTable (void)
+-{
+-	softemu_metric_t metric;
+-	int i;
+-
+-	if (r_softemu_metric.value < 0.f)
+-	{
+-		qboolean oklab =
+-			softemu != SOFTEMU_BANDED ||
+-			cls.state != ca_connected ||
+-			cls.signon != SIGNONS ||
+-			!cl.worldmodel ||
+-			cl.worldmodel->litfile
+-		;
+-		metric = oklab ? SOFTEMU_METRIC_OKLAB : SOFTEMU_METRIC_NAIVE;
+-	}
+-	else
+-	{
+-		metric = (int)r_softemu_metric.value;
+-		metric = CLAMP (0, (int)metric, SOFTEMU_METRIC_COUNT - 1);
+-	}
+-
+-	SDL_assert ((unsigned)metric < SOFTEMU_METRIC_COUNT);
+-
+-	if (cached_softemu_metric == metric && !memcmp (cached_palette, d_8to24table, sizeof (cached_palette)))
+-		return;
+-
+-	cached_softemu_metric = metric;
+-	memcpy (cached_palette, d_8to24table, sizeof (cached_palette));
+-	GLPalette_InvalidateRemapped ();
+-
+-	GL_UseProgramFunc (glprogs.palette_init[metric]);
+-	GL_BindImageTextureFunc (0, gl_palette_lut, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R8UI);
+-	GL_BindBufferRange (GL_SHADER_STORAGE_BUFFER, 0, gl_palette_buffer[0], 0, 256 * sizeof (GLuint));
+-	GL_BufferSubDataFunc (GL_SHADER_STORAGE_BUFFER, 0, 256 * sizeof (GLuint), d_8to24table);
+-
+-	for (i = 0; i < 128; i++)
+-	{
+-		GL_Uniform1iFunc (0, i << 16);
+-		GL_DispatchComputeFunc (1, 128, 1);
+-	}
+-
+-	GL_MemoryBarrierFunc (GL_TEXTURE_FETCH_BARRIER_BIT);
+-}
+-
+-/*
+-================
+-GLPalette_Postprocess
+-
+-Applies viewblend, gamma, and contrast if needed
+-
+-Returns index of palette buffer to use:
+-0 = original palette
+-1 = postprocessed palette
+-================
+-*/
+-int GLPalette_Postprocess (void)
+-{
+-	const float *blend;
+-	
+-	if (!softemu)
+-		return 0;
+-
+-	blend = (v_blend[3] && gl_polyblend.value) ? v_blend : vec4_origin;
+-
+-	/* can we use the original palette? */
+-	if (vid_gamma.value == 1.f &&
+-		vid_contrast.value == 1.f &&
+-		blend[3] == 0.f)
+-		return 0;
+-
+-	/* no change since last time? */
+-	if (cached_gamma == vid_gamma.value &&
+-		cached_contrast == vid_contrast.value &&
+-		memcmp (cached_blendcolor, blend, 4 * sizeof (float)) == 0)
+-		return 1;
+-
+-	cached_gamma = vid_gamma.value;
+-	cached_contrast = vid_contrast.value;
+-	memcpy (cached_blendcolor, blend, 4 * sizeof (float));
+-
+-	GL_BeginGroup ("Postprocess palette");
+-
+-	GL_UseProgram (glprogs.palette_postprocess);
+-	GL_BindBufferRange (GL_SHADER_STORAGE_BUFFER, 0, gl_palette_buffer[0], 0, 256 * sizeof (GLuint));
+-	GL_BindBufferRange (GL_SHADER_STORAGE_BUFFER, 1, gl_palette_buffer[1], 0, 256 * sizeof (GLuint));
+-	GL_Uniform2fFunc (0, vid_gamma.value, CLAMP (1.0f, vid_contrast.value, 2.0f));
+-	GL_Uniform4fvFunc (1, 1, blend);
+-	GL_DispatchComputeFunc (256/64, 1, 1);
+-	GL_MemoryBarrierFunc (GL_SHADER_STORAGE_BARRIER_BIT);
+-
+-	GL_EndGroup ();
+-
+-	return 1;
++	in_reload_images = false;
+ }
+diff --git a/Quake/gl_texmgr.h b/Quake/gl_texmgr.h
+index 6b58194..9625ccb 100644
+--- a/Quake/gl_texmgr.h
++++ b/Quake/gl_texmgr.h
+@@ -73,3 +73,3 @@ typedef struct gltexture_s {
+ 	unsigned int		source_height; //size of image in source data
+-	unsigned short		source_crc; //generated by source data before modifications
++	unsigned int		source_hash; //generated by source data before modifications
+ 	signed char			shirt; //0-13 shirt color, or -1 if never colormapped
+@@ -91,4 +91,2 @@ extern unsigned int d_8to24table_conchars[256];
+ 
+-
+-
+ typedef enum
+@@ -136,3 +134,2 @@ extern texfilter_t gl_texfilter;
+ 
+-float TexMgr_FrameUsage (void);
+ gltexture_t *TexMgr_FindTexture (qmodel_t *owner, const char *name);
+@@ -154,3 +151,2 @@ gltexture_t *TexMgr_LoadImageEx (qmodel_t *owner, const char *name, int width, i
+ void TexMgr_ReloadImage (gltexture_t *glt, int shirt, int pants);
+-void TexMgr_ReloadImages (void);
+ void TexMgr_ReloadNobrightImages (void);
+diff --git a/Quake/gl_vidsdl.c b/Quake/gl_vidsdl.c
+index a082cd2..532cb77 100644
+--- a/Quake/gl_vidsdl.c
++++ b/Quake/gl_vidsdl.c
+@@ -635,2 +635,3 @@ qboolean VID_BeginFrame (int *x, int *y, int *width, int *height)
+ 
++	TexMgr_ApplySettings ();
+ 	if (!IW_BeginFrame (vid.width, vid.height))
+@@ -651,2 +652,4 @@ void VID_EndFrame (void)
+ {
++	dev_stats.gpu_upload = iw.streamed;
++	dev_peakstats.gpu_upload = q_max (dev_peakstats.gpu_upload, dev_stats.gpu_upload);
+ 	IW_EndFrame (!scr_skipupdate);

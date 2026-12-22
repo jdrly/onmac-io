@@ -79,6 +79,7 @@ extern overflowtimes_t dev_overflows;
 
 extern cvar_t r_scale, gl_clear, gl_polyblend, r_novis;
 extern float gl_max_anisotropy;
+extern cvar_t gl_fullbrights, gl_nocolors;
 extern int r_framecount;
 extern qboolean use_simd;
 #define NUMVERTEXNORMALS 162
@@ -113,13 +114,19 @@ void Mesh_DeleteVertexBuffers(void);
 void Draw_Set2D(void);
 void R_Shutdown(void);
 
-typedef struct guivertex_t {
-    float pos[2], uv[2];
-    byte color[4];
-} guivertex_t;
+#include "layout.h"
 
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
-typedef enum { IW_VERTICES = 1, IW_INDICES, IW_TEXTURE, IW_COLOR, IW_DEPTH } iw_resource;
+typedef enum {
+    IW_VERTICES = 1, IW_INDICES, IW_STREAM, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
+} iw_resource;
+typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
+enum { IW_MAX_TEXTURE = 16384, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
+
+static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, int anisotropy)
+{
+    return (linear != 0) | mip << 1 | (clamp != 0) << 3 | (CLAMP(1, anisotropy, IW_MAX_ANISOTROPY) - 1) << 4;
+}
 
 static inline size_t IW_AlignMesh(size_t n) { return (n + 15) & ~(size_t)15; }
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data);
@@ -137,10 +144,15 @@ qboolean IW_ReadRGB(byte *buffer, int width, int height);
 
 typedef struct {
     unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
+    unsigned pipelines, samplers, writes, grown;
+    size_t streamed;
     qboolean in_frame;
 } iw_stats;
 
 extern iw_stats iw;
-uint32_t IW_Texture(int width, int height, enum srcformat format, const byte *pixels);
+uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels);
+void IW_WriteTexture(uint32_t handle, int layer, int level, const void *rgba);
+qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba);
+void IW_SetSampler(uint32_t handle, unsigned key);
 void IW_View(const refdef_t *view);
 qboolean IW_Finish(void);

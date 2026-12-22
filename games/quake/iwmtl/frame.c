@@ -7,6 +7,8 @@ typedef struct {
     uint32_t handle;
     unsigned next;
     iw_resource type;
+    unsigned short width, height, layers;
+    byte levels, sampler;
 } slot;
 
 static slot resources[IW_RESOURCES];
@@ -17,6 +19,13 @@ static struct {
     unsigned color, depth;
     int width, height;
 } target;
+static struct {
+    uint32_t handle;
+    size_t size;
+    byte *data;
+} streams[IW_FRAMES];
+static size_t stream_size = 1 << 20;
+static qboolean samplers[IW_SAMPLERS];
 
 static unsigned allocate(iw_resource type)
 {
@@ -78,22 +87,124 @@ void IW_Release(uint32_t handle)
     }
 }
 
+static unsigned create_buffer(iw_resource type, size_t size, const void *data, byte **contents)
+{
+    unsigned index = allocate(type);
+    *contents = GPU_CreateBuffer(index, type, size, data);
+    if (!*contents)
+        Sys_Error("iwmtl: could not create a %" SDL_PRIu64 " byte buffer", (uint64_t)size);
+    return index;
+}
+
 uint32_t IW_Buffer(iw_resource type, size_t size, const void *data)
 {
+    byte *contents;
     if (!data || !size || (type != IW_VERTICES && type != IW_INDICES)) {
         ++iw.errors;
         return 0;
     }
-    return resources[allocate(type)].handle;
+    return resources[create_buffer(type, size, data, &contents)].handle;
 }
 
-uint32_t IW_Texture(int width, int height, enum srcformat format, const byte *pixels)
+static qboolean valid_layers(iw_resource type, int width, int height, int layers)
 {
-    if (width <= 0 || height <= 0 || format > SRC_RGBA || !pixels) {
+    switch (type) {
+    case IW_TEXTURE: return layers == 1;
+    case IW_CUBE: return layers == 6 && width == height;
+    case IW_ARRAY: return layers >= 1 && layers <= IW_MAX_LAYERS;
+    default: return false;
+    }
+}
+
+uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels)
+{
+    if (width < 1 || height < 1 || width > IW_MAX_TEXTURE || height > IW_MAX_TEXTURE ||
+        !valid_layers(type, width, height, layers) || levels < 1 || q_max(width, height) >> (levels - 1) < 1) {
         ++iw.errors;
         return 0;
     }
-    return resources[allocate(IW_TEXTURE)].handle;
+    unsigned index = allocate(type);
+    slot *s = &resources[index];
+    s->width = width;
+    s->height = height;
+    s->layers = layers;
+    s->levels = levels;
+    if (!GPU_CreateTexture(index, type, width, height, layers, levels))
+        Sys_Error("iwmtl: could not create a %dx%dx%d texture", width, height, layers);
+    IW_SetSampler(s->handle, 0);
+    return s->handle;
+}
+
+static slot *lookup_texture(uint32_t handle)
+{
+    slot *s = lookup(handle);
+    return s && s->type >= IW_TEXTURE && s->type <= IW_ARRAY ? s : NULL;
+}
+
+static slot *lookup_level(uint32_t handle, int layer, int level, const void *rgba)
+{
+    slot *s = lookup_texture(handle);
+    if (s && layer >= 0 && layer < s->layers && level >= 0 && level < s->levels && rgba)
+        return s;
+    ++iw.errors;
+    return NULL;
+}
+
+void IW_WriteTexture(uint32_t handle, int layer, int level, const void *rgba)
+{
+    slot *s = lookup_level(handle, layer, level, rgba);
+    if (!s)
+        return;
+    if (s->used) {
+        ++iw.errors;
+        return;
+    }
+    GPU_WriteTexture(s - resources, layer, level, q_max(s->width >> level, 1), q_max(s->height >> level, 1), rgba);
+    ++iw.writes;
+}
+
+qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba)
+{
+    slot *s = lookup_level(handle, layer, level, rgba);
+    if (!s)
+        return false;
+    GPU_ReadTexture(s - resources, layer, level, q_max(s->width >> level, 1), q_max(s->height >> level, 1), rgba);
+    return true;
+}
+
+void IW_SetSampler(uint32_t handle, unsigned key)
+{
+    slot *s = lookup_texture(handle);
+    if (!s || key >= IW_SAMPLERS || (key >> 1 & 3) > IW_LINEARMIP) {
+        ++iw.errors;
+        return;
+    }
+    if (!samplers[key]) {
+        GPU_CreateSampler(key);
+        samplers[key] = true;
+        ++iw.samplers;
+    }
+    s->sampler = key;
+}
+
+static unsigned stream(const void *data, size_t size, size_t *offset)
+{
+    unsigned ring = frame % IW_FRAMES;
+    size_t end = (*offset = (iw.streamed + 15) & ~(size_t)15) + size;
+    if (end > streams[ring].size) {
+        IW_Release(streams[ring].handle);
+        if (end > stream_size) {
+            stream_size = end + end / 2;
+            ++iw.grown;
+        }
+        streams[ring].size = stream_size;
+        streams[ring].handle = resources[create_buffer(IW_STREAM, stream_size, NULL, &streams[ring].data)].handle;
+    }
+    memcpy(streams[ring].data + *offset, data, size);
+    iw.streamed = end;
+    unsigned index = streams[ring].handle % IW_RESOURCES;
+    resources[index].used = frame;
+    return index;
 }
 
 static unsigned create_target(iw_resource type, int width, int height)
@@ -121,6 +232,10 @@ void IW_Shutdown(void)
     if (iw.in_frame)
         IW_EndFrame(false);
     release_targets();
+    for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
+        IW_Release(streams[ring].handle);
+    memset(streams, 0, sizeof(streams));
+    memset(samplers, 0, sizeof(samplers));
     for (unsigned age = 1; age <= IW_FRAMES; ++age)
         reclaim((frame + age) % IW_FRAMES);
     GPU_Shutdown();
@@ -143,6 +258,7 @@ qboolean IW_BeginFrame(int width, int height)
     }
     resources[target.color].used = resources[target.depth].used = frame;
     iw.in_frame = true;
+    iw.streamed = 0;
     GPU_Begin(target.color, target.depth);
     return true;
 }
@@ -176,7 +292,10 @@ void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices,
         ++iw.errors;
         return;
     }
+    size_t offset;
+    unsigned buffer = stream(vertices, count * 4 * sizeof(*vertices), &offset);
     s->used = frame;
+    GPU_DrawQuads(buffer, offset, s - resources, s->sampler, blend, count);
     ++iw.batches;
     iw.quads += count;
 }
