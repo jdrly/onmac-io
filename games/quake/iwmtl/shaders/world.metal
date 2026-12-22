@@ -5,6 +5,7 @@ using namespace metal;
 
 static_assert(sizeof(glvert_t) == 36, "glvert_t must match C");
 static_assert(sizeof(iw_instance) == 64, "iw_instance must match C");
+static_assert(sizeof(iw_model) == 96, "iw_model must match C");
 static_assert(sizeof(gpulightbuffer_t) == 2404, "gpulightbuffer_t must match C");
 
 struct world_varyings {
@@ -41,6 +42,19 @@ struct skybox_varyings {
     float2 uv;
 };
 
+struct model_varyings {
+    float4 position [[position]];
+    float3 place;
+    float2 uv;
+    float3 light;
+    float alpha [[flat]];
+    float veil [[flat]];
+};
+
+struct model_pose {
+    float3 place, normal;
+};
+
 struct cluster_map {
     texture3d<uint> cells;
 };
@@ -50,13 +64,12 @@ static float style(constant gpulightbuffer_t &frame, uint index)
     return index < IW_STYLES ? frame.lightstyles[index] : 1;
 }
 
-static float4 place(const device glvert_t &v, const device iw_instance &instance)
+static float4 place(float3 point, const device float *matrix)
 {
-    float4 local(v.pos[0], v.pos[1], v.pos[2], 1);
+    float4 local(point, 1);
     float4 world(0, 0, 0, 1);
     for (int row = 0; row < 3; ++row)
-        world[row] = dot(local, float4(instance.world[row * 4], instance.world[row * 4 + 1],
-            instance.world[row * 4 + 2], instance.world[row * 4 + 3]));
+        world[row] = dot(local, float4(matrix[row * 4], matrix[row * 4 + 1], matrix[row * 4 + 2], matrix[row * 4 + 3]));
     return world;
 }
 
@@ -70,7 +83,7 @@ vertex world_varyings world_vertex(uint id [[vertex_id]], uint which [[instance_
     const device glvert_t &v = vertices[id];
     const device iw_call &call = calls[base];
     const device iw_instance &instance = instances[call.instance + which - base];
-    float4 world = place(v, instance), position = viewproj * world;
+    float4 world = place(float3(v.pos[0], v.pos[1], v.pos[2]), instance.world), position = viewproj * world;
     position.z += instance.bias;
     float4 offset(world.xyz - float3(frame.origin[0], frame.origin[1], frame.origin[2]), position.w);
     uint second = v.styles >> 8 & 255, third = v.styles >> 16 & 255, taps = second == 255 ? 1 : third == 255 ? 2 : 3;
@@ -272,7 +285,8 @@ vertex sky_varyings sky_vertex(uint id [[vertex_id]], uint which [[instance_id]]
     constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
 {
-    float4 world = place(vertices[id], instances[calls[base].instance + which - base]);
+    const device glvert_t &v = vertices[id];
+    float4 world = place(float3(v.pos[0], v.pos[1], v.pos[2]), instances[calls[base].instance + which - base].world);
     return {viewproj * world, world.xyz - float3(frame.origin[0], frame.origin[1], frame.origin[2]), base};
 }
 
@@ -373,4 +387,89 @@ fragment float4 skybox_fragment(skybox_varyings in [[stage_in]],
 {
     float2 size(image.get_width(), image.get_height());
     return sky_fog(image.sample(filter, (in.uv * (size - 1) + 0.5f) / size).rgb, frame);
+}
+
+static model_pose mdl_pose(uint2 data)
+{
+    return {float3(uint3(data.x, data.x >> 8, data.x >> 16) & uint3(255)), unpack_snorm4x8_to_float(data.y).xyz};
+}
+
+static model_pose md3_pose(uint2 data)
+{
+    int3 point = int3(uint3(data.x, data.x >> 16, data.y) & uint3(65535)) - int3(32768);
+    float2 angles = float2(uint2(data.y >> 16, data.y >> 24) & uint2(255)) * (2 * M_PI_F / 255);
+    float2 around = sin(angles), along = cos(angles);
+    return {float3(point), float3(along.y * around.x, around.y * around.x, along.x)};
+}
+
+static float shade(float3 normal, float3 toward)
+{
+    float facing = dot(normal, toward);
+    return facing < 0 ? 1 + facing * (13.0f / 44) : 1 + facing;
+}
+
+static model_varyings pose_model(model_pose from, model_pose to, float2 uv, float veil, const device iw_model &m,
+    constant float4x4 &viewproj, constant gpulightbuffer_t &frame)
+{
+    float4 world = place(mix(from.place, to.place, m.blend), m.world);
+    float3 toward(m.shade[0], m.shade[1], m.shade[2]);
+    float3 light = float3(m.light[0], m.light[1], m.light[2]) * mix(shade(from.normal, toward), shade(to.normal, toward), m.blend);
+    return {viewproj * world, world.xyz - float3(frame.origin[0], frame.origin[1], frame.origin[2]), uv,
+        clamp(light, float3(0), float3(m.limit)), m.alpha, veil};
+}
+
+vertex model_varyings mdl_vertex(uint id [[vertex_id]], uint which [[instance_id]],
+    const device uint2 *poses [[buffer(IW_MODEL_POSES)]],
+    const device float2 *uvs [[buffer(IW_MODEL_UVS)]],
+    const device iw_model *models [[buffer(IW_MODEL_INSTANCES)]],
+    constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
+{
+    const device iw_model &m = models[which];
+    return pose_model(mdl_pose(poses[m.poses[0] + id]), mdl_pose(poses[m.poses[1] + id]), uvs[id], 0, m, viewproj, frame);
+}
+
+vertex model_varyings md3_vertex(uint id [[vertex_id]], uint which [[instance_id]],
+    const device uint2 *poses [[buffer(IW_MODEL_POSES)]],
+    const device float2 *uvs [[buffer(IW_MODEL_UVS)]],
+    const device iw_model *models [[buffer(IW_MODEL_INSTANCES)]],
+    constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_STYLES)]])
+{
+    const device iw_model &m = models[which];
+    return pose_model(md3_pose(poses[m.poses[0] + id]), md3_pose(poses[m.poses[1] + id]), uvs[id], 1, m, viewproj, frame);
+}
+
+static float4 finish_model(model_varyings in, float3 lit, float alpha, texture2d<float> glow, sampler filter, float lodbias,
+    uint shine, constant gpulightbuffer_t &frame)
+{
+    if (shine)
+        lit += glow.sample(filter, in.uv, bias(lodbias)).rgb;
+    return float4(fog(saturate(lit), in.place, frame), in.alpha * mix(1.0f, alpha, in.veil));
+}
+
+fragment float4 model_fragment(model_varyings in [[stage_in]],
+    texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
+    texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
+    sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
+    constant float &lodbias [[buffer(IW_LODBIAS)]],
+    constant uint &shine [[buffer(IW_MODEL_GLOW)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
+{
+    float4 color = image.sample(filter, in.uv, bias(lodbias));
+    return finish_model(in, mix(color.rgb, color.rgb * in.light, color.a), color.a, glow, filter, lodbias, shine, frame);
+}
+
+fragment float4 model_cutout_fragment(model_varyings in [[stage_in]],
+    texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
+    texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
+    sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
+    constant float &lodbias [[buffer(IW_LODBIAS)]],
+    constant uint &shine [[buffer(IW_MODEL_GLOW)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
+{
+    float4 color = image.sample(filter, in.uv, bias(lodbias));
+    if (color.a < 0.666)
+        discard_fragment();
+    return finish_model(in, color.rgb * in.light, color.a, glow, filter, lodbias, shine, frame);
 }

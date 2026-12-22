@@ -23,8 +23,8 @@ static qboolean spawned(void)
 
 static void report(FILE *json)
 {
-    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d,\"writes\":%u,\"time\":%.17g",
-        iw.live, iw.errors, iw.brushes, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned(), iw.writes, cl.time);
+    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"aliases\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d,\"writes\":%u,\"time\":%.17g",
+        iw.live, iw.errors, iw.brushes, iw.models, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned(), iw.writes, cl.time);
 }
 
 static int find_model(const char *name)
@@ -67,12 +67,12 @@ static void look(const char *step)
 static void place(const char *step)
 {
     unsigned slot;
-    int frame;
-    float alpha = 0;
+    int frame, skin = 0;
+    float alpha = 0, scale = 0;
     char model[MAX_QPATH];
     vec3_t origin, turn;
-    if (sscanf(step, "%u %63s %d %f %f %f %f %f %f %f", &slot, model, &frame, &origin[0], &origin[1], &origin[2],
-            &turn[0], &turn[1], &turn[2], &alpha) < 9 || slot >= PLACED)
+    if (sscanf(step, "%u %63s %d %f %f %f %f %f %f %f %d %f", &slot, model, &frame, &origin[0], &origin[1], &origin[2],
+            &turn[0], &turn[1], &turn[2], &alpha, &skin, &scale) < 9 || slot >= PLACED)
         Sys_Error("bad step: %s", step);
     PR_SwitchQCVM(&sv.qcvm);
     edict_t *entity = placed[slot] ? placed[slot] : ED_Alloc();
@@ -81,7 +81,9 @@ static void place(const char *step)
     entity->v.model = PR_SetEngineString(sv.model_precache[index]);
     entity->v.modelindex = index;
     entity->v.frame = frame;
+    entity->v.skin = skin;
     GetEdictFieldValueByName(entity, "alpha")->_float = alpha;
+    GetEdictFieldValueByName(entity, "scale")->_float = scale;
     VectorCopy(sv.models[index]->mins, entity->v.mins);
     VectorCopy(sv.models[index]->maxs, entity->v.maxs);
     VectorCopy(origin, entity->v.origin);
@@ -89,6 +91,96 @@ static void place(const char *step)
     SV_LinkEdict(entity, false);
     PR_SwitchQCVM(NULL);
     run(SETTLE);
+}
+
+static void turn(const char *step)
+{
+    unsigned slot;
+    int frame;
+    vec3_t origin, angle;
+    if (sscanf(step, "%u %d %f %f %f %f %f %f", &slot, &frame, &origin[0], &origin[1], &origin[2], &angle[0], &angle[1],
+            &angle[2]) != 8 || slot >= PLACED || !placed[slot])
+        Sys_Error("bad step: %s", step);
+    PR_SwitchQCVM(&sv.qcvm);
+    edict_t *entity = placed[slot];
+    const entity_t *seen = &cl_entities[NUM_FOR_EDICT(entity)];
+    entity->v.movetype = MOVETYPE_STEP;
+    entity->v.flags = (int)entity->v.flags | FL_FLY;
+    PR_SwitchQCVM(NULL);
+    run(SETTLE);
+    PR_SwitchQCVM(&sv.qcvm);
+    entity->v.frame = frame;
+    VectorCopy(origin, entity->v.origin);
+    VectorCopy(angle, entity->v.angles);
+    SV_LinkEdict(entity, false);
+    PR_SwitchQCVM(NULL);
+    for (int i = 0; i < SETTLE && (seen->frame != frame || !VectorCompare(seen->origin, origin)); ++i)
+        run(1);
+}
+
+static void adopt(const char *step)
+{
+    unsigned slot;
+    int player, colors;
+    if (sscanf(step, "%u %d %d", &slot, &player, &colors) != 3 || slot >= PLACED || player < 1 || player > svs.maxclients)
+        Sys_Error("bad step: %s", step);
+    PR_SwitchQCVM(&sv.qcvm);
+    placed[slot] = EDICT_NUM(player);
+    placed[slot]->v.colormap = player;
+    PR_SwitchQCVM(NULL);
+    MSG_WriteByte(&sv.reliable_datagram, svc_updatecolors);
+    MSG_WriteByte(&sv.reliable_datagram, player - 1);
+    MSG_WriteByte(&sv.reliable_datagram, colors);
+    run(SETTLE);
+}
+
+static void hold(const char *step)
+{
+    char model[MAX_QPATH];
+    int frame;
+    float alpha = 0;
+    if (sscanf(step, "%63s %d %f", model, &frame, &alpha) < 2)
+        Sys_Error("bad step: %s", step);
+    PR_SwitchQCVM(&sv.qcvm);
+    edict_t *player = svs.clients->edict;
+    player->v.weaponmodel = PR_SetEngineString(sv.model_precache[find_model(model)]);
+    player->v.weaponframe = frame;
+    GetEdictFieldValueByName(player, "alpha")->_float = alpha;
+    PR_SwitchQCVM(NULL);
+    run(SETTLE);
+}
+
+static void fire(int frame)
+{
+    svs.clients->edict->v.weaponframe = frame;
+    for (int i = 0; i < SETTLE && cl.stats[STAT_WEAPONFRAME] != frame; ++i)
+        run(1);
+}
+
+static void fetch(void) { Mod_ForName(Cmd_Argv(1), true); }
+
+static void inspect(FILE *json, const char *name)
+{
+    qmodel_t *model = Mod_ForName(name, false);
+    if (!model || model->type != mod_alias)
+        Sys_Error("missing model: %s", name);
+    aliashdr_t *header = Mod_Extradata(model);
+    fprintf(json, ",\"kind\":%d,\"flags\":%d,\"frames\":%d,\"path\":%u,\"mins\":[%.9g,%.9g,%.9g],\"maxs\":[%.9g,%.9g,%.9g],"
+        "\"buffers\":[%u,%u],\"poses\":[", header->poseverttype, model->flags, model->numframes, model->path_id, model->mins[0],
+        model->mins[1], model->mins[2], model->maxs[0], model->maxs[1], model->maxs[2], model->meshvbo, model->meshindexesvbo);
+    for (int i = 0; i < header->numframes; ++i)
+        fprintf(json, "%s[%d,%d,%.9g]", i ? "," : "", header->frames[i].firstpose, header->frames[i].numposes, header->frames[i].interval);
+    fprintf(json, "],\"surfaces\":[");
+    for (aliashdr_t *surface = header; surface; surface = Mod_NextSurface(surface)) {
+        fprintf(json, "%s{\"poses\":%d,\"verts\":%d,\"indices\":%d,\"skins\":[", surface == header ? "" : ",", surface->numposes,
+            surface->numverts_vbo, surface->numindexes);
+        for (int i = 0; i < surface->numskins * 4; ++i) {
+            const gltexture_t *image = surface->gltextures[i / 4][i % 4], *glow = surface->fbtextures[i / 4][i % 4];
+            fprintf(json, "%s[\"%s\",\"%s\"]", i ? "," : "", image ? image->name : "", glow ? glow->name : "");
+        }
+        fprintf(json, "]}");
+    }
+    fprintf(json, "]");
 }
 
 static void spawn_static(int model, const vec3_t origin)
@@ -335,11 +427,12 @@ static qboolean still(FILE *json, const char *step)
     double now = cl.time, time;
     if (sscanf(step, "%63s %lf", name, &time) != 2)
         Sys_Error("bad step: %s", step);
-    cl.time = time;
+    cl.time = strchr(step, '+') ? now + time : time;
     if (!IW_BeginFrame(vid.width, vid.height))
         return false;
     R_RenderView();
     IW_EndFrame(false);
+    fprintf(json, "\"drawn\":%.17g,", cl.time);
     cl.time = now;
     report(json);
     report_view(json);
@@ -371,7 +464,7 @@ static double median(double *times)
 
 static qboolean bench(FILE *json)
 {
-    unsigned pipelines = iw.pipelines, samplers = iw.samplers, calls[2], batched[2], encoded[2];
+    unsigned pipelines = iw.pipelines, samplers = iw.samplers, calls[2], batched[2], encoded[2], aliases = 0;
     double cpu[2][ROUNDS], gpu[2][ROUNDS];
     keep_depth(false);
     for (int turn = 0; turn < 2 * ROUNDS; ++turn) {
@@ -387,6 +480,7 @@ static qboolean bench(FILE *json)
             calls[batching] = iw.brushes;
             batched[batching] = iw.batched;
             encoded[batching] = iw.encoded;
+            aliases = iw.models;
             IW_EndFrame(false);
             if (i >= 0) {
                 cpu_times[i] = Sys_DoubleTime() - start;
@@ -398,7 +492,8 @@ static qboolean bench(FILE *json)
     }
     report(json);
     keep_depth(true);
-    fprintf(json, ",\"width\":%d,\"height\":%d,\"built\":%u,\"paths\":[", vid.width, vid.height, iw.pipelines - pipelines + iw.samplers - samplers);
+    fprintf(json, ",\"width\":%d,\"height\":%d,\"calls\":%u,\"built\":%u,\"paths\":[", vid.width, vid.height, aliases,
+        iw.pipelines - pipelines + iw.samplers - samplers);
     for (int batching = 0; batching < 2; ++batching) {
         fprintf(json, "%s{\"brushes\":%u,\"batched\":%u,\"encoded\":%u,\"cpu\":[", batching ? "," : "", calls[batching],
             batched[batching], encoded[batching]);
@@ -437,6 +532,7 @@ int main(int argc, char **argv)
     if (!script || !json)
         return 1;
     prepare();
+    Cmd_AddCommand("fetch", fetch);
     run(SETTLE);
     qboolean ok = true;
     for (int count = 0; ok && fgets(step, sizeof(step), script); ++count) {
@@ -448,6 +544,14 @@ int main(int argc, char **argv)
             look(step + 5);
         else if (!strncmp(step, "place ", 6))
             place(step + 6);
+        else if (!strncmp(step, "turn ", 5))
+            turn(step + 5);
+        else if (!strncmp(step, "adopt ", 6))
+            adopt(step + 6);
+        else if (!strncmp(step, "hold ", 5))
+            hold(step + 5);
+        else if (!strncmp(step, "fire ", 5))
+            fire(atoi(step + 5));
         else if (!strncmp(step, "static ", 7))
             stand(step + 7);
         else if (!strncmp(step, "crowd ", 6))
@@ -463,7 +567,7 @@ int main(int argc, char **argv)
         else if (!strncmp(step, "at ", 3))
             run_at(step + 3);
         else if (strncmp(step, "lit ", 4) && strncmp(step, "still ", 6) && strncmp(step, "burst ", 6) && strncmp(step, "tick ", 5) &&
-            strncmp(step, "sample ", 7) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
+            strncmp(step, "sample ", 7) && strncmp(step, "inspect ", 8) && strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
             strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
             run(SETTLE);
@@ -486,6 +590,8 @@ int main(int argc, char **argv)
             sample(json, step + 7);
         else
             report(json);
+        if (!strncmp(step, "inspect ", 8))
+            inspect(json, step + 8);
         fprintf(json, "}");
     }
     fprintf(json, "]\n");

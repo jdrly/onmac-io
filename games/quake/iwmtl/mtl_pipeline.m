@@ -8,6 +8,10 @@ static id<MTLFunction> vertex_function(id<MTLLibrary> library, iw_pipeline which
     case IW_BATCH_CUBE_SKY: case IW_BATCH_WINDY_SKY:
         return [library newFunctionWithName:@"sky_vertex"];
     case IW_SKYBOX: return [library newFunctionWithName:@"skybox_vertex"];
+    case IW_MDL_SOLID: case IW_MDL_CUTOUT: case IW_MDL_BLEND: case IW_MDL_CUTOUT_BLEND:
+        return [library newFunctionWithName:@"mdl_vertex"];
+    case IW_MD3_SOLID: case IW_MD3_CUTOUT: case IW_MD3_BLEND: case IW_MD3_CUTOUT_BLEND:
+        return [library newFunctionWithName:@"md3_vertex"];
     case IW_GUI_ALPHA: case IW_GUI_MULTIPLY: return [library newFunctionWithName:@"gui_vertex"];
     case IW_PRESENT: return [library newFunctionWithName:@"present_vertex"];
     default: return [library newFunctionWithName:@"world_vertex"];
@@ -32,6 +36,10 @@ static id<MTLFunction> fragment_function(id<MTLLibrary> library, iw_pipeline whi
     case IW_BATCH_CUBE_SKY: return [library newFunctionWithName:@"batch_cube_sky_fragment"];
     case IW_BATCH_WINDY_SKY: return [library newFunctionWithName:@"batch_windy_sky_fragment"];
     case IW_SKYBOX: return [library newFunctionWithName:@"skybox_fragment"];
+    case IW_MDL_SOLID: case IW_MDL_BLEND: case IW_MD3_SOLID: case IW_MD3_BLEND:
+        return [library newFunctionWithName:@"model_fragment"];
+    case IW_MDL_CUTOUT: case IW_MDL_CUTOUT_BLEND: case IW_MD3_CUTOUT: case IW_MD3_CUTOUT_BLEND:
+        return [library newFunctionWithName:@"model_cutout_fragment"];
     case IW_GUI_ALPHA: case IW_GUI_MULTIPLY: return [library newFunctionWithName:@"gui_fragment"];
     case IW_PRESENT: return [library newFunctionWithName:@"present_fragment"];
     default: return nil;
@@ -50,6 +58,9 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
         [IW_BATCH_WATER] = @"batch water", [IW_BATCH_WATER_BLEND] = @"batch water blend",
         [IW_BATCH_LIT_WATER] = @"batch lit water", [IW_BATCH_LIT_WATER_BLEND] = @"batch lit water blend",
         [IW_BATCH_CUBE_SKY] = @"batch cube sky", [IW_BATCH_WINDY_SKY] = @"batch windy sky",
+        [IW_MDL_SOLID] = @"mdl solid", [IW_MDL_CUTOUT] = @"mdl cutout", [IW_MDL_BLEND] = @"mdl blend",
+        [IW_MDL_CUTOUT_BLEND] = @"mdl cutout blend", [IW_MD3_SOLID] = @"md3 solid", [IW_MD3_CUTOUT] = @"md3 cutout",
+        [IW_MD3_BLEND] = @"md3 blend", [IW_MD3_CUTOUT_BLEND] = @"md3 cutout blend",
         [IW_SKYBOX] = @"skybox", [IW_GUI_ALPHA] = @"gui alpha", [IW_GUI_MULTIPLY] = @"gui multiply", [IW_PRESENT] = @"present",
     };
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
@@ -65,7 +76,8 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
     if (which == IW_WORLD_SKY_MASK)
         color.writeMask = MTLColorWriteMaskNone;
     if (which == IW_WORLD_WATER_BLEND || which == IW_WORLD_LIT_WATER_BLEND || which == IW_BATCH_WATER_BLEND ||
-        which == IW_BATCH_LIT_WATER_BLEND || which == IW_GUI_ALPHA || multiply) {
+        which == IW_BATCH_LIT_WATER_BLEND || which == IW_MDL_BLEND || which == IW_MDL_CUTOUT_BLEND || which == IW_MD3_BLEND ||
+        which == IW_MD3_CUTOUT_BLEND || which == IW_GUI_ALPHA || multiply) {
         color.blendingEnabled = YES;
         color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor =
             multiply ? MTLBlendFactorZero : MTLBlendFactorSourceAlpha;

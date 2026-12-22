@@ -24,7 +24,10 @@ unsigned null_sampler;
 void (*null_draw)(void);
 void (*null_brush)(const null_call *call);
 void (*null_skybox)(const gpu_skin faces[6]);
-static qboolean viewing, passing;
+void (*null_model)(const null_model_call *call);
+static qboolean viewing, passing, armed;
+static const iw_model *models;
+static unsigned model_count;
 
 static void expect(qboolean condition)
 {
@@ -360,10 +363,52 @@ void GPU_DrawSkybox(const gpu_skin faces[6])
         null_skybox(faces);
 }
 
+void GPU_BindModels(unsigned stream, size_t frame, size_t instances, unsigned count)
+{
+    expect(viewing && !(frame & 255) && instances >= frame + sizeof(gpulightbuffer_t));
+    record(stream, frame, instances - frame + count * sizeof(iw_model));
+    models = (const iw_model *)(objects[stream].data + instances);
+    model_count = count;
+    for (const iw_model *model = models; model < models + count; ++model) {
+        for (int i = 0; i < 12; ++i)
+            expect(isfinite(model->world[i]));
+        for (int i = 0; i < 3; ++i)
+            expect(isfinite(model->shade[i]) && model->light[i] >= 0);
+        expect(model->blend >= 0 && model->blend <= 1 && model->alpha > 0 && model->alpha <= 1);
+    }
+}
+
+void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
+{
+    const iw_model_call *call = mesh->call;
+    const uint16_t *indices = (const uint16_t *)contents(mesh->indices, IW_INDICES, 1) + call->first;
+    unsigned verts = 0;
+    contents(mesh->vertices, IW_VERTICES, 1);
+    contents(mesh->image, IW_TEXTURE, 1);
+    contents(mesh->glow, IW_TEXTURE, 1);
+    expect(viewing && samplers[mesh->sampler] && call->instance + call->instances <= model_count);
+    for (unsigned i = 0; i < call->count; ++i)
+        verts = q_max(verts, indices[i] + 1u);
+    expect(call->uvs + verts * sizeof(meshst_t) <= objects[mesh->vertices].size);
+    for (const iw_model *model = models + call->instance; model < models + call->instance + call->instances; ++model) {
+        expect((q_max(model->poses[0], model->poses[1]) + (size_t)verts) * sizeof(meshxyz_t) <= call->uvs);
+        expect(pass != IW_MODEL_GHOST || model->alpha < 1);
+        if (null_model)
+            null_model(&(null_model_call){mesh, model, pass, armed});
+    }
+}
+
+void GPU_BeginWeapon(void)
+{
+    expect(viewing && !armed);
+    armed = true;
+}
+
 void GPU_EndView(void)
 {
     expect(viewing);
-    viewing = false;
+    viewing = armed = false;
+    model_count = 0;
 }
 
 const void *Null_Contents(uint32_t handle, size_t *size)

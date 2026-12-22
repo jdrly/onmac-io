@@ -19,12 +19,13 @@ zsh scripts/iw-metal.zsh world
 zsh scripts/iw-metal.zsh cull
 zsh scripts/iw-metal.zsh lights
 zsh scripts/iw-metal.zsh sky
+zsh scripts/iw-metal.zsh models
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting and sky patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids) and [MDL and MD3 models](#models) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky and model patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -99,7 +100,7 @@ The patched `gl_rlight.c` works out the brightness of all 64 light styles and th
 - Every frame in flight has its own cell texture, so a frame never waits for the pixels of the one before.
 - I derive surface normals from positions relative to the eye, which keeps them precise far from the map's origin, and only for pixels in a cell with a light.
 - Glowing texels ignore all lights. With `gl_fullbrights 0` they are lit like the rest of the texture.
-- `R_LightPoint` samples the lightmap below an entity as upstream. Nothing calls it until I draw alias models.
+- `R_LightPoint` samples the lightmap below an entity as upstream, and [models](#models) take their light from it.
 
 I test this with `lights`: style values at fixed times, and scenes with no light, overlapping, culled, moving, fading and expired lights, 64 lights at once, faces with one to four styles, turned submodels, a smaller tilted view, map switches and a `vid_restart`. Python works out the light list, the mask of every cell and the color of sampled pixels. I read three frames back that were in flight together, and require that no texture is written while the lights change. On macOS I compare the GPU's cells and pixels on both draw paths and print the frame time with 0, 8 and 64 lights. `test` compares hand-computed cells on Linux.
 
@@ -116,6 +117,20 @@ The patched `gl_sky.c` loads the sky textures, skyboxes and wind settings, and `
 - I leave out the screen distortion under water.
 
 I test this with `sky`: all three kinds of sky in six directions, wind at fixed times, missing images, switches between skies and maps, sky brushes that move, fog fades, opaque and translucent liquids from above and below, turned and sunken liquid entities, a resize and both draw paths. Python predicts color, depth and stencil of sampled pixels, and I compare 77 more with fixed values. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time for each kind of sky and for lit liquids.
+
+## Models
+
+The patched `gl_mesh.c` packs every pose of an MDL or MD3 model into one vertex buffer, and `r_alias.c` keeps upstream's animation, movement and lighting rules. [`models.c`](models.c) turns the visible entities into instanced draws, one per surface for all entities that share a model and a skin.
+
+- The vertex stage reads two packed poses and blends position and shading between them. The CPU writes 96 bytes per entity and never touches a vertex.
+- I draw solid models before the sky. Skins with translucent texels follow the sky and the opaque liquids, translucent entities follow the translucent liquids, and the weapon in the player's hands comes last in its own depth range.
+- An MD3 file replaces an MDL file of the same name unless the MDL comes from a later game directory. `r_enhancedmodels` and `r_enhancedmodels_priority` switch replacements while a map runs. A replacement keeps the flags of the original. If it is broken, I print a warning and draw the original. Upstream quits.
+- I check every offset, count and index of both formats. A broken MDL prints an error and returns to the console, except for the header limits where upstream quits.
+- Players keep their shirt and pants colors when a model is reloaded, and I never merge recolored players into one draw.
+- Upstream misplaces the later surfaces of an MD3 file when an earlier one has unused vertices. I fixed that.
+- MD5 replacements load but I do not draw them yet. Overlapping translucent models blend in draw order, because I do not sort them yet.
+
+I test this with `models`. [`models.py`](tests/models.py) generates MDL and MD3 pairs and predicts the color and depth of sampled pixels: keyframes, blended poses and movement, frame and skin groups, alpha-tested edges, translucent skins and entities, fog, dynamic light, recolored players, and the weapon at several fields of view. I also compare the bounds, poses, skins, flags and source directory of loaded models, repeat replacement switches, cache flushes and a `vid_restart` with a stable resource count, switch to a second game directory, and load 23 broken files. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time with no models and with 120. `test` draws with stale handles and invalid ranges on Linux.
 
 ## Managed profiles
 

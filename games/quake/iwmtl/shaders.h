@@ -27,6 +27,10 @@
     X(batch_windy_sky_fragment, Fragment) \
     X(skybox_vertex, Vertex) \
     X(skybox_fragment, Fragment) \
+    X(mdl_vertex, Vertex) \
+    X(md3_vertex, Vertex) \
+    X(model_fragment, Fragment) \
+    X(model_cutout_fragment, Fragment) \
     X(gui_vertex, Vertex) \
     X(gui_fragment, Fragment) \
     X(present_vertex, Vertex) \
@@ -37,11 +41,11 @@ enum {
     IW_CULL_DRAWS, IW_CULL_LIGHTS, IW_CULL_PLACES
 };
 enum { IW_CULL_CLUSTERS };
-enum { IW_WORLD_VERTICES, IW_WORLD_INSTANCES, IW_WORLD_CALLS, IW_WORLD_VIEW, IW_WORLD_STYLES };
+enum { IW_WORLD_VERTICES, IW_WORLD_INSTANCES, IW_WORLD_CALLS, IW_WORLD_VIEW, IW_WORLD_STYLES, IW_MODEL_POSES, IW_MODEL_UVS, IW_MODEL_INSTANCES };
 enum { IW_IMAGE_TEXTURE, IW_WORLD_LIGHTMAP, IW_WORLD_GLOW, IW_WORLD_CLUSTERS };
 enum { IW_IMAGE_SAMPLER };
 enum { IW_GUI_VERTICES };
-enum { IW_LODBIAS, IW_WORLD_MATERIALS, IW_WORLD_LIGHTS, IW_BATCH_CLUSTERS };
+enum { IW_LODBIAS, IW_WORLD_MATERIALS, IW_WORLD_LIGHTS, IW_BATCH_CLUSTERS, IW_MODEL_GLOW };
 enum { IW_PRESENT_COLOR };
 
 #endif

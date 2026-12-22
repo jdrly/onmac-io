@@ -72,6 +72,11 @@ static void image(id<MTLBinding> binding, MTLTextureType type, NSString *name)
 
 static void texture2d(id<MTLBinding> binding, NSString *name) { image(binding, MTLTextureType2D, name); }
 
+static void words(id<MTLBinding> binding, size_t size, NSString *name)
+{
+    require(((id<MTLBufferBinding>)binding).bufferDataSize == size, [name stringByAppendingString:@" drifted"]);
+}
+
 static void lodbias(id<MTLBinding> binding)
 {
     id<MTLBufferBinding> buffer = (id<MTLBufferBinding>)binding;
@@ -121,6 +126,11 @@ int main(int argc, char **argv)
         };
         const field instance_fields[] = {
             FIELD(iw_instance, world, Float, 12), FIELD(iw_instance, bias, Float, 0), FIELD(iw_instance, padding, Float, 3),
+        };
+        const field model_fields[] = {
+            FIELD(iw_model, world, Float, 12), FIELD(iw_model, light, Float, 3), FIELD(iw_model, alpha, Float, 0),
+            FIELD(iw_model, shade, Float, 3), FIELD(iw_model, blend, Float, 0), FIELD(iw_model, poses, UInt, 2),
+            FIELD(iw_model, limit, Float, 0), FIELD(iw_model, padding, Float, 0),
         };
         const field call_fields[] = {
             FIELD(iw_call, command, UInt, 0), FIELD(iw_call, instance, UInt, 0), FIELD(iw_call, count, UInt, 0),
@@ -241,6 +251,23 @@ int main(int argc, char **argv)
         find(skybox, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"skybox_fragment");
         layout(find(skybox, 3, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, @"skybox_fragment"), "gpulightbuffer_t",
             sizeof(gpulightbuffer_t), light_fields, 13);
+        for (iw_pipeline which = IW_MDL_SOLID; which <= IW_MD3_CUTOUT_BLEND; ++which) {
+            NSString *name = [NSString stringWithFormat:@"model pipeline %d", which];
+            NSArray<id<MTLBinding>> *vertex = reflections[which].vertexBindings, *fragment = reflections[which].fragmentBindings;
+            words(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_POSES, name), 2 * sizeof(uint32_t), name);
+            words(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_UVS, name), 2 * sizeof(float), name);
+            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_MODEL_INSTANCES, name), "iw_model", sizeof(iw_model), model_fields, 8);
+            matrix(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_VIEW, name));
+            layout(find(vertex, 5, MTLBindingTypeBuffer, IW_WORLD_STYLES, name), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
+                light_fields, 13);
+            texture2d(find(fragment, 6, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, name), name);
+            texture2d(find(fragment, 6, MTLBindingTypeTexture, IW_WORLD_GLOW, name), name);
+            find(fragment, 6, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, name);
+            lodbias(find(fragment, 6, MTLBindingTypeBuffer, IW_LODBIAS, name));
+            words(find(fragment, 6, MTLBindingTypeBuffer, IW_MODEL_GLOW, name), sizeof(unsigned), name);
+            layout(find(fragment, 6, MTLBindingTypeBuffer, IW_WORLD_LIGHTS, name), "gpulightbuffer_t", sizeof(gpulightbuffer_t),
+                light_fields, 13);
+        }
         const field gui_fields[] = {
             FIELD(guivertex_t, pos, Float, 2), FIELD(guivertex_t, uv, Float, 2), FIELD(guivertex_t, color, UChar, 4),
         };

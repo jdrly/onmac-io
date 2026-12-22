@@ -41,6 +41,7 @@ pr_cmds.c
 pr_edict.c
 pr_exec.c
 quakedef.c
+r_alias.c
 r_brush.c
 r_part.c
 sbar.c

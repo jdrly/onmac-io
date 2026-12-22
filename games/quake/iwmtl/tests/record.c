@@ -493,6 +493,127 @@ static qboolean views(void)
         iw.live == 2 + 2 * IW_FRAMES;
 }
 
+static struct {
+    unsigned first, image, glow;
+    iw_model_pass pass;
+    qboolean weapon;
+    float x;
+} posed[8];
+static unsigned poses;
+
+static void see_model(const null_model_call *call)
+{
+    if (poses < Q_COUNTOF(posed)) {
+        posed[poses].first = call->mesh->call->first;
+        posed[poses].image = call->mesh->image;
+        posed[poses].glow = call->mesh->call->glow ? call->mesh->glow : 0;
+        posed[poses].pass = call->pass;
+        posed[poses].weapon = call->weapon;
+        posed[poses].x = call->instance->world[3];
+    }
+    ++poses;
+}
+
+static qboolean meshes(void)
+{
+    enum { VERTS = 3, CROWD = 20000 };
+    static struct {
+        meshxyz_t poses[2 * VERTS];
+        meshst_t uvs[VERTS];
+    } vertices;
+    static const uint16_t indices[] = {0, 1, 2, 2, 1, 0};
+    static iw_model crowd[CROWD];
+    unsigned uvs = offsetof(typeof(vertices), uvs), errors = iw.errors;
+    uint32_t image = texture(), glow = texture(), mesh = IW_Buffer(IW_VERTICES, sizeof(vertices), &vertices);
+    uint32_t corners = IW_Buffer(IW_INDICES, sizeof(indices), indices);
+    const iw_model_call good = {mesh, corners, image, 0, uvs, 0, 3, 0, 1, false, false};
+    iw_model_call calls[] = {good, good};
+    for (int i = 0; i < CROWD; ++i)
+        crowd[i] = (iw_model){.world = {1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0}, .alpha = 0.5f, .blend = 0.5f, .poses = {0, VERTS}, .limit = 1};
+    calls[1].first = 3;
+    calls[1].glow = glow;
+    calls[1].instance = 1;
+    calls[1].instances = 2;
+    null_model = see_model;
+    for (int cycle = 0; cycle < 2 * IW_FRAMES; ++cycle) {
+        poses = 0;
+        IW_BeginFrame(640, 480);
+        IW_PrepareModels(crowd, cycle % 2 ? CROWD : 3, &lighting);
+        IW_BeginView(&whole, matrix);
+        IW_DrawModels(IW_MODEL_SOLID, calls, 2);
+        IW_BeginWeapon();
+        IW_DrawModels(IW_MODEL_GHOST, calls, 1);
+        IW_EndView();
+        IW_EndFrame(true);
+        if (iw.errors != errors || iw.models != 3 || poses != 4 || posed[0].first || posed[0].glow || posed[0].weapon || posed[0].x ||
+            posed[1].first != 3 || posed[1].glow != glow % IW_RESOURCES || posed[1].x != 1 || posed[2].x != 2 ||
+            posed[2].pass != IW_MODEL_SOLID || posed[3].pass != IW_MODEL_GHOST || !posed[3].weapon || posed[3].image != image % IW_RESOURCES)
+            return false;
+    }
+
+    IW_PrepareModels(crowd, 1, &lighting);
+    IW_DrawModels(IW_MODEL_SOLID, calls, 1);
+    IW_BeginWeapon();
+    IW_BeginFrame(640, 480);
+    IW_PrepareModels(NULL, 1, &lighting);
+    IW_PrepareModels(crowd, 0, &lighting);
+    IW_PrepareModels(crowd, 1, NULL);
+    IW_PrepareModels(crowd, 3, &lighting);
+    IW_PrepareModels(crowd, 3, &lighting);
+    IW_DrawModels(IW_MODEL_SOLID, calls, 1);
+    IW_BeginWeapon();
+    IW_BeginView(&whole, matrix);
+    IW_PrepareModels(crowd, 3, &lighting);
+    IW_DrawModels(IW_MODEL_PASSES, calls, 1);
+    IW_DrawModels(IW_MODEL_SOLID, NULL, 1);
+    IW_DrawModels(IW_MODEL_SOLID, calls, 0);
+    if (iw.errors != (errors += 13) || iw.models)
+        return false;
+    uint32_t stale = texture();
+    IW_Release(stale);
+    for (int broken = 0; broken < 15; ++broken) {
+        iw_model_call bad[] = {good, good};
+        switch (broken) {
+        case 0: bad->vertices = corners; break;
+        case 1: bad->indices = mesh; break;
+        case 2: bad->image = stale; break;
+        case 3: bad->glow = stale; break;
+        case 4: bad->image = 0; break;
+        case 5: bad->uvs = uvs + 4; break;
+        case 6: bad->uvs = sizeof(vertices); break;
+        case 7: bad->count = 0; break;
+        case 8: bad->count = 4; break;
+        case 9: bad->first = 6; break;
+        case 10: bad->first = UINT32_MAX; break;
+        case 11: bad->instances = 0; break;
+        case 12: bad->instance = 3; break;
+        case 13: bad->instances = UINT32_MAX; break;
+        case 14: bad->instance = UINT32_MAX; break;
+        }
+        IW_DrawModels(IW_MODEL_SOLID, bad, 2);
+        if (iw.errors != ++errors || iw.models != (unsigned)broken + 1)
+            return false;
+    }
+    IW_Release(mesh);
+    IW_Release(corners);
+    IW_Release(image);
+    IW_Release(glow);
+    IW_DrawModels(IW_MODEL_SOLID, calls, 1);
+    IW_EndView();
+    IW_EndFrame(true);
+    IW_BeginFrame(640, 480);
+    IW_BeginView(&whole, matrix);
+    IW_DrawModels(IW_MODEL_SOLID, calls, 1);
+    IW_EndView();
+    IW_EndFrame(true);
+    if (iw.errors != (errors += 2))
+        return false;
+    null_model = NULL;
+    for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
+        draw(0, 640);
+    return iw.errors == errors && iw.live == 2 + IW_FRAMES;
+}
+
 int main(void)
 {
     uint32_t stale = texture();
@@ -536,6 +657,9 @@ int main(void)
         return 1;
     IW_Shutdown();
     if (!views())
+        return 1;
+    IW_Shutdown();
+    if (!meshes())
         return 1;
     IW_Shutdown();
     if (iw.live)
