@@ -92,7 +92,7 @@ static int compare_veiled(const void *a, const void *b)
     const typeof(*veiled) *left = a, *right = b;
     if (left->key != right->key)
         return left->key < right->key ? -1 : 1;
-    return left->order < right->order ? -1 : 1;
+    return (left->order > right->order) - (left->order < right->order);
 }
 
 void R_SortVeiled(entity_t **entities, int count, int (*batch)(const void *, const void *))

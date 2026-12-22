@@ -17,7 +17,7 @@ static unsigned first_free, next_slot = 1;
 static unsigned retired[IW_FRAMES];
 static uint64_t frame = IW_FRAMES;
 static struct {
-    unsigned color, depth;
+    unsigned color;
     int width, height;
 } target;
 static struct {
@@ -235,18 +235,9 @@ static unsigned reserve(size_t size, size_t alignment, size_t *offset, byte **da
     return index;
 }
 
-static unsigned create_target(iw_resource type, int width, int height)
-{
-    unsigned index = allocate(type);
-    if (!GPU_CreateTarget(index, type, width, height))
-        Sys_Error("iwmtl: could not create a %dx%d target", width, height);
-    return index;
-}
-
-static void release_targets(void)
+static void release_target(void)
 {
     IW_Release(resources[target.color].handle);
-    IW_Release(resources[target.depth].handle);
     memset(&target, 0, sizeof(target));
 }
 
@@ -266,7 +257,7 @@ void IW_Shutdown(void)
 {
     if (iw.in_frame)
         IW_EndFrame(false);
-    release_targets();
+    release_target();
     for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
         IW_Release(streams[ring].handle);
     memset(streams, 0, sizeof(streams));
@@ -298,10 +289,11 @@ qboolean IW_SetBatching(qboolean enabled)
 
 unsigned IW_FitSamples(float wanted)
 {
-    unsigned count = 1;
-    while (count < IW_MAX_SAMPLES && count < wanted && GPU_CanSample(count * 2))
-        count *= 2;
-    return count;
+    unsigned fitted = 1;
+    for (unsigned count = 2; count <= IW_MAX_SAMPLES && count / 2 < wanted; count *= 2)
+        if (GPU_CanSample(count))
+            fitted = count;
+    return fitted;
 }
 
 void IW_SetSamples(float wanted)
@@ -320,13 +312,14 @@ qboolean IW_BeginFrame(int width, int height)
     ++frame;
     reclaim(frame % IW_FRAMES);
     if (width != target.width || height != target.height) {
-        release_targets();
-        target.color = create_target(IW_COLOR, width, height);
-        target.depth = create_target(IW_DEPTH, width, height);
+        release_target();
+        target.color = allocate(IW_COLOR);
+        if (!GPU_CreateTarget(target.color, width, height))
+            Sys_Error("iwmtl: could not create a %dx%d target", width, height);
         target.width = width;
         target.height = height;
     }
-    resources[target.color].used = resources[target.depth].used = frame;
+    resources[target.color].used = frame;
     iw.in_frame = true;
     iw.streamed = iw.brushes = iw.batched = iw.encoded = iw.models = iw.sprites = iw.particles = iw.lines = 0;
     iw.layered = resolved = false;
@@ -342,7 +335,7 @@ static void begin_pass(qboolean layered)
         return;
     iw.in_pass = true;
     iw.layered = layered;
-    GPU_BeginPass(target.color, target.depth, layered);
+    GPU_BeginPass(target.color, layered);
 }
 
 static slot *use(uint32_t handle, iw_resource type)
@@ -630,7 +623,7 @@ void IW_DrawSprites(uint32_t texture, const iw_corner *corners, unsigned count, 
         return;
     }
     size_t offset;
-    unsigned stream = upload(corners, count * 4 * sizeof(*corners), &offset);
+    unsigned stream = upload(corners, (size_t)count * 4 * sizeof(*corners), &offset);
     GPU_DrawSprites(stream, offset, image - resources, image->sampler, count, decal);
     iw.sprites += count;
 }

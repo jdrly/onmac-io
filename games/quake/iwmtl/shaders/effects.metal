@@ -81,6 +81,8 @@ fragment blended round_particle_fragment(particle_varyings in [[stage_in]])
 {
     float radius = length(in.uv);
     float alpha = in.color.a * saturate((1 - radius) / fwidth(radius));
+    if (alpha <= 0)
+        discard_fragment();
     return veil(float4(in.color.rgb, accumulate ? alpha * 0.9f : alpha), in.position);
 }
 

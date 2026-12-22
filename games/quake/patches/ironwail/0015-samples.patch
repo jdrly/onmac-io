@@ -34,27 +34,26 @@ index 71ecd9b..e014d7e 100644
 -extern cvar_t vid_fsaamode;
  extern cvar_t vid_fsaa;
  extern cvar_t r_softemu;
-@@ -2808,5 +2807,12 @@ chooses next AA level in order, then updates vid_fsaa cvar
+@@ -2808,5 +2807,11 @@ chooses next AA level in order, then updates vid_fsaa cvar
  static void VID_Menu_ChooseNextAA (int dir)
  {
 -	Cvar_SetValueQuick (&vid_fsaa, 1);
-+	int samples = IW_FitSamples (vid_fsaa.value);
++	int samples = IW_FitSamples (vid_fsaa.value), most = IW_FitSamples (IW_MAX_SAMPLES);
 +
-+	if (dir < 0)
-+		samples <<= 1;
-+	else
-+		samples >>= 1;
++	do
++		samples = dir < 0 ? samples << 1 : samples >> 1;
++	while (samples > 1 && samples < most && IW_FitSamples (samples) != samples);
 +
-+	Cvar_SetValueQuick (&vid_fsaa, CLAMP (1, samples, (int)IW_FitSamples (IW_MAX_SAMPLES)));
++	Cvar_SetValueQuick (&vid_fsaa, CLAMP (1, samples, most));
  }
  
-@@ -3118,5 +3124,4 @@ void M_Menu_Gamepad_f (void)
+@@ -3118,5 +3123,4 @@ void M_Menu_Gamepad_f (void)
  		item (OPT_RENDERSCALE,			"Render Scale")					\
  		item (OPT_FSAA,					"Antialiasing")					\
 -		item (OPT_FSAA_MODE,			"AA Mode")						\
  		item (SPACER,					"")								\
  		item (OPT_ALPHAMODE,			"Transparency")					\
-@@ -3795,7 +3800,4 @@ void M_AdjustSliders (int dir)
+@@ -3795,7 +3799,4 @@ void M_AdjustSliders (int dir)
  		VID_Menu_ChooseNextAA (-dir);
  		break;
 -	case OPT_FSAA_MODE:
@@ -62,15 +61,15 @@ index 71ecd9b..e014d7e 100644
 -		break;
  	case OPT_RENDERSCALE:
  		Cvar_SetValueQuick (&r_scale, CLAMP (1, r_refdef.scale + dir, vid.maxscale));
-@@ -4037,5 +4039,6 @@ qboolean M_SetSliderValue (int option, float f)
+@@ -4037,5 +4038,6 @@ qboolean M_SetSliderValue (int option, float f)
  		return true;
  	case OPT_FSAA:
 -	Cvar_SetValueQuick (&vid_fsaa, 1);
 +		f = Exp2f (floor (f * Log2f (IW_FitSamples (IW_MAX_SAMPLES)) + 0.5f));
-+		Cvar_SetValueQuick (&vid_fsaa, (int)f);
++		Cvar_SetValueQuick (&vid_fsaa, IW_FitSamples (f));
  		return true;
  	case OPT_MOUSESPEED:	// mouse speed
-@@ -4409,8 +4412,6 @@ static void M_Options_DrawItem (int y, int item)
+@@ -4409,8 +4411,6 @@ static void M_Options_DrawItem (int y, int item)
  		break;
  	case OPT_FSAA:
 -	M_DrawSlider (x, y, 0, "Off");

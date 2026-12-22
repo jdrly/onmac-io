@@ -38,8 +38,8 @@ I generate a temporary PAK with a sprite and a triangle. Only the test clients c
 [`frame.c`](frame.c) owns every frame and resource on both platforms. [`mtl_device.m`](mtl_device.m) runs it on Metal and [`mtl_null.c`](mtl_null.c) on Linux, where a submission finishes only when the engine waits for it.
 
 - Up to three frames are in flight. I wait only for the submission that last used the slot I am about to reuse.
-- I free a released resource once the last frame that used it has finished. A resize or `vid_restart` replaces the color and depth targets this way and never waits for the GPU to go idle. The window, Metal view, device and pipelines survive a restart.
-- I draw into one `RGB10A2Unorm` target and one `Depth32Float_Stencil8` target with reversed depth, at the window's size in pixels, and scale the result to the drawable. [Transparency](#transparency) and antialiasing add targets that live only in tile memory. If no drawable is available, I still submit the frame and count it as missed.
+- I free a released resource once the last frame that used it has finished. A resize or `vid_restart` replaces the color target this way and never waits for the GPU to go idle. The window, Metal view, device and pipelines survive a restart.
+- I draw into one `RGB10A2Unorm` target, with a `Depth32Float_Stencil8` target of reversed depth in tile memory, at the window's size in pixels, and scale the result to the drawable. [Transparency](#transparency) and antialiasing add more targets that live only in tile memory. The tests keep the depth to read it back. If no drawable is available, I still submit the frame and count it as missed.
 - Printing to the console while a frame is open makes the engine ask for another one. I refuse that nested frame. If an error leaves a frame early, I submit it without presenting.
 
 I compile [`shaders/`](shaders) into `iwmtl.metallib` during the build and never at run time. The engine loads it from its resource directory, which is the executable's own directory outside an app bundle. [`shaders.h`](shaders.h) lists every entry point and the layouts C shares with Metal.

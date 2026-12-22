@@ -24,7 +24,7 @@ typedef struct {
 typedef enum { NULL_WEAPON, NULL_VEILS, NULL_RESOLVE } null_step;
 
 extern null_state null_bound;
-extern unsigned null_samples;
+extern unsigned null_samples, null_unsupported;
 typedef struct {
     unsigned image, glow, command, first, count;
     iw_pass pass;

@@ -29,7 +29,7 @@ void (*null_sprites)(const null_sprite_call *call);
 void (*null_points)(const null_point_call *call);
 void (*null_mark)(null_step step);
 null_state null_bound;
-unsigned null_samples;
+unsigned null_samples, null_unsupported;
 static qboolean viewing, passing, armed, lit, layered, veiling, resolved;
 static const iw_model *models;
 static unsigned model_count;
@@ -51,7 +51,7 @@ void GPU_Shutdown(void)
     memset(samplers, 0, sizeof(samplers));
 }
 
-qboolean GPU_CanSample(unsigned samples) { return samples <= IW_MAX_SAMPLES; }
+qboolean GPU_CanSample(unsigned samples) { return samples <= IW_MAX_SAMPLES && samples != null_unsupported; }
 
 void GPU_SetSamples(unsigned samples)
 {
@@ -75,10 +75,10 @@ static void create(unsigned index, iw_resource type, size_t size)
     objects[index].data = size ? calloc(1, size) : NULL;
 }
 
-qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int height)
+qboolean GPU_CreateTarget(unsigned index, int width, int height)
 {
     expect(width > 0 && height > 0);
-    create(index, type, 0);
+    create(index, IW_COLOR, 0);
     return true;
 }
 
@@ -170,15 +170,14 @@ void GPU_Begin(void)
     expect(!open.color && !passing);
 }
 
-void GPU_BeginPass(unsigned color, unsigned depth, qboolean layers)
+void GPU_BeginPass(unsigned color, qboolean layers)
 {
-    expect(!open.color && !passing && objects[color].type == IW_COLOR && objects[depth].type == IW_DEPTH);
+    expect(!open.color && !passing && objects[color].type == IW_COLOR);
     open.color = color;
     passing = true;
     layered = layers;
     veiling = resolved = false;
     objects[color].busy |= OPEN;
-    objects[depth].busy |= OPEN;
     if (null_draw)
         null_draw();
 }

@@ -24,8 +24,8 @@ static qboolean spawned(void)
 static void report(FILE *json)
 {
     fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"aliases\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d,\"writes\":%u,\"time\":%.17g,\"layered\":%d,"
-        "\"sampled\":%u,\"effects\":[%u,%u,%u]", iw.live, iw.errors, iw.brushes, iw.models, cl.num_statics, (int)VEC_SIZE(cl_efrags),
-        spawned(), iw.writes, cl.time, iw.layered, iw.samples, iw.sprites, iw.particles, iw.lines);
+        "\"sampled\":%u,\"supported\":[%d,%d],\"effects\":[%u,%u,%u]", iw.live, iw.errors, iw.brushes, iw.models, cl.num_statics, (int)VEC_SIZE(cl_efrags),
+        spawned(), iw.writes, cl.time, iw.layered, iw.samples, GPU_CanSample(2), GPU_CanSample(4), iw.sprites, iw.particles, iw.lines);
 }
 
 static int find_model(const char *name)

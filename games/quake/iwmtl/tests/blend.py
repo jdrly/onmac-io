@@ -395,8 +395,9 @@ def check_work(name, scene, shot, samples):
         sys.exit(f"{name}: drew {'layered' if shot['layered'] else 'plain'} targets")
     if shot["effects"] != [len(scene.sprites), len(scene.motes) if scene.particles else 0, 0]:
         sys.exit(f"{name}: drew {shot['effects']} sprites, particles and lines")
-    if shot["sampled"] != samples and not (darwin and shot["sampled"] == 1):
-        sys.exit(f"{name}: {shot['sampled']} samples instead of {samples}")
+    fitted = max([1, *(count for count, able in zip((2, 4), shot["supported"]) if able and count <= samples)])
+    if shot["sampled"] != fitted:
+        sys.exit(f"{name}: {shot['sampled']} samples instead of {fitted}")
     if not darwin:
         check_order(name, scene, shot)
 

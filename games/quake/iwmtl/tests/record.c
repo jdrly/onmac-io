@@ -30,28 +30,28 @@ static qboolean lifetimes(void)
     draw(idle, 640);
     draw(late, 640);
     draw(0, 640);
-    if (iw.live != 6)
+    if (iw.live != 5)
         return false;
     IW_Release(late);
     IW_Release(idle);
     uint32_t reused = texture();
-    if (iw.live != 7 || reused % IW_RESOURCES == late % IW_RESOURCES || reused % IW_RESOURCES == idle % IW_RESOURCES)
+    if (iw.live != 6 || reused % IW_RESOURCES == late % IW_RESOURCES || reused % IW_RESOURCES == idle % IW_RESOURCES)
         return false;
     IW_Release(reused);
     draw(0, 640);
-    if (iw.live != 5)
+    if (iw.live != 4)
         return false;
     draw(0, 640);
+    if (iw.live != 3)
+        return false;
+    draw(0, 800);
     if (iw.live != 4)
         return false;
     draw(0, 800);
-    if (iw.live != 6)
+    if (iw.live != 4)
         return false;
     draw(0, 800);
-    if (iw.live != 6)
-        return false;
-    draw(0, 800);
-    return iw.live == 4 && !iw.errors;
+    return iw.live == 3 && !iw.errors;
 }
 
 static qboolean frames(void)
@@ -118,7 +118,7 @@ static qboolean streaming(void)
     IW_Release(image);
     for (int cycle = 0; cycle <= IW_FRAMES; ++cycle)
         draw(0, 640);
-    return iw.live == 2 + IW_FRAMES && iw.streamed == 0 && !iw.errors;
+    return iw.live == 1 + IW_FRAMES && iw.streamed == 0 && !iw.errors;
 }
 
 static qboolean ranges(void)
@@ -395,7 +395,7 @@ static qboolean views(void)
         b.call_count = MANY;
         for (int cycle = 0; cycle < 2 * IW_FRAMES; ++cycle) {
             b.cull.framecount = 50 + batching * 100 + cycle;
-            if (!brush_frame(&b, MANY / 2) || drawn != MANY + 1 || iw.live != live + 2 + 3 * IW_FRAMES)
+            if (!brush_frame(&b, MANY / 2) || drawn != MANY + 1 || iw.live != live + 1 + 3 * IW_FRAMES)
                 return false;
         }
     }
@@ -489,8 +489,8 @@ static qboolean views(void)
     null_brush = NULL;
     for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
         draw(0, 640);
-    return iw.errors == errors && !iw.brushes && iw.live == 2 + 3 * IW_FRAMES && IW_SetBatching(false) &&
-        iw.live == 2 + 2 * IW_FRAMES;
+    return iw.errors == errors && !iw.brushes && iw.live == 1 + 3 * IW_FRAMES && IW_SetBatching(false) &&
+        iw.live == 1 + 2 * IW_FRAMES;
 }
 
 static struct {
@@ -619,7 +619,7 @@ static qboolean meshes(void)
     null_model = NULL;
     for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
         draw(0, 640);
-    return iw.errors == errors && iw.live == 2 + IW_FRAMES;
+    return iw.errors == errors && iw.live == 1 + IW_FRAMES;
 }
 
 static qboolean states(void)
@@ -781,7 +781,7 @@ static qboolean veils(void)
     IW_Release(image);
     for (int cycle = 0; cycle <= IW_FRAMES; ++cycle)
         draw(0, 640);
-    return iw.errors == errors && iw.live == 2 + IW_FRAMES;
+    return iw.errors == errors && iw.live == 1 + IW_FRAMES;
 }
 
 static qboolean samples(void)
@@ -795,6 +795,13 @@ static qboolean samples(void)
         if (IW_FitSamples(counts[i].wanted) != counts[i].fitted || iw.samples != counts[i].fitted || null_samples != counts[i].fitted)
             return false;
     }
+    null_unsupported = 2;
+    if (IW_FitSamples(1) != 1 || IW_FitSamples(2) != 1 || IW_FitSamples(4) != 4)
+        return false;
+    null_unsupported = 4;
+    if (IW_FitSamples(2) != 2 || IW_FitSamples(4) != 2)
+        return false;
+    null_unsupported = 0;
     IW_BeginFrame(640, 480);
     IW_SetSamples(4);
     if (IW_BeginFrame(640, 480) || iw.samples != 1)

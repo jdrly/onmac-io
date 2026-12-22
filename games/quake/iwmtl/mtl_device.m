@@ -29,7 +29,7 @@ static id<MTLCommandBuffer> commands;
 static id<MTLRenderCommandEncoder> encoder;
 static SDL_MetalView view;
 static CAMetalLayer *layer;
-static id<MTLTexture> scene_color, scene_depth;
+static id<MTLTexture> scene_color;
 _Static_assert(sizeof(guivertex_t) == 20 && offsetof(guivertex_t, uv) == 8 && offsetof(guivertex_t, color) == 16,
     "guivertex_t must match MSL");
 _Static_assert(sizeof(glvert_t) == 36 && offsetof(glvert_t, st) == 12 && offsetof(glvert_t, lmofs) == 28 &&
@@ -151,7 +151,7 @@ void GPU_Init(SDL_Window *window)
 void GPU_Shutdown(void)
 {
     @autoreleasepool {
-        scene_color = scene_depth = nil;
+        scene_color = nil;
         layer = nil;
         SDL_Metal_DestroyView(view);
         view = NULL;
@@ -174,14 +174,13 @@ void GPU_Shutdown(void)
     }
 }
 
-qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int height)
+qboolean GPU_CreateTarget(unsigned index, int width, int height)
 {
     @autoreleasepool {
         MTLTextureDescriptor *descriptor = [MTLTextureDescriptor
-            texture2DDescriptorWithPixelFormat:type == IW_COLOR ? iw_color_format : iw_depth_format
-            width:width height:height mipmapped:NO];
+            texture2DDescriptorWithPixelFormat:iw_color_format width:width height:height mipmapped:NO];
         descriptor.storageMode = MTLStorageModePrivate;
-        descriptor.usage = MTLTextureUsageRenderTarget | (type == IW_COLOR ? MTLTextureUsageShaderRead : 0);
+        descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
         metal_textures[index] = [metal_device newTextureWithDescriptor:descriptor];
         return metal_textures[index] != nil;
     }
@@ -392,16 +391,18 @@ void GPU_PrepareBrushes(const gpu_brushes *b)
     }
 }
 
-static id<MTLTexture> tile(unsigned slot, MTLPixelFormat format)
+static id<MTLTexture> tile(unsigned slot, MTLPixelFormat format, qboolean stored)
 {
+    MTLStorageMode storage = stored ? MTLStorageModePrivate : MTLStorageModeMemoryless;
     id<MTLTexture> texture = tiles[slot];
-    if (texture && texture.width == scene_color.width && texture.height == scene_color.height && texture.sampleCount == sample_count)
+    if (texture && texture.width == scene_color.width && texture.height == scene_color.height && texture.sampleCount == sample_count &&
+        texture.storageMode == storage)
         return texture;
     MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:scene_color.width
         height:scene_color.height mipmapped:NO];
     descriptor.textureType = sample_count > 1 ? MTLTextureType2DMultisample : MTLTextureType2D;
     descriptor.sampleCount = sample_count;
-    descriptor.storageMode = MTLStorageModeMemoryless;
+    descriptor.storageMode = storage;
     descriptor.usage = MTLTextureUsageRenderTarget;
     if (!(tiles[slot] = [metal_device newTextureWithDescriptor:descriptor]))
         Sys_Error("iwmtl: could not create a tile target");
@@ -415,26 +416,25 @@ static void attach(MTLRenderPassAttachmentDescriptor *attachment, id<MTLTexture>
     attachment.storeAction = store ? MTLStoreActionStore : MTLStoreActionDontCare;
 }
 
-void GPU_BeginPass(unsigned color, unsigned depth, qboolean layered)
+void GPU_BeginPass(unsigned color, qboolean layered)
 {
     @autoreleasepool {
         scene_color = metal_textures[color];
-        scene_depth = metal_textures[depth];
         MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
-        qboolean multisampled = sample_count > 1;
-        id<MTLTexture> deep = multisampled ? tile(IW_TARGETS, iw_depth_format) : scene_depth;
-        attach(pass.colorAttachments[IW_COLOR_TARGET], multisampled ? tile(IW_COLOR_TARGET, iw_color_format) : scene_color, true);
+        qboolean multisampled = sample_count > 1, stored = metal_store_depth && !multisampled;
+        id<MTLTexture> depth = tile(IW_TARGETS, iw_depth_format, stored);
+        attach(pass.colorAttachments[IW_COLOR_TARGET], multisampled ? tile(IW_COLOR_TARGET, iw_color_format, false) : scene_color, true);
         pass.colorAttachments[IW_COLOR_TARGET].clearColor = MTLClearColorMake(0, 0, 1, 1);
         if (multisampled) {
             pass.colorAttachments[IW_COLOR_TARGET].resolveTexture = scene_color;
             pass.colorAttachments[IW_COLOR_TARGET].storeAction = MTLStoreActionMultisampleResolve;
         }
-        attach(pass.depthAttachment, deep, metal_store_depth && !multisampled);
-        attach(pass.stencilAttachment, deep, metal_store_depth && !multisampled);
+        attach(pass.depthAttachment, depth, stored);
+        attach(pass.stencilAttachment, depth, stored);
         pass.depthAttachment.clearDepth = 0;
         if (layered) {
-            attach(pass.colorAttachments[IW_ACCUM_TARGET], tile(IW_ACCUM_TARGET, iw_accum_format), false);
-            attach(pass.colorAttachments[IW_REVEAL_TARGET], tile(IW_REVEAL_TARGET, iw_reveal_format), false);
+            attach(pass.colorAttachments[IW_ACCUM_TARGET], tile(IW_ACCUM_TARGET, iw_accum_format, false), false);
+            attach(pass.colorAttachments[IW_REVEAL_TARGET], tile(IW_REVEAL_TARGET, iw_reveal_format, false), false);
             pass.colorAttachments[IW_ACCUM_TARGET].clearColor = MTLClearColorMake(0, 0, 0, 0);
             pass.colorAttachments[IW_REVEAL_TARGET].clearColor = MTLClearColorMake(1, 1, 1, 1);
         }
@@ -729,7 +729,7 @@ qboolean GPU_ReadRGB(byte *rgb)
 qboolean Metal_ReadDepth(float *values)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(scene_depth, 4, MTLBlitOptionDepthFromDepthStencil);
+        id<MTLBuffer> buffer = read_texture(tiles[IW_TARGETS], 4, MTLBlitOptionDepthFromDepthStencil);
         if (!buffer)
             return false;
         memcpy(values, buffer.contents, buffer.length);
@@ -740,7 +740,7 @@ qboolean Metal_ReadDepth(float *values)
 qboolean Metal_ReadStencil(byte *values)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(scene_depth, 1, MTLBlitOptionStencilFromDepthStencil);
+        id<MTLBuffer> buffer = read_texture(tiles[IW_TARGETS], 1, MTLBlitOptionStencilFromDepthStencil);
         if (!buffer)
             return false;
         memcpy(values, buffer.contents, buffer.length);
