@@ -565,6 +565,48 @@ ok "second sync-config preserves original osp/q3config.cfg.bak" eval '
   grep -qF '\''seta cg_enemyModel "sarge"'\'' "$q3home/osp/q3config.cfg.bak" &&
   grep -qF '\''bind w "+back"'\'' "$q3home/osp/q3config.cfg.bak"'
 
+sync_home="$box/masters-sync-home"
+sized_zip "$sync_home/osp/z-osp-extra.pk3" 256
+sized_zip "$sync_home/cpma/z-cpma-pak153.pk3" 256
+mkdir -p "$sync_home/baseq3"
+cat >"$box/masters.cfg" <<'MASTERSCFG'
+seta sv_master1 "master.quake3arena.com:27950"
+seta sv_master2 "master.ioquake3.org:27950"
+seta sv_master3 ""
+MASTERSCFG
+{
+  print -r -- 'bind w "+back"'
+  print -r -- 'seta sensitivity "1.0"'
+  cat "$box/masters.cfg"
+} >"$box/osp-masters.cfg"
+for base_kind in empty masters-only; do
+  : >"$sync_home/baseq3/q3config.cfg"
+  [[ "$base_kind" == empty ]] || cp "$box/masters.cfg" "$sync_home/baseq3/q3config.cfg"
+  cp "$box/osp-masters.cfg" "$sync_home/osp/q3config.cfg"
+  ok "sync-config with $base_kind baseq3/q3config.cfg leaves existing and absent mod configs untouched" eval '
+    out=$(Q3N_HOME="$sync_home" PATH="$box/no-runtimes:$PATH" q sync-config) &&
+    has "$out" "nothing to sync" &&
+    ! has "$out" "synced config to" &&
+    cmp -s "$box/osp-masters.cfg" "$sync_home/osp/q3config.cfg" &&
+    [[ "$(cd "$sync_home" && find . -type f ! -name "*.pk3" | LC_ALL=C sort | tr "\n" "|")" == "./baseq3/q3config.cfg|./osp/q3config.cfg|" ]]'
+  rm -f "$sync_home"/*/q3config.cfg(N) "$sync_home"/*/q3config.cfg.bak(N)
+done
+{
+  print -r -- 'bind w "+forward"'
+  print -r -- 'seta sensitivity "3.15"'
+  print -r -- 'seta sv_master1 "base.example:27950"'
+} >"$sync_home/baseq3/q3config.cfg"
+cp "$box/osp-masters.cfg" "$sync_home/osp/q3config.cfg"
+ok "sync-config keeps custom sv_master lines in mod configs and never copies them from baseq3" eval '
+  out=$(Q3N_HOME="$sync_home" PATH="$box/no-runtimes:$PATH" q sync-config) &&
+  has "$out" "synced config to" &&
+  cmp -s "$box/osp-masters.cfg" "$sync_home/osp/q3config.cfg.bak" &&
+  grep -qxF '\''bind w "+forward"'\'' "$sync_home/osp/q3config.cfg" &&
+  grep -qxF '\''seta sensitivity "3.15"'\'' "$sync_home/osp/q3config.cfg" &&
+  grep "^seta sv_master" "$sync_home/osp/q3config.cfg" | cmp -s - "$box/masters.cfg" &&
+  grep -qxF '\''bind w "+forward"'\'' "$sync_home/cpma/q3config.cfg" &&
+  ! grep -q "sv_master" "$sync_home/cpma/q3config.cfg"'
+
 ok "apply-defaults creates baseq3/q3config.cfg cleanly when absent" eval '
   fresh_home="$box/fresh-defaults-home"
   Q3N_HOME="$fresh_home" PATH="$box/no-runtimes:$PATH" q apply-defaults >/dev/null &&

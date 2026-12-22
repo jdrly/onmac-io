@@ -487,6 +487,23 @@ for forbidden in (
     assert forbidden not in patch, f"forbidden player-model override still in 0005-q3mac-defaults.patch: {forbidden}"
 PY
 
+ok "patches/quake3e/0006-sv-master-writable.patch keeps default masters, drops CVAR_INIT, and archives overrides" python3 -B - "$repo/patches/quake3e/0006-sv-master-writable.patch" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+files = [l for l in lines if l.startswith("+++ ")]
+assert files == ["+++ b/code/qcommon/common.c"], f"unexpected files: {files}"
+masters = (
+    ("sv_master1", "MASTER_SERVER_NAME"),
+    ("sv_master2", '"directory.ioquake3.org"'),
+    ("sv_master3", '"master.maverickservers.com"'),
+)
+for sign, flags in (("-", "CVAR_INIT"), ("+", "CVAR_ARCHIVE_ND")):
+    got = [l for l in lines if l.startswith(sign) and not l.startswith(sign * 3)]
+    want = [f'{sign}\tCvar_Get( "{name}", {value}, {flags} );' for name, value in masters]
+    assert got == want, f"unexpected {sign} lines: {got}"
+PY
+
 if [[ -d "$repo/renderermtl" && -x "$repo/scripts/check-q3mtl-drift.zsh" ]]; then
   ok "check-q3mtl-drift.zsh passes on current repo and rejects tampered shared file" eval '
     "$repo/scripts/check-q3mtl-drift.zsh" >/dev/null 2>&1 &&
