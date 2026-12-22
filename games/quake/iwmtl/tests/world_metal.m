@@ -2,7 +2,8 @@
 #include "../metal.h"
 
 void prepare(void) { metal_store_depth = true; }
-void dump(FILE *json, const char *name) {}
+const void *contents(uint32_t handle, size_t *size) { return Metal_Contents(handle, size); }
+double gpu_time(void) { return metal_gpu_time; }
 
 qboolean capture(FILE *json, const char *name)
 {

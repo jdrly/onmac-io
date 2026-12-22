@@ -1,7 +1,8 @@
 #include "start.h"
 #include "world.h"
+#include "../gpu.h"
 
-enum { SETTLE = 8, SPAWN = 100, PLACED = 8 };
+enum { SETTLE = 8, SPAWN = 100, PLACED = 8, ROUNDS = 7, WARM = 6, SAMPLES = 40 };
 
 extern int *cl_efrags;
 static edict_t *placed[PLACED];
@@ -22,8 +23,8 @@ static qboolean spawned(void)
 
 static void report(FILE *json)
 {
-    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"triangles\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d",
-        iw.live, iw.errors, iw.brushes, iw.triangles, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned());
+    fprintf(json, "\"live\":%u,\"errors\":%u,\"brushes\":%u,\"statics\":%d,\"efrags\":%d,\"spawned\":%d",
+        iw.live, iw.errors, iw.brushes, cl.num_statics, (int)VEC_SIZE(cl_efrags), spawned());
 }
 
 static int find_model(const char *name)
@@ -88,14 +89,10 @@ static void place(const char *step)
     run(SETTLE);
 }
 
-static void stand(const char *step)
+static void spawn_static(int model, const vec3_t origin)
 {
-    char model[MAX_QPATH];
-    vec3_t origin;
-    if (sscanf(step, "%63s %f %f %f", model, &origin[0], &origin[1], &origin[2]) != 4)
-        Sys_Error("bad step: %s", step);
     MSG_WriteByte(&sv.reliable_datagram, svc_spawnstatic);
-    MSG_WriteByte(&sv.reliable_datagram, find_model(model));
+    MSG_WriteByte(&sv.reliable_datagram, model);
     MSG_WriteByte(&sv.reliable_datagram, 0);
     MSG_WriteByte(&sv.reliable_datagram, 0);
     MSG_WriteByte(&sv.reliable_datagram, 0);
@@ -103,23 +100,171 @@ static void stand(const char *step)
         MSG_WriteCoord(&sv.reliable_datagram, origin[axis], sv.protocolflags);
         MSG_WriteAngle(&sv.reliable_datagram, 0, sv.protocolflags);
     }
+}
+
+static void crowd(int count)
+{
+    for (int i = 1; i <= count; ++i) {
+        spawn_static(find_model(va("*%d", i)), vec3_origin);
+        if (i % 16 == 0)
+            run(1);
+    }
     run(SETTLE);
 }
 
-static qboolean shoot(FILE *json, const char *name, qboolean full)
+static void stand(const char *step)
+{
+    char model[MAX_QPATH];
+    vec3_t origin;
+    if (sscanf(step, "%63s %f %f %f", model, &origin[0], &origin[1], &origin[2]) != 4)
+        Sys_Error("bad step: %s", step);
+    spawn_static(find_model(model), origin);
+    run(SETTLE);
+}
+
+void write_resource(const char *name, const char *what, uint32_t handle)
+{
+    size_t size = 0;
+    const void *data = handle ? contents(handle, &size) : "";
+    COM_WriteFile(va("%s.%s", name, what), data, size);
+}
+
+static void describe(FILE *json)
+{
+    fprintf(json, ",\"models\":{");
+    for (int i = 1; i < MAX_MODELS && cl.model_precache[i]; ++i) {
+        const qmodel_t *model = cl.model_precache[i];
+        fprintf(json, "%s\"%s\":{\"first\":%d,\"commands\":[", i > 1 ? "," : "", model->name, model->firstcmd);
+        for (int j = 0; model->type == mod_brush && j < model->texofs[TEXTYPE_COUNT]; ++j) {
+            const texture_t *texture = model->textures[model->usedtextures[j]];
+            fprintf(json, "%s[\"%s\",%u,%u]", j ? "," : "", texture->name,
+                texture->gltexture ? texture->gltexture->handle % IW_RESOURCES : 0,
+                texture->fullbright ? texture->fullbright->handle % IW_RESOURCES : 0);
+        }
+        fprintf(json, "]}");
+    }
+    fprintf(json, "}");
+}
+
+static qboolean dump(FILE *json, const char *name)
+{
+    size_t size = (size_t)lightmap_width * lightmap_height * 4;
+    byte *atlas = malloc(size);
+    qboolean ok = IW_ReadTexture(lightmap_texture->handle, 0, 0, atlas);
+    COM_WriteFile(va("%s.atlas", name), atlas, size);
+    free(atlas);
+    write_resource(name, "vertices", gl_bmodel_vbo);
+    write_resource(name, "indices", gl_bmodel_ibo);
+    write_resource(name, "commands", gl_bmodel_indirect_buffer);
+    write_resource(name, "surfaces", gl_bmodel_surf_buffer);
+    write_resource(name, "marks", gl_bmodel_marksurf_buffer);
+    fprintf(json, ",\"atlas\":[%d,%d,%d]", lightmap_width, lightmap_height, lightmap_count);
+    describe(json);
+    return ok;
+}
+
+static void report_view(FILE *json)
 {
     const refdef_t *view = &r_refdef;
-    run(1);
-    if (!spawned())
-        return false;
-    report(json);
     fprintf(json, ",\"origin\":[%.9g,%.9g,%.9g],\"angles\":[%g,%g,%g],\"fov\":[%.9g,%.9g],\"rect\":[%d,%d,%d,%d],\"size\":[%d,%d]",
         view->vieworg[0], view->vieworg[1], view->vieworg[2], view->viewangles[0], view->viewangles[1],
         view->viewangles[2], view->fov_x, view->fov_y, view->vrect.x, view->vrect.y, view->vrect.width,
         view->vrect.height, vid.width, vid.height);
-    if (full)
-        dump(json, name);
-    return capture(json, name);
+}
+
+static qboolean cull(FILE *json, const char *name)
+{
+    qboolean ok = true;
+    run(1);
+    report(json);
+    report_view(json);
+    describe(json);
+    write_resource(name, "vertices", gl_bmodel_vbo);
+    fprintf(json, ",\"paths\":[");
+    for (int batching = 0; ok && batching < 2; ++batching) {
+        const char *path = va("%s_%d", name, batching);
+        char copy[MAX_QPATH];
+        q_strlcpy(copy, path, sizeof(copy));
+        if (!IW_SetBatching(batching))
+            return false;
+        run(1);
+        fprintf(json, "%s{\"brushes\":%u,\"batched\":%u,\"encoded\":%u", batching ? "," : "",
+            iw.brushes, iw.batched, iw.encoded);
+        ok = capture(json, copy);
+        write_resource(copy, "indices", gl_bmodel_ibo);
+        write_resource(copy, "commands", gl_bmodel_indirect_buffer);
+        fprintf(json, "}");
+    }
+    fprintf(json, "]");
+    return IW_SetBatching(false) && ok;
+}
+
+static int compare_times(const void *a, const void *b)
+{
+    return (*(const double *)a > *(const double *)b) - (*(const double *)a < *(const double *)b);
+}
+
+static double median(double *times)
+{
+    qsort(times, SAMPLES, sizeof(*times), compare_times);
+    return (times[SAMPLES / 2 - 1] + times[SAMPLES / 2]) * 500;
+}
+
+static qboolean bench(FILE *json)
+{
+    unsigned pipelines = iw.pipelines, samplers = iw.samplers, calls[2], batched[2], encoded[2];
+    double cpu[2][ROUNDS], gpu[2][ROUNDS];
+    for (int turn = 0; turn < 2 * ROUNDS; ++turn) {
+        double cpu_times[SAMPLES], gpu_times[SAMPLES];
+        int batching = turn & 1;
+        if (!IW_SetBatching(batching))
+            return false;
+        for (int i = -WARM; i < SAMPLES; ++i) {
+            if (!IW_BeginFrame(vid.width, vid.height))
+                return false;
+            double start = Sys_DoubleTime(), last = gpu_time();
+            R_RenderView();
+            calls[batching] = iw.brushes;
+            batched[batching] = iw.batched;
+            encoded[batching] = iw.encoded;
+            IW_EndFrame(false);
+            if (i >= 0) {
+                cpu_times[i] = Sys_DoubleTime() - start;
+                gpu_times[i] = last;
+            }
+        }
+        cpu[batching][turn / 2] = median(cpu_times);
+        gpu[batching][turn / 2] = median(gpu_times);
+    }
+    report(json);
+    fprintf(json, ",\"built\":%u,\"paths\":[", iw.pipelines - pipelines + iw.samplers - samplers);
+    for (int batching = 0; batching < 2; ++batching) {
+        fprintf(json, "%s{\"brushes\":%u,\"batched\":%u,\"encoded\":%u,\"cpu\":[", batching ? "," : "", calls[batching],
+            batched[batching], encoded[batching]);
+        for (int i = 0; i < ROUNDS; ++i)
+            fprintf(json, "%s%.6f", i ? "," : "", cpu[batching][i]);
+        fprintf(json, "],\"gpu\":[");
+        for (int i = 0; i < ROUNDS; ++i)
+            fprintf(json, "%s%.6f", i ? "," : "", gpu[batching][i]);
+        fprintf(json, "]}");
+    }
+    fprintf(json, "]");
+    return IW_SetBatching(false);
+}
+
+static qboolean shoot(FILE *json, const char *name, qboolean full)
+{
+    run(1);
+    if (!spawned())
+        return false;
+    report(json);
+    report_view(json);
+    if (full && !dump(json, name))
+        return false;
+    if (!capture(json, name))
+        return false;
+    write_resource(name, "indices", gl_bmodel_ibo);
+    return true;
 }
 
 int main(int argc, char **argv)
@@ -144,12 +289,19 @@ int main(int argc, char **argv)
             place(step + 6);
         else if (!strncmp(step, "static ", 7))
             stand(step + 7);
-        else if (strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5)) {
+        else if (!strncmp(step, "crowd ", 6))
+            crowd(atoi(step + 6));
+        else if (strncmp(step, "shot ", 5) && strncmp(step, "dump ", 5) && strncmp(step, "cull ", 5) &&
+            strcmp(step, "bench")) {
             Cbuf_AddText(va("%s\n", step));
             run(SETTLE);
         }
         if (!strncmp(step, "shot ", 5) || !strncmp(step, "dump ", 5))
             ok = shoot(json, step + 5, *step == 'd');
+        else if (!strncmp(step, "cull ", 5))
+            ok = cull(json, step + 5);
+        else if (!strcmp(step, "bench"))
+            ok = bench(json);
         else
             report(json);
         fprintf(json, "}");

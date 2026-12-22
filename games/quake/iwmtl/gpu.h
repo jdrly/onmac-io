@@ -5,6 +5,20 @@
 
 enum { IW_FRAMES = 3, IW_RESOURCES = 8192 };
 
+typedef struct {
+    uint64_t image, glow, lightmap, filter;
+} gpu_material;
+
+typedef struct {
+    unsigned vertices, indices, commands, surfaces, lightmap, stream, draws;
+    unsigned cleared, marked, instance_count, call_count, texture_count;
+    size_t vis, instances, calls, materials;
+    unsigned marks;
+    qboolean batched;
+    const unsigned *textures;
+    const iw_cull *cull;
+} gpu_brushes;
+
 void GPU_Init(SDL_Window *window);
 void GPU_Shutdown(void);
 qboolean GPU_CreateTarget(unsigned index, iw_resource type, int width, int height);
@@ -15,11 +29,18 @@ void GPU_ReadTexture(unsigned index, int layer, int level, int width, int height
 void GPU_CreateSampler(unsigned key);
 void GPU_Destroy(unsigned index);
 void GPU_Wait(unsigned slot);
-void GPU_Begin(unsigned color, unsigned depth);
+void GPU_Begin(void);
+void GPU_BeginPass(unsigned color, unsigned depth);
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count);
 void GPU_BeginView(const vrect_t *rect, const float viewproj[16]);
-void GPU_BindBrushes(unsigned vertices, unsigned indices, unsigned lightmap, unsigned stream, size_t offset, int count);
-void GPU_DrawBrush(unsigned texture, unsigned sampler, qboolean cutout, unsigned first, unsigned count, unsigned instance);
+qboolean GPU_CreateBatch(unsigned index, unsigned count);
+qboolean GPU_CanBatch(void);
+uint64_t GPU_TextureID(unsigned index);
+uint64_t GPU_SamplerID(unsigned key);
+void GPU_PrepareBrushes(const gpu_brushes *brushes);
+void GPU_BindBrushes(const gpu_brushes *brushes);
+void GPU_DrawBrush(const gpu_brushes *brushes, unsigned call, unsigned image, unsigned glow, unsigned sampler, qboolean cutout);
+void GPU_DrawBatch(const gpu_brushes *brushes, unsigned first, unsigned count, qboolean cutout);
 void GPU_EndView(void);
 qboolean GPU_End(unsigned slot, qboolean present);
 qboolean GPU_ReadRGB(byte *rgb);

@@ -4,19 +4,29 @@
 #include "layout.h"
 
 #define IW_SHADERS(X) \
+    X(clear_indirect, Kernel) \
+    X(cull_mark, Kernel) \
+    X(gather_indirect, Kernel) \
+    X(gather_batch, Kernel) \
     X(world_vertex, Vertex) \
     X(world_solid_fragment, Fragment) \
     X(world_cutout_fragment, Fragment) \
+    X(batch_solid_fragment, Fragment) \
+    X(batch_cutout_fragment, Fragment) \
     X(gui_vertex, Vertex) \
     X(gui_fragment, Fragment) \
     X(present_vertex, Vertex) \
     X(present_fragment, Fragment)
 
-enum { IW_WORLD_VERTICES, IW_WORLD_INSTANCES, IW_WORLD_VIEW };
-enum { IW_IMAGE_TEXTURE, IW_WORLD_LIGHTMAP };
+enum {
+    IW_CULL_COMMANDS, IW_CULL_INDICES, IW_CULL_SURFACES, IW_CULL_MARKS, IW_CULL_VIS, IW_CULL_FRAME, IW_CULL_CALLS,
+    IW_CULL_DRAWS
+};
+enum { IW_WORLD_VERTICES, IW_WORLD_INSTANCES, IW_WORLD_CALLS, IW_WORLD_VIEW };
+enum { IW_IMAGE_TEXTURE, IW_WORLD_LIGHTMAP, IW_WORLD_GLOW };
 enum { IW_IMAGE_SAMPLER };
 enum { IW_GUI_VERTICES };
-enum { IW_LODBIAS };
+enum { IW_LODBIAS, IW_WORLD_MATERIALS };
 enum { IW_PRESENT_COLOR };
 
 #endif

@@ -3,7 +3,7 @@
 iw_stats iw;
 
 typedef struct {
-    uint64_t used;
+    uint64_t used, listed;
     size_t size;
     uint32_t handle;
     unsigned next;
@@ -26,9 +26,15 @@ static struct {
     byte *data;
 } streams[IW_FRAMES];
 static struct {
-    size_t indices;
-    unsigned instances;
-} brushes;
+    uint32_t handle;
+    unsigned count;
+} outputs[IW_FRAMES];
+static gpu_brushes brushes;
+static struct {
+    unsigned image, glow, sampler;
+} *skins;
+static unsigned *textures, skin_count;
+static qboolean batching;
 static size_t stream_size = 1 << 20;
 static qboolean samplers[IW_SAMPLERS];
 
@@ -40,7 +46,7 @@ static unsigned allocate(iw_resource type)
     slot *s = &resources[index];
     first_free = s->next;
     s->next = 0;
-    s->used = 0;
+    s->used = s->listed = 0;
     s->type = type;
     s->handle |= index;
     ++iw.live;
@@ -102,14 +108,24 @@ static unsigned create_buffer(iw_resource type, size_t size, const void *data, b
     return index;
 }
 
-uint32_t IW_Buffer(iw_resource type, size_t size, const void *data)
+static uint32_t static_buffer(iw_resource type, size_t size, const void *data, byte **contents)
 {
-    byte *contents;
-    if (!data || !size || (type != IW_VERTICES && type != IW_INDICES && type != IW_STORAGE)) {
+    if (!size || (type != IW_VERTICES && type != IW_INDICES && type != IW_STORAGE)) {
         ++iw.errors;
         return 0;
     }
-    return resources[create_buffer(type, size, data, &contents)].handle;
+    return resources[create_buffer(type, size, data, contents)].handle;
+}
+
+uint32_t IW_Buffer(iw_resource type, size_t size, const void *data)
+{
+    byte *contents;
+    return static_buffer(type, data ? size : 0, data, &contents);
+}
+
+uint32_t IW_MapBuffer(iw_resource type, size_t size, void **contents)
+{
+    return static_buffer(type, size, NULL, (byte **)contents);
 }
 
 static qboolean valid_layers(iw_resource type, int width, int height, int layers)
@@ -194,7 +210,7 @@ void IW_SetSampler(uint32_t handle, unsigned key)
     s->sampler = key;
 }
 
-static unsigned stream(const void *data, size_t size, size_t *offset)
+static unsigned reserve(size_t size, size_t *offset, byte **data)
 {
     unsigned ring = frame % IW_FRAMES;
     size_t end = (*offset = (iw.streamed + 15) & ~(size_t)15) + size;
@@ -207,7 +223,7 @@ static unsigned stream(const void *data, size_t size, size_t *offset)
         streams[ring].size = stream_size;
         streams[ring].handle = resources[create_buffer(IW_STREAM, stream_size, NULL, &streams[ring].data)].handle;
     }
-    memcpy(streams[ring].data + *offset, data, size);
+    *data = streams[ring].data + *offset;
     iw.streamed = end;
     unsigned index = streams[ring].handle % IW_RESOURCES;
     resources[index].used = frame;
@@ -229,6 +245,13 @@ static void release_targets(void)
     memset(&target, 0, sizeof(target));
 }
 
+static void release_outputs(void)
+{
+    for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
+        IW_Release(outputs[ring].handle);
+    memset(outputs, 0, sizeof(outputs));
+}
+
 void IW_Init(SDL_Window *window)
 {
     GPU_Init(window);
@@ -242,10 +265,26 @@ void IW_Shutdown(void)
     for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
         IW_Release(streams[ring].handle);
     memset(streams, 0, sizeof(streams));
+    release_outputs();
+    free(skins);
+    free(textures);
+    skins = NULL;
+    textures = NULL;
+    skin_count = 0;
     memset(samplers, 0, sizeof(samplers));
     for (unsigned age = 1; age <= IW_FRAMES; ++age)
         reclaim((frame + age) % IW_FRAMES);
     GPU_Shutdown();
+}
+
+qboolean IW_SetBatching(qboolean enabled)
+{
+    if (iw.in_frame || (enabled && !GPU_CanBatch()))
+        return false;
+    if (enabled != batching)
+        release_outputs();
+    batching = enabled;
+    return true;
 }
 
 qboolean IW_BeginFrame(int width, int height)
@@ -265,9 +304,18 @@ qboolean IW_BeginFrame(int width, int height)
     }
     resources[target.color].used = resources[target.depth].used = frame;
     iw.in_frame = true;
-    iw.streamed = iw.brushes = iw.triangles = 0;
-    GPU_Begin(target.color, target.depth);
+    iw.streamed = iw.brushes = iw.batched = iw.encoded = 0;
+    memset(&brushes, 0, sizeof(brushes));
+    GPU_Begin();
     return true;
+}
+
+static void begin_pass(void)
+{
+    if (iw.in_pass)
+        return;
+    iw.in_pass = true;
+    GPU_BeginPass(target.color, target.depth);
 }
 
 static slot *use(uint32_t handle, iw_resource type)
@@ -286,37 +334,138 @@ void IW_BeginView(const vrect_t *rect, const float viewproj[16])
         ++iw.errors;
         return;
     }
+    begin_pass();
     iw.in_view = true;
-    memset(&brushes, 0, sizeof(brushes));
     ++iw.views;
     GPU_BeginView(rect, viewproj);
+    if (brushes.call_count)
+        GPU_BindBrushes(&brushes);
 }
 
-void IW_BindBrushes(uint32_t vertices, uint32_t indices, uint32_t lightmap, const iw_instance *instances, int count)
+static size_t place(size_t *end, size_t size)
 {
-    slot *v = use(vertices, IW_VERTICES), *i = use(indices, IW_INDICES), *l = use(lightmap, IW_TEXTURE);
-    if (!iw.in_view || !v || !i || !l || !instances || count <= 0) {
+    size_t offset = *end;
+    *end = offset + ((size + 15) & ~(size_t)15);
+    return offset;
+}
+
+static unsigned output(unsigned count)
+{
+    unsigned ring = frame % IW_FRAMES;
+    if (count > outputs[ring].count) {
+        unsigned index;
+        IW_Release(outputs[ring].handle);
+        outputs[ring].count = q_max(count + count / 2, 256u);
+        if (batching) {
+            index = allocate(IW_BATCH);
+            if (!GPU_CreateBatch(index, outputs[ring].count))
+                Sys_Error("iwmtl: could not create a batch of %u draws", outputs[ring].count);
+        } else {
+            byte *contents;
+            index = create_buffer(IW_DRAWS, outputs[ring].count * sizeof(bmodel_draw_indirect_t), NULL, &contents);
+        }
+        outputs[ring].handle = resources[index].handle;
+    }
+    unsigned index = outputs[ring].handle % IW_RESOURCES;
+    resources[index].used = frame;
+    return index;
+}
+
+static void list(slot *s)
+{
+    if (s->listed != frame)
+        textures[brushes.texture_count++] = s - resources;
+    s->listed = frame;
+}
+
+void IW_PrepareBrushes(const iw_brushes *b)
+{
+    slot *vertices = use(b->vertices, IW_VERTICES), *indices = use(b->indices, IW_INDICES);
+    slot *commands = use(b->commands, IW_STORAGE), *lightmap = use(b->lightmap, IW_TEXTURE);
+    slot *surfaces = use(b->surfaces, IW_STORAGE), *marks = use(b->marks, IW_STORAGE);
+    unsigned count = commands ? commands->size / sizeof(bmodel_draw_indirect_t) : 0;
+    if (!iw.in_frame || iw.in_pass || brushes.call_count || !vertices || !indices || !count || !lightmap ||
+        (b->marks && !(marks && surfaces)) || b->cleared > count || !b->vis || !b->vis_size || !b->instances ||
+        !b->instance_count || !b->calls || !b->skins || !b->call_count) {
         ++iw.errors;
         return;
     }
-    size_t offset;
-    unsigned buffer = stream(instances, count * sizeof(*instances), &offset);
-    brushes.indices = i->size / sizeof(uint32_t);
-    brushes.instances = count;
-    GPU_BindBrushes(v - resources, i - resources, l - resources, buffer, offset, count);
+    for (unsigned i = 0; i < b->call_count; ++i) {
+        const iw_call *call = &b->calls[i];
+        if (!use(b->skins[i].image, IW_TEXTURE) || !call->glow != !b->skins[i].glow ||
+            (call->glow && !use(b->skins[i].glow, IW_TEXTURE)) || call->command >= count || !call->count ||
+            call->count > b->instance_count || call->instance > b->instance_count - call->count) {
+            ++iw.errors;
+            return;
+        }
+    }
+    if (b->call_count > skin_count) {
+        skin_count = b->call_count + b->call_count / 2;
+        skins = realloc(skins, skin_count * sizeof(*skins));
+        textures = realloc(textures, (skin_count * 2 + 1) * sizeof(*textures));
+        if (!skins || !textures)
+            Sys_Error("iwmtl: out of memory on %u brush calls", b->call_count);
+    }
+
+    size_t size = 0, start;
+    byte *data;
+    brushes = (gpu_brushes){
+        .vertices = vertices - resources, .indices = indices - resources, .commands = commands - resources,
+        .surfaces = marks ? surfaces - resources : 0, .marks = marks ? marks - resources : 0,
+        .lightmap = lightmap - resources, .draws = output(b->call_count), .cleared = b->cleared,
+        .marked = marks ? marks->size / sizeof(bmodel_gpu_marksurf_t) : 0, .instance_count = b->instance_count,
+        .call_count = b->call_count, .batched = batching, .textures = textures,
+        .cull = &b->cull,
+    };
+    brushes.vis = place(&size, b->vis_size);
+    brushes.instances = place(&size, b->instance_count * sizeof(*b->instances));
+    brushes.calls = place(&size, b->call_count * sizeof(*b->calls));
+    brushes.materials = place(&size, batching ? b->call_count * sizeof(gpu_material) : 0);
+    brushes.stream = reserve(size, &start, &data);
+    memcpy(data + brushes.vis, b->vis, b->vis_size);
+    memcpy(data + brushes.instances, b->instances, b->instance_count * sizeof(*b->instances));
+    memcpy(data + brushes.calls, b->calls, b->call_count * sizeof(*b->calls));
+    gpu_material *materials = (gpu_material *)(data + brushes.materials);
+    if (batching)
+        list(lightmap);
+    for (unsigned i = 0; i < b->call_count; ++i) {
+        slot *image = &resources[b->skins[i].image % IW_RESOURCES];
+        slot *glow = b->skins[i].glow ? &resources[b->skins[i].glow % IW_RESOURCES] : image;
+        if (batching) {
+            materials[i] = (gpu_material){GPU_TextureID(image - resources), GPU_TextureID(glow - resources),
+                GPU_TextureID(brushes.lightmap), GPU_SamplerID(image->sampler)};
+            list(image);
+            list(glow);
+        } else {
+            skins[i].image = image - resources;
+            skins[i].glow = glow - resources;
+            skins[i].sampler = image->sampler;
+        }
+    }
+    brushes.vis += start;
+    brushes.instances += start;
+    brushes.calls += start;
+    brushes.materials += start;
+    GPU_PrepareBrushes(&brushes);
+    brushes.cull = NULL;
 }
 
-void IW_DrawBrush(uint32_t texture, qboolean cutout, unsigned first, unsigned count, unsigned instance)
+void IW_DrawBrushes(qboolean cutout, unsigned first, unsigned count)
 {
-    slot *s = use(texture, IW_TEXTURE);
-    if (!iw.in_view || !s || !count || count % 3 || count > brushes.indices || first > brushes.indices - count ||
-        instance >= brushes.instances) {
+    if (!iw.in_view || !count || count > brushes.call_count || first > brushes.call_count - count) {
         ++iw.errors;
         return;
     }
-    GPU_DrawBrush(s - resources, s->sampler, cutout, first, count, instance);
-    ++iw.brushes;
-    iw.triangles += count / 3;
+    if (brushes.batched) {
+        GPU_DrawBatch(&brushes, first, count, cutout);
+        iw.batched += count;
+        ++iw.encoded;
+    } else {
+        for (unsigned i = first; i < first + count; ++i)
+            GPU_DrawBrush(&brushes, i, skins[i].image, skins[i].glow, skins[i].sampler, cutout);
+        iw.encoded += count;
+    }
+    iw.brushes += count;
 }
 
 void IW_EndView(void)
@@ -351,9 +500,12 @@ void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices,
         ++iw.errors;
         return;
     }
-    size_t offset;
-    unsigned buffer = stream(vertices, count * 4 * sizeof(*vertices), &offset);
+    size_t offset, size = count * 4 * sizeof(*vertices);
+    byte *data;
+    unsigned buffer = reserve(size, &offset, &data);
+    memcpy(data, vertices, size);
     s->used = frame;
+    begin_pass();
     GPU_DrawQuads(buffer, offset, s - resources, s->sampler, blend, count);
     ++iw.batches;
     iw.quads += count;
@@ -367,11 +519,12 @@ void IW_EndFrame(qboolean present)
     }
     if (iw.in_view)
         IW_EndView();
+    begin_pass();
     if (GPU_End(frame % IW_FRAMES, present))
         ++iw.presented;
     else if (present)
         ++iw.missed;
-    iw.in_frame = false;
+    iw.in_frame = iw.in_pass = false;
     ++iw.frames;
 }
 
