@@ -16,7 +16,7 @@ index 89ef826..8f5ca39 100644
  
  						xyz[v].xyz[0] = trivert.v[0];
 diff --git a/Quake/gl_model.c b/Quake/gl_model.c
-index f123abe..76617d6 100644
+index f123abe..a9d5030 100644
 --- a/Quake/gl_model.c
 +++ b/Quake/gl_model.c
 @@ -32,5 +32,5 @@ static void Mod_LoadSpriteModel (qmodel_t *mod, void *buffer);
@@ -182,7 +182,7 @@ index f123abe..76617d6 100644
 +		Mod_CheckAlias (pframetype, 1, sizeof (*pframetype));
  		frametype = (aliasframetype_t) LittleLong (pframetype->type);
  		if (frametype == ALIAS_SINGLE)
-@@ -5004,4 +5042,46 @@ static void Mod_LoadMD3_PopulateAnimation (struct gltexture_s* textures[4], stru
+@@ -5004,4 +5042,47 @@ static void Mod_LoadMD3_PopulateAnimation (struct gltexture_s* textures[4], stru
  }
  
 +static qboolean Mod_FitsMD3 (size_t size, int ofs, size_t count, size_t stride)
@@ -203,11 +203,12 @@ index f123abe..76617d6 100644
 +		return false;
 +	for (i = 0; i < LittleLong (header->numSurfaces); i++)
 +	{
-+		const md3Surface_t *surf = (const md3Surface_t *)(data + ofs);
++		const md3Surface_t *surf;
 +		const int *indexes;
 +		if (!Mod_FitsMD3 (size, ofs, 1, sizeof (*surf)))
 +			return false;
 +		data += ofs;
++		surf = (const md3Surface_t *)data;
 +		size -= ofs;
 +		ofs = LittleLong (surf->ofsEnd);
 +		verts = LittleLong (surf->numVerts);
@@ -229,14 +230,14 @@ index f123abe..76617d6 100644
 +
  /*
  =================
-@@ -5011,5 +5091,5 @@ Currently used only as an alternative to MD5.
+@@ -5011,5 +5092,5 @@ Currently used only as an alternative to MD5.
  =================
  */
 -static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
 +static qboolean Mod_LoadMD3Model (qmodel_t* mod, const char* buffer, size_t size)
  {
  	int i, j, f, surf_i;
-@@ -5029,5 +5109,9 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+@@ -5029,5 +5110,9 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
  	in_header = (md3Header_t*)buffer;
  
 -	if (LittleLong (in_header->ident) != MD3_IDENT || LittleLong (in_header->version) != MD3_VERSION) { Sys_Error ("%s is not a valid MD3 file.", fname); return; }
@@ -247,7 +248,7 @@ index f123abe..76617d6 100644
 +	}
  
  	start = Hunk_LowMark ();
-@@ -5040,7 +5124,4 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+@@ -5040,7 +5125,4 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
  	in_header->ofsSurfaces = LittleLong (in_header->ofsSurfaces);
  
 -	if (in_header->numFrames <= 0 || in_header->numFrames > MAXALIASFRAMES) Sys_Error ("%s has invalid frame count.", fname);
@@ -255,13 +256,13 @@ index f123abe..76617d6 100644
 -
  	size_t hdrsize = sizeof (aliashdr_t) + (in_header->numFrames - 1) * sizeof (maliasframedesc_t);
  	mainhdr = (aliashdr_t*)Hunk_Alloc (in_header->numSurfaces * hdrsize);
-@@ -5166,5 +5247,4 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+@@ -5166,5 +5248,4 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
  			for (j = 0; j < 3; j++) {
  				unsigned short vertindex = LittleLong (in_tris_md3[i].indexes[j]);
 -				if (vertindex >= (unsigned short)numVerts) Sys_Error ("Vertex index out of bounds");
  				if (!remap[vertindex]) {
  					out_meshdesc[hdr->numverts_vbo].vertindex = vertindex;
-@@ -5273,6 +5353,7 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
+@@ -5273,6 +5354,7 @@ static void Mod_LoadMD3Model (qmodel_t* mod, const char* buffer)
  	total = end - start;
  	Cache_Alloc (&mod->cache, total, loadname);
 -	if (!mod->cache.data) return;

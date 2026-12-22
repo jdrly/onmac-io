@@ -414,13 +414,13 @@ static void bind_pipeline(iw_pipeline which)
     static const byte modes[IW_PIPELINES] = {
         [IW_WORLD_WATER_BLEND] = DEPTH_READ, [IW_WORLD_LIT_WATER_BLEND] = DEPTH_READ, [IW_BATCH_WATER_BLEND] = DEPTH_READ,
         [IW_BATCH_LIT_WATER_BLEND] = DEPTH_READ, [IW_WORLD_SKY_MASK] = DEPTH_MASK, [IW_SKYBOX] = DEPTH_SKYBOX,
-        [IW_MDL_BLEND] = DEPTH_READ, [IW_MDL_CUTOUT_BLEND] = DEPTH_READ, [IW_MD3_BLEND] = DEPTH_READ,
-        [IW_MD3_CUTOUT_BLEND] = DEPTH_READ, [IW_GUI_ALPHA] = DEPTH_IGNORE, [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
+        [IW_MDL_SOLID ... IW_MD3_CUTOUT_BLEND] = DEPTHS, [IW_GUI_ALPHA] = DEPTH_IGNORE, [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
     };
     if (which == bound)
         return;
     [encoder setRenderPipelineState:pipelines[bound = which]];
-    bind_depth(modes[which]);
+    if (modes[which] != DEPTHS)
+        bind_depth(modes[which]);
 }
 
 static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
@@ -491,10 +491,14 @@ void GPU_DrawSkybox(const gpu_skin faces[6])
     }
 }
 
-void GPU_BindModels(unsigned stream, size_t frame, size_t instances, unsigned count)
+void GPU_BindLights(unsigned stream, size_t lights)
 {
-    [encoder setVertexBuffer:buffers[stream] offset:frame atIndex:IW_WORLD_STYLES];
-    [encoder setFragmentBuffer:buffers[stream] offset:frame atIndex:IW_WORLD_LIGHTS];
+    [encoder setVertexBuffer:buffers[stream] offset:lights atIndex:IW_WORLD_STYLES];
+    [encoder setFragmentBuffer:buffers[stream] offset:lights atIndex:IW_WORLD_LIGHTS];
+}
+
+void GPU_BindModels(unsigned stream, size_t instances, unsigned count)
+{
     [encoder setVertexBuffer:buffers[stream] offset:instances atIndex:IW_MODEL_INSTANCES];
 }
 

@@ -751,6 +751,16 @@ place(1, "player", (90, 0, 0), (0, 22.5, 0))
 adopt(2, 4, 0x10)
 place(2, "player", (90, 260, 0), (0, 22.5, 0), 0, 0, 1)
 shoot("players", calls=4, unseen=1)
+step("gl_nocolors 1")
+step("flush")
+look.dyed = False
+shoot("reloaded_undyed", calls=2, unseen=1)
+step("gl_nocolors 0")
+look.dyed = True
+shoot("dyed_again", calls=4, unseen=1)
+place(0, "twin", (90, -45, 0), (0, 22.5, 0))
+shoot("painted_player", calls=4, unseen=1)
+place(0, "player", (90, -45, 0), (0, 22.5, 0))
 step("r_enhancedmodels 0")
 look.enhanced = False
 shoot("classic_players", calls=2, unseen=1)

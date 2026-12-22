@@ -50,7 +50,7 @@ checkout() (
        $(shasum -a 256 <"$series[9]") == "32736d4154237728ffe72cd412712e1fbc9d3fe78a080e58d8111eb8bdd85000  -" &&
        $(shasum -a 256 <"$series[10]") == "e5820bc9b55ee928f2ae0bad503b40b7753e8c1096a62d8b422030ac2de41d99  -" &&
        $(shasum -a 256 <"$series[11]") == "088ec90d85eaac00816884fa4a5ba48af33bf1a6ac07b0c351f29000ff7fb4bc  -" &&
-       $(shasum -a 256 <"$series[12]") == "7ac088df1d687a1dc87a84b3872b1bed8ceb7a841e50d536f7e799ef2dc842de  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[12]") == "5fb5430b66aa843f9831196a9ee081b46601ccaaa3722648621fa3a3e68f47f4  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD

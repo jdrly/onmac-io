@@ -91,11 +91,19 @@ static void read_liquid_alphas(void)
     }
 }
 
+static void recolor_players(cvar_t *setting)
+{
+    if (cls.state == ca_connected && cls.signon == SIGNONS)
+        for (int i = 0; i < cl.maxclients; ++i)
+            R_TranslatePlayerSkin(i);
+}
+
 void R_Init(void)
 {
 #define REGISTER(name, value) Cvar_RegisterVariable(&name);
     SETTINGS(REGISTER)
     Cvar_SetCallback(&gl_fullbrights, reload_fullbrights);
+    Cvar_SetCallback(&gl_nocolors, recolor_players);
     Cvar_SetCallback(&r_nolerp_list, set_model_flags);
     Cvar_SetCallback(&r_noshadow_list, set_model_flags);
     Cvar_RegisterVariable(&gl_overbright_models);
@@ -144,12 +152,13 @@ void R_TranslateNewPlayerSkin(int player)
 {
     const entity_t *entity = &cl_entities[1 + player];
     qmodel_t *model = entity->model;
+    playertextures[player] = NULL;
     if (!model || model->type != mod_alias)
         return;
     aliashdr_t *header = Mod_Extradata(model);
     int skin = entity->skinnum >= 0 && entity->skinnum < header->numskins ? entity->skinnum : 0;
     const gltexture_t *base = header->gltextures[skin][0];
-    if (!base)
+    if (!base || base->source_format != SRC_INDEXED)
         return;
     byte *pixels = header->texels[skin] ? (byte *)header + header->texels[skin] : NULL;
     playertextures[player] = TexMgr_LoadImage(model, va("player_%d", player), header->skinwidth, header->skinheight, base->source_format,

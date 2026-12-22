@@ -33,7 +33,7 @@ static uint32_t clusters[IW_FRAMES];
 static gpu_brushes brushes;
 static struct {
     unsigned stream, count;
-    size_t frame, instances;
+    size_t lights, instances;
 } models;
 static gpu_skin *skins;
 static unsigned *textures, skin_count;
@@ -346,9 +346,11 @@ void IW_BeginView(const vrect_t *rect, const float viewproj[16])
     ++iw.views;
     GPU_BeginView(rect, viewproj);
     if (models.count)
-        GPU_BindModels(models.stream, models.frame, models.instances, models.count);
+        GPU_BindModels(models.stream, models.instances, models.count);
     if (brushes.call_count)
         GPU_BindBrushes(&brushes);
+    else if (models.count)
+        GPU_BindLights(models.stream, models.lights);
 }
 
 static size_t place(size_t *end, size_t size)
@@ -524,12 +526,14 @@ void IW_PrepareModels(const iw_model *instances, unsigned count, const gpulightb
     size_t size = 0, start;
     byte *data;
     models.count = count;
-    models.frame = place(&size, sizeof(*lights));
+    if (!brushes.call_count)
+        models.lights = place(&size, sizeof(*lights));
     models.instances = place(&size, count * sizeof(*instances));
     models.stream = reserve(size, 256, &start, &data);
-    memcpy(data + models.frame, lights, offsetof(gpulightbuffer_t, lights));
+    if (!brushes.call_count)
+        memcpy(data + models.lights, lights, offsetof(gpulightbuffer_t, lights));
     memcpy(data + models.instances, instances, count * sizeof(*instances));
-    models.frame += start;
+    models.lights += start;
     models.instances += start;
 }
 

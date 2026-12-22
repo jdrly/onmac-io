@@ -25,7 +25,7 @@ void (*null_draw)(void);
 void (*null_brush)(const null_call *call);
 void (*null_skybox)(const gpu_skin faces[6]);
 void (*null_model)(const null_model_call *call);
-static qboolean viewing, passing, armed;
+static qboolean viewing, passing, armed, lit;
 static const iw_model *models;
 static unsigned model_count;
 
@@ -304,6 +304,7 @@ void GPU_BeginView(const vrect_t *rect, const float viewproj[16])
 void GPU_BindBrushes(const gpu_brushes *b)
 {
     expect(viewing);
+    lit = true;
     contents(b->lightmap, IW_TEXTURE, 1);
     contents(b->clusters, IW_CLUSTERS, 1);
     qboolean resident = !b->batched;
@@ -363,10 +364,17 @@ void GPU_DrawSkybox(const gpu_skin faces[6])
         null_skybox(faces);
 }
 
-void GPU_BindModels(unsigned stream, size_t frame, size_t instances, unsigned count)
+void GPU_BindLights(unsigned stream, size_t lights)
 {
-    expect(viewing && !(frame & 255) && instances >= frame + sizeof(gpulightbuffer_t));
-    record(stream, frame, instances - frame + count * sizeof(iw_model));
+    expect(viewing && !(lights & 255));
+    record(stream, lights, sizeof(gpulightbuffer_t));
+    lit = true;
+}
+
+void GPU_BindModels(unsigned stream, size_t instances, unsigned count)
+{
+    expect(viewing);
+    record(stream, instances, count * sizeof(iw_model));
     models = (const iw_model *)(objects[stream].data + instances);
     model_count = count;
     for (const iw_model *model = models; model < models + count; ++model) {
@@ -386,7 +394,7 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
     contents(mesh->vertices, IW_VERTICES, 1);
     contents(mesh->image, IW_TEXTURE, 1);
     contents(mesh->glow, IW_TEXTURE, 1);
-    expect(viewing && samplers[mesh->sampler] && call->instance + call->instances <= model_count);
+    expect(viewing && lit && samplers[mesh->sampler] && call->instance + call->instances <= model_count);
     for (unsigned i = 0; i < call->count; ++i)
         verts = q_max(verts, indices[i] + 1u);
     expect(call->uvs + verts * sizeof(meshst_t) <= objects[mesh->vertices].size);
@@ -407,7 +415,7 @@ void GPU_BeginWeapon(void)
 void GPU_EndView(void)
 {
     expect(viewing);
-    viewing = armed = false;
+    viewing = armed = lit = false;
     model_count = 0;
 }
 
