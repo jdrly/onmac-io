@@ -2195,7 +2195,7 @@ audit_bundle() {
       [[ -s "$res/Licenses/$name" ]] || die "bundle missing Ironwail notice $name"
     done
   else
-    extra=("$res"/launcher-*.conf(N) "$res"/iwmtl.metallib(N))
+    extra=("$res"/launcher-*.conf(N) "$res"/iwmtl.metallib(N) "$res"/Licenses/Ironwail-*(N))
     (( ! $#extra )) || die "bundle without profiles carries ${extra[1]#$app/}"
   fi
   for f in $confs; do [[ -s "$f" ]] || die "bundle missing ${f#$app/}"; done
@@ -4257,12 +4257,24 @@ collect_player_names() {
   )
   (( $#cfgs > 0 )) || return 0
   LC_ALL=C awk '
+    function add(rest,    l) {
+      gsub(/&c[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/, "", rest)
+      gsub(/&r/, "", rest)
+      gsub(/\^[0-9A-Za-z]/, "", rest)
+      gsub(/^[ \t]+|[ \t]+$/, "", rest)
+      l = tolower(rest)
+      if (length(rest) >= 2 && l !~ /^(player|unnamed|unnamedplayer|unnamed_player|admin|user|users|guest|test|quake|ezquake|metal|native|default|bot|spec|spectator)$/) {
+        print length(rest) "\t" rest
+      }
+    }
     {
       line = $0
       sub(/\r$/, "", line)
       if (FILENAME ~ /\/q1-metal-sp\.log$/) {
-        if (!sub(/ entered the game$/, "", line) && !sub(/^.* renamed to /, "", line)) next
-        line = "name \"" line "\""
+        rest = line
+        if (sub(/ entered the game$/, "", rest) || sub(/ renamed to .*$/, "", rest)) add(rest)
+        if (sub(/^.* renamed to /, "", line)) add(line)
+        next
       }
       if (match(line, /^[ \t]*(seta?[ \t]+)?(_cl_)?name[ \t]+/)) {
         rest = substr(line, RSTART + RLENGTH)
@@ -4272,14 +4284,7 @@ collect_player_names() {
         } else {
           sub(/[ \t;].*$/, "", rest)
         }
-        gsub(/&c[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/, "", rest)
-        gsub(/&r/, "", rest)
-        gsub(/\^[0-9A-Za-z]/, "", rest)
-        gsub(/^[ \t]+|[ \t]+$/, "", rest)
-        l = tolower(rest)
-        if (length(rest) >= 2 && l !~ /^(player|unnamed|unnamedplayer|unnamed_player|admin|user|users|guest|test|quake|ezquake|metal|native|default|bot|spec|spectator)$/) {
-          print length(rest) "\t" rest
-        }
+        add(rest)
       }
     }' "${cfgs[@]}" 2>/dev/null | sort -rn | cut -f2- | uniq
 }

@@ -341,7 +341,7 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
-          Q1M_BUNDLE=shared Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
+          Q1M_BUNDLE=shared Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
           Q1M_BUNDLE=pack Q1M_APP="$RUNNER_TEMP/pack/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-pack.out"
           Q1M_BUNDLE=app Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/app/Quake Native.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-app.out"
           moved="$RUNNER_TEMP/moved here"

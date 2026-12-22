@@ -933,6 +933,8 @@ Using profile /Users/secretuser/Library/Application Support/Quakes on Mac/games/
 rcon_password "spsecret"
 CoopFriend entered the game
 player renamed to LateNick
+EarlyNick: chat line before the rename
+EarlyNick renamed to NextNick
 RangerSolo entered the game
 RangerSolo: solo chat line
 CoopFriend: coop chat line
@@ -974,10 +976,11 @@ ok "collect-logs strips all credentials, userinfo secrets, tokens, IPs, SteamIDs
   grep -qF "pngcheck: ok" "${diag_root[1]}/logs/q1-metal.log"'
 ok "collect-logs keeps the single player log without names, chat, paths, addresses or secrets" eval '
   spl="${diag_root[1]}/logs/q1-metal-sp.log"
-  ! grep -rnE "RangerSolo|CoopFriend|LateNick|chat line|secretuser|spsecret|192\.0\.2\.77" "${diag_root[1]}" &&
+  ! grep -rnE "RangerSolo|CoopFriend|LateNick|EarlyNick|NextNick|chat line|secretuser|spsecret|192\.0\.2\.77" "${diag_root[1]}" &&
   grep -qxF "iwmtl: init complete" "$spl" &&
   grep -qF "Using profile /Users/<user>/Library" "$spl" &&
   grep -qxF "PLAYER entered the game" "$spl" &&
+  grep -qxF "PLAYER renamed to PLAYER" "$spl" &&
   grep -qxF "PLAYER was slain by PLAYER" "$spl" &&
   grep -qxF "PLAYER left the game with 3 frags" "$spl"'
 diag_dir="$box/diag-dir"
@@ -1082,6 +1085,7 @@ if [[ "$(uname -s)" != Darwin ]]; then
     rejects "OpenGL in $f.conf" "forbidden GL/glmt" "print 'env X=opengl' >>'$ar/$f.conf'"
   done
   rejects "Ironwail shaders in a pack" "without profiles carries Contents/Resources/iwmtl.metallib" "printf MTLB >'$ar/iwmtl.metallib'" pack
+  rejects "an Ironwail notice in a pack" "without profiles carries Contents/Resources/Licenses/Ironwail-GPL-2.0.txt" "mkdir -p '$ar/Licenses'; : >'$ar/Licenses/Ironwail-GPL-2.0.txt'" pack
   rejects "Ironwail in a pack" "unexpected code: MacOS/ironwail" "cp '$aud/Contents/MacOS/launch' '$aud/Contents/MacOS/ironwail'" pack
 fi
 
