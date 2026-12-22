@@ -58,6 +58,7 @@ SHOTS = [
     ("dry", "fine_dithered", {"r_softemu": FINE, "r_dither": 1, "crosshair": 1}),
     ("dry", "fine_scaled", {"r_softemu": FINE, "r_dither": 1, "r_scale": 3, "gamma": 0.8}),
     ("dry", "fine_tinted", {"r_softemu": FINE, "gamma": 0.8, "contrast": 1.2, "v_cshift": RED, "gl_polyblend": 1, "crosshair": 1}),
+    ("dry", "fine_negative", {"r_softemu": FINE, "gamma": 0.8, "v_cshift": (-400, 100, 0, 60), "gl_polyblend": 1}),
     ("dry", "fine_shaded", {"r_softemu": FINE, "v_cshift": BLACK, "gl_polyblend": 1, "crosshair": 1}),
     ("dry", "coarse", {"r_softemu": COARSE, "r_dither": 1}),
     ("dry", "banded", {"r_softemu": BANDED, "r_dither": 1}),
@@ -139,7 +140,7 @@ def check_table(name, table, metric):
 
 
 def regrade(value, settings):
-    return min(value * min(max(settings["contrast"], 1), 2), 1) ** settings["gamma"]
+    return clamp(value * clamp(settings["contrast"], 1, 2), 0, 1) ** settings["gamma"]
 
 
 def mixed(color, blend):

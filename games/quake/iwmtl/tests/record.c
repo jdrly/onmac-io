@@ -903,6 +903,20 @@ static qboolean lenses(void)
     IW_EndFrame(true);
     if (iw.errors != errors + 8 || null_last.passes != 1)
         return false;
+    for (int scale = 1; scale <= 2; ++scale) {
+        IW_BeginFrame(640, 480);
+        IW_SetLens(scale, false, 0);
+        IW_BeginView(&rect, matrix, &lighting, false);
+        IW_EndView();
+        if (scale > 1)
+            IW_DrawQuads(image, IW_ALPHA, quad, 1);
+        else
+            IW_ViewBlend(tint);
+        IW_ViewBlend(tint);
+        IW_EndFrame(true);
+        if (iw.errors != errors + 8 + scale || null_last.blended != (scale == 1))
+            return false;
+    }
     IW_Release(image);
     IW_SetSamples(1);
     for (int cycle = 0; cycle <= IW_FRAMES; ++cycle)

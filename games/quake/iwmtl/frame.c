@@ -297,6 +297,7 @@ void IW_Shutdown(void)
     IW_Release(iw.palette);
     iw.palette = 0;
     final = (gpu_output){.pipeline = IW_PRESENT};
+    wanted.grade = (iw_grade){.gamma = 1, .contrast = 1};
     wanted.palettized = false;
     for (unsigned ring = 0; ring < IW_FRAMES; ++ring)
         IW_Release(streams[ring].handle);
@@ -409,6 +410,7 @@ static void composite(const float blend[4])
     lens.pending = false;
     iw.in_pass = iw.composited = true;
     GPU_BeginComposite(target.color, scene.color, &lens.rect, &view);
+    lens.rect.width = 0;
 }
 
 static void resume_pass(void)
@@ -768,6 +770,7 @@ void IW_ViewBlend(const float rgba[4])
         iw_lens view = {0};
         memcpy(view.blend, rgba, sizeof(view.blend));
         GPU_DrawBlend(&lens.rect, &view);
+        lens.rect.width = 0;
     }
     ++iw.blends;
 }

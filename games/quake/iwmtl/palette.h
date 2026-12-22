@@ -54,12 +54,13 @@ static inline float iw_distance(iw_shade from, iw_shade to, unsigned metric)
 
 static inline float iw_regrade(float value, float blend, float amount, float gamma, float contrast)
 {
-    return pow((value + (blend - value) * amount) * contrast, gamma);
+    value = (value + (blend - value) * amount) * contrast;
+    return value > 0 ? pow(value < 1 ? value : 1, gamma) : 0;
 }
 
 static inline unsigned iw_pack(float x, float y, float z)
 {
-    unsigned red = (x < 1 ? x : 1) * 255 + 0.5f, green = (y < 1 ? y : 1) * 255 + 0.5f, blue = (z < 1 ? z : 1) * 255 + 0.5f;
+    unsigned red = x * 255 + 0.5f, green = y * 255 + 0.5f, blue = z * 255 + 0.5f;
     return red | green << 8 | blue << 16 | 0xff000000u;
 }
 

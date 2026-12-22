@@ -377,8 +377,9 @@ int main(int argc, char **argv)
         };
         for (iw_pipeline which = IW_GUI_ALPHA; which <= IW_GUI_MULTIPLY; ++which) {
             NSArray<id<MTLBinding>> *fragment = reflections[which].fragmentBindings;
-            layout(find(reflections[which].vertexBindings, 1, MTLBindingTypeBuffer, IW_GUI_VERTICES, @"gui_vertex"),
+            layout(find(reflections[which].vertexBindings, 2, MTLBindingTypeBuffer, IW_GUI_VERTICES, @"gui_vertex"),
                 "guivertex_t", sizeof(guivertex_t), gui_fields, 3);
+            words(find(reflections[which].vertexBindings, 2, MTLBindingTypeBuffer, IW_GUI_SIZE, @"gui_vertex"), 2 * sizeof(float), @"gui size");
             texture2d(find(fragment, 3, MTLBindingTypeTexture, IW_IMAGE_TEXTURE, @"gui_fragment"), @"gui texture");
             find(fragment, 3, MTLBindingTypeSampler, IW_IMAGE_SAMPLER, @"gui_fragment");
             lodbias(find(fragment, 3, MTLBindingTypeBuffer, IW_LODBIAS, @"gui_fragment"));

@@ -447,6 +447,7 @@ static void begin_encoder(MTLRenderPassDescriptor *pass, iw_layout layout)
     bound_cull = MTLCullModeNone;
     bound_clip = (vrect_t){.width = drawn.width, .height = drawn.height};
     [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
+    [encoder setVertexBytes:(float[]){drawn.width, drawn.height} length:2 * sizeof(float) atIndex:IW_GUI_SIZE];
 }
 
 void GPU_BeginPass(unsigned color, qboolean layered)
@@ -801,13 +802,12 @@ qboolean GPU_End(unsigned slot, unsigned color, const gpu_output *output)
     }
 }
 
-static id<MTLBuffer> read_texture(id<MTLTexture> texture, NSUInteger size, MTLBlitOption option)
+static id<MTLBuffer> read_texture(id<MTLCommandBuffer> copy, id<MTLTexture> texture, NSUInteger size, MTLBlitOption option)
 {
     NSUInteger row = texture.width * size, slice = row * texture.height;
     id<MTLBuffer> buffer = [metal_device newBufferWithLength:slice * texture.depth options:MTLResourceStorageModeShared];
     if (!buffer)
         return nil;
-    id<MTLCommandBuffer> copy = [queue commandBuffer];
     id<MTLBlitCommandEncoder> blit = [copy blitCommandEncoder];
     [blit copyFromTexture:texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
         sourceSize:MTLSizeMake(texture.width, texture.height, texture.depth) toBuffer:buffer destinationOffset:0
@@ -831,8 +831,7 @@ qboolean GPU_ReadRGB(unsigned color, const gpu_output *output, byte *rgb)
             return false;
         id<MTLCommandBuffer> capture = [queue commandBuffer];
         draw_output(capture, color, texture, output);
-        [capture commit];
-        NS_VALID_UNTIL_END_OF_SCOPE id<MTLBuffer> buffer = read_texture(texture, 4, MTLBlitOptionNone);
+        NS_VALID_UNTIL_END_OF_SCOPE id<MTLBuffer> buffer = read_texture(capture, texture, 4, MTLBlitOptionNone);
         const byte *pixels = buffer.contents;
         if (!pixels)
             return false;
@@ -847,7 +846,7 @@ qboolean GPU_ReadRGB(unsigned color, const gpu_output *output, byte *rgb)
 qboolean Metal_ReadDepth(float *values)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(tiles[IW_TARGETS], 4, MTLBlitOptionDepthFromDepthStencil);
+        id<MTLBuffer> buffer = read_texture([queue commandBuffer], tiles[IW_TARGETS], 4, MTLBlitOptionDepthFromDepthStencil);
         if (!buffer)
             return false;
         memcpy(values, buffer.contents, buffer.length);
@@ -858,7 +857,7 @@ qboolean Metal_ReadDepth(float *values)
 qboolean Metal_ReadStencil(byte *values)
 {
     @autoreleasepool {
-        id<MTLBuffer> buffer = read_texture(tiles[IW_TARGETS], 1, MTLBlitOptionStencilFromDepthStencil);
+        id<MTLBuffer> buffer = read_texture([queue commandBuffer], tiles[IW_TARGETS], 1, MTLBlitOptionStencilFromDepthStencil);
         if (!buffer)
             return false;
         memcpy(values, buffer.contents, buffer.length);
@@ -871,7 +870,7 @@ qboolean Metal_ReadVolume(uint32_t handle, size_t size, void *cells)
     @autoreleasepool {
         for (unsigned slot = 0; slot < IW_FRAMES; ++slot)
             complete(submitted[slot]);
-        id<MTLBuffer> buffer = read_texture(metal_textures[handle % IW_RESOURCES], size, MTLBlitOptionNone);
+        id<MTLBuffer> buffer = read_texture([queue commandBuffer], metal_textures[handle % IW_RESOURCES], size, MTLBlitOptionNone);
         if (!buffer)
             return false;
         memcpy(cells, buffer.contents, buffer.length);
