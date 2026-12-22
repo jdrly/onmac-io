@@ -512,7 +512,7 @@ def check_lines(shot, text, boxes, links, trail):
         return
     seen = picture(name, shot)
     for ends, color in lines + path:
-        start, end = sorted(ends)
+        start, end = min(ends), max(ends)
         spots = [mixed(start, end, at / 10) for at in ((1, 3, 4, 6, 7, 9) if color[3] == 255 else ())]
         found = sum(any(max(abs(a - b) for a, b in zip(pixel, color)) < 5 for pixel in nearby(shot, seen, spot)) for spot in spots)
         if found < len(spots) // 2 or (found == len(spots) and start == TRAIL[2]):
@@ -577,8 +577,8 @@ begin(alphas=CLEAR)
 put("progs/cycle.spr", (150, 24, 12))
 for index, yaw in enumerate(SECTORS):
     put("progs/cycle.spr", (150, 24 - index % 4 * 17, -8 - index // 4 * 18 + 36 * (index == 7)), yaw, frame=1)
-for time in (0.1, 0.4, 1.7):
-    shoot(f"cycle_{time}", time)
+for index, time in enumerate((0.1, 0.4, 1.7)):
+    shoot(f"cycle{index}", time)
 
 for samples in (4, 2):
     step(f"vid_fsaa {samples}")
