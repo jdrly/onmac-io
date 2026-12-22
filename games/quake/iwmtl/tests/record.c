@@ -211,6 +211,59 @@ static qboolean brush_frame(const iw_brushes *brushes, unsigned solid)
         encoded == (iw.batched ? passes : brushes->call_count) && (!iw.batched || iw.batched == iw.brushes);
 }
 
+static gpulightbuffer_t lighting = {.slopes = {1, 1}, .zlogscale = 4, .zlogbias = -8};
+
+static const uint32_t *cell(int x, int y, int z)
+{
+    size_t size;
+    const uint32_t *cells = Null_Contents(iw.clusters, &size);
+    return cells + (z * IW_CLUSTERS_Y * IW_CLUSTERS_X + y * IW_CLUSTERS_X + x) * 2;
+}
+
+static qboolean clusters(const iw_brushes *good)
+{
+    static const struct { int x, y, z; unsigned low, high; } samples[] = {
+        {15, 7, 15, 1, 0}, {16, 8, 16, 1, 0}, {15, 7, 14, 0, 0}, {16, 8, 17, 0, 0}, {17, 8, 15, 1, 0}, {18, 8, 15, 0, 0},
+        {15, 9, 15, 0, 0}, {31, 8, 15, 2, 0}, {30, 8, 15, 2, 0}, {29, 8, 15, 0, 0}, {0, 8, 15, 0, 1u << 31},
+        {0, 15, 31, 0, 0},
+    };
+    static float places[IW_LIGHTS][4] = {{0, 0, 64, 5}, {64, 1, 64, 6}, [IW_LIGHTS - 1] = {-64, 1, 64, 1}};
+    float moved[1][4] = {{0, 0, 1024, 1}};
+    uint32_t used[IW_FRAMES];
+    iw_brushes b = *good;
+    for (int i = 2; i < IW_LIGHTS - 1; ++i)
+        memcpy(places[i], (float[]){-64, 1, 64, 0}, sizeof(*places));
+    b.places = places;
+    lighting.numlights = IW_LIGHTS;
+    for (int i = 0; i < IW_LIGHTS; ++i)
+        lighting.lights[i].radius = places[i][3];
+    b.cull.framecount = 400;
+    if (!brush_frame(&b, 2))
+        return false;
+    for (unsigned i = 0; i < Q_COUNTOF(samples); ++i) {
+        const uint32_t *seen = cell(samples[i].x, samples[i].y, samples[i].z);
+        if (seen[0] != samples[i].low || seen[1] != samples[i].high) {
+            printf("cluster %d %d %d is %x %x\n", samples[i].x, samples[i].y, samples[i].z, seen[0], seen[1]);
+            return false;
+        }
+    }
+    used[0] = iw.clusters;
+    lighting.numlights = 1;
+    lighting.lights[0].radius = 1;
+    b.places = moved;
+    ++b.cull.framecount;
+    if (!brush_frame(&b, 2) || iw.clusters == used[0] || cell(15, 7, 15)[0] || cell(15, 7, 31)[0] != 1 || cell(0, 8, 15)[1])
+        return false;
+    used[1] = iw.clusters;
+    lighting.numlights = 0;
+    b.places = NULL;
+    ++b.cull.framecount;
+    if (!brush_frame(&b, 2) || iw.clusters == used[0] || iw.clusters == used[1])
+        return false;
+    ++b.cull.framecount;
+    return brush_frame(&b, 2) && iw.clusters == used[0];
+}
+
 static qboolean views(void)
 {
     enum { MANY = 700 };
@@ -235,7 +288,7 @@ static qboolean views(void)
         .commands = IW_Buffer(IW_STORAGE, sizeof(commands), commands), .surfaces = IW_Buffer(IW_STORAGE, sizeof(surfaces), surfaces),
         .marks = IW_Buffer(IW_STORAGE, sizeof(marks), marks), .lightmap = light, .cleared = 1, .vis = all, .vis_size = 1,
         .instances = instances, .instance_count = 3, .calls = calls, .skins = skins, .call_count = 3,
-        .cull = {.planes = {[3] = -1, [7] = -1, [11] = -1, [15] = -1}, .framecount = 1},
+        .cull = {.planes = {[3] = -1, [7] = -1, [11] = -1, [15] = -1}, .framecount = 1}, .lights = &lighting,
     };
     for (int i = 0; i < MANY; ++i) {
         calls[i] = (iw_call){0, 0, 1, 0};
@@ -295,11 +348,11 @@ static qboolean views(void)
         b.call_count = MANY;
         for (int cycle = 0; cycle < 2 * IW_FRAMES; ++cycle) {
             b.cull.framecount = 50 + batching * 100 + cycle;
-            if (!brush_frame(&b, MANY / 2) || drawn != MANY + 1 || iw.live != live + 2 + 2 * IW_FRAMES)
+            if (!brush_frame(&b, MANY / 2) || drawn != MANY + 1 || iw.live != live + 2 + 3 * IW_FRAMES)
                 return false;
         }
     }
-    if (iw.errors != errors)
+    if (iw.errors != errors || !clusters(&good))
         return false;
 
     IW_BeginView(&whole, matrix);
@@ -312,7 +365,7 @@ static qboolean views(void)
     IW_EndView();
     if (iw.errors != (errors += 3) || iw.in_view || iw.in_pass)
         return false;
-    for (int broken = 0; broken < 20; ++broken) {
+    for (int broken = 0; broken < 23; ++broken) {
         iw_brushes b = good;
         iw_call call = calls[0];
         iw_skin skin = skins[0];
@@ -340,8 +393,12 @@ static qboolean views(void)
         case 17: skin.image = good.vertices; break;
         case 18: call.glow = 1; break;
         case 19: b.cleared = 0; break;
+        case 20: b.lights = NULL; break;
+        case 21: lighting.numlights = IW_LIGHTS + 1; break;
+        case 22: lighting.numlights = 1; break;
         }
         IW_PrepareBrushes(&b);
+        lighting.numlights = 0;
         if (iw.errors != ++errors)
             return false;
     }
@@ -378,8 +435,8 @@ static qboolean views(void)
     null_brush = NULL;
     for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
         draw(0, 640);
-    return iw.errors == errors && !iw.brushes && iw.live == 2 + 2 * IW_FRAMES && IW_SetBatching(false) &&
-        iw.live == 2 + IW_FRAMES;
+    return iw.errors == errors && !iw.brushes && iw.live == 2 + 3 * IW_FRAMES && IW_SetBatching(false) &&
+        iw.live == 2 + 2 * IW_FRAMES;
 }
 
 int main(void)

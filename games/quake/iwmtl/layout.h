@@ -41,4 +41,17 @@ typedef struct {
     unsigned padding1;
 } bmodel_gpu_surf_t;
 
+enum { IW_STYLES = 64, IW_LIGHTS = 64, IW_CLUSTERS_X = 32, IW_CLUSTERS_Y = 16, IW_CLUSTERS_Z = 32 };
+
+typedef struct {
+    float pos[3], radius, color[3], minlight;
+} gpulight_t;
+
+typedef struct {
+    float tiles[4], slopes[2], zlogscale, zlogbias, origin[3];
+    unsigned numlights;
+    float lightstyles[IW_STYLES];
+    gpulight_t lights[IW_LIGHTS];
+} gpulightbuffer_t;
+
 #endif

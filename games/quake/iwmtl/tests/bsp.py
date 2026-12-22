@@ -61,14 +61,14 @@ def cube(low, high, texture, lights, **options):
 
 
 class Map:
-    def __init__(self, textures, models, splits=(100,), vis=None, contents=None, strays=()):
+    def __init__(self, textures, models, splits=(100,), vis=None, contents=None, strays=(), axis=0, ground=0):
         self.textures, self.models, self.vis = textures, models, vis
         self.names = [*textures]
         self.faces = [face for model in models for face in model]
-        self.splits = splits
+        self.splits, self.axis, self.ground = splits, axis, ground
         edges = [float("inf"), *splits, float("-inf")]
         self.leaves = [[index for index, face in enumerate(models[0])
-                        if max(point[0] for point in face.points) >= low and min(point[0] for point in face.points) <= high]
+                        if max(point[axis] for point in face.points) >= low and min(point[axis] for point in face.points) <= high]
                        for high, low in zip(edges, edges[1:])]
         self.contents = contents or [-1] * len(self.leaves)
         self.strays = strays
@@ -81,7 +81,7 @@ class Map:
         wide, floats = version != BSP29, version == BSP2
         planes, vertices, edges, infos, lighting = {}, {}, {}, {}, bytearray()
         for split in self.splits:
-            planes[(1.0, 0.0, 0.0), float(split)] = len(planes)
+            planes[tuple(float(axis == self.axis) for axis in range(3)), float(split)] = len(planes)
         pairs, surfedges, faces = [(0, 0)], [], bytearray()
         for face in self.faces:
             first = len(surfedges)
@@ -107,7 +107,7 @@ class Map:
         bounds = [-4096] * 3 + [4096] * 3
         box = "6f" if floats else "6h"
         nodes = b"".join(pack(f"<3i{box}2I" if wide else "<i2h6h2H", index, -2 - index,
-                              index + 1 if index + 1 < len(self.splits) else -3 - index, *bounds, 0, 0)
+                              index + 1 if index + 1 < len(self.splits) else -3 - index, *bounds, 0, 0 if index else self.ground)
                          for index in range(len(self.splits)))
         leaf = f"<2i{box}2I4x" if wide else "<2i6h2H4x"
         leafs, marks, visibility = pack(leaf, -2, -1, *bounds, 0, 0), [], b""

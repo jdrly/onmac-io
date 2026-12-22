@@ -23,6 +23,13 @@ void prepare(void)
 }
 
 const void *contents(uint32_t handle, size_t *size) { return Null_Contents(handle, size); }
+qboolean read_clusters(uint32_t handle, void *cells)
+{
+    size_t size;
+    const void *data = Null_Contents(handle, &size);
+    memcpy(cells, data, size);
+    return true;
+}
 double gpu_time(void) { return 0; }
 void keep_depth(qboolean keep) {}
 

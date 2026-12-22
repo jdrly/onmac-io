@@ -16,6 +16,7 @@ gl_fog.c
 gl_mesh.c
 gl_model.c
 gl_refrag.c
+gl_rlight.c
 gl_screen.c
 gl_texmgr.c
 gl_vidsdl.c

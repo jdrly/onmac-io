@@ -8,6 +8,7 @@ static_assert(sizeof(bmodel_gpu_marksurf_t) == 8, "bmodel_gpu_marksurf_t must ma
 static_assert(sizeof(bmodel_gpu_surf_t) == 64, "bmodel_gpu_surf_t must match C");
 static_assert(sizeof(iw_call) == 16, "iw_call must match C");
 static_assert(sizeof(iw_cull) == 96, "iw_cull must match C");
+static_assert(sizeof(gpulightbuffer_t) == 2352, "gpulightbuffer_t must match C");
 
 struct batch {
     command_buffer commands;
@@ -80,4 +81,24 @@ kernel void gather_batch(uint id [[thread_position_in_grid]],
     if (command.count)
         draw.draw_indexed_primitives(primitive_type::triangle, command.count, indices + command.firstIndex,
             calls[id].count, 0, id);
+}
+
+kernel void cluster_lights(uint3 id [[thread_position_in_grid]],
+    texture3d<uint, access::write> clusters [[texture(IW_CULL_CLUSTERS)]],
+    constant gpulightbuffer_t &frame [[buffer(IW_CULL_LIGHTS)]],
+    constant float4 *places [[buffer(IW_CULL_PLACES)]])
+{
+    float2 slopes(frame.slopes[0], frame.slopes[1]), tiles(IW_CLUSTERS_X, IW_CLUSTERS_Y);
+    float2 low = (float2(id.xy) / tiles * 2 - 1) * slopes, high = (float2(id.xy + 1) / tiles * 2 - 1) * slopes;
+    float nearest = exp2((float(id.z) - frame.zlogbias) / frame.zlogscale);
+    float farthest = exp2((float(id.z + 1) - frame.zlogbias) / frame.zlogscale);
+    float3 mins(min(low * nearest, low * farthest), nearest), maxs(max(high * nearest, high * farthest), farthest);
+    uint2 mask(0);
+    for (uint i = 0; i < frame.numlights; ++i) {
+        float4 light = places[i];
+        float3 outside = max(max(mins - light.xyz, light.xyz - maxs), 0.0f);
+        if (dot(outside, outside) < light.w * light.w)
+            mask[i >> 5] |= 1u << (i & 31);
+    }
+    clusters.write(uint4(mask, 0, 0), id);
 }

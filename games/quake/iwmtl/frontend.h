@@ -123,6 +123,12 @@ typedef struct {
 
 #include "layout.h"
 
+extern gpulightbuffer_t r_lightbuffer;
+extern int d_lightstylevalue[256];
+extern vec3_t lightcolor;
+void R_AnimateLight(void);
+int R_LightPoint(vec3_t p, float ofs, lightcache_t *cache);
+
 extern lightmap_t *lightmaps;
 extern int lightmap_count, lightmap_width, lightmap_height;
 extern gltexture_t *lightmap_texture;
@@ -135,7 +141,8 @@ void R_BuildBModelMarkBuffers(void);
 
 typedef enum { IW_ALPHA, IW_MULTIPLY } iw_blend;
 typedef enum {
-    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_DRAWS, IW_BATCH, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH
+    IW_VERTICES = 1, IW_INDICES, IW_STORAGE, IW_STREAM, IW_DRAWS, IW_BATCH, IW_TEXTURE, IW_CUBE, IW_ARRAY, IW_COLOR, IW_DEPTH,
+    IW_CLUSTERS
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
 enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
@@ -163,6 +170,7 @@ qboolean IW_ReadRGB(byte *buffer, int width, int height);
 typedef struct {
     unsigned frames, presented, missed, nested, batches, quads, views, clips, blends, live, errors;
     unsigned pipelines, samplers, writes, grown, brushes, batched, encoded;
+    uint32_t clusters;
     size_t streamed;
     qboolean in_frame, in_pass, in_view;
 } iw_stats;
@@ -181,6 +189,8 @@ typedef struct {
     const iw_call *calls;
     const iw_skin *skins;
     iw_cull cull;
+    const gpulightbuffer_t *lights;
+    const float (*places)[4];
 } iw_brushes;
 
 uint32_t IW_Texture(iw_resource type, int width, int height, int layers, int levels);

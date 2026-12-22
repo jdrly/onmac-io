@@ -29,6 +29,8 @@ static iw_instance instances[MAX_VISEDICTS + 1];
 static const entity_t *drawn[MAX_VISEDICTS + 1];
 static iw_call *calls;
 static iw_skin *skins;
+static float places[IW_LIGHTS][4];
+_Static_assert((int)IW_STYLES == MAX_LIGHTSTYLES && (int)IW_LIGHTS == MAX_DLIGHTS, "lights must match the engine");
 
 static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
 {
@@ -104,6 +106,31 @@ static void set_frustum(void)
     MatrixMultiply(r_matviewproj, matrix);
     for (int i = 0; i < 4; ++i)
         frustum_plane(&frustum[i], i / 2, i & 1 ? 1 : -1);
+    r_lightbuffer.slopes[0] = 1 / width;
+    r_lightbuffer.slopes[1] = 1 / height;
+    r_lightbuffer.zlogscale = IW_CLUSTERS_Z / log2f(farthest / nearest);
+    r_lightbuffer.zlogbias = -r_lightbuffer.zlogscale * log2f(nearest);
+}
+
+static void place_lights(void)
+{
+    const vrect_t *rect = &r_refdef.vrect;
+    float across = (float)IW_CLUSTERS_X / rect->width, down = (float)IW_CLUSTERS_Y / rect->height;
+    r_lightbuffer.tiles[0] = across;
+    r_lightbuffer.tiles[1] = -down;
+    r_lightbuffer.tiles[2] = -rect->x * across;
+    r_lightbuffer.tiles[3] = (rect->y + rect->height) * down;
+    VectorCopy(r_origin, r_lightbuffer.origin);
+    R_PushDlights();
+    for (unsigned i = 0; i < r_lightbuffer.numlights; ++i) {
+        const gpulight_t *light = &r_lightbuffer.lights[i];
+        vec3_t offset;
+        VectorSubtract(light->pos, r_origin, offset);
+        places[i][0] = DotProduct(offset, vright);
+        places[i][1] = DotProduct(offset, vup);
+        places[i][2] = DotProduct(offset, vpn);
+        places[i][3] = light->radius;
+    }
 }
 
 static const byte *visible_leafs(const mleaf_t *leaf)
@@ -181,6 +208,7 @@ static void prepare_brushes(const byte *vis, int count)
         .cleared = cl.worldmodel->texofs[TEXTYPE_COUNT], .vis = vis, .vis_size = q_max(cl.worldmodel->numleafs + 7, 8) >> 3,
         .instances = instances, .instance_count = count, .calls = calls, .skins = skins, .call_count = VEC_SIZE(calls),
         .cull = {.oldskyleaf = r_oldskyleaf.value != 0, .framecount = r_framecount},
+        .lights = &r_lightbuffer, .places = places,
     };
     for (int i = 0; i < 4; ++i) {
         VectorCopy(frustum[i].normal, &brushes.cull.planes[i * 4]);
@@ -200,7 +228,9 @@ void R_RenderView(void)
     const mleaf_t *leaf = Mod_PointInLeaf(r_origin, cl.worldmodel);
     V_SetContentsColor(leaf->contents);
     V_CalcBlend();
+    R_AnimateLight();
     set_frustum();
+    place_lights();
 
     int visedicts = cl_numvisedicts;
     const byte *vis = visible_leafs(leaf);

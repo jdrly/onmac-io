@@ -38,7 +38,7 @@ check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] |
 
 checkout() (
     local -a series=($patches/*.patch(N))
-    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch" ]] || die "unexpected patch order"
+    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch" ]] || die "unexpected patch order"
     [[ $(shasum -a 256 <"$series[1]") == "75c085e4bb0f951553323e9566c3903b87e16b62d16f6787b3b410db915cc05b  -" &&
        $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" &&
        $(shasum -a 256 <"$series[3]") == "55dd03e05419239bd9cd9722698f61b019cbe2de4ecbc7af78e3369bf4b59ba0  -" &&
@@ -47,7 +47,8 @@ checkout() (
        $(shasum -a 256 <"$series[6]") == "e9df9a29f94ce25ac3f7332d24ddb985c908ec6740686e7e16c72f0e81a92ee8  -" &&
        $(shasum -a 256 <"$series[7]") == "27e48ca90b6dc11ca093457d26f8fed16787460122faf6522e68e9ddfc160f9d  -" &&
        $(shasum -a 256 <"$series[8]") == "c6480d5ab9f48700d1dce5b88e0f974303c4e720f8ce38b7f5d311aaf7219992  -" &&
-       $(shasum -a 256 <"$series[9]") == "32736d4154237728ffe72cd412712e1fbc9d3fe78a080e58d8111eb8bdd85000  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[9]") == "32736d4154237728ffe72cd412712e1fbc9d3fe78a080e58d8111eb8bdd85000  -" &&
+       $(shasum -a 256 <"$series[10]") == "e5820bc9b55ee928f2ae0bad503b40b7753e8c1096a62d8b422030ac2de41d99  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD
@@ -136,11 +137,12 @@ case ${1:-} in
     video) python3 -B "$root/iwmtl/tests/video.py" "$build" ;;
     resources) python3 -B "$root/iwmtl/tests/resources.py" "$build" ;;
     world) python3 -B "$root/iwmtl/tests/world.py" "$build" ;;
+    lights) python3 -B "$root/iwmtl/tests/lights.py" "$build" ;;
     cull) python3 -B "$root/iwmtl/tests/cull.py" "$build" ;;
     shaders) python3 "$root/iwmtl/tests/shaders.py" "$build" ;;
     audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
     licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|shaders|audit|licenses|source|test" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|lights|shaders|audit|licenses|source|test" ;;
 esac
