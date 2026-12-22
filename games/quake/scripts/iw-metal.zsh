@@ -136,6 +136,52 @@ compile_client() {
     print -r -- "ironwail $tag (${pin[1,8]}), SDL2 ${${archives[3]:t:r:r}#SDL2-}, iwmtl $(git -C "$root" rev-parse --short HEAD)" >"$build/VERSION"
 }
 
+owner() {
+    local results=${IW_OWNER:-$root/work/owner.txt} name what line
+    local -i pending=0
+    if (( $# )); then
+        [[ $# == 3 && $2 == (pass|fail) && -n $3 ]] || die "usage: iw-metal.zsh owner [<check> pass|fail <versions and notes>]"
+        cut -d' ' -f1 "$root/iwmtl/owner.txt" | grep -Fxq -- "$1" || die "unknown owner check $1"
+        mkdir -p "${results:h}"
+        print -r -- "$1 $2 $(date +%F) ${3//[$'\n'|]/ }" >>"$results"
+    fi
+    print "### Owner checks\n| Check | Result | Details |\n|---|---|---|"
+    while read -r name what; do
+        line=$([[ ! -f $results ]] || sed -n "s/^$name //p" "$results" | tail -1)
+        [[ $line == pass\ * ]] || pending+=1
+        print -r -- "| $name | ${${line%% *}:-pending} | ${${line#* }:-$what} |"
+    done <"$root/iwmtl/owner.txt"
+    (( ! pending )) || { print "\n$pending owner checks have not passed."; return 1; }
+}
+
+verify() {
+    local platform=linux here="null renderer (Linux)" other="GPU (macOS)" logs=$work/verify milestone on when probe
+    local -a probes run rows
+    local -i failed=0
+    [[ $OSTYPE != darwin* ]] || { platform=macos; here="GPU (macOS)"; other="null renderer (Linux)"; }
+    while read -r milestone on when probe; do
+        [[ $on != $platform || $probe != iw-* ]] || probes+=($probe)
+    done <"$root/scripts/q1-ci-probes.txt"
+    mkdir -p "$logs"
+    for probe in $probes quakeworld; do
+        run=("$root/scripts/iw-metal.zsh" "${probe#iw-}")
+        [[ $probe != quakeworld ]] || run=("$root/scripts/q1-metal.zsh" verify)
+        SECONDS=0
+        if zsh $run >"$logs/$probe.log" 2>&1 </dev/null; then
+            rows+=("| $probe | pass | $SECONDS |")
+        else
+            rows+=("| $probe | FAIL, see $logs/$probe.log | $SECONDS |")
+            failed+=1
+        fi
+        print -ru2 -- "$rows[-1]"
+    done
+    print "### Results on the $here\n| Check | Result | Seconds |\n|---|---|---|"
+    print -rl -- $rows
+    print "\n### Results on the $other\nNot run on this machine.\n"
+    owner || true
+    (( ! failed ))
+}
+
 case ${1:-} in
     fetch) fetch ;;
     build) compile_client ;;
@@ -154,10 +200,13 @@ case ${1:-} in
     blend) python3 -B "$root/iwmtl/tests/blend.py" "$build" ;;
     gui) python3 -B "$root/iwmtl/tests/gui.py" "$build" ;;
     post) python3 -B "$root/iwmtl/tests/post.py" "$build" ;;
+    session) python3 -B "$root/iwmtl/tests/session.py" "$build" "${@:2}" ;;
+    owner) owner "${@:2}" ;;
+    verify) verify ;;
     shaders) python3 "$root/iwmtl/tests/shaders.py" "$build" ;;
     audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
     licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|post|shaders|audit|licenses|source|test" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|post|session [app]|shaders|audit|licenses|source|test|verify|owner [<check> pass|fail <notes>]" ;;
 esac

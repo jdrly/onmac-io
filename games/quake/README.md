@@ -75,6 +75,8 @@ Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
 Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
 zsh scripts/q1-metal.zsh timedemo
 zsh scripts/q1-metal.zsh restart-test
+zsh scripts/iw-metal.zsh build
+zsh scripts/iw-metal.zsh verify
 ```
 
 Architecture notes, `scripts/q1-metal.zsh verify` scopes, and signed release packaging (`scripts/release/quake-native.zsh`) are documented in [`docs/q1-metal.md`](docs/q1-metal.md).

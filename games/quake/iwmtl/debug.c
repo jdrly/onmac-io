@@ -387,8 +387,15 @@ static void clear_filter(void)
     indexed = false;
 }
 
+static void print_stats(void)
+{
+    Con_SafePrintf("iwstats frames=%u live=%u errors=%u quads=%u brushes=%u models=%u sprites=%u layered=%d\n", iw.frames, iw.live, iw.errors,
+        iw.quads, iw.brushes, iw.models, iw.sprites, iw.layered);
+}
+
 void R_InitDebug(void)
 {
+    Cmd_AddCommand("iwstats", print_stats);
     Cvar_RegisterVariable(&r_showbboxes);
     Cvar_RegisterVariable(&r_showbboxes_think);
     Cvar_RegisterVariable(&r_showbboxes_health);

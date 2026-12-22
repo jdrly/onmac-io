@@ -27,6 +27,9 @@ zsh scripts/iw-metal.zsh post
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
+zsh scripts/iw-metal.zsh session
+zsh scripts/iw-metal.zsh verify
+zsh scripts/iw-metal.zsh owner
 ```
 
 On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the [menus, console and HUD](#menus-console-and-hud), and finish the picture with the [screen effects](#screen-effects-and-captures). I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin, antialiasing, interface, postprocessing and campaign patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
@@ -242,6 +245,28 @@ I verify TLS certificates and never follow a redirect from HTTPS to HTTP. I igno
 
 I test this with `addons` against a server on 127.0.0.1 and install one add-on by typing its name in the Mods menu. No test contacts the real one.
 
+## Integrated session
+
+The checks above test one part each. `session` plays them together in the unmodified `ironwail` executable, or in the one inside an app when I pass its path. I generate the maps, game code, models and music, so it needs no game data.
+
+- It starts in the Scourge of Armagon folder and switches to Dissolution of Eternity, a local mod, a downloaded add-on and back to Quake. Each game must load its own HUD pictures and text.
+- It plays a BSP29, a `2PSB` and a `BSP2` map in a circle, with MDL, MD3 and MD5 models, a sprite, sky, water and both transparency modes. It saves, loads, changes the window size four times with `vid_restart` and plays every music format. A second process then finds the settings and the save.
+- `iwstats` prints the draw and resource counters. I require the exact draws of every scene and its HUD, no renderer errors, and the same number of live resources from the first scene to the last. On macOS I also turn on Metal API validation and check the colors of each model, the water and the wall in a screenshot of every scene.
+
+Only the keyboard can start a download in the Mods menu, so the `addons` test client installs the add-on from a loopback server before `ironwail` plays it.
+
+## Verification and owner checks
+
+`verify` runs every check of [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt) that starts with `iw-` for this machine, then the QuakeWorld suite with `q1-metal.zsh verify`. It keeps the logs in `work/iw-metal/verify` and reports null renderer, GPU and owner results separately. It fails when an automated check fails.
+
+Generated content cannot show that a real campaign looks right or can be finished. [`owner.txt`](owner.txt) lists what I play by hand with my own copies: the six campaigns, add-on downloads from the real server, Arcane Dimensions, Copper and the return to QuakeWorld. I record a result with the versions I played:
+
+```zsh
+zsh scripts/iw-metal.zsh owner copper pass "Copper <version>, app <version>"
+```
+
+The results stay in `work/owner.txt`, outside Git. `owner` prints the table and fails until every check has passed. A pass covers the recorded version only, and I do not claim that other mods work.
+
 ## CI
 
-In CI I require every probe listed for the platform in [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt). Each row holds the milestone, the platform, `always` or `full` (skipped on launcher-only diffs) and the probe name. When a milestone lands a new check, I add its row and end its workflow step with `bash scripts/q1-ci.sh pass <probe> "$SECONDS"`. The job fails when a listed probe has not reported.
+In CI I require every probe listed for the platform in [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt). Each row holds the milestone, the platform, `always` or `full` (skipped on launcher-only diffs) and the probe name. When a milestone lands a new check, I add its row and end its workflow step with `bash scripts/q1-ci.sh pass <probe> "$SECONDS"`. The job fails when a listed probe has not reported. The macOS job runs `session` on the relocated app. CI has no owner results, so the summary of that job lists every owner check as pending.
