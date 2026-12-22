@@ -196,6 +196,8 @@ enum Q1NativeMain {
     let arguments = CommandLine.arguments
     if let i = arguments.firstIndex(of: "--render"), i + 1 < arguments.count {
       Q1NativeRender.run(into: URL(fileURLWithPath: arguments[i + 1]))
+    } else if let i = arguments.firstIndex(of: "--render-legal"), i + 1 < arguments.count {
+      Q1NativeRender.legal(into: URL(fileURLWithPath: arguments[i + 1]))
     } else if let i = arguments.firstIndex(of: "--drive"), i + 1 < arguments.count {
       Q1NativeDrive.run(mode: arguments[i + 1])
     } else if arguments.contains("--test-handover") {
@@ -212,10 +214,42 @@ enum Q1NativeMain {
 
 @MainActor
 enum Q1NativeRender {
-  static func run(into folder: URL) {
+  private static func prepare(_ folder: URL) {
     NSApplication.shared.setActivationPolicy(.prohibited)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     guard Kit.registerFonts() else { fail("the display face (\(Kit.displayFont)) is not in \(Kit.resources.path)/Fonts") }
+  }
+
+  private static func write(_ view: Q1NativeOnboardingWindow, to file: URL) {
+    KitPicture.write(
+      view.frame(
+        width: LauncherShellMetrics.referenceWidth,
+        height: LauncherShellMetrics.referenceHeight
+      ),
+      background: LauncherProfile.q1.palette.base,
+      to: file
+    )
+  }
+
+  static func legal(into folder: URL) {
+    prepare(folder)
+    let model = Q1NativeOnboardingModel(
+      status: ["ready": "1", "source": "depot"], choice: .depot, phase: .choices, steamApp: .running, openedOn: .depot
+    )
+    func draw(_ name: String, _ navigation: LauncherNavigationState) {
+      write(Q1NativeOnboardingWindow(model: model, navigation: navigation), to: folder.appendingPathComponent("\(name).png"))
+    }
+    draw("engines", LauncherNavigationState(activeDrawer: .settings, selectedSettingsTabID: "game"))
+    draw("notices", LauncherNavigationState(activeDrawer: .legal))
+    Q1NativeBundleMetadata.engineVersions.forEach { print("engine \($0)") }
+    for notice in Q1NativeBundleMetadata.legalModel.notices {
+      draw("notice-\(notice.id)", LauncherNavigationState(activeDrawer: .legal, selectedLicenseID: notice.id))
+      print("notice \(notice.body)")
+    }
+  }
+
+  static func run(into folder: URL) {
+    prepare(folder)
 
     let q1Game = "~/Library/Application Support/Quakes on Mac/games/quake-metal/game"
     let homeCfg = "\(q1Game)/ezquake/configs"
@@ -425,14 +459,7 @@ enum Q1NativeRender {
     ]
 
     for (name, view) in states {
-      KitPicture.write(
-        view.frame(
-          width: LauncherShellMetrics.referenceWidth,
-          height: LauncherShellMetrics.referenceHeight
-        ),
-        background: LauncherProfile.q1.palette.base,
-        to: folder.appendingPathComponent("\(name).png")
-      )
+      write(view, to: folder.appendingPathComponent("\(name).png"))
     }
     print("rendered \(states.count) pictures into \(folder.path)")
   }
