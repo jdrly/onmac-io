@@ -21,12 +21,13 @@ zsh scripts/iw-metal.zsh lights
 zsh scripts/iw-metal.zsh sky
 zsh scripts/iw-metal.zsh models
 zsh scripts/iw-metal.zsh skeletons
+zsh scripts/iw-metal.zsh blend
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids) and [MDL, MD3 and MD5 models](#models) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton and MD5 skin patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin and antialiasing patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -38,7 +39,7 @@ I generate a temporary PAK with a sprite and a triangle. Only the test clients c
 
 - Up to three frames are in flight. I wait only for the submission that last used the slot I am about to reuse.
 - I free a released resource once the last frame that used it has finished. A resize or `vid_restart` replaces the color and depth targets this way and never waits for the GPU to go idle. The window, Metal view, device and pipelines survive a restart.
-- I draw into one `RGB10A2Unorm` target and one `Depth32Float_Stencil8` target with reversed depth, at the window's size in pixels, and scale the result to the drawable. If no drawable is available, I still submit the frame and count it as missed.
+- I draw into one `RGB10A2Unorm` target and one `Depth32Float_Stencil8` target with reversed depth, at the window's size in pixels, and scale the result to the drawable. [Transparency](#transparency) and antialiasing add targets that live only in tile memory. If no drawable is available, I still submit the frame and count it as missed.
 - Printing to the console while a frame is open makes the engine ask for another one. I refuse that nested frame. If an error leaves a frame early, I submit it without presenting.
 
 I compile [`shaders/`](shaders) into `iwmtl.metallib` during the build and never at run time. The engine loads it from its resource directory, which is the executable's own directory outside an app bundle. [`shaders.h`](shaders.h) lists every entry point and the layouts C shares with Metal.
@@ -53,7 +54,7 @@ The patched `gl_texmgr.c` converts and names the engine's images as before and h
 - I build mipmaps on the CPU, for cube maps and arrays too, and average odd sizes row by row. Upstream skews images with an odd width.
 - An empty upload becomes one opaque black texel. If the source file of a reload is gone or cut short, I keep the texture I have.
 - I create a sampler when a texture first asks for its combination of filter, wrap mode and anisotropy, and share it from then on. I apply `gl_lodbias` in the shader because a Metal sampler cannot hold it before macOS 26.
-- I build all pipelines and depth states at launch and none while drawing.
+- I build all pipelines and depth states at launch and none while drawing. Changing `vid_fsaa` builds the pipelines again for the new sample count, on all cores.
 - Each frame in flight streams its vertices into its own buffer, which starts at 1 MiB and is replaced by a larger one when a frame needs more.
 - I do not support compressed textures. `gl_compress_textures 1` prints a message and returns to `0`, the default.
 
@@ -69,7 +70,7 @@ The patched `r_brush.c` packs the lightmaps and builds one vertex and one index 
 - Loading a map clears the static entities' leaf lists and replaces all buffers. The old ones live until the last frame that used them has finished.
 - The loader writes the index, surface, mark and command buffers in place instead of filling a copy first.
 - I add a texture's glowing texels on top of the lit image, for cutouts too.
-- I do not draw the solid parts of translucent entities yet, and I ignore `r_scale`.
+- I ignore `r_scale`.
 
 I test this with `world`. [`bsp.py`](tests/bsp.py) generates a room, a map with more than 65,536 vertices and 26 broken variants in each format, and the host loop loads and unloads them. I trace rays through the generated geometry to predict the color and depth of sampled pixels: winding, culling, draw order, atlas seams, light styles, fullbright texels, cutouts and turned submodels. On macOS I compare the pixels of the off-screen frame with Metal API validation on. On Linux I compare every uploaded vertex, index, luxel, mark and command, and rasterize the recorded draws in Python to compare the same pixels.
 
@@ -86,7 +87,7 @@ The CPU never reads a count back. The kernels and the vertex stage of all frames
 - I cull entities against the frustum on the CPU. Entities that share a model and an animation frame become one instanced call per texture.
 - `r_novis` and `r_oldskyleaf` work as upstream. Near water I also use the leaves on the other side of the surface.
 - The world's mark list can name faces of other submodels in a crafted map. I drop those marks while loading, because their triangles would overflow another texture's index range.
-- `gather_batch` replaces the last step in a second path. It encodes the calls into a Metal indirect command buffer, so the CPU submits at most one command each for the opaque calls, the cutouts, the sky, the opaque liquids and the translucent liquids. Textures and samplers come from an argument buffer, which needs argument buffers tier 2.
+- `gather_batch` replaces the last step in a second path. It encodes the calls into a Metal indirect command buffer, so the CPU submits one command per pass instead of one per call. Textures and samplers come from an argument buffer, which needs argument buffers tier 2.
 - I keep the batched path off and without a setting until measurements on a real GPU show that it is faster. The tests draw every view with both.
 
 I test this with `cull`. [`cull.py`](tests/cull.py) works out in Python which faces each view must draw: leaf visibility, water boundaries, sky leaves, `r_novis`, maps without visibility data, views that see nothing, and standing and moving submodels. I compare the counts, triangles, materials and instances of both paths with that, and on macOS also the color and depth of every pixel between the paths. I then draw a scene with 368 calls and print how many commands each path encodes and, on macOS, the CPU and GPU time per frame. `test` runs the same kernels on Linux with stale frame counters, zero calls, buffer growth and invalid input.
@@ -114,7 +115,7 @@ The patched `gl_sky.c` loads the sky textures, skyboxes and wind settings, and `
 - Fog depends on the distance from the eye and fades over the time the `fog` command gives, also from the middle of another fade. It covers walls and liquids, and `r_skyfog` or the `skyfog` key sets how much it covers the sky.
 - Liquids warp in the fragment stage. A map with lit liquids lights them like walls unless `r_litwater` is `0`.
 - Water, lava, slime and teleporters each take their alpha from the entity, the worldspawn key or `r_wateralpha`, `r_lavaalpha`, `r_slimealpha` and `r_telealpha`. I draw opaque liquids with depth writes, and then translucent ones blended without them.
-- Overlapping translucent liquids blend in draw order, because I do not sort them yet.
+- [Transparency](#transparency) covers liquids that overlap.
 - I leave out the screen distortion under water.
 
 I test this with `sky`: all three kinds of sky in six directions, wind at fixed times, missing images, switches between skies and maps, sky brushes that move, fog fades, opaque and translucent liquids from above and below, turned and sunken liquid entities, a resize and both draw paths. Python predicts color, depth and stencil of sampled pixels, and I compare 77 more with fixed values. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time for each kind of sky and for lit liquids.
@@ -129,7 +130,7 @@ The patched `gl_mesh.c` packs every pose of an MDL or MD3 model into one vertex 
 - I check every offset, count and index of both formats. A broken MDL prints an error and returns to the console, except for the header limits where upstream quits.
 - Players keep their shirt and pants colors when a model is reloaded, and I never merge recolored players into one draw.
 - Upstream misplaces the later surfaces of an MD3 file when an earlier one has unused vertices. I fixed that.
-- Overlapping translucent models blend in draw order, because I do not sort them yet.
+- [Transparency](#transparency) covers models that overlap.
 
 I test this with `models`. [`models.py`](tests/models.py) generates MDL and MD3 pairs and predicts the color and depth of sampled pixels: keyframes, blended poses and movement, frame and skin groups, alpha-tested edges, translucent skins and entities, fog, dynamic light, recolored players, and the weapon at several fields of view. I also compare the bounds, poses, skins, flags and source directory of loaded models, repeat replacement switches, cache flushes and a `vid_restart` with a stable resource count, switch to a second game directory, and load 23 broken files. MD5 models go through the same checks in their bind pose, at two keys and halfway between them, and again after a `vid_restart` and a mod switch. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time with no models, with 120 MDL and MD3 models and with 120 MD5 models. A color may differ by 3 of 255 and a depth by 0.1%. `test` draws with stale handles and invalid ranges on Linux.
 
@@ -149,6 +150,26 @@ The patched `gl_model.c` loads `.md5mesh` and `.md5anim` replacements the way [v
 - A model can have 256 joints, 256 surfaces and 1024 poses. If a count, index, parent or number in either file is wrong, I print a warning and draw the original model.
 
 I test this with `skeletons`. [`skeletons.py`](tests/skeletons.py) generates an ogre with joints missing from its animation, reordered names, sparse channels, a turned bind pose and vertices with 1 to 12 influences. It works out every joint matrix, weight, animated normal and position in Python and compares them with the uploaded buffers on Linux and with the output of `skin.h` on the GPU on macOS. Positions may differ by 0.001 units and normals by 0.02. It also checks that a bind pose leaves the normals alone, and checks a small hinge against coordinates I worked out by hand. It also switches, flushes and reloads replacements with a stable resource count, prefers MD3 or MD5 files as set, switches to a second game directory, and loads broken files that must fall back to the MDL.
+
+## Sprites, particles and lines
+
+[`effects.c`](effects.c) builds the sprites and particles of a frame and [`debug.c`](debug.c) the lines, and each kind streams into the frame's buffer.
+
+- I draw sprites after the solid models. All five orientations, timed and angled frame groups and entity scale work as upstream. Sprites that share a frame become one draw. An oriented sprite gets a depth bias toward the eye, so it can lie on a wall. As upstream, a sprite ignores its entity's alpha.
+- A particle is one instance of 16 bytes, and the vertex stage turns it into a square that faces the eye. `r_particles 2` draws opaque squares that write depth, and `r_particles 1` draws round ones with a soft edge as the last translucent pass.
+- `r_showbboxes` with its filters and links, `r_showskel` and `pointfile` draw blended lines after the weapon. Only the point file's lines respect depth.
+- I leave out `r_showtris`.
+
+## Transparency
+
+I draw in this order: solid walls, solid models, sprites, square particles, sky, opaque liquids, models with translucent skins, everything translucent, the weapon, lines. Translucent things test the depth of the scene but never write it. They are liquids, then entities that use brush models, then models, then round particles.
+
+- `r_oit 1`, the default, blends them in any order. I add each fragment's color to an `RGBA16Float` target with a weight that falls with its distance, and multiply what it lets through into a separate `R8Unorm` target. The fragments mark their pixels with stencil bit 2, and one triangle then resolves the marked pixels onto the scene and clears the mark. Bit 1 belongs to the sky faces and stays as it is.
+- Both targets, and all targets of an antialiased frame before its resolve, are memoryless. The resolve reads them inside the same render pass, so they never reach memory. A frame with nothing translucent in view uses none of this.
+- `r_oit 0` blends in draw order. `r_alphasort 1`, the default, first sorts brush entities and models each from far to near by the distance to their bounds. `r_alphasort 0` keeps the entity order. As upstream, I sort neither the liquids of the world nor particles.
+- `vid_fsaa` takes up to 4 samples, or fewer if the GPU cannot do that many. The resolve runs per sample, so the edges of overlapping translucent things are smooth too. I leave out upstream's full mode, `vid_fsaamode 1`, which shades every sample.
+
+I test this with `blend`. [`blend.py`](tests/blend.py) overlaps liquids, brush entities, cutouts, models, sprites and particles in all three modes and predicts color, depth and stencil of sampled pixels, also with fog, a solid or translucent weapon, square or no particles, and entities behind the eye. I draw the scene again with the input order reversed: with `r_oit 1` no pixel may differ by more than 2 of 255, sorted entities must look the same, and unsorted ones must not. A frame that follows a translucent one and has nothing translucent itself must show the plain scene. With 2 and 4 samples I predict each sample of the pixels where edges overlap and compare their average, also after a resize. On Linux I compare the exact pass order, blend factors and depth and stencil rules, and on macOS the pixels of both draw paths. I check every orientation and frame group of sprites, the lines of every filter and link setting, and print the frame time sorted, weighted and with 4 samples. `test` covers calls in the wrong order and empty work.
 
 ## Managed profiles
 

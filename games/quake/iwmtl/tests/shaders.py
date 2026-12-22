@@ -14,7 +14,7 @@ renderer = "".join(path.read_text() for path in iwmtl.glob("*.m"))
 def drift(header, shaders, renderer):
     manifest = re.findall(r"^ {4}X\((\w+), (\w+)\)", header, re.MULTILINE)
     entries = re.findall(r"^(vertex|fragment|kernel)\s+\w+\s+(\w+)\(", shaders, re.MULTILINE)
-    used = re.findall(r'newFunctionWithName:@"(\w+)"', renderer)
+    used = re.findall(r'(?:newFunctionWithName:|shader\(library, )@"(\w+)"', renderer)
     return (not manifest or sorted(manifest) != sorted((name, stage.capitalize()) for stage, name in entries)
             or sorted(used) != sorted(name for name, _ in manifest))
 

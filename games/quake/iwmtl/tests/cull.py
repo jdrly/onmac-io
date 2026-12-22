@@ -11,6 +11,7 @@ import tempfile
 
 from bsp import BSP2, BSP29, Face, Map, cube, dot, rect, sub
 from fixture import assets, colormap, pak, progs
+from oracle import CUTOUT, LAYERED_SKY, SOLID as OPAQUE, WATER
 
 
 darwin = sys.platform == "darwin"
@@ -199,7 +200,7 @@ def check(name, shot, level, novis, oldsky, statics):
 
 
 def kind(title):
-    return 1 if title[0] == "{" else 2 if title.startswith("sky") else 3 if title[0] == "*" else 0
+    return CUTOUT if title[0] == "{" else LAYERED_SKY if title.startswith("sky") else WATER if title[0] == "*" else OPAQUE
 
 
 def check_draws(name, draws, commands, titles, pairs, statics):

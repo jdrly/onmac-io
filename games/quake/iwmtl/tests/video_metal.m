@@ -70,7 +70,7 @@ qboolean check_pixels(void)
         .instances = &instance, .instance_count = 1, .calls = &call, .skins = &(iw_skin){image}, .call_count = 1,
         .lights = &lights,
     });
-    IW_BeginView(&rect, identity);
+    IW_BeginView(&rect, identity, &lights, false);
     IW_DrawBrushes(IW_SOLID, 0, 1);
     IW_EndView();
     IW_EndFrame(false);

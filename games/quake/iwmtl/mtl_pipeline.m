@@ -16,53 +16,73 @@ static id<MTLFunction> vertex_function(id<MTLLibrary> library, iw_pipeline which
         return [library newFunctionWithName:@"md5_vertex"];
     case IW_MD5_HEAVY_SOLID: case IW_MD5_HEAVY_CUTOUT: case IW_MD5_HEAVY_BLEND: case IW_MD5_HEAVY_CUTOUT_BLEND:
         return [library newFunctionWithName:@"md5_heavy_vertex"];
-    case IW_SKELETON: return [library newFunctionWithName:@"skeleton_vertex"];
+    case IW_SPRITE: return [library newFunctionWithName:@"sprite_vertex"];
+    case IW_PARTICLE_SQUARE: case IW_PARTICLE_ROUND: return [library newFunctionWithName:@"particle_vertex"];
+    case IW_LINES: return [library newFunctionWithName:@"line_vertex"];
     case IW_GUI_ALPHA: case IW_GUI_MULTIPLY: return [library newFunctionWithName:@"gui_vertex"];
-    case IW_PRESENT: return [library newFunctionWithName:@"present_vertex"];
+    case IW_RESOLVE: case IW_PRESENT: return [library newFunctionWithName:@"present_vertex"];
     default: return [library newFunctionWithName:@"world_vertex"];
     }
 }
 
-static id<MTLFunction> fragment_function(id<MTLLibrary> library, iw_pipeline which)
+static id<MTLFunction> shader(id<MTLLibrary> library, NSString *name, iw_layout layout)
+{
+    MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+    BOOL accumulate = layout == IW_VEILED;
+    NSError *error = nil;
+    [constants setConstantValue:&accumulate type:MTLDataTypeBool atIndex:IW_ACCUMULATE];
+    id<MTLFunction> function = [library newFunctionWithName:name constantValues:constants error:&error];
+    if (!function)
+        fprintf(stderr, "iwmtl: %s: %s\n", name.UTF8String, error.localizedDescription.UTF8String);
+    return function;
+}
+
+static id<MTLFunction> fragment_function(id<MTLLibrary> library, iw_pipeline which, iw_layout layout)
 {
     switch (which) {
-    case IW_WORLD_SOLID: return [library newFunctionWithName:@"world_solid_fragment"];
-    case IW_WORLD_CUTOUT: return [library newFunctionWithName:@"world_cutout_fragment"];
-    case IW_WORLD_LAYERED_SKY: return [library newFunctionWithName:@"layered_sky_fragment"];
-    case IW_WORLD_WATER: case IW_WORLD_WATER_BLEND: return [library newFunctionWithName:@"world_water_fragment"];
-    case IW_WORLD_LIT_WATER: case IW_WORLD_LIT_WATER_BLEND: return [library newFunctionWithName:@"world_lit_water_fragment"];
-    case IW_WORLD_CUBE_SKY: return [library newFunctionWithName:@"cube_sky_fragment"];
-    case IW_WORLD_WINDY_SKY: return [library newFunctionWithName:@"windy_sky_fragment"];
-    case IW_BATCH_SOLID: return [library newFunctionWithName:@"batch_solid_fragment"];
-    case IW_BATCH_CUTOUT: return [library newFunctionWithName:@"batch_cutout_fragment"];
-    case IW_BATCH_LAYERED_SKY: return [library newFunctionWithName:@"batch_layered_sky_fragment"];
-    case IW_BATCH_WATER: case IW_BATCH_WATER_BLEND: return [library newFunctionWithName:@"batch_water_fragment"];
-    case IW_BATCH_LIT_WATER: case IW_BATCH_LIT_WATER_BLEND: return [library newFunctionWithName:@"batch_lit_water_fragment"];
-    case IW_BATCH_CUBE_SKY: return [library newFunctionWithName:@"batch_cube_sky_fragment"];
-    case IW_BATCH_WINDY_SKY: return [library newFunctionWithName:@"batch_windy_sky_fragment"];
-    case IW_SKYBOX: return [library newFunctionWithName:@"skybox_fragment"];
+    case IW_WORLD_SOLID: case IW_WORLD_SOLID_BLEND: return shader(library, @"world_solid_fragment", layout);
+    case IW_WORLD_CUTOUT: case IW_WORLD_CUTOUT_BLEND: return shader(library, @"world_cutout_fragment", layout);
+    case IW_WORLD_LAYERED_SKY: return shader(library, @"layered_sky_fragment", layout);
+    case IW_WORLD_WATER: case IW_WORLD_WATER_BLEND: return shader(library, @"world_water_fragment", layout);
+    case IW_WORLD_LIT_WATER: case IW_WORLD_LIT_WATER_BLEND: return shader(library, @"world_lit_water_fragment", layout);
+    case IW_WORLD_CUBE_SKY: return shader(library, @"cube_sky_fragment", layout);
+    case IW_WORLD_WINDY_SKY: return shader(library, @"windy_sky_fragment", layout);
+    case IW_BATCH_SOLID: case IW_BATCH_SOLID_BLEND: return shader(library, @"batch_solid_fragment", layout);
+    case IW_BATCH_CUTOUT: case IW_BATCH_CUTOUT_BLEND: return shader(library, @"batch_cutout_fragment", layout);
+    case IW_BATCH_LAYERED_SKY: return shader(library, @"batch_layered_sky_fragment", layout);
+    case IW_BATCH_WATER: case IW_BATCH_WATER_BLEND: return shader(library, @"batch_water_fragment", layout);
+    case IW_BATCH_LIT_WATER: case IW_BATCH_LIT_WATER_BLEND: return shader(library, @"batch_lit_water_fragment", layout);
+    case IW_BATCH_CUBE_SKY: return shader(library, @"batch_cube_sky_fragment", layout);
+    case IW_BATCH_WINDY_SKY: return shader(library, @"batch_windy_sky_fragment", layout);
+    case IW_SKYBOX: return shader(library, @"skybox_fragment", layout);
     case IW_MDL_SOLID: case IW_MDL_BLEND: case IW_MD3_SOLID: case IW_MD3_BLEND: case IW_MD5_SOLID: case IW_MD5_BLEND:
     case IW_MD5_HEAVY_SOLID: case IW_MD5_HEAVY_BLEND:
-        return [library newFunctionWithName:@"model_fragment"];
+        return shader(library, @"model_fragment", layout);
     case IW_MDL_CUTOUT: case IW_MDL_CUTOUT_BLEND: case IW_MD3_CUTOUT: case IW_MD3_CUTOUT_BLEND: case IW_MD5_CUTOUT:
     case IW_MD5_CUTOUT_BLEND: case IW_MD5_HEAVY_CUTOUT: case IW_MD5_HEAVY_CUTOUT_BLEND:
-        return [library newFunctionWithName:@"model_cutout_fragment"];
-    case IW_SKELETON: return [library newFunctionWithName:@"skeleton_fragment"];
-    case IW_GUI_ALPHA: case IW_GUI_MULTIPLY: return [library newFunctionWithName:@"gui_fragment"];
-    case IW_PRESENT: return [library newFunctionWithName:@"present_fragment"];
+        return shader(library, @"model_cutout_fragment", layout);
+    case IW_SPRITE: return shader(library, @"sprite_fragment", layout);
+    case IW_PARTICLE_SQUARE: return shader(library, @"square_particle_fragment", layout);
+    case IW_PARTICLE_ROUND: return shader(library, @"round_particle_fragment", layout);
+    case IW_LINES: return shader(library, @"line_fragment", layout);
+    case IW_RESOLVE: return shader(library, @"resolve_fragment", layout);
+    case IW_GUI_ALPHA: case IW_GUI_MULTIPLY: return shader(library, @"gui_fragment", layout);
+    case IW_PRESENT: return shader(library, @"present_fragment", layout);
     default: return nil;
     }
 }
 
-id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which,
+id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which, iw_layout layout, unsigned samples,
     MTLRenderPipelineReflection * __autoreleasing *reflection)
 {
     static NSString *const names[IW_PIPELINES] = {
-        [IW_WORLD_SOLID] = @"world solid", [IW_WORLD_CUTOUT] = @"world cutout", [IW_WORLD_LAYERED_SKY] = @"world layered sky",
+        [IW_WORLD_SOLID] = @"world solid", [IW_WORLD_CUTOUT] = @"world cutout",
+        [IW_WORLD_SOLID_BLEND] = @"world solid blend", [IW_WORLD_CUTOUT_BLEND] = @"world cutout blend", [IW_WORLD_LAYERED_SKY] = @"world layered sky",
         [IW_WORLD_WATER] = @"world water", [IW_WORLD_WATER_BLEND] = @"world water blend",
         [IW_WORLD_LIT_WATER] = @"world lit water", [IW_WORLD_LIT_WATER_BLEND] = @"world lit water blend",
         [IW_WORLD_CUBE_SKY] = @"cube sky", [IW_WORLD_WINDY_SKY] = @"windy sky", [IW_WORLD_SKY_MASK] = @"sky mask",
-        [IW_BATCH_SOLID] = @"batch solid", [IW_BATCH_CUTOUT] = @"batch cutout", [IW_BATCH_LAYERED_SKY] = @"batch layered sky",
+        [IW_BATCH_SOLID] = @"batch solid", [IW_BATCH_CUTOUT] = @"batch cutout",
+        [IW_BATCH_SOLID_BLEND] = @"batch solid blend", [IW_BATCH_CUTOUT_BLEND] = @"batch cutout blend", [IW_BATCH_LAYERED_SKY] = @"batch layered sky",
         [IW_BATCH_WATER] = @"batch water", [IW_BATCH_WATER_BLEND] = @"batch water blend",
         [IW_BATCH_LIT_WATER] = @"batch lit water", [IW_BATCH_LIT_WATER_BLEND] = @"batch lit water blend",
         [IW_BATCH_CUBE_SKY] = @"batch cube sky", [IW_BATCH_WINDY_SKY] = @"batch windy sky",
@@ -72,30 +92,41 @@ id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which
         [IW_MD5_SOLID] = @"md5 solid", [IW_MD5_CUTOUT] = @"md5 cutout", [IW_MD5_BLEND] = @"md5 blend",
         [IW_MD5_CUTOUT_BLEND] = @"md5 cutout blend", [IW_MD5_HEAVY_SOLID] = @"md5 heavy solid",
         [IW_MD5_HEAVY_CUTOUT] = @"md5 heavy cutout", [IW_MD5_HEAVY_BLEND] = @"md5 heavy blend",
-        [IW_MD5_HEAVY_CUTOUT_BLEND] = @"md5 heavy cutout blend", [IW_SKELETON] = @"skeleton",
+        [IW_MD5_HEAVY_CUTOUT_BLEND] = @"md5 heavy cutout blend", [IW_SPRITE] = @"sprite",
+        [IW_PARTICLE_SQUARE] = @"square particle", [IW_PARTICLE_ROUND] = @"round particle", [IW_RESOLVE] = @"resolve", [IW_LINES] = @"lines",
         [IW_SKYBOX] = @"skybox", [IW_GUI_ALPHA] = @"gui alpha", [IW_GUI_MULTIPLY] = @"gui multiply", [IW_PRESENT] = @"present",
     };
+    static NSString *const layouts[IW_LAYOUTS] = {@"plain", @"direct", @"veiled"};
+    static const MTLBlendFactor factors[IW_MIXINGS][2] = {
+        [IW_MIX] = {MTLBlendFactorSourceAlpha, MTLBlendFactorOneMinusSourceAlpha},
+        [IW_SCALE] = {MTLBlendFactorZero, MTLBlendFactorSourceColor}, [IW_SUM] = {MTLBlendFactorOne, MTLBlendFactorOne},
+        [IW_FADE] = {MTLBlendFactorZero, MTLBlendFactorOneMinusSourceColor},
+    };
+    const MTLPixelFormat formats[IW_TARGETS] = {
+        which == IW_PRESENT ? iw_drawable_format : iw_color_format, iw_accum_format, iw_reveal_format,
+    };
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
-    MTLRenderPipelineColorAttachmentDescriptor *color = descriptor.colorAttachments[0];
-    BOOL multiply = which == IW_GUI_MULTIPLY;
-    BOOL model = which >= IW_MDL_SOLID && which <= IW_MD5_HEAVY_CUTOUT_BLEND;
-    descriptor.label = names[which];
+    descriptor.label = [NSString stringWithFormat:@"%@ %@", names[which], layouts[layout]];
     descriptor.vertexFunction = vertex_function(library, which);
-    descriptor.fragmentFunction = fragment_function(library, which);
+    descriptor.fragmentFunction = fragment_function(library, which, layout);
     descriptor.supportIndirectCommandBuffers = which >= IW_WORLD_SKY_MASK && which <= IW_BATCH_WINDY_SKY;
-    color.pixelFormat = which == IW_PRESENT ? iw_drawable_format : iw_color_format;
+    descriptor.rasterSampleCount = which == IW_PRESENT ? 1 : samples;
     if (which != IW_PRESENT)
         descriptor.depthAttachmentPixelFormat = descriptor.stencilAttachmentPixelFormat = iw_depth_format;
-    if (which == IW_WORLD_SKY_MASK)
-        color.writeMask = MTLColorWriteMaskNone;
-    if (which == IW_WORLD_WATER_BLEND || which == IW_WORLD_LIT_WATER_BLEND || which == IW_BATCH_WATER_BLEND ||
-        which == IW_BATCH_LIT_WATER_BLEND || (model && (which - IW_MDL_SOLID) & 2) || which == IW_GUI_ALPHA || multiply) {
+    for (unsigned target = 0; target < (layout == IW_PLAIN ? 1 : IW_TARGETS); ++target) {
+        MTLRenderPipelineColorAttachmentDescriptor *color = descriptor.colorAttachments[target];
+        iw_mixing mixing = IW_Mixing(which, layout, target);
+        color.pixelFormat = formats[target];
+        if (mixing == IW_DISCARD)
+            color.writeMask = MTLColorWriteMaskNone;
+        if (mixing <= IW_REPLACE)
+            continue;
         color.blendingEnabled = YES;
-        color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor =
-            multiply ? MTLBlendFactorZero : MTLBlendFactorSourceAlpha;
-        color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor =
-            multiply ? MTLBlendFactorSourceColor : MTLBlendFactorOneMinusSourceAlpha;
+        color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor = factors[mixing][0];
+        color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor = factors[mixing][1];
     }
+    if (!descriptor.vertexFunction || (!descriptor.fragmentFunction && which != IW_WORLD_SKY_MASK))
+        return nil;
     NSError *error = nil;
     MTLPipelineOption options = reflection ? MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo : 0;
     id<MTLRenderPipelineState> pipeline = [library.device newRenderPipelineStateWithDescriptor:descriptor

@@ -1,0 +1,83 @@
+diff --git a/Quake/gl_texmgr.c b/Quake/gl_texmgr.c
+index 34b3767..431f770 100644
+--- a/Quake/gl_texmgr.c
++++ b/Quake/gl_texmgr.c
+@@ -199,10 +199,8 @@ TexMgr_LodBias_f -- called when gl_lodbias changes
+ static void TexMgr_LodBias_f (cvar_t *var)
+ {
+-	extern cvar_t vid_fsaa, vid_fsaamode;
+-
+ 	lodbias = var->value;
+ 
+ 	if (!q_strcasecmp (var->string, "auto"))
+-		lodbias = Q_log2 (vid_fsaa.value * vid_fsaamode.value) / -2.f;
++		lodbias = 0.f;
+ }
+ 
+diff --git a/Quake/gl_vidsdl.c b/Quake/gl_vidsdl.c
+index 532cb77..fd2084c 100644
+--- a/Quake/gl_vidsdl.c
++++ b/Quake/gl_vidsdl.c
+@@ -635,4 +635,5 @@ qboolean VID_BeginFrame (int *x, int *y, int *width, int *height)
+ 
+ 	TexMgr_ApplySettings ();
++	IW_SetSamples (vid_fsaa.value);
+ 	if (!IW_BeginFrame (vid.width, vid.height))
+ 		return false;
+diff --git a/Quake/menu.c b/Quake/menu.c
+index 71ecd9b..e014d7e 100644
+--- a/Quake/menu.c
++++ b/Quake/menu.c
+@@ -57,5 +57,4 @@ extern cvar_t vid_fullscreen;
+ extern cvar_t vid_borderless;
+ extern cvar_t vid_vsync;
+-extern cvar_t vid_fsaamode;
+ extern cvar_t vid_fsaa;
+ extern cvar_t r_softemu;
+@@ -2808,5 +2807,12 @@ chooses next AA level in order, then updates vid_fsaa cvar
+ static void VID_Menu_ChooseNextAA (int dir)
+ {
+-	Cvar_SetValueQuick (&vid_fsaa, 1);
++	int samples = IW_FitSamples (vid_fsaa.value);
++
++	if (dir < 0)
++		samples <<= 1;
++	else
++		samples >>= 1;
++
++	Cvar_SetValueQuick (&vid_fsaa, CLAMP (1, samples, (int)IW_FitSamples (IW_MAX_SAMPLES)));
+ }
+ 
+@@ -3118,5 +3124,4 @@ void M_Menu_Gamepad_f (void)
+ 		item (OPT_RENDERSCALE,			"Render Scale")					\
+ 		item (OPT_FSAA,					"Antialiasing")					\
+-		item (OPT_FSAA_MODE,			"AA Mode")						\
+ 		item (SPACER,					"")								\
+ 		item (OPT_ALPHAMODE,			"Transparency")					\
+@@ -3795,7 +3800,4 @@ void M_AdjustSliders (int dir)
+ 		VID_Menu_ChooseNextAA (-dir);
+ 		break;
+-	case OPT_FSAA_MODE:
+-		Cbuf_AddText ("toggle vid_fsaamode\n");
+-		break;
+ 	case OPT_RENDERSCALE:
+ 		Cvar_SetValueQuick (&r_scale, CLAMP (1, r_refdef.scale + dir, vid.maxscale));
+@@ -4037,5 +4039,6 @@ qboolean M_SetSliderValue (int option, float f)
+ 		return true;
+ 	case OPT_FSAA:
+-	Cvar_SetValueQuick (&vid_fsaa, 1);
++		f = Exp2f (floor (f * Log2f (IW_FitSamples (IW_MAX_SAMPLES)) + 0.5f));
++		Cvar_SetValueQuick (&vid_fsaa, (int)f);
+ 		return true;
+ 	case OPT_MOUSESPEED:	// mouse speed
+@@ -4409,8 +4412,6 @@ static void M_Options_DrawItem (int y, int item)
+ 		break;
+ 	case OPT_FSAA:
+-	M_DrawSlider (x, y, 0, "Off");
+-		break;
+-	case OPT_FSAA_MODE:
+-		M_Print (x, y, vid_fsaamode.value ? "Full" : "Edges only");
++		r = GetLogFraction (IW_FitSamples (vid_fsaa.value), 1.f, IW_FitSamples (IW_MAX_SAMPLES));
++		M_DrawSlider (x, y, r, vid_fsaa.value > 1.f ? va("%ix", IW_FitSamples (vid_fsaa.value)) : "Off");
+ 		break;
+ 	case OPT_RENDERSCALE:

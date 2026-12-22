@@ -34,7 +34,6 @@ static entity_t *listed[MAX_VISEDICTS];
 static iw_model *models;
 static model_batch *batches;
 static iw_model_call *calls;
-static vec3_t *bones;
 static struct {
     unsigned first, count;
 } ranges[2][IW_MODEL_PASSES];
@@ -42,9 +41,6 @@ static struct {
 static int compare_models(const void *a, const void *b)
 {
     const entity_t *left = *(const entity_t **)a, *right = *(const entity_t **)b;
-    int opaque = ENTALPHA_OPAQUE(right->alpha) - ENTALPHA_OPAQUE(left->alpha);
-    if (opaque)
-        return opaque;
     int cutout = (left->model->flags & MF_HOLEY) - (right->model->flags & MF_HOLEY);
     if (cutout)
         return cutout;
@@ -94,12 +90,11 @@ static void add_skeleton(const aliashdr_t *header, const iw_model *model, const 
         int parent = joints[i].parent;
         if (parent < 0 || joints[parent].parent < 0)
             continue;
-        Vec_Append((void **)&bones, sizeof(*bones), &places[parent], 1);
-        Vec_Append((void **)&bones, sizeof(*bones), &places[i], 1);
+        R_AddLine(places[parent], places[i], 0xffff00ff);
     }
 }
 
-static void add_model(entity_t *entity, unsigned start)
+static void add_model(entity_t *entity, unsigned start, qboolean ordered)
 {
     aliashdr_t *header = Mod_Extradata(entity->model);
     model_batch *last = VEC_SIZE(batches) > start ? &VEC_LAST(batches) : NULL;
@@ -113,7 +108,7 @@ static void add_model(entity_t *entity, unsigned start)
     if (R_CullModelForEntity(entity))
         return;
     if (last && (last->entity->model != entity->model || last->entity->skinnum != entity->skinnum || recolored(last->entity) ||
-        recolored(entity)))
+        recolored(entity) || (ordered && Mod_NextSurface(header))))
         last = NULL;
     if (last) {
         stride = last->stride;
@@ -149,11 +144,11 @@ static void add_model(entity_t *entity, unsigned start)
     VEC_PUSH(models, model);
 }
 
-static unsigned add_models(entity_t **entities, int count)
+static unsigned add_models(entity_t **entities, int count, qboolean ordered)
 {
     unsigned start = VEC_SIZE(batches);
     for (int i = 0; i < count; ++i)
-        add_model(entities[i], start);
+        add_model(entities[i], start, ordered);
     return VEC_SIZE(batches);
 }
 
@@ -198,24 +193,31 @@ static void add_pass(int weapon, iw_model_pass pass, unsigned first, unsigned en
     ranges[weapon][pass].count = VEC_SIZE(calls) - start;
 }
 
+static int list_models(entity_t **list, qboolean opaque)
+{
+    int count = 0;
+    for (int i = 0; i < cl_numvisedicts; ++i) {
+        entity_t *entity = cl_visedicts[i];
+        if (entity->model && entity->model->type == mod_alias && entity->alpha != ENTALPHA_ZERO &&
+            ENTALPHA_OPAQUE(entity->alpha) == opaque)
+            list[count++] = entity;
+    }
+    return count;
+}
+
 void R_PrepareModels(void)
 {
     entity_t *weapon = &cl.viewent;
-    int count = 0, opaque = 0;
     VEC_CLEAR(models);
     VEC_CLEAR(batches);
     VEC_CLEAR(calls);
-    VEC_CLEAR(bones);
-    for (int i = 0; i < cl_numvisedicts; ++i) {
-        entity_t *entity = cl_visedicts[i];
-        if (!entity->model || entity->model->type != mod_alias || entity->alpha == ENTALPHA_ZERO)
-            continue;
-        listed[count++] = entity;
-        opaque += ENTALPHA_OPAQUE(entity->alpha);
-    }
-    qsort(listed, count, sizeof(*listed), compare_models);
-    unsigned solid = add_models(listed, opaque), ghosts = add_models(listed + opaque, count - opaque);
-    unsigned held = add_models(&weapon, weapon_visible()), solid_held = ENTALPHA_OPAQUE(weapon->alpha) ? held : ghosts;
+    int opaque = list_models(listed, true);
+    int count = list_models(listed + opaque, false);
+    qsort(listed, opaque, sizeof(*listed), compare_models);
+    R_SortVeiled(listed + opaque, count, compare_models);
+    unsigned solid = add_models(listed, opaque, false);
+    unsigned ghosts = add_models(listed + opaque, count, R_GetEffectiveAlphaMode() != ALPHAMODE_OIT);
+    unsigned held = add_models(&weapon, weapon_visible(), false), solid_held = ENTALPHA_OPAQUE(weapon->alpha) ? held : ghosts;
     add_pass(0, IW_MODEL_SOLID, 0, solid);
     add_pass(0, IW_MODEL_SHEER, 0, solid);
     add_pass(0, IW_MODEL_GHOST, solid, ghosts);
@@ -223,7 +225,7 @@ void R_PrepareModels(void)
     add_pass(1, IW_MODEL_SHEER, ghosts, solid_held);
     add_pass(1, IW_MODEL_GHOST, solid_held, held);
     if (VEC_SIZE(calls))
-        IW_PrepareModels(models, VEC_SIZE(models), &r_lightbuffer);
+        IW_PrepareModels(models, VEC_SIZE(models));
 }
 
 static void draw_models(int weapon, iw_model_pass pass)
@@ -231,6 +233,8 @@ static void draw_models(int weapon, iw_model_pass pass)
     if (ranges[weapon][pass].count)
         IW_DrawModels(pass, calls + ranges[weapon][pass].first, ranges[weapon][pass].count);
 }
+
+qboolean R_HasGhosts(void) { return ranges[0][IW_MODEL_GHOST].count != 0; }
 
 void R_DrawModels(iw_model_pass pass) { draw_models(0, pass); }
 
@@ -241,10 +245,4 @@ void R_DrawWeapon(void)
     IW_BeginWeapon();
     for (iw_model_pass pass = 0; pass < IW_MODEL_PASSES; ++pass)
         draw_models(1, pass);
-}
-
-void R_DrawSkeletons(void)
-{
-    if (VEC_SIZE(bones))
-        IW_DrawSkeletons(bones, VEC_SIZE(bones));
 }

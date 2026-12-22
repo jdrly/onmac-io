@@ -5,10 +5,13 @@
 id<MTLDevice> metal_device;
 id<MTLTexture> metal_textures[IW_RESOURCES];
 static id<MTLCommandQueue> queue;
-static id<MTLRenderPipelineState> pipelines[IW_PIPELINES];
-typedef enum { DEPTH_TEST, DEPTH_READ, DEPTH_MASK, DEPTH_SKYBOX, DEPTH_IGNORE, DEPTHS } depth_mode;
-static id<MTLDepthStencilState> depths[DEPTHS];
-static depth_mode bound_depth;
+static id<MTLLibrary> library;
+static id<MTLRenderPipelineState> pipelines[IW_LAYOUTS][IW_PIPELINES];
+static id<MTLDepthStencilState> depths[IW_DEPTHS];
+static iw_depth bound_depth;
+static iw_layout current;
+static NSUInteger sample_count;
+static id<MTLTexture> tiles[IW_TARGETS + 1];
 static id<MTLBuffer> buffers[IW_RESOURCES];
 static id<MTLIndirectCommandBuffer> batches[IW_RESOURCES];
 static id<MTLComputePipelineState> kernels[IW_KERNELS];
@@ -50,7 +53,9 @@ _Static_assert(sizeof(bmodel_draw_indirect_t) == sizeof(MTLDrawIndexedPrimitives
 _Static_assert(sizeof(MTLResourceID) == sizeof(uint64_t), "gpu_material must match MSL");
 _Static_assert(sizeof(gpulightbuffer_t) == 2404 && offsetof(gpulightbuffer_t, lights) == 356 && sizeof(gpulight_t) == 32,
     "gpulightbuffer_t must match MSL");
-_Static_assert((int)IW_WORLD_LAYERED_SKY == IW_LAYERED_SKY && (int)IW_WORLD_WATER == IW_WATER &&
+_Static_assert(sizeof(iw_corner) == 20 && sizeof(iw_point) == 16, "effects must match MSL");
+_Static_assert((int)IW_WORLD_SOLID_BLEND == IW_SOLID_BLEND && (int)IW_WORLD_CUTOUT_BLEND == IW_CUTOUT_BLEND &&
+    (int)IW_WORLD_LAYERED_SKY == IW_LAYERED_SKY && (int)IW_WORLD_WATER == IW_WATER &&
     (int)IW_WORLD_WATER_BLEND == IW_WATER_BLEND && (int)IW_WORLD_LIT_WATER == IW_LIT_WATER &&
     (int)IW_WORLD_LIT_WATER_BLEND == IW_LIT_WATER_BLEND && (int)IW_WORLD_CUBE_SKY == IW_CUBE_SKY &&
     (int)IW_WORLD_WINDY_SKY == IW_WINDY_SKY && (int)IW_WORLD_SKY_MASK == IW_SKY_MASK && (int)IW_BATCH_SOLID == IW_PASSES &&
@@ -68,23 +73,48 @@ void IW_SetVSync(qboolean enabled)
     layer.displaySyncEnabled = enabled;
 }
 
-static id<MTLDepthStencilState> depth_state(depth_mode mode)
+static id<MTLDepthStencilState> depth_state(const iw_depth_rule *rule)
 {
     MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
     MTLStencilDescriptor *stencil = [MTLStencilDescriptor new];
-    if (mode <= DEPTH_MASK) {
-        depth.depthCompareFunction = MTLCompareFunctionGreaterEqual;
-        depth.depthWriteEnabled = mode != DEPTH_READ;
-    }
-    if (mode == DEPTH_MASK)
-        stencil.depthStencilPassOperation = MTLStencilOperationReplace;
-    if (mode == DEPTH_SKYBOX) {
+    depth.depthCompareFunction = rule->test ? MTLCompareFunctionGreaterEqual : MTLCompareFunctionAlways;
+    depth.depthWriteEnabled = rule->write;
+    if (rule->equal) {
         stencil.stencilCompareFunction = MTLCompareFunctionEqual;
-        stencil.writeMask = 0;
+        stencil.readMask = rule->equal;
     }
-    if (mode == DEPTH_MASK || mode == DEPTH_SKYBOX)
+    stencil.writeMask = rule->set | rule->clear;
+    stencil.depthStencilPassOperation = rule->set ? MTLStencilOperationReplace : rule->clear ? MTLStencilOperationZero :
+        MTLStencilOperationKeep;
+    if (rule->equal | rule->set | rule->clear)
         depth.frontFaceStencil = depth.backFaceStencil = stencil;
     return [metal_device newDepthStencilStateWithDescriptor:depth];
+}
+
+qboolean GPU_CanSample(unsigned samples)
+{
+    return [metal_device supportsTextureSampleCount:samples];
+}
+
+void GPU_SetSamples(unsigned samples)
+{
+    @autoreleasepool {
+        sample_count = samples;
+        dispatch_apply(IW_LAYOUTS * IW_PIPELINES, DISPATCH_APPLY_AUTO, ^(size_t i) {
+            iw_layout layout = (iw_layout)(i / IW_PIPELINES);
+            iw_pipeline which = (iw_pipeline)(i % IW_PIPELINES);
+            if (IW_HasLayout(which, layout))
+                pipelines[layout][which] = IW_Pipeline(library, which, layout, samples, NULL);
+        });
+        for (iw_layout layout = 0; layout < IW_LAYOUTS; ++layout)
+            for (iw_pipeline which = 0; which < IW_PIPELINES; ++which) {
+                if (!IW_HasLayout(which, layout))
+                    continue;
+                if (!pipelines[layout][which])
+                    Sys_Error("iwmtl: could not create a render pipeline");
+                ++iw.pipelines;
+            }
+    }
 }
 
 void GPU_Init(SDL_Window *window)
@@ -98,18 +128,15 @@ void GPU_Init(SDL_Window *window)
         const char *path = va("%siwmtl.metallib", directory ? directory : "");
         SDL_free(directory);
         NSError *error = nil;
-        id<MTLLibrary> library = [metal_device newLibraryWithURL:[NSURL fileURLWithPath:@(path)] error:&error];
+        library = [metal_device newLibraryWithURL:[NSURL fileURLWithPath:@(path)] error:&error];
         if (!library)
             Sys_Error("iwmtl: could not load %s: %s", path, error.localizedDescription.UTF8String);
-        for (iw_pipeline which = 0; which < IW_PIPELINES; ++which, ++iw.pipelines)
-            if (!(pipelines[which] = IW_Pipeline(library, which, NULL)))
-                Sys_Error("iwmtl: could not create a render pipeline");
         for (iw_kernel which = 0; which < IW_KERNELS; ++which, ++iw.pipelines)
             if (!(kernels[which] = IW_Kernel(library, which, NULL)))
                 Sys_Error("iwmtl: could not create a compute pipeline");
         culled = [metal_device newFence];
-        for (depth_mode mode = 0; mode < DEPTHS; ++mode)
-            depths[mode] = depth_state(mode);
+        for (iw_depth mode = 0; mode < IW_DEPTHS; ++mode)
+            depths[mode] = depth_state(&iw_depth_rules[mode]);
         if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_METAL))
             return;
         view = SDL_Metal_CreateView(window);
@@ -128,16 +155,20 @@ void GPU_Shutdown(void)
         layer = nil;
         SDL_Metal_DestroyView(view);
         view = NULL;
-        for (iw_pipeline which = 0; which < IW_PIPELINES; ++which)
-            pipelines[which] = nil;
+        for (iw_layout layout = 0; layout < IW_LAYOUTS; ++layout)
+            for (iw_pipeline which = 0; which < IW_PIPELINES; ++which)
+                pipelines[layout][which] = nil;
+        for (unsigned i = 0; i < Q_COUNTOF(tiles); ++i)
+            tiles[i] = nil;
         for (unsigned key = 0; key < IW_SAMPLERS; ++key)
             samplers[key] = nil;
         for (iw_kernel which = 0; which < IW_KERNELS; ++which)
             kernels[which] = nil;
         culled = nil;
         fenced = false;
-        for (depth_mode mode = 0; mode < DEPTHS; ++mode)
+        for (iw_depth mode = 0; mode < IW_DEPTHS; ++mode)
             depths[mode] = nil;
+        library = nil;
         queue = nil;
         metal_device = nil;
     }
@@ -361,40 +392,76 @@ void GPU_PrepareBrushes(const gpu_brushes *b)
     }
 }
 
-void GPU_BeginPass(unsigned color, unsigned depth)
+static id<MTLTexture> tile(unsigned slot, MTLPixelFormat format)
+{
+    id<MTLTexture> texture = tiles[slot];
+    if (texture && texture.width == scene_color.width && texture.height == scene_color.height && texture.sampleCount == sample_count)
+        return texture;
+    MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:scene_color.width
+        height:scene_color.height mipmapped:NO];
+    descriptor.textureType = sample_count > 1 ? MTLTextureType2DMultisample : MTLTextureType2D;
+    descriptor.sampleCount = sample_count;
+    descriptor.storageMode = MTLStorageModeMemoryless;
+    descriptor.usage = MTLTextureUsageRenderTarget;
+    if (!(tiles[slot] = [metal_device newTextureWithDescriptor:descriptor]))
+        Sys_Error("iwmtl: could not create a tile target");
+    return tiles[slot];
+}
+
+static void attach(MTLRenderPassAttachmentDescriptor *attachment, id<MTLTexture> texture, qboolean store)
+{
+    attachment.texture = texture;
+    attachment.loadAction = MTLLoadActionClear;
+    attachment.storeAction = store ? MTLStoreActionStore : MTLStoreActionDontCare;
+}
+
+void GPU_BeginPass(unsigned color, unsigned depth, qboolean layered)
 {
     @autoreleasepool {
         scene_color = metal_textures[color];
         scene_depth = metal_textures[depth];
         MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
-        pass.colorAttachments[0].texture = scene_color;
-        pass.colorAttachments[0].loadAction = MTLLoadActionClear;
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 1, 1);
-        pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-        pass.depthAttachment.texture = scene_depth;
-        pass.depthAttachment.loadAction = MTLLoadActionClear;
+        qboolean multisampled = sample_count > 1;
+        id<MTLTexture> deep = multisampled ? tile(IW_TARGETS, iw_depth_format) : scene_depth;
+        attach(pass.colorAttachments[IW_COLOR_TARGET], multisampled ? tile(IW_COLOR_TARGET, iw_color_format) : scene_color, true);
+        pass.colorAttachments[IW_COLOR_TARGET].clearColor = MTLClearColorMake(0, 0, 1, 1);
+        if (multisampled) {
+            pass.colorAttachments[IW_COLOR_TARGET].resolveTexture = scene_color;
+            pass.colorAttachments[IW_COLOR_TARGET].storeAction = MTLStoreActionMultisampleResolve;
+        }
+        attach(pass.depthAttachment, deep, metal_store_depth && !multisampled);
+        attach(pass.stencilAttachment, deep, metal_store_depth && !multisampled);
         pass.depthAttachment.clearDepth = 0;
-        pass.depthAttachment.storeAction = metal_store_depth ? MTLStoreActionStore : MTLStoreActionDontCare;
-        pass.stencilAttachment.texture = scene_depth;
-        pass.stencilAttachment.loadAction = MTLLoadActionClear;
-        pass.stencilAttachment.storeAction = metal_store_depth ? MTLStoreActionStore : MTLStoreActionDontCare;
+        if (layered) {
+            attach(pass.colorAttachments[IW_ACCUM_TARGET], tile(IW_ACCUM_TARGET, iw_accum_format), false);
+            attach(pass.colorAttachments[IW_REVEAL_TARGET], tile(IW_REVEAL_TARGET, iw_reveal_format), false);
+            pass.colorAttachments[IW_ACCUM_TARGET].clearColor = MTLClearColorMake(0, 0, 0, 0);
+            pass.colorAttachments[IW_REVEAL_TARGET].clearColor = MTLClearColorMake(1, 1, 1, 1);
+        }
         encoder = [commands renderCommandEncoderWithDescriptor:pass];
         if (culled_stages)
             [encoder waitForFence:culled beforeStages:culled_stages];
+        current = layered ? IW_DIRECT : IW_PLAIN;
         bound = IW_PIPELINES;
         bound_texture = bound_glow = IW_RESOURCES;
         bound_sampler = IW_SAMPLERS;
-        bound_depth = DEPTHS;
+        bound_depth = IW_DEPTHS;
         bound_poses = bound_verts = IW_RESOURCES;
         bound_shine = ~0u;
         bound_cull = MTLCullModeNone;
-        [encoder setStencilReferenceValue:1];
+        [encoder setStencilReferenceValue:IW_STENCIL_REFERENCE];
         [encoder setFrontFacingWinding:MTLWindingClockwise];
         [encoder setFragmentBytes:&gl_texfilter.lodbias length:sizeof(gl_texfilter.lodbias) atIndex:IW_LODBIAS];
     }
 }
 
-static void bind_depth(depth_mode mode)
+static void bind_layout(iw_layout layout)
+{
+    current = layout;
+    bound = IW_PIPELINES;
+}
+
+static void bind_depth(iw_depth mode)
 {
     if (mode != bound_depth)
         [encoder setDepthStencilState:depths[bound_depth = mode]];
@@ -412,24 +479,15 @@ static void bind_glow(unsigned texture)
         [encoder setFragmentTexture:metal_textures[bound_glow = texture] atIndex:IW_WORLD_GLOW];
 }
 
-static void bind_pipeline(iw_pipeline which)
+static void bind_pipeline(iw_pipeline which, iw_depth depth)
 {
-    static const byte modes[IW_PIPELINES] = {
-        [IW_WORLD_WATER_BLEND] = DEPTH_READ, [IW_WORLD_LIT_WATER_BLEND] = DEPTH_READ, [IW_BATCH_WATER_BLEND] = DEPTH_READ,
-        [IW_BATCH_LIT_WATER_BLEND] = DEPTH_READ, [IW_WORLD_SKY_MASK] = DEPTH_MASK, [IW_SKYBOX] = DEPTH_SKYBOX,
-        [IW_MDL_SOLID ... IW_MD5_HEAVY_CUTOUT_BLEND] = DEPTHS, [IW_SKELETON] = DEPTH_IGNORE, [IW_GUI_ALPHA] = DEPTH_IGNORE,
-        [IW_GUI_MULTIPLY] = DEPTH_IGNORE,
-    };
-    if (which == bound)
-        return;
-    [encoder setRenderPipelineState:pipelines[bound = which]];
-    if (modes[which] != DEPTHS)
-        bind_depth(modes[which]);
+    if (which != bound)
+        [encoder setRenderPipelineState:pipelines[current][bound = which]];
+    bind_depth(depth);
 }
 
-static void bind_image(iw_pipeline which, unsigned texture, unsigned sampler)
+static void bind_image(unsigned texture, unsigned sampler)
 {
-    bind_pipeline(which);
     if (texture != bound_texture)
         [encoder setFragmentTexture:metal_textures[bound_texture = texture] atIndex:IW_IMAGE_TEXTURE];
     if (sampler != bound_sampler)
@@ -471,7 +529,9 @@ void GPU_BindBrushes(const gpu_brushes *b)
 
 void GPU_DrawBrush(const gpu_brushes *b, unsigned call, const gpu_skin *skin, iw_pass pass)
 {
-    bind_image((iw_pipeline)pass, skin->image, skin->sampler);
+    iw_pipeline which = IW_BrushPipeline(pass, false);
+    bind_pipeline(which, IW_DepthMode(which, current));
+    bind_image(skin->image, skin->sampler);
     bind_glow(skin->glow);
     bind_cull(MTLCullModeBack);
     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexType:MTLIndexTypeUInt32
@@ -481,16 +541,18 @@ void GPU_DrawBrush(const gpu_brushes *b, unsigned call, const gpu_skin *skin, iw
 
 void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, iw_pass pass)
 {
-    bind_pipeline(pass == IW_SKY_MASK ? IW_WORLD_SKY_MASK : IW_BATCH_SOLID + pass);
+    iw_pipeline which = IW_BrushPipeline(pass, true);
+    bind_pipeline(which, IW_DepthMode(which, current));
     bind_cull(MTLCullModeBack);
     [encoder executeCommandsInBuffer:batches[b->draws] withRange:NSMakeRange(first, count)];
 }
 
 void GPU_DrawSkybox(const gpu_skin faces[6])
 {
+    bind_pipeline(IW_SKYBOX, IW_DepthMode(IW_SKYBOX, current));
     bind_cull(MTLCullModeNone);
     for (unsigned face = 0; face < 6; ++face) {
-        bind_image(IW_SKYBOX, faces[face].image, faces[face].sampler);
+        bind_image(faces[face].image, faces[face].sampler);
         [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:face * 4 vertexCount:4];
     }
 }
@@ -510,9 +572,8 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
 {
     const iw_model_call *call = mesh->call;
     unsigned shine = call->glow != 0;
-    bind_image(IW_MDL_SOLID + call->format * 4 + (pass == IW_MODEL_SOLID ? 0 : 2) + (call->cutout ? 1 : 0), mesh->image,
-        mesh->sampler);
-    bind_depth(pass == IW_MODEL_GHOST ? DEPTH_READ : DEPTH_TEST);
+    bind_pipeline(IW_ModelPipeline(call, pass), IW_ModelDepth(pass, current));
+    bind_image(mesh->image, mesh->sampler);
     bind_cull(pass == IW_MODEL_SOLID ? MTLCullModeBack : MTLCullModeNone);
     bind_glow(mesh->glow);
     if (shine != bound_shine) {
@@ -542,10 +603,50 @@ void GPU_BeginWeapon(void)
     [encoder setViewport:viewport];
 }
 
-void GPU_DrawSkeletons(unsigned stream, size_t points, unsigned count)
+void GPU_BeginVeils(void)
 {
-    bind_pipeline(IW_SKELETON);
-    [encoder setVertexBuffer:buffers[stream] offset:points atIndex:IW_SKELETON_POINTS];
+    bind_layout(IW_VEILED);
+}
+
+void GPU_ResolveVeils(void)
+{
+    bind_layout(IW_DIRECT);
+    bind_pipeline(IW_RESOLVE, IW_DepthMode(IW_RESOLVE, current));
+    bind_cull(MTLCullModeNone);
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+}
+
+void GPU_DrawSprites(unsigned stream, size_t corners, unsigned texture, unsigned sampler, unsigned count, qboolean decal)
+{
+    bind_pipeline(IW_SPRITE, IW_DepthMode(IW_SPRITE, current));
+    bind_image(texture, sampler);
+    bind_cull(MTLCullModeBack);
+    [encoder setVertexBuffer:buffers[stream] offset:corners atIndex:IW_EFFECT_POINTS];
+    if (decal)
+        [encoder setDepthBias:1 slopeScale:1 clamp:0];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count * 6];
+    if (decal)
+        [encoder setDepthBias:0 slopeScale:0 clamp:0];
+}
+
+void GPU_DrawParticles(unsigned stream, size_t points, unsigned count, float size, qboolean round)
+{
+    iw_pipeline which = round ? IW_PARTICLE_ROUND : IW_PARTICLE_SQUARE;
+    bind_pipeline(which, IW_DepthMode(which, current));
+    bind_cull(MTLCullModeNone);
+    [encoder setVertexBuffer:buffers[stream] offset:points atIndex:IW_EFFECT_POINTS];
+    [encoder setVertexBytes:&size length:sizeof(size) atIndex:IW_PARTICLE_SIZE];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:count];
+}
+
+void GPU_DrawLines(unsigned stream, size_t points, unsigned count, qboolean tested)
+{
+    if (viewport.znear) {
+        viewport.znear = 0;
+        [encoder setViewport:viewport];
+    }
+    bind_pipeline(IW_LINES, tested ? IW_DEPTH_READ : IW_DEPTH_IGNORE);
+    [encoder setVertexBuffer:buffers[stream] offset:points atIndex:IW_EFFECT_POINTS];
     [encoder drawPrimitives:MTLPrimitiveTypeLine vertexStart:0 vertexCount:count];
 }
 
@@ -559,7 +660,8 @@ void GPU_EndView(void)
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
 {
-    bind_image(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, texture, sampler);
+    bind_pipeline(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, IW_DEPTH_IGNORE);
+    bind_image(texture, sampler);
     [encoder setVertexBuffer:buffers[stream] offset:offset atIndex:IW_GUI_VERTICES];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:count * 6];
 }
@@ -576,7 +678,7 @@ qboolean GPU_End(unsigned slot, qboolean present)
             pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
             pass.colorAttachments[0].storeAction = MTLStoreActionStore;
             id<MTLRenderCommandEncoder> output = [commands renderCommandEncoderWithDescriptor:pass];
-            [output setRenderPipelineState:pipelines[IW_PRESENT]];
+            [output setRenderPipelineState:pipelines[IW_PLAIN][IW_PRESENT]];
             [output setFragmentTexture:scene_color atIndex:IW_PRESENT_COLOR];
             [output drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
             [output endEncoding];

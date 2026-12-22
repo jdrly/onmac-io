@@ -4,11 +4,10 @@ qboolean use_simd;
 
 refdef_t r_refdef;
 int r_framecount, d_lightstylevalue[256];
-vec3_t r_origin, vpn, vright, vup, *r_pointfile;
+vec3_t r_origin, vpn, vright, vup;
 mplane_t frustum[4];
 float r_matviewproj[16];
 float map_wateralpha, map_lavaalpha, map_telealpha, map_slimealpha, map_fallbackalpha;
-edict_t **bbox_linked;
 
 float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 
@@ -23,6 +22,7 @@ float gl_max_anisotropy = IW_MAX_ANISOTROPY;
 SETTINGS(DEFINE)
 cvar_t gl_overbright_models = {"gl_overbright_models", "1", CVAR_ARCHIVE};
 cvar_t r_lerpmodels = {"r_lerpmodels", "1", CVAR_ARCHIVE}, r_lerpmove = {"r_lerpmove", "1", CVAR_ARCHIVE};
+cvar_t r_oit = {"r_oit", "1", CVAR_ARCHIVE}, r_alphasort = {"r_alphasort", "1", CVAR_ARCHIVE};
 cvar_t r_wateralpha = {"r_wateralpha", "1", CVAR_ARCHIVE};
 cvar_t r_lavaalpha = {"r_lavaalpha", "0"}, r_telealpha = {"r_telealpha", "0"}, r_slimealpha = {"r_slimealpha", "0"};
 
@@ -109,6 +109,8 @@ void R_Init(void)
     Cvar_RegisterVariable(&gl_overbright_models);
     Cvar_RegisterVariable(&r_lerpmodels);
     Cvar_RegisterVariable(&r_lerpmove);
+    Cvar_RegisterVariable(&r_oit);
+    Cvar_RegisterVariable(&r_alphasort);
     for (unsigned i = 0; i < Q_COUNTOF(liquids); ++i) {
         Cvar_RegisterVariable(liquids[i].setting);
         Cvar_SetCallback(liquids[i].setting, set_liquid_alpha);
@@ -116,13 +118,26 @@ void R_Init(void)
     Sky_Init();
     Fog_Init();
     R_InitParticles();
+    R_InitDebug();
 }
 
-static alphamode_t alpha;
-alphamode_t R_GetAlphaMode(void) { return alpha; }
-alphamode_t R_GetEffectiveAlphaMode(void) { return alpha; }
-void R_SetAlphaMode(alphamode_t mode) { alpha = mode; }
-void R_ClearBoundingBoxes(void) { VEC_CLEAR(bbox_linked); }
+alphamode_t R_GetAlphaMode(void)
+{
+    return r_oit.value ? ALPHAMODE_OIT : r_alphasort.value ? ALPHAMODE_SORTED : ALPHAMODE_BASIC;
+}
+
+alphamode_t R_GetEffectiveAlphaMode(void)
+{
+    return map_checks.value ? ALPHAMODE_BASIC : R_GetAlphaMode();
+}
+
+void R_SetAlphaMode(alphamode_t mode)
+{
+    Cvar_SetValueQuick(&r_oit, mode == ALPHAMODE_OIT);
+    if (mode != ALPHAMODE_OIT)
+        Cvar_SetValueQuick(&r_alphasort, mode == ALPHAMODE_SORTED);
+}
+
 void R_NewGame(void) { memset(playertextures, 0, sizeof(playertextures)); }
 
 void R_NewMap(void)
@@ -138,6 +153,9 @@ void R_NewMap(void)
     Sky_NewMap();
     Fog_NewMap();
     read_liquid_alphas();
+    VEC_CLEAR(r_pointfile);
+    if ((developer.value || map_checks.value) && !cl.worldmodel->visdata && COM_FileExists(va("maps/%s.pts", cl.mapname), NULL))
+        Cbuf_AddText("pointfile leak\n");
 }
 
 void R_TranslatePlayerSkin(int player)

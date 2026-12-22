@@ -3,6 +3,7 @@
 
 using namespace metal;
 
+#include "output.h"
 #include "skin.h"
 
 static_assert(sizeof(glvert_t) == 36, "glvert_t must match C");
@@ -14,8 +15,8 @@ static_assert(sizeof(gpulightbuffer_t) == 2404, "gpulightbuffer_t must match C")
 struct world_varyings {
     float4 position [[position]];
     float4 place;
-    float2 uv;
-    float2 light;
+    float2 uv [[centroid_perspective]];
+    float2 light [[centroid_perspective]];
     float4 styles [[flat]];
     float tap [[flat]];
     uint flags [[flat]];
@@ -149,14 +150,6 @@ static float3 lighting(world_varyings in, tangents plane, texture2d<float> light
     return light * 2;
 }
 
-static float3 fog(float3 color, float3 offset, constant gpulightbuffer_t &frame)
-{
-    if (frame.fogdata[3] <= 0)
-        return color;
-    float clear = saturate(exp2(-frame.fogdata[3] * dot(offset, offset)));
-    return mix(float3(frame.fogdata[0], frame.fogdata[1], frame.fogdata[2]), color, clear);
-}
-
 static float2 warp(float2 uv, constant gpulightbuffer_t &frame)
 {
     return uv * 2 + 0.125f * sin(uv.yx * (2 * M_PI_F) + frame.time);
@@ -183,7 +176,7 @@ static float4 cutout(world_varyings in, texture2d<float> image, texture2d<float>
     float3 lit = color.rgb * lighting(in, plane, lightmap, frame, clusters);
     if (in.flags & 4)
         lit += glow.sample(filter, in.uv, bias(lodbias)).rgb;
-    return float4(fog(saturate(lit), in.place.xyz, frame), 1);
+    return float4(fog(saturate(lit), in.place.xyz, frame), in.alpha);
 }
 
 static float4 water(world_varyings in, texture2d<float> image, sampler filter, float lodbias,
@@ -193,7 +186,7 @@ static float4 water(world_varyings in, texture2d<float> image, sampler filter, f
     return float4(fog(color.rgb, in.place.xyz, frame), color.a * in.alpha);
 }
 
-fragment float4 world_solid_fragment(world_varyings in [[stage_in]],
+fragment blended world_solid_fragment(world_varyings in [[stage_in]],
     texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
     texture2d<float> lightmap [[texture(IW_WORLD_LIGHTMAP)]],
@@ -202,10 +195,10 @@ fragment float4 world_solid_fragment(world_varyings in [[stage_in]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return solid(in, in.uv, image, glow, lightmap, filter, lodbias, frame, clusters);
+    return veil(solid(in, in.uv, image, glow, lightmap, filter, lodbias, frame, clusters), in.position);
 }
 
-fragment float4 world_cutout_fragment(world_varyings in [[stage_in]],
+fragment blended world_cutout_fragment(world_varyings in [[stage_in]],
     texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
     texture2d<float> lightmap [[texture(IW_WORLD_LIGHTMAP)]],
@@ -214,39 +207,39 @@ fragment float4 world_cutout_fragment(world_varyings in [[stage_in]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return cutout(in, image, glow, lightmap, filter, lodbias, frame, clusters);
+    return veil(cutout(in, image, glow, lightmap, filter, lodbias, frame, clusters), in.position);
 }
 
-fragment float4 batch_solid_fragment(world_varyings in [[stage_in]],
+fragment blended batch_solid_fragment(world_varyings in [[stage_in]],
     const device material *materials [[buffer(IW_WORLD_MATERIALS)]],
     constant cluster_map &clusters [[buffer(IW_BATCH_CLUSTERS)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device material &m = materials[in.call];
-    return solid(in, in.uv, m.image, m.glow, m.lightmap, m.filter, lodbias, frame, clusters.cells);
+    return veil(solid(in, in.uv, m.image, m.glow, m.lightmap, m.filter, lodbias, frame, clusters.cells), in.position);
 }
 
-fragment float4 batch_cutout_fragment(world_varyings in [[stage_in]],
+fragment blended batch_cutout_fragment(world_varyings in [[stage_in]],
     const device material *materials [[buffer(IW_WORLD_MATERIALS)]],
     constant cluster_map &clusters [[buffer(IW_BATCH_CLUSTERS)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device material &m = materials[in.call];
-    return cutout(in, m.image, m.glow, m.lightmap, m.filter, lodbias, frame, clusters.cells);
+    return veil(cutout(in, m.image, m.glow, m.lightmap, m.filter, lodbias, frame, clusters.cells), in.position);
 }
 
-fragment float4 world_water_fragment(world_varyings in [[stage_in]],
+fragment blended world_water_fragment(world_varyings in [[stage_in]],
     texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return water(in, image, filter, lodbias, frame);
+    return veil(water(in, image, filter, lodbias, frame), in.position);
 }
 
-fragment float4 world_lit_water_fragment(world_varyings in [[stage_in]],
+fragment blended world_lit_water_fragment(world_varyings in [[stage_in]],
     texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
     texture2d<float> lightmap [[texture(IW_WORLD_LIGHTMAP)]],
@@ -255,26 +248,26 @@ fragment float4 world_lit_water_fragment(world_varyings in [[stage_in]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
-    return solid(in, warp(in.uv, frame), image, glow, lightmap, filter, lodbias, frame, clusters);
+    return veil(solid(in, warp(in.uv, frame), image, glow, lightmap, filter, lodbias, frame, clusters), in.position);
 }
 
-fragment float4 batch_water_fragment(world_varyings in [[stage_in]],
+fragment blended batch_water_fragment(world_varyings in [[stage_in]],
     const device material *materials [[buffer(IW_WORLD_MATERIALS)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device material &m = materials[in.call];
-    return water(in, m.image, m.filter, lodbias, frame);
+    return veil(water(in, m.image, m.filter, lodbias, frame), in.position);
 }
 
-fragment float4 batch_lit_water_fragment(world_varyings in [[stage_in]],
+fragment blended batch_lit_water_fragment(world_varyings in [[stage_in]],
     const device material *materials [[buffer(IW_WORLD_MATERIALS)]],
     constant cluster_map &clusters [[buffer(IW_BATCH_CLUSTERS)]],
     constant float &lodbias [[buffer(IW_LODBIAS)]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     const device material &m = materials[in.call];
-    return solid(in, warp(in.uv, frame), m.image, m.glow, m.lightmap, m.filter, lodbias, frame, clusters.cells);
+    return veil(solid(in, warp(in.uv, frame), m.image, m.glow, m.lightmap, m.filter, lodbias, frame, clusters.cells), in.position);
 }
 
 vertex sky_varyings sky_vertex(uint id [[vertex_id]], uint which [[instance_id]], uint base [[base_instance]],
@@ -467,17 +460,6 @@ vertex model_varyings md5_heavy_vertex(uint id [[vertex_id]], uint which [[insta
     return bone_model(vertices[id], joints, models[which], viewproj, frame);
 }
 
-vertex float4 skeleton_vertex(uint id [[vertex_id]], const device packed_float3 *points [[buffer(IW_SKELETON_POINTS)]],
-    constant float4x4 &viewproj [[buffer(IW_WORLD_VIEW)]])
-{
-    return viewproj * float4(float3(points[id]), 1);
-}
-
-fragment float4 skeleton_fragment()
-{
-    return float4(1, 0, 1, 1);
-}
-
 static float4 finish_model(model_varyings in, float3 lit, float alpha, texture2d<float> glow, sampler filter, float lodbias,
     uint shine, constant gpulightbuffer_t &frame)
 {
@@ -486,7 +468,7 @@ static float4 finish_model(model_varyings in, float3 lit, float alpha, texture2d
     return float4(fog(saturate(lit), in.place, frame), in.alpha * mix(1.0f, alpha, in.veil));
 }
 
-fragment float4 model_fragment(model_varyings in [[stage_in]],
+fragment blended model_fragment(model_varyings in [[stage_in]],
     texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
     sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
@@ -495,10 +477,10 @@ fragment float4 model_fragment(model_varyings in [[stage_in]],
     constant gpulightbuffer_t &frame [[buffer(IW_WORLD_LIGHTS)]])
 {
     float4 color = image.sample(filter, in.uv, bias(lodbias));
-    return finish_model(in, mix(color.rgb, color.rgb * in.light, color.a), color.a, glow, filter, lodbias, shine, frame);
+    return veil(finish_model(in, mix(color.rgb, color.rgb * in.light, color.a), color.a, glow, filter, lodbias, shine, frame), in.position);
 }
 
-fragment float4 model_cutout_fragment(model_varyings in [[stage_in]],
+fragment blended model_cutout_fragment(model_varyings in [[stage_in]],
     texture2d<float> image [[texture(IW_IMAGE_TEXTURE)]],
     texture2d<float> glow [[texture(IW_WORLD_GLOW)]],
     sampler filter [[sampler(IW_IMAGE_SAMPLER)]],
@@ -509,5 +491,5 @@ fragment float4 model_cutout_fragment(model_varyings in [[stage_in]],
     float4 color = image.sample(filter, in.uv, bias(lodbias));
     if (color.a < 0.666)
         discard_fragment();
-    return finish_model(in, color.rgb * in.light, color.a, glow, filter, lodbias, shine, frame);
+    return veil(finish_model(in, color.rgb * in.light, color.a, glow, filter, lodbias, shine, frame), in.position);
 }

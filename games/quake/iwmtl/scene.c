@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 
 #include "quakedef.h"
+#include "states.h"
 
 byte *SV_FatPVS(vec3_t org, qmodel_t *worldmodel);
 
@@ -34,11 +35,16 @@ typedef struct {
     iw_pass pass;
     unsigned first, count;
 } brush_pass;
-static brush_pass passes[5];
-static unsigned pass_count, sky_pass, blend_pass;
+static brush_pass *passes;
+static unsigned sky_pass, blend_pass;
+static struct {
+    entity_t *entity;
+    unsigned key, order;
+} veiled[MAX_VISEDICTS];
 _Static_assert((int)IW_STYLES == MAX_LIGHTSTYLES && (int)IW_LIGHTS == MAX_DLIGHTS, "lights must match the engine");
+_Static_assert((int)IW_SKY_MASK == IW_WORLD_SKY_MASK, "brush passes must follow iw_pipeline");
 
-static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
+qboolean R_CullBox(const vec3_t mins, const vec3_t maxs)
 {
     for (int i = 0; i < 4; ++i) {
         const mplane_t *plane = &frustum[i];
@@ -51,15 +57,59 @@ static qboolean cull_box(const vec3_t mins, const vec3_t maxs)
     return false;
 }
 
-qboolean R_CullModelForEntity(entity_t *entity)
+void R_EntityBounds(const entity_t *entity, vec3_t mins, vec3_t maxs)
 {
     const qmodel_t *model = entity->model;
     qboolean tilted = entity->angles[0] || entity->angles[2];
     float scale = ENTSCALE_DECODE(entity->scale);
-    vec3_t mins, maxs;
     VectorMA(entity->origin, scale, tilted ? model->rmins : entity->angles[1] ? model->ymins : model->mins, mins);
     VectorMA(entity->origin, scale, tilted ? model->rmaxs : entity->angles[1] ? model->ymaxs : model->maxs, maxs);
-    return cull_box(mins, maxs);
+}
+
+qboolean R_CullModelForEntity(entity_t *entity)
+{
+    vec3_t mins, maxs;
+    R_EntityBounds(entity, mins, maxs);
+    return R_CullBox(mins, maxs);
+}
+
+static unsigned veil_key(const entity_t *entity, alphamode_t mode)
+{
+    if (mode == ALPHAMODE_BASIC)
+        return entity->firstleaf - 1;
+    vec3_t mins, maxs;
+    float distance = 0;
+    R_EntityBounds(entity, mins, maxs);
+    for (int axis = 0; axis < 3; ++axis) {
+        float delta = CLAMP(mins[axis], r_origin[axis], maxs[axis]) - r_origin[axis];
+        distance += delta * delta;
+    }
+    return ~(unsigned)sqrtf(distance);
+}
+
+static int compare_veiled(const void *a, const void *b)
+{
+    const typeof(*veiled) *left = a, *right = b;
+    if (left->key != right->key)
+        return left->key < right->key ? -1 : 1;
+    return left->order < right->order ? -1 : 1;
+}
+
+void R_SortVeiled(entity_t **entities, int count, int (*batch)(const void *, const void *))
+{
+    alphamode_t mode = R_GetEffectiveAlphaMode();
+    if (mode == ALPHAMODE_OIT) {
+        qsort(entities, count, sizeof(*entities), batch);
+        return;
+    }
+    for (int i = 0; i < count; ++i) {
+        veiled[i].entity = entities[i];
+        veiled[i].key = veil_key(entities[i], mode);
+        veiled[i].order = i;
+    }
+    qsort(veiled, count, sizeof(*veiled), compare_veiled);
+    for (int i = 0; i < count; ++i)
+        entities[i] = veiled[i].entity;
 }
 
 void R_EntityMatrix(float matrix[16], vec3_t origin, vec3_t angles, unsigned char scale)
@@ -155,9 +205,6 @@ static const qmodel_t *brush_model(const entity_t *entity)
 static int compare_brushes(const void *a, const void *b)
 {
     const entity_t *left = *(const entity_t **)a, *right = *(const entity_t **)b;
-    int opaque = ENTALPHA_OPAQUE(right->alpha) - ENTALPHA_OPAQUE(left->alpha);
-    if (opaque)
-        return opaque;
     if (left->model != right->model)
         return left->model < right->model ? -1 : 1;
     if (left->frame != right->frame)
@@ -167,25 +214,27 @@ static int compare_brushes(const void *a, const void *b)
     return (left > right) - (left < right);
 }
 
-static int add_brushes(int *opaque)
+static int list_brushes(entity_t **list, qboolean opaque)
 {
     int count = 0;
-    if (cl.worldmodel->texofs[TEXTYPE_COUNT])
-        drawn[count++] = cl_entities;
-    int first = count;
-    *opaque = count;
     for (int i = 0; i < cl_numvisedicts; ++i) {
         entity_t *entity = cl_visedicts[i];
         const qmodel_t *model = entity->model;
-        if (!model || model->type != mod_brush || entity->alpha == ENTALPHA_ZERO)
-            continue;
-        qboolean solid = ENTALPHA_OPAQUE(entity->alpha);
-        if (model->texofs[TEXTYPE_COUNT] == (solid ? 0 : model->texofs[TEXTYPE_FIRSTLIQUID]) || R_CullModelForEntity(entity))
-            continue;
-        drawn[count++] = entity;
-        *opaque += solid;
+        if (model && model->type == mod_brush && entity->alpha != ENTALPHA_ZERO && ENTALPHA_OPAQUE(entity->alpha) == opaque &&
+            model->texofs[TEXTYPE_COUNT] && !R_CullModelForEntity(entity))
+            list[count++] = entity;
     }
-    qsort(drawn + first, count - first, sizeof(*drawn), compare_brushes);
+    return count;
+}
+
+static int add_brushes(int *opaque)
+{
+    int first = cl.worldmodel->texofs[TEXTYPE_COUNT] != 0;
+    drawn[0] = cl_entities;
+    *opaque = first + list_brushes(drawn + first, true);
+    qsort(drawn + first, *opaque - first, sizeof(*drawn), compare_brushes);
+    int count = *opaque + list_brushes(drawn + *opaque, false);
+    R_SortVeiled(drawn + *opaque, count - *opaque, compare_brushes);
     for (int i = 0; i < count; ++i) {
         entity_t *entity = drawn[i];
         float matrix[16];
@@ -211,20 +260,22 @@ static float liquid_alpha(const entity_t *entity, textype_t type)
     return CLAMP(0, alpha, 1);
 }
 
-static void add_calls(iw_pass pass, int count, textype_t begin, textype_t end)
+static void add_calls(iw_pass pass, int first, int count, textype_t begin, textype_t end)
 {
-    qboolean liquid = begin == TEXTYPE_FIRSTLIQUID, blend = pass == IW_WATER_BLEND || pass == IW_LIT_WATER_BLEND;
+    qboolean liquid = begin == TEXTYPE_FIRSTLIQUID, blend = IW_IsVeil((iw_pipeline)pass);
+    qboolean ordered = blend && R_GetEffectiveAlphaMode() != ALPHAMODE_OIT;
     unsigned start = VEC_SIZE(calls);
-    for (int i = 0, next; i < count; i = next) {
+    for (int i = first, next; i < count; i = next) {
         const entity_t *entity = drawn[i];
         const qmodel_t *model = brush_model(entity);
         int frame = entity == cl_entities ? 0 : entity->frame;
-        for (next = i + 1; next < count && entity != cl_entities && drawn[next]->model == model &&
-             drawn[next]->frame == frame && (!liquid || drawn[next]->alpha == entity->alpha); ++next)
+        qboolean single = entity == cl_entities || (ordered && model->texofs[end] - model->texofs[begin] > 1);
+        for (next = i + 1; next < count && !single && drawn[next]->model == model && drawn[next]->frame == frame &&
+             (!(liquid || blend) || drawn[next]->alpha == entity->alpha); ++next)
             ;
         for (int j = model->texofs[begin]; j < model->texofs[end]; ++j) {
             const texture_t *texture = R_TextureAnimation(model->textures[model->usedtextures[j]], frame);
-            float alpha = liquid ? liquid_alpha(entity, texture->type) : 1;
+            float alpha = liquid ? liquid_alpha(entity, texture->type) : blend ? ENTALPHA_DECODE(entity->alpha) : 1;
             if (!alpha || (alpha < 1) != blend)
                 continue;
             const gltexture_t *image = texture->gltexture ? texture->gltexture : greytexture, *glow = texture->fullbright;
@@ -238,8 +289,11 @@ static void add_calls(iw_pass pass, int count, textype_t begin, textype_t end)
             VEC_PUSH(calls, ((iw_call){model->firstcmd + j, i, next - i, glow != NULL, alpha}));
         }
     }
-    if (VEC_SIZE(calls) > start)
-        passes[pass_count++] = (brush_pass){pass, start, VEC_SIZE(calls) - start};
+    unsigned added = VEC_SIZE(calls) - start;
+    if (added && VEC_SIZE(passes) > blend_pass && VEC_LAST(passes).pass == pass)
+        VEC_LAST(passes).count += added;
+    else if (added)
+        VEC_PUSH(passes, ((brush_pass){pass, start, added}));
 }
 
 static void add_passes(int opaque, int count)
@@ -248,14 +302,20 @@ static void add_passes(int opaque, int count)
     qboolean lit = cl.worldmodel->haslitwater && r_litwater.value;
     VEC_CLEAR(calls);
     VEC_CLEAR(skins);
-    pass_count = 0;
-    add_calls(IW_SOLID, opaque, TEXTYPE_DEFAULT, TEXTYPE_CUTOUT);
-    add_calls(IW_CUTOUT, opaque, TEXTYPE_CUTOUT, TEXTYPE_SKY);
-    sky_pass = pass_count;
-    add_calls(sky, opaque, TEXTYPE_SKY, TEXTYPE_FIRSTLIQUID);
-    add_calls(lit ? IW_LIT_WATER : IW_WATER, opaque, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
-    blend_pass = pass_count;
-    add_calls(lit ? IW_LIT_WATER_BLEND : IW_WATER_BLEND, count, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
+    VEC_CLEAR(passes);
+    blend_pass = 0;
+    add_calls(IW_SOLID, 0, opaque, TEXTYPE_DEFAULT, TEXTYPE_CUTOUT);
+    add_calls(IW_CUTOUT, 0, opaque, TEXTYPE_CUTOUT, TEXTYPE_SKY);
+    sky_pass = VEC_SIZE(passes);
+    add_calls(sky, 0, opaque, TEXTYPE_SKY, TEXTYPE_FIRSTLIQUID);
+    add_calls(lit ? IW_LIT_WATER : IW_WATER, 0, opaque, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
+    blend_pass = VEC_SIZE(passes);
+    add_calls(lit ? IW_LIT_WATER_BLEND : IW_WATER_BLEND, 0, count, TEXTYPE_FIRSTLIQUID, TEXTYPE_COUNT);
+    int step = R_GetEffectiveAlphaMode() == ALPHAMODE_OIT ? q_max(count - opaque, 1) : 1;
+    for (int i = opaque; i < count; i += step) {
+        add_calls(IW_SOLID_BLEND, i, i + step, TEXTYPE_DEFAULT, TEXTYPE_CUTOUT);
+        add_calls(IW_CUTOUT_BLEND, i, i + step, TEXTYPE_CUTOUT, TEXTYPE_SKY);
+    }
 }
 
 static void prepare_brushes(const byte *vis, int count)
@@ -313,18 +373,28 @@ void R_RenderView(void)
         cl_numvisedicts = 0;
     int opaque = 0, count = gl_bmodel_ibo ? add_brushes(&opaque) : 0;
     add_passes(opaque, count);
-    if (pass_count)
+    if (VEC_SIZE(passes))
         prepare_brushes(vis, count);
+    R_PrepareDebug();
     R_PrepareModels();
-    IW_BeginView(&r_refdef.vrect, r_matviewproj);
+    qboolean layered = R_GetEffectiveAlphaMode() == ALPHAMODE_OIT &&
+        (VEC_SIZE(passes) > blend_pass || R_HasGhosts() || R_HasRoundParticles());
+    IW_BeginView(&r_refdef.vrect, r_matviewproj, &r_lightbuffer, layered);
     draw_passes(0, sky_pass);
     R_DrawModels(IW_MODEL_SOLID);
+    R_DrawSprites();
+    R_DrawParticles(false);
     draw_passes(sky_pass, blend_pass);
     R_DrawModels(IW_MODEL_SHEER);
-    draw_passes(blend_pass, pass_count);
+    if (layered)
+        IW_BeginVeils();
+    draw_passes(blend_pass, VEC_SIZE(passes));
     R_DrawModels(IW_MODEL_GHOST);
+    R_DrawParticles(true);
+    if (layered)
+        IW_ResolveVeils();
     R_DrawWeapon();
-    R_DrawSkeletons();
+    R_DrawDebug();
     IW_EndView();
     cl_numvisedicts = visedicts;
 }

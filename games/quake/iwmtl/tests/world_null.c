@@ -11,26 +11,55 @@ typedef struct {
     gpu_mesh mesh;
     iw_model_call range;
     iw_model instance;
-    size_t before;
 } model_draw;
+
+typedef struct {
+    unsigned image, first, count;
+    float size;
+    qboolean decal;
+} effect_draw;
+
+typedef struct {
+    const char *kind;
+    size_t index;
+    null_state state;
+} operation;
 
 static brush_draw *draws;
 static model_draw *meshes;
-static vec3_t *bones;
+static effect_draw *sprites, *batches;
+static iw_corner *corners;
+static iw_point *points;
+static operation *order;
 static unsigned faces[6];
-static size_t before_skybox;
 
 static void clear(void)
 {
     VEC_CLEAR(draws);
     VEC_CLEAR(meshes);
-    VEC_CLEAR(bones);
+    VEC_CLEAR(sprites);
+    VEC_CLEAR(batches);
+    VEC_CLEAR(corners);
+    VEC_CLEAR(points);
+    VEC_CLEAR(order);
     memset(faces, 0, sizeof(faces));
+}
+
+static void note(const char *kind, size_t index)
+{
+    operation next = {kind, index, null_bound};
+    VEC_PUSH(order, next);
+}
+
+static void add_step(null_step step)
+{
+    static const char *const names[] = {[NULL_WEAPON] = "weapon", [NULL_VEILS] = "veils", [NULL_RESOLVE] = "resolve"};
+    note(names[step], 0);
 }
 
 static void add_skybox(const gpu_skin skins[6])
 {
-    before_skybox = VEC_SIZE(draws);
+    note("skybox", 0);
     for (int i = 0; i < 6; ++i)
         faces[i] = skins[i].image;
 }
@@ -46,24 +75,39 @@ static void write_image(FILE *json, const char *name, unsigned image)
 static void add(const null_call *call)
 {
     brush_draw draw = {*call, *call->instance};
+    note("brush", VEC_SIZE(draws));
     VEC_PUSH(draws, draw);
 }
 
 static void add_model(const null_model_call *call)
 {
-    model_draw draw = {*call, *call->mesh, *call->mesh->call, *call->instance, VEC_SIZE(draws)};
+    model_draw draw = {*call, *call->mesh, *call->mesh->call, *call->instance};
+    note("model", VEC_SIZE(meshes));
     VEC_PUSH(meshes, draw);
 }
 
-static void add_skeletons(const vec3_t *points, unsigned count)
+static void add_sprites(const null_sprite_call *call)
 {
-    Vec_Append((void **)&bones, sizeof(*bones), points, count);
+    effect_draw draw = {.image = call->image, .first = VEC_SIZE(corners), .count = call->count * 4, .decal = call->decal};
+    note("sprites", VEC_SIZE(sprites));
+    VEC_PUSH(sprites, draw);
+    Vec_Append((void **)&corners, sizeof(*corners), call->corners, draw.count);
+}
+
+static void add_points(const null_point_call *call)
+{
+    effect_draw draw = {.first = VEC_SIZE(points), .count = call->count, .size = call->size};
+    note(call->size ? "particles" : "lines", VEC_SIZE(batches));
+    VEC_PUSH(batches, draw);
+    Vec_Append((void **)&points, sizeof(*points), call->points, call->count);
 }
 
 void prepare(void)
 {
     null_model = add_model;
-    null_skeletons = add_skeletons;
+    null_sprites = add_sprites;
+    null_points = add_points;
+    null_mark = add_step;
     null_draw = clear;
     null_brush = add;
     null_skybox = add_skybox;
@@ -80,6 +124,38 @@ qboolean read_clusters(uint32_t handle, void *cells)
 qboolean write_skin(const char *name, const qmodel_t *model, const aliashdr_t *header) { return true; }
 double gpu_time(void) { return 0; }
 void keep_depth(qboolean keep) {}
+
+static void write_effects(FILE *json)
+{
+    fprintf(json, "],\"sprites\":[");
+    for (size_t i = 0; i < VEC_SIZE(sprites); ++i) {
+        fprintf(json, "%s[%u,%d,[", i ? "," : "", sprites[i].image, sprites[i].decal);
+        for (unsigned j = 0; j < sprites[i].count; ++j) {
+            const iw_corner *corner = &corners[sprites[i].first + j];
+            fprintf(json, "%s[%.9g,%.9g,%.9g,%.9g,%.9g]", j ? "," : "", corner->pos[0], corner->pos[1], corner->pos[2], corner->uv[0],
+                corner->uv[1]);
+        }
+        fprintf(json, "]]");
+    }
+    fprintf(json, "],\"points\":[");
+    for (size_t i = 0; i < VEC_SIZE(batches); ++i) {
+        fprintf(json, "%s[%.9g,[", i ? "," : "", batches[i].size);
+        for (unsigned j = 0; j < batches[i].count; ++j) {
+            const iw_point *point = &points[batches[i].first + j];
+            fprintf(json, "%s[%.9g,%.9g,%.9g,%d,%d,%d,%d]", j ? "," : "", point->pos[0], point->pos[1], point->pos[2], point->color[0],
+                point->color[1], point->color[2], point->color[3]);
+        }
+        fprintf(json, "]]");
+    }
+    fprintf(json, "],\"order\":[");
+    for (size_t i = 0; i < VEC_SIZE(order); ++i) {
+        const null_state *state = &order[i].state;
+        const iw_depth_rule *rule = &iw_depth_rules[state->depth];
+        fprintf(json, "%s[\"%s\",%zu,%d,[%d,%d,%d],[%d,%d,%d,%d,%d]]", i ? "," : "", order[i].kind, order[i].index, state->layout,
+            IW_Mixing(state->pipeline, state->layout, IW_COLOR_TARGET), IW_Mixing(state->pipeline, state->layout, IW_ACCUM_TARGET),
+            IW_Mixing(state->pipeline, state->layout, IW_REVEAL_TARGET), rule->test, rule->write, rule->equal, rule->set, rule->clear);
+    }
+}
 
 qboolean capture(FILE *json, const char *name)
 {
@@ -99,7 +175,7 @@ qboolean capture(FILE *json, const char *name)
     for (size_t i = 0; i < VEC_SIZE(meshes); ++i) {
         const model_draw *draw = &meshes[i];
         const iw_model *model = &draw->instance;
-        fprintf(json, "%s[%zu,%u,%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u", i ? "," : "", draw->before, draw->call.pass, draw->call.weapon,
+        fprintf(json, "%s[%u,%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u", i ? "," : "", draw->call.pass, draw->call.weapon,
             draw->range.format, draw->range.cutout, draw->mesh.image, draw->range.glow ? draw->mesh.glow : 0, draw->mesh.vertices,
             draw->mesh.indices, draw->range.poses, draw->range.verts, draw->range.first, draw->range.count);
         for (size_t j = 0; j < offsetof(iw_model, poses) / sizeof(float); ++j)
@@ -108,11 +184,10 @@ qboolean capture(FILE *json, const char *name)
         write_resource(name, va("mesh%u", draw->mesh.vertices), draw->mesh.vertices);
         write_resource(name, va("mesh%u", draw->mesh.indices), draw->mesh.indices);
     }
-    fprintf(json, "],\"bones\":[");
-    for (size_t i = 0; i < VEC_SIZE(bones); ++i)
-        fprintf(json, "%s[%.9g,%.9g,%.9g]", i ? "," : "", bones[i][0], bones[i][1], bones[i][2]);
-    fprintf(json, "],\"skybox\":[%u,%u,%u,%u,%u,%u],\"before\":%zu,\"sizes\":{\"0\":[0,0]", faces[0], faces[1], faces[2], faces[3], faces[4],
-        faces[5], before_skybox);
+    write_effects(json);
+    fprintf(json, "],\"skybox\":[%u,%u,%u,%u,%u,%u],\"sizes\":{\"0\":[0,0]", faces[0], faces[1], faces[2], faces[3], faces[4], faces[5]);
+    for (size_t i = 0; i < VEC_SIZE(sprites); ++i)
+        write_image(json, name, sprites[i].image);
     for (size_t i = 0; i < VEC_SIZE(draws); ++i) {
         write_image(json, name, draws[i].call.image);
         if (draws[i].call.glow)

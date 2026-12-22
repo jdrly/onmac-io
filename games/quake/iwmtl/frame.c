@@ -33,8 +33,10 @@ static uint32_t clusters[IW_FRAMES];
 static gpu_brushes brushes;
 static struct {
     unsigned stream, count;
-    size_t lights, instances;
+    size_t instances;
 } models;
+static qboolean resolved, armed;
+static unsigned samples = 1;
 static gpu_skin *skins;
 static unsigned *textures, skin_count;
 static qboolean batching;
@@ -281,6 +283,7 @@ void IW_Shutdown(void)
     for (unsigned age = 1; age <= IW_FRAMES; ++age)
         reclaim((frame + age) % IW_FRAMES);
     GPU_Shutdown();
+    iw.samples = 0;
 }
 
 qboolean IW_SetBatching(qboolean enabled)
@@ -293,12 +296,27 @@ qboolean IW_SetBatching(qboolean enabled)
     return true;
 }
 
+unsigned IW_FitSamples(float wanted)
+{
+    unsigned count = 1;
+    while (count < IW_MAX_SAMPLES && count < wanted && GPU_CanSample(count * 2))
+        count *= 2;
+    return count;
+}
+
+void IW_SetSamples(float wanted)
+{
+    samples = IW_FitSamples(wanted);
+}
+
 qboolean IW_BeginFrame(int width, int height)
 {
     if (iw.in_frame) {
         ++iw.nested;
         return false;
     }
+    if (samples != iw.samples)
+        GPU_SetSamples(iw.samples = samples);
     ++frame;
     reclaim(frame % IW_FRAMES);
     if (width != target.width || height != target.height) {
@@ -310,19 +328,21 @@ qboolean IW_BeginFrame(int width, int height)
     }
     resources[target.color].used = resources[target.depth].used = frame;
     iw.in_frame = true;
-    iw.streamed = iw.brushes = iw.batched = iw.encoded = iw.models = 0;
+    iw.streamed = iw.brushes = iw.batched = iw.encoded = iw.models = iw.sprites = iw.particles = iw.lines = 0;
+    iw.layered = resolved = false;
     memset(&brushes, 0, sizeof(brushes));
     memset(&models, 0, sizeof(models));
     GPU_Begin();
     return true;
 }
 
-static void begin_pass(void)
+static void begin_pass(qboolean layered)
 {
     if (iw.in_pass)
         return;
     iw.in_pass = true;
-    GPU_BeginPass(target.color, target.depth);
+    iw.layered = layered;
+    GPU_BeginPass(target.color, target.depth, layered);
 }
 
 static slot *use(uint32_t handle, iw_resource type)
@@ -334,23 +354,55 @@ static slot *use(uint32_t handle, iw_resource type)
     return s;
 }
 
-void IW_BeginView(const vrect_t *rect, const float viewproj[16])
+void IW_BeginView(const vrect_t *rect, const float viewproj[16], const gpulightbuffer_t *lights, qboolean layered)
 {
-    if (!iw.in_frame || iw.in_view || rect->x < 0 || rect->y < 0 || rect->width <= 0 || rect->height <= 0 ||
+    if (!iw.in_frame || iw.in_view || !lights || (layered && iw.in_pass) || rect->x < 0 || rect->y < 0 || rect->width <= 0 || rect->height <= 0 ||
         rect->x > target.width - rect->width || rect->y > target.height - rect->height) {
         ++iw.errors;
         return;
     }
-    begin_pass();
+    begin_pass(layered);
     iw.in_view = true;
+    armed = false;
     ++iw.views;
     GPU_BeginView(rect, viewproj);
     if (models.count)
         GPU_BindModels(models.stream, models.instances, models.count);
-    if (brushes.call_count)
+    if (brushes.call_count) {
         GPU_BindBrushes(&brushes);
-    else if (models.count)
-        GPU_BindLights(models.stream, models.lights);
+        return;
+    }
+    size_t offset;
+    byte *data;
+    unsigned stream = reserve(sizeof(*lights), 256, &offset, &data);
+    memcpy(data, lights, offsetof(gpulightbuffer_t, lights));
+    GPU_BindLights(stream, offset);
+}
+
+static qboolean can_draw(qboolean veil)
+{
+    return iw.in_view && (!iw.layered || iw.veiling == veil);
+}
+
+void IW_BeginVeils(void)
+{
+    if (!iw.in_view || !iw.layered || iw.veiling || resolved) {
+        ++iw.errors;
+        return;
+    }
+    iw.veiling = true;
+    GPU_BeginVeils();
+}
+
+void IW_ResolveVeils(void)
+{
+    if (!iw.veiling) {
+        ++iw.errors;
+        return;
+    }
+    iw.veiling = false;
+    resolved = true;
+    GPU_ResolveVeils();
 }
 
 static size_t place(size_t *end, size_t size)
@@ -492,7 +544,7 @@ void IW_PrepareBrushes(const iw_brushes *b)
 
 void IW_DrawBrushes(iw_pass pass, unsigned first, unsigned count)
 {
-    if (!iw.in_view || (unsigned)pass >= IW_PASSES || !count || count > brushes.call_count || first > brushes.call_count - count) {
+    if ((unsigned)pass >= IW_PASSES || !can_draw(IW_IsVeil((iw_pipeline)pass)) || !count || count > brushes.call_count || first > brushes.call_count - count) {
         ++iw.errors;
         return;
     }
@@ -510,36 +562,28 @@ void IW_DrawBrushes(iw_pass pass, unsigned first, unsigned count)
 
 void IW_DrawSkybox(void)
 {
-    if (!iw.in_view || !brushes.faces[0].image) {
+    if (!can_draw(false) || !brushes.faces[0].image) {
         ++iw.errors;
         return;
     }
     GPU_DrawSkybox(brushes.faces);
 }
 
-void IW_PrepareModels(const iw_model *instances, unsigned count, const gpulightbuffer_t *lights)
+void IW_PrepareModels(const iw_model *instances, unsigned count)
 {
-    if (!iw.in_frame || iw.in_pass || models.count || !instances || !count || !lights) {
+    if (!iw.in_frame || iw.in_pass || models.count || !instances || !count) {
         ++iw.errors;
         return;
     }
-    size_t size = 0, start;
     byte *data;
     models.count = count;
-    if (!brushes.call_count)
-        models.lights = place(&size, sizeof(*lights));
-    models.instances = place(&size, count * sizeof(*instances));
-    models.stream = reserve(size, 256, &start, &data);
-    if (!brushes.call_count)
-        memcpy(data + models.lights, lights, offsetof(gpulightbuffer_t, lights));
-    memcpy(data + models.instances, instances, count * sizeof(*instances));
-    models.lights += start;
-    models.instances += start;
+    models.stream = reserve(count * sizeof(*instances), 16, &models.instances, &data);
+    memcpy(data, instances, count * sizeof(*instances));
 }
 
 void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned count)
 {
-    if (!iw.in_view || (unsigned)pass >= IW_MODEL_PASSES || !calls || !count) {
+    if (!can_draw(pass == IW_MODEL_GHOST && !armed) || (unsigned)pass >= IW_MODEL_PASSES || !calls || !count) {
         ++iw.errors;
         return;
     }
@@ -562,24 +606,57 @@ void IW_DrawModels(iw_model_pass pass, const iw_model_call *calls, unsigned coun
 
 void IW_BeginWeapon(void)
 {
-    if (!iw.in_view) {
+    if (!can_draw(false) || armed) {
         ++iw.errors;
         return;
     }
+    armed = true;
     GPU_BeginWeapon();
 }
 
-void IW_DrawSkeletons(const vec3_t *points, unsigned count)
+static unsigned upload(const void *source, size_t size, size_t *offset)
 {
-    if (!iw.in_view || !points || !count || count & 1) {
+    byte *data;
+    unsigned stream = reserve(size, 16, offset, &data);
+    memcpy(data, source, size);
+    return stream;
+}
+
+void IW_DrawSprites(uint32_t texture, const iw_corner *corners, unsigned count, qboolean decal)
+{
+    slot *image = use(texture, IW_TEXTURE);
+    if (!can_draw(false) || !image || !corners || !count) {
         ++iw.errors;
         return;
     }
-    size_t offset, size = count * sizeof(*points);
-    byte *data;
-    unsigned stream = reserve(size, 16, &offset, &data);
-    memcpy(data, points, size);
-    GPU_DrawSkeletons(stream, offset, count);
+    size_t offset;
+    unsigned stream = upload(corners, count * 4 * sizeof(*corners), &offset);
+    GPU_DrawSprites(stream, offset, image - resources, image->sampler, count, decal);
+    iw.sprites += count;
+}
+
+void IW_DrawParticles(const iw_point *points, unsigned count, float size, qboolean round)
+{
+    if (!can_draw(round) || !points || !count || !(size > 0)) {
+        ++iw.errors;
+        return;
+    }
+    size_t offset;
+    unsigned stream = upload(points, count * sizeof(*points), &offset);
+    GPU_DrawParticles(stream, offset, count, size, round);
+    iw.particles += count;
+}
+
+void IW_DrawLines(const iw_point *points, unsigned count, qboolean tested)
+{
+    if (!can_draw(false) || !points || !count || count & 1) {
+        ++iw.errors;
+        return;
+    }
+    size_t offset;
+    unsigned stream = upload(points, count * sizeof(*points), &offset);
+    GPU_DrawLines(stream, offset, count, tested);
+    iw.lines += count / 2;
 }
 
 void IW_EndView(void)
@@ -587,6 +664,10 @@ void IW_EndView(void)
     if (!iw.in_view) {
         ++iw.errors;
         return;
+    }
+    if (iw.veiling) {
+        ++iw.errors;
+        IW_ResolveVeils();
     }
     iw.in_view = false;
     GPU_EndView();
@@ -614,12 +695,10 @@ void IW_DrawQuads(uint32_t texture, iw_blend blend, const guivertex_t *vertices,
         ++iw.errors;
         return;
     }
-    size_t offset, size = count * 4 * sizeof(*vertices);
-    byte *data;
-    unsigned buffer = reserve(size, 16, &offset, &data);
-    memcpy(data, vertices, size);
+    size_t offset;
+    unsigned buffer = upload(vertices, count * 4 * sizeof(*vertices), &offset);
     s->used = frame;
-    begin_pass();
+    begin_pass(false);
     GPU_DrawQuads(buffer, offset, s - resources, s->sampler, blend, count);
     ++iw.batches;
     iw.quads += count;
@@ -633,7 +712,7 @@ void IW_EndFrame(qboolean present)
     }
     if (iw.in_view)
         IW_EndView();
-    begin_pass();
+    begin_pass(false);
     if (GPU_End(frame % IW_FRAMES, present))
         ++iw.presented;
     else if (present)

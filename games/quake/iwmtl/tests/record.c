@@ -189,6 +189,7 @@ static void see(const null_call *call)
 }
 
 static const float matrix[16];
+static gpulightbuffer_t lighting = {.slopes = {1, 1}, .zlogscale = 4, .zlogbias = -8};
 static const vrect_t whole = {.width = 640, .height = 480};
 
 static qboolean brush_frame(const iw_brushes *brushes, unsigned solid)
@@ -198,7 +199,7 @@ static qboolean brush_frame(const iw_brushes *brushes, unsigned solid)
     IW_BeginFrame(640, 480);
     if (brushes->call_count)
         IW_PrepareBrushes(brushes);
-    IW_BeginView(&whole, matrix);
+    IW_BeginView(&whole, matrix, &lighting, false);
     if (solid)
         IW_DrawBrushes(IW_SOLID, 0, solid);
     if (brushes->call_count > solid)
@@ -210,8 +211,6 @@ static qboolean brush_frame(const iw_brushes *brushes, unsigned solid)
     return iw.errors == errors && iw.brushes == brushes->call_count &&
         encoded == (iw.batched ? passes : brushes->call_count) && (!iw.batched || iw.batched == iw.brushes);
 }
-
-static gpulightbuffer_t lighting = {.slopes = {1, 1}, .zlogscale = 4, .zlogbias = -8};
 
 static const uint32_t *cell(int x, int y, int z)
 {
@@ -296,7 +295,7 @@ static qboolean skies(const iw_brushes *good, uint32_t cube)
         ++b.cull.framecount;
         IW_BeginFrame(640, 480);
         IW_PrepareBrushes(&b);
-        IW_BeginView(&whole, matrix);
+        IW_BeginView(&whole, matrix, &lighting, false);
         IW_DrawBrushes(passes[i % 3], 0, 1);
         IW_DrawSkybox();
         IW_EndFrame(true);
@@ -390,7 +389,7 @@ static qboolean views(void)
         if (!brush_frame(&b, 2) || drawn != 3)
             return false;
         b.call_count = 0;
-        if (!brush_frame(&b, 0) || drawn || iw.streamed)
+        if (!brush_frame(&b, 0) || drawn || iw.streamed != sizeof(lighting))
             return false;
         b = good;
         b.call_count = MANY;
@@ -403,15 +402,16 @@ static qboolean views(void)
     if (iw.errors != errors || !clusters(&good) || !skies(&good, cube))
         return false;
 
-    IW_BeginView(&whole, matrix);
+    IW_BeginView(&whole, matrix, &lighting, false);
     IW_PrepareBrushes(&good);
     IW_BeginFrame(640, 480);
     if (IW_SetBatching(false) || iw.errors != (errors += 2))
         return false;
-    IW_BeginView(&wide, matrix);
-    IW_BeginView(&empty, matrix);
+    IW_BeginView(&wide, matrix, &lighting, false);
+    IW_BeginView(&empty, matrix, &lighting, false);
+    IW_BeginView(&whole, matrix, NULL, false);
     IW_EndView();
-    if (iw.errors != (errors += 3) || iw.in_view || iw.in_pass)
+    if (iw.errors != (errors += 4) || iw.in_view || iw.in_pass)
         return false;
     for (int broken = 0; broken < 26; ++broken) {
         iw_brushes b = good;
@@ -458,7 +458,7 @@ static qboolean views(void)
     IW_PrepareBrushes(&good);
     IW_PrepareBrushes(&good);
     IW_DrawBrushes(IW_SOLID, 0, 1);
-    IW_BeginView(&whole, matrix);
+    IW_BeginView(&whole, matrix, &lighting, false);
     IW_PrepareBrushes(&good);
     IW_DrawBrushes(IW_SOLID, 0, 0);
     IW_DrawBrushes(IW_SOLID, 3, 1);
@@ -523,7 +523,7 @@ static qboolean meshes(void)
     } vertices;
     static const uint16_t indices[] = {0, 1, 2, 2, 1, 0};
     static iw_model crowd[CROWD];
-    static const vec3_t bones[2] = {{0, 0, 0}, {1, 0, 0}};
+    static const iw_point bones[2];
     unsigned uvs = offsetof(typeof(vertices), uvs), errors = iw.errors;
     uint32_t image = texture(), glow = texture(), mesh = IW_Buffer(IW_VERTICES, sizeof(vertices), &vertices);
     uint32_t corners = IW_Buffer(IW_INDICES, sizeof(indices), indices);
@@ -539,8 +539,8 @@ static qboolean meshes(void)
     for (int cycle = 0; cycle < 2 * IW_FRAMES; ++cycle) {
         poses = 0;
         IW_BeginFrame(640, 480);
-        IW_PrepareModels(crowd, cycle % 2 ? CROWD : 3, &lighting);
-        IW_BeginView(&whole, matrix);
+        IW_PrepareModels(crowd, cycle % 2 ? CROWD : 3);
+        IW_BeginView(&whole, matrix, &lighting, false);
         IW_DrawModels(IW_MODEL_SOLID, calls, 2);
         IW_BeginWeapon();
         IW_DrawModels(IW_MODEL_GHOST, calls, 1);
@@ -552,27 +552,26 @@ static qboolean meshes(void)
             return false;
     }
 
-    IW_PrepareModels(crowd, 1, &lighting);
+    IW_PrepareModels(crowd, 1);
     IW_DrawModels(IW_MODEL_SOLID, calls, 1);
     IW_BeginWeapon();
-    IW_DrawSkeletons(bones, 2);
+    IW_DrawLines(bones, 2, false);
     IW_BeginFrame(640, 480);
-    IW_PrepareModels(NULL, 1, &lighting);
-    IW_PrepareModels(crowd, 0, &lighting);
-    IW_PrepareModels(crowd, 1, NULL);
-    IW_PrepareModels(crowd, 3, &lighting);
-    IW_PrepareModels(crowd, 3, &lighting);
+    IW_PrepareModels(NULL, 1);
+    IW_PrepareModels(crowd, 0);
+    IW_PrepareModels(crowd, 3);
+    IW_PrepareModels(crowd, 3);
     IW_DrawModels(IW_MODEL_SOLID, calls, 1);
     IW_BeginWeapon();
-    IW_BeginView(&whole, matrix);
-    IW_PrepareModels(crowd, 3, &lighting);
+    IW_BeginView(&whole, matrix, &lighting, false);
+    IW_PrepareModels(crowd, 3);
     IW_DrawModels(IW_MODEL_PASSES, calls, 1);
     IW_DrawModels(IW_MODEL_SOLID, NULL, 1);
     IW_DrawModels(IW_MODEL_SOLID, calls, 0);
-    IW_DrawSkeletons(NULL, 2);
-    IW_DrawSkeletons(bones, 0);
-    IW_DrawSkeletons(bones, 1);
-    if (iw.errors != (errors += 17) || iw.models)
+    IW_DrawLines(NULL, 2, false);
+    IW_DrawLines(bones, 0, false);
+    IW_DrawLines(bones, 1, false);
+    if (iw.errors != (errors += 16) || iw.models)
         return false;
     uint32_t stale = texture();
     IW_Release(stale);
@@ -611,7 +610,7 @@ static qboolean meshes(void)
     IW_EndView();
     IW_EndFrame(true);
     IW_BeginFrame(640, 480);
-    IW_BeginView(&whole, matrix);
+    IW_BeginView(&whole, matrix, &lighting, false);
     IW_DrawModels(IW_MODEL_SOLID, calls, 1);
     IW_EndView();
     IW_EndFrame(true);
@@ -621,6 +620,190 @@ static qboolean meshes(void)
     for (int cycle = 0; cycle < IW_FRAMES; ++cycle)
         draw(0, 640);
     return iw.errors == errors && iw.live == 2 + IW_FRAMES;
+}
+
+static qboolean states(void)
+{
+    static const struct {
+        iw_pipeline pipeline;
+        iw_layout layout;
+        iw_mixing mixing[IW_TARGETS];
+        iw_depth depth;
+    } wanted[] = {
+        {IW_WORLD_SOLID, IW_PLAIN, {IW_REPLACE}, IW_DEPTH_TEST}, {IW_BATCH_CUTOUT, IW_DIRECT, {IW_REPLACE}, IW_DEPTH_TEST},
+        {IW_WORLD_WATER, IW_DIRECT, {IW_REPLACE}, IW_DEPTH_TEST}, {IW_WORLD_WATER_BLEND, IW_PLAIN, {IW_MIX}, IW_DEPTH_READ},
+        {IW_BATCH_LIT_WATER_BLEND, IW_VEILED, {IW_DISCARD, IW_SUM, IW_FADE}, IW_DEPTH_VEIL},
+        {IW_WORLD_SOLID_BLEND, IW_VEILED, {IW_DISCARD, IW_SUM, IW_FADE}, IW_DEPTH_VEIL},
+        {IW_BATCH_CUTOUT_BLEND, IW_PLAIN, {IW_MIX}, IW_DEPTH_READ}, {IW_WORLD_SKY_MASK, IW_DIRECT, {IW_DISCARD}, IW_DEPTH_MASK},
+        {IW_SKYBOX, IW_PLAIN, {IW_REPLACE}, IW_DEPTH_SKYBOX}, {IW_MD3_BLEND, IW_DIRECT, {IW_MIX}, IW_DEPTH_READ},
+        {IW_MD5_CUTOUT_BLEND, IW_VEILED, {IW_DISCARD, IW_SUM, IW_FADE}, IW_DEPTH_VEIL},
+        {IW_SPRITE, IW_DIRECT, {IW_REPLACE}, IW_DEPTH_TEST}, {IW_PARTICLE_SQUARE, IW_PLAIN, {IW_REPLACE}, IW_DEPTH_TEST},
+        {IW_PARTICLE_ROUND, IW_PLAIN, {IW_MIX}, IW_DEPTH_READ},
+        {IW_PARTICLE_ROUND, IW_VEILED, {IW_DISCARD, IW_SUM, IW_FADE}, IW_DEPTH_VEIL},
+        {IW_RESOLVE, IW_DIRECT, {IW_MIX}, IW_DEPTH_RESOLVE}, {IW_LINES, IW_DIRECT, {IW_MIX}, IW_DEPTH_IGNORE},
+        {IW_GUI_ALPHA, IW_DIRECT, {IW_MIX}, IW_DEPTH_IGNORE}, {IW_GUI_MULTIPLY, IW_PLAIN, {IW_SCALE}, IW_DEPTH_IGNORE},
+        {IW_PRESENT, IW_PLAIN, {IW_REPLACE}, IW_DEPTH_IGNORE},
+    };
+    static const struct {
+        iw_pipeline pipeline;
+        iw_layout layout;
+    } absent[] = {
+        {IW_RESOLVE, IW_PLAIN}, {IW_RESOLVE, IW_VEILED}, {IW_PRESENT, IW_DIRECT}, {IW_WORLD_SOLID, IW_VEILED}, {IW_SPRITE, IW_VEILED},
+        {IW_WORLD_WATER_BLEND, IW_DIRECT}, {IW_PARTICLE_SQUARE, IW_VEILED}, {IW_MDL_SOLID, IW_VEILED},
+    };
+    for (unsigned i = 0; i < Q_COUNTOF(wanted); ++i) {
+        qboolean ok = IW_HasLayout(wanted[i].pipeline, wanted[i].layout) &&
+            IW_DepthMode(wanted[i].pipeline, wanted[i].layout) == wanted[i].depth;
+        for (unsigned target = 0; ok && target < IW_TARGETS; ++target)
+            ok = IW_Mixing(wanted[i].pipeline, wanted[i].layout, target) == wanted[i].mixing[target];
+        if (!ok) {
+            printf("wrong state %u\n", i);
+            return false;
+        }
+    }
+    for (unsigned i = 0; i < Q_COUNTOF(absent); ++i)
+        if (IW_HasLayout(absent[i].pipeline, absent[i].layout))
+            return false;
+    for (iw_depth mode = 0; mode < IW_DEPTHS; ++mode) {
+        const iw_depth_rule *rule = &iw_depth_rules[mode];
+        unsigned char touched = rule->set | rule->clear;
+        if (touched != (mode == IW_DEPTH_MASK ? 1 : mode == IW_DEPTH_VEIL || mode == IW_DEPTH_RESOLVE ? 2 : 0) ||
+            rule->equal != (mode == IW_DEPTH_SKYBOX ? 1 : mode == IW_DEPTH_RESOLVE ? 2 : 0) ||
+            rule->write != (mode == IW_DEPTH_TEST || mode == IW_DEPTH_MASK) || rule->set & ~IW_STENCIL_REFERENCE)
+            return false;
+    }
+    return IW_ModelDepth(IW_MODEL_SHEER, IW_DIRECT) == IW_DEPTH_TEST && IW_ModelDepth(IW_MODEL_GHOST, IW_PLAIN) == IW_DEPTH_READ &&
+        IW_ModelDepth(IW_MODEL_GHOST, IW_VEILED) == IW_DEPTH_VEIL;
+}
+
+static char steps[16];
+static unsigned stepped;
+
+static void see_step(char step)
+{
+    if (stepped < sizeof(steps) - 1)
+        steps[stepped++] = step;
+    steps[stepped] = 0;
+}
+
+static void see_mark(null_step step) { see_step("wvr"[step]); }
+static void see_sprites(const null_sprite_call *call) { see_step(call->decal ? 'D' : 'S'); }
+static void see_points(const null_point_call *call) { see_step(!call->size ? 'L' : null_bound.layout == IW_VEILED ? 'P' : 'p'); }
+
+static qboolean veils(void)
+{
+    static const iw_corner corners[4];
+    static const iw_point points[2];
+    unsigned errors = iw.errors;
+    uint32_t image = texture();
+    null_mark = see_mark;
+    null_sprites = see_sprites;
+    null_points = see_points;
+    for (int cycle = 0; cycle < 2 * IW_FRAMES; ++cycle) {
+        qboolean layered = cycle % 2 == 0;
+        stepped = 0;
+        IW_BeginFrame(640, 480);
+        if (iw.layered || iw.veiling || iw.sprites || iw.particles || iw.lines)
+            return false;
+        IW_BeginView(&whole, matrix, &lighting, layered);
+        IW_DrawSprites(image, corners, 1, false);
+        IW_DrawSprites(image, corners, 1, true);
+        IW_DrawParticles(points, 2, 1, false);
+        if (layered)
+            IW_BeginVeils();
+        IW_DrawParticles(points, 1, 1, true);
+        if (layered)
+            IW_ResolveVeils();
+        IW_BeginWeapon();
+        IW_DrawLines(points, 2, false);
+        IW_EndView();
+        IW_DrawQuads(image, IW_MULTIPLY, quad, 1);
+        IW_EndFrame(true);
+        if (strcmp(steps, layered ? "SDpvPrwL" : "SDppwL") || iw.layered != layered || iw.sprites != 2 || iw.particles != 3 ||
+            iw.lines != 1 || iw.errors != errors)
+            return false;
+    }
+    stepped = 0;
+    draw(0, 640);
+    if (stepped || iw.layered || iw.streamed || iw.errors != errors)
+        return false;
+
+    IW_BeginVeils();
+    IW_ResolveVeils();
+    IW_DrawSprites(image, corners, 1, false);
+    IW_DrawParticles(points, 1, 1, true);
+    IW_BeginFrame(640, 480);
+    IW_BeginView(&whole, matrix, &lighting, false);
+    IW_BeginVeils();
+    IW_ResolveVeils();
+    IW_DrawSprites(0, corners, 1, false);
+    IW_DrawSprites(image, NULL, 1, false);
+    IW_DrawSprites(image, corners, 0, false);
+    IW_DrawParticles(NULL, 1, 1, false);
+    IW_DrawParticles(points, 0, 1, false);
+    IW_DrawParticles(points, 1, 0, false);
+    IW_EndView();
+    IW_BeginView(&whole, matrix, &lighting, true);
+    IW_EndFrame(true);
+    if (iw.errors != (errors += 13) || iw.sprites || iw.particles)
+        return false;
+    IW_BeginFrame(640, 480);
+    IW_DrawQuads(image, IW_ALPHA, quad, 1);
+    IW_BeginView(&whole, matrix, &lighting, true);
+    IW_EndFrame(true);
+    IW_BeginFrame(640, 480);
+    IW_BeginView(&whole, matrix, &lighting, true);
+    IW_ResolveVeils();
+    IW_DrawParticles(points, 1, 1, true);
+    IW_BeginVeils();
+    IW_BeginVeils();
+    IW_DrawSprites(image, corners, 1, false);
+    IW_DrawParticles(points, 1, 1, false);
+    IW_DrawLines(points, 2, true);
+    IW_BeginWeapon();
+    IW_ResolveVeils();
+    IW_BeginVeils();
+    IW_BeginWeapon();
+    IW_BeginWeapon();
+    IW_EndFrame(true);
+    if (iw.errors != (errors += 10) || iw.sprites || iw.particles || iw.lines)
+        return false;
+    IW_BeginFrame(640, 480);
+    IW_BeginView(&whole, matrix, &lighting, true);
+    IW_BeginVeils();
+    stepped = 0;
+    IW_EndFrame(true);
+    if (iw.errors != ++errors || strcmp(steps, "r") || iw.veiling)
+        return false;
+    null_mark = NULL;
+    null_sprites = NULL;
+    null_points = NULL;
+    IW_Release(image);
+    for (int cycle = 0; cycle <= IW_FRAMES; ++cycle)
+        draw(0, 640);
+    return iw.errors == errors && iw.live == 2 + IW_FRAMES;
+}
+
+static qboolean samples(void)
+{
+    static const struct { float wanted; unsigned fitted; } counts[] = {
+        {0, 1}, {1, 1}, {-3, 1}, {2, 2}, {3, 4}, {4, 4}, {8, 4}, {1e9, 4}, {NAN, 1},
+    };
+    for (unsigned i = 0; i < Q_COUNTOF(counts); ++i) {
+        IW_SetSamples(counts[i].wanted);
+        draw(0, 640);
+        if (IW_FitSamples(counts[i].wanted) != counts[i].fitted || iw.samples != counts[i].fitted || null_samples != counts[i].fitted)
+            return false;
+    }
+    IW_BeginFrame(640, 480);
+    IW_SetSamples(4);
+    if (IW_BeginFrame(640, 480) || iw.samples != 1)
+        return false;
+    IW_EndFrame(true);
+    draw(0, 640);
+    qboolean ok = iw.samples == 4 && null_samples == 4;
+    IW_SetSamples(1);
+    return ok;
 }
 
 int main(void)
@@ -669,6 +852,9 @@ int main(void)
         return 1;
     IW_Shutdown();
     if (!meshes())
+        return 1;
+    IW_Shutdown();
+    if (!states() || !veils() || !samples())
         return 1;
     IW_Shutdown();
     if (iw.live)

@@ -25,8 +25,12 @@ void (*null_draw)(void);
 void (*null_brush)(const null_call *call);
 void (*null_skybox)(const gpu_skin faces[6]);
 void (*null_model)(const null_model_call *call);
-void (*null_skeletons)(const vec3_t *points, unsigned count);
-static qboolean viewing, passing, armed, lit;
+void (*null_sprites)(const null_sprite_call *call);
+void (*null_points)(const null_point_call *call);
+void (*null_mark)(null_step step);
+null_state null_bound;
+unsigned null_samples;
+static qboolean viewing, passing, armed, lit, layered, veiling, resolved;
 static const iw_model *models;
 static unsigned model_count;
 
@@ -45,6 +49,22 @@ void GPU_Shutdown(void)
     for (unsigned slot = 0; slot < IW_FRAMES; ++slot)
         expect(!pending[slot].color);
     memset(samplers, 0, sizeof(samplers));
+}
+
+qboolean GPU_CanSample(unsigned samples) { return samples <= IW_MAX_SAMPLES; }
+
+void GPU_SetSamples(unsigned samples)
+{
+    expect(!passing && !open.color && GPU_CanSample(samples));
+    null_samples = samples;
+}
+
+static iw_layout current_layout(void) { return !layered ? IW_PLAIN : veiling ? IW_VEILED : IW_DIRECT; }
+
+static void bind(iw_pipeline which, iw_depth depth)
+{
+    null_bound = (null_state){which, current_layout(), depth};
+    expect(passing && null_samples && IW_HasLayout(which, null_bound.layout));
 }
 
 static void create(unsigned index, iw_resource type, size_t size)
@@ -150,11 +170,13 @@ void GPU_Begin(void)
     expect(!open.color && !passing);
 }
 
-void GPU_BeginPass(unsigned color, unsigned depth)
+void GPU_BeginPass(unsigned color, unsigned depth, qboolean layers)
 {
     expect(!open.color && !passing && objects[color].type == IW_COLOR && objects[depth].type == IW_DEPTH);
     open.color = color;
     passing = true;
+    layered = layers;
+    veiling = resolved = false;
     objects[color].busy |= OPEN;
     objects[depth].busy |= OPEN;
     if (null_draw)
@@ -326,13 +348,14 @@ static void draw_brush(const gpu_brushes *b, unsigned id, const gpu_skin *skin, 
     const uint32_t *indices = (const uint32_t *)objects[b->indices].data;
     const byte *stream = objects[b->stream].data;
     const iw_call *call = (const iw_call *)(stream + b->calls) + draw->baseInstance;
-    qboolean blend = pass == IW_WATER_BLEND || pass == IW_LIT_WATER_BLEND, cube = pass == IW_CUBE_SKY || pass == IW_WINDY_SKY;
+    qboolean blend = IW_IsVeil((iw_pipeline)pass), cube = pass == IW_CUBE_SKY || pass == IW_WINDY_SKY;
     expect(objects[skin->image].type == (cube ? IW_CUBE : IW_TEXTURE) && call->alpha > 0 && (call->alpha < 1) == blend);
     expect(viewing && id < b->call_count && draw->baseInstance == id && samplers[skin->sampler] && !(draw->count % 3) &&
         objects[skin->image].busy & OPEN && objects[skin->glow].busy & OPEN && call->instance + draw->instanceCount <= b->instance_count &&
         (draw->firstIndex + (size_t)draw->count) * sizeof(*indices) <= objects[b->indices].size);
     for (unsigned i = 0; i < draw->count; ++i)
         expect((indices[draw->firstIndex + i] + (size_t)1) * sizeof(glvert_t) <= objects[b->vertices].size);
+    bind(IW_BrushPipeline(pass, b->batched), IW_DepthMode(IW_BrushPipeline(pass, b->batched), current_layout()));
     for (unsigned i = 0; null_brush && i < draw->instanceCount; ++i)
         null_brush(&(null_call){skin->image, call->glow ? skin->glow : 0, call->command, draw->firstIndex, draw->count, pass,
             call->alpha, (const iw_instance *)(stream + b->instances) + call->instance + i});
@@ -361,6 +384,7 @@ void GPU_DrawSkybox(const gpu_skin faces[6])
         contents(faces[i].image, IW_TEXTURE, 1);
         expect(samplers[faces[i].sampler]);
     }
+    bind(IW_SKYBOX, IW_DepthMode(IW_SKYBOX, current_layout()));
     if (null_skybox)
         null_skybox(faces);
 }
@@ -413,28 +437,75 @@ void GPU_DrawModel(const gpu_mesh *mesh, iw_model_pass pass)
             expect(last + joints <= model->bind &&
                 call->poses + (model->bind + (size_t)joints) * sizeof(bonepose_t) <= objects[mesh->vertices].size);
         expect(pass != IW_MODEL_GHOST || model->alpha < 1);
+        bind(IW_ModelPipeline(call, pass), IW_ModelDepth(pass, current_layout()));
         if (null_model)
             null_model(&(null_model_call){mesh, model, pass, armed});
     }
 }
 
-void GPU_BeginWeapon(void)
+static void mark(null_step step)
 {
-    expect(viewing && !armed);
-    armed = true;
+    if (null_mark)
+        null_mark(step);
 }
 
-void GPU_DrawSkeletons(unsigned stream, size_t points, unsigned count)
+void GPU_BeginWeapon(void)
 {
-    expect(viewing && !(count & 1));
-    record(stream, points, count * sizeof(vec3_t));
-    if (null_skeletons)
-        null_skeletons((const vec3_t *)(objects[stream].data + points), count);
+    expect(viewing && !armed && !veiling);
+    armed = true;
+    mark(NULL_WEAPON);
+}
+
+void GPU_BeginVeils(void)
+{
+    expect(viewing && layered && !veiling && !resolved);
+    veiling = true;
+    mark(NULL_VEILS);
+}
+
+void GPU_ResolveVeils(void)
+{
+    expect(viewing && veiling);
+    veiling = false;
+    resolved = true;
+    bind(IW_RESOLVE, IW_DepthMode(IW_RESOLVE, current_layout()));
+    mark(NULL_RESOLVE);
+}
+
+void GPU_DrawSprites(unsigned stream, size_t corners, unsigned texture, unsigned sampler, unsigned count, qboolean decal)
+{
+    expect(viewing && lit && samplers[sampler]);
+    record(stream, corners, count * 4 * sizeof(iw_corner));
+    contents(texture, IW_TEXTURE, 1);
+    bind(IW_SPRITE, IW_DepthMode(IW_SPRITE, current_layout()));
+    if (null_sprites)
+        null_sprites(&(null_sprite_call){texture, count, decal, (const iw_corner *)(objects[stream].data + corners)});
+}
+
+static void draw_points(iw_pipeline which, iw_depth depth, unsigned stream, size_t points, unsigned count, float size)
+{
+    expect(viewing && lit);
+    record(stream, points, count * sizeof(iw_point));
+    bind(which, depth);
+    if (null_points)
+        null_points(&(null_point_call){count, size, (const iw_point *)(objects[stream].data + points)});
+}
+
+void GPU_DrawParticles(unsigned stream, size_t points, unsigned count, float size, qboolean round)
+{
+    iw_pipeline which = round ? IW_PARTICLE_ROUND : IW_PARTICLE_SQUARE;
+    draw_points(which, IW_DepthMode(which, current_layout()), stream, points, count, size);
+}
+
+void GPU_DrawLines(unsigned stream, size_t points, unsigned count, qboolean tested)
+{
+    expect(!(count & 1));
+    draw_points(IW_LINES, tested ? IW_DEPTH_READ : IW_DEPTH_IGNORE, stream, points, count, 0);
 }
 
 void GPU_EndView(void)
 {
-    expect(viewing);
+    expect(viewing && !veiling);
     viewing = armed = lit = false;
     model_count = 0;
 }
@@ -457,6 +528,7 @@ void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sa
     record(stream, offset, count * 4 * sizeof(guivertex_t));
     objects[texture].busy |= OPEN;
     null_sampler = sampler;
+    bind(blend == IW_MULTIPLY ? IW_GUI_MULTIPLY : IW_GUI_ALPHA, IW_DEPTH_IGNORE);
 }
 
 qboolean GPU_End(unsigned slot, qboolean present)

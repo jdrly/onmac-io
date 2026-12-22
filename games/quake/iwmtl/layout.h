@@ -7,6 +7,15 @@ typedef struct {
 } guivertex_t;
 
 typedef struct {
+    float pos[3], uv[2];
+} iw_corner;
+
+typedef struct {
+    float pos[3];
+    unsigned char color[4];
+} iw_point;
+
+typedef struct {
     float pos[3], st[4], lmofs;
     unsigned styles;
 } glvert_t;
