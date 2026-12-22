@@ -25,6 +25,7 @@ M2 linux full iw-cull
 M2 linux full iw-lights
 M2 linux full iw-sky
 M2 linux full iw-models
+M2 linux full iw-skeletons
 M0 linux full iw-profile
 M0 linux full iw-audio
 M0 linux full iw-addons
@@ -60,6 +61,7 @@ M2 macos full iw-cull
 M2 macos full iw-lights
 M2 macos full iw-sky
 M2 macos full iw-models
+M2 macos full iw-skeletons
 M0 macos full iw-profile
 M0 macos full iw-audio
 M0 macos full iw-addons

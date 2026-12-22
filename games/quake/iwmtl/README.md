@@ -20,12 +20,13 @@ zsh scripts/iw-metal.zsh cull
 zsh scripts/iw-metal.zsh lights
 zsh scripts/iw-metal.zsh sky
 zsh scripts/iw-metal.zsh models
+zsh scripts/iw-metal.zsh skeletons
 zsh scripts/iw-metal.zsh profile
 zsh scripts/iw-metal.zsh audio
 zsh scripts/iw-metal.zsh addons
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids) and [MDL and MD3 models](#models) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky and model patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids) and [MDL and MD3 models](#models) under the engine's 2D quads. I do not apply the 2D clip rectangle or the screen blend yet. I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model and skeleton patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -128,9 +129,22 @@ The patched `gl_mesh.c` packs every pose of an MDL or MD3 model into one vertex 
 - I check every offset, count and index of both formats. A broken MDL prints an error and returns to the console, except for the header limits where upstream quits.
 - Players keep their shirt and pants colors when a model is reloaded, and I never merge recolored players into one draw.
 - Upstream misplaces the later surfaces of an MD3 file when an earlier one has unused vertices. I fixed that.
-- MD5 replacements load but I do not draw them yet. Overlapping translucent models blend in draw order, because I do not sort them yet.
+- [MD5 replacements](#skeletons) load but I do not draw them yet. Overlapping translucent models blend in draw order, because I do not sort them yet.
 
 I test this with `models`. [`models.py`](tests/models.py) generates MDL and MD3 pairs and predicts the color and depth of sampled pixels: keyframes, blended poses and movement, frame and skin groups, alpha-tested edges, translucent skins and entities, fog, dynamic light, recolored players, and the weapon at several fields of view. I also compare the bounds, poses, skins, flags and source directory of loaded models, repeat replacement switches, cache flushes and a `vid_restart` with a stable resource count, switch to a second game directory, and load 23 broken files. On Linux I check the recorded draws as in [`world`](#world), on macOS the pixels, and I print the frame time with no models and with 120. `test` draws with stale handles and invalid ranges on Linux.
+
+## Skeletons
+
+The patched `gl_model.c` loads `.md5mesh` and `.md5anim` replacements the way [vkQuake](https://github.com/Novum/vkQuake/commit/0edfa7141ad3f16044ddc935b8bdd41b77c17655) does, which the rocket ogres of *Dawn of the Machine* need. I pack the result into the model's vertex and index buffers.
+
+- I match the joints of an animation to the mesh by name, so it can list them in another order, leave some out or add its own. A joint that only the mesh has keeps its bind pose relative to its parent. An animated joint hangs from the nearest ancestor that the animation also has, and I reject the model if the animation disagrees.
+- An animation channel without data takes its value from the base frame.
+- Every vertex stores its weights with their positions relative to each joint. A surface uses 80 bytes per vertex when no vertex has more than 4 influences and 148 bytes otherwise.
+- I keep the 8 heaviest influences of a vertex that has more and scale them to a sum of 1. `developer 1` prints a warning about such a model.
+- The vertices of all surfaces come first, then the absolute joint matrices of every pose, and last the inverse bind matrices. Every surface has its own offset, and its indices start at 0.
+- A model can have 256 joints, 256 surfaces and 1024 poses. If a count, index, parent or number in either file is wrong, I print a warning and draw the original model.
+
+I test this with `skeletons`. [`skeletons.py`](tests/skeletons.py) generates an ogre with joints missing from its animation, reordered names, sparse channels, a turned bind pose and vertices with 1 to 12 influences. It works out every joint matrix, weight, normal and animated position in Python and compares them with the uploaded buffers, and checks a small hinge against coordinates I worked out by hand. It also switches, flushes and reloads replacements with a stable resource count, prefers MD3 or MD5 files as set, switches to a second game directory, and loads broken files that must fall back to the MDL.
 
 ## Managed profiles
 
