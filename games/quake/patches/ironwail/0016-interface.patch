@@ -1,5 +1,5 @@
 diff --git a/Quake/gl_draw.c b/Quake/gl_draw.c
-index 1145df6..22c2f2c 100644
+index 1145df6..f7ff75c 100644
 --- a/Quake/gl_draw.c
 +++ b/Quake/gl_draw.c
 @@ -265,6 +265,12 @@ qboolean Scrap_Compatible (unsigned int texflags)
@@ -20,7 +20,7 @@ index 1145df6..22c2f2c 100644
  	if (info->type != TYP_QPIC) {Con_SafePrintf ("Draw_PicFromWad: lump \"%s\" is not a qpic\n", name); return pic_nul;}
  	if ((size_t)info->size < sizeof(int)*2) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" is too small for its qpic header (%u bytes)\n", name, info->size); return pic_nul;}
 -	if ((size_t)info->size < sizeof(int)*2+p->width*p->height) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" truncated (%u*%u requires %u at least bytes)\n", name, p->width,p->height, 8+p->width*p->height); return pic_nul;}
-+	if (!Draw_ValidPic (p, info->size)) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" truncated (%u*%u requires %u at least bytes)\n", name, p->width,p->height, 8+p->width*p->height); return pic_nul;}
++	if (!Draw_ValidPic (p, info->size)) {Con_SafePrintf ("Draw_PicFromWad: pic \"%s\" is not a valid picture (%i*%i in %i bytes)\n", name, p->width, p->height, info->size); return pic_nul;}
  	if ((size_t)info->size > sizeof(int)*2+p->width*p->height) Con_DPrintf ("Draw_PicFromWad: pic \"%s\" over-sized (%u*%u requires only %u bytes)\n", name, p->width,p->height, 8+p->width*p->height);
  
  	// load little ones into the scrap

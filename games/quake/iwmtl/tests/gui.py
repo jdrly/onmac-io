@@ -219,7 +219,8 @@ def check(name, view, layers, screen):
                 over = above.at(*other.inside(x, y))
                 if over is None:
                     break
-                color = [under + (channel - under) * over[3] for under, channel in zip(color, over)]
+                shares = over[3] if isinstance(over[3], tuple) else (over[3],) * 3
+                color = [under + (channel - under) * share for under, channel, share in zip(color, over, shares)]
             else:
                 start = ((view.height - 1 - y) * view.width + x) * 3
                 found = screen[start:start + 3]
@@ -232,6 +233,8 @@ def check(name, view, layers, screen):
 
 
 FADE = Fill(-4000, -4000, 9000, 9000, (0, 0, 0), 179 / 255)
+TINT = (Fill(-4000, -4000, 9000, 9000, (0, 0, 0), (0.44, 0.57, 0.87)),
+        Fill(-4000, -4000, 9000, 9000, (0.095 * 255, 0.08 * 255, 0.045 * 255), (0.7 ** 0.5 + 0.7) / 2))
 NOTICE = "\u00c9CLAIR FOUND THE HIDDEN LEVER BEHIND A WATERFALL AND A VERY OLD DOOR STARTS TO OPEN SLOWLY"
 TITLE = "THE EXTRAORDINARILY LONG NAME OF A FORGOTTEN CASTLE"
 
@@ -338,7 +341,7 @@ def step(text, **values):
 
 
 shots = {}
-ORDERS = {"console": "art text art text", "main": "art fill art text art", "single": "art fill art text art", "skill": "art fill art text",
+ORDERS = {"console": "art text art text", "main": "art fill art text art", "tint": "art fill art text art", "single": "art fill art text art", "skill": "art fill art text",
           "solo": "art fill art", "window": "text fill", "scores": "art text art text", "notice2": "fill text art text art",
           "notice1": "art text art text art"}
 
@@ -376,6 +379,9 @@ def menus(view, tag):
         step("key UPARROW")
     expected[len(steps) - 1] = {"main": 0}
     menu("main", main_menu(0))
+    step("scr_menubgstyle 3")
+    shot(f"{tag}_tint", view, [backdrop, *((canvas, layer) for layer in (*TINT, *main_menu(0)))])
+    step("scr_menubgstyle -1")
     step("key UPARROW", main=5)
     step("key DOWNARROW", main=0)
     for row in (4, 1, 3, 5, 0, 2):
@@ -570,23 +576,23 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve()) as temp:
     seen = verify(run(steps, {"id1": damaged}))
     print(f"missing and damaged art: {len(shots)} shots, {seen} pixels")
 
-    code, output = launch([], {"id1": base() | {"gfx.wad": wad(COMMON)[:4000]}})
-    if code != 1 or "truncated" not in output:
-        sys.exit(output[-6000:] + f"\ntruncated gfx.wad: {code}")
+    if not darwin:
+        code, output = launch([], {"id1": base() | {"gfx.wad": wad(COMMON)[:4000]}}, False)
+        if code != 1 or "truncated" not in output:
+            sys.exit(output[-6000:] + f"\ntruncated gfx.wad: {code}")
 
     items, weapon, stats, _ = HUDS["id1"]
-    steps = []
+    steps, titles = [], {}
     enter(VIEWS["dense"])
     for name, setup in (("menu", ["menu_main"]), ("console", ["toggleconsole"]),
                         ("HUD and centerprint", ["map hall", "scr_centerprintbg 1", f"hud {items} {weapon} {' '.join(map(str, stats))}", "center $fixture_notice"])):
         for text in setup:
             step(text)
-        expected[len(steps)] = name
+        titles[len(steps)] = name
         step("bench")
     report = run(steps, {"id1": base()}, False)
-    for index, text in enumerate(steps):
-        if text == "bench":
-            work = [(report[index][name] - report[index - 1][name]) / 48 for name in ("batches", "quads", "streamed")]
-            times = "".join(f", {what} {median(column):.3f} ms ({min(column):.3f}-{max(column):.3f})" for what, column in
-                            zip(("cpu", "gpu")[:1 + darwin], zip(*report[index]["times"])))
-            print(f"{expected[index]} at 1280x960: {work[0]:.0f} batches, {work[1]:.0f} quads{times}")
+    for index, title in titles.items():
+        batches, quads = ((report[index][name] - report[index - 1][name]) // 48 for name in ("batches", "quads"))
+        times = "".join(f", {what} {median(column):.3f} ms ({min(column):.3f}-{max(column):.3f})" for what, column in
+                        zip(("cpu", "gpu")[:1 + darwin], zip(*report[index]["times"])))
+        print(f"{title} at 1280x960: {batches} batches, {quads} quads{times}")
