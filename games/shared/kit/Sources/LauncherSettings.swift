@@ -353,7 +353,7 @@ private struct LauncherSettingsRowView: View {
       .disabled(!enabled)
 
     case .menu(let options, let selectionID, let enabled, let onSelect):
-      LauncherSettingsMenuControl(
+      LauncherMenuControl(
         width: menuWidth,
         id: row.id,
         title: row.title,
@@ -439,7 +439,7 @@ struct LauncherMenuAnchor: PreferenceKey {
   }
 }
 
-private struct LauncherSettingsMenuControl: View {
+struct LauncherMenuControl: View {
   let width: CGFloat
   let id: String
   let title: String
@@ -467,6 +467,7 @@ private struct LauncherSettingsMenuControl: View {
     } label: {
       HStack(spacing: 10) {
         Text(selectedLabel)
+          .truncationMode(.middle)
           .foregroundStyle(palette.textPrimary)
           .monospacedDigit()
           .lineLimit(1)
@@ -480,11 +481,13 @@ private struct LauncherSettingsMenuControl: View {
       .padding(.horizontal, 12)
       .frame(width: width, height: 32)
       .background(shape.fill(open ? palette.toggleOn.opacity(0.45) : Color.black.opacity(hovering ? 0.42 : 0.32)))
-      .overlay(shape.strokeBorder(open ? palette.accent : border, lineWidth: 1))
+      .overlay(shape.strokeBorder(open || focused ? palette.accent : border, lineWidth: focused ? 2 : 1))
       .contentShape(shape)
     }
     .buttonStyle(.plain)
     .focused($focused)
+    .focusEffectDisabled()
+    .help(selectedLabel)
     .disabled(!available)
     .opacity(available ? 1 : 0.45)
     .onHover { hovered = $0 }
@@ -496,7 +499,7 @@ private struct LauncherSettingsMenuControl: View {
         : nil
     }
     .onChange(of: open) { _, isOpen in
-      if !isOpen && available && navigation.activeDrawer == .settings { focused = true }
+      if !isOpen && available { focused = true }
     }
     .onChange(of: available) { _, isAvailable in
       if open && !isAvailable { navigation.settingsMenuID = nil }
@@ -515,11 +518,12 @@ struct LauncherSettingsMenuPanel: View {
   @EnvironmentObject private var navigation: LauncherNavigationState
   @Environment(\.launcherPalette) private var palette
   @State private var highlighted: String?
+  @FocusState private var focusedRow: String?
   @FocusState private var focused: Bool
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-    let width = min(320, max(164, trigger.width, LauncherButtonWidthMeasurer.uniformWidth(
+    let width = trigger.width >= 320 ? trigger.width : min(320, max(164, trigger.width, LauncherButtonWidthMeasurer.uniformWidth(
       for: menu.options.map { LauncherButtonMeasurement(label: $0.label, extraContentWidth: 48) }
     )))
     let panelHeight = min(300, CGFloat(menu.options.count) * 32 + 12)
@@ -575,6 +579,8 @@ struct LauncherSettingsMenuPanel: View {
       HStack {
         Text(option.label)
           .lineLimit(1)
+          .truncationMode(.middle)
+          .help(option.label)
         Spacer(minLength: 4)
         if selected {
           Image(systemName: "checkmark")
@@ -592,6 +598,13 @@ struct LauncherSettingsMenuPanel: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .focused($focusedRow, equals: option.id)
+    .focusEffectDisabled()
+    .overlay {
+      if focusedRow == option.id {
+        RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(palette.accent, lineWidth: 2)
+      }
+    }
     .disabled(!option.enabled)
     .opacity(option.enabled ? 1 : 0.45)
     .onHover { inside in

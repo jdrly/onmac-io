@@ -195,6 +195,7 @@ struct LauncherStageState {
   let progress: LauncherProgressBlock?
   let session: LauncherSessionBlock?
   let inlinePill: LauncherInlinePill?
+  let pinnedContent: AnyView?
   let customContent: AnyView?
 
   init(
@@ -211,6 +212,7 @@ struct LauncherStageState {
     progress: LauncherProgressBlock? = nil,
     session: LauncherSessionBlock? = nil,
     inlinePill: LauncherInlinePill? = nil,
+    pinnedContent: AnyView? = nil,
     customContent: AnyView? = nil
   ) {
     self.status = status
@@ -226,6 +228,7 @@ struct LauncherStageState {
     self.progress = progress
     self.session = session
     self.inlinePill = inlinePill
+    self.pinnedContent = pinnedContent
     self.customContent = customContent
   }
 }
@@ -366,15 +369,21 @@ struct LauncherStageColumnView: View {
         .frame(width: stageWidth, height: LauncherShellMetrics.statusHeight, alignment: .leading)
         .offset(y: LauncherShellMetrics.statusY)
 
-      ScrollView(.vertical, showsIndicators: false) {
-        VStack(alignment: .leading, spacing: headerSpacing) {
-          headerView
-            .frame(width: stageWidth, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-          stageBodyContent
-            .frame(width: stageWidth, alignment: .leading)
+      VStack(alignment: .leading, spacing: 0) {
+        if let pinnedContent = stage.pinnedContent {
+          headerView.padding(.bottom, headerSpacing)
+          pinnedContent.padding(.bottom, 14)
         }
-        .padding(.bottom, 12)
+        ScrollView(.vertical, showsIndicators: false) {
+          VStack(alignment: .leading, spacing: headerSpacing) {
+            if stage.pinnedContent == nil {
+              headerView
+            }
+            stageBodyContent
+              .frame(width: stageWidth, alignment: .leading)
+          }
+          .padding(.bottom, 12)
+        }
       }
       .frame(width: stageWidth, height: actionY - headerTopY - 12, alignment: .topLeading)
       .offset(y: headerTopY)
@@ -394,8 +403,14 @@ struct LauncherStageColumnView: View {
     .frame(width: stageWidth, alignment: .topLeading)
   }
 
-  @ViewBuilder
   private var headerView: some View {
+    stageHeader
+      .frame(width: stageWidth, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder
+  private var stageHeader: some View {
     switch stage.header {
     case .logo:
       LauncherWordmarkView(profile: profile)

@@ -26,7 +26,7 @@ enum LauncherFocusTarget: Hashable, Sendable {
 @MainActor
 final class LauncherNavigationState: ObservableObject {
   @Published var activeDrawer: LauncherDrawerKind? {
-    didSet { if activeDrawer != .settings { settingsMenuID = nil } }
+    didSet { if activeDrawer != oldValue { settingsMenuID = nil } }
   }
   @Published var settingsMenuID: String?
   @Published var selectedSettingsTabID: String?
@@ -345,7 +345,7 @@ struct LauncherShellView: View {
   }
 
   private var hasDismissibleLayer: Bool {
-    snapshot.modal != nil || directorOverlayActive || navigation.activeDrawer != nil
+    stageBlocked || navigation.settingsMenuID != nil
   }
 
   private var stageBlocked: Bool {

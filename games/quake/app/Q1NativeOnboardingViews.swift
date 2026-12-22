@@ -237,71 +237,60 @@ enum Q1NativeBundleMetadata {
   }
 }
 
-private struct Q1NativeCampaignPicker: View {
-  let entries: [Q1NativeSinglePlayer.Entry]
-  let selected: Q1NativeGame
-  let summary: String
-  let tone: LauncherTone
-  let onSelect: @MainActor (Q1NativeGame) -> Void
+private struct Q1NativeModeSwitcher: View {
+  let isSingle: Bool
+  let select: @MainActor (Bool) -> Void
 
   @Environment(\.launcherPalette) private var palette
   @Environment(\.colorSchemeContrast) private var contrast
-  @State private var hovered = false
-
-  private var title: String {
-    entries.first { $0.game == selected }?.title ?? "Choose a campaign"
-  }
+  @Environment(\.isEnabled) private var enabled
+  @FocusState private var focused: Bool?
+  @State private var hovered: Bool?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      MenuButtonCore(items: {
-        entries.map { entry in
-          KitMenuItem(title: entry.title, checked: entry.game == selected) {
-            MainActor.assumeIsolated { onSelect(entry.game) }
-          }
-        }
-      }) {
-        HStack(spacing: 8) {
-          Image(systemName: "map")
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(palette.accent)
-            .accessibilityHidden(true)
-          Text(title)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(palette.textPrimary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-          Spacer(minLength: 0)
-          Image(systemName: "chevron.up.chevron.down")
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(palette.textMuted)
-            .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: LauncherShellMetrics.patchNotesButtonHeight)
-        .background(
-          Capsule().fill(Color(.sRGB, red: 1, green: 1, blue: 1, opacity: hovered ? 0.12 : 0.075))
-        )
-        .overlay(
-          Capsule().strokeBorder(
-            Color(.sRGB, red: 1, green: 1, blue: 1, opacity: contrast == .increased ? 0.36 : hovered ? 0.28 : 0.16),
-            lineWidth: 1
-          )
-        )
-        .contentShape(Capsule())
-      }
-      .buttonStyle(.plain)
-      .onHover { hovered = $0 }
-      .help(title)
-      .accessibilityLabel("Campaign or mod")
-      .accessibilityValue(title)
-
-      Text(summary)
-        .font(.system(size: 14.5, weight: .regular))
-        .lineSpacing(4)
-        .foregroundStyle(tone.color(in: palette))
-        .fixedSize(horizontal: false, vertical: true)
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    HStack(spacing: 2) {
+      segment("Single Player", single: true)
+      segment("QuakeWorld", single: false)
     }
+    .padding(3)
+    .background(shape.fill(Color.black.opacity(0.32)))
+    .overlay(shape.strokeBorder(palette.controlBorder(increasedContrast: contrast == .increased)))
+    .opacity(enabled ? 1 : 0.45)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Game mode")
+    .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+      let single = press.key == .leftArrow
+      focused = single
+      select(single)
+      return .handled
+    }
+  }
+
+  private func segment(_ title: String, single: Bool) -> some View {
+    let selected = single == isSingle
+    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    return Button {
+      select(single)
+    } label: {
+      Text(title)
+        .font(.system(size: 14, weight: selected ? .semibold : .medium))
+        .foregroundStyle(selected ? palette.textPrimary : palette.textMuted)
+        .frame(maxWidth: .infinity, minHeight: 32)
+        .background(shape.fill(selected ? palette.toggleOn.opacity(0.5) : .clear))
+        .background(shape.fill(enabled && hovered == single ? palette.controlFill(increasedContrast: false) : .clear))
+        .overlay(shape.strokeBorder(selected ? palette.buttonStroke : .clear))
+        .overlay(shape.strokeBorder(focused == single ? palette.accent : .clear, lineWidth: 2))
+        .contentShape(shape)
+    }
+    .buttonStyle(.plain)
+    .focused($focused, equals: single)
+    .focusEffectDisabled()
+    .onHover { inside in
+      if inside { hovered = single }
+      else if hovered == single { hovered = nil }
+    }
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
 
@@ -370,20 +359,8 @@ struct Q1NativeOnboardingWindow: View {
     return flavor.label
   }
 
-  private func modeContent(campaigns: Q1NativeCampaignPicker? = nil) -> AnyView {
-    AnyView(
-      VStack(alignment: .leading, spacing: 14) {
-        Picker("Game mode", selection: Binding(get: { model.isSingle }, set: { selectMode(single: $0) })) {
-          Text("Single Player").tag(true)
-          Text("QuakeWorld").tag(false)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.large)
-        .fixedSize()
-        campaigns
-      }
-    )
+  private var modeSwitcher: AnyView {
+    AnyView(Q1NativeModeSwitcher(isSingle: model.isSingle, select: selectMode))
   }
 
   private func selectMode(single: Bool) {
@@ -618,12 +595,26 @@ struct Q1NativeOnboardingWindow: View {
         badge: singleBadge
       ),
       header: .logo,
-      customContent: modeContent(campaigns: Q1NativeCampaignPicker(
-        entries: single.entries(keeping: game),
-        selected: game,
-        summary: model.problem ?? summary,
-        tone: model.problem == nil && single.isKnown ? .muted : .danger
-      ) { model.choose($0) })
+      pinnedContent: modeSwitcher,
+      customContent: AnyView(
+        VStack(alignment: .leading, spacing: 12) {
+          LauncherMenuControl(
+            width: LauncherShellMetrics.stageWidth,
+            id: "campaign",
+            title: "Campaign or mod",
+            options: single.entries(keeping: game).map { LauncherMenuOption(id: $0.game.id, label: $0.title) },
+            selectionID: game.id,
+            enabled: true
+          ) { id in
+            if let choice = Q1NativeGame(id) { model.choose(choice) }
+          }
+          Text(model.problem ?? summary)
+            .font(.system(size: 14.5, weight: .regular))
+            .lineSpacing(4)
+            .foregroundStyle((model.problem == nil && single.isKnown ? LauncherTone.muted : .danger).color(in: profile.palette))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      )
     )
     if ready || found {
       return (stage, LauncherActionBar(
@@ -782,7 +773,7 @@ struct Q1NativeOnboardingWindow: View {
       bodyTone: .danger,
       summaryChips: chips,
       inlinePill: inlinePill,
-      customContent: modeContent()
+      pinnedContent: modeSwitcher
     )
     let secondary: LauncherSecondaryAction?
     if (model.readyOn == .depot || model.readyOn == .steam) && model.steamApp != .absent {
@@ -814,7 +805,7 @@ struct Q1NativeOnboardingWindow: View {
         bodyText: model.problem ?? "Play Quake on Apple silicon. Use your full game files or start with the free first episode.",
         bodyTone: model.problem != nil ? .danger : .muted,
         footnoteText: "Independent fan project by \(profile.footerDomain)",
-        customContent: modeContent()
+        pinnedContent: modeSwitcher
       )
       let actions = LauncherActionBar(
         primary: .button("Get started", icon: LauncherActionIcon("arrow.right", placement: .trailing)) {
