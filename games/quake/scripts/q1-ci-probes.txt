@@ -14,6 +14,7 @@ QW linux full qw-restart
 M0 linux full iw-source
 M0 linux full iw-build
 M0 linux full iw-audit
+M0 linux full iw-licenses
 M1 linux full iw-shaders
 M0 linux full iw-test
 M0 linux full iw-boot
@@ -24,6 +25,7 @@ M0 linux full iw-addons
 QW macos always kit-releases
 QW macos always swift-renders
 QW macos always handover
+QW macos always legal
 QW macos full metal-tool
 QW macos full metal-device
 QW macos full tools
@@ -43,6 +45,7 @@ QW macos full qw-restart
 M0 macos full iw-source
 M0 macos full iw-build
 M0 macos full iw-audit
+M0 macos full iw-licenses
 M1 macos full iw-shaders
 M1 macos full iw-video
 M0 macos full iw-profile

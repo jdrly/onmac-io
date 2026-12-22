@@ -28,6 +28,7 @@ Packaged macOS apps and web packages bundle or statically link the following thi
 | Component | Used In | License |
 |---|---|---|
 | `ezQuake` | Quake (`games/quake/`) | GPL-2.0-or-later |
+| `Ironwail`, `iwmtl` and their libraries | Quake (`games/quake/`) | GPL-2.0-or-later and the licenses in [Quake: Ironwail](#quake-ironwail) |
 | `Q2PRO` | Quake II (`games/quake2/`) | GPL-2.0-or-later |
 | `Quake3e` | Quake III Arena (`games/quake3/`) | GPL-2.0-or-later |
 | `openQ4` | Quake 4 (`games/quake4/`) | GPL-3.0-or-later + DOOM 3 Additional Terms (`src/game/` under Quake 4 SDK EULA) |
@@ -44,6 +45,46 @@ Packaged macOS apps and web packages bundle or statically link the following thi
 | `NVIDIA FXAA 3.11` | Quake (`games/quake/q1mtl/shaders/fxaa.metal`) | 3-clause BSD License |
 
 Additional build-time dependencies fetched by upstream engine builds (such as vcpkg ports for ezQuake) have their copyright notices collected automatically into each app's `Contents/Resources/Licenses/` directory.
+
+### Quake: Ironwail
+
+These components are compiled into the `ironwail` executable, the second engine in Quake builds whose `Contents/Resources/VERSION` has a line starting with `ironwail `. The launcher then lists both engines and all of these notices. Builds without that line contain only ezQuake.
+
+| Component | Version | License | Compiled from | Notice |
+|---|---|---|---|---|
+| `Ironwail`, `iwmtl` | v0.8.2, this repository | GPL-2.0-or-later | Ironwail and iwmtl sources | `Ironwail-GPL-2.0.txt` |
+| `SDL2` | 2.32.10 | zlib License | `libSDL2.a` | `SDL2-zlib.txt` |
+| `yuv2rgb` | in SDL2 | 3-clause BSD License | SDL2 sources | `yuv2rgb-BSD.txt` |
+| `libogg` | 1.3.6 | 3-clause BSD License | `libogg.a` | `libogg-BSD.txt` |
+| `libvorbis`, `libvorbisfile` | 1.3.7 | 3-clause BSD License | `libvorbis.a`, `libvorbisfile.a` | `libvorbis-BSD.txt` |
+| `libmpg123` | 1.34.1 | LGPL-2.1 | `libmpg123.a` | `libmpg123-LGPL-2.1.txt` |
+| `libFLAC` | 1.5.0 | 3-clause BSD License | `libFLAC.a` | `libFLAC-BSD.txt` |
+| `libopus` | 1.6.1 | 3-clause BSD License | `libopus.a` | `libopus-BSD.txt` |
+| `libopusfile` | 0.12 | 3-clause BSD License | `libopusfile.a` | `libopusfile-BSD.txt` |
+| `libxmp` | 4.7.4 | MIT License | `libxmp.a` | `libxmp-MIT.txt` |
+| `Pro-Wizard` | in libxmp | MIT License | libxmp sources | `prowizard-MIT.txt` |
+| `miniz` | 2.2.0, also in libxmp | MIT License | `miniz.c`, `miniz.h` | `miniz-MIT.txt` |
+| `jsmn` | in Ironwail | MIT License | `jsmn.h` | `jsmn-MIT.txt` |
+| `stb_image`, `stb_image_write`, `stb_vorbis` | 2.29, 1.07, 1.22 (in libxmp) | MIT License | `stb_image.h`, `stb_image_write.h` | `stb-MIT.txt` |
+| `LodePNG` | 20220717 | zlib License | `lodepng.c`, `lodepng.h` | `lodepng-zlib.txt` |
+| `strlcpy`, `strlcat` | OpenBSD 1.11, 1.13 | ISC License | `strlcpy.c`, `strlcat.c` | `strlcpy-ISC.txt` |
+
+The build writes these notices, taken from the pinned sources, to `games/quake/work/iw-metal/build/licenses/`. An app that ships `ironwail` must copy all of them to `Contents/Resources/Licenses/`. `zsh games/quake/scripts/iw-metal.zsh licenses` fails when this table, the compiled sources, the written notices and the launcher's Legal drawer disagree.
+
+SDL2 also contains HIDAPI, used under its original license, which asks only that source files keep their notice. `libcurl` is the macOS system library `/usr/lib/libcurl.4.dylib` and is not bundled.
+
+#### Source and relinking
+
+The corresponding source is this repository at the release tag plus the upstream sources pinned by commit or SHA-256 in [`iw-metal.zsh`](games/quake/scripts/iw-metal.zsh). The [Ironwail README](games/quake/iwmtl/README.md) lists the build tools. From `games/quake`, `zsh scripts/iw-metal.zsh fetch` downloads and patches the source and `zsh scripts/iw-metal.zsh build` compiles it.
+
+`libmpg123` is linked statically. Under section 6 of the LGPL you may modify it, relink `ironwail` against your version, and reverse engineer the result to debug those changes. After a build, unpack `~/.cache/q1-metal/downloads/mpg123-1.34.1.tar.bz2`, edit it, and run:
+
+```bash
+cmake work/iw-metal/build -DFETCHCONTENT_SOURCE_DIR_MPG123=/absolute/path/to/mpg123-1.34.1
+cmake --build work/iw-metal/build --target ironwail
+```
+
+To use the result, replace the `ironwail` executable in the app, then sign that executable and the app, in that order, with `codesign --force --sign - <path>`.
 
 ## Brand, Artwork, Media, and Social Assets (All Rights Reserved)
 

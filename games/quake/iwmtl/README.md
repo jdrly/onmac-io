@@ -9,6 +9,7 @@ zsh scripts/iw-metal.zsh fetch
 zsh scripts/iw-metal.zsh source
 zsh scripts/iw-metal.zsh build
 zsh scripts/iw-metal.zsh audit
+zsh scripts/iw-metal.zsh licenses
 zsh scripts/iw-metal.zsh shaders
 zsh scripts/iw-metal.zsh test
 zsh scripts/iw-metal.zsh boot
@@ -51,7 +52,7 @@ I test this with `profile`: two game switches per flavor against conflicting use
 
 ## Music
 
-I build every codec as a static library from an archive pinned by SHA-256 in [`iw-metal.zsh`](../scripts/iw-metal.zsh), with pkg-config turned off for them. The build copies each license to `build/licenses` under the name in the last column.
+I build every codec as a static library from an archive pinned by SHA-256 in [`iw-metal.zsh`](../scripts/iw-metal.zsh), with pkg-config turned off for them. The build copies each license to `build/licenses` under the name in the last column. [`LICENSING.md`](../../../LICENSING.md#quake-ironwail) lists every notice, including those for SDL and the code embedded in Ironwail, and explains how to relink a modified `libmpg123`. I check that list with `licenses`.
 
 | Format | Library | Version | License | Notice |
 |---|---|---|---|---|

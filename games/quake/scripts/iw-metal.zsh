@@ -85,8 +85,21 @@ fetch() {
     done
 }
 
+engine_notices() {
+    local to=$build/licenses quake=$src/Quake
+    rm -rf -- "$to"
+    mkdir -p "$to"
+    git --git-dir="$mirror" show "$pin:LICENSE.txt" >"$to/Ironwail-GPL-2.0.txt"
+    sed -n '/^ \* Copyright 20/,/^ \* THE SOFTWARE\.$/{s/^ \* \{0,1\}//;p;}' "$quake/miniz.c" >"$to/miniz-MIT.txt"
+    sed -n '/^ \* MIT License$/,/^ \* SOFTWARE\.$/{s/^ \* \{0,1\}//;p;}' "$quake/jsmn.h" >"$to/jsmn-MIT.txt"
+    sed -n '/^ALTERNATIVE A - MIT License$/,/^SOFTWARE\.$/p' "$quake/stb_image.h" >"$to/stb-MIT.txt"
+    sed -n '/^LodePNG version/,/^ *distribution\.$/p' "$quake/lodepng.c" >"$to/lodepng-zlib.txt"
+    sed -n '/^ \* Copyright (c) 1998/,/ OF THIS SOFTWARE\.$/{s/^ \* \{0,1\}//;p;}' "$quake/strlcpy.c" >"$to/strlcpy-ISC.txt"
+}
+
 compile_client() {
     fetch
+    engine_notices
     local launcher="" name digest url
     local -a pins=()
     for name digest url in $archives; do
@@ -120,7 +133,8 @@ case ${1:-} in
     video) python3 -B "$root/iwmtl/tests/video.py" "$build" ;;
     shaders) python3 "$root/iwmtl/tests/shaders.py" "$build" ;;
     audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
+    licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|shaders|audit|source|test" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|shaders|audit|licenses|source|test" ;;
 esac

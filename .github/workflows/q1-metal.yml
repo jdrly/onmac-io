@@ -8,6 +8,7 @@ on:
     paths:
       - games/quake/**
       - games/shared/**
+      - LICENSING.md
       - .github/workflows/q1-metal.yml
   pull_request:
     branches:
@@ -15,6 +16,7 @@ on:
     paths:
       - games/quake/**
       - games/shared/**
+      - LICENSING.md
       - .github/workflows/q1-metal.yml
 
 concurrency:
@@ -120,9 +122,9 @@ jobs:
         run: |
           zsh scripts/test-q1-ci.zsh
           bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
-      - name: Audit Ironwail sources, linkage, shader manifest, dummy client boot, video restarts, isolated profiles, audio codecs and add-ons
+      - name: Audit Ironwail sources, linkage, licenses, shader manifest, dummy client boot, video restarts, isolated profiles, audio codecs and add-ons
         run: |
-          for probe in source build audit shaders test boot video profile audio addons; do
+          for probe in source build audit licenses shaders test boot video profile audio addons; do
             SECONDS=0
             zsh scripts/iw-metal.zsh "$probe"
             bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
@@ -294,10 +296,10 @@ jobs:
         run: ccache --cleanup --zero-stats
         env:
           CCACHE_MAXSIZE: 100M
-      - name: Audit Ironwail sources, arm64 entry point, system linkage, iwmtl.metallib, Metal video restarts, isolated profiles, audio codecs and add-ons
+      - name: Audit Ironwail sources, arm64 entry point, system linkage, licenses, iwmtl.metallib, Metal video restarts, isolated profiles, audio codecs and add-ons
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          for probe in source build audit shaders video profile audio addons; do
+          for probe in source build audit licenses shaders video profile audio addons; do
             SECONDS=0
             zsh scripts/iw-metal.zsh "$probe"
             bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
@@ -317,7 +319,7 @@ jobs:
         run: |
           zsh scripts/q1-metal.zsh build
           bash scripts/q1-ci.sh pass qw-build "$SECONDS"
-      - name: Build Q1Native launcher (Swift 6) and run --render + test-handover.zsh
+      - name: Build Q1Native launcher (Swift 6) and run --render, test-handover.zsh and test-legal.zsh
         run: |
           Q1N_SWIFT6=1 zsh app/build.zsh --render "$RUNNER_TEMP/q1n-renders"
           test -s "$RUNNER_TEMP/q1n-renders/q1n-1-first-launch-depot.png"
@@ -326,6 +328,15 @@ jobs:
           SECONDS=0
           zsh app/test-handover.zsh
           bash scripts/q1-ci.sh pass handover "$SECONDS"
+          SECONDS=0
+          zsh app/test-legal.zsh "$RUNNER_TEMP/legal"
+          bash scripts/q1-ci.sh pass legal "$SECONDS"
+      - name: Save Legal and engine version renders
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: legal
+          path: ${{ runner.temp }}/legal
+          if-no-files-found: error
       - name: Stage QuakeNative.app (default checkout, shared, and pack) and run codesign/linkage/zero-leakage audits
         if: needs.scope.outputs.launcher != 'true'
         run: |
