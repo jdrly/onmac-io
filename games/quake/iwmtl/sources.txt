@@ -41,10 +41,17 @@ r_part.c
 sbar.c
 snd_codec.c
 snd_dma.c
+snd_flac.c
 snd_mem.c
 snd_mix.c
+snd_mp3tag.c
+snd_mpg123.c
+snd_opus.c
 snd_sdl.c
+snd_umx.c
+snd_vorbis.c
 snd_wave.c
+snd_xmp.c
 steam.c
 strlcat.c
 strlcpy.c

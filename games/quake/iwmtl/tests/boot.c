@@ -1,18 +1,8 @@
-#include "quakedef.h"
+#include "start.h"
 
 int main(int argc, char **argv)
 {
-    quakeparms_t parms = {.basedir = ".", .argc = argc, .argv = argv, .memsize = 64 << 20};
-    host_parms = &parms;
-    COM_InitArgv(argc, argv);
-    if (SDL_Init(0) < 0)
-        return 1;
-    Sys_Init();
-    parms.membase = malloc(parms.memsize);
-    if (!parms.membase)
-        return 1;
-    Host_Init();
-    if (!host_initialized || cls.state == ca_dedicated || strcmp(SDL_GetCurrentVideoDriver(), "dummy"))
+    if (!start(argc, argv))
         return 1;
     qmodel_t *sprite = Mod_ForName("progs/fixture.spr", true);
     if (sprite->type != mod_sprite || sprite->numframes != 1)
@@ -23,9 +13,7 @@ int main(int argc, char **argv)
     Cbuf_Execute();
     iw_stats start = iw;
     Host_Frame(1.0 / 30);
-    Host_Shutdown();
-    SDL_Quit();
-    free(parms.membase);
+    finish();
     printf("dummy sprite frames=%u batches=%u quads=%u live=%u errors=%u\n",
         iw.frames - start.frames, iw.batches - start.batches, iw.quads - start.quads, iw.live, iw.errors);
     return !(host_framecount == 1 && iw.frames == start.frames + 1 &&

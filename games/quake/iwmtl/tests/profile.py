@@ -88,9 +88,9 @@ def run(tree, exe, *args):
     env = dict(os.environ, HOME=str(tree / "home"), IW_TEST_PASSWD_HOME=str(tree / "passwd home"),
                SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", LC_ALL="en_US.UTF-8")
     try:
-        result = subprocess.run([tree / "Quake Native.app/Contents/MacOS" / exe, "-noudp", *args], cwd=tree / "ambient",
-                                env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                timeout=20)
+        result = subprocess.run([tree / "Quake Native.app/Contents/MacOS" / exe, "-noudp", "-noaddons", *args],
+                                cwd=tree / "ambient", env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=20)
     except subprocess.TimeoutExpired as error:
         sys.exit((error.stdout or b"").decode(errors="replace") + f"\n{exe} timed out")
     return result.returncode, result.stdout.decode(errors="replace")
