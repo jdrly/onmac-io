@@ -1,0 +1,211 @@
+diff --git a/Quake/in_sdl.c b/Quake/in_sdl.c
+index a675b86..c288cab 100644
+--- a/Quake/in_sdl.c
++++ b/Quake/in_sdl.c
+@@ -27,2 +27,3 @@ https://github.com/yquake2/yquake2/blob/master/src/client/input/sdl.c
+ #include "quakedef.h"
++#include "mouse_macos.h"
+ #if defined(SDL_FRAMEWORK) || defined(NO_SDL_CONFIG)
+@@ -42,14 +43,2 @@ static cvar_t in_debugkeys = {"in_debugkeys", "0", CVAR_NONE};
+ 
+-#ifdef __APPLE__
+-/* Mouse acceleration needs to be disabled on OS X */
+-#define MACOS_X_ACCELERATION_HACK
+-#endif
+-
+-#ifdef MACOS_X_ACCELERATION_HACK
+-#include <IOKit/IOTypes.h>
+-#include <IOKit/hidsystem/IOHIDLib.h>
+-#include <IOKit/hidsystem/IOHIDParameter.h>
+-#include <IOKit/hidsystem/event_status_driver.h>
+-#endif
+-
+ // the gamepad alt modifier button is pressed
+@@ -102,2 +91,4 @@ static qboolean	no_mouse = false;
+ 
++#define RAW_IDLE_POLLS	8
++
+ static const int buttonremap[] =
+@@ -112,3 +103,7 @@ static const int buttonremap[] =
+ /* total accumulated mouse movement since last frame */
+-static int		total_dx = 0, total_dy = 0;
++static float	total_dx = 0, total_dy = 0;
++static float	raw_dx = 0, raw_dy = 0;
++static float	sdl_dx = 0, sdl_dy = 0;
++static qboolean	raw_mouse = false;
++static int		sdl_polls = 0;
+ static float	gyro_yaw = 0.f, gyro_pitch = 0.f, gyro_raw_mag = 0.f;
+@@ -210,71 +205,43 @@ static void IN_EndIgnoringMouseEvents(void)
+ 
+-#ifdef MACOS_X_ACCELERATION_HACK
+-static cvar_t in_disablemacosxmouseaccel = {"in_disablemacosxmouseaccel", "1", CVAR_ARCHIVE};
+-static double originalMouseSpeed = -1.0;
++#ifdef __APPLE__
++static cvar_t in_disablemacosxmouseaccel = {"in_disablemacosxmouseaccel", "0", CVAR_NONE};
++#endif
+ 
+-static io_connect_t IN_GetIOHandle(void)
++static void IN_ClearMotion (void)
+ {
+-	io_connect_t iohandle = MACH_PORT_NULL;
+-	io_service_t iohidsystem = MACH_PORT_NULL;
+-	mach_port_t masterport;
+-	kern_return_t status;
+-
+-	status = IOMasterPort(MACH_PORT_NULL, &masterport);
+-	if (status != KERN_SUCCESS)
+-		return 0;
+-
+-	iohidsystem = IORegistryEntryFromPath(masterport, kIOServicePlane ":/IOResources/IOHIDSystem");
+-	if (!iohidsystem)
+-		return 0;
+-
+-	status = IOServiceOpen(iohidsystem, mach_task_self(), kIOHIDParamConnectType, &iohandle);
+-	IOObjectRelease(iohidsystem);
++	total_dx = total_dy = 0;
++	raw_dx = raw_dy = 0;
++	sdl_dx = sdl_dy = 0;
++}
+ 
+-	return iohandle;
++void IN_RawMouse (int connected)
++{
++	raw_mouse = connected;
++	sdl_polls = 0;
++	IN_ClearMotion ();
+ }
+ 
+-static void IN_DisableOSXMouseAccel (void)
++void IN_RawMotion (float right, float up)
+ {
+-	io_connect_t mouseDev = IN_GetIOHandle();
+-	if (mouseDev != 0)
+-	{
+-		if (IOHIDGetAccelerationWithKey(mouseDev, CFSTR(kIOHIDMouseAccelerationType), &originalMouseSpeed) == kIOReturnSuccess)
+-		{
+-			if (IOHIDSetAccelerationWithKey(mouseDev, CFSTR(kIOHIDMouseAccelerationType), -1.0) != kIOReturnSuccess)
+-			{
+-				Cvar_Set("in_disablemacosxmouseaccel", "0");
+-				Con_Printf("WARNING: Could not disable mouse acceleration (failed at IOHIDSetAccelerationWithKey).\n");
+-			}
+-		}
+-		else
+-		{
+-			Cvar_Set("in_disablemacosxmouseaccel", "0");
+-			Con_Printf("WARNING: Could not disable mouse acceleration (failed at IOHIDGetAccelerationWithKey).\n");
+-		}
+-		IOServiceClose(mouseDev);
+-	}
+-	else
+-	{
+-		Cvar_Set("in_disablemacosxmouseaccel", "0");
+-		Con_Printf("WARNING: Could not disable mouse acceleration (failed at IO_GetIOHandle).\n");
+-	}
++	raw_dx += right;
++	raw_dy -= up;
+ }
+ 
+-static void IN_ReenableOSXMouseAccel (void)
++static void IN_ApplyMotion (void)
+ {
+-	io_connect_t mouseDev = IN_GetIOHandle();
+-	if (mouseDev != 0)
++	if (raw_dx || raw_dy)
+ 	{
+-		if (IOHIDSetAccelerationWithKey(mouseDev, CFSTR(kIOHIDMouseAccelerationType), originalMouseSpeed) != kIOReturnSuccess)
+-			Con_Printf("WARNING: Could not re-enable mouse acceleration (failed at IOHIDSetAccelerationWithKey).\n");
+-		IOServiceClose(mouseDev);
++		raw_mouse = true;
++		sdl_polls = 0;
+ 	}
++	else if ((sdl_dx || sdl_dy) && raw_mouse && ++sdl_polls >= RAW_IDLE_POLLS)
++		raw_mouse = false;
++
++	if (raw_mouse)
++		IN_MouseMotion (raw_dx, raw_dy);
+ 	else
+-	{
+-		Con_Printf("WARNING: Could not re-enable mouse acceleration (failed at IO_GetIOHandle).\n");
+-	}
+-	originalMouseSpeed = -1;
++		IN_MouseMotion (sdl_dx, sdl_dy);
++	raw_dx = raw_dy = 0;
++	sdl_dx = sdl_dy = 0;
+ }
+-#endif /* MACOS_X_ACCELERATION_HACK */
+-
+ 
+@@ -285,13 +252,5 @@ void IN_Activate (void)
+ 
+-#ifdef MACOS_X_ACCELERATION_HACK
+-	/* Save the status of mouse acceleration */
+-	if (originalMouseSpeed == -1 && in_disablemacosxmouseaccel.value)
+-		IN_DisableOSXMouseAccel();
+-#endif
+-
+ 	IN_EndIgnoringMouseEvents();
+ 	IN_HideCursor();
+-
+-	total_dx = 0;
+-	total_dy = 0;
++	IN_ClearMotion ();
+ }
+@@ -303,7 +262,2 @@ void IN_Deactivate (qboolean free_cursor)
+ 
+-#ifdef MACOS_X_ACCELERATION_HACK
+-	if (originalMouseSpeed != -1)
+-		IN_ReenableOSXMouseAccel();
+-#endif
+-
+ 	if (free_cursor)
+@@ -678,3 +632,3 @@ void IN_Init (void)
+ 
+-#ifdef MACOS_X_ACCELERATION_HACK
++#ifdef __APPLE__
+ 	Cvar_RegisterVariable(&in_disablemacosxmouseaccel);
+@@ -724,2 +678,6 @@ void IN_Init (void)
+ 	IN_Activate();
++#ifdef __APPLE__
++	if (!no_mouse)
++		Mouse_Start ();
++#endif
+ 	IN_StartupJoystick();
+@@ -731,2 +689,5 @@ void IN_Shutdown (void)
+ 	Sys_ActivateKeyFilter(false);
++#ifdef __APPLE__
++	Mouse_Stop ();
++#endif
+ 	IN_Deactivate(true);
+@@ -745,3 +706,3 @@ static float IN_FovScale (void)
+ 
+-void IN_MouseMotion(int dx, int dy)
++void IN_MouseMotion(float dx, float dy)
+ {
+@@ -1331,2 +1292,3 @@ void IN_ClearStates (void)
+ {
++	IN_ClearMotion ();
+ }
+@@ -1632,2 +1594,3 @@ void IN_SendKeyEvents (void)
+ 				windowhasfocus = true;
++				IN_ClearMotion ();
+ 				S_UnblockSound();
+@@ -1710,3 +1673,4 @@ void IN_SendKeyEvents (void)
+ 		case SDL_MOUSEMOTION:
+-			IN_MouseMotion(event.motion.xrel, event.motion.yrel);
++			sdl_dx += event.motion.xrel;
++			sdl_dy += event.motion.yrel;
+ 			break;
+@@ -1764,2 +1728,4 @@ void IN_SendKeyEvents (void)
+ 	}
++
++	IN_ApplyMotion ();
+ }
+diff --git a/Quake/input.h b/Quake/input.h
+index 6e23878..aa586ee 100644
+--- a/Quake/input.h
++++ b/Quake/input.h
+@@ -34,3 +34,3 @@ void IN_Commands (void);
+ // mouse moved by dx and dy pixels
+-void IN_MouseMotion(int dx, int dy);
++void IN_MouseMotion(float dx, float dy);
+ 

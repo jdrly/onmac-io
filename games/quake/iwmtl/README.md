@@ -13,6 +13,7 @@ zsh scripts/iw-metal.zsh licenses
 zsh scripts/iw-metal.zsh shaders
 zsh scripts/iw-metal.zsh test
 zsh scripts/iw-metal.zsh boot
+zsh scripts/iw-metal.zsh input
 zsh scripts/iw-metal.zsh video
 zsh scripts/iw-metal.zsh resources
 zsh scripts/iw-metal.zsh world
@@ -32,7 +33,7 @@ zsh scripts/iw-metal.zsh verify
 zsh scripts/iw-metal.zsh owner
 ```
 
-On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the [menus, console and HUD](#menus-console-and-hud), and finish the picture with the [screen effects](#screen-effects-and-captures). I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin, antialiasing, interface, postprocessing and campaign patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
+On macOS I build for arm64 with a 15.0 deployment target, link SDL statically and draw the [world](#world) with its [sky, fog and liquids](#sky-fog-and-liquids), [MDL, MD3 and MD5 models](#models) and [sprites, particles and debug lines](#sprites-particles-and-lines) under the [menus, console and HUD](#menus-console-and-hud), and finish the picture with the [screen effects](#screen-effects-and-captures). I cache the tagged mirror and the pinned SDL and codec archives under `~/.cache/q1-metal` (`IW_CACHE`). I extract only source inputs into `work/iw-metal` (`IW_WORK`), apply the [upstream allocator fix](https://github.com/andrei-drexler/ironwail/commit/3fa96fe3a2119b17c7be4f7b747ea3e7c3c455aa) before the renderer, profile, audio, add-on, video, texture, world, visibility, lighting, sky, model, skeleton, MD5 skin, antialiasing, interface, postprocessing, campaign and mouse input patches, and reject local drift. I use a fresh `IW_WORK` directory to reproduce a clean checkout without overwriting edits.
 
 I retain the host, filesystem, model loaders, video modes, screen and UI batching code. The recorder counts frames and batches and checks resource lifetimes and bindings. It produces no pixels. I audit both executables and their objects, require a plain `main` entry and system-only libraries on macOS, check the pinned SDL build has OpenGL and Vulkan disabled, reject codec headers or libraries from the host, and test the symbol check with forbidden references.
 
@@ -45,11 +46,22 @@ I generate a temporary PAK with a sprite and a triangle. Only the test clients c
 - Up to three frames are in flight. I wait only for the submission that last used the slot I am about to reuse.
 - I free a released resource once the last frame that used it has finished. A resize or `vid_restart` replaces the color target this way and never waits for the GPU to go idle. The window, Metal view, device and pipelines survive a restart.
 - I draw into one `RGB10A2Unorm` target, with a `Depth32Float_Stencil8` target of reversed depth in tile memory, at the window's size in pixels, and scale the result to the drawable. [Transparency](#transparency) and antialiasing add more targets that live only in tile memory. The tests keep the depth to read it back. If no drawable is available, I still submit the frame and count it as missed.
+- On macOS fullscreen is a Space of its own, whatever `vid_desktopfullscreen` says, so Command-Tab and Mission Control work and the display mode never changes. `SDL_VIDEO_MAC_FULLSCREEN_SPACES=0` returns to the setting.
 - Printing to the console while a frame is open makes the engine ask for another one. I refuse that nested frame. If an error leaves a frame early, I submit it without presenting.
 
 I compile [`shaders/`](shaders) into `iwmtl.metallib` during the build and never at run time. The engine loads it from its resource directory, which is the executable's own directory outside an app bundle. [`shaders.h`](shaders.h) lists every entry point and the layouts C shares with Metal.
 
-I test this with `video`: missing drawables, skipped presentation, a drawable scale change, nested and abandoned frames, a resize, 20 `vid_restart` cycles and fullscreen toggles through the host loop, with a stable resource count. On macOS I run it without a window and in a real one, with Metal API validation on, and read back color and depth. I leave shader validation off because the GPU on the CI runners renders blank with it. `shaders` compares the entry points with the sources and the pipelines, and on macOS also checks the built library's reflection.
+I test this with `video`: missing drawables, skipped presentation, a drawable scale change, nested and abandoned frames, a resize, 20 `vid_restart` cycles and fullscreen toggles through the host loop, with a stable resource count. On macOS I run it without a window, in a real one, and once more starting in a fullscreen Space from a profile that has desktop fullscreen off. All runs have Metal API validation on, and read back color and depth. I leave shader validation off because the GPU on the CI runners renders blank with it. `shaders` compares the entry points with the sources and the pipelines, and on macOS also checks the built library's reflection.
+
+## Mouse
+
+On macOS [`mouse_macos.m`](mouse_macos.m) reads the unaccelerated movement of every connected mouse from `GCMouse`, as ezQuake does with `in_raw 1`. SDL still captures the cursor and delivers buttons, the wheel and the movement in menus. I never change the system's mouse acceleration. An old profile may still set `in_disablemacosxmouseaccel`, which does nothing.
+
+- SDL reports the movement of a mouse a second time, and of a trackpad only once. I use one source at a time: `GCMouse` as soon as it moves, and SDL after eight polls in which only SDL moved. This keeps late events of a mouse from counting twice and a trackpad usable beside an idle mouse.
+- I keep fractions of a count and turn the view by all of them in the same frame.
+- Movement from before a menu closes, the window regains focus, the video restarts or a mouse is plugged in or out never reaches the view.
+
+I test this with `input` through the host loop: fractions, direction, both sources at once, zoom, the trackpad, menus, focus, `vid_restart` and hot-plugging. On macOS the movement arrives through the `GCMouse` notifications and handlers of a stand-in mouse. `audit` rejects any call that sets the system's acceleration.
 
 ## Textures and buffers
 

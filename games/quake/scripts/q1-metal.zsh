@@ -2039,6 +2039,11 @@ emit_sp_conf() {
   print -r -- 'need ${QOM_GAME_DIR}/sp/data|Quake single player has no game data yet.'
   print -r -- 'home ${QOM_GAME_DIR}/sp/home'
   print -r -- 'log ${QOM_LOGS}/q1-metal-sp.log'
+  if [[ "${Q1M_SPACE:-1}" != "0" ]]; then
+    print -r -- "env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1"
+  else
+    print -r -- "env SDL_VIDEO_MAC_FULLSCREEN_SPACES=0"
+  fi
   print -rl -- "arg run" 'arg ${QOM_GAME_DIR}/sp' 'arg ${Q1M_SP_FLAVOR}' 'arg ${Q1M_SP_GAME}' 'arg ${APPLAUNCHER_FOLDER}/ironwail'
   if [[ -n "${Q1M_WINDOW:-}" ]]; then
     print -rl -- "arg -window" "arg -width" "arg ${Q1M_WINDOW%x*}" "arg -height" "arg ${Q1M_WINDOW#*x}"

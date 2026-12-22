@@ -1,18 +1,21 @@
 #include "video.h"
 #include "../metal.h"
+#import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <objc/runtime.h>
+#include "SDL_syswm.h"
 
 static IMP next_drawable;
 static qboolean available = true;
 static int scale = 1;
+static CGSize natural;
 
 static id<CAMetalDrawable> vend(CAMetalLayer *layer, SEL selector)
 {
     if (!available)
         return nil;
-    CGSize size = layer.drawableSize;
+    CGSize size = natural = layer.drawableSize;
     layer.drawableSize = CGSizeMake(vid.width * scale, vid.height * scale);
     id<CAMetalDrawable> drawable = ((id<CAMetalDrawable> (*)(id, SEL))next_drawable)(layer, selector);
     layer.drawableSize = size;
@@ -34,6 +37,27 @@ void set_scale(int value) { scale = value; }
 size_t allocated(void)
 {
     return windowed() ? 0 : MTLCreateSystemDefaultDevice().currentAllocatedSize;
+}
+
+static NSWindow *cocoa(void)
+{
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    return SDL_GetWindowWMInfo(VID_GetWindow(), &info) ? info.info.cocoa.window : nil;
+}
+
+qboolean in_space(void)
+{
+    return (cocoa().styleMask & NSWindowStyleMaskFullScreen) != 0;
+}
+
+qboolean fills_screen(void)
+{
+    NSWindow *window = cocoa();
+    NSView *content = window.contentView;
+    CGSize pixels = [content convertSizeToBacking:content.bounds.size];
+    return content.bounds.size.width == window.screen.frame.size.width && pixels.width == vid.width && pixels.height == vid.height &&
+        CGSizeEqualToSize(natural, pixels);
 }
 
 qboolean check_pixels(void)

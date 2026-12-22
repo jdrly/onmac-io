@@ -102,6 +102,7 @@ echo "HOME=$HOME"
 echo "Q1M_GAME=$Q1M_GAME"
 echo "Q1M_METALLIB=$Q1M_METALLIB"
 echo "Q1M_PRESENT=$Q1M_PRESENT"
+echo "SDL_SPACES=$SDL_VIDEO_MAC_FULLSCREEN_SPACES"
 for a in "$@"; do echo "arg=$a"; done
 GAME
 chmod +x "$box/q1-sp.stand-in"
@@ -138,6 +139,7 @@ run ../Helpers/q1-sp
 need ${QOM_GAME_DIR}/sp/data|Quake single player has no game data yet.
 home ${QOM_GAME_DIR}/sp/home
 log ${QOM_LOGS}/q1-metal-sp.log
+env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1
 arg run
 arg ${QOM_GAME_DIR}/sp
 arg ${Q1M_SP_FLAVOR}
@@ -179,6 +181,7 @@ sp_starts() {
 Q1M_GAME=
 Q1M_METALLIB=
 Q1M_PRESENT=
+SDL_SPACES=1
 arg=run
 arg=$root/player dir/sp
 arg=rerelease
@@ -186,6 +189,9 @@ arg=my-mod
 arg=$bundle/Contents/MacOS/ironwail
 arg=-fullscreen
 arg=-noudp"
+  rm -f "$root/my logs/q1-metal-sp.log"
+  env -i $env SDL_VIDEO_MAC_FULLSCREEN_SPACES=0 Q1M_SP_FLAVOR=classic Q1M_SP_GAME=id1 "$bundle/Contents/MacOS/launch" >/dev/null 2>&1
+  ok "$what single player keeps a caller's SDL_VIDEO_MAC_FULLSCREEN_SPACES" grep -Fxq SDL_SPACES=0 "$root/my logs/q1-metal-sp.log"
   ok "$what single player leaves the QuakeWorld log alone" test ! -e "$root/my logs/q1-metal.log"
 }
 
@@ -285,7 +291,8 @@ sp_starts checkout "$app"
 
 nospace_app="$box/nospace/QuakeNative.app"
 ok "Q1M_SPACE=0 bundle-conf succeeds" eval 'Q1M_SPACE=0 Q1M_APP="$nospace_app" q bundle-conf'
-ok "Q1M_SPACE=0 omits SDL_VIDEO_MAC_FULLSCREEN_SPACES" eval '! grep -q "SDL_VIDEO_MAC_FULLSCREEN_SPACES" "$nospace_app"/Contents/Resources/launcher*.conf'
+ok "Q1M_SPACE=0 omits SDL_VIDEO_MAC_FULLSCREEN_SPACES for QuakeWorld" eval '! grep -q "SDL_VIDEO_MAC_FULLSCREEN_SPACES" "$nospace_app"/Contents/Resources/launcher{,-qw}.conf'
+conf_is "Q1M_SPACE=0 turns Spaces off for single player" "$nospace_app/Contents/Resources/launcher-sp.conf" "$(sed 's/^env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1$/env SDL_VIDEO_MAC_FULLSCREEN_SPACES=0/' "$box/sp.lines")"
 
 win_app="$box/windowed/QuakeNative.app"
 ok "Q1M_WINDOW=1280x720 Q1M_FPS=154 bundle-conf succeeds" eval 'Q1M_WINDOW=1280x720 Q1M_FPS=154 Q1M_APP="$win_app" q bundle-conf'

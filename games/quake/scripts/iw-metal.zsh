@@ -38,13 +38,13 @@ check_pin() { [[ $(git -C "$1" rev-parse "refs/tags/$tag^{commit}") == $pin ]] |
 
 checkout() (
     local -a series=($patches/*.patch(N))
-    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch 0014-skins.patch 0015-samples.patch 0016-interface.patch 0017-postprocess.patch 0018-campaigns.patch" ]] || die "unexpected patch order"
+    [[ "${(j: :)${series[@]:t}}" == "0001-zone.patch 0002-renderer.patch 0003-profile.patch 0004-audio.patch 0005-addons.patch 0006-video.patch 0007-textures.patch 0008-world.patch 0009-visibility.patch 0010-lighting.patch 0011-sky.patch 0012-models.patch 0013-skeletons.patch 0014-skins.patch 0015-samples.patch 0016-interface.patch 0017-postprocess.patch 0018-campaigns.patch 0019-macos-input.patch" ]] || die "unexpected patch order"
     [[ $(shasum -a 256 <"$series[1]") == "75c085e4bb0f951553323e9566c3903b87e16b62d16f6787b3b410db915cc05b  -" &&
        $(shasum -a 256 <"$series[2]") == "cff19f5f449ba896c1f753ab547df7c6f02c8570d7c42a41faf09a88d3953f64  -" &&
        $(shasum -a 256 <"$series[3]") == "55dd03e05419239bd9cd9722698f61b019cbe2de4ecbc7af78e3369bf4b59ba0  -" &&
        $(shasum -a 256 <"$series[4]") == "980d9ded098479bef309126c39697a282f8c0a2eeee7f30cf3d42654f8622bf5  -" &&
        $(shasum -a 256 <"$series[5]") == "b10ece562666d6d5b9c8eba126eb824b7297bbe09308d77bbe5b6e108105e84b  -" &&
-       $(shasum -a 256 <"$series[6]") == "e9df9a29f94ce25ac3f7332d24ddb985c908ec6740686e7e16c72f0e81a92ee8  -" &&
+       $(shasum -a 256 <"$series[6]") == "195b92a08afe5eeabcf1908bc218ed8380816c48dbe6360001233e68b96e682a  -" &&
        $(shasum -a 256 <"$series[7]") == "27e48ca90b6dc11ca093457d26f8fed16787460122faf6522e68e9ddfc160f9d  -" &&
        $(shasum -a 256 <"$series[8]") == "c6480d5ab9f48700d1dce5b88e0f974303c4e720f8ce38b7f5d311aaf7219992  -" &&
        $(shasum -a 256 <"$series[9]") == "32736d4154237728ffe72cd412712e1fbc9d3fe78a080e58d8111eb8bdd85000  -" &&
@@ -56,7 +56,8 @@ checkout() (
        $(shasum -a 256 <"$series[15]") == "1708584bfd7323c6422a9b4c2bdf479fe6082f99352354c3368b46fc2a6439fa  -" &&
        $(shasum -a 256 <"$series[16]") == "7482c8f3d621d2e8430d90649f02755c7ccbbaa7889e27974ac9bacdb2aa6647  -" &&
        $(shasum -a 256 <"$series[17]") == "bbc78457de6429e29b8992721688af1d57b23f1087935cf4d831b4f6271b156d  -" &&
-       $(shasum -a 256 <"$series[18]") == "6a209eb6c2fc6a1d8dc566ab65b9ffec066beb32a8a289e5d2f9745e7db18a77  -" ]] || die "patch checksum mismatch"
+       $(shasum -a 256 <"$series[18]") == "6a209eb6c2fc6a1d8dc566ab65b9ffec066beb32a8a289e5d2f9745e7db18a77  -" &&
+       $(shasum -a 256 <"$series[19]") == "8f9f92b476550de5dbead78e289d2b67324247cb8f1c0f14b8da297afa7abf51  -" ]] || die "patch checksum mismatch"
     mkdir "$stage/src"
     cd "$stage/src"
     export GIT_DIR=$mirror GIT_INDEX_FILE=$stage/index GIT_WORK_TREE=$PWD
@@ -189,6 +190,7 @@ case ${1:-} in
     profile) python3 -B "$root/iwmtl/tests/profile.py" "$build" ;;
     audio) python3 -B "$root/iwmtl/tests/audio.py" "$build" ;;
     addons) python3 -B "$root/iwmtl/tests/addons.py" "$build" ;;
+    input) python3 -B "$root/iwmtl/tests/input.py" "$build" ;;
     video) python3 -B "$root/iwmtl/tests/video.py" "$build" ;;
     resources) python3 -B "$root/iwmtl/tests/resources.py" "$build" ;;
     world) python3 -B "$root/iwmtl/tests/world.py" "$build" ;;
@@ -208,5 +210,5 @@ case ${1:-} in
     licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
     source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
-    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|post|session [app]|shaders|audit|licenses|source|test|verify|owner [<check> pass|fail <notes>]" ;;
+    *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|input|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|post|session [app]|shaders|audit|licenses|source|test|verify|owner [<check> pass|fail <notes>]" ;;
 esac
