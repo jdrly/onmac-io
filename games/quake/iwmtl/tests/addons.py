@@ -120,7 +120,8 @@ with tempfile.TemporaryDirectory(dir=build) as temp:
     expect("add-on content" in output, "the installed add-on did not mount", output)
     expect("status stall 1" in output, "the stalled download was not running at exit", output)
     for message, count in (("not a complete pack file", 3), ("HTTP status 404", 1),
-                           ("create temporary file for add-on", 1), ("Couldn't download add-on (", 6)):
+                           ("create temporary file for add-on", 1), ("Couldn't download add-on (", 6),
+                           ("Unsupported protocol", 1), ("Transferred a partial file", 1)):
         expect(output.count(message) == count, f"expected {count} of {message!r}", output)
 
     output = run("profile", plain, "list")

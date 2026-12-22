@@ -1,5 +1,5 @@
 diff --git a/Quake/common.c b/Quake/common.c
-index bfb08a0..456eda1 100644
+index bfb08a0..33f65f7 100644
 --- a/Quake/common.c
 +++ b/Quake/common.c
 @@ -2442,4 +2442,30 @@ static pack_t *COM_LoadPackFile (const char *packfile)
@@ -19,9 +19,9 @@ index bfb08a0..456eda1 100644
 +	size = Sys_ftell (f);
 +	rewind (f);
 +	if (fread (&header, sizeof (header), 1, f) == 1 && !memcmp (header.id, "PACK", 4) &&
-+	    Sys_fseek (f, LittleLong (header.dirofs), SEEK_SET) == 0)
++	    LittleLong (header.dirlen) % (int) sizeof (entry) == 0 && Sys_fseek (f, LittleLong (header.dirofs), SEEK_SET) == 0)
 +		count = LittleLong (header.dirlen) / (int) sizeof (entry);
-+	if (count > MAX_FILES_IN_PACK || LittleLong (header.dirlen) % sizeof (entry))
++	if (count > MAX_FILES_IN_PACK)
 +		count = 0;
 +	for (; i < count && fread (&entry, sizeof (entry), 1, f) == 1; i++)
 +		if (LittleLong (entry.filepos) < 0 || LittleLong (entry.filelen) < 0 ||

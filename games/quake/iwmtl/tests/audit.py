@@ -56,8 +56,8 @@ def macho(target):
     leaks(target, "/Users/", "/opt/homebrew", "/usr/local", str(Path.home()), str(build.parent))
 
 
-def leaks(target, *paths):
-    data = (build / target).read_bytes()
+def leaks(target, *paths, runpath=""):
+    data = (build / target).read_bytes().replace(f"{runpath}\0".encode(), b"\0")
     for path in paths:
         if path.encode() in data:
             sys.exit(f"{target} leaks {path}")
@@ -73,7 +73,7 @@ def elf(target):
     reject(rf"lib(?:{codecs})\.so", linked)
     reject(libraries, linked)
     symbols(target)
-    leaks(target, str(build / "_deps/ogg"), str(iwmtl), str(quake))
+    leaks(target, str(Path.home()), str(build.parent), str(iwmtl), runpath=str(sdl))
 
 
 def audit(target, entry):
@@ -84,12 +84,14 @@ def audit(target, entry):
     expected.update([iwmtl / "frontend.c", iwmtl / "mtl_null.c", *entry])
     commands = run("ninja", "-t", "commands", target).splitlines()
     objects = []
+    pinned = []
     for line in commands:
         if " -c " not in line:
             continue
         args = shlex.split(line)
         obj = args[args.index("-o") + 1]
         if obj.startswith(("_deps/", "CMakeFiles/opusfile.dir/")):
+            pinned.append(obj)
             continue
         source = (build / args[args.index("-c") + 1]).resolve()
         if source not in expected:
@@ -102,16 +104,17 @@ def audit(target, entry):
     if f"-o {target} " not in link or not all(obj in link for obj in objects):
         sys.exit(f"incomplete link for {target}")
     reject(libraries, link)
-    archives = {Path(arg).name for arg in shlex.split(link) if arg.endswith(".a")}
-    if archives - {"libSDL2.a"} != {f"lib{name}.a" for name in
-                                    ("ogg", "vorbis", "vorbisfile", "mpg123", "FLAC", "opus", "opusfile", "xmp")}:
-        sys.exit(f"unexpected static libraries in {target}: {sorted(archives)}")
+    archives = {(build / arg).resolve() for arg in shlex.split(link) if arg.endswith(".a")}
+    if not all(path.is_relative_to(build) for path in archives) or {path.name for path in archives} - {"libSDL2.a"} != {
+            f"lib{name}.a" for name in ("ogg", "vorbis", "vorbisfile", "mpg123", "FLAC", "opus", "opusfile", "xmp")}:
+        sys.exit(f"unexpected static libraries in {target}: {sorted(map(str, archives))}")
     deps = run("ninja", "-t", "deps", *objects)
     if str(sdl / "include/SDL2/SDL.h") not in deps or "deps not found" in deps:
         sys.exit("missing pinned SDL headers or Ninja dependency records")
     deps = "\n".join(line for line in deps.splitlines() if ".sdk/" not in line)
     reject(r"/(?:GL/|GLES|EGL/|OpenGL|SDL_opengl|SDL_vulkan|vulkan/|glquake\.h|glmt|MoltenVK)", deps)
     reject(foreign, deps)
+    reject(foreign, run("ninja", "-t", "deps", *pinned))
     symbols(*objects)
     (macho if darwin else elf)(target)
     print(f"{target}: {len(objects)} objects, Ninja inputs, linkage and symbols passed")
