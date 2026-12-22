@@ -343,7 +343,7 @@ APPLAUNCHER_WINDOW=1 open "${QL_WORK:-work}/ql-native/QuakeLive.app"
 
 Verify the native Steam depot detection / `Open Steam Console` / live watcher / `Open Steam` vs `Continue offline` prompt, Settings drawers (`Performance HUD`, `FPS cap`, `Skip launcher on startup`, `Import config`, `Debug logging`, `Collect logs...`), Legal info notices, and handover into `ioquakelive.arm64`.
 
-## 1.0.0 Mac Release Checklist (Signing, Notarization, DMG Verification, and Tagging)
+## 1.0.1 Mac Release Checklist (Signing, Notarization, DMG Verification, and Tagging)
 
 Never tag or publish a release without explicit approval. Run every command below on an Apple Silicon Mac (macOS 15.0+) from `games/quake-live/` on a clean `origin/main` checkout with no game or Wine process running.
 
@@ -368,7 +368,7 @@ export NOTARY_PROFILE="<notarytool-keychain-profile>"
 ../shared/scripts/release-native.zsh quakelive-native build
 ```
 
-This builds `work/release/quakelive-native/dist/Quake Live Native.app` with `APP_VERSION=1.0.0`, `BUNDLE_ID=cz.jandrly.quakeliveonmac`, `SUFeedURL=https://quakelive.onmac.io/appcast.xml`, `SUPublicEDKey` from the Sparkle keychain key, compiled `release/AppIcon.icon`, all six license files under `Contents/Resources/Licenses/`, and `Sparkle.framework`.
+This builds `work/release/quakelive-native/dist/Quake Live Native.app` with `APP_VERSION=1.0.1`, `BUNDLE_ID=cz.jandrly.quakeliveonmac`, `SUFeedURL=https://quakelive.onmac.io/appcast.xml`, `SUPublicEDKey` from the Sparkle keychain key, compiled `release/AppIcon.icon`, all six license files under `Contents/Resources/Licenses/`, and `Sparkle.framework`.
 
 ### 3. Sign, notarize, staple, package DMG, and generate appcast (local only)
 
@@ -378,14 +378,14 @@ For a local signing check before notarization, pass `--sign-only` or `--no-notar
 ../shared/scripts/release-native.zsh quakelive-native
 ```
 
-This runs `../shared/scripts/check-bundle.zsh` (zero host paths, stripped Mach-O, `cz.jandrly.quakeliveonmac`), `release_check` (all required files, exact `ql-background.jpg,ql-logo.png` art pair, `launcher.conf` / `first-start.conf` invariants, zero `glmt`/`opengl`/`vulkan`/`MoltenVK`), verifies all six `LICENSES` and `release_macho` binaries, signs `ioquakelive.arm64` and the bundle with `scripts/release/quakelive-native.entitlements.plist` (`com.apple.security.cs.disable-library-validation`), re-signs gamecode dylibs inside `Contents/Resources/baseq3/qzbin.pk3` via `release_sign_extra`, builds and notarizes `Quake-Live-Native-1.0.0.dmg`, staples the ticket, checks `spctl`, and generates and verifies `appcast.xml` via `generate_appcast`, `xmllint`, and `../shared/scripts/check-appcast.swift`.
+This runs `../shared/scripts/check-bundle.zsh` (zero host paths, stripped Mach-O, `cz.jandrly.quakeliveonmac`), `release_check` (all required files, exact `ql-background.jpg,ql-logo.png` art pair, `launcher.conf` / `first-start.conf` invariants, zero `glmt`/`opengl`/`vulkan`/`MoltenVK`), verifies all six `LICENSES` and `release_macho` binaries, signs `ioquakelive.arm64` and the bundle with `scripts/release/quakelive-native.entitlements.plist` (`com.apple.security.cs.disable-library-validation`), re-signs gamecode dylibs inside `Contents/Resources/baseq3/qzbin.pk3` via `release_sign_extra`, builds and notarizes `Quake-Live-Native-1.0.1.dmg`, staples the ticket, checks `spctl`, and generates and verifies `appcast.xml` via `generate_appcast`, `xmllint`, and `../shared/scripts/check-appcast.swift`.
 
 ### 4. Verify the signed bundle, DMG, and appcast
 
 ```zsh
-OUT="work/release/quakelive-native/1.0.0"
+OUT="work/release/quakelive-native/1.0.1"
 APP="$OUT/Quake Live Native.app"
-DMG="$OUT/Quake-Live-Native-1.0.0.dmg"
+DMG="$OUT/Quake-Live-Native-1.0.1.dmg"
 
 codesign --verify --deep --strict --verbose=2 "$APP"
 codesign -d --entitlements - --xml "$APP/Contents/MacOS/ioquakelive.arm64"
@@ -399,7 +399,7 @@ cat "$OUT/appcast.xml"
 
 Mount `$DMG`, copy `Quake Live Native.app` to `/Applications` (or a scratch folder), launch it, check the Legal info drawer (all six license notices), and smoke-test launching a match.
 
-### 5. Create draft release and tag `quakelive-v1.0.0` (only after explicit approval)
+### 5. Create draft release and tag `quakelive-v1.0.1` (only after explicit approval)
 
 Do not run this step until explicitly approved to cut the release. Always use the shared release script's `--draft` mode so all release guards (clean `origin/main` commit, no duplicate tag or release, verified notarized DMG, and EdDSA-signed `appcast.xml`) run before anything is uploaded:
 
@@ -407,7 +407,7 @@ Do not run this step until explicitly approved to cut the release. Always use th
 QUAKE_ON_MAC_PUBLISH=1 ../shared/scripts/release-native.zsh quakelive-native --draft
 ```
 
-Inspect the draft release on GitHub (`quakelive-v1.0.0`, `Quake-Live-Native-1.0.0.dmg`, `appcast.xml`, and `release/release-notes/1.0.0.md`) before publishing. Publishing `quakelive-v1.0.0` triggers the site rebuild for `quakelive`, `quake`, and `hub`.
+Inspect the draft release on GitHub (`quakelive-v1.0.1`, `Quake-Live-Native-1.0.1.dmg`, `appcast.xml`, and `release/release-notes/1.0.1.md`) before publishing. Publishing `quakelive-v1.0.1` triggers the site rebuild for `quakelive`, `quake`, and `hub`.
 
 ### 6. Web feed follow-up (`https://quakelive.onmac.io/appcast.xml`)
 
