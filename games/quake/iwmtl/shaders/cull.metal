@@ -6,9 +6,9 @@ using namespace metal;
 static_assert(sizeof(bmodel_draw_indirect_t) == 20, "bmodel_draw_indirect_t must match MTLDrawIndexedPrimitivesIndirectArguments");
 static_assert(sizeof(bmodel_gpu_marksurf_t) == 8, "bmodel_gpu_marksurf_t must match C");
 static_assert(sizeof(bmodel_gpu_surf_t) == 64, "bmodel_gpu_surf_t must match C");
-static_assert(sizeof(iw_call) == 16, "iw_call must match C");
+static_assert(sizeof(iw_call) == 20, "iw_call must match C");
 static_assert(sizeof(iw_cull) == 96, "iw_cull must match C");
-static_assert(sizeof(gpulightbuffer_t) == 2352, "gpulightbuffer_t must match C");
+static_assert(sizeof(gpulightbuffer_t) == 2404, "gpulightbuffer_t must match C");
 
 struct batch {
     command_buffer commands;

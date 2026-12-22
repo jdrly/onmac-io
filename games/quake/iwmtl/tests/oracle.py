@@ -1,8 +1,9 @@
 from array import array
-from math import cos, floor, log2, radians, sin, tan
+from math import cos, floor, log2, pi, radians, sin, tan
 import sys
 
 from bsp import cross, dot, sub
+from fixture import SIZES
 
 
 CLEAR = (0, 0, 255)
@@ -32,18 +33,109 @@ def angle_vectors(angles):
 
 
 class Entity:
-    def __init__(self, faces, origin=(0, 0, 0), angles=(0, 0, 0), frame=0, lit=False, bias=0):
-        self.faces, self.origin, self.frame, self.lit, self.bias = faces, origin, frame, lit, bias
+    def __init__(self, faces, origin=(0, 0, 0), angles=(0, 0, 0), frame=0, lit=False, bias=0, alpha=None):
+        self.faces, self.origin, self.frame, self.lit, self.bias, self.alpha = faces, origin, frame, lit, bias, alpha
         forward, right, up = angle_vectors(angles)
         self.axes = forward, tuple(-value for value in right), up
 
 
 class Lighting:
-    def __init__(self, styles=(1,) * 64, lights=(), fullbrights=True):
-        self.styles, self.lights, self.fullbrights = styles, lights, fullbrights
+    def __init__(self, styles=(1,) * 64, lights=(), fullbrights=True, time=0, fog=(0, 0, 0, 0), skyfog=0, alphas=(1, 1, 1, 1),
+                 sky=None, lit_water=True):
+        self.styles, self.lights, self.fullbrights, self.time = styles, lights, fullbrights, time
+        self.fog, self.skyfog, self.alphas, self.sky, self.lit_water = fog, skyfog, alphas, sky, lit_water
+
+    def alpha(self, entity, texture):
+        return entity.alpha or self.alphas[next((index for index, name in enumerate(LIQUIDS) if texture.startswith(name)), 0)]
 
 
+LIQUIDS = "*water", "*lava", "*slime", "*tele"
 STEADY = Lighting()
+
+
+def mixed(color, other, amount):
+    return tuple(a * (1 - amount) + b * amount for a, b in zip(color, other))
+
+
+def tap(size, texels, u, v, edge=None):
+    (width, height), total, seen = size, [0, 0, 0, 0], []
+    x, y = u * width - 0.5, v * height - 0.5
+    for column, across in ((floor(x), 1 - x % 1), (floor(x) + 1, x % 1)):
+        for row, down in ((floor(y), 1 - y % 1), (floor(y) + 1, y % 1)):
+            if edge and not (0 <= column < width and 0 <= row < height):
+                if edge == "drop":
+                    return (0, 0, 0, 0), object()
+                column, row = min(max(column, 0), width - 1), min(max(row, 0), height - 1)
+            texel = texels(column % width, row % height)
+            seen.append(texel)
+            for channel in range(4):
+                total[channel] += texel[channel] * across * down
+    return total, seen[0] if len({*seen}) == 1 else object()
+
+
+def layer(name, left):
+    pixels = TEXTURES[name]
+    width, height = SIZES[len(pixels)]
+
+    def texel(column, row):
+        index = pixels[row * width + column + (0 if left else width // 2)]
+        return (0, 0, 0, 0) if left and not index else (*palette(index), 1)
+    return (width // 2, height), texel
+
+
+def layered(direction, name, time):
+    x, y, z = direction
+    length = (x * x + y * y + 9 * z * z) ** 0.5
+    u, v = x / length * 189 / 64, y / length * 189 / 64
+    back, first = tap(*layer(name, False), u + time / 16, v + time / 16)
+    cloud, second = tap(*layer(name, True), u + time / 8, v + time / 8)
+    return mixed(back, cloud, cloud[3]), (first, second)
+
+
+class Skybox:
+    SIDES = {"rt": ((1, 0, 0), (0, -1, 0), (0, 0, 1)), "bk": ((0, 1, 0), (1, 0, 0), (0, 0, 1)), "lf": ((-1, 0, 0), (0, 1, 0), (0, 0, 1)),
+             "ft": ((0, -1, 0), (-1, 0, 0), (0, 0, 1)), "up": ((0, 0, 1), (0, -1, 0), (-1, 0, 0)), "dn": ((0, 0, -1), (0, -1, 0), (1, 0, 0))}
+
+    def __init__(self, sizes, wind=None):
+        self.sizes, self.wind = sizes, wind
+        self.cubemap = len({*filter(None, sizes.values())}) == 1
+
+    def texel(self, side, size, column, row):
+        if not self.sizes[side]:
+            return 0, 0, 0, 0
+        block = row * 4 // size * 4 + column * 4 // size
+        place = [*self.SIDES].index(side)
+        return 40 + place * 38, 20 + block * 15, 250 - block * 9 - place * 8, 60 + block * 11
+
+    def image(self, side):
+        size = self.sizes[side]
+        return [self.texel(side, size, column, row) for row in range(size) for column in range(size)]
+
+    def look(self, direction):
+        side = max(self.SIDES, key=lambda name: dot(self.SIDES[name][0], direction))
+        front, right, top = self.SIDES[side]
+        depth, size = dot(front, direction), self.sizes[side] or (max(self.sizes.values()) if self.cubemap else 1)
+        u, v = (dot(right, direction) / depth + 1) / 2, (1 - dot(top, direction) / depth) / 2
+        if not self.cubemap:
+            u, v = (u * (size - 1) + 0.5) / size, (v * (size - 1) + 0.5) / size
+        color, key = tap((size, size), lambda column, row: self.texel(side, size, column, row), u, v,
+                         "drop" if self.cubemap else "clamp")
+        return color, (side, key)
+
+    def color(self, direction, time):
+        if not self.wind or not self.cubemap:
+            return self.look(direction)
+        distance, yaw, period, pitch = self.wind
+        forward, *_ = angle_vectors((pitch, yaw, 0))
+        length = dot(direction, direction) ** 0.5
+        turn = time * 0.5 / period % 1
+        samples = [self.look([value / length - distance * shift * ahead for value, ahead in zip(direction, forward)])
+                   for shift in (0, turn - 0.5, (turn - 0.5) % 1 - 0.5)]
+        (base, _), (first, _), (second, _) = samples
+        blend = abs(turn - 0.5) * 2
+        clouds = first[3] / 255 * (1 - blend), second[3] / 255 * blend
+        return tuple(base[channel] * (1 - sum(clouds)) + first[channel] * clouds[0] + second[channel] * clouds[1] for channel in range(3)), \
+            tuple(key for _, key in samples)
 
 
 def add_lights(light, lights, point, normal):
@@ -62,8 +154,28 @@ def add_lights(light, lights, point, normal):
     return [value + max(min(extra, 1 - value), 0) for value, extra in zip(light, total)]
 
 
-def shade(entity, face, point, place, lighting):
+def liquid(face, point, time, footprint):
+    pixels = TEXTURES[face.texture]
+    width, height = SIZES[len(pixels)]
+    s, t = (dot(point, vec) / 128 for vec in face.vecs)
+    u, v = (at * 2 + 0.125 * sin(other * 2 * pi + time) for at, other in ((s, t), (t, s)))
+
+    def texel(column, row):
+        return *palette(pixels[row * width + column]), 1
+    color, key = tap((width, height), texel, u, v)
+    reach = footprint * 3 / width
+    if any(tap((width, height), texel, u + left * reach, v + top * reach)[1] != key for left in (-1, 1) for top in (-1, 1)):
+        key = object()
+    return color, key
+
+
+def shade(entity, face, point, place, lighting, footprint):
     s, t = (dot(point, vec) + vec[3] for vec in face.vecs)
+    if face.texture.startswith("*"):
+        color, key = liquid(face, point, lighting.time, footprint)
+        if face.special or not lighting.lit_water:
+            return color[:3], key
+        return light_up(entity, face, s, t, place, color[:3], lighting), key
     name = face.texture if not entity.frame else face.texture.replace("+0", "+a")
     texels = TEXTURES[name][floor(t) % 16 * 16:][:16]
     index, blend = min(texels), (s - 0.5) % 1
@@ -71,15 +183,19 @@ def shade(entity, face, point, place, lighting):
         return None
     color = palette(index)
     if index >= 224 and lighting.fullbrights:
-        return color
+        return color, None
+    return light_up(entity, face, s, t, place, color, lighting), None
+
+
+def light_up(entity, face, s, t, place, color, lighting):
     total = [0, 0, 0] if entity.lit is not None else [127.5] * 3
     s, t = (s - face.mins[0]) / 16, (t - face.mins[1]) / 16
-    for tap, style in enumerate(face.styles if face.light else ()):
+    for index, style in enumerate(face.styles if face.light else ()):
         weight = lighting.styles[style] if style < 64 else 1
         for column, across in ((floor(s), 1 - s % 1), (floor(s) + 1, s % 1)):
             for row, down in ((floor(t), 1 - t % 1), (floor(t) + 1, t % 1)):
                 if across * down:
-                    luxel = face.light(tap, column, row) if callable(face.light) else face.light
+                    luxel = face.light(index, column, row) if callable(face.light) else face.light
                     for channel in range(3):
                         total[channel] += luxel[channel if entity.lit else 0] * across * down * weight
     normal = [sum(entity.axes[axis][row] * face.normal[axis] for axis in range(3)) for row in range(3)]
@@ -88,25 +204,49 @@ def shade(entity, face, point, place, lighting):
 
 
 def trace(origin, direction, entities, lighting=STEADY):
-    best = float("inf"), None, CLEAR, 0
+    void = float("inf"), None, CLEAR, 0
+    solid = pool = void
+    veils, reach, stencil = [], dot(direction, direction), 0
     for entity in entities:
         start = [dot(sub(origin, entity.origin), axis) for axis in entity.axes]
         ray = [dot(direction, axis) for axis in entity.axes]
         for face in entity.faces:
             facing = dot(face.normal, ray)
-            if facing >= 0 or face.special:
+            if facing >= 0:
                 continue
             distance = (face.dist - dot(face.normal, start)) / facing
-            if not 4 < distance < best[0] - 0.01:
+            sky, wet = face.texture.startswith("sky"), face.texture.startswith("*")
+            alpha = lighting.alpha(entity, face.texture) if wet else 1
+            best = void if alpha < 1 else pool if wet else solid
+            if not 4 < distance < best[0] - 0.01 or not alpha:
                 continue
             point = [start[axis] + ray[axis] * distance for axis in range(3)]
             if any(dot(cross(sub(b, a), sub(point, a)), face.normal) > 0
                    for a, b in zip(face.points, face.points[1:] + face.points[:1])):
                 continue
-            color = shade(entity, face, point, [origin[axis] + direction[axis] * distance for axis in range(3)], lighting)
-            if color:
-                best = distance, (id(entity), id(face)), color, entity.bias
-    return best
+            if sky:
+                color, key = lighting.sky.color(direction, lighting.time) if lighting.sky else layered(direction, face.texture, lighting.time)
+                color = mixed(color, [value * 255 for value in lighting.fog[:3]], lighting.skyfog)
+            else:
+                place = [origin[axis] + direction[axis] * distance for axis in range(3)]
+                shaded = shade(entity, face, point, place, lighting, -distance * reach / facing / 320)
+                if not shaded:
+                    continue
+                color, key = shaded
+                if lighting.fog[3]:
+                    color = mixed([value * 255 for value in lighting.fog[:3]], color, 2 ** (-lighting.fog[3] * distance * distance * reach))
+            hit = distance, (id(entity), id(face), key), color, 0 if sky else entity.bias
+            if alpha < 1:
+                veils.append((*hit, alpha))
+            elif wet:
+                pool = hit
+            else:
+                solid, stencil = hit, int(sky and lighting.sky is not None and not lighting.sky.cubemap)
+    distance, key, color, bias = pool if pool[0] < solid[0] - 0.01 else solid
+    veils = [veil for veil in veils if veil[0] < distance]
+    for _, veil, tint, _, alpha in veils:
+        color, key = mixed(color, tint, alpha), (key, veil) if len(veils) == 1 else object()
+    return distance, key, color, bias, stencil
 
 
 def expect(shot, view, entities, columns, rows, lighting=STEADY):
@@ -130,10 +270,10 @@ def expect(shot, view, entities, columns, rows, lighting=STEADY):
                 if hits[-1][1] != hits[0][1]:
                     break
             else:
-                distance, _, color, bias = hits[0]
+                distance, _, color, bias, stencil = hits[0]
                 near = min(max(12 / max(slopes), 0.5), 4)
-                depth = near * (FAR / distance - 1) / (FAR - near) + bias / distance if hits[0][1] else 0
-                pixels[left + px, top + py] = color, depth
+                depth = near * (FAR / distance - 1) / (FAR - near) + bias / distance if distance < float("inf") else 0
+                pixels[left + px, top + py] = color, depth, stencil
     return pixels
 
 
@@ -158,36 +298,112 @@ def cluster_mask(shot, cells, pixel, depth):
     return cells[index] | cells[index + 1] << 32
 
 
-def fragment(texture, glow, atlas, cutout, uv, lmofs, styles, weights, light_up):
+def fragment(texture, glow, atlas, cutout, uv, light_uv, lmofs, styles, weights, light_up):
     color = bilinear(texture, uv[0], uv[1], True)
     if cutout and color[3] < 0.666:
         return None
     taps = 1 if styles >> 8 & 255 == 255 else 2 if styles >> 16 & 255 == 255 else 3
-    lights = [bilinear(atlas, uv[2] + lmofs * tap, uv[3], False) for tap in range(taps)]
+    lights = [bilinear(atlas, light_uv[0] + lmofs * tap, light_uv[1], False) for tap in range(taps)]
     weights = [weights[style] if style < 64 else 1 for style in styles.to_bytes(4, "little")]
     light = [dot(light, weights) + light[3] * weights[3] for light in lights] if taps == 3 else [
         sum(value * weight for value, weight in zip(channel, weights)) for channel in [*zip(*lights)][:3]]
     light = light_up(light)
     alpha = 1 if cutout else color[3]
     extra = bilinear(glow, uv[0], uv[1], True) if glow else (0, 0, 0)
-    return [min(1, value * (1 - alpha) + value * light[channel] * 2 * alpha + extra[channel]) * 255
+    return [min(1, value * (1 - alpha) + value * light[channel] * 2 * alpha + extra[channel])
             for channel, value in enumerate(color[:3])]
+
+
+SOLID, CUTOUT, LAYERED_SKY, WATER, WATER_BLEND, LIT_WATER, LIT_WATER_BLEND, CUBE_SKY, WINDY_SKY, SKY_MASK, SKYBOX = range(11)
+BLENDS = WATER_BLEND, LIT_WATER_BLEND
+
+
+def cube_sample(image, way):
+    size, _, texels = image
+    x, y, z = way
+    axis = max(range(3), key=lambda axis: abs(way[axis]))
+    layer = axis * 2 + (way[axis] < 0)
+    across = (-z, z, x, x, x, -x)[layer]
+    down = (-y, -y, z, -z, -y, -y)[layer]
+    start = layer * (len(texels) // 6)
+    return bilinear((size, size, texels[start:start + size * size * 4]), (across / abs(way[axis]) + 1) / 2, (down / abs(way[axis]) + 1) / 2, False)
+
+
+def sky_fragment(kind, shot, image, front, way):
+    way = -way[1], way[2], way[0]
+    if kind == LAYERED_SKY:
+        length = (way[2] ** 2 + way[0] ** 2 + 9 * way[1] ** 2) ** 0.5
+        uv = way[2] / length * 189 / 64, -way[0] / length * 189 / 64
+        back, cloud = (bilinear(texture, *(value + shot["clock"] / rate for value in uv), True) for texture, rate in ((image, 16), (front, 8)))
+        return [value * (1 - cloud[3]) + other * cloud[3] for value, other in zip(back, cloud[:3])]
+    if kind == CUBE_SKY:
+        return cube_sample(image, way)[:3]
+    *wind, phase = shot["wind"]
+    length = dot(way, way) ** 0.5
+    base, first, second = (cube_sample(image, [value / length + shift * push for value, push in zip(way, wind)])
+                           for shift in (0, phase, phase % 1 - 0.5))
+    one, two = first[3] * (1 - abs(phase * 2)), second[3] * abs(phase * 2)
+    return [value * (1 - one - two) + a * one + b * two for value, a, b in zip(base[:3], first, second)]
+
+
+def cover(corners, points, columns, rows, culled=True):
+    (ax, ay, az, aw), (bx, by, bz, bw), (cx, cy, cz, cw) = corners
+    edges = cross((bx, by, bw), (cx, cy, cw)), cross((cx, cy, cw), (ax, ay, aw)), cross((ax, ay, aw), (bx, by, bw))
+    facing = dot((ax, ay, aw), edges[0])
+    if facing >= 0 and culled or not facing:
+        return
+    low, high, bottom, over = -1, 1, -1, 1
+    if min(aw, bw, cw) > 0:
+        low, high = min(ax / aw, bx / bw, cx / cw), max(ax / aw, bx / bw, cx / cw)
+        bottom, over = min(ay / aw, by / bw, cy / cw), max(ay / aw, by / bw, cy / cw)
+        if high < -1 or low > 1 or over < -1 or bottom > 1:
+            return
+    for pixel in ((x, y) for x in columns for y in rows):
+        if pixel not in points:
+            continue
+        x, y = points[pixel]
+        if not (low <= x <= high and bottom <= y <= over):
+            continue
+        weights = [dot(edge, (x, y, 1)) / facing for edge in edges]
+        if min(weights) >= 0:
+            yield pixel, weights, weights[0] * az + weights[1] * bz + weights[2] * cz
+
+
+def draw_skybox(shot, view, images, points, columns, rows, pixels):
+    for (front, right, top), name in zip(Skybox.SIDES.values(), shot["skybox"]):
+        image = images[name]
+        size = image[0]
+        corners = []
+        for s, t in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
+            x, y, z = (front[axis] + right[axis] * s + top[axis] * t for axis in range(3))
+            x, y, _, w = (view[row] * x + view[4 + row] * y + view[8 + row] * z for row in range(4))
+            corners.append(((x, y, 0, w), ((s + 1) / 2, (1 - t) / 2)))
+        for triangle in (corners[:3], corners[1:]):
+            for pixel, weights, _ in cover([corner for corner, _ in triangle], points, columns, rows, False):
+                if pixels[pixel][2] == 1:
+                    uv = [sum(weight * place[axis] for weight, (_, place) in zip(weights, triangle)) / sum(weights) for axis in range(2)]
+                    color = bilinear(image, *((value * (size - 1) + 0.5) / size for value in uv), True)
+                    color = mixed(color[:3], shot["fog"][:3], shot["skyfog"])
+                    pixels[pixel] = [value * 255 for value in color], *pixels[pixel][1:]
 
 
 def rasterize(path, shot, scene, wanted):
     view = shot["viewproj"]
     left, top, width, height = shot["rect"]
     points = {(x, y): ((x - left + 0.5) / width * 2 - 1, 1 - (y - top + 0.5) / height * 2) for x, y in wanted}
-    pixels = dict.fromkeys(points, (CLEAR, 0))
+    pixels = dict.fromkeys(points, (CLEAR, 0, 0))
     lights, styles, cells = shot.get("lights", ()), shot.get("styles", STEADY.styles), array("I")
     if lights:
         cells.frombytes(path.with_name(f"{path.name}.clusters").read_bytes())
     indices = array("I", path.with_name(f"{path.name}.indices").read_bytes())
     columns, rows = sorted({x for x, _ in points}), sorted({y for _, y in points})
-    for texture, glow, _, first, count, cutout, bias, *world in shot["draws"]:
+    images = {int(name): (*size, path.with_name(f"{path.name}.texture{name}").read_bytes())
+              for name, size in shot["sizes"].items() if int(name)}
+    for number, (texture, glow, _, first, count, kind, alpha, bias, *world) in enumerate(shot["draws"]):
+        if shot["skybox"][0] and number == shot["before"]:
+            draw_skybox(shot, view, images, points, columns, rows, pixels)
         moved, places = {}, {}
-        image, shine = ((16, 16, path.with_name(f"{path.name}.texture{name}").read_bytes()) if name else None
-                        for name in (texture, glow))
+        image, shine = images[texture], images.get(glow)
         for start in range(first, first + count, 3):
             corners = indices[start:start + 3]
             for index in corners:
@@ -198,46 +414,45 @@ def rasterize(path, shot, scene, wanted):
                     places[index] = x, y, z
                     moved[index] = [view[row] * x + view[4 + row] * y + view[8 + row] * z + view[12 + row]
                                     for row in range(4)]
-                    moved[index][2] += bias
-            (ax, ay, az, aw), (bx, by, bz, bw), (cx, cy, cz, cw) = (moved[index] for index in corners)
-            edges = (cross((bx, by, bw), (cx, cy, cw)), cross((cx, cy, cw), (ax, ay, aw)), cross((ax, ay, aw), (bx, by, bw)))
-            facing = dot((ax, ay, aw), edges[0])
-            if facing >= 0:
-                continue
-            low, high, bottom, over = -1, 1, -1, 1
-            if min(aw, bw, cw) > 0:
-                low, high = min(ax / aw, bx / bw, cx / cw), max(ax / aw, bx / bw, cx / cw)
-                bottom, over = min(ay / aw, by / bw, cy / cw), max(ay / aw, by / bw, cy / cw)
-                if high < -1 or low > 1 or over < -1 or bottom > 1:
-                    continue
-            for pixel in ((x, y) for x in columns for y in rows):
-                if pixel not in points:
-                    continue
-                x, y = points[pixel]
-                if not (low <= x <= high and bottom <= y <= over):
-                    continue
-                weights = [dot(edge, (x, y, 1)) / facing for edge in edges]
-                if min(weights) < 0:
-                    continue
-                depth = weights[0] * az + weights[1] * bz + weights[2] * cz
-                if not pixels[pixel][1] <= depth <= 1:
+                    moved[index][2] += bias * (kind < LAYERED_SKY or WATER <= kind <= LIT_WATER_BLEND)
+            for pixel, weights, depth in cover([moved[index] for index in corners], points, columns, rows):
+                behind, nearest, stencil = pixels[pixel]
+                if not nearest <= depth <= 1:
                     continue
                 total = sum(weights)
                 vertices = [scene["vertices"][index] for index in corners]
                 uv = [sum(weight * vertex[3 + axis] for weight, vertex in zip(weights, vertices)) / total for axis in range(4)]
+                place = [sum(weight * places[index][axis] for weight, index in zip(weights, corners)) / total for axis in range(3)]
+                way = sub(place, shot["origin"])
+                if kind == SKY_MASK:
+                    pixels[pixel] = behind, depth, 1
+                    continue
+                if kind in (LAYERED_SKY, CUBE_SKY, WINDY_SKY):
+                    color = mixed(sky_fragment(kind, shot, image, shine, way), shot["fog"][:3], shot["skyfog"])
+                    pixels[pixel] = [value * 255 for value in color], depth, stencil
+                    continue
                 corner, *others = (places[index] for index in corners)
                 normal = cross(*(sub(other, corner) for other in others))
                 length = dot(normal, normal) ** 0.5
-                place = [sum(weight * places[index][axis] for weight, index in zip(weights, corners)) / total for axis in range(3)]
 
                 def light_up(light):
                     mask = cluster_mask(shot, cells, pixel, 1 / total) if lights else 0
                     chosen = [lamp for index, lamp in enumerate(lights) if mask >> index & 1]
                     return add_lights(light, chosen, place, [value / length for value in normal])
 
-                color = fragment(image, shine, scene["atlas"], cutout, uv, *vertices[0][7:], styles, light_up)
-                if color:
-                    pixels[pixel] = color, depth
+                light_uv = uv[2:]
+                if kind >= WATER:
+                    uv = [uv[axis] * 2 + 0.125 * sin(uv[1 - axis] * 2 * pi + shot["clock"]) for axis in range(2)]
+                color = bilinear(image, *uv, True)[:3] if kind in (WATER, WATER_BLEND) else fragment(
+                    image, shine, scene["atlas"], kind == CUTOUT, uv, light_uv, *vertices[0][7:], styles, light_up)
+                if not color:
+                    continue
+                if shot["fog"][3]:
+                    color = mixed(shot["fog"], color, 2 ** (-shot["fog"][3] * dot(way, way)))
+                color = [value * 255 for value in color[:3]]
+                pixels[pixel] = (mixed(behind, color, alpha), nearest, stencil) if kind in BLENDS else (color, depth, stencil)
+    if shot["skybox"][0] and shot["before"] == len(shot["draws"]):
+        draw_skybox(shot, view, images, points, columns, rows, pixels)
     return pixels
 
 
@@ -247,14 +462,15 @@ def read(path, shot):
     width, height = shot["size"]
     rgb, depth = path.with_suffix(".rgb").read_bytes(), array("f")
     depth.frombytes(path.with_suffix(".depth").read_bytes())
-    return lambda x, y: (rgb[((height - 1 - y) * width + x) * 3:][:3], depth[y * width + x])
+    stencil = path.with_suffix(".stencil").read_bytes()
+    return lambda x, y: (rgb[((height - 1 - y) * width + x) * 3:][:3], depth[y * width + x], stencil[y * width + x])
 
 
 def compare(name, wanted, actual, least):
     if len(wanted) < least:
         sys.exit(f"{name}: only {len(wanted)} usable pixels")
-    for pixel, (color, depth) in wanted.items():
-        seen, seen_depth = actual(*pixel)
-        if max(abs(a - b) for a, b in zip(color, seen)) > 3 or abs(depth - seen_depth) > 2e-5 + depth * 1e-3:
-            sys.exit(f"{name}: pixel {pixel} is {tuple(seen)} at depth {seen_depth}, expected {color} at {depth}")
-    print(f"{name}: {len(wanted)} pixels match, {len({color for color, _ in wanted.values()})} colors", flush=True)
+    for pixel, (color, depth, stencil) in wanted.items():
+        seen, seen_depth, seen_stencil = actual(*pixel)
+        if stencil != seen_stencil or max(abs(a - b) for a, b in zip(color, seen)) > 3 or abs(depth - seen_depth) > 2e-5 + depth * 1e-3:
+            sys.exit(f"{name}: pixel {pixel} is {tuple(seen)} at depth {seen_depth} in stencil {seen_stencil}, expected {color} at {depth} in {stencil}")
+    print(f"{name}: {len(wanted)} pixels match, {len({tuple(color) for color, *_ in wanted.values()})} colors", flush=True)

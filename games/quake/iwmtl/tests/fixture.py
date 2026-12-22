@@ -1,6 +1,9 @@
 from struct import pack
 
 
+SIZES = {256: (16, 16), 4096: (64, 64), 32768: (256, 128)}
+
+
 def pak(files):
     directory = bytearray()
     data = bytearray()
@@ -40,7 +43,10 @@ def miptex(textures):
     offsets, data = [], bytearray()
     for name, pixels in textures.items():
         offsets.append(4 + 4 * len(textures) + len(data))
-        data += pack("<16s6I", name.encode(), 16, 16, 40, 296, 360, 376) + pixels + bytes(84)
+        width, height = SIZES[len(pixels)]
+        size = width * height
+        data += pack("<16s6I", name.encode(), width, height, 40, 40 + size, 40 + size * 5 // 4, 40 + size * 21 // 16)
+        data += pixels + bytes(size * 21 // 64)
     return pack(f"<{1 + len(offsets)}i", len(offsets), *offsets) + data
 
 
@@ -56,6 +62,10 @@ def level(textures=None):
         header += pack("<ii", 124 + len(data), len(lump))
         data += lump + bytes(-len(lump) % 4)
     return header + data
+
+
+def tga(pixels, size):
+    return pack("<3B9x2H2B", 0, 0, 2, size, size, 32, 0x28) + b"".join(bytes((blue, green, red, alpha)) for red, green, blue, alpha in pixels)
 
 
 def progs(models=(b"progs/player.mdl",)):

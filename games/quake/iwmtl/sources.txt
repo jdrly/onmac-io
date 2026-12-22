@@ -18,6 +18,7 @@ gl_model.c
 gl_refrag.c
 gl_rlight.c
 gl_screen.c
+gl_sky.c
 gl_texmgr.c
 gl_vidsdl.c
 gl_warp.c

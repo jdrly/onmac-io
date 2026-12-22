@@ -90,13 +90,10 @@ extern vec3_t *r_pointfile;
 extern float r_matviewproj[16];
 void Sky_ClearAll(void);
 extern const float r_avertexnormals[NUMVERTEXNORMALS][3];
-extern struct fog_state {
-    float fogdata[4], skyfogdata[4];
-} r_framedata;
-
 void Fog_Init(void);
 void Fog_NewMap(void);
 void Fog_ParseServerMessage(void);
+void Fog_SetupFrame(void);
 void R_InitParticles(void);
 void CL_RunParticles(void);
 void R_ClearParticles(void);
@@ -108,6 +105,22 @@ void R_SetAlphaMode(alphamode_t mode);
 void Sky_LoadTexture(qmodel_t *model, texture_t *texture);
 void Sky_LoadTextureQ64(qmodel_t *model, texture_t *texture);
 void Sky_LoadSkyBox(const char *name);
+void Sky_Init(void);
+void Sky_NewMap(void);
+void Sky_SetupFrame(void);
+qboolean Sky_IsAnimated(void);
+
+typedef struct {
+    char name[256];
+    float wind_dist, wind_yaw, wind_pitch, wind_period;
+    gltexture_t *textures[6], *cubemap;
+    byte *cubemap_pixels;
+    void **cubemap_offsets;
+} skybox_t;
+
+extern skybox_t *skybox;
+extern float map_wateralpha, map_lavaalpha, map_telealpha, map_slimealpha, map_fallbackalpha;
+extern cvar_t r_litwater;
 void Mesh_PrepareAlias(qmodel_t *model, aliashdr_t *header);
 void Mesh_LoadVertexBuffer(qmodel_t *model, aliashdr_t *header);
 void Mesh_DeleteVertexBuffers(void);
@@ -124,6 +137,7 @@ typedef struct {
 #include "layout.h"
 
 extern gpulightbuffer_t r_lightbuffer;
+#define r_framedata r_lightbuffer
 extern int d_lightstylevalue[256];
 extern vec3_t lightcolor;
 void R_AnimateLight(void);
@@ -145,6 +159,10 @@ typedef enum {
     IW_CLUSTERS
 } iw_resource;
 typedef enum { IW_NOMIP, IW_NEARESTMIP, IW_LINEARMIP } iw_mip;
+typedef enum {
+    IW_SOLID, IW_CUTOUT, IW_LAYERED_SKY, IW_WATER, IW_WATER_BLEND, IW_LIT_WATER, IW_LIT_WATER_BLEND, IW_CUBE_SKY, IW_WINDY_SKY,
+    IW_SKY_MASK, IW_PASSES
+} iw_pass;
 enum { IW_MAX_TEXTURE = 16384, IW_MAX_LEVELS = 15, IW_MAX_LAYERS = 2048, IW_MAX_ANISOTROPY = 16, IW_SAMPLERS = 256 };
 
 static inline unsigned IW_Sampler(qboolean linear, iw_mip mip, qboolean clamp, int anisotropy)
@@ -182,7 +200,7 @@ typedef struct {
 } iw_skin;
 
 typedef struct {
-    uint32_t vertices, indices, commands, surfaces, marks, lightmap;
+    uint32_t vertices, indices, commands, surfaces, marks, lightmap, faces[6];
     unsigned cleared, vis_size, instance_count, call_count;
     const byte *vis;
     const iw_instance *instances;
@@ -199,7 +217,8 @@ qboolean IW_ReadTexture(uint32_t handle, int layer, int level, void *rgba);
 void IW_SetSampler(uint32_t handle, unsigned key);
 void IW_BeginView(const vrect_t *rect, const float viewproj[16]);
 void IW_PrepareBrushes(const iw_brushes *brushes);
-void IW_DrawBrushes(qboolean cutout, unsigned first, unsigned count);
+void IW_DrawBrushes(iw_pass pass, unsigned first, unsigned count);
+void IW_DrawSkybox(void);
 qboolean IW_SetBatching(qboolean enabled);
 void IW_EndView(void);
 qboolean IW_Finish(void);

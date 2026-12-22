@@ -17,6 +17,7 @@ typedef struct {
 
 typedef struct {
     unsigned command, instance, count, glow;
+    float alpha;
 } iw_call;
 
 typedef struct {
@@ -50,6 +51,7 @@ typedef struct {
 typedef struct {
     float tiles[4], slopes[2], zlogscale, zlogbias, origin[3];
     unsigned numlights;
+    float fogdata[4], skyfogdata[4], winddir[3], windphase, time;
     float lightstyles[IW_STYLES];
     gpulight_t lights[IW_LIGHTS];
 } gpulightbuffer_t;

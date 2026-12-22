@@ -23,6 +23,7 @@ qboolean null_drawable = true;
 unsigned null_sampler;
 void (*null_draw)(void);
 void (*null_brush)(const null_call *call);
+void (*null_skybox)(const gpu_skin faces[6]);
 static qboolean viewing, passing;
 
 static void expect(qboolean condition)
@@ -304,44 +305,59 @@ void GPU_BindBrushes(const gpu_brushes *b)
     contents(b->clusters, IW_CLUSTERS, 1);
     qboolean resident = !b->batched;
     for (unsigned i = 0; b->batched && i < b->texture_count; ++i) {
+        iw_resource type = objects[b->textures[i]].type;
         resident |= b->textures[i] == b->clusters;
-        contents(b->textures[i], b->textures[i] == b->clusters ? IW_CLUSTERS : IW_TEXTURE, 1);
+        expect(b->textures[i] == b->clusters || type == IW_TEXTURE || type == IW_CUBE);
+        contents(b->textures[i], type, 1);
         for (unsigned j = 0; j < i; ++j)
             expect(b->textures[i] != b->textures[j]);
     }
     expect(resident);
 }
 
-static void draw_brush(const gpu_brushes *b, unsigned id, unsigned image, unsigned glow, unsigned sampler, qboolean cutout)
+static void draw_brush(const gpu_brushes *b, unsigned id, const gpu_skin *skin, iw_pass pass)
 {
     const bmodel_draw_indirect_t *draw = (const bmodel_draw_indirect_t *)objects[b->draws].data + id;
     const uint32_t *indices = (const uint32_t *)objects[b->indices].data;
     const byte *stream = objects[b->stream].data;
     const iw_call *call = (const iw_call *)(stream + b->calls) + draw->baseInstance;
-    expect(viewing && id < b->call_count && draw->baseInstance == id && samplers[sampler] && !(draw->count % 3) &&
-        objects[image].busy & OPEN && objects[glow].busy & OPEN && call->instance + draw->instanceCount <= b->instance_count &&
+    qboolean blend = pass == IW_WATER_BLEND || pass == IW_LIT_WATER_BLEND, cube = pass == IW_CUBE_SKY || pass == IW_WINDY_SKY;
+    expect(objects[skin->image].type == (cube ? IW_CUBE : IW_TEXTURE) && call->alpha > 0 && (call->alpha < 1) == blend);
+    expect(viewing && id < b->call_count && draw->baseInstance == id && samplers[skin->sampler] && !(draw->count % 3) &&
+        objects[skin->image].busy & OPEN && objects[skin->glow].busy & OPEN && call->instance + draw->instanceCount <= b->instance_count &&
         (draw->firstIndex + (size_t)draw->count) * sizeof(*indices) <= objects[b->indices].size);
     for (unsigned i = 0; i < draw->count; ++i)
         expect((indices[draw->firstIndex + i] + (size_t)1) * sizeof(glvert_t) <= objects[b->vertices].size);
     for (unsigned i = 0; null_brush && i < draw->instanceCount; ++i)
-        null_brush(&(null_call){image, call->glow ? glow : 0, call->command, draw->firstIndex, draw->count, cutout,
-            (const iw_instance *)(stream + b->instances) + call->instance + i});
+        null_brush(&(null_call){skin->image, call->glow ? skin->glow : 0, call->command, draw->firstIndex, draw->count, pass,
+            call->alpha, (const iw_instance *)(stream + b->instances) + call->instance + i});
 }
 
-void GPU_DrawBrush(const gpu_brushes *b, unsigned call, unsigned image, unsigned glow, unsigned sampler, qboolean cutout)
+void GPU_DrawBrush(const gpu_brushes *b, unsigned call, const gpu_skin *skin, iw_pass pass)
 {
-    contents(image, IW_TEXTURE, 1);
-    contents(glow, IW_TEXTURE, 1);
-    draw_brush(b, call, image, glow, sampler, cutout);
+    contents(skin->image, objects[skin->image].type, 1);
+    contents(skin->glow, objects[skin->glow].type, 1);
+    draw_brush(b, call, skin, pass);
 }
 
-void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, qboolean cutout)
+void GPU_DrawBatch(const gpu_brushes *b, unsigned first, unsigned count, iw_pass pass)
 {
     const gpu_material *material = (const gpu_material *)(objects[b->stream].data + b->materials) + first;
     for (unsigned i = first; i < first + count; ++i, ++material) {
         expect(material->lightmap == b->lightmap);
-        draw_brush(b, i, material->image, material->glow, material->filter, cutout);
+        draw_brush(b, i, &(gpu_skin){material->image, material->glow, material->filter}, pass);
     }
+}
+
+void GPU_DrawSkybox(const gpu_skin faces[6])
+{
+    expect(viewing);
+    for (int i = 0; i < 6; ++i) {
+        contents(faces[i].image, IW_TEXTURE, 1);
+        expect(samplers[faces[i].sampler]);
+    }
+    if (null_skybox)
+        null_skybox(faces);
 }
 
 void GPU_EndView(void)
@@ -354,6 +370,12 @@ const void *Null_Contents(uint32_t handle, size_t *size)
 {
     *size = objects[handle % IW_RESOURCES].size;
     return objects[handle % IW_RESOURCES].data;
+}
+
+void Null_Size(uint32_t handle, int *width, int *height)
+{
+    *width = objects[handle % IW_RESOURCES].width;
+    *height = objects[handle % IW_RESOURCES].height;
 }
 
 void GPU_DrawQuads(unsigned stream, size_t offset, unsigned texture, unsigned sampler, iw_blend blend, int count)
