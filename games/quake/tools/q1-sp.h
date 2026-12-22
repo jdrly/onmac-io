@@ -73,7 +73,7 @@ State lookup(DIR *dir, const char *want, mode_t type, char *found, struct stat *
 State read_pak(int fd, uint64_t size, unsigned *marks);
 State check_packs(DIR *dir, unsigned *packs);
 void scan_sources(int count, char **sources);
-void print_games(const char *key, const Flavor *flavors);
+void print_games(const char *key, const Flavor *flavors, bool ready);
 void print_problems(const Flavor *installed);
 
 uint32_t le32(const unsigned char *b);

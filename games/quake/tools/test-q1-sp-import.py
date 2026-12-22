@@ -118,6 +118,28 @@ def kpf(broken=False):
     return bytes(data)
 
 
+def ape(header):
+    items = pack("<II", 4, 0) + b"Title\0tone"
+    tag = b"APETAGEX" + pack("<IIII8x", 2000, len(items) + 32, 1, 1 << 31 if header else 0)
+    return (tag[:20] + pack("<I", 0xa0000000) + tag[24:] if header else b"") + items + tag
+
+
+def musicmatch(header):
+    version, image = b"18273645\0\0".ljust(30, b"\0").ljust(256), pack("<II", 0, 40) + bytes(40)
+    tag = image + bytes(4) + version + bytes(7936) + pack("<IIIII", 257, 261, 305, 309, 565)
+    return (version if header else b"") + tag + b"Brava Software Inc.".ljust(32) + b"3.00".ljust(16)
+
+
+def tagged():
+    song, title = mp3(30), b"TAG".ljust(128, b" ")
+    lyrics = b"LYRICSBEGININD0000200LYR00010[00:01]one"
+    first, second = b"LYRICSBEGIN[00:01]oneLYRICSEND", lyrics + b"%06dLYRICS200" % len(lyrics)
+    return {"ID3v2 and ID3v1": b"ID3\3\0\0\0\0\0\4text" + bytes(9) + song + title, "leading APE": ape(True) + song,
+            "APE": song + ape(True), "APE without a header": song + ape(False), "APE and ID3v1": song + ape(False) + title,
+            "Lyrics3v1": song + first + title, "Lyrics3v2": song + second + title, "Lyrics3v2 and APE": song + second + ape(False) + title,
+            "MusicMatch": song + musicmatch(False), "MusicMatch with a header": song + musicmatch(True) + title}
+
+
 vorbis, opus = ogg(b"\1vorbis"), ogg(b"OpusHead\1")
 codecs = {"ogg": vorbis, "opus": opus, "mp3": mp3(30), "flac": flac(), "wav": wav(700), "it": it(), "s3m": s3m(), "xm": xm(),
           "mod": mod(), "umx": umx(b"MOD", mod())}
@@ -269,6 +291,26 @@ def test_import():
     equal("a file missing from the generation is reported",
           (status["sp_installed"], status["sp_problem"]),
           (f"{all_classic},{all_remaster}".replace("rerelease/mg1,", ""), "installed/rerelease/mg1/pak0.pak:missing"))
+    data = player.data() / "rerelease"
+    for name in ("QuakeEX.kpf", "id1/pak0.pak"):
+        content = (data / name).read_bytes()
+        (data / name).unlink()
+        status = player.status()
+        ok(f"without {name} no rerelease game is installed", status["sp_installed"] == all_classic and
+           f"installed/rerelease/{name}:missing" in status["sp_problem"], status)
+        write(data / name, content)
+    manifest = (data / ".manifest").read_bytes()
+    for name, broken in (("a line without a size", manifest + b"id1/pak9.pak\n"), ("a path that leaves", manifest + b"1 ../x\n"),
+                         ("a cut last line", manifest[:-1])):
+        write(data / ".manifest", broken)
+        equal(f"a manifest with {name} is not trusted", player.status()["sp_installed"], all_classic)
+    write(data / ".manifest", manifest)
+    (data / "QuakeEX.kpf").unlink()
+    repair = box / "only a base"
+    remaster(repair / "rerelease", ())
+    equal("a new base repairs a broken one and keeps its games",
+          (player.sp("import", "folder", repair)[0], player.status()["sp_installed"]),
+          (0, f"{all_classic},{all_remaster}".replace("rerelease/mg1,", "")))
     player.clean("folder import")
     steam = box / "user home/Library/Application Support/Steam/steamapps/common/Quake"
     classic(steam)
@@ -301,6 +343,25 @@ def test_content():
             track = f"id1/music/track{number:02}.{kind}"
             ok(f"{how} {kind} is left out and reported", code == 0 and f"sp_problem=rerelease/{track}:" in output
                and not (player.data() / "rerelease" / track).exists(), output)
+    tree = box / "tagged music"
+    remaster(tree, ())
+    shutil.rmtree(tree / "id1/music")
+    for number, content in enumerate(tagged().values(), 2):
+        write(tree / f"id1/music/track{number:02}.mp3", content)
+    write(tree / "id1/music/track20.mp3", mp3(30)[:-1] + tagged()["APE"][len(mp3(30)):])
+    write(tree / "id1/music/track21.mp3", mp3(30) + ape(False)[:-32].ljust(200) + ape(False)[-32:-20] + pack("<I", 1 << 30) + ape(False)[-16:])
+    write(tree / "id1/music/track22.wav", b"RIFF" + pack("<I", 4084) + b"WAVEJUNK" + pack("<I", 4068) + bytes(4068) + b"fmt " + bytes(4))
+    dense = bytearray(it())
+    dense[36:38] = pack("<H", 200)
+    sample = bytearray(dense[201:281])
+    sample[18], sample[48:52], sample[72:76] = 9, pack("<I", 0x8000 * 300), pack("<I", 1100)
+    write(tree / "id1/music/track23.it", bytes(dense[:193]) + pack("<201I", *[1000] * 200, 0) + bytes(3) + bytes(sample) + bytes(2000))
+    settle(tree)
+    code, output = player.sp("import", "folder", tree)
+    kept = sorted(entry.name for entry in (player.data() / "rerelease/id1/music").glob("*"))
+    equal("every MP3 tag Ironwail skips is accepted", (code, kept), (0, [f"track{number:02}.mp3" for number in range(2, 2 + len(tagged()))]))
+    for track in ("track20.mp3:truncated", "track21.mp3:truncated", "track22.wav:bad-header", "track23.it:truncated"):
+        ok(f"{track} is reported", f"id1/music/{track}" in output, output)
     tree = box / "bad codec"
     remaster(tree, ())
     write(tree / "id1/music/track02.ogg", opus)
@@ -470,7 +531,7 @@ def test_mods():
 
     refused("a downloaded add-on is never replaced", player.sp("mod", "rerelease", custom, "fetched"), "used by a downloaded add-on")
     refused("a name that differs only in case is refused", player.sp("mod", "rerelease", custom, "Arena"), "already imported as arena")
-    for name in ("mg1", "ID1", "../up", "a/b", ".hidden", "-game", "x" * 64, "new\nline"):
+    for name in ("mg1", "ID1", "../up", "a..b", "a..", "a/b", ".hidden", "-game", "x" * 64, "new\nline"):
         refused(f"{name[:9]!r} is not a mod name", player.sp("mod", "rerelease", custom, name), "needs another name")
     refused("the import folder is not a mod", player.sp("mod", "rerelease", player.store / "mods/rerelease/arena", "copy"), "inside the import folder")
     refused("a parent of the import folder is not a mod", player.sp("mod", "rerelease", player.dir, "copy"), "contains the import folder")
@@ -492,6 +553,7 @@ def test_mods():
         shutil.copytree(custom, tree)
         content(tree / name) if callable(content) else write(tree / name, content)
         refused(f"a mod with {name!r} is refused", player.sp("mod", "rerelease", tree, "arena"), message)
+    equal("a refused mod leaves no old progress behind", (player.store / "lock").read_bytes(), b"")
     write(box / "documents/readme.txt", "no game\n")
     refused("a folder Quake cannot load is refused", player.sp("mod", "rerelease", box / "documents"), "nothing Quake can load")
     equal("refused mods change nothing", snapshot(player.store, ("lock",)), before)
@@ -505,6 +567,11 @@ def test_mods():
     equal("the old mod is still whole", snapshot(player.store, ("lock",)), before)
     equal("the same name replaces a local mod", (player.sp("mod", "rerelease", custom, "arena")[0], (staged / "maps").exists()), (0, False))
     write(box / "dopa/pak0.pak", expansion("dopa"))
+    helper = {"cwd": box, "env": player.env(), "stdout": subprocess.DEVNULL}
+    equal("the helper takes folders relative to where it starts",
+          [subprocess.run([fault, *args], **helper).returncode for args in (("mod", player.store, "classic", "dopa", "near"),
+           ("import", player.store, "folder", "settled", source.name))], [0, 0])
+    shutil.rmtree(player.store / "mods/classic/near")
     equal("a classic player can add a remaster campaign as a mod", player.sp("mod", "classic", box / "dopa")[0], 0)
     equal("mods stay in their own flavor", player.status()["sp_classic_mods"], "dopa:local")
     player.clean("mods")
@@ -574,12 +641,13 @@ def test_engine():
     tracks = {kind: (hz, encode(kind, hz)) for kind, hz in tones.items()}
     tracks |= {"wav": (700, wav(700)), "mp3": (30.5 * 44100 / 1152, mp3(30))}
     tracks |= {kind: (3546895 / 428 / 16, content) for kind, content in (("mod", mod()), ("umx", umx(b"MOD", mod())))}
+    tracks = [(kind, *track) for kind, track in tracks.items()] + [("mp3", 30.5 * 44100 / 1152, content) for content in tagged().values()]
     tree = source / "rerelease"
     remaster(tree, ("mg1",))
     write(tree / "id1/pak0.pak", pak(base | registered | {"quake.rc": b"exec default.cfg\nexec config.cfg\nexec first.cfg\n",
                                                         "sound/quakeworld.wav": wav(700)}))
     shutil.rmtree(tree / "id1/music")
-    for number, (kind, (hz, content)) in enumerate(tracks.items(), 2):
+    for number, (kind, _, content) in enumerate(tracks, 2):
         write(tree / f"id1/music/track{number:02}.{kind}", content)
     shutil.rmtree(tree / "mg1/music")
     write(tree / "mg1/music/track02.wav", wav(1100))
@@ -591,7 +659,7 @@ def test_engine():
     shutil.rmtree(moved)
 
     steps = [">bgmvolume 1"]
-    for number, (hz, _) in enumerate(tracks.values(), 2):
+    for number, (_, hz, _) in enumerate(tracks, 2):
         steps += [f"track {number}", f"hear {hz}", ">music_stop", "idle"]
     steps += [">game mg1", "idle", "track 2", "hear 1100", "track 3", f"hear {tones['opus']}", ">music_stop", "idle"]
     code, output = player.sp("run", "rerelease", "id1", engines / "audio-test", "-noaddons", "-noudp", stdin="\n".join(steps).encode())

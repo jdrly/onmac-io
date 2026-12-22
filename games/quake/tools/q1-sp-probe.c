@@ -524,13 +524,13 @@ static void print_flavor(int kind)
     putchar('\n');
 }
 
-void print_games(const char *key, const Flavor *flavors)
+void print_games(const char *key, const Flavor *flavors, bool ready)
 {
     bool some = false;
     printf("%s=", key);
     for (int kind = 0; kind < FLAVORS; kind++)
         for (int g = 0; g < flavor_games[kind]; g++)
-            if (flavors[kind].available >> g & 1)
+            if (flavors[kind].available >> g & 1 && (flavors[kind].ready || !ready))
                 printf("%s%s/%s", separator(&some), flavor_names[kind], game_names[g]);
     putchar('\n');
 }
@@ -623,8 +623,8 @@ static void print_status(const char *store)
     puts("sp_schema=1");
     for (int kind = 0; kind < FLAVORS; kind++)
         print_flavor(kind);
-    print_games("sp_available", best);
-    print_games("sp_installed", installed);
+    print_games("sp_available", best, false);
+    print_games("sp_installed", installed, true);
     for (int kind = 0; kind < FLAVORS; kind++)
         print_mods(kind);
     printf("sp_busy=%s\nsp_import_bytes=%llu\nsp_import_total=%llu\n",

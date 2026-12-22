@@ -96,6 +96,8 @@ int hold_store(short type)
         unsigned long long done, total;
         die("%s", store_use(&done, &total) == F_RDLCK ? "Quake is running: quit it first" : "an import is running: wait for it");
     }
+    if (type == F_WRLCK && ftruncate(fd, 0))
+        die("lock: %s", strerror(errno));
     return fd;
 }
 
@@ -154,9 +156,13 @@ static void load_flavor(int kind, Flavor *flavor)
     while (known && getline(&line, &capacity, manifest) > 0) {
         unsigned long long size;
         int name = 0;
-        line[strcspn(line, "\n")] = 0;
-        if (sscanf(line, "%llu %n", &size, &name) != 1 || !line[name] || line[name] == '/' || strstr(line + name, ".."))
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        if (!end || sscanf(line, "%llu %n", &size, &name) != 1 || !line[name] || line[name] == '/' || strstr(line + name, "..")) {
+            broken = ~0u;
             break;
+        }
         File file = {.from = join("", line + name), .state = MISSING, .kind = LOOSE, .game = game_of(line + name), .track = -1};
         file.to = file.from;
         char *staged = join(flavor->dir, file.from);
@@ -192,7 +198,7 @@ bool safe_name(int kind, const char *name)
     for (int g = 0; g < flavor_games[kind]; g++)
         if (!strcasecmp(name, game_names[g]))
             return false;
-    return length && length < 64;
+    return length && length < 64 && !strstr(name, "..");
 }
 
 State check_mod(DIR *dir)

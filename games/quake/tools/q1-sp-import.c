@@ -62,7 +62,7 @@ static void report(uint64_t bytes)
 {
     char line[48];
     done += bytes;
-    if (done < total && done - shown < REPORT)
+    if (bytes && done < total && done - shown < REPORT)
         return;
     shown = done;
     int length = snprintf(line, sizeof line, "%020llu %020llu\n", (unsigned long long)done, (unsigned long long)total);
@@ -236,10 +236,21 @@ static int open_source(const char *dir)
     return fd;
 }
 
+static char *resolve(const char *path)
+{
+    char *real = realpath(path, NULL);
+    if (!real)
+        die("%s: %s", path, strerror(errno));
+    return real;
+}
+
 void import_data(const char *store)
 {
     Flavor installed[FLAVORS] = {0};
     bool useful = false;
+    for (int kind = 0; kind < FLAVORS; kind++)
+        if (best[kind].source)
+            best[kind].dir = resolve(best[kind].dir);
     enter_store(store, true);
     lock_fd = hold_store(F_WRLCK);
     make_dir("data");
@@ -284,7 +295,7 @@ void import_data(const char *store)
     retire_generations(active + 1);
     memset(installed, 0, sizeof installed);
     load_installed(installed);
-    print_games("sp_installed", installed);
+    print_games("sp_installed", installed, true);
     print_problems(installed);
 }
 
@@ -369,8 +380,8 @@ void import_mod(const char *store, int kind, const char *path, const char *name)
 {
     Flavor mod = {0};
     bool replace = false;
-    const char *slash = strrchr(path, '/');
-    name = name ? name : slash ? slash + 1 : path;
+    path = resolve(path);
+    name = name ? name : strrchr(path, '/') + 1;
     if (!safe_name(kind, name))
         die("the mod needs another name: letters, digits and _-+. up to 63 characters, not a campaign's name");
     enter_store(store, true);

@@ -1,7 +1,9 @@
 #include "q1-sp.h"
 
+#include <ctype.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <unistd.h>
 #include <zlib.h>
 
 typedef const unsigned char *Bytes;
@@ -155,6 +157,53 @@ static uint32_t mpeg_frame(Bytes p)
     return (first || layer == 2 ? 144 : 72) * bits / hz + padding;
 }
 
+static uint64_t ape_tag(Bytes p)
+{
+    return (uint64_t)le32(p + 12) + (le32(p + 8) == 2000 && p[23] & 0x80 ? 32 : 0);
+}
+
+static uint64_t musicmatch_tag(Bytes p, uint64_t size)
+{
+    static const uint16_t metadata[] = {7868, 7936, 8004, 8132};
+    static const char sync[10] = "18273645";
+    uint32_t image = le32(p + size - 68), version = le32(p + size - 56);
+    for (size_t i = 0; i < sizeof metadata / sizeof *metadata; i++) {
+        uint64_t length = metadata[i] + 256 + 20 + 48;
+        if (length > size || memcmp(p + size - length, sync, sizeof sync))
+            continue;
+        length += version > image ? version - image : 0;
+        return length + 256 <= size && !memcmp(p + size - length - 256, sync, sizeof sync) ? length + 256 : length;
+    }
+    return 0;
+}
+
+static uint64_t trailing_tag(Bytes p, uint64_t size)
+{
+    enum { LYRICS = 5109 };
+    Bytes end = p + size;
+    if (size < 128)
+        return 0;
+    if (!memcmp(end - 32, "APETAGEX", 8))
+        return ape_tag(end - 32);
+    if (!memcmp(end - 48, "Brava Software Inc.", 19))
+        return musicmatch_tag(p, size);
+    if (!memcmp(end - 9, "LYRICS200", 9)) {
+        uint64_t length = 0;
+        for (int i = 15; i > 9; i--) {
+            if (!isdigit(end[-i]))
+                return 0;
+            length = length * 10 + end[-i] - '0';
+        }
+        length += 15;
+        return length >= 26 && length <= size && !memcmp(end - length, "LYRICSBEGIN", 11) ? length : 0;
+    }
+    if (!memcmp(end - 9, "LYRICSEND", 9))
+        for (uint64_t length = 20; length <= size && length <= LYRICS; length++)
+            if (!memcmp(end - length, "LYRICSBEGIN", 11))
+                return length;
+    return memcmp(end - 128, "TAG", 3) ? 0 : 128;
+}
+
 static State check_mpeg(Bytes p, uint64_t size)
 {
     uint64_t at = 0;
@@ -163,11 +212,14 @@ static State check_mpeg(Bytes p, uint64_t size)
         at = 10 + ((p[6] & 127u) << 21 | (p[7] & 127u) << 14 | (p[8] & 127u) << 7 | (p[9] & 127u)) + (p[5] & 16 ? 10 : 0);
         while (at < size && !p[at])
             at++;
+    } else if (size >= 32 && !memcmp(p, "APETAGEX", 8)) {
+        at = ape_tag(p);
     }
+    for (uint64_t tag; at < size && (tag = trailing_tag(p + at, size - at)); size -= tag)
+        if (tag > size - at)
+            return TRUNCATED;
     for (; at < size; frames++) {
         uint64_t left = size - at;
-        if (frames && ((left == 128 && !memcmp(p + at, "TAG", 3)) || (left >= 32 && !memcmp(p + at, "APETAGEX", 8))))
-            break;
         uint32_t frame = left < 4 ? 0 : mpeg_frame(p + at);
         if (!frame)
             return !frames ? BAD_HEADER : left < 4 ? TRUNCATED : DAMAGED;
@@ -191,8 +243,10 @@ static State check_wav(Bytes p, uint64_t size)
         if (!memcmp(p + at, "data", 4))
             return format && length ? OK : DAMAGED;
         if (!memcmp(p + at, "fmt ", 4)) {
-            uint32_t channels = length < 16 ? 0 : le16(body + 2), bits = length < 16 ? 0 : le16(body + 14);
-            if (le16(body) != 1 || channels < 1 || channels > 2 || (bits != 8 && bits != 16))
+            if (length < 16 || le16(body) != 1)
+                return BAD_HEADER;
+            uint32_t channels = le16(body + 2), bits = le16(body + 14);
+            if (channels < 1 || channels > 2 || (bits != 8 && bits != 16))
                 return BAD_HEADER;
             format = true;
         }
@@ -282,7 +336,7 @@ static State check_xm(Bytes p, uint64_t size)
     return at <= size ? OK : TRUNCATED;
 }
 
-static bool it_sample(Bytes p, uint64_t size, Bytes sample)
+static bool it_sample(Bytes p, uint64_t size, Bytes sample, uint64_t *budget)
 {
     unsigned flags = sample[18], wide = flags >> 1 & 1, stereo = flags >> 2 & 1;
     uint64_t length = le32(sample + 48), at = le32(sample + 72), block = wide ? 0x4000 : 0x8000;
@@ -291,9 +345,10 @@ static bool it_sample(Bytes p, uint64_t size, Bytes sample)
     if (!(flags & 8))
         return within(size, at, length << (wide + stereo));
     for (uint64_t blocks = (length + block - 1) / block << stereo; blocks; blocks--) {
-        if (!within(size, at, 2))
+        if (!within(size, at, 2) || !*budget)
             return false;
         at += 2 + le16(p + at);
+        --*budget;
     }
     return at <= size;
 }
@@ -303,7 +358,7 @@ static State check_it(Bytes p, uint64_t size)
     if (size < 192 || memcmp(p, "IMPM", 4))
         return BAD_HEADER;
     uint32_t instruments = le16(p + 34), samples = le16(p + 36), patterns = le16(p + 38);
-    uint64_t table = 192 + le16(p + 32);
+    uint64_t table = 192 + le16(p + 32), budget = size / 2;
     if (!within(size, table, (instruments + samples + patterns) * UINT64_C(4)))
         return TRUNCATED;
     for (uint32_t i = 0; i < instruments + samples + patterns; i++) {
@@ -312,7 +367,7 @@ static State check_it(Bytes p, uint64_t size)
             if (!within(size, at, 547))
                 return TRUNCATED;
         } else if (i < instruments + samples) {
-            if (!within(size, at, 80) || !it_sample(p, size, p + at))
+            if (!within(size, at, 80) || !it_sample(p, size, p + at, &budget))
                 return TRUNCATED;
         } else if (at && (!within(size, at, 8) || !within(size, at + 8, le16(p + at)))) {
             return TRUNCATED;
@@ -373,7 +428,7 @@ bool sniff_music(Kind kind, Bytes head, size_t length)
     switch (kind) {
     case OGG:
     case OPUS: return length >= 4 && !memcmp(head, "OggS", 4);
-    case MP3: return length >= 4 && (!memcmp(head, "ID3", 3) || mpeg_frame(head));
+    case MP3: return length >= 4 && (!memcmp(head, "ID3", 3) || (length >= 8 && !memcmp(head, "APETAGEX", 8)) || mpeg_frame(head));
     case FLAC: return length >= 4 && !memcmp(head, "fLaC", 4);
     case WAV: return length >= 12 && !memcmp(head, "RIFF", 4) && !memcmp(head + 8, "WAVE", 4);
     case IT: return length >= 4 && !memcmp(head, "IMPM", 4);
@@ -443,17 +498,21 @@ static State check_kpf(Bytes p, uint64_t size)
     return count && good == count && at == end ? OK : DAMAGED;
 }
 
-static State check_loose(Bytes p, uint64_t size)
+static State check_loose(int fd)
 {
     static const uint32_t magics[] = {
         0x464c457f, 0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca
     };
-    for (size_t i = 0; size >= 4 && i < sizeof magics / sizeof *magics; i++)
-        if (le32(p) == magics[i])
+    unsigned char head[64], mark[4];
+    ssize_t length = pread(fd, head, sizeof head, 0);
+    if (length < 0)
+        return UNREADABLE;
+    for (size_t i = 0; length >= 4 && i < sizeof magics / sizeof *magics; i++)
+        if (le32(head) == magics[i])
             return UNSAFE;
-    if (size >= 64 && !memcmp(p, "MZ", 2) && within(size, le32(p + 60), 4) && !memcmp(p + le32(p + 60), "PE\0\0", 4))
-        return UNSAFE;
-    return OK;
+    if (length < 64 || memcmp(head, "MZ", 2) || pread(fd, mark, 4, le32(head + 60)) != 4)
+        return OK;
+    return memcmp(mark, "PE\0\0", 4) ? OK : UNSAFE;
 }
 
 State check_content(Kind kind, int fd, uint64_t size)
@@ -461,8 +520,10 @@ State check_content(Kind kind, int fd, uint64_t size)
     unsigned marks = 0;
     if (kind == PAK)
         return read_pak(fd, size, &marks);
+    if (kind == LOOSE)
+        return check_loose(fd);
     if (kind == TEXT || !size)
-        return kind == TEXT || kind == LOOSE ? OK : TRUNCATED;
+        return kind == TEXT ? OK : TRUNCATED;
     Bytes p = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (p == MAP_FAILED)
         return UNREADABLE;
@@ -478,8 +539,7 @@ State check_content(Kind kind, int fd, uint64_t size)
     case S3M: state = check_s3m(p, size); break;
     case XM: state = check_xm(p, size); break;
     case MOD: state = check_mod_music(p, size); break;
-    case UMX: state = check_umx(p, size); break;
-    default: state = check_loose(p, size); break;
+    default: state = check_umx(p, size); break;
     }
     munmap((void *)(uintptr_t)p, size);
     return state;
