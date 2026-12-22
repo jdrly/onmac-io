@@ -25,7 +25,7 @@ qboolean windowed(void)
     if (!next_drawable)
         next_drawable = method_setImplementation(
             class_getInstanceMethod([CAMetalLayer class], @selector(nextDrawable)), (IMP)vend);
-    return SDL_GetWindowFlags(VID_GetWindow()) & SDL_WINDOW_METAL;
+    return (SDL_GetWindowFlags(VID_GetWindow()) & SDL_WINDOW_METAL) != 0;
 }
 
 void set_drawable(qboolean value) { available = value; }

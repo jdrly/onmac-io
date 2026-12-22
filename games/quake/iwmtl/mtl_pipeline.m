@@ -1,3 +1,4 @@
+#include <stdio.h>
 #import "pipeline.h"
 
 id<MTLRenderPipelineState> IW_Pipeline(id<MTLLibrary> library, iw_pipeline which,

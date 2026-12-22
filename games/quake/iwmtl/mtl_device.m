@@ -167,6 +167,8 @@ static id<MTLBuffer> read_texture(id<MTLTexture> texture, MTLBlitOption option)
 {
     NSUInteger row = texture.width * 4;
     id<MTLBuffer> buffer = [device newBufferWithLength:row * texture.height options:MTLResourceStorageModeShared];
+    if (!buffer)
+        return nil;
     id<MTLCommandBuffer> copy = [queue commandBuffer];
     id<MTLBlitCommandEncoder> blit = [copy blitCommandEncoder];
     [blit copyFromTexture:texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
