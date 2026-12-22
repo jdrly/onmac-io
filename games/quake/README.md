@@ -83,10 +83,12 @@ Architecture notes, `scripts/q1-metal.zsh verify` scopes, and signed release pac
 games/quake/
   app/        Native SwiftUI launcher (FirstStart), art, build and handover tests
   docs/       Architecture notes (q1-metal.md) and reference Steam assets
+  iwmtl/      Ironwail 0.8.2 (single player) with its native Metal 3 renderer
   patches/    ezQuake 3.6.9 patches (ezquake/ 0003-0005, ezquake-metal/ 0010-0015)
   q1mtl/      Native Metal 3 renderer, MSL shaders, and shader/fixture tools
   release/    Liquid Glass AppIcon.icon and release notes
   scripts/    Fetch, build, bundle, test, A/B benchmark, and release zsh scripts
+  tools/      Single player data importer (q1-sp) and its tests
 ```
 
 ## License & Credits
@@ -95,5 +97,5 @@ games/quake/
 - Shared app launcher (`../shared/applauncher/`): `LGPL-2.1-or-later` ([`../shared/applauncher/LICENSE`](../shared/applauncher/LICENSE)).
 - Shared SwiftUI launcher kit (`../shared/kit/`): `MIT` ([`../shared/kit/LICENSE`](../shared/kit/LICENSE)); Barlow Condensed font: `SIL OFL 1.1`.
 - Artwork, app icons, and reference Steam assets are excluded from code licenses: see [`ART.md`](ART.md).
-- Upstream and bundled credits: [ezQuake](https://github.com/QW-Group/ezquake-source) 3.6.9 (`GPL-2.0-or-later`), [SDL2](https://github.com/libsdl-org/SDL) 2.32.10 (`zlib`), [Sparkle](https://github.com/sparkle-project/Sparkle) (`MIT`), NVIDIA FXAA 3.11 (`BSD-3-Clause`, in `q1mtl/shaders/fxaa.metal`), and static vcpkg dependencies staged under `Contents/Resources/Licenses/`.
+- Upstream and bundled credits: [ezQuake](https://github.com/QW-Group/ezquake-source) 3.6.9 (`GPL-2.0-or-later`), [Ironwail](https://github.com/andrei-drexler/ironwail) 0.8.2 (`GPL-2.0-or-later`), [SDL2](https://github.com/libsdl-org/SDL) 2.32.10 (`zlib`), [Sparkle](https://github.com/sparkle-project/Sparkle) (`MIT`), NVIDIA FXAA 3.11 (`BSD-3-Clause`, in `q1mtl/shaders/fxaa.metal`), and static vcpkg dependencies staged under `Contents/Resources/Licenses/`.
 - Unofficial fan project, not affiliated with or endorsed by id Software LLC, ZeniMax Media Inc., or Bethesda Softworks LLC. See [`../../LICENSING.md`](../../LICENSING.md) for full licensing and trademark notices.

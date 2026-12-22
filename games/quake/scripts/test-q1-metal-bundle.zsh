@@ -11,7 +11,8 @@ unset Q1M_BUNDLE Q1M_BUNDLE_ID Q1M_BUNDLE_NAME Q1M_APP Q1M_APP_VERSION Q1M_WORK 
       Q1M_DEBUG Q1M_STATS Q1M_FLIP_TRACE MTL_HUD_ENABLED Q1M_SPACE Q1M_WINDOW Q1M_VIDEO Q1M_BUILD_LOCK Q1M_OPEN \
       Q1M_SIGN_IDENTITY Q1M_ENTITLEMENTS Q1M_NQUAKE_URL Q1M_NQUAKE_LIST Q1_NQUAKE_URL Q1_NQUAKE_LIST \
       Q1M_COLLECT_SKIP_SYS Q1M_COLLECT_USER Q1M_COLLECT_FULLNAME Q1M_COLLECT_HOSTNAME Q1M_SCREEN_LIMIT \
-      QL_WORK QL_LOGS QL_DOWNLOADS QL_FPS QOM_LOGS QOM_ROOT QOM_SHARED QOM_GAME_DIR
+      QL_WORK QL_LOGS QL_DOWNLOADS QL_FPS QOM_LOGS QOM_ROOT QOM_SHARED QOM_GAME_DIR \
+      IW_WORK Q1M_SP_FLAVOR Q1M_SP_GAME APPLAUNCHER_PROFILE
 
 box="${1:-${TMPDIR:-/tmp}/q1-metal bundle test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
@@ -23,6 +24,12 @@ mkdir -p "$HOME"
 export QL_WORK="$box/work dir"
 
 q1m="$QL_WORK/q1-metal"
+iw_real="$repo/work/iw-metal/build"
+iw="$QL_WORK/iw-metal/build"
+notices=(${(f)"$(sed -n '/^### Quake: Ironwail$/,/^## /s/^|.*| `\(.*\.txt\)` |$/\1/p' "${repo:h:h}/LICENSING.md")"})
+mkdir -p "$iw/licenses"
+for n in $notices; do print -r -- "$n" >"$iw/licenses/$n"; done
+print -r -- "ironwail v0.8.2 (test), iwmtl test" >"$iw/VERSION"
 q() { "$here/q1-metal.zsh" "$@" 2>&1; }
 value() { q source | sed -n "s/^$1=//p"; }
 
@@ -89,6 +96,99 @@ install_standin() {
   chmod +x "$1/Contents/MacOS/ezquake"
 }
 
+cat >"$box/q1-sp.stand-in" <<'GAME'
+#!/bin/sh
+echo "HOME=$HOME"
+echo "Q1M_GAME=$Q1M_GAME"
+echo "Q1M_METALLIB=$Q1M_METALLIB"
+echo "Q1M_PRESENT=$Q1M_PRESENT"
+for a in "$@"; do echo "arg=$a"; done
+GAME
+chmod +x "$box/q1-sp.stand-in"
+
+cat >"$box/qw.lines" <<'CONF'
+run ezquake
+env Q1M_GAME=${QOM_GAME_DIR}/game
+env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1
+env Q1M_PRESENT=async
+env Q1M_ONE_ON_ITS_WAY=1
+env Q1M_METALLIB=${APPLAUNCHER_FOLDER}/../Resources/q1mtl.metallib
+home ${QOM_GAME_DIR}/home
+log ${QOM_LOGS}/q1-metal.log
+need ${Q1M_GAME}/id1/pak0.pak|Quake has no game data yet.
+arg -basedir
+arg ${Q1M_GAME}
+arg-unless Q1M_VIDEO +set
+arg-unless Q1M_VIDEO vid_fullscreen
+arg-unless Q1M_VIDEO 1
+arg-unless Q1M_VIDEO +set
+arg-unless Q1M_VIDEO vid_usedesktopres
+arg-unless Q1M_VIDEO 1
+args-env Q1M_VIDEO
+arg-unless Q1M_FPS_IN_ARGS +cl_maxfps
+arg-unless Q1M_FPS_IN_ARGS ${Q1M_FPS:-308}
+args-env Q1M_LAUNCH_ARGS
+arg +set
+arg vid_hwgammacontrol
+arg 0
+arg-alone +menu_main
+CONF
+cat >"$box/sp.lines" <<'CONF'
+run ../Helpers/q1-sp
+need ${QOM_GAME_DIR}/sp/data|Quake single player has no game data yet.
+home ${QOM_GAME_DIR}/sp/home
+log ${QOM_LOGS}/q1-metal-sp.log
+arg run
+arg ${QOM_GAME_DIR}/sp
+arg ${Q1M_SP_FLAVOR}
+arg ${Q1M_SP_GAME}
+arg ${APPLAUNCHER_FOLDER}/ironwail
+arg -fullscreen
+CONF
+shared_env='env QOM_GAME_DIR=${Q1M_DIR:-${HOME}/Library/Application Support/Quakes on Mac/games/quake-metal}
+env QOM_LOGS=${HOME}/Library/Logs/Quakes on Mac'
+window_lines='env QL_WORK=${HOME}/Library/Application Support/Quakes on Mac
+env QL_DOWNLOADS=${HOME}/Library/Caches/Quakes on Mac/downloads
+env Q1M_APP=${APPLAUNCHER_FOLDER}/../..
+window FirstStart
+env APPLAUNCHER_WINDOW=1
+log ${QOM_LOGS}/q1-metal.log'
+update_lines='env QOM_UPDATE_AVAILABLE=${HOME}/Library/Caches/Quakes on Mac/updates/quake-metal.available
+window-if ${QOM_UPDATE_AVAILABLE}
+daily ${HOME}/Library/Caches/Quakes on Mac/updates/quake-metal.checked|FirstStart --check-updates'
+before_line='before ${APPLAUNCHER_FOLDER}/../Resources/scripts/q1-metal.zsh|daily-check|${HOME}/Library/Caches/Quakes on Mac/updates/quake-metal.checked|${APPLAUNCHER_FOLDER}/FirstStart'
+conf_is() { is "$1" "$(tail -n +2 "$2")" "$3"; }
+
+sp_starts() {
+  local what=$1 bundle=$2 root="$box/sp starts/$1" out code
+  local -a env=(PATH="$PATH" HOME="$box/sp home" APPLAUNCHER_NO_ALERT=1 APPLAUNCHER_NO_DAILY=1 APPLAUNCHER_PLAY=1
+    APPLAUNCHER_PROFILE=sp QOM_GAME_DIR="$root/player dir" QOM_LOGS="$root/my logs"
+    Q1M_LAUNCH_ARGS="+cl_maxfps 231 -condebug" Q1M_FPS=231 Q1M_FPS_IN_ARGS=1 Q1M_VIDEO="+set vid_fullscreen 0")
+  cp "$box/q1-sp.stand-in" "$bundle/Contents/Helpers/q1-sp"
+  mkdir -p "$root/player dir/game/id1"
+  : >"$root/player dir/game/id1/pak0.pak"
+  out=$(env -i $env Q1M_SP_FLAVOR=classic Q1M_SP_GAME=id1 "$bundle/Contents/MacOS/launch" 2>&1); code=$?
+  ok "$what single player refuses without its own data, whatever QuakeWorld has" eval '(( code == 1 )) && has "$out" "Quake single player has no game data yet."'
+  mkdir -p "$root/player dir/sp/data"
+  out=$(env -i $env Q1M_SP_GAME=id1 "$bundle/Contents/MacOS/launch" 2>&1); code=$?
+  ok "$what single player refuses without a flavor" eval '(( code == 1 )) && has "$out" "(Q1M_SP_FLAVOR)"'
+  out=$(env -i $env Q1M_SP_FLAVOR=classic "$bundle/Contents/MacOS/launch" 2>&1); code=$?
+  ok "$what single player refuses without a game" eval '(( code == 1 )) && has "$out" "(Q1M_SP_GAME)"'
+  env -i $env Q1M_SP_FLAVOR=rerelease Q1M_SP_GAME=my-mod "$bundle/Contents/MacOS/launch" -noudp >/dev/null 2>&1
+  is "$what single player gets only its own args, home and environment" "$(grep -v '^=== ' "$root/my logs/q1-metal-sp.log")" "HOME=$root/player dir/sp/home
+Q1M_GAME=
+Q1M_METALLIB=
+Q1M_PRESENT=
+arg=run
+arg=$root/player dir/sp
+arg=rerelease
+arg=my-mod
+arg=$bundle/Contents/MacOS/ironwail
+arg=-fullscreen
+arg=-noudp"
+  ok "$what single player leaves the QuakeWorld log alone" test ! -e "$root/my logs/q1-metal.log"
+}
+
 mkdir -p "$box/no-wine"
 for t in wine wineserver; do
   printf '#!/bin/sh\necho "$0 $*" >>"%s"\nexit 98\n' "$box/wine.calls" >"$box/no-wine/$t"
@@ -99,6 +199,7 @@ export PATH="$box/no-wine:$PATH"
 ok "checkout bundle-conf compiles applauncher" q bundle-conf
 app="$q1m/QuakeNative.app"
 conf="$app/Contents/Resources/launcher.conf"
+qconf="$app/Contents/Resources/launcher-qw.conf"
 plist="$app/Contents/Info.plist"
 ok "checkout bundle has launch, Info.plist, PkgInfo, launcher.conf" eval '[[ -x "$app/Contents/MacOS/launch" && -f "$plist" && -f "$app/Contents/PkgInfo" && -f "$conf" ]]'
 is "checkout Info.plist CFBundleName" "$(pl CFBundleName "$plist")" "Quake Native"
@@ -114,9 +215,13 @@ fi
 is "checkout Info.plist LSApplicationCategoryType" "$(pl LSApplicationCategoryType "$plist")" "public.app-category.action-games"
 is "checkout Info.plist LSMinimumSystemVersion (no FirstStart)" "$(pl LSMinimumSystemVersion "$plist")" "15.0"
 ok "checkout Info.plist has LSSupportsGameMode, NSHighResolutionCapable, NSDesktopFolderUsageDescription" eval 'grep -q "<key>LSSupportsGameMode</key><true/>" "$plist" && grep -q "<key>NSHighResolutionCapable</key><true/>" "$plist" && [[ "$(pl NSDesktopFolderUsageDescription "$plist")" == "Collect Logs saves its zip file to your Desktop." ]]'
-ok "checkout bundle without FirstStart has no window, gate, or hardcoded debug/stats lines" eval '! grep -q -E "^(window|gate|window-if|daily) |^env (APPLAUNCHER_WINDOW|Q1M_STATS|Q1M_DEBUG|MTL_HUD_ENABLED)=" "$conf" && [[ ! -e "$app/Contents/MacOS/FirstStart" ]]'
-ok "checkout launcher.conf has args-env Q1M_LAUNCH_ARGS and arg-unless Q1M_FPS_IN_ARGS" eval 'grep -q -F -x "args-env Q1M_LAUNCH_ARGS" "$conf" && grep -q -F -x "arg-unless Q1M_FPS_IN_ARGS +cl_maxfps" "$conf"'
-ok "checkout launcher.conf has zero GLMT_ or opengl references" eval '! grep -q -E "GLMT_|libglmt|opengl" "$conf"'
+ok "checkout bundle without FirstStart has no window, gate, or hardcoded debug/stats lines" eval '! grep -q -E "^(window|gate|window-if|daily) |^env (APPLAUNCHER_WINDOW|Q1M_STATS|Q1M_DEBUG|MTL_HUD_ENABLED)=" "$conf" "$qconf" && [[ ! -e "$app/Contents/MacOS/FirstStart" ]]'
+conf_is "checkout launcher.conf lists qw first and holds only shared lines" "$conf" "profile qw
+profile sp
+env QOM_GAME_DIR=\${Q1M_DIR:-$q1m}
+env QOM_LOGS=$QL_WORK/logs"
+conf_is "checkout launcher-qw.conf" "$qconf" "$(sed 's/|Quake has no game data yet[.]$/|The game folder has no id1\/pak0.pak yet. Run scripts\/q1-metal.zsh use free./' "$box/qw.lines")"
+conf_is "checkout launcher-sp.conf" "$app/Contents/Resources/launcher-sp.conf" "$(<"$box/sp.lines")"
 ok "checkout compiled launch binary has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$app/Contents/MacOS/launch"'
 ok "glmt bundle ID collision is refused" eval '! Q1M_BUNDLE_ID=cz.jandrly.quakeonmac.ezquake Q1M_APP="$box/collide.app" q bundle-conf'
 ok "glmt pack bundle ID collision is refused" eval '! Q1M_BUNDLE_ID=cz.jandrly.quakeonmac.ezquake.pack Q1M_APP="$box/collide2.app" q bundle-conf'
@@ -176,9 +281,11 @@ hout=$(cat "$handed/my logs/q1-metal.log" 2>/dev/null)
 ok "handed over QOM_GAME_DIR with spaces wins for -basedir" line "$hout" "kv:-basedir=$handed/player dir/game"
 ok "handed over QOM_GAME_DIR wins for HOME" line "$hout" "HOME=$handed/player dir/home"
 
+sp_starts checkout "$app"
+
 nospace_app="$box/nospace/QuakeNative.app"
 ok "Q1M_SPACE=0 bundle-conf succeeds" eval 'Q1M_SPACE=0 Q1M_APP="$nospace_app" q bundle-conf'
-ok "Q1M_SPACE=0 omits SDL_VIDEO_MAC_FULLSCREEN_SPACES" eval '! grep -q "SDL_VIDEO_MAC_FULLSCREEN_SPACES" "$nospace_app/Contents/Resources/launcher.conf"'
+ok "Q1M_SPACE=0 omits SDL_VIDEO_MAC_FULLSCREEN_SPACES" eval '! grep -q "SDL_VIDEO_MAC_FULLSCREEN_SPACES" "$nospace_app"/Contents/Resources/launcher*.conf'
 
 win_app="$box/windowed/QuakeNative.app"
 ok "Q1M_WINDOW=1280x720 Q1M_FPS=154 bundle-conf succeeds" eval 'Q1M_WINDOW=1280x720 Q1M_FPS=154 Q1M_APP="$win_app" q bundle-conf'
@@ -188,6 +295,11 @@ start_app "$win_app" >/dev/null
 wout=$(cat "$QL_WORK/logs/q1-metal.log" 2>/dev/null)
 ok "Q1M_WINDOW=1280x720 sets windowed flags" eval 'line "$wout" "kv:vid_fullscreen=0" && line "$wout" "kv:vid_win_width=1280" && line "$wout" "kv:vid_win_height=720"'
 ok "Q1M_FPS=154 sets default cl_maxfps 154" line "$wout" "kv:cl_maxfps=154"
+is "Q1M_WINDOW=1280x720 opens Ironwail in a window" "$(tail -5 "$win_app/Contents/Resources/launcher-sp.conf")" "arg -window
+arg -width
+arg 1280
+arg -height
+arg 720"
 ok "invalid Q1M_WINDOW rejected" eval '! Q1M_WINDOW=bad Q1M_APP="$box/badw.app" q bundle-conf'
 ok "Q1M_FPS=0 uncapped accepted in bundle-conf" eval 'Q1M_FPS=0 Q1M_APP="$box/fps0.app" q bundle-conf'
 ok "invalid Q1M_FPS rejected" eval '! Q1M_FPS=abc Q1M_APP="$box/badf.app" q bundle-conf'
@@ -215,11 +327,12 @@ if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; t
   ok "shared bundle uses Liquid Glass AppIcon (Assets.car + AppIcon.icns + CFBundleIconName)" eval '
     [[ "$(pl CFBundleIconFile "$splist")" == "AppIcon" && "$(pl CFBundleIconName "$splist")" == "AppIcon" && -f "$ship/Contents/Resources/Assets.car" && -f "$ship/Contents/Resources/AppIcon.icns" ]]'
 fi
-ok "shared bundle has zero build-host paths in configs and launch binary" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$sconf" "$splist" "$ship/Contents/MacOS/launch"'
-ok "shared bundle resolves to Application Support/Quakes on Mac/games/quake-metal" eval '
-  grep -q -F -x "env QOM_GAME_DIR=\${Q1M_DIR:-\${HOME}/Library/Application Support/Quakes on Mac/games/quake-metal}" "$sconf" &&
-  grep -q -F -x "env Q1M_GAME=\${QOM_GAME_DIR}/game" "$sconf" &&
-  grep -q -F -x "env QOM_LOGS=\${HOME}/Library/Logs/Quakes on Mac" "$sconf"'
+ok "shared bundle has zero build-host paths in configs and launch binary" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "${sconf:h}"/launcher*.conf "$splist" "$ship"/Contents/{MacOS/launch,Helpers/q1-sp}'
+conf_is "shared launcher.conf resolves to Application Support/Quakes on Mac/games/quake-metal" "$sconf" "profile qw
+profile sp
+$shared_env"
+conf_is "shared launcher-qw.conf" "${sconf:h}/launcher-qw.conf" "$(<"$box/qw.lines")"
+conf_is "shared launcher-sp.conf" "${sconf:h}/launcher-sp.conf" "$(<"$box/sp.lines")"
 install_standin "$ship"
 
 fake="$box/shared user"
@@ -237,6 +350,7 @@ sout=$(cat "$slog" 2>/dev/null)
 ok "relocated shared bundle launches against shared games/quake-metal/game" line "$sout" "kv:-basedir=$slib/game"
 ok "relocated shared bundle uses shared games/quake-metal/home" line "$sout" "HOME=$slib/home"
 ok "relocated shared bundle tracks moved bundle path" line "$sout" "FOLDER=$moved/Contents/MacOS"
+sp_starts "relocated shared" "$moved"
 
 fs="$box/firststart build"
 mkdir -p "$fs/Resources/Fonts" "$fs/Resources/Art"
@@ -297,33 +411,45 @@ checks=$((checks + 1))
 zsh "$repo/tools/test-q1-sp-probe.zsh" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box/sp probe" || failures=$((failures + 1))
 checks=$((checks + 1))
 python3 -B "$repo/tools/test-q1-sp-import.py" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box" || failures=$((failures + 1))
-ok "bundle_stamp invalidates when Q1 artwork or q1-sp changes" eval '
-  stamp_dir="$box/stamp-root"
-  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release" "$stamp_dir/tools"
-  cp "$repo"/tools/q1-sp*.(c|h) "$stamp_dir/tools/"
-  cp "$repo"/app/*.swift "$repo/app/build.zsh" "$stamp_dir/app/"
-  cp "$repo/app/Resources/Art/q1-background.jpg" "$repo/app/Resources/Art/q1-logo.png" "$stamp_dir/app/Resources/Art/"
-  cp "$here/q1-metal.zsh" "$here/q1-nquake.list" "$stamp_dir/scripts/"
-  stamp_fn() {
-    zsh -c "
-      set -euo pipefail
-      ROOT=\"\$1\"; SHARED=\"\$2\"; Q1M_HERE=\"\$1/scripts\"
-      Q1M_SRC=\"\$1/missing-src\"; Q1M_SDL=\"\$1/missing-sdl\"; Q1M_BUILD=\"\$1/missing-build\"
-      Q1M_ENTITLEMENTS=\"\$1/missing.plist\"; SPARKLE_VERSION=2.10.0
-      Q1M_PACK=0; Q1M_RELEASE=0; Q1M_BUNDLE_ID=cz.jandrly.quakenative; Q1M_BUNDLE_NAME=\"Quake Native\"; Q1M_SIGN_IDENTITY=-
-      if command -v sha256sum >/dev/null 2>&1; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
-      bundle_defaults() { :; }
-      emit_launcher_conf() { print conf; }
-      eval \"\$(sed -n \"/^bundle_stamp() {$/,/^}$/p\" \"\$1/scripts/q1-metal.zsh\")\"
-      bundle_stamp
-    " _ "$stamp_dir" "$shared"
-  }
-  s1=$(stamp_fn)
-  print -n "x" >>"$stamp_dir/app/Resources/Art/q1-background.jpg"
-  s2=$(stamp_fn)
-  print >>"$stamp_dir/tools/q1-sp-media.c"
-  s3=$(stamp_fn)
-  [[ -n "$s1" && -n "$s2" && -n "$s3" && "$s1" != "$s2" && "$s2" != "$s3" ]]'
+stamp_dir="$box/stamp-root"
+mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/tools"
+cp "$repo"/tools/q1-sp*.(c|h) "$stamp_dir/tools/"
+cp "$repo"/app/*.swift "$repo/app/build.zsh" "$stamp_dir/app/"
+cp "$repo/app/Resources/Art/q1-background.jpg" "$repo/app/Resources/Art/q1-logo.png" "$stamp_dir/app/Resources/Art/"
+cp "$here/q1-metal.zsh" "$here/q1-nquake.list" "$stamp_dir/scripts/"
+cp -R "$iw" "$stamp_dir/iw"
+stamp_fn() {
+  zsh -c '
+    set -euo pipefail
+    ROOT="$1"; SHARED="$2"; Q1M_HERE="$1/scripts"
+    Q1M_SRC="$1/missing-src"; Q1M_SDL="$1/missing-sdl"; Q1M_BUILD="$1/missing-build"; Q1M_IW_BUILD="$1/iw"
+    Q1M_ENTITLEMENTS="$1/missing.plist"; SPARKLE_VERSION=2.10.0; Q1M_EXE_NAME=ezquake
+    Q1M_PACK=0; Q1M_RELEASE=0; Q1M_BUNDLE_ID=cz.jandrly.quakenative; Q1M_BUNDLE_NAME="Quake Native"; Q1M_SIGN_IDENTITY=-
+    BUNDLE_PLAYER=player; BUNDLE_NODATA=nodata; BUNDLE_LOGS=logs; BUNDLE_ROOT=root; BUNDLE_DOWNLOADS=downloads; BUNDLE_UPDATES=updates
+    if command -v sha256sum >/dev/null 2>&1; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
+    bundle_defaults() { :; }
+    for fn in emit_qw_conf emit_sp_conf emit_launcher_conf bundle_stamp; do
+      eval "$(sed -n "/^$fn() {$/,/^}$/p" "$3")"
+    done
+    [[ -z "${STAMP_CONF:-}" ]] || functions[$STAMP_CONF]+="; print changed"
+    bundle_stamp
+  ' _ "$stamp_dir" "$shared" "$here/q1-metal.zsh"
+}
+stamp=$(stamp_fn)
+is "bundle_stamp is stable" "$(stamp_fn)" "$stamp"
+for f in app/Resources/Art/q1-background.jpg tools/q1-sp-media.c iw/licenses/SDL2-zlib.txt scripts/q1-metal.zsh; do
+  print >>"$stamp_dir/$f"
+  next=$(stamp_fn)
+  ok "bundle_stamp invalidates when $f changes" eval '[[ ${#next} == 64 && "$next" != "$stamp" ]]'
+  stamp=$next
+done
+for fn in emit_qw_conf emit_sp_conf emit_launcher_conf; do
+  next=$(STAMP_CONF=$fn stamp_fn)
+  ok "bundle_stamp invalidates when $fn changes" eval '[[ ${#next} == 64 && "$next" != "$stamp" ]]'
+done
+rm "$stamp_dir/iw/licenses/jsmn-MIT.txt"
+next=$(stamp_fn)
+ok "bundle_stamp invalidates when a notice goes away" eval '[[ ${#next} == 64 && "$next" != "$stamp" ]]'
 ok "invalid Q1M_BUNDLE value is refused" eval '! Q1M_BUNDLE=bogus Q1M_APP="$box/bogus.app" q bundle-conf'
 
 pk="$box/pack/QuakeNative.app"
@@ -337,6 +463,15 @@ ok "pack bundle omits FirstStart, Sparkle, scripts, window/gate/daily" eval '
   [[ ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/first-start.conf" && ! -e "$pk/Contents/Resources/scripts" && ! -e "$pk/Contents/Helpers" ]] &&
   ! grep -q -E "^(window|gate|window-if|daily) " "$pk/Contents/Resources/launcher.conf" &&
   ! grep -q "SUFeedURL" "$pk/Contents/Info.plist"'
+conf_is "pack launcher.conf stays direct QuakeWorld" "$pk/Contents/Resources/launcher.conf" "$shared_env
+$(<"$box/qw.lines")"
+ok "pack bundle has no profile configs" eval '[[ -z "$(print -r -- "$pk"/Contents/Resources/launcher-*.conf(N))" ]]'
+install_standin "$pk"
+mkdir -p "$box/pack player/game/id1"
+: >"$box/pack player/game/id1/pak0.pak"
+env -i PATH="$PATH" HOME="$HOME" APPLAUNCHER_NO_ALERT=1 APPLAUNCHER_PLAY=1 QOM_GAME_DIR="$box/pack player" \
+  QOM_LOGS="$box/pack logs" Q1M_SP_FLAVOR=classic Q1M_SP_GAME=id1 "$pk/Contents/MacOS/launch" >/dev/null 2>&1
+ok "pack launch goes straight to ezQuake" line "$(cat "$box/pack logs/q1-metal.log" 2>/dev/null)" "kv:-basedir=$box/pack player/game"
 ok "pack bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$pk/Contents/Resources/launcher.conf" "$pk/Contents/Info.plist" "$pk/Contents/MacOS/launch"'
 
 win="$box/with window/QuakeNative.app"
@@ -345,13 +480,11 @@ wres="$win/Contents/Resources"
 is "first-start.conf sets quake-metal game id with q1-metal.zsh" "$(tr '\n' '|' <"$wres/first-start.conf")" "game=quake-metal|script=scripts/q1-metal.zsh|"
 ok "bundled scripts match repo" eval 'cmp -s "$here/q1-metal.zsh" "$wres/scripts/q1-metal.zsh" && cmp -s "$shared/scripts/common.zsh" "$wres/scripts/common.zsh" && cmp -s "$here/q1-nquake.list" "$wres/scripts/q1-nquake.list"'
 is "with FirstStart, LSMinimumSystemVersion is 15.0" "$(pl LSMinimumSystemVersion "$win/Contents/Info.plist")" "15.0"
-ok "launcher.conf has window FirstStart, env APPLAUNCHER_WINDOW=1, and no gate lines" eval '
-  grep -q -F -x "window FirstStart" "$wres/launcher.conf" &&
-  grep -q -F -x "env APPLAUNCHER_WINDOW=1" "$wres/launcher.conf" &&
-  ! grep -q "^gate " "$wres/launcher.conf" &&
-  grep -q -F -x "args-env Q1M_LAUNCH_ARGS" "$wres/launcher.conf" &&
-  grep -q -F -x "arg-unless Q1M_FPS_IN_ARGS +cl_maxfps" "$wres/launcher.conf"'
-ok "shared bundle with FirstStart has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$wres/launcher.conf" "$wres/first-start.conf" "$win/Contents/Info.plist" "$win/Contents/MacOS/launch"'
+conf_is "launcher.conf opens FirstStart and has no gate lines" "$wres/launcher.conf" "profile qw
+profile sp
+$shared_env
+$window_lines"
+ok "shared bundle with FirstStart has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$wres"/launcher*.conf "$wres/first-start.conf" "$win/Contents/Info.plist" "$win/Contents/MacOS/launch"'
 install_standin "$win"
 
 fix="$box/nquake fixture"
@@ -408,7 +541,8 @@ ok "FirstStart handover controls FPS cap, -condebug, Metal HUD, Q1M_STATS, and Q
   line "$fout" "Q1M_FLIP_TRACE=$box/flip-trace.log"'
 
 mkdir -p "$win/Contents/Frameworks/Sparkle.framework"
-ok "re-running bundle-conf with Q1M_FIRSTSTART=0 removes FirstStart and Frameworks" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART=0 Q1M_APP="$win" q bundle-conf && [[ ! -e "$win/Contents/MacOS/FirstStart" && ! -e "$win/Contents/Frameworks" && ! -e "$win/Contents/Helpers" && ! -e "$wres/first-start.conf" && ! -e "$wres/scripts" ]] && ! grep -q "^window " "$wres/launcher.conf"'
+ok "re-running bundle-conf with Q1M_FIRSTSTART=0 removes FirstStart and Frameworks, keeps q1-sp" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART=0 Q1M_APP="$win" q bundle-conf && [[ ! -e "$win/Contents/MacOS/FirstStart" && ! -e "$win/Contents/Frameworks" && -x "$win/Contents/Helpers/q1-sp" && ! -e "$wres/first-start.conf" && ! -e "$wres/scripts" ]] && ! grep -q "^window " "$wres/launcher.conf"'
+ok "re-running bundle-conf as pack removes q1-sp and the profile configs" eval 'Q1M_BUNDLE=pack Q1M_APP="$win" q bundle-conf && [[ ! -e "$win/Contents/Helpers" && -z "$(print -r -- "$wres"/launcher-*.conf(N))" ]]'
 
 A="$box/the app/Quake Native.app"
 ac="$A/Contents"
@@ -427,13 +561,16 @@ ok "app Sparkle automatic checks/installs false, verification true" eval '
   grep -q "<key>SUVerifyUpdateBeforeExtraction</key><true/>" "$ac/Info.plist" &&
   grep -q "<key>SUAllowsAutomaticUpdates</key><false/>" "$ac/Info.plist" &&
   grep -q "<key>SUAutomaticallyUpdate</key><false/>" "$ac/Info.plist"'
-ok "app launcher.conf has env/window-if/daily/before update directives in order" eval '
-  [[ "$(grep -E "^(env QOM_UPDATE_AVAILABLE=|window-if |daily |before )" "$ac/Resources/launcher.conf" | cut -d" " -f1 | tr "\n" " ")" == "env window-if daily before " ]] &&
-  grep -q -F -x "env QOM_UPDATE_AVAILABLE=\${HOME}/Library/Caches/Quakes on Mac/updates/quake-metal.available" "$ac/Resources/launcher.conf" &&
-  grep -q -F -x "window-if \${QOM_UPDATE_AVAILABLE}" "$ac/Resources/launcher.conf" &&
-  grep -q -F -x "daily \${HOME}/Library/Caches/Quakes on Mac/updates/quake-metal.checked|FirstStart --check-updates" "$ac/Resources/launcher.conf" &&
-  grep -q -F -x "before \${APPLAUNCHER_FOLDER}/../Resources/scripts/q1-metal.zsh|daily-check|\${HOME}/Library/Caches/Quakes on Mac/updates/quake-metal.checked|\${APPLAUNCHER_FOLDER}/FirstStart" "$ac/Resources/launcher.conf"'
-ok "app bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$ac/Resources/launcher.conf" "$ac/Resources/first-start.conf" "$ac/Info.plist" "$ac/MacOS/launch"'
+conf_is "app launcher.conf adds the update lines to the window" "$ac/Resources/launcher.conf" "profile qw
+profile sp
+$shared_env
+$window_lines
+$update_lines"
+conf_is "app launcher-qw.conf runs the daily check first" "$ac/Resources/launcher-qw.conf" "$(<"$box/qw.lines")
+$before_line"
+conf_is "app launcher-sp.conf runs the daily check first" "$ac/Resources/launcher-sp.conf" "$(<"$box/sp.lines")
+$before_line"
+ok "app bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$ac"/Resources/launcher*.conf "$ac/Resources/first-start.conf" "$ac/Info.plist" "$ac/MacOS/launch"'
 ok "app rejects invalid Q1M_APP_VERSION" eval '! appq Q1M_APP="$box/bad/Bad.app" Q1M_APP_VERSION=notaversion'
 ok "app rejects feed without public key" eval '! appq Q1M_APP="$box/bad/Bad.app" Q1M_FEED_URL=https://example.invalid/appcast.xml'
 ok "app rejects non-https feed URL" eval '! appq Q1M_APP="$box/bad/Bad.app" Q1M_FEED_URL=http://example.invalid/appcast.xml Q1M_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA=='
@@ -457,6 +594,17 @@ ok "applauncher unlinked update marker so offer shows once" test ! -e "$upd/quak
 : >"$wsays"
 arun APPLAUNCHER_PLAY=1 APPLAUNCHER_NO_DAILY=1
 ok "handover start after offer goes straight to game" eval '[[ ! -s "$wsays" ]]'
+
+sp_starts app "$A"
+if [[ ! -x "$iw_real/ironwail" && -z "${CI:-}" ]]; then
+  print "skip launch: no Ironwail: run scripts/iw-metal.zsh build"
+else
+  real="$box/real app/Quake Native.app"
+  checks=$((checks + 1))
+  appq Q1M_APP="$real" Q1M_FEED_URL=https://example.invalid/appcast.xml Q1M_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== >/dev/null &&
+    cp "$iw_real/ironwail" "$real/Contents/MacOS/" && { [[ "$(uname -s)" != Darwin ]] || cp "$iw_real/iwmtl.metallib" "$real/Contents/Resources/"; } &&
+    python3 -B "$repo/tools/test-q1-launch.py" "$real" || failures=$((failures + 1))
+fi
 
 snap_dir() { ( cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do print -r -- "$f"; cksum <"$f"; done ); }
 
@@ -776,6 +924,23 @@ FragMaster entered the game
 EOF
 printf 'qconsole loaded from /Users/secretuser/Quake/qw\nrcon_password "qconsecret"\nFragMaster: console chat line\n(Mate): team chat line\nFragMaster rides rocket\n' >"$q1m/game/qw/qconsole.log"
 printf 'ezquake 3.6.9, q1mtl test-build\n' >"$q1m/bin/VERSION"
+mkdir -p "$q1m/sp/profiles/classic/id1"
+print -r -- '_cl_name "RangerSolo"' >"$q1m/sp/profiles/classic/id1/ironwail.cfg"
+cat >"$QL_WORK/logs/q1-metal-sp.log" <<EOF
+iwmtl: init complete
+UDP4 Initialized on 192.0.2.77
+Using profile /Users/secretuser/Library/Application Support/Quakes on Mac/games/quake-metal/sp/profiles/classic
+rcon_password "spsecret"
+CoopFriend entered the game
+player renamed to LateNick
+RangerSolo entered the game
+RangerSolo: solo chat line
+CoopFriend: coop chat line
+LateNick: renamed chat line
+player: default chat line
+RangerSolo was slain by CoopFriend
+LateNick left the game with 3 frags
+EOF
 diag_zip="$box/diag/q1m-diag.zip"
 zip_out=$(Q1M_COLLECT_SKIP_SYS=1 Q1M_COLLECT_USER=secretuser Q1M_COLLECT_HOSTNAME=secretmac q_no_rt collect-logs "$diag_zip")
 is "collect-logs prints exact .zip path" "$zip_out" "$diag_zip"
@@ -787,6 +952,7 @@ diag_root=("$diag_extract"/Quake-Native-logs-*(N/[1]))
 ok "collect-logs packages q1-metal.log, qconsole.log, VERSION, source.conf, prefs.conf, system-info.txt with zero leaked files" eval '
   [[ -d "${diag_root[1]:-}" &&
      -f "${diag_root[1]}/logs/q1-metal.log" &&
+     -f "${diag_root[1]}/logs/q1-metal-sp.log" &&
      -f "${diag_root[1]}/logs/qconsole.log" &&
      -f "${diag_root[1]}/VERSION" &&
      -f "${diag_root[1]}/source.conf" &&
@@ -806,6 +972,14 @@ ok "collect-logs strips all credentials, userinfo secrets, tokens, IPs, SteamIDs
   grep -qF "vsync: Failed to disable vsync on display" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "GL_RENDERER: Apple M5 Max" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "pngcheck: ok" "${diag_root[1]}/logs/q1-metal.log"'
+ok "collect-logs keeps the single player log without names, chat, paths, addresses or secrets" eval '
+  spl="${diag_root[1]}/logs/q1-metal-sp.log"
+  ! grep -rnE "RangerSolo|CoopFriend|LateNick|chat line|secretuser|spsecret|192\.0\.2\.77" "${diag_root[1]}" &&
+  grep -qxF "iwmtl: init complete" "$spl" &&
+  grep -qF "Using profile /Users/<user>/Library" "$spl" &&
+  grep -qxF "PLAYER entered the game" "$spl" &&
+  grep -qxF "PLAYER was slain by PLAYER" "$spl" &&
+  grep -qxF "PLAYER left the game with 3 frags" "$spl"'
 diag_dir="$box/diag-dir"
 mkdir -p "$diag_dir"
 dir_zip=$(Q1M_COLLECT_SKIP_SYS=1 Q1M_COLLECT_USER=secretuser Q1M_COLLECT_HOSTNAME=secretmac q_no_rt collect-logs "$diag_dir")
@@ -831,6 +1005,17 @@ if [[ "$(uname -s)" == Darwin ]]; then
   stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1 || true)
   ok "play refuses stale bundle after newer ezquake build" eval '! env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play && has "$stale_out" "run scripts/q1-metal.zsh install"'
   touch -t 202501010000 "$stale_bin/ezquake"
+  for f in MacOS/ironwail Resources/iwmtl.metallib; do
+    print x >"$iw/${f:t}"
+    print x >"$stale_app/Contents/$f"
+    touch -t 202501010000 "$iw/${f:t}"
+    ok "play accepts ${f:t} that is not newer" env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play
+    touch "$iw/${f:t}"
+    touch -t 202501020000 "$stale_app/Contents/$f"
+    stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1 || true)
+    ok "play refuses stale bundle after newer ${f:t} build" has "$stale_out" "is older than $iw/${f:t}: run scripts/q1-metal.zsh install"
+    touch -t 202501010000 "$iw/${f:t}"
+  done
   touch -t 202501030000 "$stale_bin/q1mtl.metallib"
   stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1 || true)
   ok "play refuses stale bundle after newer q1mtl.metallib build" eval '! env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play && has "$stale_out" "run scripts/q1-metal.zsh install"'
@@ -838,17 +1023,66 @@ fi
 
 if [[ "$(uname -s)" != Darwin ]]; then
   aud="$box/audit/QuakeNative.app"
-  Q1M_BUNDLE=shared Q1M_APP="$aud" q bundle-conf >/dev/null
-  install_standin "$aud"
-  printf 'MTLB\0\0\0\0' >"$aud/Contents/Resources/q1mtl.metallib"
-  print -r -- "ezquake 3.6.9, q1mtl test" >"$aud/Contents/Resources/VERSION"
-  : >"$aud/Contents/Resources/ezquake.icns"
+  ar="$aud/Contents/Resources"
+  audit_app() {
+    local clean="$box/audit/clean ${1:-shared}"
+    if [[ ! -d "$clean" ]]; then
+      make_audit_app "$@"
+      cp -R "$aud" "$clean"
+    fi
+    rm -rf "$aud"
+    cp -R "$clean" "$aud"
+  }
+  make_audit_app() {
+    rm -rf "$aud"
+    Q1M_BUNDLE=${1:-shared} Q1M_APP="$aud" q bundle-conf >/dev/null
+    cp "$aud/Contents/MacOS/launch" "$aud/Contents/MacOS/ezquake"
+    printf 'MTLB\0\0\0\0' >"$ar/q1mtl.metallib"
+    print -r -- "ezquake 3.6.9, q1mtl test" >"$ar/VERSION"
+    : >"$ar/ezquake.icns"
+    [[ "${1:-}" != pack ]] || return 0
+    cp "$aud/Contents/MacOS/launch" "$aud/Contents/MacOS/ironwail"
+    printf 'MTLB\0\0\0\0' >"$ar/iwmtl.metallib"
+    cat "$iw/VERSION" >>"$ar/VERSION"
+    cp -R "$iw/licenses" "$ar/Licenses"
+  }
+  rejects() {
+    local what=$1 says=$2 out code
+    audit_app ${4:-shared}
+    eval "$3"
+    out=$(q check "$aud"); code=$?
+    ok "check <bundle> rejects $what" eval '(( code )) && has "$out" "$says"'
+  }
+  audit_app
   ok "check <bundle> passes clean shared bundle" q check "$aud"
-  print -r -- "leaked=/Users/buildhost/repo" >>"$aud/Contents/Resources/launcher.conf"
-  ok "check <bundle> catches leaked /Users/ path in shared launcher.conf" eval '! q check "$aud"'
-  Q1M_BUNDLE=shared Q1M_APP="$aud" q bundle-conf >/dev/null
-  printf 'BAD!' >"$aud/Contents/Resources/q1mtl.metallib"
-  ok "check <bundle> rejects invalid q1mtl.metallib header" eval '! q check "$aud"'
+  audit_app pack
+  ok "check <bundle> passes clean pack bundle" q check "$aud"
+  for f in MacOS/ironwail Helpers/q1-sp; do rejects "a missing ${f:t}" "missing executable Contents/$f" "rm '$aud/Contents/$f'"; done
+  for f in qw sp; do rejects "a missing launcher-$f.conf" "missing Contents/Resources/launcher-$f.conf" "rm '$ar/launcher-$f.conf'"; done
+  for f in q1mtl iwmtl; do
+    rejects "a missing $f.metallib" "missing valid $f.metallib" "rm '$ar/$f.metallib'"
+    rejects "a bad $f.metallib" "missing valid $f.metallib" "printf BAD! >'$ar/$f.metallib'"
+  done
+  for f in $notices; do rejects "a missing $f" "missing Ironwail notice $f" "rm '$ar/Licenses/$f'"; done
+  rejects "a VERSION without Ironwail" "VERSION does not name" "sed -i '/^ironwail /d' '$ar/VERSION'"
+  rejects "profiles with sp first" "must list the profiles qw and sp" "sed -i -e '/^profile qw/d' -e 's/^profile sp/profile sp\nprofile qw/' '$ar/launcher.conf'"
+  for f in Id1/PAK0.PAK QuakeEX.kpf start.bsp; do rejects "game data ($f)" "has game data" "mkdir -p '$ar/Id1'; : >'$ar/$f'"; done
+  for f in Frameworks/libFLAC.dylib MacOS/ironwail-test Helpers/.extra; do
+    rejects "unexpected code ($f)" "unexpected code: $f" "mkdir -p '$aud/Contents/${f:h}'; : >'$aud/Contents/$f'"
+  done
+  print 'void glClear(void) {} int main(void) { glClear(); return 0; }' >"$box/gl.c"
+  print 'int main(void) { return 0; } const char *leak(void) { return "/Users/buildhost/repo"; }' >"$box/leak.c"
+  for f in gl leak; do cc -o "$box/$f" "$box/$f.c"; done
+  for f in ezquake ironwail; do
+    rejects "GL symbols in $f" "$f has forbidden symbols" "cp '$box/gl' '$aud/Contents/MacOS/$f'"
+    rejects "a build path in $f" "MacOS/$f" "cp '$box/leak' '$aud/Contents/MacOS/$f'"
+  done
+  for f in launcher launcher-qw launcher-sp; do
+    rejects "a build path in $f.conf" "$f.conf: 1 leaked" "print 'env LEAK=/Users/buildhost/repo' >>'$ar/$f.conf'"
+    rejects "OpenGL in $f.conf" "forbidden GL/glmt" "print 'env X=opengl' >>'$ar/$f.conf'"
+  done
+  rejects "Ironwail shaders in a pack" "without profiles carries Contents/Resources/iwmtl.metallib" "printf MTLB >'$ar/iwmtl.metallib'" pack
+  rejects "Ironwail in a pack" "unexpected code: MacOS/ironwail" "cp '$aud/Contents/MacOS/launch' '$aud/Contents/MacOS/ironwail'" pack
 fi
 
 lic_root="$box/lic-sandbox"
@@ -861,17 +1095,17 @@ print -r -- "sdl2 zlib" >"$lic_root/sdl/LICENSE.txt"
 print -r -- "sparkle mit" >"$lic_root/sparkle-LICENSE"
 print -r -- "libpng notice" >"$lic_root/build/q1m-vcpkg/arm64-osx/share/libpng/copyright"
 run_put_licenses() {
-  local target_app="$1"
+  local target_app="$1"; shift
   zsh -c '
     set -euo pipefail
     Q1M_SRC="$1"; Q1M_SDL="$2"; Q1M_BUILD="$3"; SHARED="$4"; SPARKLE_LICENSE="$5"
-    EZQUAKE_VERSION=3.6.9; EZQUAKE_COMMIT=b2d448f2; SDL2_VERSION=2.32.10
+    EZQUAKE_VERSION=3.6.9; EZQUAKE_COMMIT=b2d448f2; SDL2_VERSION=2.32.10; Q1M_PACK="$8"; Q1M_IW_BUILD="$9"
     eval "$(sed -n "/^put_licenses() {$/,/^}$/p" "$6")"
     put_licenses "$7"
-  ' _ "$lic_root/src" "$lic_root/sdl" "$lic_root/build" "$shared" "$lic_root/sparkle-LICENSE" "$here/q1-metal.zsh" "$target_app"
+  ' _ "$lic_root/src" "$lic_root/sdl" "$lic_root/build" "$shared" "$lic_root/sparkle-LICENSE" "$here/q1-metal.zsh" "$target_app" "$1" "$iw"
 }
 ok "put_licenses stages launcher-kit-MIT.txt and all bundled licenses when FirstStart is present" eval '
-  run_put_licenses "$lic_app" &&
+  run_put_licenses "$lic_app" 0 &&
   [[ -s "$lic_app/Contents/Resources/Licenses/ezQuake-GPL-2.0.txt" &&
      -s "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
      -s "$lic_app/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
@@ -885,16 +1119,23 @@ ok "put_licenses stages launcher-kit-MIT.txt and all bundled licenses when First
   grep -qF "launcher-kit-MIT.txt" "$lic_app/Contents/Resources/Licenses/README.txt" &&
   grep -qF "Shared SwiftUI launcher kit: MIT License." "$lic_app/Contents/Resources/Licenses/README.txt"'
 
+is "Ironwail notices in LICENSING.md" $#notices 16
+for n in $notices; do
+  ok "put_licenses stages and lists $n" eval '
+    cmp "$iw/licenses/$n" "$lic_app/Contents/Resources/Licenses/$n" && grep -qF "$n" "$lic_app/Contents/Resources/Licenses/README.txt"'
+done
+
 lic_pack="$lic_root/Pack.app"
 mkdir -p "$lic_pack/Contents/MacOS" "$lic_pack/Contents/Resources"
 ok "put_licenses omits launcher-kit-MIT.txt and BarlowCondensed-OFL.txt when FirstStart and Fonts are absent" eval '
-  run_put_licenses "$lic_pack" &&
+  run_put_licenses "$lic_pack" 1 &&
   [[ -s "$lic_pack/Contents/Resources/Licenses/ezQuake-GPL-2.0.txt" &&
      -s "$lic_pack/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
      -s "$lic_pack/Contents/Resources/Licenses/SDL2-zlib.txt" &&
+     ! -e "$lic_pack/Contents/Resources/Licenses/Ironwail-GPL-2.0.txt" &&
      ! -e "$lic_pack/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
      ! -e "$lic_pack/Contents/Resources/Licenses/BarlowCondensed-OFL.txt" ]] &&
-  ! grep -qF "launcher-kit-MIT.txt" "$lic_pack/Contents/Resources/Licenses/README.txt"'
+  ! grep -qE "launcher-kit-MIT.txt|Ironwail" "$lic_pack/Contents/Resources/Licenses/README.txt"'
 
 rel_script="$here/release/quake-native.zsh"
 ok "quake-native.zsh rejects unknown option and extra arguments" eval '

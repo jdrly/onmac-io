@@ -56,7 +56,7 @@ driver="$root/scripts/q1-metal.zsh"
 lock=${Q1M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}
 mkdir "$lock" || fail "another build holds $lock"
 trap 'rmdir "$lock"' EXIT
-if pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|openq4|wine|wine64|wineserver' >/dev/null; then
+if pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|ironwail|openq4|wine|wine64|wineserver' >/dev/null; then
   fail "a game or Wine is running"
 fi
 mkdir -p "$out"
@@ -93,6 +93,9 @@ res="$app/Contents/Resources"
 [[ $(otool -L "$app/Contents/MacOS/FirstStart") == *Sparkle.framework* ]] || fail "launcher has no updater"
 grep -q '^daily .*--check-updates' "$res/launcher.conf" || fail "launcher.conf missing daily update check"
 grep -q '^window-if ' "$res/launcher.conf" || fail "launcher.conf missing window-if"
+for profile in qw sp; do
+  grep -q '^before .*|daily-check|' "$res/launcher-$profile.conf" || fail "launcher-$profile.conf missing daily update check"
+done
 grep -qx 'game=quake-metal' "$res/first-start.conf" && grep -qx 'script=scripts/q1-metal.zsh' "$res/first-start.conf" || fail "wrong first-start.conf"
 for license in ezQuake-GPL-2.0 applauncher-LGPL-2.1 launcher-kit-MIT SDL2-zlib Sparkle-LICENSE BarlowCondensed-OFL; do
   [[ -s "$res/Licenses/$license.txt" ]] || fail "missing $license"
@@ -101,7 +104,7 @@ done
 art_files=("$res"/Art/*(N.:t))
 [[ "${(j:,:)${(@o)art_files}}" == "q1-background.jpg,q1-logo.png" ]] || fail "unexpected Art contents: ${art_files[*]:-none}"
 codesign --verify --deep --strict "$app"
-for bin in "$app/Contents/MacOS/ezquake" "$app/Contents/MacOS/launch" "$app/Contents/MacOS/FirstStart" "$app"; do
+for bin in "$app"/Contents/MacOS/{ezquake,ironwail,launch,FirstStart} "$app/Contents/Helpers/q1-sp" "$app"; do
   rel="${bin#$app}"; rel="${rel#/}"; rel="${rel:-$name.app}"
   ent_xml=$(codesign -d --entitlements - --xml "$bin" 2>/dev/null) || fail "codesign -d failed on $rel"
   if [[ -n "$ent_xml" ]]; then

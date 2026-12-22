@@ -63,6 +63,8 @@ Q1M_CACHE_DIR="${Q1M_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/q1-metal}"
 Q1M_CACHE_DIR="${Q1M_CACHE_DIR:A}"
 Q1M_BUILD="${Q1M_BUILD:-$Q1M_WORK/build}"
 Q1M_BIN="${Q1M_BIN:-$Q1M_WORK/bin}"
+Q1M_IW_WORK="${${IW_WORK:-$WORK/iw-metal}:A}"
+Q1M_IW_BUILD="$Q1M_IW_WORK/build"
 if [[ -n "${QOM_GAME_DIR:-}" ]]; then
   Q1M_PLAYER="$QOM_GAME_DIR"
 elif [[ -n "${Q1M_DIR:-}" ]]; then
@@ -162,11 +164,11 @@ die() { print -r -- "[q1-metal] $*" >&2; exit 1; }
 
 no_game() {
   local g
-  if [[ "$UNAME_S" == Darwin ]] && pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|openq4|wine|wine64|wineserver' >/dev/null; then
+  if [[ "$UNAME_S" == Darwin ]] && pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|ironwail|openq4|wine|wine64|wineserver' >/dev/null; then
     die "a game or Wine is running"
   fi
   g=$(ps -axww -o command= 2>/dev/null | grep -i -E '^[a-z]:\\.*\\(quakelive_steam|quake4|quake2)\.exe( |$)' | head -1 || true)
-  [[ -n "$g" ]] || g=$(ps -axww -o comm= 2>/dev/null | grep -E '/(q2pro|ezquake[^/]*|ioquakelive[^/]*)$' | head -1 || true)
+  [[ -n "$g" ]] || g=$(ps -axww -o comm= 2>/dev/null | grep -E '/(q2pro|ezquake[^/]*|ironwail|ioquakelive[^/]*)$' | head -1 || true)
   [[ -z "$g" ]] || die "a game runs (${g[1,80]}): this waits until it has ended"
 }
 
@@ -561,9 +563,17 @@ $bad"
   say "audits passed ($dep_count dep entries, $cmd_count compile commands): $(cat "$Q1M_BIN/VERSION")"
 }
 
+build_ironwail() {
+  local log="$LOGS/q1-metal-build-ironwail.log"
+  local -a iw=(env IW_WORK="$Q1M_IW_WORK" IW_CACHE="$Q1M_CACHE_DIR" ${Q1M_NICE[@]} zsh "$ROOT/scripts/iw-metal.zsh")
+  say "building and auditing Ironwail with iwmtl"
+  { $iw build && $iw audit; } >"$log" 2>&1 || { tail -40 "$log" >&2; die "Ironwail does not build: $log"; }
+  say "Ironwail passed: $(<"$Q1M_IW_BUILD/VERSION")"
+}
+
 cmd_build() {
   local tool
-  local -a tools=(git cmake ninja curl tar rsync)
+  local -a tools=(git cmake ninja curl tar rsync python3)
   if [[ "$UNAME_S" == Darwin ]]; then
     tools+=(otool nm xcrun)
   else
@@ -582,6 +592,7 @@ cmd_build() {
   bin=$(built_binary_path)
   [[ -n "$bin" && -x "$bin" ]] || die "built ezQuake binary not found in $Q1M_BUILD"
   audit_build "$bin"
+  build_ironwail
 }
 
 cmd_status() {
@@ -593,24 +604,26 @@ cmd_status() {
   print -r -- "binary=$([[ -x "$Q1M_BIN/$Q1M_EXE_NAME" ]] && print "$Q1M_BIN/$Q1M_EXE_NAME" || print missing)"
   print -r -- "app=$([[ -x "$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" ]] && print "$Q1M_APP" || print missing)"
   print -r -- "game=$([[ -f "$Q1M_GAME/id1/pak0.pak" ]] && print "$Q1M_GAME" || print missing)"
-  print -r -- "running=$(q1m_running && print 1 || print 0)"
+  print -r -- "running=$([[ -n "$(q1m_pids)$(iw_pids)" ]] && print 1 || print 0)"
   print -r -- "version=$ver"
 }
 
-q1m_pids() {
-  ps -axww -o pid=,command= 2>/dev/null | awk -v a="$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" -v b="$Q1M_BIN/$Q1M_EXE_NAME" '
+pids_of() {
+  ps -axww -o pid=,command= 2>/dev/null | awk -v a="$1" -v b="$2" '
     { pid = $1; $1 = ""; sub(/^ +/, ""); if (index($0, a) == 1 || index($0, b) == 1) print pid }
   ' || true
 }
+q1m_pids() { pids_of "$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" "$Q1M_BIN/$Q1M_EXE_NAME"; }
+iw_pids() { pids_of "$Q1M_APP/Contents/MacOS/ironwail" "$Q1M_IW_BUILD/ironwail"; }
 q1m_running() { [[ -n "$(q1m_pids)" ]]; }
 
 cmd_stop() {
-  local -a pids=($(q1m_pids))
+  local -a pids=($(q1m_pids) $(iw_pids))
   if (( $#pids )); then
     kill $pids 2>/dev/null || true
-    say "ezQuake (metal) is asked to end"
+    say "Quake (metal) is asked to end"
   else
-    say "ezQuake (metal) does not run"
+    say "Quake (metal) does not run"
   fi
 }
 
@@ -1851,11 +1864,11 @@ put_firststart() {
   local bin="$app/Contents/MacOS" res="$app/Contents/Resources"
   from=$(firststart_dir) || {
     if [[ -d "$app" ]]; then
-      rm -rf "$bin/FirstStart" "$app/Contents/"{Frameworks,Helpers} "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
+      rm -rf "$bin/FirstStart" "$app/Contents/Frameworks" "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
     fi
     return 1
   }
-  rm -rf "$bin/FirstStart" "$app/Contents/"{Frameworks,Helpers} "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
+  rm -rf "$bin/FirstStart" "$app/Contents/Frameworks" "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
   mkdir -p "$bin" "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "FirstStart does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
@@ -1867,7 +1880,6 @@ put_firststart() {
   done
   local csrc="$Q1M_HERE/common.zsh"; [[ -f "$csrc" ]] || csrc="$SHARED/scripts/common.zsh"
   cp -p "$csrc" "$res/scripts/common.zsh" || die "scripts/common.zsh does not copy into bundle"
-  build_sp "$app/Contents/Helpers/q1-sp"
   print -rl -- "game=quake-metal" "script=scripts/q1-metal.zsh" >"$res/first-start.conf"
 }
 
@@ -1948,6 +1960,7 @@ put_licenses() {
     port="${f:h:t}"
     [[ "$port" == vcpkg-* ]] || cp -f "$f" "$to/$port-copyright.txt"
   done
+  (( Q1M_PACK )) || cp -f "$Q1M_IW_BUILD"/licenses/*.txt "$to/"
   [[ ! -d "$app/Contents/Resources/Fonts" || ! -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] ||
     cp -f "$SHARED/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$to/BarlowCondensed-OFL.txt"
   [[ ! -f "$app/Contents/MacOS/FirstStart" || ! -f "$SHARED/kit/LICENSE" ]] ||
@@ -1962,6 +1975,13 @@ put_licenses() {
     for f in "$to"/*-copyright.txt(N); do
       print -r -- "${${f:t}%-copyright.txt}: ${f:t}"
     done
+    if (( ! Q1M_PACK )); then
+      print -r -- "Ironwail with iwmtl (native Metal renderer): GNU GPL, version 2 or later. Ironwail-GPL-2.0.txt"
+      print -r -- "Libraries and code inside Ironwail:"
+      for f in "$Q1M_IW_BUILD"/licenses/*.txt; do
+        [[ "${f:t}" == Ironwail-GPL-2.0.txt ]] || print -r -- "  ${f:t}"
+      done
+    fi
     [[ ! -f "$to/applauncher-LGPL-2.1.txt" ]] || print -r -- "applauncher: GNU LGPL, version 2.1. applauncher-LGPL-2.1.txt"
     [[ ! -f "$to/launcher-kit-MIT.txt" ]] || print -r -- "Shared SwiftUI launcher kit: MIT License. launcher-kit-MIT.txt"
     [[ ! -f "$to/BarlowCondensed-OFL.txt" ]] || print -r -- "Barlow Condensed: SIL Open Font License 1.1. BarlowCondensed-OFL.txt"
@@ -1969,30 +1989,10 @@ put_licenses() {
   } >"$to/README.txt"
 }
 
-emit_launcher_conf() {
-  local window="$1" updates="$2" fps="${Q1M_FPS:-308}"
-  [[ "$fps" == <-> ]] || die "Q1M_FPS must be a non-negative integer: '$fps'"
-  if [[ -n "${Q1M_WINDOW:-}" ]]; then
-    [[ "$Q1M_WINDOW" == <->x<-> ]] || die "Q1M_WINDOW must be WIDTHxHEIGHT: '$Q1M_WINDOW'"
-  fi
-  print -r -- "# Written by scripts/q1-metal.zsh (bundle-conf) for ../shared/applauncher/applauncher.c"
+emit_qw_conf() {
+  local fps="${Q1M_FPS:-308}"
   print -r -- "run $Q1M_EXE_NAME"
-  print -r -- "env QOM_GAME_DIR=\${Q1M_DIR:-$BUNDLE_PLAYER}"
   print -r -- 'env Q1M_GAME=${QOM_GAME_DIR}/game'
-  print -r -- "env QOM_LOGS=$BUNDLE_LOGS"
-  if (( window && ! Q1M_PACK )); then
-    print -r -- "env QL_WORK=$BUNDLE_ROOT"
-    print -r -- "env QL_DOWNLOADS=$BUNDLE_DOWNLOADS"
-    print -r -- 'env Q1M_APP=${APPLAUNCHER_FOLDER}/../..'
-    print -r -- "window FirstStart"
-    print -r -- "env APPLAUNCHER_WINDOW=1"
-  fi
-  if (( window && ! Q1M_PACK && updates )); then
-    print -r -- "env QOM_UPDATE_AVAILABLE=$BUNDLE_UPDATES/quake-metal.available"
-    print -r -- 'window-if ${QOM_UPDATE_AVAILABLE}'
-    print -r -- "daily $BUNDLE_UPDATES/quake-metal.checked|FirstStart --check-updates"
-    print -r -- "before \${APPLAUNCHER_FOLDER}/../Resources/scripts/q1-metal.zsh|daily-check|$BUNDLE_UPDATES/quake-metal.checked|\${APPLAUNCHER_FOLDER}/FirstStart"
-  fi
   if [[ "${Q1M_SPACE:-1}" != "0" ]]; then
     print -r -- "env SDL_VIDEO_MAC_FULLSCREEN_SPACES=1"
   fi
@@ -2005,11 +2005,10 @@ emit_launcher_conf() {
   print -r -- "arg -basedir"
   print -r -- 'arg ${Q1M_GAME}'
   if [[ -n "${Q1M_WINDOW:-}" ]]; then
-    local ww="${Q1M_WINDOW%x*}" wh="${Q1M_WINDOW#*x}"
     print -rl -- \
       "arg-unless Q1M_VIDEO +set" "arg-unless Q1M_VIDEO vid_fullscreen" "arg-unless Q1M_VIDEO 0" \
-      "arg-unless Q1M_VIDEO +set" "arg-unless Q1M_VIDEO vid_win_width" "arg-unless Q1M_VIDEO $ww" \
-      "arg-unless Q1M_VIDEO +set" "arg-unless Q1M_VIDEO vid_win_height" "arg-unless Q1M_VIDEO $wh"
+      "arg-unless Q1M_VIDEO +set" "arg-unless Q1M_VIDEO vid_win_width" "arg-unless Q1M_VIDEO ${Q1M_WINDOW%x*}" \
+      "arg-unless Q1M_VIDEO +set" "arg-unless Q1M_VIDEO vid_win_height" "arg-unless Q1M_VIDEO ${Q1M_WINDOW#*x}"
   else
     print -rl -- \
       "arg-unless Q1M_VIDEO +set" "arg-unless Q1M_VIDEO vid_fullscreen" "arg-unless Q1M_VIDEO 1" \
@@ -2024,13 +2023,62 @@ emit_launcher_conf() {
   print -r -- "arg-alone +menu_main"
 }
 
+emit_sp_conf() {
+  print -r -- "run ../Helpers/q1-sp"
+  print -r -- 'need ${QOM_GAME_DIR}/sp/data|Quake single player has no game data yet.'
+  print -r -- 'home ${QOM_GAME_DIR}/sp/home'
+  print -r -- 'log ${QOM_LOGS}/q1-metal-sp.log'
+  print -rl -- "arg run" 'arg ${QOM_GAME_DIR}/sp' 'arg ${Q1M_SP_FLAVOR}' 'arg ${Q1M_SP_GAME}' 'arg ${APPLAUNCHER_FOLDER}/ironwail'
+  if [[ -n "${Q1M_WINDOW:-}" ]]; then
+    print -rl -- "arg -window" "arg -width" "arg ${Q1M_WINDOW%x*}" "arg -height" "arg ${Q1M_WINDOW#*x}"
+  else
+    print -r -- "arg -fullscreen"
+  fi
+}
+
+emit_launcher_conf() {
+  local window="$1" updates="$2" profile="${3:-}"
+  [[ "${Q1M_FPS:-308}" == <-> ]] || die "Q1M_FPS must be a non-negative integer: '$Q1M_FPS'"
+  [[ -z "${Q1M_WINDOW:-}" || "$Q1M_WINDOW" == <->x<-> ]] || die "Q1M_WINDOW must be WIDTHxHEIGHT: '$Q1M_WINDOW'"
+  print -r -- "# Written by scripts/q1-metal.zsh (bundle-conf) for ../shared/applauncher/applauncher.c"
+  if [[ -n "$profile" ]]; then
+    emit_${profile}_conf
+    if (( window && updates )); then
+      print -r -- "before \${APPLAUNCHER_FOLDER}/../Resources/scripts/q1-metal.zsh|daily-check|$BUNDLE_UPDATES/quake-metal.checked|\${APPLAUNCHER_FOLDER}/FirstStart"
+    fi
+    return 0
+  fi
+  (( Q1M_PACK )) || print -rl -- "profile qw" "profile sp"
+  print -r -- "env QOM_GAME_DIR=\${Q1M_DIR:-$BUNDLE_PLAYER}"
+  print -r -- "env QOM_LOGS=$BUNDLE_LOGS"
+  if (( Q1M_PACK )); then
+    emit_qw_conf
+    return 0
+  fi
+  if (( window )); then
+    print -r -- "env QL_WORK=$BUNDLE_ROOT"
+    print -r -- "env QL_DOWNLOADS=$BUNDLE_DOWNLOADS"
+    print -r -- 'env Q1M_APP=${APPLAUNCHER_FOLDER}/../..'
+    print -r -- "window FirstStart"
+    print -r -- "env APPLAUNCHER_WINDOW=1"
+    print -r -- 'log ${QOM_LOGS}/q1-metal.log'
+    if (( updates )); then
+      print -r -- "env QOM_UPDATE_AVAILABLE=$BUNDLE_UPDATES/quake-metal.available"
+      print -r -- 'window-if ${QOM_UPDATE_AVAILABLE}'
+      print -r -- "daily $BUNDLE_UPDATES/quake-metal.checked|FirstStart --check-updates"
+    fi
+  fi
+}
+
 write_bundle() {
   local app="${1:-$Q1M_APP}" window=0 updates=0 icon=ezquake.icns iconname=""
   [[ "$Q1M_BUNDLE_ID" != cz.jandrly.quakeonmac && "$Q1M_BUNDLE_ID" != cz.jandrly.quakeonmac.* ]] ||
     die "Q1M_BUNDLE_ID collides with glmt Quake bundle: $Q1M_BUNDLE_ID"
   bundle_defaults
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+  rm -rf "$app/Contents/Helpers" "$app"/Contents/Resources/launcher-*.conf(N)
   ! put_firststart "$app" || window=1
+  (( Q1M_PACK )) || build_sp "$app/Contents/Helpers/q1-sp"
 
   local minimum=15.0
 
@@ -2051,7 +2099,7 @@ write_bundle() {
     number="$Q1M_APP_VERSION"
     more+="  <key>CFBundleDevelopmentRegion</key><string>en</string>"$'\n'
     more+="  <key>LSArchitecturePriority</key><array><string>arm64</string></array>"$'\n'
-    more+="  <key>NSHumanReadableCopyright</key><string>Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC. Built from ezQuake (GPL-2.0) and q1mtl.</string>"$'\n'
+    more+="  <key>NSHumanReadableCopyright</key><string>Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC. Built from ezQuake and Ironwail (GPL-2.0) with q1mtl and iwmtl.</string>"$'\n'
   fi
 
   local has_sparkle_link=0
@@ -2113,6 +2161,11 @@ PLIST
   fi
 
   emit_launcher_conf "$window" "$updates" >"$app/Contents/Resources/launcher.conf"
+  (( ! Q1M_PACK )) || return 0
+  local profile
+  for profile in qw sp; do
+    emit_launcher_conf "$window" "$updates" $profile >"$app/Contents/Resources/launcher-$profile.conf"
+  done
 }
 
 audit_bundle() {
@@ -2123,13 +2176,39 @@ audit_bundle() {
   local ver="$app/Contents/Resources/VERSION"
   local exe="$app/Contents/MacOS/$Q1M_EXE_NAME"
   local launcher="$app/Contents/MacOS/launch"
-  local -a helpers=("$app/Contents/Helpers/q1-sp"(N.))
+  local res="$app/Contents/Resources" name
+  local -a confs=("$conf") exes=("$exe" "$launcher") mlibs=("$mlib") allowed=(MacOS/{launch,ezquake,FirstStart}) extra
 
   [[ -d "$app" ]] || die "bundle not found: $app"
   [[ -f "$plist" && -f "$conf" && -f "$ver" && -f "$app/Contents/PkgInfo" ]] || die "bundle missing core metadata in $app"
   [[ -x "$exe" && -x "$launcher" ]] || die "bundle missing ezquake or launch executable in $app/Contents/MacOS"
-  [[ ! -f "$app/Contents/MacOS/FirstStart" || -x "$app/Contents/Helpers/q1-sp" ]] || die "bundle missing q1-sp in $app/Contents/Helpers"
-  [[ -f "$mlib" && "$(LC_ALL=C head -c 4 "$mlib")" == "MTLB" ]] || die "bundle missing valid q1mtl.metallib (MTLB header): $mlib"
+  if grep -q '^profile ' "$conf"; then
+    [[ "$(grep '^profile ' "$conf")" == $'profile qw\nprofile sp' ]] || die "launcher.conf must list the profiles qw and sp: $conf"
+    confs+=("$res"/launcher-{qw,sp}.conf)
+    exes+=("$app/Contents/MacOS/ironwail" "$app/Contents/Helpers/q1-sp")
+    mlibs+=("$res/iwmtl.metallib")
+    allowed+=(MacOS/ironwail Helpers/q1-sp)
+    [[ "$(<"$ver")" == ezquake\ *$'\n'ironwail\ * ]] || die "VERSION does not name ezquake and then ironwail: $ver"
+    local -a notices=(${(f)"$(sed -n '/^### Quake: Ironwail$/,/^## /s/^|.*| `\(.*\.txt\)` |$/\1/p' "${ROOT:h:h}/LICENSING.md")"})
+    (( $#notices )) || die "LICENSING.md lists no Ironwail notices"
+    for name in $notices; do
+      [[ -s "$res/Licenses/$name" ]] || die "bundle missing Ironwail notice $name"
+    done
+  else
+    extra=("$res"/launcher-*.conf(N) "$res"/iwmtl.metallib(N))
+    (( ! $#extra )) || die "bundle without profiles carries ${extra[1]#$app/}"
+  fi
+  for f in $confs; do [[ -s "$f" ]] || die "bundle missing ${f#$app/}"; done
+  for f in $exes; do [[ -x "$f" ]] || die "bundle missing executable ${f#$app/}"; done
+  for f in $mlibs; do
+    [[ -f "$f" && "$(LC_ALL=C head -c 4 "$f")" == "MTLB" ]] || die "bundle missing valid ${f:t} (MTLB header): $f"
+  done
+  for f in "$app"/Contents/{MacOS,Helpers,Frameworks}/*(DN); do
+    name="${f#$app/Contents/}"
+    [[ "$name" == Frameworks/Sparkle.framework ]] || (( ${allowed[(Ie)$name]} )) || die "bundle has unexpected code: $name"
+  done
+  extra=("$app"/**/*.(#i)(pak|pk3|kpf|wad|bsp|mdl|md3|md5mesh|md5anim|spr|lmp|dem|sav|ogg|wav)(DN))
+  (( ! $#extra )) || die "bundle has game data: ${extra[1]#$app/}"
   [[ -f "$app/Contents/Resources/ezquake.icns" || -f "$app/Contents/Resources/AppIcon.icns" ]] || die "bundle missing icon in $app/Contents/Resources"
 
   local bid
@@ -2138,12 +2217,17 @@ audit_bundle() {
     die "bundle identifier missing or collides with glmt Quake bundle: '$bid'"
   grep -q '<key>LSSupportsGameMode</key><true/>' "$plist" || die "LSSupportsGameMode missing in $plist"
   grep -q '<key>NSHighResolutionCapable</key><true/>' "$plist" || die "NSHighResolutionCapable missing in $plist"
-  ! grep -qE 'GLMT_|libglmt|opengl' "$conf" || die "launcher.conf contains forbidden GL/glmt references: $conf"
+  ! grep -qE 'GLMT_|libglmt|opengl' $confs || die "launcher configs contain forbidden GL/glmt references in $res"
+  for f in $exes; do
+    bad=$(nm "$f") || die "nm failed on ${f:t}"
+    bad=$(print -r -- "$bad" | grep -E '(^| )_?(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)| U _?SDL_(GL|Vulkan)_|newLibraryWithSource' | grep -vE ' _?glConfig$' || true)
+    [[ -z "$bad" ]] || die "${f:t} has forbidden symbols:
+$bad"
+  done
 
   if [[ "$UNAME_S" == Darwin ]]; then
     plutil -lint -s "$plist" || die "Info.plist failed plutil lint: $plist"
-    local -a execs=("$exe" "$launcher" "${helpers[@]}")
-    [[ ! -f "$app/Contents/MacOS/FirstStart" ]] || execs+=("$app/Contents/MacOS/FirstStart")
+    local -a execs=($exes "$app"/Contents/MacOS/FirstStart(N))
     local sf
     for sf in \
       "$app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" \
@@ -2157,28 +2241,28 @@ audit_bundle() {
       [[ -z "$bad" ]] || die "${f:t} links forbidden OpenGL/Vulkan/MoltenVK/glmt library:
 $bad"
     done
-    local otool_exe
-    otool_exe=$(otool -L "$exe")
-    [[ "$otool_exe" == *"Metal.framework"* ]] || die "bundled ezquake does not link Metal.framework"
-    [[ "$otool_exe" == *"QuartzCore.framework"* ]] || die "bundled ezquake does not link QuartzCore.framework"
-    for f in "$exe" "$launcher" "${helpers[@]}"; do
+    for f in ${exes:#*/(launch|q1-sp)}; do
+      bad=$(otool -L "$f")
+      [[ "$bad" == *"Metal.framework"* && "$bad" == *"QuartzCore.framework"* ]] || die "bundled ${f:t} does not link Metal.framework and QuartzCore.framework"
+    done
+    for f in $exes; do
       bad=$(otool -L "$f" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/)' || true)
       [[ -z "$bad" ]] || die "${f:t} links non-system library:
 $bad"
-      bad=$(nm -u "$f" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|SDL_GL_|SDL_Vulkan_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' || true)
-      [[ -z "$bad" ]] || die "${f:t} has forbidden undefined symbols:
-$bad"
-      bad=$(nm -m "$f" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE ' _glConfig($| )' || true)
-      [[ -z "$bad" ]] || die "${f:t} has forbidden symbols in nm -m:
-$bad"
+      bad=$(otool -l "$f" | awk '$1 == "path" && $2 !~ /^@/ { print $2 }')
+      [[ -z "$bad" ]] || die "${f:t} has an rpath outside the bundle: $bad"
     done
     if [[ -f "$app/Contents/MacOS/FirstStart" ]]; then
       bad=$(otool -L "$app/Contents/MacOS/FirstStart" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/)' || true)
       [[ -z "$bad" ]] || die "FirstStart links unexpected library:
 $bad"
     fi
-    for f in "${helpers[@]}"; do
+    for f in "$app"/Contents/Helpers/*(N); do
       [[ "$(otool -l "$f" | awk '$1 == "minos" { print $2 }')" == "$MACOSX_DEPLOYMENT_TARGET" ]] || die "${f:t} minos is not $MACOSX_DEPLOYMENT_TARGET"
+    done
+    for f in $exes "$app"/Contents/MacOS/FirstStart(N); do
+      bad=$(codesign -d --entitlements - --xml "$f" 2>/dev/null) || die "${f:t} is not signed"
+      [[ "$bad" != *"<key>"* ]] || die "${f:t} has entitlements: $bad"
     done
     check_macos_target "$app"
     codesign --verify --deep --strict "$app" >/dev/null 2>&1 || die "codesign --verify --deep --strict failed on $app"
@@ -2198,7 +2282,7 @@ $bad"
     all_grep+=(-e "$pat")
   done
 
-  local -a bin_files=("$app"/Contents/MacOS/*(.N) "${helpers[@]}" "$mlib" "$plist" "$ver")
+  local -a bin_files=("$app"/Contents/{MacOS,Helpers}/*(.N) $mlibs "$plist" "$ver")
   local hits="" n u_hits
   for f in "${bin_files[@]}"; do
     if [[ "${f:t}" == "FirstStart" ]]; then
@@ -2211,7 +2295,7 @@ $bad"
     fi
   done
   if [[ "$mode" == shared ]]; then
-    local -a cfg_files=("$conf" "$app/Contents/Resources/first-start.conf"(N))
+    local -a cfg_files=($confs "$app/Contents/Resources/first-start.conf"(N))
     for f in "${cfg_files[@]}"; do
       n=$(LC_ALL=C grep -a -c -F "${all_grep[@]}" "$f" || true)
       (( n == 0 )) || hits+="${f#$app/}: $n leaked build-host path lines"$'\n'
@@ -2234,7 +2318,7 @@ bundle_stamp() {
     "$SHARED"/kit/**/*(.) "$ROOT"/release/AppIcon.icon/**/*(N.)
     "$Q1M_ENTITLEMENTS"(N.)
     "$Q1M_SRC"/{LICENSE,dist/macOS/ezquake.icns}(N.) "$Q1M_SDL"/LICENSE.txt(N.)
-    "$Q1M_BUILD"/q1m-vcpkg/*/share/*/copyright(N.)
+    "$Q1M_BUILD"/q1m-vcpkg/*/share/*/copyright(N.) "$Q1M_IW_BUILD"/licenses/*(N.)
     "$sparkle"/Sparkle.framework/**/*(N.) "$sparkle"/LICENSE(N.)
     "$from"/Frameworks/Sparkle.framework/**/*(N.)
   )
@@ -2246,14 +2330,29 @@ bundle_stamp() {
       "$Q1M_BUNDLE_ID" "$Q1M_BUNDLE_NAME" "$Q1M_SIGN_IDENTITY" "${Q1M_FEED_URL:-}" "${Q1M_ED_PUBLIC_KEY:-}" \
       "${Q1N_SWIFT6:-0}" "${Q1M_FIRSTSTART-unset}" "${Q1M_SPARKLE:-}" "$sparkle"
     emit_launcher_conf 1 1
+    emit_launcher_conf 1 1 qw
+    emit_launcher_conf 1 1 sp
     "${SHA256[@]}" "${inputs[@]}"
   } | "${SHA256[@]}" | cut -d' ' -f1
+}
+
+stage_engine() {
+  local app="$1" lib="$1/Contents/Resources/${3:t}" exe="$1/Contents/MacOS/${2:t}" rp
+  cp -f "$2" "$exe"
+  cp -f "$3" "$lib"
+  [[ "$(LC_ALL=C head -c 4 "$lib")" == "MTLB" ]] || die "staged ${3:t} lacks MTLB header"
+  for rp in ${(f)"$(otool -l "$exe" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }')"}; do
+    [[ "$rp" == @* ]] || install_name_tool -delete_rpath "$rp" "$exe" || die "failed to remove rpath $rp from ${exe:t}"
+  done
+  strip -S "$exe" >/dev/null 2>&1 || die "strip failed on ${exe:t}"
+  sign_item "$exe" >/dev/null 2>&1 || die "codesign failed on ${exe:t}"
 }
 
 cmd_install() {
   [[ $# == 0 || ( $# == 1 && "$1" == --fast ) ]] || die "usage: scripts/q1-metal.zsh install [--fast]"
   mac_only
   need_built
+  (( Q1M_PACK )) || need_ironwail
   acquire_lock
   no_game
   q1m_running && die "ezQuake (metal) runs from $Q1M_APP: scripts/q1-metal.zsh stop first"
@@ -2261,7 +2360,7 @@ cmd_install() {
   mkdir -p "${Q1M_APP:h}" "$LOGS"
   source "$SHARED/scripts/sparkle.zsh"
   local fast=0 stamp="$Q1M_APP/Contents/Resources/q1m-template.sha256" expected
-  local tmp rp
+  local tmp
   STAGE_DIR=$(mktemp -d "${Q1M_APP:h}/.q1m.XXXXXXXX")
   tmp="$STAGE_DIR/${Q1M_APP:t}"
   if [[ "${1:-}" == --fast && -f "$stamp" && "$Q1M_SIGN_IDENTITY" == "-" ]]; then
@@ -2277,26 +2376,19 @@ cmd_install() {
     write_bundle "$tmp"
   fi
 
-  cp -f "$Q1M_BIN/$Q1M_EXE_NAME" "$tmp/Contents/MacOS/$Q1M_EXE_NAME"
-  cp -f "$Q1M_BIN/q1mtl.metallib" "$tmp/Contents/Resources/q1mtl.metallib"
-  [[ "$(LC_ALL=C head -c 4 "$tmp/Contents/Resources/q1mtl.metallib")" == "MTLB" ]] ||
-    die "staged q1mtl.metallib lacks MTLB header"
+  stage_engine "$tmp" "$Q1M_BIN/$Q1M_EXE_NAME" "$Q1M_BIN/q1mtl.metallib"
+  (( Q1M_PACK )) || stage_engine "$tmp" "$Q1M_IW_BUILD/ironwail" "$Q1M_IW_BUILD/iwmtl.metallib"
   if [[ ! -f "$tmp/Contents/Resources/ezquake.icns" && ! -f "$tmp/Contents/Resources/AppIcon.icns" ]]; then
     rm -rf "$tmp"
     die "ezquake.icns missing at $Q1M_SRC/dist/macOS/ezquake.icns"
   fi
 
-  for rp in ${(f)"$(otool -l "$tmp/Contents/MacOS/$Q1M_EXE_NAME" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }')"}; do
-    [[ "$rp" == @* ]] || install_name_tool -delete_rpath "$rp" "$tmp/Contents/MacOS/$Q1M_EXE_NAME" || die "failed to remove rpath $rp from ezquake"
-  done
-  strip -S "$tmp/Contents/MacOS/$Q1M_EXE_NAME" >/dev/null 2>&1 || die "strip failed on ezquake"
-  sign_item "$tmp/Contents/MacOS/$Q1M_EXE_NAME" >/dev/null 2>&1 || die "codesign failed on ezquake"
   if (( ! fast )); then
     sign_item "$tmp/Contents/MacOS/launch" >/dev/null 2>&1 || die "codesign failed on launch"
+    (( Q1M_PACK )) || sign_item "$tmp/Contents/Helpers/q1-sp" >/dev/null 2>&1 || die "codesign failed on q1-sp"
 
     if [[ -f "$tmp/Contents/MacOS/FirstStart" ]]; then
       strip -x "$tmp/Contents/MacOS/FirstStart" >/dev/null 2>&1 || die "strip failed on FirstStart"
-      sign_item "$tmp/Contents/Helpers/q1-sp" >/dev/null 2>&1 || die "codesign failed on q1-sp"
       put_sparkle "$tmp"
       sign_item "$tmp/Contents/MacOS/FirstStart" >/dev/null 2>&1 || die "codesign failed on FirstStart"
     else
@@ -2312,6 +2404,7 @@ cmd_install() {
   [[ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]] || commit="$commit with changes"
   {
     print -r -- "ezquake $EZQUAKE_VERSION (${EZQUAKE_COMMIT[1,8]}), SDL2 $SDL2_VERSION, q1mtl $(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || print unknown), built $(date '+%F %T') ($Q1M_PLATFORM-$Q1M_ARCH)"
+    (( Q1M_PACK )) || cat "$Q1M_IW_BUILD/VERSION"
     print -r -- "commit $commit"
     (( ! Q1M_RELEASE )) || print -r -- "app $Q1M_APP_VERSION"
     [[ ! -d "$tmp/Contents/Frameworks/Sparkle.framework" ]] || print -r -- "sparkle ${SPARKLE_VERSION:-bundled}"
@@ -2350,6 +2443,13 @@ need_built() {
   if [[ "$UNAME_S" == Darwin ]]; then
     [[ -f "$Q1M_BIN/q1mtl.metallib" ]] || die "prebuilt q1mtl.metallib missing at $Q1M_BIN/q1mtl.metallib (run scripts/q1-metal.zsh build)"
   fi
+}
+
+need_ironwail() {
+  local f
+  for f in ironwail iwmtl.metallib VERSION licenses/Ironwail-GPL-2.0.txt; do
+    [[ -s "$Q1M_IW_BUILD/$f" ]] || die "$f missing at $Q1M_IW_BUILD (run scripts/q1-metal.zsh build)"
+  done
 }
 
 prepare_minimal_fixture() {
@@ -3047,10 +3147,13 @@ cmd_play() {
   if [[ -x "$Q1M_APP/Contents/MacOS/launch" && -f "$Q1M_APP/Contents/Resources/launcher.conf" ]]; then
     [[ -x "$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" && -f "$Q1M_APP/Contents/Resources/q1mtl.metallib" ]] ||
       die "$Q1M_APP is incomplete: run scripts/q1-metal.zsh install"
-    if [[ -x "$Q1M_BIN/$Q1M_EXE_NAME" && "$Q1M_BIN/$Q1M_EXE_NAME" -nt "$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" ]] ||
-       [[ -f "$Q1M_BIN/q1mtl.metallib" && "$Q1M_BIN/q1mtl.metallib" -nt "$Q1M_APP/Contents/Resources/q1mtl.metallib" ]]; then
-      die "$Q1M_APP is older than the latest build in $Q1M_BIN: run scripts/q1-metal.zsh install"
-    fi
+    local built staged
+    for built staged in \
+      "$Q1M_BIN/$Q1M_EXE_NAME" "MacOS/$Q1M_EXE_NAME" "$Q1M_BIN/q1mtl.metallib" Resources/q1mtl.metallib \
+      "$Q1M_IW_BUILD/ironwail" MacOS/ironwail "$Q1M_IW_BUILD/iwmtl.metallib" Resources/iwmtl.metallib; do
+      [[ ! -f "$Q1M_APP/Contents/$staged" || ! "$built" -nt "$Q1M_APP/Contents/$staged" ]] ||
+        die "$Q1M_APP is older than $built: run scripts/q1-metal.zsh install"
+    done
     local -a open_env=(
       --env "APPLAUNCHER_PLAY=1"
       --env "QOM_GAME_DIR=$Q1M_PLAYER"
@@ -4150,14 +4253,18 @@ collect_player_names() {
   local -a cfgs=(
     "$Q1M_GAME"/ezquake/configs/*.(#i)cfg(N.)
     "$Q1M_GAME"/qw/*.(#i)cfg(N.)
-    "$Q1M_HOME"/**/*.(#i)cfg(N.)
+    "$Q1M_HOME"/**/*.(#i)cfg(N.) "$Q1M_PLAYER"/sp/profiles/**/*.(#i)cfg(N.) "$LOGS"/q1-metal-sp.log(N.)
   )
   (( $#cfgs > 0 )) || return 0
   LC_ALL=C awk '
     {
       line = $0
       sub(/\r$/, "", line)
-      if (match(line, /^[ \t]*(seta?[ \t]+)?name[ \t]+/)) {
+      if (FILENAME ~ /\/q1-metal-sp\.log$/) {
+        if (!sub(/ entered the game$/, "", line) && !sub(/^.* renamed to /, "", line)) next
+        line = "name \"" line "\""
+      }
+      if (match(line, /^[ \t]*(seta?[ \t]+)?(_cl_)?name[ \t]+/)) {
         rest = substr(line, RSTART + RLENGTH)
         if (substr(rest, 1, 1) == "\"") {
           sub(/^"/, "", rest)
@@ -4231,7 +4338,7 @@ collect_redact() {
       if (s ~ /^[ \t]*(\^[0-9A-Za-z])?\([^)]+\)([ \t]*(\([^)]+\)|\[[^]]+\]))?[ \t]*(\^[0-9A-Za-z])?:[ \t]/) return 1
       ls = tolower(s)
       if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team|mm1|mm2)[ \t]+/) return 1
-      if (is_player_chat(s)) return 1
+      if (ls ~ /^player: / || is_player_chat(s)) return 1
       return 0
     }
     function secrets(s,    ls, res, p, q, matched) {
@@ -4407,7 +4514,7 @@ collect_leak_check() {
       if (s ~ /^[ \t]*(\^[0-9A-Za-z])?\([^)]+\)([ \t]*(\([^)]+\)|\[[^]]+\]))?[ \t]*(\^[0-9A-Za-z])?:[ \t]/) return 1
       ls = tolower(s)
       if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team|mm1|mm2)[ \t]+/) return 1
-      if (is_player_chat(s)) return 1
+      if (ls ~ /^player: / || is_player_chat(s)) return 1
       return 0
     }
     function has_word(s, w,    ls, lw, p, n, before, after, last) {
@@ -4627,7 +4734,7 @@ cmd_collect_logs() {
   LC_ALL=C awk 'length($0) < 4' "$work/hosts" >"$hosts_short"
 
   local f
-  for f in "$LOGS/q1-metal.log" "$LOGS/q1-metal.log.1" "$LOGS/q1-metal.log.2" "$LOGS/q1-metal.log.3" "$LOGS/q1-metal.log.4"; do
+  for f in "$LOGS/q1-metal-sp.log" "$LOGS/q1-metal.log" "$LOGS/q1-metal.log.1" "$LOGS/q1-metal.log.2" "$LOGS/q1-metal.log.3" "$LOGS/q1-metal.log.4"; do
     collect_add_log "$f" "$out/logs/${f:t}" 5000000 20 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 1
   done
   for f in "$LOGS/flip-trace.log" "$LOGS/flip-trace.log.1" "$LOGS/flip-trace.log.2" "$LOGS/flip-trace.log.3" "$LOGS/flip-trace.log.4"; do
@@ -4684,7 +4791,7 @@ cmd_collect_logs() {
     else
       print -r -- "VERSION: none"
     fi
-    print -r -- "Bundle: $([[ -d "$Q1M_APP" ]] && print present || print absent), exe=$([[ -x "$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" ]] && print yes || print no), FirstStart=$([[ -x "$Q1M_APP/Contents/MacOS/FirstStart" ]] && print yes || print no), metallib=$([[ -f "$Q1M_APP/Contents/Resources/q1mtl.metallib" ]] && print yes || print no)"
+    print -r -- "Bundle: $([[ -d "$Q1M_APP" ]] && print present || print absent), exe=$([[ -x "$Q1M_APP/Contents/MacOS/$Q1M_EXE_NAME" ]] && print yes || print no), FirstStart=$([[ -x "$Q1M_APP/Contents/MacOS/FirstStart" ]] && print yes || print no), metallib=$([[ -f "$Q1M_APP/Contents/Resources/q1mtl.metallib" ]] && print yes || print no), ironwail=$([[ -x "$Q1M_APP/Contents/MacOS/ironwail" ]] && print yes || print no), iwmtl=$([[ -f "$Q1M_APP/Contents/Resources/iwmtl.metallib" ]] && print yes || print no)"
     print -r -- "Data: source=$chosen, kind=$kind, label=$(conf_get source_label)"
     print -r -- "Prefs: fps=$(pref_get fps), metal_hud=$(pref_get metal_hud), skip_launcher=$(pref_get skip_launcher), debug_logging=$(pref_get debug_logging)"
     print -r -- "Host OS: $Q1M_PLATFORM-$Q1M_ARCH"
@@ -4729,7 +4836,7 @@ cmd_collect_logs() {
     f="$out/$rel"
     chk_chat=0
     case "$rel" in
-      logs/q1-metal.log|logs/q1-metal.log.[1-4]|logs/qconsole.log) chk_chat=1 ;;
+      logs/q1-metal-sp.log|logs/q1-metal.log|logs/q1-metal.log.[1-4]|logs/qconsole.log) chk_chat=1 ;;
     esac
     if ! collect_leak_check "$f" "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$chk_chat"; then
       rm -f "$f"
@@ -4849,7 +4956,7 @@ case "${1:-}" in
   build)         cmd_build ;;
   install)       shift; cmd_install "$@" ;;
   bundle-conf)   Q1M_FIRSTSTART="${Q1M_FIRSTSTART:-0}"; write_bundle ;;
-  bundle-window) put_firststart "${2:?usage: scripts/q1-metal.zsh bundle-window <bundle>}" || die "no built first-start window (Q1M_FIRSTSTART=<its build folder>)" ;;
+  bundle-window) put_firststart "${2:?usage: scripts/q1-metal.zsh bundle-window <bundle>}" || die "no built first-start window (Q1M_FIRSTSTART=<its build folder>)"; build_sp "$2/Contents/Helpers/q1-sp" ;;
   source)        source_status ;;
   use)           shift; use_source "$@" ;;
   sp)            shift; cmd_sp "$@" ;;

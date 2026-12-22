@@ -44,6 +44,7 @@ Everything lives in `sp` inside the player folder (`QOM_GAME_DIR`):
 | `data/<number>/<flavor>` | The active generation and its `.manifest` of sizes and paths. The highest number is active |
 | `mods/<flavor>/<name>` | Local mods, marked by their own `.manifest`, and add-ons the engine downloaded |
 | `profiles/<flavor>/<game>` | Saves, configs and screenshots, written only by the engine |
+| `home` | `HOME` of the engine when the app starts it |
 | `lock` | Held by a running import or game |
 
 An import copies the PAKs, `QuakeEX.kpf`, `localization/loc_*.txt` and numbered tracks of the six known games into `data/.new`, under lowercase names. APFS clones them when the source is on the same volume. It then checks the copies: PAK directories, the CRC of every KPF entry, Ogg and FLAC checksums, and the structure of the other music formats. It compares every source file with what it was at the start, flushes the copies to disk and activates them with one rename. A failed, canceled or killed import leaves the previous generation active, and the next import removes what it left.
@@ -53,3 +54,12 @@ Games the source does not have are kept from the previous generation as hard lin
 `sp mod` takes a folder of files as Ironwail loads them and skips names that start with a dot. It refuses symbolic links, programs and libraries (by name or by content), names that differ only in case, broken PAKs and folders Ironwail would not list. Importing the same name again replaces a local mod in one step, but never a downloaded add-on.
 
 `sp run` starts the given engine with the generation, the mods folder, the flavor's profile and `-game`. The engine keeps the lock until it exits, so imports wait for the game and a game never starts during an import. Whatever launches Ironwail has to go through it.
+
+In the app, `Contents/Resources/launcher-sp.conf` starts `q1-sp run` with the bundled Ironwail, fullscreen, and logs to `q1-metal-sp.log`. The launcher selects it with `APPLAUNCHER_PLAY=1`, `APPLAUNCHER_PROFILE=sp` and both of these, which have no default:
+
+| Variable | Value |
+|---|---|
+| `Q1M_SP_FLAVOR` | `classic` or `rerelease` |
+| `Q1M_SP_GAME` | `id1`, another imported game or a mod name |
+
+Extra arguments of the launcher follow. `Q1M_LAUNCH_ARGS`, `Q1M_VIDEO` and the frame cap belong to ezQuake and never reach Ironwail. `python3 tools/test-q1-launch.py <app> [mkq1fixture]` starts both engines of a staged app on synthetic data.
