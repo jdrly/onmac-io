@@ -317,7 +317,7 @@ placed.append(Entity(rooms["hall"][0].models[1], (140, 60, 10), (20, 30, 10), li
 step("place 0 *1 0 140 60 10 20 30 10")
 shoot("overlap")
 light(5, (235, -85, -36), 60, (0, 0.3, 1))
-step("viewsize 80")
+step("hudstyle 0; scr_sbaralpha 1; viewsize 80")
 shoot("tilted", (-60, 30, 20, 10, -20, 15))
 step("viewsize 120")
 light(6, (120, 65, 65), 420)
