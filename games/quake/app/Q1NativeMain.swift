@@ -476,6 +476,8 @@ enum Q1NativeRender {
     func single(_ base: [String: String], _ changes: [String: String] = [:]) -> [String: String] { base.merging(changes) { $1 } }
     let singleReadyModel = M(status: singleReady)
     let picked = "~/Games/Quake"
+    let campaignMenu = LauncherNavigationState()
+    campaignMenu.settingsMenuID = "campaign"
     let singleStates: [(String, Q1NativeOnboardingWindow)] = [
       ("q1n-21-single-ready", Q1NativeOnboardingWindow(model: singleReadyModel)),
       ("q1n-22-single-both-editions", Q1NativeOnboardingWindow(model: M(status: single(singleReady, ["pref_game": "classic/id1"])))),
@@ -553,6 +555,7 @@ enum Q1NativeRender {
         model: M(status: singleReady, choice: .folder, singleProbe: Q1NativeSinglePlayer(status: singleReady, folder: picked)),
         setupStep: .chooseSource
       )),
+      ("q1n-50-single-campaign-menu", Q1NativeOnboardingWindow(model: singleReadyModel, navigation: campaignMenu)),
     ]
 
     for (name, view) in states + singleStates {
