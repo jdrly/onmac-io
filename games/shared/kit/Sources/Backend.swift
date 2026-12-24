@@ -132,7 +132,15 @@ enum BackendRunner {
       process.standardOutput = stdout
       process.standardError = stderr
       guard !Task.isCancelled else { return Result(outcome: .cancelled, stderrTail: "") }
-      try process.run()
+      let exited = DispatchGroup()
+      exited.enter()
+      process.terminationHandler = { _ in exited.leave() }
+      do {
+        try process.run()
+      } catch {
+        exited.leave()
+        throw error
+      }
       let pid = process.processIdentifier
       if getpgid(pid) != pid { setpgid(pid, pid) }
 
@@ -148,7 +156,10 @@ enum BackendRunner {
       }
       let tail = await withTaskCancellationHandler {
         async let diagnostics = Self.readStderr(stderr.fileHandleForReading)
-        await Self.readStdout(stdout.fileHandleForReading, process: process, onLine: onLine)
+        await Self.readStdout(stdout.fileHandleForReading, onLine: onLine)
+        await withCheckedContinuation { continuation in
+          exited.notify(queue: .global()) { continuation.resume() }
+        }
         return await diagnostics
       } onCancel: {
         Task { await self.stop(.cancelled) }
@@ -175,9 +186,7 @@ enum BackendRunner {
       }
     }
 
-    private static func readStdout(
-      _ handle: FileHandle, process: Process, onLine: @escaping @Sendable (String) -> Void
-    ) async {
+    private static func readStdout(_ handle: FileHandle, onLine: @escaping @Sendable (String) -> Void) async {
       await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           let reader = LineReader(emit: onLine)
@@ -187,7 +196,6 @@ enum BackendRunner {
             reader.feed(data)
           }
           reader.finish()
-          process.waitUntilExit()
           continuation.resume()
         }
       }

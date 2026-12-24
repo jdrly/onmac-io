@@ -1238,14 +1238,10 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
       }
       let step = press.key == .leftArrow ? -1 : 1
       var next = index + step
-      while options.indices.contains(next) {
-        let option = options[next]
-        if option.disabledReason == nil {
-          focused = option.id
-          select(option.id)
-          break
-        }
-        next += step
+      while options.indices.contains(next), options[next].disabledReason != nil { next += step }
+      if options.indices.contains(next) {
+        focused = options[next].id
+        select(options[next].id)
       }
       return .handled
     }
@@ -1261,7 +1257,7 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
       HStack(spacing: 5) {
         Text(option.label)
           .font(.system(size: 14, weight: selected ? .semibold : .medium))
-        if let badge = option.badge {
+        if let badge = option.badge, !badge.isEmpty {
           Text(badge)
             .font(.system(size: 10, weight: .semibold))
             .padding(.horizontal, 5)
@@ -1279,6 +1275,12 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
       .contentShape(shape)
     }
     .buttonStyle(.plain)
+    .focusable(available && enabled)
+    .onKeyPress(.space) {
+      guard enabled && available else { return .ignored }
+      select(option.id)
+      return .handled
+    }
     .focused($focused, equals: option.id)
     .focusEffectDisabled()
     .onHover { inside in
@@ -1286,7 +1288,7 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
       else if hovered == option.id { hovered = nil }
     }
     .disabled(!available)
-    .help(option.disabledReason ?? option.label)
+    .help(option.disabledReason ?? "")
     .accessibilityHint(option.disabledReason ?? "")
     .accessibilityAddTraits(selected ? .isSelected : [])
   }

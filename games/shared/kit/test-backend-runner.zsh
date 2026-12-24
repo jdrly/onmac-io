@@ -1,5 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
+[[ "$(uname -s)" == Darwin ]] || { print -u2 "Run the Swift 6 tests on a Mac"; exit 1; }
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 cd "${0:A:h}"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT

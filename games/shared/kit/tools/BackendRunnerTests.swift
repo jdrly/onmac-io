@@ -14,6 +14,17 @@ enum BackendRunnerTests {
   }
 
   static func main() async throws {
+    alarm(30)
+    do {
+      _ = try await BackendRunner.run(executableURL: URL(fileURLWithPath: "/dev/null"))
+      check(false, "launch failure must throw")
+    } catch {
+      print("PASS launch failure")
+    }
+    for _ in 0..<24 {
+      let quick = try await BackendRunner.run(executableURL: URL(fileURLWithPath: "/usr/bin/true"))
+      precondition(quick.outcome == .exited(0))
+    }
     let lines = Mutex<[String]>([])
     let output = try await BackendRunner.run(
       executableURL: bash,
