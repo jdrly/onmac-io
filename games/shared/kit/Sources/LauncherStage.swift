@@ -1201,3 +1201,93 @@ struct LauncherSpinnerView: View {
       .accessibilityHidden(true)
   }
 }
+
+struct LauncherSegment<ID: Hashable>: Identifiable {
+  let id: ID
+  let label: String
+  var badge: String? = nil
+  var disabledReason: String? = nil
+}
+
+struct LauncherSegmentedControl<ID: Hashable>: View {
+  let label: String
+  let options: [LauncherSegment<ID>]
+  let selection: ID
+  let select: @MainActor (ID) -> Void
+
+  @Environment(\.launcherPalette) private var palette
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.isEnabled) private var enabled
+  @FocusState private var focused: ID?
+  @State private var hovered: ID?
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    HStack(spacing: 2) {
+      ForEach(options) { option in segment(option) }
+    }
+    .padding(3)
+    .background(shape.fill(Color.black.opacity(0.32)))
+    .overlay(shape.strokeBorder(palette.controlBorder(increasedContrast: contrast == .increased)))
+    .opacity(enabled ? 1 : 0.45)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(label)
+    .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+      guard enabled, let index = options.firstIndex(where: { $0.id == (focused ?? selection) }) else {
+        return .ignored
+      }
+      let step = press.key == .leftArrow ? -1 : 1
+      var next = index + step
+      while options.indices.contains(next) {
+        let option = options[next]
+        if option.disabledReason == nil {
+          focused = option.id
+          select(option.id)
+          break
+        }
+        next += step
+      }
+      return .handled
+    }
+  }
+
+  private func segment(_ option: LauncherSegment<ID>) -> some View {
+    let selected = option.id == selection
+    let available = option.disabledReason == nil
+    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    return Button {
+      select(option.id)
+    } label: {
+      HStack(spacing: 5) {
+        Text(option.label)
+          .font(.system(size: 14, weight: selected ? .semibold : .medium))
+        if let badge = option.badge {
+          Text(badge)
+            .font(.system(size: 10, weight: .semibold))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(palette.controlFill(increasedContrast: contrast == .increased)))
+        }
+      }
+      .lineLimit(1)
+      .foregroundStyle(selected ? palette.textPrimary : palette.textMuted)
+      .frame(maxWidth: .infinity, minHeight: 32)
+      .background(shape.fill(selected ? palette.toggleOn.opacity(0.5) : .clear))
+      .background(shape.fill(enabled && available && hovered == option.id ? palette.controlFill(increasedContrast: false) : .clear))
+      .overlay(shape.strokeBorder(selected ? palette.buttonStroke : .clear))
+      .overlay(shape.strokeBorder(focused == option.id ? palette.accent : .clear, lineWidth: 2))
+      .contentShape(shape)
+    }
+    .buttonStyle(.plain)
+    .focused($focused, equals: option.id)
+    .focusEffectDisabled()
+    .onHover { inside in
+      if inside { hovered = option.id }
+      else if hovered == option.id { hovered = nil }
+    }
+    .disabled(!available)
+    .help(option.disabledReason ?? option.label)
+    .accessibilityHint(option.disabledReason ?? "")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}

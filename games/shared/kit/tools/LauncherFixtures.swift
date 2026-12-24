@@ -234,7 +234,12 @@ enum LauncherFixtures {
         status: LauncherStageStatus(indicator: .dash, label: "Quake on Mac"),
         header: .logo,
         bodyText: "Play \(profile.displayName) on Apple silicon. Use your full game files or start with the free first episode.",
-        footnoteText: "Independent fan project by \(profile.footerDomain)"
+        footnoteText: "Independent fan project by \(profile.footerDomain)",
+        pinnedContent: AnyView(LauncherSegmentedControl(
+          label: "Game mode",
+          options: [.init(id: "solo", label: "Single Player"), .init(id: "online", label: "Multiplayer")],
+          selection: "solo"
+        ) { _ in })
       )
 
     case .steamSetup:
@@ -352,7 +357,16 @@ enum LauncherFixtures {
         summaryChips: [
           LauncherSummaryChip(id: "fps", symbolName: "display", text: fpsText),
           LauncherSummaryChip(id: "cfg", symbolName: "slider.horizontal.3", text: "Default config"),
-        ]
+        ],
+        pinnedContent: AnyView(LauncherSegmentedControl(
+          label: "Game mode",
+          options: [
+            .init(id: "solo", label: "Solo"),
+            .init(id: "coop", label: "Co-op", disabledReason: "Requires a second player"),
+            .init(id: "online", label: "Online", badge: "New"),
+          ],
+          selection: "online"
+        ) { _ in })
       )
     }
   }

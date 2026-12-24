@@ -1,0 +1,15 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}"
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+swiftc -j 4 -parse-as-library -target arm64-apple-macos15.0 \
+  -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
+  -o "$build/test-runner" Sources/Backend.swift tools/BackendRunnerTests.swift
+"$build/test-runner"
+if "$build/test-runner" --negative >"$build/negative" 2>&1; then
+  print -u2 "Expected the wrong exit code assertion to fail"
+  exit 1
+fi
+grep -qx 'FAIL exit code' "$build/negative"
+print 'PASS negative control'
