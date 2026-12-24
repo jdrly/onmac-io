@@ -162,7 +162,9 @@ struct LauncherReleasesModel {
   }
 
   func missingVersions(in entries: [LauncherReleaseEntry]) -> [String] {
-    let installed = installedVersion == offeredVersion ? nil : installedVersion
+    let installed = installedVersion.flatMap { version in
+      version == offeredVersion || version.contains("-dev.") || version.contains("-rc.") ? nil : version
+    }
     return [offeredVersion, installed].compactMap { $0 }.filter { version in
       !entries.contains { $0.version == version }
     }

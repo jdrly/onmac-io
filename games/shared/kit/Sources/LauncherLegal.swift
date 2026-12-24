@@ -26,11 +26,6 @@ struct LauncherLicenseNotice: Identifiable, Equatable, Hashable, Sendable {
 struct LauncherLegalModel: Equatable, Hashable, Sendable {
   let sectionTitle: String
   let notices: [LauncherLicenseNotice]
-
-  init(sectionTitle: String = "Quake on Mac", notices: [LauncherLicenseNotice]) {
-    self.sectionTitle = sectionTitle
-    self.notices = notices
-  }
 }
 
 struct LauncherLicenseSpec: Equatable, Hashable, Sendable {

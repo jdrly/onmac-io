@@ -827,6 +827,13 @@ private struct LauncherModalDialogView: View {
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
+  private var width: CGFloat {
+    switch modal.body {
+    case .message: 352
+    case .log: 520
+    }
+  }
+
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
     VStack(alignment: .leading, spacing: 14) {
@@ -846,18 +853,24 @@ private struct LauncherModalDialogView: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-              Text(line)
-                .font(.system(size: 13, weight: .regular))
+              Text(verbatim: line)
+                .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(palette.textMuted)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
         }
-        .frame(maxHeight: 160)
+        .frame(maxHeight: 280)
       }
 
       HStack(spacing: 10) {
+        if case .log(let lines) = modal.body {
+          modalButton(LauncherModalButton(title: "Copy log", role: .secondary) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+          })
+        }
         Spacer(minLength: 0)
         if let secondary = modal.secondaryAction {
           modalButton(secondary)
@@ -869,7 +882,7 @@ private struct LauncherModalDialogView: View {
       .padding(.top, 4)
     }
     .padding(22)
-    .frame(width: 352, alignment: .leading)
+    .frame(width: width, alignment: .leading)
     .background(shape.fill(palette.drawerTop(reduceTransparency: reduceTransparency)))
     .overlay(
       shape.strokeBorder(

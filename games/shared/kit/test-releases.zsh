@@ -10,7 +10,7 @@ zsh ../applauncher/test-profiles.zsh
 python3 ../applauncher/tests/transfer.py
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-sources=(Sources/{Backend,Controls,Rows,Theme,Tokens,Window}.swift)
+sources=(Sources/{Backend,Controls,Rows,Theme,Tokens,Window,QuakeProfiles}.swift)
 while IFS= read -r src; do
   [[ -n "$src" ]] && sources+=("Sources/$src")
 done < launcher-sources.list

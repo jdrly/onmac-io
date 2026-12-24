@@ -1346,7 +1346,7 @@ if "launcher-sources.list" not in build_src:
     sys.exit(1)
 
 kit_refs = re.findall(r'\$shared/kit/Sources/([A-Za-z0-9_]+\.swift)', build_src)
-expected_kit = ["Backend.swift", "Controls.swift", "Rows.swift", "Theme.swift", "Tokens.swift", "Window.swift"]
+expected_kit = ["Backend.swift", "Controls.swift", "Rows.swift", "Theme.swift", "Tokens.swift", "Window.swift", "QuakeProfiles.swift"]
 if kit_refs != expected_kit:
     print(f"build.zsh kit sources mismatch: got {kit_refs}, expected {expected_kit}")
     sys.exit(1)
