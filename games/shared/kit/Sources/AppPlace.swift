@@ -39,8 +39,8 @@ enum AppPlace: Equatable {
     }
   }
 
-  @MainActor static func checkAtStart(appName: String) -> Bool {
-    guard PlatformGame.testRoot == nil else { return true }
+  @MainActor static func checkAtStart(appName: String, isTestMode: Bool = false) -> Bool {
+    guard !isTestMode else { return true }
     guard let message = verdict(for: Bundle.main.bundlePath).message(appName: appName) else { return true }
     let alert = NSAlert()
     alert.alertStyle = .warning

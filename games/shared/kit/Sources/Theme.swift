@@ -60,8 +60,11 @@ extension View {
 
 enum Kit {
   @MainActor static var resources: URL = {
-    if let dir = ProcessInfo.processInfo.environment["QUAKE_KIT_RESOURCES"], !dir.isEmpty {
-      return URL(fileURLWithPath: dir)
+    let environment = ProcessInfo.processInfo.environment
+    for key in ["ONMAC_KIT_RESOURCES", "QUAKE_KIT_RESOURCES"] {
+      if let dir = environment[key], !dir.isEmpty {
+        return URL(fileURLWithPath: dir)
+      }
     }
     return Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")
   }()

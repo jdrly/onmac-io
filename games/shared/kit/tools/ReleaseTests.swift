@@ -113,6 +113,12 @@ enum ReleaseTests {
     )
     precondition(missing.missingVersions(in: result.entries) == ["9", "1"])
     precondition(missing.link(for: result) == LauncherProfile.q1.releasesFallbackURL)
+    for version in ["4-dev.1", "4-rc.2"] {
+      let preview = LauncherReleasesModel(
+        state: result, installedVersion: version, offeredVersion: "9", githubURL: missing.githubURL
+      )
+      precondition(preview.missingVersions(in: result.entries) == ["9"])
+    }
     let blank = LauncherReleasesModel.github(profile: .q1, offeredVersion: " ")
     precondition(blank.offeredVersion == nil)
     let empty = LauncherReleaseClient(directory: directory) { request in reply(request, "[]") }

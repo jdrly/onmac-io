@@ -421,6 +421,6 @@ struct Q4NativeOnboardingWindow: View {
         .init(id: file, title: title, subtitle: subtitle, filenames: [file]),
       ], directories: dirs).first
     }
-    return LauncherLegalModel(notices: notices)
+    return LauncherLegalModel(sectionTitle: "Quake on Mac", notices: notices)
   }()
 }

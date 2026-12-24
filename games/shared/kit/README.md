@@ -15,7 +15,8 @@ Shared Swift 6 / SwiftUI launcher kit targeting Apple Silicon macOS 15.0+, compi
 | `Sources/Backend.swift` | Process runner, line streaming, and process-group cancellation (`Backend.stop`). |
 | `Sources/AppPlace.swift` | Launch location checks (translocated, disk image, temporary folder). |
 | `Sources/SteamGame.swift`, `Sources/PlatformGame.swift`, `Sources/OldInstall.swift` | Shared Steam depot/install state helpers and legacy install migration gate. |
-| `Sources/LauncherProfile.swift` | Per-game unified launcher profiles (`q1`, `q2`, `q3`, `ql`, `q4`), sRGB palettes, artwork crop rects, links, capabilities, and 1100x700 shell metrics. |
+| `Sources/LauncherProfile.swift` | Profile, sRGB palette, artwork, link types, and 1100x700 shell metrics. |
+| `Sources/QuakeProfiles.swift` | Quake presets (`q1`, `q2`, `q3`, `ql`, `q4`) and pack verification state. |
 | `Sources/LauncherShell.swift` | Shared 1100x700 dark-only SwiftUI shell, full-bleed artwork scrims, navigation state, Escape focus restoration, modals, notices, and preview-only Prototype Director. |
 | `Sources/LauncherStage.swift` | Game-agnostic left-stage views (status, heading, source cards, Steam command box, file checks, progress, session readout, action bar, footer). |
 | `Sources/LauncherDrawer.swift` | Right-side drawer chrome (512x676, Reduce Transparency support), cards, section headers, switch style, and uniform button width measurement. |
@@ -30,6 +31,12 @@ Shared Swift 6 / SwiftUI launcher kit targeting Apple Silicon macOS 15.0+, compi
 | `Resources/Fonts/` | Bundled `BarlowCondensed-Bold.ttf` display font and SIL OFL 1.1 license. |
 | `scripts/tokens.py` | Generates and verifies `Sources/Tokens.swift` from `tokens.json`. |
 | `render.zsh`, `test-cancel.zsh`, `test-releases.zsh` | macOS Swift 6 warnings-as-errors build, render, cancellation, and release drawer tests. |
+
+## Standalone launchers
+
+Compile the files in `launcher-sources.list` with `Sources/{Backend,Controls,Rows,Theme,Tokens,Window}.swift` and your own `LauncherProfile`. Add `Sources/AppPlace.swift` for launch location checks. The shipping type check in `render.zsh` covers this set without the Quake presets or install helpers.
+
+Set `ONMAC_KIT_RESOURCES` to override the resource directory. The kit falls back to `QUAKE_KIT_RESOURCES` and then the app bundle.
 
 ## Commands
 

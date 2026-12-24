@@ -38,6 +38,7 @@ kit_sources=(
   "$shared/kit/Sources/Theme.swift"
   "$shared/kit/Sources/Tokens.swift"
   "$shared/kit/Sources/Window.swift"
+  "$shared/kit/Sources/QuakeProfiles.swift"
 )
 while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")

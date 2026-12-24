@@ -208,7 +208,11 @@ struct GameStage<Action: View, Settings: View>: View {
 @MainActor
 enum KitPicture {
   static func write<V: View>(_ view: V, background: Color, to file: URL) {
-    let appearance = NSAppearance(named: .darkAqua)
+    func fail(_ reason: String) -> Never {
+      FileHandle.standardError.write(Data("Cannot render \(file.path): \(reason)\n".utf8))
+      exit(1)
+    }
+    guard let appearance = NSAppearance(named: .darkAqua) else { fail("dark appearance unavailable") }
     let root = view
       .environment(\.kitChrome, .picture)
       .environment(\.controlActiveState, .key)
@@ -230,19 +234,23 @@ enum KitPicture {
 
     guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { fail("bitmap allocation failed") }
     rep.size = size
-    appearance?.performAsCurrentDrawingAppearance {
-      if let context = NSGraphicsContext(bitmapImageRep: rep) {
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        NSColor(background).setFill()
-        CGRect(origin: .zero, size: size).fill()
-        NSGraphicsContext.restoreGraphicsState()
-      }
+    guard let context = NSGraphicsContext(bitmapImageRep: rep) else { fail("graphics context unavailable") }
+    appearance.performAsCurrentDrawingAppearance {
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current = context
+      NSColor(background).setFill()
+      CGRect(origin: .zero, size: size).fill()
+      NSGraphicsContext.restoreGraphicsState()
       host.cacheDisplay(in: host.bounds, to: rep)
     }
-    try? rep.representation(using: .png, properties: [:])?.write(to: file)
+    guard let png = rep.representation(using: .png, properties: [:]) else { fail("PNG encoding failed") }
+    do {
+      try png.write(to: file)
+    } catch {
+      fail(error.localizedDescription)
+    }
     window.close()
   }
 }

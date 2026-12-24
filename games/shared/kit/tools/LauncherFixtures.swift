@@ -111,7 +111,7 @@ enum LauncherFixtures {
       hudOn: screen == .settingsSavedNotice,
       skipOn: screen == .settingsSavedNotice
     )
-    let legal = LauncherLegalModel(notices: sampleNotices(for: profile))
+    let legal = LauncherLegalModel(sectionTitle: "Quake on Mac", notices: sampleNotices(for: profile))
     let releases = sampleReleasesModel(profile: profile, screen: screen)
     let notice: LauncherNotice? = screen == .settingsSavedNotice
       ? LauncherNotice(id: "saved", message: "Settings saved", symbolName: "checkmark.circle", tone: .accent)

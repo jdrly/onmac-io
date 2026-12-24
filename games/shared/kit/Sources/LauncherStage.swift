@@ -74,50 +74,6 @@ struct LauncherCommandBox {
   }
 }
 
-struct LauncherPackStability {
-  private var lastStamp: [(Int64, TimeInterval)] = []
-  private var lastPacks: [LauncherPackState] = []
-  private var unchangedSince: Date?
-
-  mutating func update(
-    stamps: [(Int64, TimeInterval)], packs: [LauncherPackState], hasTempFiles: Bool,
-    now: Date, interval: TimeInterval
-  ) -> Bool {
-    guard !hasTempFiles, !packs.contains(.absent), !packs.contains(.incomplete) else {
-      unchangedSince = nil
-      return false
-    }
-    guard let unchangedSince, packs == lastPacks, stamps.elementsEqual(lastStamp, by: ==) else {
-      lastStamp = stamps
-      lastPacks = packs
-      self.unchangedSince = now
-      return false
-    }
-    return now.timeIntervalSince(unchangedSince) >= interval
-  }
-}
-
-enum LauncherPackState: Sendable {
-  case absent, incomplete, invalid, verified
-
-  static func rows(_ packs: [Self], prefix: String, hasTempFiles: Bool, stable: Bool) -> [LauncherFileCheckRow] {
-    packs.enumerated().map { index, pack in
-      let id = "pak\(index)"
-      let filename = "\(prefix)\(id).pak"
-      switch pack {
-      case .absent where !hasTempFiles && (index == 0 || packs[index - 1] != .verified):
-        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Waiting", state: .pending)
-      case .verified where !hasTempFiles:
-        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Verified", state: .done)
-      case .invalid where stable && !hasTempFiles:
-        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Invalid", state: .failed)
-      default:
-        return LauncherFileCheckRow(id: id, filename: filename, statusText: "Downloading", state: .current)
-      }
-    }
-  }
-}
-
 struct LauncherFileCheckRow: Identifiable, Equatable, Hashable, Sendable {
   let id: String
   let filename: String

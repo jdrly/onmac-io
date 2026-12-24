@@ -7,12 +7,12 @@ out="${1:-$repo/work/kit-renders}"
 build="$here/.build"
 mkdir -p "$build" "$out"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-resources="${QUAKE_KIT_RESOURCES:-$here/Resources}"
+resources="${ONMAC_KIT_RESOURCES:-${QUAKE_KIT_RESOURCES:-$here/Resources}}"
 
 swiftc -parse-as-library -O -target arm64-apple-macos15.0 \
   -o "$build/kit-gallery" \
   "$here"/Sources/*.swift "$here/tools/GalleryMain.swift"
-QUAKE_KIT_RESOURCES="$resources" "$build/kit-gallery" "${out:A}"
+ONMAC_KIT_RESOURCES="$resources" "$build/kit-gallery" "${out:A}"
 
 launcher_sources=(
   "$here/Sources/Backend.swift"
@@ -29,11 +29,12 @@ done < "$here/launcher-sources.list"
 
 swiftc -parse-as-library -typecheck -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
-  "${launcher_sources[@]}"
+  "${launcher_sources[@]}" "$here/Sources/AppPlace.swift"
 
 swiftc -parse-as-library -O -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   -D LAUNCHER_PREVIEW \
   -o "$build/kit-shell-render" \
-  "${launcher_sources[@]}" "$here/tools/LauncherFixtures.swift" "$here/tools/ShellRenderMain.swift"
-QUAKE_KIT_RESOURCES="$resources" "$build/kit-shell-render" --render "${out:A}" --profile "${KIT_RENDER_PROFILE:-all}"
+  "${launcher_sources[@]}" "$here/Sources/QuakeProfiles.swift" \
+  "$here/tools/LauncherFixtures.swift" "$here/tools/ShellRenderMain.swift"
+ONMAC_KIT_RESOURCES="$resources" "$build/kit-shell-render" --render "${out:A}" --profile "${KIT_RENDER_PROFILE:-all}"
