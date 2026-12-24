@@ -17,4 +17,4 @@ done < launcher-sources.list
 swiftc -j 4 -parse-as-library -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   -D LAUNCHER_PREVIEW -o "$build/test-releases" "${sources[@]}" tools/{LauncherFixtures,ReleaseTests}.swift
-QUAKE_KIT_RESOURCES="$PWD/Resources" "$build/test-releases" "$build" "$@"
+ONMAC_KIT_RESOURCES="$PWD/Resources" "$build/test-releases" "$build" "$@"

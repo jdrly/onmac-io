@@ -9,29 +9,23 @@ mkdir -p "$build" "$out"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 resources="${ONMAC_KIT_RESOURCES:-${QUAKE_KIT_RESOURCES:-$here/Resources}}"
 
-swiftc -parse-as-library -O -target arm64-apple-macos15.0 \
+swiftc -j 4 -parse-as-library -O -target arm64-apple-macos15.0 \
   -o "$build/kit-gallery" \
   "$here"/Sources/*.swift "$here/tools/GalleryMain.swift"
 ONMAC_KIT_RESOURCES="$resources" "$build/kit-gallery" "${out:A}"
 
-launcher_sources=(
-  "$here/Sources/Backend.swift"
-  "$here/Sources/Controls.swift"
-  "$here/Sources/Rows.swift"
-  "$here/Sources/Theme.swift"
-  "$here/Sources/Tokens.swift"
-  "$here/Sources/Window.swift"
-)
-while IFS= read -r src; do
-  [[ -n "$src" ]] || continue
-  launcher_sources+=("$here/Sources/$src")
-done < "$here/launcher-sources.list"
+launcher_sources=()
+for list in standalone-base-sources.list launcher-sources.list; do
+  while IFS= read -r src; do
+    launcher_sources+=("$here/Sources/$src")
+  done < "$here/$list"
+done
 
-swiftc -parse-as-library -typecheck -target arm64-apple-macos15.0 \
+swiftc -j 4 -parse-as-library -typecheck -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
-  "${launcher_sources[@]}" "$here/Sources/AppPlace.swift"
+  "${launcher_sources[@]}"
 
-swiftc -parse-as-library -O -target arm64-apple-macos15.0 \
+swiftc -j 4 -parse-as-library -O -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   -D LAUNCHER_PREVIEW \
   -o "$build/kit-shell-render" \

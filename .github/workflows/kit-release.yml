@@ -1,0 +1,43 @@
+name: Launcher Kit Release
+
+on:
+  push:
+    tags: ['kit-v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Pack and render a standalone Swift 6 consumer
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF" != refs/tags/kit-v* ]]; then
+            [[ "$DRY_RUN" == true ]] || { echo "Select a kit-v* tag to publish" >&2; exit 1; }
+            tag=kit-v0.0.0-dev
+          fi
+          zsh games/shared/kit/scripts/pack-kit.zsh "$tag" "$RUNNER_TEMP/kit"
+      - name: Publish the verified kit and checksum
+        if: startsWith(github.ref, 'refs/tags/kit-v') && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="$RUNNER_TEMP/kit/onmac-kit-${GITHUB_REF_NAME#kit-v}.tar.xz"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false \
+            --title "Launcher Kit ${GITHUB_REF_NAME#kit-v}" \
+            --notes "Standalone Swift 6 launcher sources (MIT) and Barlow Condensed (SIL OFL 1.1)." \
+            "$archive" "$archive.sha256"

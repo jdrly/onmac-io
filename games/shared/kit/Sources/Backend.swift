@@ -88,3 +88,132 @@ final class LineReader: @unchecked Sendable {
     if let rest { emit(rest) }
   }
 }
+
+enum BackendRunner {
+  enum Outcome: Equatable, Sendable {
+    case exited(Int32)
+    case signalled(Int32)
+    case timedOut
+    case cancelled
+  }
+
+  struct Result: Sendable {
+    let outcome: Outcome
+    let stderrTail: String
+  }
+
+  static func run(
+    executableURL: URL,
+    arguments: [String] = [],
+    environment: [String: String]? = nil,
+    timeout: Duration? = nil,
+    onLine: @escaping @Sendable (String) -> Void = { _ in }
+  ) async throws -> Result {
+    try await Command().run(
+      executableURL: executableURL, arguments: arguments, environment: environment,
+      timeout: timeout, onLine: onLine
+    )
+  }
+
+  private actor Command {
+    private let process = Process()
+    private var outcome: Outcome?
+    private var escalation: Task<Void, Never>?
+
+    func run(
+      executableURL: URL, arguments: [String], environment: [String: String]?,
+      timeout: Duration?, onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> Result {
+      let stdout = Pipe(), stderr = Pipe()
+      process.executableURL = executableURL
+      process.arguments = arguments
+      process.environment = environment
+      process.standardInput = FileHandle.nullDevice
+      process.standardOutput = stdout
+      process.standardError = stderr
+      guard !Task.isCancelled else { return Result(outcome: .cancelled, stderrTail: "") }
+      let exited = DispatchGroup()
+      exited.enter()
+      process.terminationHandler = { _ in exited.leave() }
+      do {
+        try process.run()
+      } catch {
+        exited.leave()
+        throw error
+      }
+      let pid = process.processIdentifier
+      if getpgid(pid) != pid { setpgid(pid, pid) }
+
+      let timer = timeout.map { duration in
+        Task {
+          try await Task.sleep(for: duration)
+          stop(.timedOut)
+        }
+      }
+      defer {
+        timer?.cancel()
+        escalation?.cancel()
+      }
+      let tail = await withTaskCancellationHandler {
+        async let diagnostics = Self.readStderr(stderr.fileHandleForReading)
+        await Self.readStdout(stdout.fileHandleForReading, onLine: onLine)
+        await withCheckedContinuation { continuation in
+          exited.notify(queue: .global()) { continuation.resume() }
+        }
+        return await diagnostics
+      } onCancel: {
+        Task { await self.stop(.cancelled) }
+      }
+      let status = process.terminationStatus
+      let result = outcome ?? (process.terminationReason == .exit ? .exited(status) : .signalled(status))
+      outcome = result
+      return Result(outcome: result, stderrTail: tail)
+    }
+
+    private func stop(_ reason: Outcome) {
+      guard outcome == nil else { return }
+      outcome = reason
+      let pid = process.processIdentifier
+      if process.isRunning {
+        Backend.stop(process)
+      } else if pid > 1, pid != getpgrp() {
+        killpg(pid, SIGTERM)
+      }
+      escalation = Task {
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        guard !Task.isCancelled, pid > 1, pid != getpgrp() else { return }
+        if killpg(pid, SIGKILL) != 0, process.isRunning { kill(pid, SIGKILL) }
+      }
+    }
+
+    private static func readStdout(_ handle: FileHandle, onLine: @escaping @Sendable (String) -> Void) async {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+          let reader = LineReader(emit: onLine)
+          while true {
+            let data = autoreleasepool { handle.availableData }
+            if data.isEmpty { break }
+            reader.feed(data)
+          }
+          reader.finish()
+          continuation.resume()
+        }
+      }
+    }
+
+    private static func readStderr(_ handle: FileHandle) async -> String {
+      await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+          var tail = Data()
+          while true {
+            let data = autoreleasepool { handle.availableData }
+            if data.isEmpty { break }
+            tail.append(data)
+            if tail.count > 16_384 { tail.removeFirst(tail.count - 16_384) }
+          }
+          continuation.resume(returning: String(decoding: tail, as: UTF8.self))
+        }
+      }
+    }
+  }
+}

@@ -12,13 +12,13 @@ Shared Swift 6 / SwiftUI launcher kit targeting Apple Silicon macOS 15.0+, compi
 | `Sources/Controls.swift` | Shared button, switch, segmented control, progress, step, and menu controls. |
 | `Sources/Rows.swift` | Panel and row layouts for settings, steps, choices, disclosures, and updates. |
 | `Sources/Window.swift` | `LauncherWindow`, `GameStage`, and headless PNG rendering support. |
-| `Sources/Backend.swift` | Process runner, line streaming, and process-group cancellation (`Backend.stop`). |
+| `Sources/Backend.swift` | Process helpers and async `BackendRunner` with process-group cancellation. |
 | `Sources/AppPlace.swift` | Launch location checks (translocated, disk image, temporary folder). |
 | `Sources/SteamGame.swift`, `Sources/PlatformGame.swift`, `Sources/OldInstall.swift` | Shared Steam depot/install state helpers and legacy install migration gate. |
 | `Sources/LauncherProfile.swift` | Profile, sRGB palette, artwork, link types, and 1100x700 shell metrics. |
 | `Sources/QuakeProfiles.swift` | Quake presets (`q1`, `q2`, `q3`, `ql`, `q4`) and pack verification state. |
 | `Sources/LauncherShell.swift` | Shared 1100x700 dark-only SwiftUI shell, full-bleed artwork scrims, navigation state, Escape focus restoration, modals, notices, and preview-only Prototype Director. |
-| `Sources/LauncherStage.swift` | Game-agnostic left-stage views (status, heading, source cards, Steam command box, file checks, progress, session readout, action bar, footer). |
+| `Sources/LauncherStage.swift` | Game-agnostic left-stage views (status, heading, segmented control, source cards, Steam command box, file checks, progress, session readout, action bar, footer). |
 | `Sources/LauncherDrawer.swift` | Right-side drawer chrome (512x676, Reduce Transparency support), cards, section headers, switch style, and uniform button width measurement. |
 | `Sources/LauncherSettings.swift` | Data-driven Settings drawer with equal-width tabs, uniform action buttons, toggles, menus, and value rows. |
 | `Sources/LauncherCommunity.swift` | Community drawer rendering per-game Discord and website links. |
@@ -34,9 +34,17 @@ Shared Swift 6 / SwiftUI launcher kit targeting Apple Silicon macOS 15.0+, compi
 
 ## Standalone launchers
 
-Compile the files in `launcher-sources.list` with `Sources/{Backend,Controls,Rows,Theme,Tokens,Window}.swift` and your own `LauncherProfile`. Add `Sources/AppPlace.swift` for launch location checks. The shipping type check in `render.zsh` covers this set without the Quake presets or install helpers.
+Compile the files in `Sources/` named by `standalone-base-sources.list` and `launcher-sources.list` in the same Swift module as your app. Supply your own `LauncherProfile`. See [the standalone consumer](tools/StandaloneConsumer.swift) for a minimal shell with a pinned `LauncherSegmentedControl`. Give the control two or three options with unique IDs. Left and right arrows skip disabled options. Each disabled reason appears as help and an accessibility hint.
 
 Set `ONMAC_KIT_RESOURCES` to override the resource directory. The kit falls back to `QUAKE_KIT_RESOURCES` and then the app bundle.
+
+`try await BackendRunner.run(executableURL:arguments:environment:timeout:onLine:)` runs a binary directly. Pass a shell URL and the script path as the first argument to run a script. Omit the environment to inherit it. The synchronous `onLine` callback runs serially on a background queue, including the last unterminated line. Keep it short so stdout can continue draining. Launch failures throw. The result contains the last 16 KiB of stderr decoded as UTF-8 and an outcome of `.exited(code)`, `.signalled(signal)`, `.timedOut` or `.cancelled`. A timeout or task cancellation sends TERM to the process group and escalates to KILL after one second if needed. Completion waits for exit and both pipes to close.
+
+## Standalone releases
+
+A `kit-v1.0.0` tag produces `onmac-kit-1.0.0.tar.xz` and its `.sha256` sidecar. Manual runs of Launcher Kit Release default to a dry run. Publishing requires a kit tag. Verify the archive with `shasum -a 256 -c onmac-kit-1.0.0.tar.xz.sha256`, extract it, then run `shasum -a 256 -c MANIFEST.sha256` inside the extracted directory. `VERSION` records the tag and commit on separate lines.
+
+The archive contains just the listed Swift sources, the two lists, tokens and generator, license, version, manifest, and Barlow Condensed with its OFL notice. Update the release allowlist in `scripts/pack-kit.zsh` when changing the standalone source lists.
 
 ## Commands
 
@@ -49,7 +57,9 @@ On Apple Silicon macOS with Xcode:
 ```bash
 zsh games/shared/kit/render.zsh
 zsh games/shared/kit/test-cancel.zsh
+zsh games/shared/kit/test-backend-runner.zsh
 zsh games/shared/kit/test-releases.zsh
+zsh games/shared/kit/scripts/pack-kit.zsh kit-v0.0.0-dev work/kit
 ```
 
 After updating `tokens.json`:

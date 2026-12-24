@@ -8,12 +8,14 @@ on:
       - games/shared/kit/**
       - games/shared/applauncher/**
       - .github/workflows/launcher-kit.yml
+      - .github/workflows/kit-release.yml
   pull_request:
     branches: [main]
     paths:
       - games/shared/kit/**
       - games/shared/applauncher/**
       - .github/workflows/launcher-kit.yml
+      - .github/workflows/kit-release.yml
 
 concurrency:
   group: launcher-kit-${{ github.ref }}
@@ -40,3 +42,5 @@ jobs:
             [[ "$test" == games/shared/kit/test-cancel.zsh ]] && continue
             zsh "$test"
           done
+      - name: Pack and render a standalone Swift 6 consumer
+        run: zsh games/shared/kit/scripts/pack-kit.zsh kit-v0.0.0-dev "$RUNNER_TEMP"
