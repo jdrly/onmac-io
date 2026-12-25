@@ -108,7 +108,11 @@ done
 rm -f "$box/ran" "$box/q1-probes"
 ! BROKEN=iw-audit "${ci[@]}" run macos iw 2>/dev/null </dev/null || fail "a failed probe passed"
 [[ $(tail -1 "$box/ran") == iw-audit && $(tail -1 "$box/q1-probes") == iw-build\ * ]] || fail "a failed probe did not stop the run"
-! "${ci[@]}" run macos nothing 2>/dev/null || fail "an unknown group passed"
+rm -f "$box/q1-probes"
+for group in nothing -; do
+  ! "${ci[@]}" run macos $group 2>/dev/null || fail "an unknown group passed"
+  [[ ! -e "$box/q1-probes" ]] || fail "group $group reported probes it did not run"
+done
 
 export IW_OWNER=$box/owner.txt
 owner=(zsh "$here/iw-metal.zsh" owner)

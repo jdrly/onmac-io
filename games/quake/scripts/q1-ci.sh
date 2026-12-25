@@ -25,6 +25,7 @@ pass() {
 
 run() {
   local platform=$1 wanted=$2 ran="" milestone on when probe group label
+  [[ $wanted == iw || $wanted == qw ]] || die "unknown probe group $wanted"
   while read -r -u 3 milestone on when probe group label; do
     [[ $on == "$platform" && $group == "$wanted" ]] || continue
     ran=1

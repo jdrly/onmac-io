@@ -46,6 +46,7 @@ def upgrade(box, source):
     home, nquake, starts = box / "user home", box / "nquake", []
     player = home / "Library/Application Support/Quakes on Mac/games/quake-metal"
     logs = home / "Library/Logs/Quakes on Mac"
+    (box / "tmp").mkdir()
     subprocess.run([qw_fixture, box / "qw"], check=True, stdout=subprocess.DEVNULL)
     shareware = (box / "qw/id1/pak0.pak").read_bytes()
     listed = {"gpl/ezquake/configs/default.cfg": b"// nQuake\n", "gpl/id1/readme.txt": b"nQuake\n",
@@ -58,7 +59,7 @@ def upgrade(box, source):
     write(box / "configs/config.cfg", b'bind f "+moveup"\nsensitivity "4.75"\n')
 
     def run(*command, **extra):
-        env = {name: os.environ[name] for name in ("PATH", "TMPDIR") if name in os.environ} | {"HOME": str(home)}
+        env = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(box / "tmp")}
         result = subprocess.run(command, env=env | extra, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=120)
         return result.returncode, result.stdout
 

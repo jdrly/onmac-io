@@ -5,7 +5,7 @@ repo="${here:h}"
 shared="${repo:h}/shared"
 [[ "$(uname -s)" == Darwin ]] || { print -u2 "this builds on a Mac"; exit 1; }
 build="$here/.build"
-rm -rf "$build/Resources"
+rm -rf "$build/flavor" "$build/Resources"
 mkdir -p "$build/Resources/Fonts" "$build/Resources/Art" "$build/Resources/Licenses"
 cp "$shared"/kit/Resources/Fonts/*.ttf "$build/Resources/Fonts/"
 [[ ! -f "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" ]] || cp "$shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt" "$build/Resources/Licenses/BarlowCondensed-OFL.txt"
