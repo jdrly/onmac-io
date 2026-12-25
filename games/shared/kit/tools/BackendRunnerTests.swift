@@ -25,6 +25,18 @@ enum BackendRunnerTests {
       let quick = try await BackendRunner.run(executableURL: URL(fileURLWithPath: "/usr/bin/true"))
       precondition(quick.outcome == .exited(0))
     }
+
+    let defaults = try await BackendRunner.run(
+      executableURL: bash,
+      arguments: ["-c", #"[[ -n "$HOME" && "$HOME" == "$1" ]]"#, "_", ProcessInfo.processInfo.environment["HOME"] ?? ""]
+    )
+    check(defaults.outcome == .exited(0), "inherit the parent environment by default")
+    let replacement = try await BackendRunner.run(
+      executableURL: bash, arguments: ["-c", #"[[ "$ONLY" == value && -z ${HOME+x} ]]"#],
+      environment: ["ONLY": "value"]
+    )
+    check(replacement.outcome == .exited(0), "explicit environment replaces the parent environment")
+
     let lines = Mutex<[String]>([])
     let output = try await BackendRunner.run(
       executableURL: bash,
