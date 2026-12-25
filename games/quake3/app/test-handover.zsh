@@ -207,6 +207,7 @@ q3_reset() {
   rm -rf "$box/q3-logs" "$box/q3-depot" "$box/q3-ta-depot" "$box/q3-home"
   : >"$box/q3-calls"
 }
+export FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1
 q3_drive() {
   env -u Q3N_WORK FIRSTSTART_GAME=quake3 FIRSTSTART_SCRIPT="$box/q3-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" "$bin" --drive "$@"
 }

@@ -239,6 +239,7 @@ q2_reset() {
   rm -rf "$box/q2-logs" "$box/q2-depot" "$box/q2-home" "$box/q2-work"
   : >"$box/q2-calls"
 }
+export FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1
 q2_drive() {
   env -u Q2M_WORK FIRSTSTART_GAME=quake2-native FIRSTSTART_SCRIPT="$box/q2-script" QUAKE_KIT_RESOURCES="$resources" "$bin" --drive "$@"
 }

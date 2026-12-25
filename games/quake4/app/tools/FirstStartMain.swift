@@ -319,6 +319,10 @@ enum FirstStartRender {
 enum FirstStartDrive {
   static func run(source name: String) {
     NSApplication.shared.setActivationPolicy(.prohibited)
+    if name == "update-limit" {
+      print(FirstStartUpdates.answerLimit)
+      exit(0)
+    }
     if name == "update-offer" {
       FirstStartUpdates.windowOpened()
       let state = FirstStartUpdates.state
@@ -518,7 +522,7 @@ enum FirstStartDrive {
       try? Data().write(to: first)
       check("empty file is pending", wait(3) { model.depotSnapshot.corePaksFound == 1 } && noFailures())
       try? Data(repeating: 1, count: 48).write(to: first)
-      check("partial set cannot fail", !wait(1.6) { !noFailures() } && model.depotSnapshot.coreBytes == 48)
+      check("partial set cannot fail", !wait(LauncherWatchTiming.current.settle) { !noFailures() } && model.depotSnapshot.coreBytes == 48)
       for i in 2...Q4NativeArt.requiredCorePakCount {
         writeZip(coreDir.appendingPathComponent(String(format: "pak%03d.pk4", i)))
       }
@@ -529,7 +533,7 @@ enum FirstStartDrive {
       partial.append(Data(repeating: 0, count: 60))
       try? partial.write(to: first)
       check("unfinished ZIP clears error", wait(3) { model.depotSnapshot.coreBytes == 21 * 48 + 64 } &&
-            !wait(1.6) { !noFailures() || model.using })
+            !wait(LauncherWatchTiming.current.settle) { !noFailures() || model.using })
       writeZip(first)
       try? Data(repeating: 0, count: 48).write(to: langURL)
       check("stable damaged language pack fails", wait(4) { model.depotSnapshot.checks.last?.state == .failed })
@@ -537,7 +541,7 @@ enum FirstStartDrive {
       FileManager.default.createFile(atPath: partURL.path, contents: Data([1, 2, 3, 4]))
       check("temporary files clear errors", wait(3) { model.depotSnapshot.hasTempFiles } && noFailures())
       writeZip(langURL)
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check(".part temp file blocks auto-clone", !model.autoCloned && !model.using && model.phase == .depotGuide && activatedCount == 1)
 
       try? FileManager.default.removeItem(at: partURL)

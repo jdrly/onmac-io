@@ -63,7 +63,9 @@ for list in standalone-base-sources.list launcher-sources.list; do
     sources+=("Sources/$src")
   done < "$list"
 done
-swiftc -j 4 -parse-as-library -target arm64-apple-macos15.0 \
+jobs=4
+[[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu)
+swiftc -j "$jobs" -parse-as-library -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   -o ../consumer "${sources[@]}" ../StandaloneConsumer.swift
 ONMAC_KIT_RESOURCES="$PWD/Resources" ../consumer "$build/sample.png"

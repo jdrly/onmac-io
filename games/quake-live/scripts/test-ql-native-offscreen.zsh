@@ -9,8 +9,13 @@ sdl_path
 header="$QLN_SRC/code/renderercommon/tr_public.h"
 out="$QLN_BUILD/ioquakezero/release-$QLN_PLATFORM-$QLN_ARCH"
 [[ -f "$header" ]] || die "I could not find $header"
-sleep 1
-touch -c "$header"
+python3 - "$header" "$out"/**/*.o(.) <<'PY'
+import os, sys, time
+header, *objects = sys.argv[1:]
+newer = int(max(map(os.path.getmtime, objects))) + 1
+time.sleep(max(0, newer - time.time()))
+os.utime(header, (newer, newer))
+PY
 build_ioquakezero
 for obj in client/cl_main.o renderermtl/{tr_main,tr_init,sdl_glimp}.o; do
   [[ -f "$out/$obj" && ! "$out/$obj" -ot "$header" ]] || die "I found a stale $obj after changing tr_public.h"

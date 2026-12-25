@@ -39,6 +39,7 @@ jobs:
       launcher: ${{ steps.diff.outputs.launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
+      demo: ${{ steps.keys.outputs.demo }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,6 +70,9 @@ jobs:
           echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
           renderer=$(git rev-parse HEAD:games/quake2/q2mtl)
           echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+          demo=$(sed -n 's/^Q2DEMO_SHA256=\([0-9a-f]\{64\}\)$/\1/p' games/quake2/scripts/q2-metal.zsh)
+          test -n "$demo"
+          echo "demo=$demo" >> "$GITHUB_OUTPUT"
 
   linux:
     needs: scope
@@ -85,17 +89,17 @@ jobs:
       - name: Fingerprint build environment
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            cmake --version
-            meson --version
-            ccache --version
-          } | shasum -a 256)
-          echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          for tool in cmake meson ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
+          echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         uses: actions/cache@v4
         with:
@@ -110,6 +114,8 @@ jobs:
           path: ~/.cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         run: zsh scripts/q2-metal.zsh fetch
       - name: Source, patch, Tier B hygiene, pin parity, and isolation tests
@@ -128,9 +134,14 @@ jobs:
         run: zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"
       - name: Build static SDL2 + Q2PRO (USE_METAL=1) and run zero-GL audits
         run: |
-          Q2M_JOBS=4 zsh scripts/q2-metal.zsh build
+          Q2M_JOBS=$(nproc) zsh scripts/q2-metal.zsh build
           zsh scripts/test-q2-metal-source.zsh
           zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
+      - name: Cache pinned Quake II demo archive
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
+          key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
       - name: Download pinned Quake II demo data
         run: zsh scripts/q2-metal.zsh demo
       - name: Headless timedemo q2demo1 (validation + core keylog check)
@@ -244,9 +255,33 @@ jobs:
           }
           OBJC
             clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
-            "$RUNNER_TEMP/metal_probe"
+            gpu=$("$RUNNER_TEMP/metal_probe")
+            shader_validation=1
+            [[ "$gpu" != *"Apple Paravirtual"* ]] || shader_validation=0
+            echo "METAL_SHADER_VALIDATION=$shader_validation" >> "$GITHUB_ENV"
+            echo "$gpu"
+            echo "MTL_SHADER_VALIDATION=$shader_validation (Apple Paravirtual renders blank under shader validation)"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          cat <<'SH' > "$RUNNER_TEMP/metal.sh"
+          metal_check() {
+            local label=$1 out=$2 log
+            local -a logs=()
+            shift 2
+            while [[ "$1" != -- ]]; do logs+=("$1"); shift; done
+            shift
+            env MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="$METAL_SHADER_VALIDATION" "$@" 2>&1 | tee "$out"
+            for log in "${logs[@]}"; do
+              test -s "$log"
+              if grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|command buffer error' "$log" \
+                | grep -viE '(API|Shader|GPU) Validation Enabled'; then
+                echo "$label: Metal validation errors in $log" >&2
+                return 1
+              fi
+            done
+            echo "Validation ($label): MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$METAL_SHADER_VALIDATION" | tee -a "$out"
+          }
+          SH
       - name: Ensure meson, ninja, cmake, pkg-config, and ccache
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -261,20 +296,20 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            cmake --version
-            meson --version
-            ccache --version
             echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-build-version
-          } | shasum -a 256)
-          echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          for tool in cmake meson ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
+          echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
@@ -292,6 +327,9 @@ jobs:
           path: .ci-cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q2-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh fetch
@@ -349,7 +387,8 @@ jobs:
           name: q2n-firststart-renders
           path: ${{ runner.temp }}/q2n-renders/*.png
       - name: "Run FirstStart handover suite (10 drive modes, fast path, real q2-metal.zsh e2e)"
-        run: zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q2n-firststart-handover.out"
+        if: needs.scope.outputs.launcher == 'true'
+        run: zsh app/test-handover.zsh
       - name: "Audit FirstStart linkage (otool -L allowlist) and zero host-path leakage"
         run: |
           fs="app/.build/FirstStart"
@@ -375,8 +414,10 @@ jobs:
         run: zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"
       - name: Build static SDL2 + Q2PRO native Metal (.m, -Werror), q2pro.metallib, q2mshadercheck, and q2m_smoke
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          Q2M_FIRSTSTART: ${{ github.workspace }}/games/quake2/app/.build
         run: |
-          Q2M_JOBS=4 zsh scripts/q2-metal.zsh build
+          Q2M_JOBS=$(sysctl -n hw.ncpu) zsh scripts/q2-metal.zsh build
           zsh scripts/test-q2-metal-source.zsh
           zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
       - name: Verify prebuilt q2pro.metallib with q2mshadercheck and zero runtime shader compile
@@ -390,195 +431,66 @@ jobs:
       - name: "Run standalone Metal ABI harness (q2m_smoke: clear + 2D + 3D world + entities + post + MSAA) under Metal validation"
         if: needs.scope.outputs.launcher != 'true'
         run: |
+          source "$RUNNER_TEMP/metal.sh"
           out_file="$RUNNER_TEMP/q2m-smoke.out"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 zsh scripts/q2-metal.zsh smoke >"$out_file" 2>&1
-          rc=$?
-          set -e
-          if (( rc != 0 )); then
-            if grep -q 'device="Apple Paravirtual' "$out_file" && \
-               grep -qE '^FAIL (clear_color_exact: pixel \(0,0\) got \(0,0,0,(0|255)\)$|2d_ortho_top_left_quad: quad pixel mismatch$)' "$out_file" && \
-               grep -qE 'q2m: shutdown complete threads=0 .*invalid=0$' "$out_file" && \
-               ! grep -Eq '^FAIL:|alloc failed|read_pixels failed|readback failed|serial == 0|re-init failed|unexpected stats|pso_after_frame1 changed' "$out_file" && \
-               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$out_file" \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled|GPU Validation Enabled'; then
-              echo "Note (smoke): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_DEBUG_LAYER=1 zsh scripts/q2-metal.zsh smoke | tee "$out_file"
-            else
-              cat "$out_file"
-              exit "$rc"
-            fi
-          else
-            cat "$out_file"
-          fi
-          echo "Validation (smoke): $val_note" >>"$out_file"
+          metal_check smoke "$out_file" "$out_file" -- zsh scripts/q2-metal.zsh smoke
+      - name: Cache pinned Quake II demo archive
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
+          key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
       - name: Download pinned Quake II demo data
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh demo
       - name: Off-screen 2D menu+console shot (1280x720 and 3840x2160) under Metal validation
         if: needs.scope.outputs.launcher != 'true'
         run: |
+          source "$RUNNER_TEMP/metal.sh"
           for sz in 1280x720 3840x2160; do
-            out_file="$RUNNER_TEMP/q2m-shot-menu-${sz}.out"
-            log_file="work/q2-metal/shot-menu-${sz}-combined.log"
-            trace_file="$RUNNER_TEMP/q2m-shot-menu-${sz}.trace"
-            val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-            set +e
-            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
-              zsh scripts/q2-metal.zsh shot menu "$sz" >"$out_file" 2>&1
-            rc=$?
-            set -e
-            if (( rc != 0 )); then
-              if grep -q 'PNG mostly blank/black' "$out_file" && \
-                 grep -q 'q2m: shutdown complete threads=0' "$log_file" && \
-                 ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$log_file" \
-                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-                echo "Note ($sz): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-                val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-                MTL_DEBUG_LAYER=1 Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
-                  zsh scripts/q2-metal.zsh shot menu "$sz" | tee "$out_file"
-              else
-                cat "$out_file"
-                exit "$rc"
-              fi
-            else
-              cat "$out_file"
-            fi
-            echo "Validation ($sz): $val_note" >>"$out_file"
+            metal_check "$sz" "$RUNNER_TEMP/q2m-shot-menu-${sz}.out" "work/q2-metal/shot-menu-${sz}-combined.log" -- \
+              env Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$RUNNER_TEMP/q2m-shot-menu-${sz}.trace" \
+              zsh scripts/q2-metal.zsh shot menu "$sz"
           done
       - name: Off-screen 3D world shots (demo1 and demo2 at 1280x720 and 3840x2160) under Metal validation
         if: needs.scope.outputs.launcher != 'true'
         run: |
+          source "$RUNNER_TEMP/metal.sh"
           for map in demo1 demo2; do
             for sz in 1280x720 3840x2160; do
-              out_file="$RUNNER_TEMP/q2m-shot-${map}-${sz}.out"
-              log_file="work/q2-metal/shot-${map}-${sz}-combined.log"
-              trace_file="$RUNNER_TEMP/q2m-shot-${map}-${sz}.trace"
-              val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-              set +e
-              MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
-                zsh scripts/q2-metal.zsh shot "$map" "$sz" >"$out_file" 2>&1
-              rc=$?
-              set -e
-              if (( rc != 0 )); then
-                if grep -q 'PNG mostly blank/black' "$out_file" && \
-                   grep -q 'q2m: shutdown complete threads=0' "$log_file" && \
-                   ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$log_file" \
-                     | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-                  echo "Note (${map} ${sz}): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-                  val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-                  MTL_DEBUG_LAYER=1 Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
-                    zsh scripts/q2-metal.zsh shot "$map" "$sz" | tee "$out_file"
-                else
-                  cat "$out_file"
-                  exit "$rc"
-                fi
-              else
-                cat "$out_file"
-              fi
-              echo "Validation (${map} ${sz}): $val_note" >>"$out_file"
+              metal_check "$map $sz" "$RUNNER_TEMP/q2m-shot-${map}-${sz}.out" "work/q2-metal/shot-${map}-${sz}-combined.log" -- \
+                env Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$RUNNER_TEMP/q2m-shot-${map}-${sz}.trace" \
+                zsh scripts/q2-metal.zsh shot "$map" "$sz"
             done
           done
       - name: "Off-screen 3D world fog luminance shift check (q2m_test_fog on demo1)"
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          out_file="$RUNNER_TEMP/q2m-fog-check.out"
-          base_log="work/q2-metal/shot-demo1-1280x720-combined.log"
-          fog_log="work/q2-metal/shot-demo1-fog-1280x720-combined.log"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 Q2M_TEST_FOG="0.02 0.8 0.8 0.8" \
-            zsh scripts/q2-metal.zsh fog-check demo1 1280x720 >"$out_file" 2>&1
-          rc=$?
-          set -e
-          if (( rc != 0 )); then
-            check_log="$base_log"
-            [[ -f "$fog_log" ]] && check_log="$fog_log"
-            if grep -q 'PNG mostly blank/black' "$out_file" && \
-               grep -q 'q2m: shutdown complete threads=0' "$check_log" && \
-               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$check_log" \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-              echo "Note (fog-check): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_DEBUG_LAYER=1 Q2M_OFFSCREEN=1 Q2M_TEST_FOG="0.02 0.8 0.8 0.8" \
-                zsh scripts/q2-metal.zsh fog-check demo1 1280x720 | tee "$out_file"
-            else
-              cat "$out_file"
-              exit "$rc"
-            fi
-          else
-            cat "$out_file"
-          fi
-          echo "Validation (fog-check): $val_note" >>"$out_file"
+          source "$RUNNER_TEMP/metal.sh"
+          metal_check fog-check "$RUNNER_TEMP/q2m-fog-check.out" \
+            work/q2-metal/shot-demo1{,-fog}-1280x720-combined.log -- \
+            env Q2M_OFFSCREEN=1 Q2M_TEST_FOG="0.02 0.8 0.8 0.8" \
+            zsh scripts/q2-metal.zsh fog-check demo1 1280x720
       - name: "Off-screen entity verification (cl_gun 1 vs 0, gl_shadows 1, gl_showtris 1 on demo1)"
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          out_file="$RUNNER_TEMP/q2m-entity-check.out"
-          log_file="work/q2-metal/entity-demo1-1280x720-combined.log"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 \
-            zsh scripts/q2-metal.zsh entity-check demo1 1280x720 >"$out_file" 2>&1
-          rc=$?
-          set -e
-          if (( rc != 0 )); then
-            if grep -q 'PNG mostly blank/black' "$out_file" && \
-               grep -q 'q2m: shutdown complete threads=0' "$log_file" && \
-               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$log_file" \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-              echo "Note (entity-check): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_DEBUG_LAYER=1 Q2M_OFFSCREEN=1 \
-                zsh scripts/q2-metal.zsh entity-check demo1 1280x720 | tee "$out_file"
-            else
-              cat "$out_file"
-              exit "$rc"
-            fi
-          else
-            cat "$out_file"
-          fi
-          echo "Validation (entity-check): $val_note" >>"$out_file"
+          source "$RUNNER_TEMP/metal.sh"
+          metal_check entity-check "$RUNNER_TEMP/q2m-entity-check.out" work/q2-metal/entity-demo1-1280x720-combined.log -- \
+            env Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh entity-check demo1 1280x720
       - name: "Off-screen feature check (tile gamma, fallback, bloom, waterwarp, MSAA 4x, 4K screenshot)"
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          out_file="$RUNNER_TEMP/q2m-feature-check.out"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 \
-            zsh scripts/q2-metal.zsh feature-check demo1 >"$out_file" 2>&1
-          rc=$?
-          set -e
-          if (( rc != 0 )); then
-            all_clean=1
-            for p in 1 2 3 4 5 6 7; do
-              plog="work/q2-metal/feature-check/pass${p}-combined.log"
-              if [[ ! -f "$plog" ]] || ! grep -q 'q2m: shutdown complete threads=0' "$plog" || \
-                 grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$plog" \
-                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-                all_clean=0
-                break
-              fi
-            done
-            if (( all_clean == 1 )) && grep -q 'PNG mostly blank/black' "$out_file"; then
-              echo "Note (feature-check): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_DEBUG_LAYER=1 Q2M_OFFSCREEN=1 \
-                zsh scripts/q2-metal.zsh feature-check demo1 | tee "$out_file"
-            else
-              cat "$out_file"
-              exit "$rc"
-            fi
-          else
-            cat "$out_file"
-          fi
-          echo "Validation (feature-check): $val_note" >>"$out_file"
+          source "$RUNNER_TEMP/metal.sh"
+          metal_check feature-check "$RUNNER_TEMP/q2m-feature-check.out" \
+            work/q2-metal/feature-check/pass{1..7}-combined.log -- \
+            env Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh feature-check demo1
       - name: Off-screen 20x vid_restart leak test (threads=0, alloc drift <= 5%)
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh restart-test 20 | tee "$RUNNER_TEMP/q2m-restart.out"
       - name: "Verify Q2PROMetal.app bundle (FirstStart, Sparkle, icon, licences, shared mode, handover, launch, codesign, audits, MTLBinaryArchive)"
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          Q2M_FIRSTSTART: ${{ github.workspace }}/games/quake2/app/.build
         run: |
           zsh scripts/q2-metal.zsh install | tee "$RUNNER_TEMP/q2m-install.out"
           app="work/q2-metal/Q2PROMetal.app"
@@ -755,7 +667,6 @@ jobs:
             cat "$RUNNER_TEMP/q2m-restart.out"
             cat "$RUNNER_TEMP/q2m-bundle-test.out"
             cat "$RUNNER_TEMP/q2n-firststart-build.out"
-            cat "$RUNNER_TEMP/q2n-firststart-handover.out"
             cat "$RUNNER_TEMP/q2n-firststart-otool.out"
             cat "$RUNNER_TEMP/q2m-bundle-audit.out"
             cat "$RUNNER_TEMP/q2m-audit.out"

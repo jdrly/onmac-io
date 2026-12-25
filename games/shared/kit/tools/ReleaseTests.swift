@@ -42,12 +42,29 @@ enum ReleaseTests {
       KitPicture.write(
         LauncherFixtures.makeRenderView(screen: screen), background: LauncherProfile.q1.palette.base, to: file
       )
+      KitPicture.finish()
       precondition(FileManager.default.fileExists(atPath: file.path))
     }
   }
 
+  static func checkWatchTiming() {
+    let override = ["FIRSTSTART_STABILITY_SECS": "0.25", "FIRSTSTART_POLL_SECS": "0.1"]
+    let standard = LauncherWatchTiming.resolve(arguments: ["FirstStart", "--drive"], environment: [:])
+    precondition(standard.stability == 1.0 && standard.poll == 0.5)
+    precondition(LauncherWatchTiming.resolve(arguments: ["FirstStart"], environment: override) == standard)
+    for value in ["", "0", "-1", "nan", "inf", "soon"] {
+      precondition(LauncherWatchTiming.resolve(
+        arguments: ["FirstStart", "--drive"], environment: override.mapValues { _ in value }
+      ) == standard)
+    }
+    let fast = LauncherWatchTiming.resolve(arguments: ["FirstStart", "--drive"], environment: override)
+    precondition(fast.stability == 0.25 && fast.poll == 0.1)
+    print("PASS depot watch defaults to 1.0 s stability and overrides only under --drive")
+  }
+
   @MainActor
   static func main() async throws {
+    checkWatchTiming()
     if CommandLine.arguments.count > 2 {
       try render(to: URL(fileURLWithPath: CommandLine.arguments[2]))
     }

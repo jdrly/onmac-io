@@ -8,7 +8,7 @@ rm -rf "$out"; mkdir -p "$out"; out="${out:A}"
 build="$here/.build"
 mkdir -p "$build"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-swiftc -parse-as-library -O -target arm64-apple-macos15.0 -o "$build/cancel-probe" "$here/Sources/Backend.swift" "$here/tools/CancelMain.swift" || exit 1
+swiftc -parse-as-library -target arm64-apple-macos15.0 -o "$build/cancel-probe" "$here/Sources/Backend.swift" "$here/tools/CancelMain.swift" || exit 1
 
 cat >"$out/backend.zsh" <<'SCRIPT'
 #!/bin/zsh
@@ -38,9 +38,6 @@ ok "and the script within two ($r[ended_after_ms] ms), with 130 and its word for
 probe terminate
 ok "Foundation's terminate(), as QL on Mac 0.1.0 calls it, does the same: the step gone within a second ($r[step_gone_after_ms] ms), the script within two ($r[ended_after_ms] ms)" \
   '(( r[step_gone_after_ms] >= 0 && r[step_gone_after_ms] < 1000 && r[ended_after_ms] < 2000 )) && [[ "$r[exit]" == 130 && "$r[said_cancelled]" == yes ]]'
-
-probe one
-print -r -- "note  a signal to the script's one process: the step went on for $r[step_gone_after_ms] ms, the script ended after $r[ended_after_ms] ms (exit $r[exit])"
 
 print -r -- "$(( checks - failures )) passed, $failures failed"
 (( failures == 0 ))

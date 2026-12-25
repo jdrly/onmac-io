@@ -85,16 +85,17 @@ jobs:
       - name: Fingerprint build environment
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            cmake --version
-            ccache --version
-          } | shasum -a 256)
-          echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
+          echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         uses: actions/cache@v4
         with:
@@ -108,6 +109,8 @@ jobs:
           path: ~/.cache/ql-on-mac/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        run: CCACHE_DIR="$HOME/.cache/ql-on-mac/ccache" ccache --zero-stats
       - name: Source & patch invariant tests
         run: zsh scripts/test-ql-native-source.zsh
       - name: Bundle packaging & zero-Wine data discovery sandbox tests
@@ -214,9 +217,33 @@ jobs:
           }
           OBJC
             clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
-            "$RUNNER_TEMP/metal_probe"
+            gpu=$("$RUNNER_TEMP/metal_probe")
+            shader_validation=1
+            [[ "$gpu" != *"Apple Paravirtual"* ]] || shader_validation=0
+            echo "METAL_SHADER_VALIDATION=$shader_validation" >> "$GITHUB_ENV"
+            echo "$gpu"
+            echo "MTL_SHADER_VALIDATION=$shader_validation (Apple Paravirtual renders blank under shader validation)"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          cat <<'SH' > "$RUNNER_TEMP/metal.sh"
+          metal_check() {
+            local label=$1 out=$2 log
+            local -a logs=()
+            shift 2
+            while [[ "$1" != -- ]]; do logs+=("$1"); shift; done
+            shift
+            env MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="$METAL_SHADER_VALIDATION" "$@" 2>&1 | tee "$out"
+            for log in "${logs[@]}"; do
+              test -s "$log"
+              if grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|command buffer error' "$log" \
+                | grep -viE '(API|Shader|GPU) Validation Enabled'; then
+                echo "$label: Metal validation errors in $log" >&2
+                return 1
+              fi
+            done
+            echo "Validation ($label): MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$METAL_SHADER_VALIDATION" | tee -a "$out"
+          }
+          SH
       - name: Ensure cmake, ninja, and ccache
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -227,19 +254,20 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            cmake --version
-            ccache --version
             echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-build-version
-          } | shasum -a 256)
-          echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
+          echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
@@ -247,7 +275,6 @@ jobs:
           path: |
             .ci-cache/ql-on-mac/mirrors
             .ci-cache/ql-on-mac/deps
-            .ci-cache/ql-on-mac/downloads
           key: deps-${{ steps.build.outputs.key }}
       - name: Cache compiler outputs
         if: needs.scope.outputs.launcher != 'true'
@@ -256,6 +283,9 @@ jobs:
           path: .ci-cache/ql-on-mac/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$XDG_CACHE_HOME/ql-on-mac/ccache" ccache --zero-stats
       - name: Source & patch invariant tests
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/test-ql-native-source.zsh
@@ -304,7 +334,8 @@ jobs:
           esac
           SCRIPT
           chmod +x "$qln_box/script"
-          QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
+          FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1 \
+            QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
             FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
             QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
             app/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
@@ -326,9 +357,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build SDL3 + ioquakezero (USE_METAL=1, arm64) and assemble signed QuakeLive.app
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
         run: zsh scripts/ql-native.zsh build
       - name: I verify incremental renderer API rebuilds and 4K offscreen startup with dummy SDL
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
         run: zsh scripts/test-ql-native-offscreen.zsh
       - name: Verify mtl_vk.h shim sync against upstream vk.h
         if: needs.scope.outputs.launcher != 'true'
@@ -363,33 +398,11 @@ jobs:
       - name: Off-screen 3D world render check (static VBO/IBO, sky, fog, dlights, depth ranges) + Metal validation
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 QLN_SYNTHETIC=1 \
-            zsh scripts/ql-native.zsh shot qlm_box ffa \
-            > "$RUNNER_TEMP/ql-native-shot-3d.out" 2>&1
-          rc=$?
-          set -e
-          if (( rc != 0 )); then
-            if grep -q '3D PNG mostly blank/black' "$RUNNER_TEMP/ql-native-shot-3d.out" && \
-               grep -q 'renderermtl: shutdown complete' work/logs/ql-native.log && \
-               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' work/logs/ql-native.log \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-              echo "Note: Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_DEBUG_LAYER=1 QLN_SYNTHETIC=1 \
-                zsh scripts/ql-native.zsh shot qlm_box ffa \
-                | tee "$RUNNER_TEMP/ql-native-shot-3d.out"
-            else
-              cat "$RUNNER_TEMP/ql-native-shot-3d.out"
-              exit "$rc"
-            fi
-          else
-            cat "$RUNNER_TEMP/ql-native-shot-3d.out"
-          fi
+          source "$RUNNER_TEMP/metal.sh"
+          metal_check shot "$RUNNER_TEMP/ql-native-shot-3d.out" work/logs/ql-native.log -- \
+            env QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh shot qlm_box ffa
           {
             echo "### Off-screen 3D world render (static VBO/IBO, sky, fog, dlights) + Metal validation"
-            echo "Validation env: \`$val_note\`"
             echo '```'
             cat "$RUNNER_TEMP/ql-native-shot-3d.out"
             echo '```'
@@ -397,33 +410,11 @@ jobs:
       - name: "Off-screen feature check (QL bloom, classic bloom, mirror, flare occlusion, MSAA 4x, greyscale/gamma, r_showtris, r_renderScale, capture)"
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 QLN_SYNTHETIC=1 \
-            zsh scripts/ql-native.zsh feature-check qlm_box ffa \
-            > "$RUNNER_TEMP/ql-native-features.out" 2>&1
-          rc=$?
-          set -e
-          if (( rc != 0 )); then
-            if grep -q 'PNG mostly blank/black' "$RUNNER_TEMP/ql-native-features.out" && \
-               grep -q 'renderermtl: shutdown complete' work/logs/ql-native.log && \
-               ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' work/logs/ql-native.log \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-              echo "Note: Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying feature-check with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_DEBUG_LAYER=1 QLN_SYNTHETIC=1 \
-                zsh scripts/ql-native.zsh feature-check qlm_box ffa \
-                | tee "$RUNNER_TEMP/ql-native-features.out"
-            else
-              cat "$RUNNER_TEMP/ql-native-features.out"
-              exit "$rc"
-            fi
-          else
-            cat "$RUNNER_TEMP/ql-native-features.out"
-          fi
+          source "$RUNNER_TEMP/metal.sh"
+          metal_check feature-check "$RUNNER_TEMP/ql-native-features.out" work/logs/ql-native.log -- \
+            env QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh feature-check qlm_box ffa
           {
             echo "### Off-screen feature check"
-            echo "Validation env: \`$val_note\`"
             echo '```'
             cat "$RUNNER_TEMP/ql-native-features.out"
             echo '```'
@@ -440,6 +431,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Explicit Darwin binary, bundle, codesign, and shared-bundle zero-leakage audit
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
         run: |
           bin="work/ql-native/QuakeLive.app/Contents/MacOS"
           shared_app="$RUNNER_TEMP/shared-bundle/QuakeLive.app"

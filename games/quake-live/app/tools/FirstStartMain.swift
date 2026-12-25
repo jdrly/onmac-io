@@ -688,28 +688,28 @@ enum FirstStartDrive {
         try? fh.close()
       }
       FileManager.default.createFile(atPath: partURL.path, contents: Data([1, 2, 3, 4]))
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("zero-filled preallocated pak00.pk3 + .part does not trigger clone", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       try? FileManager.default.removeItem(at: partURL)
       writeZip(pakURL, size: expectedSize, withEOCD: false)
       writeZip(binURL, size: 2048, withEOCD: true)
       FileManager.default.createFile(atPath: webURL.path, contents: Data([0x04, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04]))
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("pak00.pk3 missing ZIP EOCD (PK\\x05\\x06) does not trigger clone", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writeZip(pakURL, size: expectedSize, withEOCD: true)
       try? FileManager.default.removeItem(at: binURL)
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("missing baseq3/bin.pk3 does not trigger clone", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writeZip(binURL, size: 2048, withEOCD: false)
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("baseq3/bin.pk3 missing ZIP EOCD (PK\\x05\\x06) does not trigger clone", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writeZip(binURL, size: 2048, withEOCD: true)
       FileManager.default.createFile(atPath: binPartURL.path, contents: Data([1, 2, 3, 4]))
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("baseq3/.part temp file blocks clone even with valid ZIPs", !model.autoCloned && !model.using && model.phase == .depotGuide)
       check("activateWindow not called while waiting in depotGuide", activatedCount == 0)
 

@@ -858,15 +858,10 @@ run_offscreen() {
       +set gl_swapinterval 0 +set r_maxfps 0 \
       "$@" </dev/null >"$logfile" 2>&1
   ) &
-  local pid=$! waited=0
-  while kill -0 "$pid" 2>/dev/null; do
-    if (( waited++ >= limit * 2 )); then
-      kill -9 "$pid" 2>/dev/null || true
-      die "q2pro timed out after ${limit}s: $logfile"
-    fi
-    sleep 0.5
-  done
-  wait "$pid" || { tail -40 "$logfile" >&2; die "q2pro exited non-zero: $logfile"; }
+  local rc=0
+  wait_within "$limit" $! || rc=$?
+  (( rc != 124 )) || die "q2pro timed out after ${limit}s: $logfile"
+  (( rc == 0 )) || { tail -40 "$logfile" >&2; die "q2pro exited non-zero: $logfile"; }
 }
 
 verify_shot_output() {

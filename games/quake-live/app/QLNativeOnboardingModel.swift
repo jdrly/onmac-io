@@ -82,7 +82,7 @@ private final class QLNativeDepotWatcher {
   init(
     depotURLs: [URL],
     expectedPakSize: Int64,
-    stabilitySeconds: TimeInterval = 1.0,
+    stabilitySeconds: TimeInterval = LauncherWatchTiming.current.stability,
     onUpdate: @escaping @MainActor (QLNativeDepotSnapshot) -> Void
   ) {
     self.depotURLs = depotURLs
@@ -95,7 +95,7 @@ private final class QLNativeDepotWatcher {
     stop()
     armFileSystemWatches()
     poll()
-    pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+    pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.poll() }
     }
   }
