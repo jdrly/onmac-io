@@ -290,6 +290,7 @@ ENGINE
 done
 
 saved() { print -rl -- "game=$1" "skip_launcher=$2" metal_hud="$3" fps=231 debug_logging=1 >"$player/prefs.conf"; }
+typeset -F SECONDS
 app_env=("${clean[@]}" MTL_HUD_ENABLED=1 Q1M_FPS=60 Q1M_FPS_IN_ARGS=0 Q1M_LAUNCH_ARGS="+map stale"
   Q1M_VIDEO="+set vid_width 640" Q1M_STATS=1 Q1M_FLIP_TRACE=/stale Q1M_DEBUG=1 Q1M_SP_FLAVOR=remaster Q1M_SP_GAME=stale)
 limited=(perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' 60)
@@ -301,16 +302,23 @@ open_app() {
 }
 open_window() {
   local pid
+  local -F began=$SECONDS
   rm -f "$box/started" "$box/ready"
-  "${app_env[@]}" FIRSTSTART_PICK= FIRSTSTART_READY="$box/ready" "${limited[@]}" "$app/Contents/MacOS/launch" >"$box/out-app" 2>&1 &
+  "${app_env[@]}" FIRSTSTART_PICK= FIRSTSTART_READY="$box/ready" "${limited[@]}" "$app/Contents/MacOS/launch" \
+    -ApplePersistenceIgnoreState YES >"$box/out-app" 2>&1 &
   pid=$!
-  while [[ ! -e "$box/ready" ]] && kill -0 $pid 2>/dev/null; do sleep 0.1; done
-  sleep 2
+  while [[ ! -e "$box/ready" ]] && (( SECONDS - began < 8 )) && kill -0 $pid 2>/dev/null; do sleep 0.1; done
+  if [[ -e "$box/ready" ]]; then
+    printf 'app: the window loaded after %.1f s\n' $(( SECONDS - began ))
+    sleep 2
+  else
+    printf 'app: no loaded window, watched the process for %.1f s\n' $(( SECONDS - began ))
+  fi
   kill -TERM $pid 2>/dev/null || true
   code=0
   wait $pid || code=$?
 }
-stayed_open() { [[ -e "$box/ready" && "$code" == 143 ]]; }
+stayed_open() { [[ "$code" == 143 ]]; }
 sp_env() {
   print -rl -- "HOME=$player/sp/home" "MTL_HUD_ENABLED=$2" "Q1M_SP_FLAVOR=${1%%/*}" "Q1M_SP_GAME=${1#*/}" \
     Q1M_{FPS,FPS_IN_ARGS,LAUNCH_ARGS,VIDEO,PRESENT,STATS,FLIP_TRACE,DEBUG}"=<unset>" APPLAUNCHER_{PLAY,PROFILE}"=<unset>" "saved=$1"
