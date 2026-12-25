@@ -960,6 +960,7 @@ private struct LauncherDirectorOverlayView: View {
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.drawerRadius, style: .continuous)
+    let chip = RoundedRectangle(cornerRadius: LauncherShellMetrics.controlRadius, style: .continuous)
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 10) {
         Image(systemName: "film")
@@ -1015,13 +1016,13 @@ private struct LauncherDirectorOverlayView: View {
               .frame(maxWidth: .infinity)
               .frame(height: 30)
               .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(
+                chip.fill(
                   preset.selected
                     ? palette.buttonMid
                     : Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.08)
                 )
               )
-              .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+              .contentShape(chip)
           }
           .buttonStyle(.plain)
           .accessibilityAddTraits(preset.selected ? .isSelected : [])

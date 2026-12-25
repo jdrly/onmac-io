@@ -460,7 +460,7 @@ struct LauncherMenuControl: View {
     let available = isEnabled && enabled && options.contains(where: \.enabled)
     let hovering = hovered && available
     let selectedLabel = options.first(where: { $0.id == selectionID })?.label ?? selectionID
-    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.controlRadius, style: .continuous)
     let border = Color.white.opacity(contrast == .increased ? 0.4 : hovering ? 0.26 : 0.14)
     Button {
       navigation.settingsMenuID = id
@@ -522,7 +522,7 @@ struct LauncherSettingsMenuPanel: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.cardRadius, style: .continuous)
     let width = trigger.width >= 320 ? trigger.width : min(320, max(164, trigger.width, LauncherButtonWidthMeasurer.uniformWidth(
       for: menu.options.map { LauncherButtonMeasurement(label: $0.label, extraContentWidth: 48) }
     )))
@@ -572,7 +572,7 @@ struct LauncherSettingsMenuPanel: View {
   }
 
   private func row(_ option: LauncherMenuOption) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.controlInnerRadius, style: .continuous)
     let selected = option.id == menu.selectionID
     let tint = selected ? palette.toggleOn.opacity(0.34) : Color.clear
     return Button {
