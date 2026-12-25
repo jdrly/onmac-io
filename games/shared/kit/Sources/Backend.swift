@@ -127,7 +127,7 @@ enum BackendRunner {
       let stdout = Pipe(), stderr = Pipe()
       process.executableURL = executableURL
       process.arguments = arguments
-      process.environment = environment
+      if let environment { process.environment = environment }
       process.standardInput = FileHandle.nullDevice
       process.standardOutput = stdout
       process.standardError = stderr
