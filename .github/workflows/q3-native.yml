@@ -241,14 +241,17 @@ jobs:
   macos:
     needs: scope
     name: q3-metal macOS arm64 (Metal 3, mtlshadercheck, MAP_JIT, FirstStart & signed bundle)
-    runs-on: macos-26
+    runs-on: nomac
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
       Q3N_SWIFT6: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+        run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
       - name: Cache Sparkle
         uses: actions/cache@v4
         with:
@@ -304,7 +307,7 @@ jobs:
         run: |
           tools=$({
             set -e
-            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
@@ -320,14 +323,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/q3-metal/mirrors
-            ~/.cache/q3-metal/deps
+            .ci-cache/q3-metal/mirrors
+            .ci-cache/q3-metal/deps
           key: deps-${{ steps.build.outputs.key }}
       - name: Cache compiler outputs
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
-          path: ~/.cache/q3-metal/ccache
+          path: .ci-cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Source & bundle sandbox invariant tests
@@ -552,4 +555,4 @@ jobs:
           fi
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
-        run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --show-stats
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q3-metal/ccache" ccache --show-stats

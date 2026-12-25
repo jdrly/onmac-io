@@ -232,13 +232,16 @@ jobs:
   macos:
     needs: scope
     name: q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)
-    runs-on: macos-26
+    runs-on: nomac
     timeout-minutes: 40
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+        run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
       - name: Cache Sparkle
         uses: actions/cache@v4
         with:
@@ -285,7 +288,7 @@ jobs:
         run: |
           tools=$({
             set -e
-            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${OBJCXX:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${OBJCXXFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
@@ -305,17 +308,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/q4-metal/openq4.git
-            ~/.cache/q4-metal/tarballs
-            ~/.cache/q4-metal/deps
-            ~/.cache/q4-metal/pure-compat
+            .ci-cache/q4-metal/openq4.git
+            .ci-cache/q4-metal/tarballs
+            .ci-cache/q4-metal/deps
+            .ci-cache/q4-metal/pure-compat
           key: deps-${{ steps.build.outputs.key }}
           restore-keys: deps-${{ steps.build.outputs.env }}-
       - name: Cache compiler outputs
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
-          path: ~/.cache/q4-metal/ccache
+          path: .ci-cache/q4-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: |
             ccache-${{ steps.build.outputs.key }}-
@@ -392,4 +395,4 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
-        run: CCACHE_DIR="$HOME/.cache/q4-metal/ccache" ccache --show-stats
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q4-metal/ccache" ccache --show-stats

@@ -341,7 +341,7 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `scripts/test-q2-metal-bundle.zsh` | Sandboxed `Q2PROMetal.app` & `Quake II Native.app` bundle, `FirstStart`/feed/`applauncher` handover, release-identity validation, `quakeonmac.cfg` parity vs `scripts/q2.zsh`, `pak_complete`, `source`/`use`/`import extras`/`check folder`/`remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `Q2M_SRC` guard, `ab --parse-dir`, and `work/q2` SHA-256 isolation tests |
 | `scripts/check-q2m-forks.zsh` | Tier C upstream SHA-256 verification and `q2m_gl.h` vs upstream `gl.h` alignment |
 | `scripts/check-q2m-shaders.zsh` | Static MSL/uniform/FC/GLS audit, 3-tier manifest uniqueness checks, and `--keys` soak log verification |
-| `.github/workflows/q2-metal.yml` | `linux` (`ubuntu-latest`) and `macos` (`macos-26` arm64) CI |
+| `.github/workflows/q2-metal.yml` | `linux` (`ubuntu-latest`) and `macos` (`nomac` arm64) CI |
 
 ## Directional audio on macOS
 
@@ -625,12 +625,12 @@ was part of this test.
 | `timedemo q2demo1` + `soak` + `shot`/`fog`/`entity`/`feature-check` (Linux null) | Passed | Linux (x86-64) | `timedemo`: 631 frames (`draws>=34910`, `strict-core 9/9`, `invalid=0`); `soak` (incl. `gl_brightskin` toggle): `inits=21 shutdowns=21 invalid=0`, `all-tiers` 0 unknown keys (`>=37`); `shot` (`demo1`/`demo2`), `fog-check`, `entity-check`, `bot-check`, `feature-check` (`3840x2160_byte_identical=1`) all green |
 | Slice #10–#11 FirstStart + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, `macOS 27.2.1 arm64`) | `app/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`27/27`, `MTL_DEBUG_LAYER=1`); `install` checkout + `shared` + `app` (`Quake II Native.app`) bundles all pass `codesign --verify --deep --strict`, `audit_bundle` (0 host paths, 0 GL/Vulkan/glmt/SDL2, `FirstStart` allowlist, 0 `XPCServices`, all `Frameworks/` Mach-Os signed, `Assets.car` + `AppIcon.icns`, all 8 licences), `release_check` + `release_verify_signed`; `FirstStart --check-updates` exits `2` (`no feed`); bundled `FirstStart` `--drive watch` + `play` with bundled `q2-metal.zsh` green; `Contents/MacOS/launch` -> `q2pro` off-screen demo smoke green (`pso core=166 ms=9.28 archive=hit`, `threads=0 invalid=0`); `shot demo1`, `feature-check demo1` (7/7), `restart-test 20` (`drift=0.00%`), `MTLBinaryArchive` (`off=641.86ms`, `cold=215.23ms`, `warm=18.70ms`, `corrupt`/`stale` recovered) |
 | Slice #12 bright-skin + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`) | `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`28/28` incl. `entity_brightskin`, `MTL_DEBUG_LAYER=1`, `pso_after_frame1=0`, `invalid=0`); `shot demo1` (`1280x720`), `entity-check demo1` (`1280x720`, `shadow_draws=28`), `feature-check demo1` (7/7, `p3_mae=0.0000/255`, `3840x2160_byte_identical=1`), `restart-test 20` (`drift=0.00%`); `app/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `install` + `audit_bundle` + `codesign --verify --deep --strict` valid on disk (0 host paths, 0 GL/Vulkan/glmt/SDL2) |
-| GitHub Actions (`ubuntu-latest` + `macos-26`) | Automated | GitHub Actions | Workflow `.github/workflows/q2-metal.yml` runs the Linux null-backend and macOS arm64 native Metal suites |
+| GitHub Actions (`ubuntu-latest` + `nomac`) | Automated | GitHub Actions | Workflow `.github/workflows/q2-metal.yml` runs the Linux null-backend and macOS arm64 native Metal suites |
 | Live interactive Mac display test, FirstStart UI & 4K A/B | Manual | Apple Silicon Mac | Opening `Q2PROMetal.app`, Steam console depot guide (`download_depot 2320 2321`), auto-import, Option-open, Skip-launcher, `CAMetalLayer` / `async` presenter / Game Mode / Direct scanout / 4K A/B (see runbook below) |
 
 ## Live Mac Verification Runbook (Interactive Display)
 
-All headless off-screen and bundle/signing/linkage gates are automated in Linux + `macos-26` CI. Run the interactive display checks below on an Apple Silicon Mac with a live display from `games/quake2/`:
+All headless off-screen and bundle/signing/linkage gates are automated in Linux + `nomac` CI. Run the interactive display checks below on an Apple Silicon Mac with a live display from `games/quake2/`:
 
 ### 1. Build `Q2PROMetal.app`
 
