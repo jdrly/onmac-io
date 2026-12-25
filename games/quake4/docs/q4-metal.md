@@ -717,7 +717,11 @@ A separate `Q4M_PROFILE=1` pressure run recorded median build, encode and commit
 
 ## CI and real-Mac Metal 3 verification
 
-`.github/workflows/q4-metal.yml` runs two required jobs (`q4mtl Linux (null backend + audits)` and `q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)`) while preserving the fast `launcher-bundle` path on launcher-only pull requests.
+`.github/workflows/q4-metal.yml` runs four required jobs while preserving the fast `launcher-bundle` path on launcher-only pull requests:
+
+- `q4mtl Linux (null backend + audits)`: build, audit, smoke, and every OS-independent suite (patches, shaders, config, gltypes, protocol unit tests, full bundle sandbox).
+- `q4mtl Linux (protocol 285 e2e)` and `q4mtl Linux (protocol 285 auto-download e2e)`: complementary halves of `client-e2e` (`--skip 12` and `--only 12`). Clients run concurrently, one per CPU; scenarios that measure tick rates hold two CPUs per client. Pass `--jobs 1` to run them one at a time.
+- `q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)`: launcher, Metal 3 build, audit, shadercheck, smoke, shot, `test-q4-native-bundle.zsh --platform` (compiled `launch` stand-in and collect-logs on macOS tools), `bundle`, and `release_check`.
 
 - **Caching (`actions/cache@v4`):** caches the pinned `openQ4` mirror (`~/.cache/q4-metal/openq4.git`), tarballs and Meson subproject wraps (`~/.cache/q4-metal/tarballs`), built SDL3/OpenAL Soft installs (`~/.cache/q4-metal/deps`), pure-compat paks (`~/.cache/q4-metal/pure-compat`), `ccache` (`~/.cache/q4-metal/ccache`), and `Sparkle` (`games/shared/.cache`). Keys hash runner OS/arch, compiler/CMake/Ninja/Meson/ccache/Xcode/SDK versions, environment flags, pins/scripts/patches/workflow/`meson.build` trees, and (for `ccache`) the `games/quake4/q4mtl` tree.
 - **Linux GCC 15 OpenAL Soft build:** OpenAL Soft 1.25.2 disables CMake C++20 module scanning (`CMAKE_CXX_SCAN_FOR_MODULES=OFF`, `CMAKE_CXX_MODULE_STD=OFF`, `ALSOFT_ENABLE_MODULES=OFF`) and relaxes `-Werror=undef` strictly inside the unpacked OpenAL Soft tarball so GCC 15 builds cleanly without weakening any `q4mtl` compiler warnings.

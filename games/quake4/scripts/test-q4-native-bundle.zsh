@@ -5,6 +5,12 @@ repo="${here:h}"
 src_work="${Q4M_WORK:-$repo/work/q4m}"
 unset Q4M_BUNDLE Q4M_APP Q4M_DATA Q4M_HOME Q4M_STORE Q4M_WORK Q4M_FEED_URL Q4M_ED_PUBLIC_KEY Q4M_APP_VERSION Q4M_EXTRA_BOTTLES Q4M_STEAM_DEPOT Q4M_IMPORT_CONFIG Q4M_SPARKLE Q4M_SIGN_IDENTITY Q4M_ENTITLEMENTS Q4M_FIRSTSTART QL_LOGS QL_DOWNLOADS QOM_LOGS QOM_ROOT QOM_SHARED
 
+platform_only=0
+if [[ "${1:-}" == --platform ]]; then
+  platform_only=1
+  shift
+fi
+
 box="${1:-${TMPDIR:-/tmp}/q4-native-bundle-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -29,10 +35,25 @@ for t in python3 perl shasum; do
   printf '#!/bin/sh\necho "$0 $*" >>"%s"\nexit 97\n' "$box/forbidden-tools.calls" >"$box/no-script-deps/$t"
   chmod +x "$box/no-script-deps/$t"
 done
+
+mkdir -p "$box/launch-cache"
+cat >"$box/launch-cache/cc" <<SH
+#!/bin/sh
+out= prev= key=
+for arg in "\$@"; do
+  if [ "\$prev" = -o ]; then out=\$arg; else key="\$key \$arg"; fi
+  prev=\$arg
+done
+cached="$box/launch-cache/\$(printf %s "\$key" | cksum | tr ' ' -)"
+[ -x "\$cached" ] || "$(command -v cc)" "\$@" && { [ -x "\$cached" ] || cp "\$out" "\$cached"; } && cp "\$cached" "\$out"
+SH
+chmod +x "$box/launch-cache/cc"
+export PATH="$box/launch-cache:$PATH"
 RUNTIME_PATH="$box/no-script-deps:$PATH"
 
 q() { PATH="$RUNTIME_PATH" "$here/q4-metal.zsh" "$@" 2>&1; }
-value() { q source | sed -n "s/^$1=//p"; }
+snap() { state="$(q source)"; }
+value() { print -r -- "$state" | sed -n "s/^$1=//p"; }
 
 checks=0 failures=0
 ok() {
@@ -66,8 +87,6 @@ verify_scopes() (
   git -c user.name=test -c user.email=test@example.invalid commit -qm mixed
   GIT_DIR="$PWD/.git" "$here/q4-metal.zsh" verify --scope auto --base HEAD~1 --dry-run
 )
-is "auto verification combines touched scopes" "$(verify_scopes)" "[q4-metal] verify scopes: bundle ui renderer net"
-
 make_zip() {
   local f=$1
   mkdir -p "${f:h}"
@@ -88,11 +107,15 @@ make_core_paks() {
   done
 }
 
+test_prefs() {
+is "auto verification combines touched scopes" "$(verify_scopes)" "[q4-metal] verify scopes: bundle ui renderer net"
+
 is "default pref fps is 240" "$(q prefs get fps)" "240"
 is "default pref metal_hud is 0" "$(q prefs get metal_hud)" "0"
 is "default pref skip_launcher is 0" "$(q prefs get skip_launcher)" "0"
 is "default pref debug_logging is 0" "$(q prefs get debug_logging)" "0"
 ok "prefs set metal_hud=1 fps=uncapped skip_launcher=1 debug_logging=1" q prefs set metal_hud=1 fps=uncapped skip_launcher=1 debug_logging=1
+snap
 is "saved pref fps=uncapped" "$(value pref_fps)" "uncapped"
 is "saved pref metal_hud=1" "$(value pref_metal_hud)" "1"
 is "saved pref skip_launcher=1" "$(value pref_skip_launcher)" "1"
@@ -175,7 +198,9 @@ ok "managed-only autoexec.cfg is removed completely during automatic cleanup" ev
   q prefs get >/dev/null &&
   [[ ! -e "$preset_home/baseoq4/autoexec.cfg" ]]'
 rm -rf "$preset_home/baseoq4"
+}
 
+test_app() {
 app="$QL_WORK/q4m/Quake 4 Native.app"
 ok "checkout bundle-dry succeeds without FirstStart" env Q4M_FIRSTSTART=0 "$here/q4-metal.zsh" bundle-dry "$app"
 conf="$app/Contents/Resources/launcher.conf"
@@ -214,33 +239,47 @@ start_app() {
 
 out=$(start_app "$app"); code=$?
 ok "missing q4base/pak001.pk4 refuses start with alert" eval '(( code == 1 )) && has "$out" "q4base/pak001.pk4"'
+}
 
 appbundle_root="$HOME/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content/app_2210"
+
+seed_depot() {
+  make_core_paks "$appbundle_root/depot_2211/q4base" 1
+  make_zip "$appbundle_root/depot_2213/q4base/zpak_english.pk4"
+}
+
+test_depot() {
+snap
 is "no depot initially: depot=absent" "$(value depot)" "absent"
 is "no bottle initially: steam=absent" "$(value steam)" "absent"
 is "ready=0 initially" "$(value ready)" "0"
 
 mkdir -p "$appbundle_root/depot_2211/q4base"
 printf '\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' >"$appbundle_root/depot_2211/q4base/pak001.pk4"
+snap
 is "zero-filled pak001.pk4 reports depot=downloading" "$(value depot)" "downloading"
 is "zero-filled pak001.pk4 reports depot_core_paks=0" "$(value depot_core_paks)" "0"
 ok "incomplete depot refuses use depot" eval '! q use depot'
 
 make_core_paks "$appbundle_root/depot_2211/q4base" 1
 make_zip "$appbundle_root/depot_2213/q4base/zpak_english_01.pk4"
+snap
 is "core paks + numbered patch only reports depot_core_paks=22" "$(value depot_core_paks)" "22"
 is "numbered patch alone reports depot_lang_pak=0" "$(value depot_lang_pak)" "0"
 ok "missing base language archive refuses use depot without --no-lang" eval '! q use depot'
 
 make_zip "$appbundle_root/depot_2213/q4base/zpak_english.pk4"
 printf 'partial' >"$appbundle_root/depot_2213/q4base/zpak_english.pk4.part"
+snap
 is ".part temp file forces depot=downloading" "$(value depot)" "downloading"
 rm -f "$appbundle_root/depot_2213/q4base/zpak_english.pk4.part"
 
 make_zip "$appbundle_root/depot_2211/q4base/pak0.pk4"
+snap
 is "complete split depot_2211 + depot_2213 reports depot=found" "$(value depot)" "found"
 is "resolved depot_dir prefers Steam.AppBundle path" "$(value depot_dir)" "$appbundle_root"
 ok "use depot merges depot_2211 + depot_2213 into store" q use depot
+snap
 is "ready=1 after use depot" "$(value ready)" "1"
 is "source=depot after use depot" "$(value source)" "depot"
 is "data_lang_pak=1 after use depot" "$(value data_lang_pak)" "1"
@@ -249,7 +288,9 @@ ok "merged q4base has lowercased pak001.pk4, pak022.pk4, zpak_english.pk4 and ex
      -f "$QL_WORK/q4m/data/depot/q4base/pak022.pk4" &&
      -f "$QL_WORK/q4m/data/depot/q4base/zpak_english.pk4" &&
      ! -e "$QL_WORK/q4m/data/depot/q4base/pak0.pk4" ]]'
+}
 
+test_launch() {
 rm -f "$QL_WORK/q4m/logs/q4-metal.log"
 out=$(start_app "$app" "Q4M_LAUNCH_ARGS=+set com_maxfps 240" "MTL_HUD_ENABLED=1"); code=$?
 is "applauncher launches stand-in with exit 0" "$code" "0"
@@ -260,24 +301,30 @@ ok "applauncher passes cvar:r_renderApi=metal" has "$log_out" "cvar:r_renderApi=
 ok "applauncher passes cvar:r_fullscreen=1" has "$log_out" "cvar:r_fullscreen=1"
 ok "applauncher passes cvar:r_mode=-2" has "$log_out" "cvar:r_mode=-2"
 ok "applauncher passes cvar:r_swapInterval=0" has "$log_out" "cvar:r_swapInterval=0"
+}
 
+test_import() {
 co_q4="$HOME/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Quake 4"
 make_core_paks "$co_q4/q4base" 0
 make_zip "$co_q4/q4base/zpak_english.pk4"
 printf 'seta sensitivity "2.5"\n' >"$co_q4/q4base/Quake4Config.cfg"
+snap
 is "CrossOver bottle detected: steam=found" "$(value steam)" "found"
 is "CrossOver bottle label" "$(value bottle_source)" "CrossOver (Steam)"
 is "detected_config_dir points at CrossOver q4base" "$(value detected_config_dir)" "$co_q4/q4base"
 is "home_config_present stays no before explicit import" "$(value home_config_present)" "no"
 ok "use steam imports from CrossOver without auto-importing config" q use steam
+snap
 is "home_config_present still no after use steam" "$(value home_config_present)" "no"
 is "home_config_dir points to baseoq4" "$(value home_config_dir)" "$QL_WORK/q4m/home/baseoq4"
 ok "explicit import-config copies Quake4Config.cfg" q import-config "$co_q4/q4base"
+snap
 is "home_config_present is yes after import-config" "$(value home_config_present)" "yes"
 is "imported_config_from recorded" "$(value imported_config_from)" "$co_q4/q4base"
 
 mkdir -p "$co_q4/q4max"
 printf 'seta cg_simpleItems "1"\n' >"$co_q4/q4max/Quake4Config.cfg"
+snap
 is "config discovery prefers q4max over q4base when both exist" "$(value detected_config_dir)" "$co_q4/q4max"
 rm -rf "$co_q4/q4max"
 
@@ -358,6 +405,7 @@ make_core_paks "$manual/q4base" 0
 make_zip "$manual/q4base/zpak_english.pk4"
 ok "check folder accepts valid retail folder" eval 'q check folder "$manual" | grep -Fx "folder_state=ok"'
 ok "use folder imports manual folder" q use folder "$manual"
+snap
 is "source=folder after use folder" "$(value source)" "folder"
 mkdir -p "$QL_WORK/q4m/data/imported/q4max"
 make_zip "$QL_WORK/q4m/data/imported/q4max/zz-q4max-media-082.pk4"
@@ -374,9 +422,10 @@ ok "use folder imports sibling q4max/*.pk4 and accounts for mod bytes in import_
 starter_clean="$box/starter clean/baseoq4"
 ok "Starter Config works on a clean home with all 38 cvars (including ui_showGun 1) and zero python3/perl/shasum" eval '
   Q4M_HOME="${starter_clean:h}" q apply-defaults &&
-  [[ "$(Q4M_HOME="${starter_clean:h}" q source | sed -n "s/^starter_config_applied=//p")" == 1 ]] &&
-  [[ "$(Q4M_HOME="${starter_clean:h}" q source | sed -n "s/^home_config_present=//p")" == yes ]] &&
-  [[ -z "$(Q4M_HOME="${starter_clean:h}" q source | sed -n "s/^imported_config_from=//p")" ]] &&
+  state="$(Q4M_HOME="${starter_clean:h}" q source)" &&
+  [[ "$(value starter_config_applied)" == 1 ]] &&
+  [[ "$(value home_config_present)" == yes ]] &&
+  [[ -z "$(value imported_config_from)" ]] &&
   [[ "$(q prefs get fps)" == 240 ]] &&
   grep -qxF '\''seta g_fov "105"'\'' "$starter_clean/openQ4Config.cfg" &&
   grep -qxF '\''seta g_viewKick "0"'\'' "$starter_clean/openQ4Config.cfg" &&
@@ -480,6 +529,7 @@ ok "Starter Config backs up existing configs with collision suffixes, preserves 
   cmp "$box/starter-orig-openQ4Config.cfg" "$starter_backup-1/openQ4Config.cfg" &&
   cmp "$box/starter-orig-autoexec.cfg" "$starter_backup-1/autoexec.cfg" &&
   [[ "$(q prefs get fps)" == 240 ]] &&
+  snap &&
   [[ "$(value starter_config_applied)" == 1 ]] &&
   [[ -z "$(value imported_config_from)" ]] &&
   PATH="$box/fixed-date:$RUNTIME_PATH" "$here/q4-metal.zsh" apply-defaults >/dev/null 2>&1 &&
@@ -506,11 +556,14 @@ ok "Starter Config backs up existing configs with collision suffixes, preserves 
 
 ok "import-config after Starter Config clears starter_config_applied" eval '
   q import-config "$co_q4/q4base" &&
+  snap &&
   [[ "$(value starter_config_applied)" == 0 ]] &&
   [[ "$(value imported_config_from)" == "$co_q4/q4base" ]]'
 
 ok "FirstStart backend commands invoked zero python3, perl, or shasum" eval '[[ ! -s "$box/forbidden-tools.calls" ]]'
+}
 
+test_release_layout() {
 ok "release_check --dry passes" zsh "$repo/scripts/release/quake4-native.zsh" release_check --dry
 
 rel_app="$box/Quake 4 Native.app"
@@ -557,7 +610,9 @@ rm -f "$mut/Contents/Resources/source/applauncher/applauncher.c"
 ok "release_check catches missing Contents/Resources/source/applauncher/applauncher.c" eval '
   out=$(zsh -fc "ROOT=\"$repo\"; source \"$repo/scripts/release/quake4-native.zsh\"; _q4n_check_bundle_common \"$mut\" 1")
   [[ "$out" == *"applauncher.c"* ]]'
+}
 
+test_collect_logs() {
 cl_box="$box/collect sandbox"
 cl_logs="$cl_box/logs"
 cl_home="$cl_box/home"
@@ -773,7 +828,9 @@ cl_fb_zip=$(PATH="$RUNTIME_PATH" Q4M_WORK="$cl_work" Q4M_HOME="$cl_home" Q4M_LOG
   "$here/q4-metal.zsh" collect-logs "$cl_box/blocked-dest")
 ok "collect-logs falls back to Q4M_LOGS when destination is not writable" eval '
   [[ -f "$cl_fb_zip" && "${cl_fb_zip:h}" == "$cl_logs" ]]'
+}
 
+test_collect_limits() {
 cl_big_logs="$cl_box/big-logs"
 mkdir -p "$cl_big_logs"
 {
@@ -812,6 +869,7 @@ ok "q4m_collect_leak_check fails closed on unredacted IPv6, Steam3, space-form s
     print -r -- "IPv6:IP [U:1:STEAMID] seta net_serverRemoteConsolePassword REDACTED seta cdkey REDACTED MAC-ADDRESS PLAYER entered" >"$d/clean.txt"
     q4m_collect_leak_check "$d/clean.txt" "$d/empty" "$d/empty" "$d/empty" "" "$d/plong" "$d/empty" 1
   '\'''
+}
 
 test_paravirtual_ci_gpu() (
   set -euo pipefail
@@ -831,12 +889,10 @@ test_paravirtual_ci_gpu() (
   ! q4m_is_paravirtual_ci_gpu "$ci_vm_metal3" true
   ! q4m_is_paravirtual_ci_gpu "$ci_unknown_vm" true
 )
-ok "q4m_is_paravirtual_ci_gpu classifies hosted VM paravirtual GPU and fails closed on real Apple Silicon" test_paravirtual_ci_gpu
-
 test_mac_verify_guards() (
   set -euo pipefail
   eval "$(sed -n '/^q4m_check_mac_verify_guards()/,/^}/p' "$here/q4-metal.zsh")"
-  local lock_file="$lk_dir/capture.lock"
+  local lock_file="$box/capture.lock"
   rm -f "$lock_file"
   export Q4M_MEDIA_LOCK="$lock_file"
   local clean_ps busy
@@ -857,10 +913,31 @@ test_mac_verify_guards() (
   Q4M_VERIFY_MAC_ALLOW_BUSY=1 q4m_check_mac_verify_guards "$clean_ps"
   rm -f "$lock_file"
 )
+test_guards() {
+ok "q4m_is_paravirtual_ci_gpu classifies hosted VM paravirtual GPU and fails closed on real Apple Silicon" test_paravirtual_ci_gpu
 ok "q4m_check_mac_verify_guards blocks running games, Media Creation tools, and capture locks" test_mac_verify_guards
 
 if [[ "$(uname -s)" == Linux ]]; then
   ok "verify-mac fails closed on Linux" eval '! "$here/q4-metal.zsh" verify-mac --dry-run >/dev/null 2>&1'
+fi
+}
+
+if (( platform_only )); then
+  test_app
+  seed_depot
+  ok "use depot merges depot_2211 + depot_2213 into store" q use depot
+  test_launch
+  test_collect_logs
+else
+  test_prefs
+  test_app
+  test_depot
+  test_launch
+  test_import
+  test_release_layout
+  test_collect_logs
+  test_collect_limits
+  test_guards
 fi
 
 print -r -- "$checks checks, $failures failures"

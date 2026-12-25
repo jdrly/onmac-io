@@ -4,6 +4,11 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -21,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import zipfile
 from pathlib import Path
 from typing import Any, Optional
@@ -52,6 +58,49 @@ from tools.q4proto.q4proto_proxy import (
 
 PROTOCOL_243 = (2 << 16) | 43
 PROTOCOL_241 = (2 << 16) | 41
+TICK_SENSITIVE_SLOTS = 2
+SHARED_CPU_TIMEOUT_SCALE = 3
+
+
+class ClientSlots:
+    def __init__(self, total: int) -> None:
+        self.total = total
+        self._free = total
+        self._waiting: deque[object] = deque()
+        self._changed = threading.Condition()
+
+    @contextmanager
+    def hold(self, slots: int) -> Iterator[None]:
+        slots = min(slots, self.total)
+        if slots == 0:
+            yield
+            return
+        ticket = object()
+        with self._changed:
+            self._waiting.append(ticket)
+            self._changed.wait_for(lambda: self._waiting[0] is ticket and self._free >= slots)
+            self._waiting.popleft()
+            self._free -= slots
+            self._changed.notify_all()
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._free += slots
+                self._changed.notify_all()
+
+
+CLIENT_SLOTS = ClientSlots(os.cpu_count() or 1)
+
+
+def run_concurrently(tasks: list[Callable[[], None]]) -> None:
+    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+        futures = [pool.submit(task) for task in tasks]
+    errors = [error for error in (future.exception() for future in futures) if error is not None]
+    for error in errors[1:]:
+        traceback.print_exception(type(error), error, error.__traceback__)
+    if errors:
+        raise errors[0]
 
 
 def md5_block_checksum(data: bytes) -> int:
@@ -79,7 +128,7 @@ def probe_retail_decl_checksum(
 ) -> tuple[int, int]:
     save_dir = tmp / f"probe-{tag}"
     write_cfg(save_dir, f"probe_{tag}.cfg", ["openq4_retailDeclChecksum", "quit"])
-    extra_cvars = {"net_master0": "127.0.0.1:1", "net_retailMaster": ""}
+    extra_cvars = {"net_master0": "127.0.0.1:1", "net_retailMaster": "", "ui_retained": "0"}
     if fs_game:
         extra_cvars["net_clientRetail285"] = "1"
         extra_cvars["fs_game"] = fs_game
@@ -312,6 +361,10 @@ def write_cfg(save_dir: Path, cfg_name: str, lines: list[str], subdirs: tuple[st
         (d / cfg_name).write_text(content, encoding="utf-8")
 
 
+def read_console(save_dir: Path) -> str:
+    return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in save_dir.rglob("qconsole.log"))
+
+
 def run_client_until(
     cmd: list[str],
     cwd: Path,
@@ -320,34 +373,43 @@ def run_client_until(
     predicate: Any,
     timeout_secs: float = 25.0,
     expect_self_exit: bool = False,
+    slots: int = 1,
 ) -> tuple[Optional[int], str]:
+    timeout_secs *= SHARED_CPU_TIMEOUT_SCALE
     err_path = log_path.with_suffix(".err")
+    runtime_dir = log_path.with_suffix(".run")
+    runtime_dir.mkdir(mode=0o700, exist_ok=True)
+    env = {**env, "XDG_RUNTIME_DIR": str(runtime_dir)}
 
     def read_combined() -> str:
         out_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
         err_text = err_path.read_text(encoding="utf-8", errors="replace") if err_path.exists() else ""
         return f"{out_text}\n{err_text}" if err_text else out_text
 
-    with log_path.open("w", encoding="utf-8") as log_out, err_path.open("w", encoding="utf-8") as err_out:
+    with CLIENT_SLOTS.hold(slots), log_path.open("w", encoding="utf-8") as log_out, err_path.open("w", encoding="utf-8") as err_out:
         proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log_out, stderr=err_out)
         deadline = time.monotonic() + timeout_secs
         matched = False
         try:
+            if expect_self_exit:
+                try:
+                    proc.wait(timeout=timeout_secs)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                return proc.returncode, read_combined()
             while time.monotonic() < deadline:
                 text = read_combined()
-                if not expect_self_exit and predicate(text):
+                if predicate(text):
                     matched = True
                     break
                 if proc.poll() is not None:
                     break
-                time.sleep(0.1)
-            if expect_self_exit:
-                if proc.poll() is None:
-                    proc.terminate()
-                    proc.wait(timeout=5)
-                rc = proc.returncode
-                text = read_combined()
-                return rc, text
+                time.sleep(0.02)
             if proc.poll() is not None and not matched:
                 text = read_combined()
                 if predicate(text):
@@ -374,13 +436,13 @@ def run_client_until(
 
 
 def start_mock_285_thread(server: MockServer285) -> threading.Thread:
-    t = threading.Thread(target=server.serve, kwargs={"idle_timeout": 30.0}, daemon=True)
+    t = threading.Thread(target=server.serve, daemon=True)
     t.start()
     return t
 
 
 def start_proxy_thread(proxy: Q4ProtoUDPProxy) -> threading.Thread:
-    t = threading.Thread(target=proxy.serve, kwargs={"idle_timeout": 30.0}, daemon=True)
+    t = threading.Thread(target=proxy.serve, daemon=True)
     t.start()
     return t
 
@@ -913,14 +975,14 @@ def scenario_4_pure_disk_gamepak_and_rejections(
             base_dir,
             save_nodll,
             "e2e_s4_nodll.cfg",
-            {"net_master0": "127.0.0.1:1", "net_retailMaster": ""},
+            {"net_master0": "127.0.0.1:1", "net_retailMaster": "", "logFile": "2"},
         )
         _rc, log_nodll = run_client_until(
             cmd_nodll,
             build_dir,
             make_client_env(deps_dir),
             tmp / "s4-nodll.log",
-            lambda t: "MessageBox: Missing Mod Game Pak - " in t,
+            lambda _t: "MessageBox: Missing Mod Game Pak - " in read_console(save_nodll),
             timeout_secs=20.0,
         )
         assert "requires OS-0 Windows game pak 0x12345678" in log_nodll, f"missing PURE_NODLL log:\n{log_nodll[-2000:]}"
@@ -950,14 +1012,14 @@ def scenario_4_pure_disk_gamepak_and_rejections(
             base_dir,
             save_missing,
             "e2e_s4_missing.cfg",
-            {"net_master0": "127.0.0.1:1", "net_retailMaster": ""},
+            {"net_master0": "127.0.0.1:1", "net_retailMaster": "", "logFile": "2"},
         )
         _rc, log_missing = run_client_until(
             cmd_missing,
             build_dir,
             make_client_env(deps_dir),
             tmp / "s4-missing.log",
-            lambda t: "MessageBox: Missing Required Files - " in t,
+            lambda _t: "MessageBox: Missing Required Files - " in read_console(save_missing),
             timeout_secs=20.0,
         )
         assert "requires missing paks: q4base/pak999.pk4(0x0badf00d)" in log_missing, (
@@ -1010,14 +1072,14 @@ def scenario_5_openq4_243_and_refusal(
         save_241 = tmp / "s4-241"
         write_cfg(save_241, "e2e_241.cfg", [f"connect 127.0.0.1:{srv_241.address[1]}"])
         cmd_241 = build_client_cmd(
-            client_bin, fixture_dir, save_241, "e2e_241.cfg", {"net_master0": "127.0.0.1:1", "net_retailMaster": ""}
+            client_bin, fixture_dir, save_241, "e2e_241.cfg", {"net_master0": "127.0.0.1:1", "net_retailMaster": "", "logFile": "2"}
         )
         _rc, log_241 = run_client_until(
             cmd_241,
             build_dir,
             make_client_env(deps_dir),
             tmp / "s4-241.log",
-            lambda t: "uses protocol 2.41, expected 2.43 - connection refused" in t,
+            lambda _t: "uses protocol 2.41, expected 2.43 - connection refused" in read_console(save_241),
             timeout_secs=15.0,
         )
         cn_241 = [e for e in srv_241.events if e["command"].lower() == "connect"]
@@ -1228,6 +1290,7 @@ def scenario_7_runtime_tick_rates_90_and_240(
                 lambda _t: False,
                 timeout_secs=30.0,
                 expect_self_exit=True,
+                slots=TICK_SENSITIVE_SLOTS,
             )
             assert rc == 0, f"{tag} exited {rc}:\n{log[-2000:]}"
         finally:
@@ -1348,6 +1411,7 @@ def scenario_7_runtime_tick_rates_90_and_240(
             lambda _t: False,
             timeout_secs=30.0,
             expect_self_exit=True,
+            slots=TICK_SENSITIVE_SLOTS,
         )
         assert rc_sw == 0, f"s7-switch exited {rc_sw}:\n{log_sw[-2000:]}"
     finally:
@@ -1377,13 +1441,18 @@ def scenario_7_runtime_tick_rates_90_and_240(
     )
 
 
+_FIXED_PORTS = iter(random.sample(range(20000, 28000), 8000))
+
+
 def _alloc_free_udp_port() -> int:
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-    finally:
-        sock.close()
+    for port in _FIXED_PORTS:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        return port
+    raise RuntimeError("no free UDP port in 20000-27999")
 
 
 def _llab_decl_entries() -> dict[str, bytes]:
@@ -1655,7 +1724,7 @@ def scenario_8_live_game_soak_60_90_240(
 
         srv_log_path = tmp / f"s8-srv-{si_fps}.log"
         srv_err_path = srv_log_path.with_suffix(".err")
-        with srv_log_path.open("w", encoding="utf-8") as srv_out, srv_err_path.open("w", encoding="utf-8") as srv_err:
+        with CLIENT_SLOTS.hold(TICK_SENSITIVE_SLOTS), srv_log_path.open("w", encoding="utf-8") as srv_out, srv_err_path.open("w", encoding="utf-8") as srv_err:
             srv_proc = subprocess.Popen(srv_cmd, cwd=build_dir, env=env, stdout=srv_out, stderr=srv_err)
             try:
                 ready_deadline = time.monotonic() + 20.0
@@ -1701,6 +1770,7 @@ def scenario_8_live_game_soak_60_90_240(
                     lambda _t: False,
                     timeout_secs=25.0,
                     expect_self_exit=True,
+                    slots=0,
                 )
 
                 try:
@@ -1897,6 +1967,7 @@ def scenario_9_full_live_retail285_session(
             lambda _t: False,
             timeout_secs=45.0,
             expect_self_exit=True,
+            slots=TICK_SENSITIVE_SLOTS,
         )
         assert rc == 0, f"scenario 9 exited {rc}:\n{log[-3000:]}"
     finally:
@@ -2149,6 +2220,7 @@ def scenario_10_q4max_duel240_live_session(
             lambda _t: False,
             timeout_secs=45.0,
             expect_self_exit=True,
+            slots=TICK_SENSITIVE_SLOTS,
         )
         assert rc == 0, f"scenario 10 exited {rc}:\n{log[-3000:]}"
     finally:
@@ -2567,6 +2639,18 @@ def _start_loopback_http_server(
     return httpd, t, hits, f"http://127.0.0.1:{port}"
 
 
+def run_http_case(
+    case: Callable[[list[str], str], None], routes: dict[str, tuple[int, bytes, dict[str, str]]]
+) -> None:
+    httpd, thread, http_hits, base_url = _start_loopback_http_server(routes)
+    try:
+        case(http_hits, base_url)
+    finally:
+        httpd.shutdown()
+        thread.join(timeout=2.0)
+        httpd.server_close()
+
+
 def scenario_12_retail285_auto_download(
     client_bin: Path, build_dir: Path, deps_dir: Path, _fixture_dir: Path, tmp: Path
 ) -> None:
@@ -2619,8 +2703,69 @@ def scenario_12_retail285_auto_download(
     routes["/q4base/map_bad_hash.pk4"] = (200, bad_pak_data, {"Content-Type": "application/octet-stream"})
     routes["/q4base/map_redir.pk4"] = (302, b"", {"Location": "/q4base/map_autodl_1.pk4"})
 
-    httpd, t_http, http_hits, base_url = _start_loopback_http_server(routes)
-    try:
+    redir_ck = pak_checksums[dl_relpaths[1]]
+    base_collide = tmp / "s12-collide-base"
+    c01_col = write_pk4(base_collide / "q4base" / "pak001.pk4", s12_entries)
+    assert c01_col == c01
+    gp_col = write_pk4(
+        base_collide / "q4max" / "zz-q4max-game-082.pk4",
+        {
+            "binary.conf": b"0\n",
+            "gamex86.dll": b"SYNTHETIC_WIN32_Q4MAX_082_GAME_PAYLOAD_S12",
+        },
+    )
+    assert gp_col == gp_q4max
+    depot_xtrafe_path = base_collide / "q4base" / "xtrafe.pk4"
+    ck_depot_xtrafe = write_pk4(
+        depot_xtrafe_path,
+        {"xtrafe_depot_only.txt": b"ORIGINAL_DEPOT_XTRAFE_BYTES_UNTOUCHED"},
+    )
+    depot_xtrafe_orig = depot_xtrafe_path.read_bytes()
+
+    srv_xtrafe_path = staging_dir / "q4base" / "xtrafe.pk4"
+    ck_srv_xtrafe = write_pk4(
+        srv_xtrafe_path,
+        {"xtrafe_server_only.txt": b"SERVER_VARIANT_XTRAFE_DLCACHE_PAYLOAD"},
+    )
+    assert ck_srv_xtrafe != ck_depot_xtrafe
+    srv_xtrafe_bytes = srv_xtrafe_path.read_bytes()
+    routes["/q4base/xtrafe.pk4"] = (
+        200,
+        srv_xtrafe_bytes,
+        {"Content-Type": "application/octet-stream"},
+    )
+    dlcache_expected_name = f"xtrafe_{ck_srv_xtrafe & 0xffffffff:08x}.pk4"
+
+    def make_collide_server(base_url: str) -> MockServer285:
+        return MockServer285(
+            fs_game="q4max",
+            pure=True,
+            si_fps=240,
+            si_map="mp/liquid_lab",
+            si_gameType="Duel",
+            si_mode="DUEL240",
+            si_name="Mock Q4Max Colliding Xtrafe",
+            gamename="Q4MAX 0.82",
+            q4max_mode=True,
+            expected_decl_checksum=expected_decl,
+            pure_paks=[(c01, "q4base/pak001.pk4"), (ck_srv_xtrafe, "q4base/xtrafe.pk4")],
+            game_paks_by_os={0: [gp_q4max]},
+            realtime_clock=True,
+            snapshot_interval_ms=150.0,
+            player_def_index=player_retail_idx,
+            entity_def_bits=entity_def_bits,
+            player_origin=(0.0, 0.0, 64.0),
+            download_mode="list",
+            download_table={
+                ck_srv_xtrafe: (
+                    "q4base/xtrafe.pk4",
+                    f"{base_url}/q4base/xtrafe.pk4",
+                    len(srv_xtrafe_bytes),
+                )
+            },
+        )
+
+    def case_ok(http_hits: list[str], base_url: str) -> None:
         pure_list_6 = [(pak_checksums[dl_relpaths[0]], dl_relpaths[0]), (c01, "q4base/pak001.pk4")] + [
             (pak_checksums[rel], rel) for rel in dl_relpaths[1:]
         ]
@@ -2652,7 +2797,7 @@ def scenario_12_retail285_auto_download(
         t_ok = start_mock_285_thread(srv_ok)
         cap_ok = tmp / "s12-ok.q4pcap"
         proxy_ok = Q4ProtoUDPProxy("127.0.0.1", 0, "127.0.0.1", srv_ok.address[1], cap_ok, sanitize=True)
-        t_proxy_ok = threading.Thread(target=proxy_ok.serve, kwargs={"idle_timeout": 30.0}, daemon=True)
+        t_proxy_ok = threading.Thread(target=proxy_ok.serve, daemon=True)
         t_proxy_ok.start()
         try:
             http_hits.clear()
@@ -2757,6 +2902,7 @@ def scenario_12_retail285_auto_download(
             t_ok.join(timeout=2.0)
             srv_ok.close()
 
+    def case_truncated(http_hits: list[str], base_url: str) -> None:
         trunc_rels = dl_relpaths[1:5]
         pure_list_trunc = [(c01, "q4base/pak001.pk4")] + [(pak_checksums[rel], rel) for rel in trunc_rels]
         dl_table_trunc = {
@@ -2841,6 +2987,7 @@ def scenario_12_retail285_auto_download(
             t_trunc.join(timeout=2.0)
             srv_trunc.close()
 
+    def case_bad_hash(http_hits: list[str], base_url: str) -> None:
         srv_badhash = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -2904,6 +3051,7 @@ def scenario_12_retail285_auto_download(
             t_badhash.join(timeout=2.0)
             srv_badhash.close()
 
+    def case_traversal(http_hits: list[str], base_url: str) -> None:
         trav_ck = pak_checksums[dl_relpaths[1]]
         srv_trav = MockServer285(
             fs_game="q4max",
@@ -2967,6 +3115,7 @@ def scenario_12_retail285_auto_download(
             t_trav.join(timeout=2.0)
             srv_trav.close()
 
+    def case_protected_baseoq4(http_hits: list[str], base_url: str) -> None:
         srv_prot = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3021,7 +3170,7 @@ def scenario_12_retail285_auto_download(
             t_prot.join(timeout=2.0)
             srv_prot.close()
 
-        redir_ck = pak_checksums[dl_relpaths[1]]
+    def case_redirect(http_hits: list[str], base_url: str) -> None:
         srv_redir = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3081,6 +3230,7 @@ def scenario_12_retail285_auto_download(
             t_redir.join(timeout=2.0)
             srv_redir.close()
 
+    def case_pak_no(http_hits: list[str], base_url: str) -> None:
         srv_pakno = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3130,6 +3280,7 @@ def scenario_12_retail285_auto_download(
             t_pakno.join(timeout=2.0)
             srv_pakno.close()
 
+    def case_symlink_dir(http_hits: list[str], base_url: str) -> None:
         srv_sym = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3189,6 +3340,7 @@ def scenario_12_retail285_auto_download(
             t_sym.join(timeout=2.0)
             srv_sym.close()
 
+    def case_unsolicited_game_pak(http_hits: list[str], base_url: str) -> None:
         srv_unsol = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3240,6 +3392,7 @@ def scenario_12_retail285_auto_download(
             t_unsol.join(timeout=2.0)
             srv_unsol.close()
 
+    def case_symlink_root(http_hits: list[str], base_url: str) -> None:
         srv_symroot = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3297,6 +3450,7 @@ def scenario_12_retail285_auto_download(
             t_symroot.join(timeout=2.0)
             srv_symroot.close()
 
+    def case_spoofed_endpoint(http_hits: list[str], base_url: str) -> None:
         srv_spoof = MockServer285(
             fs_game="q4max",
             pure=True,
@@ -3385,65 +3539,8 @@ def scenario_12_retail285_auto_download(
             t_spoof.join(timeout=2.0)
             srv_spoof.close()
 
-        base_collide = tmp / "s12-collide-base"
-        c01_col = write_pk4(base_collide / "q4base" / "pak001.pk4", s12_entries)
-        assert c01_col == c01
-        gp_col = write_pk4(
-            base_collide / "q4max" / "zz-q4max-game-082.pk4",
-            {
-                "binary.conf": b"0\n",
-                "gamex86.dll": b"SYNTHETIC_WIN32_Q4MAX_082_GAME_PAYLOAD_S12",
-            },
-        )
-        assert gp_col == gp_q4max
-        depot_xtrafe_path = base_collide / "q4base" / "xtrafe.pk4"
-        ck_depot_xtrafe = write_pk4(
-            depot_xtrafe_path,
-            {"xtrafe_depot_only.txt": b"ORIGINAL_DEPOT_XTRAFE_BYTES_UNTOUCHED"},
-        )
-        depot_xtrafe_orig = depot_xtrafe_path.read_bytes()
-
-        srv_xtrafe_path = staging_dir / "q4base" / "xtrafe.pk4"
-        ck_srv_xtrafe = write_pk4(
-            srv_xtrafe_path,
-            {"xtrafe_server_only.txt": b"SERVER_VARIANT_XTRAFE_DLCACHE_PAYLOAD"},
-        )
-        assert ck_srv_xtrafe != ck_depot_xtrafe
-        srv_xtrafe_bytes = srv_xtrafe_path.read_bytes()
-        routes["/q4base/xtrafe.pk4"] = (
-            200,
-            srv_xtrafe_bytes,
-            {"Content-Type": "application/octet-stream"},
-        )
-        dlcache_expected_name = f"xtrafe_{ck_srv_xtrafe & 0xffffffff:08x}.pk4"
-
-        srv_collide = MockServer285(
-            fs_game="q4max",
-            pure=True,
-            si_fps=240,
-            si_map="mp/liquid_lab",
-            si_gameType="Duel",
-            si_mode="DUEL240",
-            si_name="Mock Q4Max Colliding Xtrafe",
-            gamename="Q4MAX 0.82",
-            q4max_mode=True,
-            expected_decl_checksum=expected_decl,
-            pure_paks=[(c01, "q4base/pak001.pk4"), (ck_srv_xtrafe, "q4base/xtrafe.pk4")],
-            game_paks_by_os={0: [gp_q4max]},
-            realtime_clock=True,
-            snapshot_interval_ms=150.0,
-            player_def_index=player_retail_idx,
-            entity_def_bits=entity_def_bits,
-            player_origin=(0.0, 0.0, 64.0),
-            download_mode="list",
-            download_table={
-                ck_srv_xtrafe: (
-                    "q4base/xtrafe.pk4",
-                    f"{base_url}/q4base/xtrafe.pk4",
-                    len(srv_xtrafe_bytes),
-                )
-            },
-        )
+    def case_dlcache_collision(http_hits: list[str], base_url: str) -> None:
+        srv_collide = make_collide_server(base_url)
         t_collide = start_mock_285_thread(srv_collide)
         try:
             http_hits.clear()
@@ -3730,7 +3827,15 @@ def scenario_12_retail285_auto_download(
                     pass
                 t_oq4.join(timeout=2.0)
 
-            http_hits.clear()
+        finally:
+            srv_collide.stop()
+            t_collide.join(timeout=2.0)
+            srv_collide.close()
+
+    def case_dlcache_symlink(http_hits: list[str], base_url: str) -> None:
+        srv_collide = make_collide_server(base_url)
+        t_collide = start_mock_285_thread(srv_collide)
+        try:
             save_dl_sym = tmp / "s12-dlsym-save"
             dl_sym_escape = tmp / "s12-dlsym-escape"
             dl_sym_escape.mkdir(parents=True, exist_ok=True)
@@ -3775,67 +3880,79 @@ def scenario_12_retail285_auto_download(
             t_collide.join(timeout=2.0)
             srv_collide.close()
 
-        for prot_rel, prot_ck in (
-            ("q4base/pak001.pk4", to_i32(c01 ^ 0x55555555)),
-            ("q4base/zpak_english.pk4", 0x0BAD8888),
-        ):
-            srv_prot_col = MockServer285(
-                fs_game="q4max",
-                pure=True,
-                expected_decl_checksum=expected_decl,
-                pure_paks=[(c01, "q4base/pak001.pk4"), (prot_ck, prot_rel)],
-                game_paks_by_os={0: [gp_q4max]},
-                download_mode="list",
-                download_table={prot_ck: (prot_rel, f"{base_url}/q4base/xtrafe.pk4", len(srv_xtrafe_bytes))},
+    def case_protected_collision(prot_rel: str, prot_ck: int, http_hits: list[str], base_url: str) -> None:
+        srv_prot_col = MockServer285(
+            fs_game="q4max",
+            pure=True,
+            expected_decl_checksum=expected_decl,
+            pure_paks=[(c01, "q4base/pak001.pk4"), (prot_ck, prot_rel)],
+            game_paks_by_os={0: [gp_q4max]},
+            download_mode="list",
+            download_table={prot_ck: (prot_rel, f"{base_url}/q4base/xtrafe.pk4", len(srv_xtrafe_bytes))},
+        )
+        t_prot_col = start_mock_285_thread(srv_prot_col)
+        try:
+            http_hits.clear()
+            tag = prot_rel.replace("/", "_").replace(".", "_")
+            save_pc = tmp / f"s12-prot-{tag}-save"
+            write_cfg(
+                save_pc,
+                f"s12_{tag}.cfg",
+                [f"connect 127.0.0.1:{srv_prot_col.address[1]}", "waitMsec 2000", "wait 10", "quit"],
+                subdirs=("baseoq4",),
             )
-            t_prot_col = start_mock_285_thread(srv_prot_col)
-            try:
-                http_hits.clear()
-                tag = prot_rel.replace("/", "_").replace(".", "_")
-                save_pc = tmp / f"s12-prot-{tag}-save"
-                write_cfg(
-                    save_pc,
-                    f"s12_{tag}.cfg",
-                    [f"connect 127.0.0.1:{srv_prot_col.address[1]}", "waitMsec 2000", "wait 10", "quit"],
-                    subdirs=("baseoq4",),
-                )
-                cmd_pc = build_client_cmd(
-                    client_bin,
-                    base_collide,
-                    save_pc,
-                    f"s12_{tag}.cfg",
-                    {
-                        "net_master0": "127.0.0.1:1",
-                        "net_retailMaster": "",
-                        "net_clientDownload": "2",
-                        "ui_retained": "1",
-                        "com_nextGameModule": "game_mp",
-                    },
-                )
-                rc_pc, log_pc = run_client_until(
-                    cmd_pc,
-                    build_dir,
-                    make_client_env(deps_dir),
-                    tmp / f"s12-prot-{tag}.log",
-                    lambda _t: False,
-                    timeout_secs=30.0,
-                    expect_self_exit=True,
-                )
-                assert rc_pc == 0, f"s12-prot-{tag} exited {rc_pc}:\n{log_pc[-2000:]}"
-                assert f"refusing auto-download for unsafe or protected pak '{prot_rel}'" in log_pc, (
-                    f"expected protected refusal for {prot_rel}:\n{log_pc[-2000:]}"
-                )
-                assert len(srv_prot_col.download_requests) == 0, f"must not request protected {prot_rel}"
-                assert http_hits == [], f"must not HTTP GET protected {prot_rel}"
-                assert not (save_pc / "q4base" / "dlcache").exists(), f"must not create dlcache for protected {prot_rel}"
-            finally:
-                srv_prot_col.stop()
-                t_prot_col.join(timeout=2.0)
-                srv_prot_col.close()
-    finally:
-        httpd.shutdown()
-        t_http.join(timeout=2.0)
-        httpd.server_close()
+            cmd_pc = build_client_cmd(
+                client_bin,
+                base_collide,
+                save_pc,
+                f"s12_{tag}.cfg",
+                {
+                    "net_master0": "127.0.0.1:1",
+                    "net_retailMaster": "",
+                    "net_clientDownload": "2",
+                    "ui_retained": "1",
+                    "com_nextGameModule": "game_mp",
+                },
+            )
+            rc_pc, log_pc = run_client_until(
+                cmd_pc,
+                build_dir,
+                make_client_env(deps_dir),
+                tmp / f"s12-prot-{tag}.log",
+                lambda _t: False,
+                timeout_secs=30.0,
+                expect_self_exit=True,
+            )
+            assert rc_pc == 0, f"s12-prot-{tag} exited {rc_pc}:\n{log_pc[-2000:]}"
+            assert f"refusing auto-download for unsafe or protected pak '{prot_rel}'" in log_pc, (
+                f"expected protected refusal for {prot_rel}:\n{log_pc[-2000:]}"
+            )
+            assert len(srv_prot_col.download_requests) == 0, f"must not request protected {prot_rel}"
+            assert http_hits == [], f"must not HTTP GET protected {prot_rel}"
+            assert not (save_pc / "q4base" / "dlcache").exists(), f"must not create dlcache for protected {prot_rel}"
+        finally:
+            srv_prot_col.stop()
+            t_prot_col.join(timeout=2.0)
+            srv_prot_col.close()
+
+    cases = [
+        case_dlcache_collision,
+        case_ok,
+        case_truncated,
+        case_spoofed_endpoint,
+        case_bad_hash,
+        case_traversal,
+        case_protected_baseoq4,
+        case_redirect,
+        case_pak_no,
+        case_symlink_dir,
+        case_unsolicited_game_pak,
+        case_symlink_root,
+        case_dlcache_symlink,
+        partial(case_protected_collision, "q4base/pak001.pk4", to_i32(c01 ^ 0x55555555)),
+        partial(case_protected_collision, "q4base/zpak_english.pk4", 0x0BAD8888),
+    ]
+    run_concurrently([partial(run_http_case, case, routes) for case in cases])
 
     print(
         "[e2e_client_285] PASS scenario 12: retail 2.85 auto-download (fresh save dir without q4base/q4max, "
@@ -3983,6 +4100,7 @@ def scenario_13_retained_ui_competitive_240_and_gunbob(
         lambda _t: False,
         timeout_secs=60.0,
         expect_self_exit=True,
+        slots=TICK_SENSITIVE_SLOTS,
     )
     assert rc_duel == 0, f"s13 UI+Duel exited {rc_duel}:\n{log_duel[-3000:]}"
     for banned in (
@@ -4095,6 +4213,7 @@ def scenario_13_retained_ui_competitive_240_and_gunbob(
         lambda _t: False,
         timeout_secs=45.0,
         expect_self_exit=True,
+        slots=TICK_SENSITIVE_SLOTS,
     )
     assert rc_tdm == 0, f"s13 TDM exited {rc_tdm}:\n{log_tdm[-3000:]}"
     assert "tickInfo: hz=250 msec=4 delta=4 exact60=0 si_fps=240" in log_tdm
@@ -4108,6 +4227,22 @@ def scenario_13_retained_ui_competitive_240_and_gunbob(
         "0 errors), Q4Max 240 (Bots OK) Duel & TDM local 250 Hz / 4 ms bot-ready start, r_forceAmbient untouched, "
         "cl_gunBob/g_gunViewStyle/g_weaponFovEffect bound & persisted"
     )
+
+
+SCENARIOS = {
+    13: scenario_13_retained_ui_competitive_240_and_gunbob,
+    12: scenario_12_retail285_auto_download,
+    8: scenario_8_live_game_soak_60_90_240,
+    9: scenario_9_full_live_retail285_session,
+    7: scenario_7_runtime_tick_rates_90_and_240,
+    10: scenario_10_q4max_duel240_live_session,
+    11: scenario_11_q4max_retained_ui_and_pure_popups,
+    4: scenario_4_pure_disk_gamepak_and_rejections,
+    2: scenario_2_pure_authwait_reload,
+    3: scenario_3_unpure_connect_and_gameauth,
+    5: scenario_5_openq4_243_and_refusal,
+    1: scenario_1_server_browser,
+}
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -4134,26 +4269,31 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Run only Scenario 6 (requires --retail-dir or Q4PROTO_RETAIL_DIR)",
     )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--only", type=int, choices=sorted(SCENARIOS), help="Run a single scenario")
+    selection.add_argument("--skip", type=int, choices=sorted(SCENARIOS), help="Run every scenario but this one")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="Client slots shared by all scenarios (default: CPU count); tick-rate sensitive sessions take 2, and 1 runs clients one at a time",
+    )
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
+    global CLIENT_SLOTS
+    CLIENT_SLOTS = ClientSlots(args.jobs)
     if args.retail_only and args.retail_dir is None:
         parser.error("--retail-only requires --retail-dir or Q4PROTO_RETAIL_DIR")
+    selected = [number for number in SCENARIOS if args.only in (None, number) and number != args.skip]
     client_bin, build_dir, deps_dir, fixture_dir = resolve_q4m_paths(args.q4m_work.resolve())
 
     tmp = Path(tempfile.mkdtemp(prefix="q4-e2e-285-"))
     try:
         if not args.retail_only:
-            scenario_1_server_browser(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_2_pure_authwait_reload(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_3_unpure_connect_and_gameauth(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_4_pure_disk_gamepak_and_rejections(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_5_openq4_243_and_refusal(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_7_runtime_tick_rates_90_and_240(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_8_live_game_soak_60_90_240(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_9_full_live_retail285_session(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_10_q4max_duel240_live_session(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_11_q4max_retained_ui_and_pure_popups(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_12_retail285_auto_download(client_bin, build_dir, deps_dir, fixture_dir, tmp)
-            scenario_13_retained_ui_competitive_240_and_gunbob(client_bin, build_dir, deps_dir, fixture_dir, tmp)
+            run_concurrently([
+                partial(SCENARIOS[number], client_bin, build_dir, deps_dir, fixture_dir, tmp) for number in selected
+            ])
         if args.retail_dir is not None:
             retail_dir = args.retail_dir.resolve()
             retail_demo = (
@@ -4169,7 +4309,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.retail_only:
         print("[e2e_client_285] REAL RETAIL CONTRACT PASSED")
     else:
-        total = 13 if args.retail_dir is not None else 12
+        total = len(selected) + (args.retail_dir is not None)
         print(f"[e2e_client_285] ALL {total} SCENARIOS PASSED")
     return 0
 

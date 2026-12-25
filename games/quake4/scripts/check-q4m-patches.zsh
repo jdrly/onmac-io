@@ -859,96 +859,86 @@ def run_git(repo, *args):
         sys.exit(1)
     return res.stdout
 
+def fail(message):
+    sys.stderr.write(f"[check-q4m-patches] FAIL {message}\n")
+    sys.exit(1)
+
+
+objects = run_git(src, "rev-parse", "--path-format=absolute", "--git-path", "objects").strip()
+
 with tempfile.TemporaryDirectory(prefix="q4m-patch-check-") as tmp:
-    wt = pathlib.Path(tmp) / "wt"
-    run_git(src, "worktree", "add", "--detach", "--no-checkout", str(wt), pin)
-    try:
-        sparse_src = src / ".git" / "info" / "sparse-checkout"
-        if sparse_src.is_file():
-            wt_git_dir = pathlib.Path(run_git(wt, "rev-parse", "--git-dir").strip())
-            if not wt_git_dir.is_absolute():
-                wt_git_dir = (wt / wt_git_dir).resolve()
-            (wt_git_dir / "info").mkdir(parents=True, exist_ok=True)
-            (wt_git_dir / "info" / "sparse-checkout").write_bytes(sparse_src.read_bytes())
-        run_git(wt, "-c", "advice.detachedHead=false", "checkout", "--detach", pin)
+    scratch_objects = pathlib.Path(tmp) / "objects"
+    (scratch_objects / "info").mkdir(parents=True)
+    (scratch_objects / "info" / "alternates").write_text(f"{objects}\n", encoding="utf-8")
+    env["GIT_OBJECT_DIRECTORY"] = str(scratch_objects)
 
-        for name in actual_patches:
-            pfile = patch_dir / name
-            numstat = run_git(wt, "apply", "--numstat", str(pfile))
-            touched = {
-                line.split("\t", 2)[2].strip()
-                for line in numstat.splitlines()
-                if line.strip()
-            }
-            if not touched:
-                sys.stderr.write(f"[check-q4m-patches] FAIL empty patch: {name}\n")
-                sys.exit(1)
-            allowed = DECLARED_PATCHES[name]
-            extra = sorted(touched - allowed)
-            missing = sorted(allowed - touched)
-            if extra or missing:
-                sys.stderr.write(
-                    f"[check-q4m-patches] FAIL {name} file allowlist mismatch: "
-                    f"undeclared={extra} unused_declared={missing}\n"
-                )
-                sys.exit(1)
-            run_git(wt, "apply", "--index", str(pfile))
-            print(f"[check-q4m-patches] ok: {name} ({len(touched)} files)")
-
-        subprocess.run([sys.executable, str(q4_script.with_name("test-q4-mvd-weapon.py")), str(wt)], check=True)
-        gen = subprocess.run(
-            [sys.executable, str(wt / "tools" / "ui" / "build_retained_screens.py")],
-            text=True,
-            capture_output=True,
-            env=env,
-        )
-        if gen.returncode != 0:
-            sys.stderr.write(f"[check-q4m-patches] FAIL build_retained_screens.py:\n{gen.stderr}\n")
-            sys.exit(1)
-        chk = subprocess.run(
-            [sys.executable, str(wt / "tools" / "ui" / "build_retained_screens.py"), "--check"],
-            text=True,
-            capture_output=True,
-            env=env,
-        )
-        if chk.returncode != 0:
-            sys.stderr.write(f"[check-q4m-patches] FAIL build_retained_screens.py --check:\n{chk.stderr}\n")
-            sys.exit(1)
-        hud = [sys.executable, str(wt / "tools/ui/build_remastered_hud.py"), "--only", "remastered_scoreboard.rui", "--only", "remastered_mp.rui", "--only", "hud_editor.rui", "--only", "remastered_marine.rui"]
-        subprocess.run(hud, cwd=wt, env=env, check=True)
-        subprocess.run([*hud, "--check"], cwd=wt, env=env, check=True)
-        unsupported = re.compile(rb"vr_|vrProfile|vrSetup|game_vr|-vr-profile-badge|rayTracing|r_hdrOutput|settings_hdr|hdrCalibration|vulkan|settings_backend|r_vk", re.I)
-        for screen in (wt / "content").rglob("*"):
-            if screen.suffix not in (".rui", ".gui"):
-                continue
-            match = unsupported.search(screen.read_bytes())
-            if match:
-                sys.exit(f"[check-q4m-patches] unsupported {match[0]!r} in {screen.relative_to(wt)}")
-        run_git(wt, "add", "-N", "content/baseoq4/pak0/guis/hud/hud_editor.rui")
-        gen_diff = {
-            line.strip()
-            for line in run_git(wt, "diff", "--name-only").splitlines()
+    src_tree = run_git(src, "write-tree", "--missing-ok").strip()
+    env["GIT_INDEX_FILE"] = str(pathlib.Path(tmp) / "index")
+    run_git(src, "read-tree", pin)
+    for name in actual_patches:
+        pfile = patch_dir / name
+        numstat = run_git(src, "apply", "--numstat", str(pfile))
+        touched = {
+            line.split("\t", 2)[2].strip()
+            for line in numstat.splitlines()
             if line.strip()
         }
-        if gen_diff != GENERATED_UI_FILES:
-            sys.stderr.write(
-                f"[check-q4m-patches] FAIL generated UI files mismatch: "
-                f"extra={sorted(gen_diff - GENERATED_UI_FILES)} "
-                f"missing={sorted(GENERATED_UI_FILES - gen_diff)}\n"
-            )
-            sys.exit(1)
-        print(f"[check-q4m-patches] ok: build_retained_screens.py ({len(gen_diff)} .rui files)")
-    finally:
-        subprocess.run(
-            ["git", "-C", str(src), "worktree", "remove", "--force", str(wt)],
-            env=env,
-            capture_output=True,
+        if not touched:
+            fail(f"empty patch: {name}")
+        allowed = DECLARED_PATCHES[name]
+        extra = sorted(touched - allowed)
+        missing = sorted(allowed - touched)
+        if extra or missing:
+            fail(f"{name} file allowlist mismatch: undeclared={extra} unused_declared={missing}")
+        run_git(src, "apply", "--cached", str(pfile))
+        print(f"[check-q4m-patches] ok: {name} ({len(touched)} files)")
+
+    patched_tree = run_git(src, "write-tree", "--missing-ok").strip()
+    gen_diff = set(run_git(src, "diff-tree", "-r", "--name-only", patched_tree, src_tree).splitlines())
+    if gen_diff != GENERATED_UI_FILES:
+        fail(
+            f"{src} is not the pin plus patches and generated UI files (rerun scripts/q4-metal.zsh fetch): "
+            f"extra={sorted(gen_diff - GENERATED_UI_FILES)} missing={sorted(GENERATED_UI_FILES - gen_diff)}"
         )
-        subprocess.run(
-            ["git", "-C", str(src), "worktree", "prune"],
-            env=env,
-            capture_output=True,
-        )
+
+del env["GIT_OBJECT_DIRECTORY"], env["GIT_INDEX_FILE"]
+unstaged = run_git(src, "diff", "--name-only", "--", ".", ":(exclude)src/renderer/Metal").splitlines()
+if unstaged:
+    fail(f"{src} has unstaged changes (rerun scripts/q4-metal.zsh fetch): {unstaged}")
+
+unsupported = re.compile(rb"vr_|vrProfile|vrSetup|game_vr|-vr-profile-badge|rayTracing|r_hdrOutput|settings_hdr|hdrCalibration|vulkan|settings_backend|r_vk", re.I)
+for screen in (src / "content").rglob("*"):
+    if screen.suffix not in (".rui", ".gui"):
+        continue
+    match = unsupported.search(screen.read_bytes())
+    if match:
+        sys.exit(f"[check-q4m-patches] unsupported {match[0]!r} in {screen.relative_to(src)}")
+
+ui_tools = src / "tools" / "ui"
+hud_documents = ("remastered_scoreboard.rui", "remastered_mp.rui", "hud_editor.rui", "remastered_marine.rui")
+checks = {
+    "test-q4-mvd-weapon.py": [str(q4_script.with_name("test-q4-mvd-weapon.py")), str(src)],
+    "build_retained_screens.py --check": [str(ui_tools / "build_retained_screens.py"), "--check"],
+    "build_remastered_hud.py --check": [
+        str(ui_tools / "build_remastered_hud.py"), "--check",
+        *(arg for document in hud_documents for arg in ("--only", document)),
+    ],
+}
+env["PYTHONDONTWRITEBYTECODE"] = "1"
+running = {
+    label: subprocess.Popen(
+        [sys.executable, *command], cwd=src, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    for label, command in checks.items()
+}
+outputs = {label: process.communicate()[0] for label, process in running.items()}
+failed = [label for label, process in running.items() if process.returncode != 0]
+for label in failed:
+    sys.stderr.write(f"[check-q4m-patches] {label}:\n{outputs[label]}\n")
+if failed:
+    fail(", ".join(failed))
+print(outputs["test-q4-mvd-weapon.py"], end="")
+print(f"[check-q4m-patches] ok: generated UI is current ({len(GENERATED_UI_FILES)} .rui files)")
 
 print(
     f"[check-q4m-patches] ok: {len(actual_patches)} patches applied cleanly to {pin[:8]} "

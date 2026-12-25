@@ -121,9 +121,18 @@ jobs:
   linux:
     needs: scope
     if: needs.scope.outputs.launcher != 'true'
-    name: q4mtl Linux (null backend + audits)
+    name: q4mtl Linux (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: null backend + audits
+          - name: protocol 285 e2e
+            e2e: --skip 12
+          - name: protocol 285 auto-download e2e
+            e2e: --only 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install build tools
@@ -192,28 +201,56 @@ jobs:
           rm -f "$Q4M_CACHE_DIR"/pure-compat/pak0-0.16.0-stock-*.pk4(N)
       - name: Fetch pinned openQ4 + apply patches
         run: zsh scripts/q4-metal.zsh fetch
-      - name: Patch, shader, config, and gltypes invariants
-        run: |
-          zsh scripts/check-q4m-patches.zsh | tee "$RUNNER_TEMP/q4m-patches.out"
-          zsh scripts/check-q4m-shaders.zsh | tee "$RUNNER_TEMP/q4m-shaders.out"
-          zsh scripts/test-q4-config.zsh | tee "$RUNNER_TEMP/q4m-config.out"
-          zsh scripts/q4-metal.zsh gen-gltypes --check | tee "$RUNNER_TEMP/q4m-gltypes.out"
       - name: Build GL-free SDL3, OpenAL Soft, openQ4, and q4mtl (null backend)
         run: |
           Q4M_JOBS=$(nproc)
           export Q4M_JOBS
           zsh scripts/q4-metal.zsh deps
           zsh scripts/q4-metal.zsh build
-          zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
-      - name: Fixture, smoke, and protocol 285 unit + client-e2e tests
-        run: |
           zsh scripts/q4-metal.zsh fixture
+      - name: Protocol 285 client-e2e tests
+        if: matrix.e2e
+        env:
+          PYTHONUNBUFFERED: 1
+          E2E_SCENARIOS: ${{ matrix.e2e }}
+        run: |
+          read -ra scenarios <<< "$E2E_SCENARIOS"
+          zsh scripts/q4-proto-harness.zsh client-e2e "${scenarios[@]}"
+      - name: Audit and smoke
+        if: "!matrix.e2e"
+        run: |
+          zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
           zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
-          zsh scripts/q4-proto-harness.zsh test | tee "$RUNNER_TEMP/q4m-proto-unit.out"
-          PYTHONUNBUFFERED=1 zsh scripts/q4-proto-harness.zsh client-e2e | tee "$RUNNER_TEMP/q4m-proto-e2e.out"
-      - name: Bundle packaging, redaction, and release_check --dry sandbox tests
-        run: zsh scripts/test-q4-native-bundle.zsh | tee "$RUNNER_TEMP/q4m-bundle-test.out"
+      - name: Patch, shader, config, gltypes, protocol unit, and bundle sandbox tests
+        if: "!matrix.e2e"
+        run: |
+          names=()
+          pids=()
+          check() {
+            local name=$1
+            shift
+            zsh "$@" > "$RUNNER_TEMP/q4m-$name.out" 2>&1 &
+            names+=("$name")
+            pids+=("$!")
+          }
+          check patches scripts/check-q4m-patches.zsh
+          check shaders scripts/check-q4m-shaders.zsh
+          check config scripts/test-q4-config.zsh
+          check gltypes scripts/q4-metal.zsh gen-gltypes --check
+          check proto-unit scripts/q4-proto-harness.zsh test
+          check bundle-test scripts/test-q4-native-bundle.zsh
+          status=0
+          for i in "${!pids[@]}"; do
+            result=ok
+            wait "${pids[$i]}" || { result=FAILED; status=1; }
+            echo "::group::${names[$i]}: $result"
+            cat "$RUNNER_TEMP/q4m-${names[$i]}.out"
+            echo "::endgroup::"
+            [[ "$result" == ok ]] || echo "::error::${names[$i]} failed"
+          done
+          exit "$status"
       - name: Summary
+        if: "!matrix.e2e"
         run: |
           {
             echo "### Linux q4mtl verification"
@@ -334,13 +371,9 @@ jobs:
           zsh app/test-updates.zsh
           zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q4n-firststart-handover.out"
           otool -L app/.build/FirstStart | tee "$RUNNER_TEMP/q4n-firststart-otool.out"
-      - name: Fetch pinned openQ4 + verify patches, shaders, and config tests
+      - name: Fetch pinned openQ4 + apply patches
         if: needs.scope.outputs.launcher != 'true'
-        run: |
-          zsh scripts/q4-metal.zsh fetch
-          zsh scripts/check-q4m-patches.zsh | tee "$RUNNER_TEMP/q4m-patches.out"
-          zsh scripts/check-q4m-shaders.zsh | tee "$RUNNER_TEMP/q4m-shaders.out"
-          zsh scripts/test-q4-config.zsh | tee "$RUNNER_TEMP/q4m-config.out"
+        run: zsh scripts/q4-metal.zsh fetch
       - name: Build Metal-only SDL3, OpenAL Soft, openQ4, and q4mtl (q4mtl.metallib)
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -349,7 +382,7 @@ jobs:
           zsh scripts/q4-metal.zsh deps
           zsh scripts/q4-metal.zsh build
           zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
-      - name: Shadercheck, fixture, smoke, shot, and protocol unit tests
+      - name: Shadercheck, fixture, smoke, and shot
         if: needs.scope.outputs.launcher != 'true'
         env:
           PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
@@ -366,11 +399,10 @@ jobs:
             zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
             zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
           fi
-          zsh scripts/q4-proto-harness.zsh test | tee "$RUNNER_TEMP/q4m-proto-unit.out"
-      - name: Bundle Quake 4 Native.app and run release_check + bundle sandbox tests
+      - name: Bundle Quake 4 Native.app and run release_check + macOS bundle tests
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          zsh scripts/test-q4-native-bundle.zsh | tee "$RUNNER_TEMP/q4m-bundle-test.out"
+          zsh scripts/test-q4-native-bundle.zsh --platform
           Q4M_FIRSTSTART="$PWD/app/.build" Q4M_BUNDLE=app zsh scripts/q4-metal.zsh bundle | tee "$RUNNER_TEMP/q4m-bundle.out"
           zsh scripts/release/quake4-native.zsh release_check "work/q4m/dist/Quake 4 Native.app" | tee "$RUNNER_TEMP/q4m-release-check.out"
       - name: Summary
@@ -384,8 +416,6 @@ jobs:
               echo "Note: hosted macOS VM lacks MTLGPUFamilyApple7; smoke and shot ran on the macOS arm64 null backend while Metal 3 build, audit, shadercheck, FirstStart, and bundle release_check verified the real Metal 3 binaries. Run \`zsh games/quake4/scripts/q4-metal.zsh verify-mac\` on bare-metal Apple Silicon for live Metal 3 smoke/shot."
             fi
             echo '```'
-            cat "$RUNNER_TEMP/q4m-patches.out"
-            cat "$RUNNER_TEMP/q4m-shaders.out"
             cat "$RUNNER_TEMP/q4m-shadercheck.out"
             cat "$RUNNER_TEMP/q4m-audit.out"
             cat "$RUNNER_TEMP/q4m-smoke.out"
