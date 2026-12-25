@@ -83,7 +83,9 @@ if (( ${+Q2M_STEAM_Q2_DIR} )); then
 else
   Q2M_STEAM_Q2_DIR=""
 fi
-Q2M_OFFSCREEN_HOME="$Q2M_WORK/offscreen"
+Q2M_OUT="${Q2M_PROBE_DIR:-$Q2M_WORK}"
+[[ "$Q2M_OUT" == /* ]] || { print -r -- "[q2-metal] Q2M_PROBE_DIR must be an absolute path: '$Q2M_PROBE_DIR'" >&2; exit 1; }
+Q2M_OFFSCREEN_HOME="$Q2M_OUT/offscreen"
 Q2M_RELEASE=0
 if [[ -z "${Q2M_APP_VERSION:-}" && -f "$ROOT/scripts/release/quake2-native.zsh" ]]; then
   Q2M_APP_VERSION=$(sed -n 's/^APP_VERSION=//p' "$ROOT/scripts/release/quake2-native.zsh" | head -1)
@@ -116,6 +118,7 @@ Q2M_WINDOW="${Q2M_WINDOW:-}"
 Q2M_JOBS="${Q2M_JOBS:-4}"
 Q2M_SIZE="${Q2M_SIZE:-1280x720}"
 Q2M_LOG_DIR="${Q2M_LOGS:-${QOM_LOGS:-$LOGS}}"
+[[ -z "${Q2M_PROBE_DIR:-}" ]] || Q2M_LOG_DIR="$Q2M_PROBE_DIR/logs"
 Q2M_BUILD_LOCK="${Q2M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 
@@ -836,6 +839,7 @@ run_offscreen() {
     "SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy}"
     "SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy}"
     "Q2M_OFFSCREEN=1"
+    "HOME=$Q2M_OFFSCREEN_HOME"
     "Q2M_STATS=${Q2M_STATS:-200}"
   )
   [[ -z "$keylog" ]] || env_args+=("Q2M_KEYLOG=$keylog")
@@ -1456,7 +1460,7 @@ PY
 run_pacing_check() {
   need_built
   need_data
-  local Q2M_OFFSCREEN_HOME="$Q2M_WORK/pacing" Q2M_SIZE=640x480
+  local Q2M_OFFSCREEN_HOME="$Q2M_OUT/pacing" Q2M_SIZE=640x480
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   run_offscreen 30 "$Q2M_LOG_DIR/q2-metal-pacing.log" "" \
     +set cl_async 1 +set cl_maxfps 125 +set r_maxfps 240 +set cl_warn_on_fps_rounding 1 \
@@ -1474,7 +1478,7 @@ run_shot_menu() {
   local logfile="$Q2M_LOG_DIR/q2-metal-shot-menu-${size}.log"
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local shot_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/q2m_menu.png"
-  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_WORK/shot-menu-${size}-flip.trace}"
+  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-menu-${size}-flip.trace}"
 
   rm -f "$shot_png" "$tracefile"
   say "running off-screen shot menu ($size)"
@@ -1486,7 +1490,7 @@ run_shot_menu() {
     +echo "Q2MTL_2D_CHECK 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ" \
     +wait 20 +screenshotpng q2m_menu +wait 2 +quit
 
-  local combined="$Q2M_WORK/shot-menu-${size}-combined.log"
+  local combined="$Q2M_OUT/shot-menu-${size}-combined.log"
   cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
 
   [[ -f "$shot_png" ]] || { tail -40 "$combined" >&2; die "shot menu PNG not written: $shot_png"; }
@@ -1511,7 +1515,7 @@ run_shot_map() {
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local shot_name="q2m_${map}"
   local shot_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${shot_name}.png"
-  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_WORK/shot-${map}-${size}-flip.trace}"
+  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-${map}-${size}-flip.trace}"
 
   rm -f "$shot_png" "$tracefile"
   say "running off-screen shot $map ($size)"
@@ -1522,7 +1526,7 @@ run_shot_map() {
     +set gl_fog 1 +set fixedtime 16 \
     +map "$map" +wait 60 +screenshotpng "$shot_name" +wait 2 +quit
 
-  local combined="$Q2M_WORK/shot-${map}-${size}-combined.log"
+  local combined="$Q2M_OUT/shot-${map}-${size}-combined.log"
   cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
 
   [[ -f "$shot_png" ]] || { tail -40 "$combined" >&2; die "shot $map PNG not written: $shot_png"; }
@@ -1550,7 +1554,7 @@ run_fog_check() {
   local fog_name="q2m_${map}_fog"
   local base_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${base_name}.png"
   local fog_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${fog_name}.png"
-  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_WORK/shot-${map}-fog-${size}-flip.trace}"
+  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-${map}-fog-${size}-flip.trace}"
 
   rm -f "$base_png" "$fog_png" "$tracefile"
   say "running off-screen frozen fog-check $map ($size, fog='$fog_spec')"
@@ -1564,7 +1568,7 @@ run_fog_check() {
     +q2m_test_fog "$fog_spec" +wait 2 \
     +screenshotpng "$fog_name" +wait 2 +quit
 
-  local combined="$Q2M_WORK/shot-${map}-fog-${size}-combined.log"
+  local combined="$Q2M_OUT/shot-${map}-fog-${size}-combined.log"
   cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
 
   [[ -f "$base_png" ]] || { tail -40 "$combined" >&2; die "fog-check baseline PNG not written: $base_png"; }
@@ -1597,7 +1601,7 @@ run_entity_check() {
   local gun0_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${gun0_name}.png"
   local shad_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${shad_name}.png"
   local tris_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${tris_name}.png"
-  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_WORK/entity-${map}-${size}-flip.trace}"
+  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/entity-${map}-${size}-flip.trace}"
 
   mkdir -p "$Q2M_OFFSCREEN_HOME/baseq2"
   rm -f "$gun1_png" "$gun0_png" "$shad_png" "$tris_png" "$tracefile"
@@ -1642,7 +1646,7 @@ run_entity_check() {
   Q2M_SIZE="$size" Q2M_STATS="${Q2M_STATS:-10}" Q2M_FLIP_TRACE="$tracefile" \
     run_offscreen 120 "$logfile" "" +exec q2m_entity.cfg
 
-  local combined="$Q2M_WORK/entity-${map}-${size}-combined.log"
+  local combined="$Q2M_OUT/entity-${map}-${size}-combined.log"
   cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
 
   local f
@@ -1664,7 +1668,7 @@ run_entity_check() {
 run_bot_check() {
   need_built
   need_data
-  local Q2M_OFFSCREEN_HOME="$Q2M_WORK/bot-check" Q2M_SIZE=640x480
+  local Q2M_OFFSCREEN_HOME="$Q2M_OUT/bot-check" Q2M_SIZE=640x480
   local base="$Q2M_OFFSCREEN_HOME/baseq2" log="$Q2M_LOG_DIR/q2-metal-bots.log"
   local console="$base/logs/console.log" menu="$Q2M_SRC/src/client/ui/q2pro.menu"
   mkdir -p "$base"
@@ -1712,8 +1716,8 @@ run_feature_check() {
   need_built
   need_data
   local map="${1:-demo1}"
-  local fc_dir="$Q2M_WORK/feature-check"
-  local saved_home="$Q2M_OFFSCREEN_HOME"
+  local fc_dir="$Q2M_OUT/feature-check"
+  local -a pass_pids=() failed=() running
   rm -rf "$fc_dir"
   mkdir -p "$fc_dir"
 
@@ -1729,6 +1733,11 @@ run_feature_check() {
       run_offscreen 180 "$logfile" "" "$@"
     cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
   }
+  _fc_start_pass() {
+    while running=(${(M)${(v)jobstates}:#running*}) && (( $#running >= Q2M_JOBS )); do sleep 0.05; done
+    _fc_run_pass "$@" &
+    pass_pids+=($!)
+  }
 
   local -a base_args=(
     +set deathmatch 0 +set coop 0 +set cheats 1 +set r_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black
@@ -1736,17 +1745,17 @@ run_feature_check() {
   )
 
   say "feature-check pass 1/7: neutral default (1280x720)"
-  _fc_run_pass 1 1280x720 1 "${base_args[@]}" \
+  _fc_start_pass 1 1280x720 1 "${base_args[@]}" \
     +set vid_gamma 1 +set gl_bloom 0 +set gl_waterwarp 0 +set gl_multisamples 0 \
     +map "$map" +wait 60 +pause +wait 2 +screenshotpng p1_neutral +wait 2 +quit
 
   say "feature-check pass 2/7: in-place tile gamma vid_gamma 0.7 (1280x720)"
-  _fc_run_pass 2 1280x720 1 "${base_args[@]}" \
+  _fc_start_pass 2 1280x720 1 "${base_args[@]}" \
     +set vid_gamma 0.7 +set gl_bloom 0 +set gl_waterwarp 0 +set gl_multisamples 0 \
     +map "$map" +wait 60 +pause +wait 2 +screenshotpng p2_gamma +wait 2 +quit
 
   say "feature-check pass 3/7: fallback gamma Q2M_INPLACE_GAMMA=0 vid_gamma 0.7 (1280x720)"
-  _fc_run_pass 3 1280x720 0 "${base_args[@]}" \
+  _fc_start_pass 3 1280x720 0 "${base_args[@]}" \
     +set vid_gamma 0.7 +set gl_bloom 0 +set gl_waterwarp 0 +set gl_multisamples 0 \
     +map "$map" +wait 60 +pause +wait 2 +screenshotpng p3_fallback +wait 2 +quit
 
@@ -1777,12 +1786,12 @@ run_feature_check() {
     print -r -- "wait 2"
     print -r -- "quit"
   } >"$p4_cfg"
-  _fc_run_pass 4 1280x720 1 "${base_args[@]}" \
+  _fc_start_pass 4 1280x720 1 "${base_args[@]}" \
     +set vid_gamma 1 +set gl_bloom 1 +set gl_bloom_sigma 4 +set gl_waterwarp 0 +set gl_multisamples 0 \
     +exec q2m_p4.cfg
 
   say "feature-check pass 5/7: underwater waterwarp (1280x720)"
-  _fc_run_pass 5 1280x720 1 "${base_args[@]}" \
+  _fc_start_pass 5 1280x720 1 "${base_args[@]}" \
     +set vid_gamma 1 +set gl_bloom 0 +set gl_waterwarp 1 +set q2m_test_underwater 1 +set gl_multisamples 0 \
     +map "$map" +wait 60 +pause +wait 2 +screenshotpng p5_warp +wait 2 +quit
 
@@ -1804,19 +1813,21 @@ run_feature_check() {
     print -r -- "wait 2"
     print -r -- "quit"
   } >"$p6_cfg"
-  _fc_run_pass 6 1280x720 1 "${base_args[@]}" \
+  _fc_start_pass 6 1280x720 1 "${base_args[@]}" \
     +set vid_gamma 0.7 +set gl_bloom 0 +set gl_waterwarp 0 +set gl_multisamples 4 \
     +exec q2m_p6.cfg
 
   say "feature-check pass 7/7: 4K 3840x2160 screenshotpng vs raw readback"
-  _fc_run_pass 7 3840x2160 1 "${base_args[@]}" \
+  _fc_start_pass 7 3840x2160 1 "${base_args[@]}" \
     +set vid_gamma 1 +set gl_bloom 0 +set gl_waterwarp 0 +set gl_multisamples 0 \
     +map "$map" +wait 60 +pause +wait 2 \
     +screenshotpng p7_4k \
     +screenshottga p7_4k \
     +screenshotpng p7_4k_shot +wait 2 +quit
 
-  Q2M_OFFSCREEN_HOME="$saved_home"
+  local i
+  for (( i = 1; i <= $#pass_pids; i++ )); do wait $pass_pids[i] || failed+=($i); done
+  (( ! $#failed )) || die "feature-check passes failed: $failed"
 
   local f
   for f in \
@@ -1860,7 +1871,7 @@ run_shot() {
   local logfile="$Q2M_LOG_DIR/q2-metal-shot.log"
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local shot_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/q2m_shot.png"
-  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_WORK/shot-flip.trace}"
+  local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-flip.trace}"
 
   rm -f "$shot_png" "$tracefile"
   say "running off-screen shot ($size, clear=$clear_color)"
@@ -1869,7 +1880,7 @@ run_shot() {
     +set gl_clear 1 +set gl_clearcolor "$clear_color" +set r_screenshot_async 0 \
     +wait 30 +screenshotpng q2m_shot +wait 2 +quit
 
-  local combined="$Q2M_WORK/shot-combined.log"
+  local combined="$Q2M_OUT/shot-combined.log"
   cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
 
   [[ -f "$shot_png" ]] || { tail -40 "$combined" >&2; die "shot PNG not written: $shot_png"; }
@@ -1909,7 +1920,7 @@ run_restart_test() {
   say "running off-screen ${count}x vid_restart leak test ($Q2M_SIZE)"
   run_offscreen 240 "$logfile" "" +exec q2m_restart.cfg
 
-  local combined="$Q2M_WORK/restart-combined.log"
+  local combined="$Q2M_OUT/restart-combined.log"
   if [[ -s "$console" ]]; then
     cp -f "$console" "$combined"
   else
@@ -1998,13 +2009,13 @@ run_timedemo() {
   need_data
   local name="${1:-q2demo1}"
   local logfile="$Q2M_LOG_DIR/q2-metal-timedemo.log"
-  local keylog="$Q2M_WORK/timedemo-keys.log"
+  local keylog="$Q2M_OUT/timedemo-keys.log"
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
 
   say "running headless timedemo $name ($Q2M_SIZE)"
   run_offscreen 180 "$logfile" "$keylog" +set timedemo 1 +set nextserver quit +demo "$name"
 
-  local combined="$Q2M_WORK/timedemo-combined.log"
+  local combined="$Q2M_OUT/timedemo-combined.log"
   cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
 
   local fps_line shutdown_line stats_line
@@ -2061,7 +2072,7 @@ run_soak() {
   need_built
   need_data
   local logfile="$Q2M_LOG_DIR/q2-metal-soak.log"
-  local keylog="$Q2M_WORK/keys.log"
+  local keylog="$Q2M_OUT/keys.log"
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local cfg="$Q2M_OFFSCREEN_HOME/baseq2/q2m_soak.cfg"
 
@@ -2116,7 +2127,7 @@ run_soak() {
   say "running headless feature soak + 20x vid_restart ($Q2M_SIZE)"
   Q2M_STATS="${Q2M_STATS:-300}" run_offscreen 240 "$logfile" "$keylog" +exec q2m_soak.cfg
 
-  local combined="$Q2M_WORK/soak-combined.log"
+  local combined="$Q2M_OUT/soak-combined.log"
   if [[ -s "$console" ]]; then
     cp -f "$console" "$combined"
   else

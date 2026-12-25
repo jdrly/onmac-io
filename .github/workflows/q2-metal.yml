@@ -8,6 +8,7 @@ on:
     paths:
       - games/quake2/**
       - games/shared/**
+      - games/quake/scripts/ci-jobs.sh
       - .github/workflows/q2-metal.yml
   pull_request:
     branches:
@@ -15,6 +16,7 @@ on:
     paths:
       - games/quake2/**
       - games/shared/**
+      - games/quake/scripts/ci-jobs.sh
       - .github/workflows/q2-metal.yml
 
 concurrency:
@@ -118,71 +120,74 @@ jobs:
         run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         run: zsh scripts/q2-metal.zsh fetch
-      - name: Source, patch, Tier B hygiene, pin parity, and isolation tests
-        run: |
-          if [[ -f scripts/export-public.zsh ]]; then
-            git fetch --no-tags --depth=1 origin quake/q2-metal:refs/remotes/origin/quake/q2-metal
-          fi
-          zsh scripts/test-q2-metal-source.zsh
-      - name: Validate draw commands and renderer state
-        run: zsh scripts/test-q2-metal-validator.zsh
-      - name: Sandboxed bundle, launcher, cfg parity, and work/q2 isolation tests
-        run: zsh scripts/test-q2-metal-bundle.zsh | tee "$RUNNER_TEMP/q2m-bundle-test.out"
-      - name: Tier C fork SHA-256 and q2m_gl.h alignment checks
-        run: zsh scripts/check-q2m-forks.zsh
-      - name: MSL shader manifest, uniform layout, and GLS bit audit
-        run: zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"
-      - name: Build static SDL2 + Q2PRO (USE_METAL=1) and run zero-GL audits
-        run: |
-          Q2M_JOBS=$(nproc) zsh scripts/q2-metal.zsh build
-          zsh scripts/test-q2-metal-source.zsh
-          zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
       - name: Cache pinned Quake II demo archive
         uses: actions/cache@v4
         with:
           path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
-      - name: Download pinned Quake II demo data
-        run: zsh scripts/q2-metal.zsh demo
-      - name: Headless timedemo q2demo1 (validation + core keylog check)
+      - name: Build static SDL2 + Q2PRO (USE_METAL=1), download demo data, and run source, draw command, bundle, fork, and shader tests and zero-GL audits
         run: |
-          Q2M_STATS=200 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-            zsh scripts/q2-metal.zsh timedemo q2demo1 | tee "$RUNNER_TEMP/q2m-timedemo.out"
-      - name: Headless demo smoke with +set in_enable 0 (IN_Activate guard)
+          source ../quake/scripts/ci-jobs.sh
+          build() {
+            Q2M_JOBS=$(nproc) zsh scripts/q2-metal.zsh build
+            zsh scripts/test-q2-metal-source.zsh
+            zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
+          }
+          shaders() { zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"; }
+          bundle_test() { Q2M_WORK="$RUNNER_TEMP/unbuilt" zsh scripts/test-q2-metal-bundle.zsh | tee "$RUNNER_TEMP/q2m-bundle-test.out"; }
+          start build build
+          start demo-data zsh scripts/q2-metal.zsh demo
+          start draw-commands zsh scripts/test-q2-metal-validator.zsh
+          start forks zsh scripts/check-q2m-forks.zsh
+          start shaders shaders
+          start bundle-test bundle_test
+          finish
+      - name: Headless timedemo, in_enable 0 guard, feature soak + 20x vid_restart, and off-screen 3D world, entity, and feature checks (null backend)
         run: |
-          box="$RUNNER_TEMP/q2m-in-enable-0"
-          rm -rf "$box"
-          mkdir -p "$box/baseq2"
-          if ! SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy Q2M_OFFSCREEN=1 \
-            timeout 60 work/q2-metal/build/q2pro/q2pro \
-            +set basedir "$PWD/work/q2-metal/demo" \
-            +set libdir "$PWD/work/q2-metal/build/q2pro" \
-            +set homedir "$box" \
-            +set logfile 1 +set logfile_flush 1 +set logfile_name console \
-            +set vid_fullscreen 0 +set vid_geometry 640x480 \
-            +set gl_swapinterval 0 +set r_maxfps 0 \
-            +set in_enable 0 +set timedemo 1 +set nextserver quit +demo q2demo1 \
-            </dev/null >"$box/stdout.log" 2>&1; then
-            tail -40 "$box/stdout.log" "$box/baseq2/logs/console.log" 2>/dev/null >&2 || true
-            exit 1
-          fi
-          cat "$box/stdout.log" "$box/baseq2/logs/console.log" >"$box/combined.log"
-          grep -Fq 'Mouse input disabled.' "$box/combined.log"
-          grep -Eq '[0-9]+ frames, .* fps' "$box/combined.log"
-          grep -Eq 'q2m: shutdown complete .*threads=0 .*invalid=0( |$)' "$box/combined.log"
-          grep -E 'Mouse input disabled\.|[0-9]+ frames, .* fps|q2m: shutdown complete' "$box/combined.log" \
-            | tee "$RUNNER_TEMP/q2m-in-enable-0.out"
-      - name: Headless feature soak + 20x vid_restart + full-tier keylog check
-        run: |
-          zsh scripts/q2-metal.zsh soak | tee "$RUNNER_TEMP/q2m-soak.out"
-          zsh scripts/check-q2m-shaders.zsh --keys work/q2-metal/keys.log | tee "$RUNNER_TEMP/q2m-keys.out"
-      - name: Off-screen 3D world, entity, and feature checks (null backend)
-        run: |
-          Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh shot demo1 1280x720 | tee "$RUNNER_TEMP/q2m-shot-demo1.out"
-          Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh shot demo2 1280x720 | tee "$RUNNER_TEMP/q2m-shot-demo2.out"
-          Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh fog-check demo1 1280x720 | tee "$RUNNER_TEMP/q2m-fog-check.out"
-          Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh entity-check demo1 1280x720 | tee "$RUNNER_TEMP/q2m-entity-check.out"
-          Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh feature-check demo1 | tee "$RUNNER_TEMP/q2m-feature-check.out"
+          source ../quake/scripts/ci-jobs.sh
+          probe() {
+            local name=$1
+            shift
+            Q2M_PROBE_DIR="$RUNNER_TEMP/q2m/$name" zsh scripts/q2-metal.zsh "$@" | tee "$RUNNER_TEMP/q2m-$name.out"
+          }
+          soak() {
+            probe soak soak
+            zsh scripts/check-q2m-shaders.zsh --keys "$RUNNER_TEMP/q2m/soak/keys.log" | tee "$RUNNER_TEMP/q2m-keys.out"
+          }
+          in_enable_0() {
+            box="$RUNNER_TEMP/q2m-in-enable-0"
+            rm -rf "$box"
+            mkdir -p "$box/baseq2"
+            if ! SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy Q2M_OFFSCREEN=1 \
+              timeout 60 work/q2-metal/build/q2pro/q2pro \
+              +set basedir "$PWD/work/q2-metal/demo" \
+              +set libdir "$PWD/work/q2-metal/build/q2pro" \
+              +set homedir "$box" \
+              +set logfile 1 +set logfile_flush 1 +set logfile_name console \
+              +set vid_fullscreen 0 +set vid_geometry 640x480 \
+              +set gl_swapinterval 0 +set r_maxfps 0 \
+              +set in_enable 0 +set timedemo 1 +set nextserver quit +demo q2demo1 \
+              </dev/null >"$box/stdout.log" 2>&1; then
+              tail -40 "$box/stdout.log" "$box/baseq2/logs/console.log" 2>/dev/null >&2 || true
+              exit 1
+            fi
+            cat "$box/stdout.log" "$box/baseq2/logs/console.log" >"$box/combined.log"
+            grep -Fq 'Mouse input disabled.' "$box/combined.log"
+            grep -Eq '[0-9]+ frames, .* fps' "$box/combined.log"
+            grep -Eq 'q2m: shutdown complete .*threads=0 .*invalid=0( |$)' "$box/combined.log"
+            grep -E 'Mouse input disabled\.|[0-9]+ frames, .* fps|q2m: shutdown complete' "$box/combined.log" \
+              | tee "$RUNNER_TEMP/q2m-in-enable-0.out"
+          }
+          export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy Q2M_OFFSCREEN=1
+          start soak soak
+          start feature-check probe feature-check feature-check demo1
+          Q2M_STATS=200 start timedemo probe timedemo timedemo q2demo1
+          start in-enable-0 in_enable_0
+          start shot-demo1 probe shot-demo1 shot demo1 1280x720
+          start shot-demo2 probe shot-demo2 shot demo2 1280x720
+          start fog-check probe fog-check fog-check demo1 1280x720
+          start entity-check probe entity-check entity-check demo1 1280x720
+          finish
       - name: Summary
         run: |
           {
@@ -282,16 +287,25 @@ jobs:
             echo "Validation ($label): MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$METAL_SHADER_VALIDATION" | tee -a "$out"
           }
           SH
-      - name: Ensure meson, ninja, cmake, pkg-config, and ccache
+      - name: Install pinned meson and ccache and ensure ninja, cmake, and pkg-config
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          missing=()
-          for tool in meson ninja cmake pkg-config ccache; do
-            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+          mkdir "$RUNNER_TEMP/meson"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/meson.tar.gz" https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz
+          echo "ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743  $RUNNER_TEMP/meson.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/meson.tar.gz" -C "$RUNNER_TEMP/meson" --strip-components 1
+          ln -s meson.py "$RUNNER_TEMP/meson/meson"
+          "$RUNNER_TEMP/meson/meson" --version
+          echo "$RUNNER_TEMP/meson" >> "$GITHUB_PATH"
+          mkdir "$RUNNER_TEMP/ccache"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP/ccache" --strip-components 1
+          "$RUNNER_TEMP/ccache/ccache" --version | sed -n 1p
+          echo "$RUNNER_TEMP/ccache" >> "$GITHUB_PATH"
+          for tool in ninja cmake pkg-config; do
+            command -v "$tool" >/dev/null 2>&1 || brew install "$tool"
           done
-          if (( ${#missing[@]} > 0 )); then
-            brew install "${missing[@]}"
-          fi
       - name: Fingerprint build environment
         if: needs.scope.outputs.launcher != 'true'
         id: build
@@ -333,54 +347,84 @@ jobs:
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh fetch
-      - name: Source, patch, Tier B hygiene, pin parity, and isolation tests
+      - name: Cache pinned Quake II demo archive
         if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
+          key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
+      - name: Build and render FirstStart, build static SDL2 + Q2PRO native Metal (.m, -Werror), q2pro.metallib, q2mshadercheck, and q2m_smoke, download demo data, and run source, draw command, bundle, fork, and shader tests
+        env:
+          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          if [[ -f scripts/export-public.zsh ]]; then
-            git fetch --no-tags --depth=1 origin quake/q2-metal:refs/remotes/origin/quake/q2-metal
+          source ../quake/scripts/ci-jobs.sh
+          launcher() {
+            zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
+            expected=(
+              q2n-1-first-launch-depot
+              q2n-2-depot-guide-watching
+              q2n-3-depot-guide-copying
+              q2n-4-ready-depot
+              q2n-5-ready-with-extras
+              q2n-6-extras-found
+              q2n-7-existing-install-found
+              q2n-8-folder-missing-pak
+              q2n-9-steam-absent
+              q2n-10-free-demo-downloading
+              q2n-11-launch-options-debug-and-imported-config
+              q2n-12-importing-and-problems
+              q2n-13-config-applied
+              q2n-14-welcome
+              q2n-15-settings-config
+              q2n-16-settings-game
+              q2n-17-settings-updates
+              q2n-18-settings-recovery
+              q2n-19-social
+              q2n-20-legal
+              q2n-21-license-reader
+              q2n-22-update-available
+              q2n-23-patch-notes
+            )
+            for name in "${expected[@]}"; do
+              png="$RUNNER_TEMP/q2n-renders/${name}.png"
+              test -s "$png"
+              w=$(sips -g pixelWidth "$png" | awk '/pixelWidth:/ { print $2 }')
+              echo "${name}.png: width=${w}"
+              test "$w" = "2200"
+            done
+            fs="app/.build/FirstStart"
+            otool -L "$fs" | tee "$RUNNER_TEMP/q2n-firststart-otool.out"
+            if otool -L "$fs" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|/opt/homebrew|/usr/local'; then
+              echo "FAIL: forbidden linkage in FirstStart" >&2
+              exit 1
+            fi
+            if otool -L "$fs" | tail -n +2 | grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/)'; then
+              echo "FAIL: non-allowlisted library in FirstStart" >&2
+              exit 1
+            fi
+            leaked=$(strings -a "$fs" | grep -F -e "$GITHUB_WORKSPACE" -e "$PWD" -e "$HOME" || true)
+            if [ -n "$leaked" ]; then
+              echo "FAIL: host-path leakage in FirstStart: $leaked" >&2
+              exit 1
+            fi
+          }
+          build() {
+            Q2M_JOBS=$(sysctl -n hw.ncpu) zsh scripts/q2-metal.zsh build --no-install
+            zsh scripts/test-q2-metal-source.zsh
+            zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
+          }
+          shaders() { zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"; }
+          bundle_test() { Q2M_WORK="$RUNNER_TEMP/unbuilt" zsh scripts/test-q2-metal-bundle.zsh --darwin | tee "$RUNNER_TEMP/q2m-bundle-test.out"; }
+          start launcher launcher
+          if [[ $LAUNCHER_ONLY != true ]]; then
+            start build build
+            start demo-data zsh scripts/q2-metal.zsh demo
+            start draw-commands zsh scripts/test-q2-metal-validator.zsh
+            start forks zsh scripts/check-q2m-forks.zsh
+            start shaders shaders
+            start bundle-test bundle_test
           fi
-          zsh scripts/test-q2-metal-source.zsh
-      - name: Validate draw commands and renderer state
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/test-q2-metal-validator.zsh
-      - name: Sandboxed bundle, launcher, cfg parity, and work/q2 isolation tests
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/test-q2-metal-bundle.zsh | tee "$RUNNER_TEMP/q2m-bundle-test.out"
-      - name: "Build FirstStart Swift 6 window (zero warnings), render 23 PNGs, and verify 2200px width"
-        run: |
-          zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
-          expected=(
-            q2n-1-first-launch-depot
-            q2n-2-depot-guide-watching
-            q2n-3-depot-guide-copying
-            q2n-4-ready-depot
-            q2n-5-ready-with-extras
-            q2n-6-extras-found
-            q2n-7-existing-install-found
-            q2n-8-folder-missing-pak
-            q2n-9-steam-absent
-            q2n-10-free-demo-downloading
-            q2n-11-launch-options-debug-and-imported-config
-            q2n-12-importing-and-problems
-            q2n-13-config-applied
-            q2n-14-welcome
-            q2n-15-settings-config
-            q2n-16-settings-game
-            q2n-17-settings-updates
-            q2n-18-settings-recovery
-            q2n-19-social
-            q2n-20-legal
-            q2n-21-license-reader
-            q2n-22-update-available
-            q2n-23-patch-notes
-          )
-          for name in "${expected[@]}"; do
-            png="$RUNNER_TEMP/q2n-renders/${name}.png"
-            test -s "$png"
-            w=$(sips -g pixelWidth "$png" | awk '/pixelWidth:/ { print $2 }')
-            echo "${name}.png: width=${w}"
-            test "$w" = "2200"
-          done
+          finish
       - name: Upload FirstStart render PNGs (CI artefact only)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -389,104 +433,42 @@ jobs:
       - name: "Run FirstStart handover suite (10 drive modes, fast path, real q2-metal.zsh e2e)"
         if: needs.scope.outputs.launcher == 'true'
         run: zsh app/test-handover.zsh
-      - name: "Audit FirstStart linkage (otool -L allowlist) and zero host-path leakage"
-        run: |
-          fs="app/.build/FirstStart"
-          otool -L "$fs" | tee "$RUNNER_TEMP/q2n-firststart-otool.out"
-          if otool -L "$fs" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|/opt/homebrew|/usr/local'; then
-            echo "FAIL: forbidden linkage in FirstStart" >&2
-            exit 1
-          fi
-          if otool -L "$fs" | tail -n +2 | grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/)'; then
-            echo "FAIL: non-allowlisted library in FirstStart" >&2
-            exit 1
-          fi
-          leaked=$(strings -a "$fs" | grep -F -e "$GITHUB_WORKSPACE" -e "$PWD" -e "$HOME" || true)
-          if [ -n "$leaked" ]; then
-            echo "FAIL: host-path leakage in FirstStart: $leaked" >&2
-            exit 1
-          fi
-      - name: Tier C fork SHA-256 and q2m_gl.h alignment checks
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/check-q2m-forks.zsh
-      - name: MSL shader manifest, uniform layout, and GLS bit audit
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"
-      - name: Build static SDL2 + Q2PRO native Metal (.m, -Werror), q2pro.metallib, q2mshadercheck, and q2m_smoke
-        if: needs.scope.outputs.launcher != 'true'
-        env:
-          Q2M_FIRSTSTART: ${{ github.workspace }}/games/quake2/app/.build
-        run: |
-          Q2M_JOBS=$(sysctl -n hw.ncpu) zsh scripts/q2-metal.zsh build
-          zsh scripts/test-q2-metal-source.zsh
-          zsh scripts/q2-metal.zsh audit | tee "$RUNNER_TEMP/q2m-audit.out"
-      - name: Verify prebuilt q2pro.metallib with q2mshadercheck and zero runtime shader compile
+      - name: "Verify q2pro.metallib, Metal ABI harness, and off-screen 2D, 3D, fog, entity, feature, and 20x vid_restart checks under Metal validation"
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          zsh scripts/q2-metal.zsh shadercheck | tee "$RUNNER_TEMP/q2m-shadercheck.out"
-          grep -qE '^q2mshadercheck: functions 8/8 pso [0-9]+/[0-9]+ ok$' "$RUNNER_TEMP/q2m-shadercheck.out"
-          nls_count=$(strings work/q2-metal/build/q2pro/q2pro | grep -c 'newLibraryWithSource' || true)
-          echo "newLibraryWithSource count in q2pro: $nls_count"
-          test "$nls_count" -eq 0
-      - name: "Run standalone Metal ABI harness (q2m_smoke: clear + 2D + 3D world + entities + post + MSAA) under Metal validation"
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
+          source ../quake/scripts/ci-jobs.sh
           source "$RUNNER_TEMP/metal.sh"
-          out_file="$RUNNER_TEMP/q2m-smoke.out"
-          metal_check smoke "$out_file" "$out_file" -- zsh scripts/q2-metal.zsh smoke
-      - name: Cache pinned Quake II demo archive
-        if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
-        with:
-          path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
-          key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
-      - name: Download pinned Quake II demo data
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/q2-metal.zsh demo
-      - name: Off-screen 2D menu+console shot (1280x720 and 3840x2160) under Metal validation
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          for sz in 1280x720 3840x2160; do
-            metal_check "$sz" "$RUNNER_TEMP/q2m-shot-menu-${sz}.out" "work/q2-metal/shot-menu-${sz}-combined.log" -- \
-              env Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$RUNNER_TEMP/q2m-shot-menu-${sz}.trace" \
-              zsh scripts/q2-metal.zsh shot menu "$sz"
-          done
-      - name: Off-screen 3D world shots (demo1 and demo2 at 1280x720 and 3840x2160) under Metal validation
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          for map in demo1 demo2; do
-            for sz in 1280x720 3840x2160; do
-              metal_check "$map $sz" "$RUNNER_TEMP/q2m-shot-${map}-${sz}.out" "work/q2-metal/shot-${map}-${sz}-combined.log" -- \
-                env Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$RUNNER_TEMP/q2m-shot-${map}-${sz}.trace" \
-                zsh scripts/q2-metal.zsh shot "$map" "$sz"
+          shadercheck() {
+            zsh scripts/q2-metal.zsh shadercheck | tee "$RUNNER_TEMP/q2m-shadercheck.out"
+            grep -qE '^q2mshadercheck: functions 8/8 pso [0-9]+/[0-9]+ ok$' "$RUNNER_TEMP/q2m-shadercheck.out"
+            nls_count=$(strings work/q2-metal/build/q2pro/q2pro | grep -c 'newLibraryWithSource' || true)
+            echo "newLibraryWithSource count in q2pro: $nls_count"
+            test "$nls_count" -eq 0
+          }
+          probe() {
+            local name=$1
+            local -a logs=()
+            shift
+            while [[ $1 != -- ]]; do logs+=("$RUNNER_TEMP/q2m/$name/$1-combined.log"); shift; done
+            shift
+            metal_check "$name" "$RUNNER_TEMP/q2m-$name.out" "${logs[@]}" -- \
+              env Q2M_OFFSCREEN=1 Q2M_PROBE_DIR="$RUNNER_TEMP/q2m/$name" zsh scripts/q2-metal.zsh "$@"
+          }
+          restart() {
+            Q2M_PROBE_DIR="$RUNNER_TEMP/q2m/restart" zsh scripts/q2-metal.zsh restart-test 20 | tee "$RUNNER_TEMP/q2m-restart.out"
+          }
+          start feature-check probe feature-check feature-check/pass{1..7} -- feature-check demo1
+          start shadercheck shadercheck
+          start smoke metal_check smoke "$RUNNER_TEMP/q2m-smoke.out" "$RUNNER_TEMP/q2m-smoke.out" -- env HOME="$RUNNER_TEMP/q2m/smoke" zsh scripts/q2-metal.zsh smoke
+          for map in menu demo1 demo2; do
+            for size in 1280x720 3840x2160; do
+              start "shot-$map-$size" probe "shot-$map-$size" "shot-$map-$size" -- shot "$map" "$size"
             done
           done
-      - name: "Off-screen 3D world fog luminance shift check (q2m_test_fog on demo1)"
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          metal_check fog-check "$RUNNER_TEMP/q2m-fog-check.out" \
-            work/q2-metal/shot-demo1{,-fog}-1280x720-combined.log -- \
-            env Q2M_OFFSCREEN=1 Q2M_TEST_FOG="0.02 0.8 0.8 0.8" \
-            zsh scripts/q2-metal.zsh fog-check demo1 1280x720
-      - name: "Off-screen entity verification (cl_gun 1 vs 0, gl_shadows 1, gl_showtris 1 on demo1)"
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          metal_check entity-check "$RUNNER_TEMP/q2m-entity-check.out" work/q2-metal/entity-demo1-1280x720-combined.log -- \
-            env Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh entity-check demo1 1280x720
-      - name: "Off-screen feature check (tile gamma, fallback, bloom, waterwarp, MSAA 4x, 4K screenshot)"
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          metal_check feature-check "$RUNNER_TEMP/q2m-feature-check.out" \
-            work/q2-metal/feature-check/pass{1..7}-combined.log -- \
-            env Q2M_OFFSCREEN=1 zsh scripts/q2-metal.zsh feature-check demo1
-      - name: Off-screen 20x vid_restart leak test (threads=0, alloc drift <= 5%)
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/q2-metal.zsh restart-test 20 | tee "$RUNNER_TEMP/q2m-restart.out"
+          Q2M_TEST_FOG="0.02 0.8 0.8 0.8" start fog-check probe fog-check shot-demo1-fog-1280x720 -- fog-check demo1 1280x720
+          start entity-check probe entity-check entity-demo1-1280x720 -- entity-check demo1 1280x720
+          start restart restart
+          finish
       - name: "Verify Q2PROMetal.app bundle (FirstStart, Sparkle, icon, licences, shared mode, handover, launch, codesign, audits, MTLBinaryArchive)"
         if: needs.scope.outputs.launcher != 'true'
         env:

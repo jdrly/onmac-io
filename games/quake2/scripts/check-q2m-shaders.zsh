@@ -235,7 +235,7 @@ sys.exit(0 if fail_cnt == 0 else 1)
 PY
 fi
 
-work_dir="${Q2M_WORK:-$repo/work/q2-metal}/tools"
+work_dir="${Q2M_PROBE_DIR:-${Q2M_WORK:-$repo/work/q2-metal}}/tools"
 mkdir -p "$work_dir"
 tool="$work_dir/q2m_variant_check"
 src_c="$work_dir/q2m_variant_check.c"
