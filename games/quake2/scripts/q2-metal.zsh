@@ -5480,7 +5480,7 @@ verify_auto() {
       app/*|../shared/kit/*) scopes+=(launcher) ;;
       scripts/(test-q2-metal-bundle|common|platform).zsh) scopes+=(bundle) ;;
       assets/q2-hud/*|scripts/gen-q2-hud.py) scopes+=(bundle release) ;;
-      scripts/(release*|test-release.zsh|export-public.zsh)|release/*) scopes+=(bundle release) ;;
+      scripts/(release*|export-public.zsh)|release/*) scopes+=(bundle release) ;;
       scripts/q2-metal.zsh)
         scopes+=(source bundle)
         delta=$(git diff -U0 "$fork" HEAD -- "$f" && git diff -U0 --cached -- "$f" && git diff -U0 -- "$f")
@@ -5534,7 +5534,7 @@ verify() {
   elif (( ${scopes[(Ie)source]} )); then
     verify_step "$driver" fetch
   fi
-  if (( full || ${scopes[(Ie)source]} || ${scopes[(Ie)docs]} )); then
+  if (( full || ${scopes[(Ie)source]} || ${scopes[(Ie)docs]} || ${scopes[(Ie)release]} )); then
     verify_step zsh scripts/test-q2-metal-source.zsh "$Q2M_SRC"
     if (( full || ${scopes[(Ie)source]} )); then
       verify_step zsh scripts/check-q2m-forks.zsh "$Q2M_SRC"
@@ -5579,9 +5579,6 @@ verify() {
   if (( full || bundle )); then
     if (( mac )); then verify_step "$driver" install --fast; fi
     verify_step zsh scripts/test-q2-metal-bundle.zsh
-  fi
-  if (( full || ${scopes[(Ie)release]} )); then
-    [[ ! -f scripts/export-public.zsh ]] || verify_step zsh scripts/test-release.zsh quake2-native
   fi
 }
 

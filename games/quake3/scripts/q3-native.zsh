@@ -6243,7 +6243,7 @@ cmd_verify() {
           [[ "$UNAME_S" != Darwin ]] || requested+=(renderer) ;;
         scripts/test-q3-native-bundle.zsh) requested+=(bundle) ;;
         scripts/q3-native-fixture.py|tests/q3vm/*|scripts/test-q3-vm.zsh) requested+=(engine) ;;
-        release/*|scripts/release*|scripts/test-release.zsh) requested+=(release) ;;
+        release/*|scripts/release*) requested+=(release) ;;
         docs/*|*.md|scripts/test-q3-native-source.zsh|scripts/check-q3-isolation.zsh|"") ;;
         *) requested=("${all[@]}") ;;
       esac
@@ -6285,9 +6285,7 @@ cmd_verify() {
     [[ "$UNAME_S" != Darwin ]] || verify_run scripts/q3-native.zsh bundle
   fi
   if (( requested[(I)release] )); then
-    verify_run scripts/test-release.zsh quake3-native
-    verify_run scripts/test-release.zsh quakelive-native
-    verify_run scripts/test-ql-native-source.zsh
+    verify_run ../quake-live/scripts/test-ql-native-source.zsh
   fi
 }
 

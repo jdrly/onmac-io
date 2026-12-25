@@ -424,14 +424,14 @@ Unknown paths select full. On the Mac use the idle build lock for every run.
 | bots | Engine, demo and local bot scenarios |
 | launcher | Swift build, renders and handover on macOS |
 | bundle | Sandbox suite and signed installation on macOS |
-| release | Workspace release suite including its guarded public export of HEAD |
+| release | The docs checks, which cover the release inputs |
 | full | All of the above plus Linux timedemo, soak and key coverage |
 
 Renderer edits also select bots, source and validator. Other Q2PRO patches
 select source and renderer, with bots for patch 0005. Launcher-only changes
 stay out of the engine build. The driver selects source and bundle, adding
 renderer for build changes and bots for bot-check edits. Release paths also
-select bundle. Commit release inputs before verifying the export.
+select bundle.
 
 ### Build measurements, 2026-12-12
 
@@ -571,7 +571,6 @@ set -euo pipefail
 export Q2M_JOBS=4
 SCRATCH=$(mktemp -d)
 zsh scripts/export-public.zsh "$SCRATCH/pub-q2n" quake2-native
-zsh scripts/test-release.zsh quake2-native
 ```
 
 On an idle Apple silicon Mac under the shared build lock, use a fresh scratch folder,

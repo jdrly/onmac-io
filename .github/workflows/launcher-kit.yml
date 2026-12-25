@@ -7,6 +7,7 @@ on:
     paths:
       - games/shared/kit/**
       - games/shared/applauncher/**
+      - .github/scripts/**
       - .github/workflows/launcher-kit.yml
       - .github/workflows/kit-release.yml
   pull_request:
@@ -14,18 +15,42 @@ on:
     paths:
       - games/shared/kit/**
       - games/shared/applauncher/**
+      - .github/scripts/**
       - .github/workflows/launcher-kit.yml
       - .github/workflows/kit-release.yml
 
 concurrency:
-  group: launcher-kit-${{ github.ref }}
-  cancel-in-progress: true
+  group: launcher-kit-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      proof: ${{ steps.diff.outputs.proof }}
+      macos: ${{ steps.diff.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Test the scope script
+        run: python3 -B .github/scripts/test_ci_scope.py
+      - id: diff
+        name: Pick the jobs this change needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/ci-scope.py kit
+
   kit:
+    needs: scope
+    if: needs.scope.outputs.macos != 'false'
     runs-on: nomac
     timeout-minutes: 10
     steps:
@@ -59,3 +84,12 @@ jobs:
           exit "$failed"
       - name: Test cancellation timing on an idle machine
         run: zsh games/shared/kit/test-cancel.zsh
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-macos
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

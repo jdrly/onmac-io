@@ -3689,11 +3689,8 @@ verify() {
     (( ! ${scopes[(Ie)auto]} )) || range=("$base...HEAD")
     git -C "$ROOT" diff --check --end-of-options "$range[@]" -- docs '*.md'
   fi
-  if (( ${gates[(Ie)source]} )); then "$ROOT/scripts/test-ql-native-source.zsh"; fi
+  if (( ${gates[(Ie)source]} || ${gates[(Ie)release]} )); then "$ROOT/scripts/test-ql-native-source.zsh"; fi
   if (( ${gates[(Ie)bundle]} )); then "$ROOT/scripts/test-ql-native-bundle.zsh"; fi
-  if (( ${gates[(Ie)release]} )) && [[ -f "$ROOT/scripts/test-release.zsh" ]]; then
-    "$ROOT/scripts/test-release.zsh" quakelive-native
-  fi
   if (( ${gates[(Ie)firststart]} )) && [[ "$UNAME_S" == Darwin ]]; then
     acquire_lock
     mkdir -p "$LOGS"

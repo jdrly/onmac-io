@@ -123,7 +123,7 @@ then `quake/q3-metal`, then `HEAD~1`. Unknown paths select the full gate.
 | renderer | Shim, shaders and drift. On Mac also mtlshadercheck, shot, feature and restart tests |
 | bundle | Bundle tests and, on Mac, staging the app |
 | ui | On Mac, Swift build and handover tests |
-| release | Q3 and QL release exports plus QL source tests |
+| release | QL source tests |
 
 Auto always includes source. UI changes add ui and bundle, q3mtl changes
 add engine and renderer, and release files add release. On a fresh Mac

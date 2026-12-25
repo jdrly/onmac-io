@@ -1,6 +1,6 @@
 # Builds affected sites in this workspace and deploys each to its Cloudflare Pages project
 # (onmac-<site>).
-#   - On push to main: rebuilds only changed sites (or all sites if packages/shared changed).
+#   - On push to main: rebuilds only changed sites (or all sites if packages/ changed).
 #   - On GitHub release in this repo: maps tag prefix (e.g. quake1-v*) to affected site(s).
 #   - On repository_dispatch (type: release): maps client_payload.repo/tag to affected site(s).
 #   - On workflow_dispatch: rebuilds all or a single selected site.
@@ -9,6 +9,16 @@ name: Deploy
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - sites/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/scripts/**
+      - .github/workflows/deploy.yml
   release:
     types: [published, edited, deleted]
   workflow_dispatch:
@@ -33,6 +43,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -42,111 +56,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-
+          fetch-depth: 0
+      - name: Test the scope script
+        run: python3 -B .github/scripts/test_ci_scope.py
       - name: Select sites to build
         id: select
+        run: python3 -B .github/scripts/ci-scope.py sites
+
+  check:
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.has_sites == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build, check and test the changed sites and shared package
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_SITE: ${{ inputs.site }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
-          RELEASE_DRAFT: ${{ github.event.release.draft }}
-          DISPATCH_REPO: ${{ github.event.client_payload.repo }}
-          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SITES: ${{ needs.plan.outputs.sites }}
         run: |
-          node - <<'EOF'
-          const fs = require('node:fs');
-          const { execSync } = require('node:child_process');
-
-          const ALL_SITES = [
-            'hub',
-            'quake',
-            'quake1',
-            'quake2',
-            'quake3',
-            'quake4',
-            'quakelive',
-          ];
-
-          const LIVE_SITES = ALL_SITES;
-
-          const TAG_PREFIX_MAP = [
-            { prefix: 'quake1-v', sites: ['quake1', 'quake', 'hub'] },
-            { prefix: 'quake2-v', sites: ['quake2', 'quake', 'hub'] },
-            { prefix: 'quake3-v', sites: ['quake3', 'quake', 'hub'] },
-            { prefix: 'quake4-v', sites: ['quake4', 'quake', 'hub'] },
-            { prefix: 'quakelive-v', sites: ['quakelive', 'quake', 'hub'] },
-          ];
-
-          const REPO_MAP = {
-            'jdrly/ql-on-mac': ['quakelive', 'quake', 'hub'],
-          };
-
-          const matchTag = (tag) => {
-            if (!tag) return [];
-            const hit = TAG_PREFIX_MAP.find((entry) => tag.startsWith(entry.prefix));
-            return hit ? hit.sites : [];
-          };
-
-          let selected = [];
-          const event = process.env.EVENT_NAME;
-
-          if (event === 'workflow_dispatch') {
-            selected = process.env.INPUT_SITE === 'all' ? ALL_SITES : [process.env.INPUT_SITE];
-          } else if (event === 'release') {
-            if (process.env.RELEASE_PRERELEASE !== 'true' && process.env.RELEASE_DRAFT !== 'true') {
-              selected = matchTag(process.env.RELEASE_TAG);
-            }
-          } else if (event === 'repository_dispatch') {
-            selected = matchTag(process.env.DISPATCH_TAG);
-            if (selected.length === 0) {
-              selected = REPO_MAP[process.env.DISPATCH_REPO] ?? [];
-            }
-          } else {
-            let files = [];
-            try {
-              files = execSync('git diff --name-only HEAD~1 HEAD', { encoding: 'utf8' })
-                .split('\n')
-                .filter(Boolean);
-            } catch {
-              selected = ALL_SITES;
-            }
-            if (selected.length === 0) {
-              const sharedChanged = files.some(
-                (f) =>
-                  f.startsWith('packages/shared/') ||
-                  f === 'package.json' ||
-                  f === 'pnpm-lock.yaml' ||
-                  f === 'pnpm-workspace.yaml',
-              );
-              if (sharedChanged) {
-                selected = ALL_SITES;
-              } else {
-                selected = ALL_SITES.filter((site) =>
-                  files.some((f) => f.startsWith(`sites/${site}/`)),
-                );
-              }
-            }
-          }
-
-          const allowed = event === 'workflow_dispatch' ? ALL_SITES : LIVE_SITES;
-          selected = [...new Set(selected)].filter((s) => allowed.includes(s));
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `sites=${JSON.stringify(selected)}\n`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `has_sites=${selected.length > 0}\n`);
-          console.log('Selected sites:', selected);
-          EOF
+          mapfile -t filters < <(jq -r '.[] | "--filter=@onmac/" + .' <<< "$SITES")
+          pnpm -r "${filters[@]}" build
+          pnpm -r "${filters[@]}" check
+          pnpm test
 
   deploy:
     needs: plan
-    if: needs.plan.outputs.has_sites == 'true'
+    if: github.event_name != 'pull_request' && needs.plan.outputs.has_sites == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-${{ matrix.site }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
         site: ${{ fromJson(needs.plan.outputs.sites) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.repository.default_branch }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
