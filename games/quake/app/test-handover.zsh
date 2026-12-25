@@ -6,6 +6,27 @@ bin="$here/.build/FirstStart"
 box=$(mktemp -d /tmp/q1native-handover.XXXXXX)
 trap 'rm -rf "$box"' EXIT
 
+parts=(drive import skip-rerelease skip-classic play-rerelease play-classic other-picks repeat-launch missing-campaign missing-mod)
+if (( ! $# )); then
+  pids=() passed=0 failed=()
+  for part in $parts; do
+    zsh "$0" $part >"$box/$part.log" 2>&1 &
+    pids+=($!)
+  done
+  for (( i = 1; i <= $#parts; i++ )); do
+    print -r -- "--- $parts[i]"
+    code=0
+    wait $pids[i] || code=$?
+    cat "$box/$parts[i].log"
+    counts=$(sed -n '$s/^\([1-9][0-9]*\) passed, 0 failed$/\1/p' "$box/$parts[i].log")
+    if (( code == 0 )) && [[ -n "$counts" ]]; then passed=$((passed + counts)); else failed+=($parts[i]); fi
+  done
+  print -r -- "$passed passed in $#parts parts, failed parts: ${failed:-none}"
+  exit $(( $#failed > 0 ))
+fi
+part=$1
+(( ${parts[(Ie)$part]} )) || { print -u2 -r -- "unknown part $part: $parts"; exit 1; }
+
 pak() {
   python3 -c 'import struct, sys
 names = [n.encode() for n in sys.argv[2:]]
@@ -161,6 +182,13 @@ q1_drive() {
   env -u QOM_GAME_DIR -u Q1M_DIR -u Q1M_WORK FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/q1-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" "$bin" --drive "$@"
 }
 
+done_part() {
+  print -r -- "$pass passed, $failed failed"
+  (( failed == 0 )) || { for f in "$box"/out* "$box"/logs/*(N); do print -r -- "--- ${f:t}"; cat "$f"; done; exit 1; }
+  exit 0
+}
+
+if [[ $part == drive ]]; then
 q1_reset
 print -r -- 0 >"$box/q1-ready"
 : >"$box/fail-first"
@@ -256,12 +284,69 @@ ok "skip-launcher: ready + skip=1 hands over immediately with saved 231 fps, HUD
   grep -qx "Q1M_LAUNCH_ARGS=+cl_maxfps 231 -condebug" "$box/handed" &&
   grep -qx "Q1M_STATS=1000" "$box/handed" &&
   grep -qx "Q1M_FLIP_TRACE=$box/q1-logs/flip-trace.log" "$box/handed"'
+done_part
+fi
 
 app="${box:A}/Quake Native.app"
 player="$box/player data"
 clean=(env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$box/home" TMPDIR="${TMPDIR:-/tmp}" APPLAUNCHER_NO_ALERT=1
   QL_WORK="$box/work" QL_DOWNLOADS="$box/downloads" QOM_GAME_DIR="$player" QOM_LOGS="$box/logs")
 mkdir -p "$box/home" "$player/sp/data" "$player/game/id1"
+
+if [[ $part == import ]]; then
+python3 -B - "$box" <<'FIXTURE'
+import io, os, struct, sys, zipfile
+from pathlib import Path
+
+box = Path(sys.argv[1])
+
+def pak(path, *names):
+    body = table = b""
+    for name in names:
+        size = 256 if name == "gfx/pop.lmp" else 64
+        table += name.encode().ljust(56, b"\0") + struct.pack("<ii", 12 + len(body), size)
+        body += b"x" * size
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"PACK" + struct.pack("<ii", 12 + len(body), len(table)) + body + table)
+
+def rerelease(root):
+    pak(root / "id1/pak0.pak", "maps/start.bsp", "progs.dat", "gfx.wad", "gfx/pop.lmp", "maps/e2m1.bsp")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("localization/loc_english.txt", "a = b\n")
+    (root / "QuakeEX.kpf").write_bytes(out.getvalue())
+
+depot = box / "steam depot/depot_2311"
+pak(depot / "id1/pak0.pak", "maps/start.bsp", "progs.dat", "gfx.wad")
+pak(depot / "id1/pak1.pak", "gfx/pop.lmp", "maps/e2m1.bsp")
+rerelease(depot / "rerelease")
+copy = box / "My Games/Quake/rerelease"
+rerelease(copy)
+pak(copy / "mg1/pak0.pak", "maps/mge1m1.bsp")
+pak(box / "My Mod 1.8/pak0.pak", "maps/mine.bsp")
+for root in (depot, box / "My Games", box / "My Mod 1.8"):
+    for entry in (root, *root.rglob("*")):
+        os.utime(entry, (1767225600, 1767225600))
+FIXTURE
+cat >"$box/held-script" <<HELD
+#!/bin/zsh
+if [[ "\${1:-}:\${2:-}" == sp:import && -e "$box/hold" ]]; then
+  trap 'exit 143' TERM
+  : >"$box/hold.held"
+  while true; do sleep 0.1; done
+fi
+exec zsh "$here/../scripts/q1-metal.zsh" "\$@"
+HELD
+: >"$box/hold"
+code=0
+"${clean[@]}" QOM_GAME_DIR="$box/import data" Q1M_DEPOT_DIR="$box/steam depot/depot_2311" APPLAUNCHER_EXECUTABLE="$box/launcher" \
+  FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/held-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" \
+  FIRSTSTART_HOLD="$box/hold" FIRSTSTART_MOD="$box/My Mod 1.8" FIRSTSTART_FOLDER="$box/My Games/Quake" \
+  perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' 180 "$bin" --drive single-import >"$box/out8" 2>&1 || code=$?
+ok "single-import: cancel, retry, late expansion, mod and folder imports with the real script" test "$code" = 0
+done_part
+fi
+
 "${clean[@]}" Q1M_BUNDLE=shared Q1M_FIRSTSTART="$here/.build" Q1M_APP="$app" zsh "$here/../scripts/q1-metal.zsh" bundle-conf >"$box/out-bundle" 2>&1 ||
   { cat "$box/out-bundle"; exit 1; }
 cp -R "$here/.build/Frameworks" "$app/Contents/Frameworks"
@@ -353,113 +438,65 @@ started_is() {
   fi
 }
 
-extra=()
-for pick in $picks; do
-  saved "$pick" 1 1
-  open_app launch ""
-  started_is "app: skip-launcher starts $pick through the sp profile" "$(sp_wanted "$pick" 1)"
-done
-saved qw 1 1
-open_app launch ""
-started_is "app: skip-launcher starts QuakeWorld through the qw profile" "$(qw_wanted +menu_main)"
+case $part in
+  skip-rerelease|skip-classic)
+    extra=()
+    for pick in ${(M)picks:#${part#skip-}/*}; do
+      saved "$pick" 1 1
+      open_app launch ""
+      started_is "app: skip-launcher starts $pick through the sp profile" "$(sp_wanted "$pick" 1)"
+    done ;;
+  play-rerelease|play-classic)
+    extra=(--drive single)
+    for pick in ${(M)picks:#${part#play-}/*}; do
+      saved qw 0 0
+      open_app launch "$pick"
+      started_is "app: Play saves and starts $pick with nothing from QuakeWorld" "$(sp_wanted "$pick" 1 $extra)"
+    done ;;
+  other-picks)
+    extra=()
+    saved qw 1 1
+    open_app launch ""
+    started_is "app: skip-launcher starts QuakeWorld through the qw profile" "$(qw_wanted +menu_main)"
+    saved "rerelease/my mod" 0 1
+    extra=(--drive single)
+    open_app launch classic/id1
+    started_is "app: a new choice wins over the saved mod" "$(sp_wanted classic/id1 "<unset>" $extra)"
+    extra=(--drive play)
+    saved qw 0 1
+    open_app launch ""
+    started_is "app: Play starts QuakeWorld with its own settings" "$(qw_wanted $extra)"
+    extra=(--drive single)
+    saved qw 0 0
+    open_app FirstStart rerelease/mg3
+    started_is "app: a window opened by itself starts nothing" ""
+    ok "app: a window opened by itself says why" eval '[[ "$code" == 3 ]] && grep -q "opened by itself" "$box/out-app"' ;;
+  repeat-launch)
+    extra=(--drive single)
+    saved qw 0 0
+    open_app launch rerelease/id1
+    started_is "app: the game before a repeat launch starts and exits" "$(sp_wanted rerelease/id1 1 $extra)"
+    extra=()
+    print -r -- game=rerelease/id1 >"$player/prefs.conf"
+    for launch in first second; do
+      open_window
+      started_is "app: $launch launch after a game with only a saved campaign starts nothing" ""
+      ok "app: $launch launch after a game with only a saved campaign stays on the window" stayed_open
+    done ;;
+  missing-*)
+    print -rl -- sp_schema=1 sp_installed=rerelease/id1 sp_rerelease_mods= >"$box/sp-status"
+    pick=rerelease/mg1 says="not imported yet"
+    [[ $part != missing-mod ]] || pick="rerelease/my mod" says="no longer in Quake"
+    extra=(--drive single)
+    saved qw 0 0
+    open_app launch "$pick"
+    started_is "app: Play does not start a missing $pick" ""
+    ok "app: a missing $pick offers recovery" eval '[[ "$code" == 4 ]] && grep -q "$says" "$box/logs/q1-metal.log"'
+    extra=()
+    saved "$pick" 1 1
+    open_window
+    started_is "app: skip-launcher with a missing $pick starts nothing" ""
+    ok "app: skip-launcher with a missing $pick stays on the window" stayed_open ;;
+esac
 
-extra=(--drive single)
-for pick in $picks; do
-  saved qw 0 0
-  open_app launch "$pick"
-  started_is "app: Play saves and starts $pick with nothing from QuakeWorld" "$(sp_wanted "$pick" 1 $extra)"
-done
-saved "rerelease/my mod" 0 1
-extra=(--drive single)
-open_app launch classic/id1
-started_is "app: a new choice wins over the saved mod" "$(sp_wanted classic/id1 "<unset>" $extra)"
-extra=(--drive play)
-saved qw 0 1
-open_app launch ""
-started_is "app: Play starts QuakeWorld with its own settings" "$(qw_wanted $extra)"
-
-extra=(--drive single)
-saved qw 0 0
-open_app launch rerelease/id1
-started_is "app: the game before a repeat launch starts and exits" "$(sp_wanted rerelease/id1 1 $extra)"
-extra=()
-print -r -- game=rerelease/id1 >"$player/prefs.conf"
-for launch in first second; do
-  open_window
-  started_is "app: $launch launch after a game with only a saved campaign starts nothing" ""
-  ok "app: $launch launch after a game with only a saved campaign stays on the window" stayed_open
-done
-
-extra=(--drive single)
-saved qw 0 0
-open_app FirstStart rerelease/mg3
-started_is "app: a window opened by itself starts nothing" ""
-ok "app: a window opened by itself says why" eval '[[ "$code" == 3 ]] && grep -q "opened by itself" "$box/out-app"'
-
-print -rl -- sp_schema=1 sp_installed=rerelease/id1 sp_rerelease_mods= >"$box/sp-status"
-for pick says in rerelease/mg1 "not imported yet" "rerelease/my mod" "no longer in Quake"; do
-  extra=(--drive single)
-  saved qw 0 0
-  open_app launch "$pick"
-  started_is "app: Play does not start a missing $pick" ""
-  ok "app: a missing $pick offers recovery" eval '[[ "$code" == 4 ]] && grep -q "$says" "$box/logs/q1-metal.log"'
-  extra=()
-  saved "$pick" 1 1
-  open_window
-  started_is "app: skip-launcher with a missing $pick starts nothing" ""
-  ok "app: skip-launcher with a missing $pick stays on the window" stayed_open
-done
-
-python3 -B - "$box" <<'FIXTURE'
-import io, os, struct, sys, zipfile
-from pathlib import Path
-
-box = Path(sys.argv[1])
-
-def pak(path, *names):
-    body = table = b""
-    for name in names:
-        size = 256 if name == "gfx/pop.lmp" else 64
-        table += name.encode().ljust(56, b"\0") + struct.pack("<ii", 12 + len(body), size)
-        body += b"x" * size
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"PACK" + struct.pack("<ii", 12 + len(body), len(table)) + body + table)
-
-def rerelease(root):
-    pak(root / "id1/pak0.pak", "maps/start.bsp", "progs.dat", "gfx.wad", "gfx/pop.lmp", "maps/e2m1.bsp")
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as archive:
-        archive.writestr("localization/loc_english.txt", "a = b\n")
-    (root / "QuakeEX.kpf").write_bytes(out.getvalue())
-
-depot = box / "steam depot/depot_2311"
-pak(depot / "id1/pak0.pak", "maps/start.bsp", "progs.dat", "gfx.wad")
-pak(depot / "id1/pak1.pak", "gfx/pop.lmp", "maps/e2m1.bsp")
-rerelease(depot / "rerelease")
-copy = box / "My Games/Quake/rerelease"
-rerelease(copy)
-pak(copy / "mg1/pak0.pak", "maps/mge1m1.bsp")
-pak(box / "My Mod 1.8/pak0.pak", "maps/mine.bsp")
-for root in (depot, box / "My Games", box / "My Mod 1.8"):
-    for entry in (root, *root.rglob("*")):
-        os.utime(entry, (1767225600, 1767225600))
-FIXTURE
-cat >"$box/held-script" <<HELD
-#!/bin/zsh
-if [[ "\${1:-}:\${2:-}" == sp:import && -e "$box/hold" ]]; then
-  trap 'exit 143' TERM
-  : >"$box/hold.held"
-  while true; do sleep 0.1; done
-fi
-exec zsh "$here/../scripts/q1-metal.zsh" "\$@"
-HELD
-: >"$box/hold"
-code=0
-"${clean[@]}" QOM_GAME_DIR="$box/import data" Q1M_DEPOT_DIR="$box/steam depot/depot_2311" APPLAUNCHER_EXECUTABLE="$box/launcher" \
-  FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/held-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" \
-  FIRSTSTART_HOLD="$box/hold" FIRSTSTART_MOD="$box/My Mod 1.8" FIRSTSTART_FOLDER="$box/My Games/Quake" \
-  perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' 180 "$bin" --drive single-import >"$box/out8" 2>&1 || code=$?
-ok "single-import: cancel, retry, late expansion, mod and folder imports with the real script" test "$code" = 0
-
-print -r -- "$pass passed, $failed failed"
-(( failed == 0 )) || { for f in "$box"/out* "$box"/logs/*(N); do print -r -- "--- ${f:t}"; cat "$f"; done; exit 1; }
+done_part

@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       launcher: ${{ steps.diff.outputs.launcher }}
+      kit: ${{ steps.diff.outputs.kit }}
       deps: ${{ steps.keys.outputs.deps }}
       objects: ${{ steps.keys.outputs.objects }}
     steps:
@@ -47,7 +48,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: diff
-        name: Check for launcher-only changes
+        name: Check for launcher-only and shared kit changes
         if: github.event_name == 'pull_request'
         working-directory: .
         env:
@@ -121,34 +122,30 @@ jobs:
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
         run: ccache --cleanup --zero-stats
-      - name: Check diff scopes and expected probe gate
+      - name: Check diff scopes, build Ironwail, and fetch and build ezQuake
         run: |
-          zsh scripts/test-q1-ci.zsh
-          bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
-      - name: Run every Ironwail probe
-        run: bash scripts/q1-ci.sh run linux iw
-      - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
-        run: |
-          zsh scripts/q1-metal.zsh fetch
-          bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
-          bash scripts/q1-ci.sh run linux qw
-      - name: Build ezQuake (RENDERER_METAL=ON) and run linkage/symbol/ninja audits
-        run: |
+          source scripts/ci-jobs.sh
+          scopes() {
+            zsh scripts/test-q1-ci.zsh
+            bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
+          }
+          fetch() {
+            zsh scripts/q1-metal.zsh fetch
+            bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
+          }
+          start scopes scopes
+          start ironwail bash scripts/q1-ci.sh run linux setup
+          start ezquake-fetch fetch
+          finish
+          SECONDS=0
           zsh scripts/q1-metal.zsh build
           bash scripts/q1-ci.sh pass qw-build "$SECONDS"
+      - name: Run every Ironwail probe
+        run: bash scripts/q1-ci.sh run linux iw
+      - name: Run ezQuake source, patch, shader, and bundle invariant tests
+        run: bash scripts/q1-ci.sh run linux qw
       - name: Off-screen 2D + 3D + feature-check + timedemo + 20x vid_restart check (Linux null)
-        run: |
-          pass() { bash scripts/q1-ci.sh pass "$1" "$SECONDS"; SECONDS=0; }
-          zsh scripts/q1-metal.zsh shot
-          pass qw-shot2d
-          Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
-          pass qw-shot3d
-          Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
-          pass qw-features
-          zsh scripts/q1-metal.zsh timedemo
-          pass qw-timedemo
-          zsh scripts/q1-metal.zsh restart-test
-          pass qw-restart
+        run: bash scripts/q1-ci.sh run linux offscreen
       - name: Summary
         run: |
           {
@@ -172,7 +169,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Require every expected probe
         if: ${{ !cancelled() }}
-        run: bash scripts/q1-ci.sh gate linux "${{ needs.scope.outputs.launcher }}" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/q1-ci.sh gate linux "${{ needs.scope.outputs.launcher }}" "${{ needs.scope.outputs.kit }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   macos:
     needs: scope
@@ -193,10 +190,12 @@ jobs:
           echo "127.0.0.1 $(hostname)" | sudo tee -a /etc/hosts
           python3 -c 'import socket, time; began = time.monotonic(); print(socket.gethostbyname(socket.gethostname()), f"{time.monotonic() - began:.2f} s")'
       - name: Test shared launcher release history (Swift 6)
+        if: needs.scope.outputs.kit != 'false'
         run: |
           zsh ../shared/kit/test-releases.zsh "$RUNNER_TEMP/kit"
           bash scripts/q1-ci.sh pass kit-releases "$SECONDS"
       - name: Save patch notes renders
+        if: needs.scope.outputs.kit != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: patch-notes
@@ -310,32 +309,51 @@ jobs:
       - name: Reset compiler cache statistics
         if: needs.scope.outputs.launcher != 'true'
         run: ccache --cleanup --zero-stats
-      - name: Run every Ironwail probe
-        if: needs.scope.outputs.launcher != 'true'
-        run: bash scripts/q1-ci.sh run macos iw
-      - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
+      - name: Fetch ezQuake 3.6.9
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh fetch
           bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
-          bash scripts/q1-ci.sh run macos qw
-      - name: Build ezQuake (RENDERER_METAL=ON, arm64), q1mtl.metallib, and run audits
-        if: needs.scope.outputs.launcher != 'true'
+      - name: Build Q1Native launcher (Swift 6) with --render, Ironwail, and ezQuake (RENDERER_METAL=ON, arm64) with q1mtl.metallib, tests and audits
+        env:
+          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          zsh scripts/q1-metal.zsh build
-          bash scripts/q1-ci.sh pass qw-build "$SECONDS"
-      - name: Build Q1Native launcher (Swift 6) and run --render, test-handover.zsh and test-legal.zsh
+          source scripts/ci-jobs.sh
+          launcher() {
+            Q1N_SWIFT6=1 zsh app/build.zsh --render "$RUNNER_TEMP/q1n-renders"
+            test -s "$RUNNER_TEMP/q1n-renders/q1n-1-first-launch-depot.png"
+            test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
+            bash scripts/q1-ci.sh pass swift-renders "$SECONDS"
+          }
+          engines() {
+            bash scripts/q1-ci.sh run macos setup
+            SECONDS=0
+            zsh scripts/q1-metal.zsh build
+            bash scripts/q1-ci.sh pass qw-build "$SECONDS"
+            bash scripts/q1-ci.sh run macos qw
+          }
+          start launcher launcher
+          if [[ $LAUNCHER_ONLY != true ]]; then
+            start engines engines
+          fi
+          finish
+      - name: Run test-handover.zsh, test-legal.zsh and every Ironwail probe
+        env:
+          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          Q1N_SWIFT6=1 zsh app/build.zsh --render "$RUNNER_TEMP/q1n-renders"
-          test -s "$RUNNER_TEMP/q1n-renders/q1n-1-first-launch-depot.png"
-          test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
-          bash scripts/q1-ci.sh pass swift-renders "$SECONDS"
-          SECONDS=0
-          zsh app/test-handover.zsh
-          bash scripts/q1-ci.sh pass handover "$SECONDS"
-          SECONDS=0
-          zsh app/test-legal.zsh "$RUNNER_TEMP/legal"
-          bash scripts/q1-ci.sh pass legal "$SECONDS"
+          source scripts/ci-jobs.sh
+          handover() {
+            zsh app/test-handover.zsh
+            bash scripts/q1-ci.sh pass handover "$SECONDS"
+          }
+          legal() {
+            zsh app/test-legal.zsh "$RUNNER_TEMP/legal"
+            bash scripts/q1-ci.sh pass legal "$SECONDS"
+          }
+          start handover handover
+          start legal legal
+          [[ $LAUNCHER_ONLY == true ]] || start ironwail-probes bash scripts/q1-ci.sh run macos iw
+          finish
       - name: Save launcher renders
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -380,11 +398,9 @@ jobs:
           moved="$RUNNER_TEMP/moved here"
           mkdir "$moved"
           mv "$RUNNER_TEMP"/{shared,pack,app} "$moved/"
-          for bundle in \
-            "work/q1-metal/QuakeNative.app" \
-            "$moved/shared/QuakeNative.app" \
-            "$moved/app/Quake Native.app" \
-            "$moved/pack/QuakeNative.app"; do
+          source scripts/ci-jobs.sh
+          audit() {
+            local bundle=$1 exe bin
             zsh scripts/q1-metal.zsh check "$bundle"
             for exe in "$bundle"/Contents/MacOS/*; do
               case "${exe##*/}" in
@@ -411,8 +427,7 @@ jobs:
             ! nm -m "$bundle/Contents/MacOS/ezquake" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE ' _glConfig($| )' || exit 1
             ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
               "$bundle"/Contents/Resources/*.metallib "$bundle/Contents/Info.plist" "$bundle/Contents/Resources/VERSION" || exit 1
-          done
-          for bundle in "$moved/shared/QuakeNative.app" "$moved/app/Quake Native.app" "$moved/pack/QuakeNative.app"; do
+            test "$bundle" != "work/q1-metal/QuakeNative.app" || return 0
             zsh ../shared/scripts/check-bundle.zsh "$bundle"
             ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
               "$bundle"/Contents/Resources/launcher*.conf || exit 1
@@ -420,33 +435,33 @@ jobs:
               ! LC_ALL=C grep -a -F -e "/Users/" -e "/home/runner" -e "$GITHUB_WORKSPACE" \
                 "$bundle/Contents/Resources/first-start.conf" || exit 1
             fi
-          done
-          for f in MacOS/FirstStart MacOS/ironwail Helpers Frameworks Resources/iwmtl.metallib Resources/launcher-qw.conf Resources/launcher-sp.conf; do
-            test ! -e "$moved/pack/QuakeNative.app/Contents/$f"
-          done
+          }
           refuses() {
-            local says="$1" bad="$RUNNER_TEMP/bad.app"
+            local says="$1" bad="$RUNNER_TEMP/bad/${2##*/}.app"
             local bin="$bad/Contents/$2"
             shift 2
-            rm -rf "$bad"
+            mkdir -p "$RUNNER_TEMP/bad"
             ditto "$moved/app/Quake Native.app" "$bad"
             "$@" "$bin"
             codesign --force --sign - "$bin"
             codesign --force --sign - "$bad"
-            ! zsh scripts/q1-metal.zsh check "$bad" > "$RUNNER_TEMP/bad.out" 2>&1 || exit 1
-            grep -F "$says" "$RUNNER_TEMP/bad.out" || { cat "$RUNNER_TEMP/bad.out"; exit 1; }
+            ! zsh scripts/q1-metal.zsh check "$bad" > "$bad.out" 2>&1 || exit 1
+            grep -F "$says" "$bad.out" || { cat "$bad.out"; exit 1; }
           }
-          refuses "ironwail links non-system library" MacOS/ironwail install_name_tool -change /usr/lib/libcurl.4.dylib /opt/x/libcurl.dylib
-          refuses "q1-sp has an rpath outside the bundle" Helpers/q1-sp install_name_tool -add_rpath /opt/x
-          python3 -B tools/test-q1-launch.py "$moved/app/Quake Native.app" work/q1-metal/bin/mkq1fixture
+          start audit-checkout audit "work/q1-metal/QuakeNative.app"
+          start audit-shared audit "$moved/shared/QuakeNative.app"
+          start audit-release audit "$moved/app/Quake Native.app"
+          start audit-pack audit "$moved/pack/QuakeNative.app"
+          start refuses-library refuses "ironwail links non-system library" MacOS/ironwail install_name_tool -change /usr/lib/libcurl.4.dylib /opt/x/libcurl.dylib
+          start refuses-rpath refuses "q1-sp has an rpath outside the bundle" Helpers/q1-sp install_name_tool -add_rpath /opt/x
+          start launch python3 -B tools/test-q1-launch.py "$moved/app/Quake Native.app" work/q1-metal/bin/mkq1fixture
+          for f in MacOS/FirstStart MacOS/ironwail Helpers Frameworks Resources/iwmtl.metallib Resources/launcher-qw.conf Resources/launcher-sp.conf; do
+            test ! -e "$moved/pack/QuakeNative.app/Contents/$f"
+          done
+          finish
           test -z "$(git status --porcelain -- ../shared/applauncher/)"
           test ! -e work/q1
           bash scripts/q1-ci.sh pass qw-staging "$SECONDS"
-      - name: Play one integrated Ironwail session in the relocated app
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          zsh scripts/iw-metal.zsh session "$RUNNER_TEMP/moved here/app/Quake Native.app" | tee "$RUNNER_TEMP/iw-session.out"
-          bash scripts/q1-ci.sh pass iw-session "$SECONDS"
       - name: Verify prebuilt q1mtl.metallib with q1mtlshadercheck
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -455,27 +470,17 @@ jobs:
           work/q1-metal/bin/q1mtlshadercheck work/q1-metal/bin/q1mtl.metallib | tee "$RUNNER_TEMP/q1mtlshadercheck.out"
           ! nm -m work/q1-metal/bin/q1mtlshadercheck | grep 'newLibraryWithSource' || exit 1
           bash scripts/q1-ci.sh pass qw-shadercheck "$SECONDS"
-      - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation, and 20x vid_restart leak check (macOS Metal)
+      - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation, 20x vid_restart leak check (macOS Metal), and one integrated Ironwail session in the relocated app
         if: needs.scope.outputs.launcher != 'true'
-        env:
-          Q1M_OFFSCREEN_DIR: ${{ runner.temp }}/offscreen
         run: |
-          shot() {
-            local out="$RUNNER_TEMP/$1"
-            shift
-            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="$Q1M_SHADER_VALIDATION" "$@" 2>&1 | tee "$out"
+          source scripts/ci-jobs.sh
+          session() {
+            zsh scripts/iw-metal.zsh session "$RUNNER_TEMP/moved here/app/Quake Native.app"
+            bash scripts/q1-ci.sh pass iw-session "$SECONDS"
           }
-          pass() { bash scripts/q1-ci.sh pass "$1" "$SECONDS"; SECONDS=0; }
-          shot q1m-shot-macos.out zsh scripts/q1-metal.zsh shot
-          pass qw-shot2d
-          shot q1m-shot3d-macos.out env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
-          pass qw-shot3d
-          shot q1m-fc-macos.out env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
-          pass qw-features
-          MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh timedemo | tee "$RUNNER_TEMP/q1m-timedemo-macos.out"
-          pass qw-timedemo
-          MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh restart-test | tee "$RUNNER_TEMP/q1m-restart-macos.out"
-          pass qw-restart
+          start iw-session session
+          start offscreen bash scripts/q1-ci.sh run macos offscreen
+          finish
       - name: Summary
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -487,15 +492,15 @@ jobs:
             echo "--- q1mtlshadercheck ---"
             cat "$RUNNER_TEMP/q1mtlshadercheck.out"
             echo "--- shot (2D) ---"
-            cat "$RUNNER_TEMP/q1m-shot-macos.out"
+            cat "$RUNNER_TEMP/jobs/qw-shot2d.log"
             echo "--- shot (3D q1mtl) ---"
-            cat "$RUNNER_TEMP/q1m-shot3d-macos.out"
+            cat "$RUNNER_TEMP/jobs/qw-shot3d.log"
             echo "--- feature-check ---"
-            cat "$RUNNER_TEMP/q1m-fc-macos.out"
+            cat "$RUNNER_TEMP/jobs/qw-features.log"
             echo "--- timedemo ---"
-            cat "$RUNNER_TEMP/q1m-timedemo-macos.out"
+            cat "$RUNNER_TEMP/jobs/qw-timedemo.log"
             echo "--- restart-test ---"
-            cat "$RUNNER_TEMP/q1m-restart-macos.out"
+            cat "$RUNNER_TEMP/jobs/qw-restart.log"
             echo "--- bundle install (checkout / shared / pack) ---"
             cat "$RUNNER_TEMP/q1m-install-checkout.out"
             cat "$RUNNER_TEMP/q1m-install-shared.out"
@@ -503,7 +508,7 @@ jobs:
             echo "--- release dry run, upgrade and rollback ---"
             cat "$RUNNER_TEMP/q1m-release.out" "$RUNNER_TEMP/q1m-upgrade.out"
             echo "--- Ironwail session (relocated app) ---"
-            cat "$RUNNER_TEMP/iw-session.out"
+            cat "$RUNNER_TEMP/jobs/iw-session.log"
             echo "--- otool -L ---"
             otool -L work/q1-metal/QuakeNative.app/Contents/MacOS/{ezquake,ironwail}
             echo '```'
@@ -521,4 +526,4 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Require every expected probe
         if: ${{ !cancelled() }}
-        run: bash scripts/q1-ci.sh gate macos "${{ needs.scope.outputs.launcher }}" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/q1-ci.sh gate macos "${{ needs.scope.outputs.launcher }}" "${{ needs.scope.outputs.kit }}" | tee -a "$GITHUB_STEP_SUMMARY"

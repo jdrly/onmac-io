@@ -17,6 +17,13 @@ unset Q2M_WORK Q2M_SRC Q2M_STORE Q2M_HOME Q2M_DATA Q2M_APP Q2M_BUNDLE Q2M_BUNDLE
       APPLAUNCHER_NO_DAILY APPLAUNCHER_DAILY_NOW APPLAUNCHER_DAILY_SECONDS \
       Q2_WORK Q2_STORE Q2_HOME Q2_DATA Q2_APP Q2_WINDOW Q2_SENS QOM_LOGS QL_LOGS QL_WORK QL_DOWNLOADS QOM_SHARED
 
+portable=1
+if [[ "${1:-}" == --darwin ]]; then
+  [[ "$(uname -s)" == Darwin ]] || { print -u2 -r -- "--darwin runs the macOS part of this test on a Mac"; exit 1; }
+  portable=0
+  shift
+fi
+
 box="${1:-${TMPDIR:-/tmp}/q2-metal bundle test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"
@@ -581,6 +588,7 @@ ok "put_firststart copied FirstStart, Fonts, exact Q2 Art pair, byte-identical s
   cmp -s "$shared/scripts/common.zsh" "$fs_app/Contents/Resources/scripts/common.zsh" &&
   cmp -s "$shared/scripts/platform.zsh" "$fs_app/Contents/Resources/scripts/platform.zsh" &&
   [[ "$(<"$fs_app/Contents/Resources/first-start.conf")" == $'\''game=quake2-native\nscript=scripts/q2-metal.zsh'\'' ]]'
+if (( portable )); then
 ok "launcher_stamp invalidates when Q2 launcher artwork changes" eval '
   stamp_root="$box/stamp-tree/quake2"
   mkdir -p "$stamp_root/app/Resources/Art" "$stamp_root/assets/q2-hud/fonts" "$stamp_root/release/AppIcon.icon" "$stamp_root/scripts"
@@ -609,6 +617,8 @@ ok "launcher_stamp invalidates when Q2 launcher artwork changes" eval '
   print -n "x" >>"$stamp_root/app/Resources/Art/q2-background.jpg"
   s2=$(stamp_fn)
   [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
+fi
+
 is "FirstStart bundle Info.plist sets LSMinimumSystemVersion to 15.0" "$(pl LSMinimumSystemVersion "$fs_plist")" "15.0"
 is "no icon keys without staged assets" "$(grep -c CFBundleIcon "$fs_plist")" 0
 touch "$fs_app/Contents/Resources/"{AppIcon.icns,Assets.car}
@@ -678,6 +688,7 @@ ok "compiled applauncher (c): without Q2M_FPS_IN_ARGS default 240 appears exactl
   [[ "$(print -r -- "$fs_play_def" | grep "^arg=" | tail -2)" == $'\''arg=+exec\narg=quakeonmac.cfg'\'' ]] &&
   [[ "$(grep "^=== " "$box/fs-checkout/logs/q2-metal.log" | tail -1)" == *" +set r_maxfps 240 +exec quakeonmac.cfg" ]]'
 
+if (( portable )); then
 feed_url="https://quake2.onmac.io/appcast.xml"
 feed_key="AAAAbbbbCCCCdddd1234567890+/="
 feed_app="$box/feed/Q2PROMetal.app"
@@ -967,6 +978,7 @@ ok "VERSION uses staged Sparkle version ahead of the release pin" zsh -ec '
   write_version
   grep -qx "sparkle 9.8.7" "$Q2M_APP_RES/VERSION"
 ' _ "$fs_app" "$repo"
+fi
 
 cp "$box/q2pro.stand-in" "$q2m_app/Contents/MacOS/q2pro"
 chmod +x "$q2m_app/Contents/MacOS/q2pro"
@@ -1015,6 +1027,7 @@ ok "handed over Q2M_DATA wins" line "$hout" "kv:basedir=$handed/data dir"
 ok "handed over Q2M_HOME wins" line "$hout" "kv:homedir=$handed/home dir"
 ok "caller args appended last" eval '[[ "$(grep "^=== " "$handed/log dir/q2-metal.log" | tail -1)" == *" +exec quakeonmac.cfg +connect 192.0.2.1:27910" ]]'
 
+if (( portable )); then
 q2_par="$box/parity-q2"
 q2m_par="$box/parity-q2m"
 ok "q2-metal.zsh home runs in sandbox Q2M_WORK" env Q2M_WORK="$q2m_par" Q2M_WINDOW=1920x1080 QOM_LOGS="$box/parity-logs" zsh "$here/q2-metal.zsh" home
@@ -1170,6 +1183,7 @@ cat >"$ab_box/meta.json" <<EOF
 }
 EOF
 ok "ab --parse-dir fails on glmt SHA-256 mismatch" eval '! zsh "$here/q2-metal.zsh" ab --parse-dir "$ab_box"'
+fi
 
 if [[ "$(uname -s)" == Darwin ]]; then
   open_log="$box/open.args"
@@ -1565,6 +1579,7 @@ ok "Starter settings replace quoted binds, keep unrelated binds and enable downl
   grep -qxF '\''seta cl_http_downloads "1"'\'' "$cfg" &&
   grep -qxF '\''seta allow_download "1"'\'' "$cfg"'
 
+if (( portable )); then
 ok "apply-defaults creates a fresh config" env HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_HOME="$sb/fresh" zsh "$here/q2-metal.zsh" apply-defaults
 for cfg in "$sb_game_home/baseq2/config.cfg" "$sb/fresh/baseq2/config.cfg"; do
   for binding in 'q "use Rocket Launcher"' 'e "use Chaingun"' 'r "use Railgun"' 't "use Grenade Launcher"' \
@@ -1609,6 +1624,7 @@ ok "overlapping zoom key replaces SHIFT once" eval '
   cfg="$sb/zoom/baseq2/config.cfg" &&
   [[ $(grep -ic "^bind shift " "$cfg") == 1 ]] &&
   grep -qxF "bind SHIFT \"+qzoom\"" "$cfg" && grep -qxF "bind MOUSE2 \"+qzoom\"" "$cfg"'
+fi
 
 eval "$(sed -n '/^collect_leak_check()/,/^}/p' "$here/q2-metal.zsh")"
 print SHIPYARD >"$sb/hosts"

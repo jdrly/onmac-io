@@ -967,12 +967,8 @@ assert jobs["linux-arm64"].get("runs-on") == "ubuntu-24.04-arm"
 assert jobs["macos"].get("runs-on") == "nomac"
 linux_runs = "\n".join(s.get("run", "") for s in (jobs["linux"].get("steps") or []))
 for needle in [
-    "check-q3-isolation.zsh",
     "test-q3-native-source.zsh",
     "test-q3-native-bundle.zsh",
-    "test-ql-native-source.zsh",
-    "test-release.zsh quakelive-native",
-    "test-release.zsh quake3-native",
     "q3-native.zsh fetch",
     "q3-native.zsh build-ded",
     "q3-native.zsh build",
@@ -997,6 +993,10 @@ for needle in [
     assert needle in arm_runs, f"missing linux-arm64 step command: {needle}"
 mac_runs = "\n".join(s.get("run", "") for s in (jobs["macos"].get("steps") or []))
 for needle in [
+    "test-q3-native-bundle.zsh --darwin",
+    "check-q3mtl-shim.zsh",
+    "check-q3mtl-shaders.zsh",
+    "check-q3mtl-drift.zsh",
     "q3-native.zsh fetch",
     "q3-native.zsh build-ded",
     "q3-native.zsh build",
@@ -1012,7 +1012,6 @@ for needle in [
     "app/test-handover.zsh",
     "codesign --verify --deep --strict",
     "com.apple.security.cs.allow-jit",
-    "test-release.zsh quake3-native",
 ]:
     assert needle in mac_runs, f"missing macos step command: {needle}"
 PY

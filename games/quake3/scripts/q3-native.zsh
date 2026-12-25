@@ -22,6 +22,11 @@ Q3N_FIXTURE="${Q3N_FIXTURE:-$Q3N_WORK/fixture}"
 Q3N_FIXTURE_VMS="${Q3N_FIXTURE_VMS:-$Q3N_WORK/fixture-vms}"
 Q3N_FIXTURE_GAME="${Q3N_FIXTURE_GAME:-q3m_fixture}"
 Q3N_OFFSCREEN_HOME="${Q3N_OFFSCREEN_HOME:-$Q3N_WORK/offscreen}"
+if [[ -n "${Q3N_PROBE_DIR:-}" ]]; then
+  [[ "$Q3N_PROBE_DIR" == /* ]] || { print -r -- "[q3-native] Q3N_PROBE_DIR must be an absolute path: '$Q3N_PROBE_DIR'" >&2; exit 1; }
+  mkdir -p "$Q3N_PROBE_DIR"
+  LOGS="$Q3N_PROBE_DIR/logs" Q3N_OFFSCREEN_HOME="$Q3N_PROBE_DIR/offscreen" Q3N_BUILD_LOCK="$Q3N_PROBE_DIR/build.lock"
+fi
 Q3N_SHOT_SIZE="${Q3N_SHOT_SIZE:-1280x720}"
 Q3N_SHOT_FRAMES="${Q3N_SHOT_FRAMES:-300}"
 Q3N_PATCH_DIR="${Q3N_PATCH_DIR:-$ROOT/patches/quake3e}"
@@ -125,6 +130,7 @@ say() { print -r -- "[q3-native] $*"; }
 die() { print -r -- "[q3-native] $*" >&2; exit 1; }
 
 no_game() {
+  [[ -z "${Q3N_PROBE_DIR:-}" ]] || return 0
   local g=$(ps -axww -o command= 2>/dev/null | grep -i -E '^[a-z]:\\.*\\(quakelive_steam|quake4|quake2)\.exe( |$)' | head -1 || true)
   [[ -n "$g" ]] || g=$(ps -axww -o comm= 2>/dev/null | grep -E '/(q2pro|ezquake[^/]*|ioquakelive[^/]*|quake3e[^/]*)$' | head -1 || true)
   [[ -z "$g" ]] || die "a game runs (${g[1,80]}): this waits until it has ended. Run the command again then"
@@ -4818,7 +4824,7 @@ put_licenses() {
 
 put_icon() {
   [[ "$UNAME_S" == Darwin ]] || return 0
-  local doc="$ROOT/release/AppIcon.icon" out="$Q3N_BUILD/icon"
+  local doc="$ROOT/release/AppIcon.icon" out="${Q3N_PROBE_DIR:-$Q3N_BUILD}/icon"
   if [[ ! -f "$doc/icon.json" ]]; then
     (( Q3N_RELEASE )) && die "the app has no icon document ($doc)"
     say "warning: no icon document at $doc; skipping icon compilation"
@@ -4970,7 +4976,7 @@ cmd_bundle() {
     [[ -f "$Q3N_METALLIB" ]] || die "q3mtl.metallib missing ($Q3N_METALLIB): run scripts/q3-native.zsh build"
     check_sign_prereqs 1
   fi
-  q3_running && die "Quake III Arena is running: stop it before bundling"
+  [[ -n "${Q3N_PROBE_DIR:-}" ]] || ! q3_running || die "Quake III Arena is running: stop it before bundling"
   no_game
   acquire_lock
   mkdir -p "$LOGS"

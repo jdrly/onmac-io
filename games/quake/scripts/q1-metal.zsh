@@ -10,6 +10,11 @@ elif [[ "${QOM_SHARED:-0}" == 1 ]]; then
   export QL_DOWNLOADS="$HOME/Library/Caches/Quakes on Mac/downloads"
   export QL_LOGS="$HOME/Library/Logs/Quakes on Mac"
 fi
+if [[ -n "${Q1M_PROBE_DIR:-}" ]]; then
+  [[ "$Q1M_PROBE_DIR" == /* ]] || { print -r -- "[q1-metal] Q1M_PROBE_DIR must be an absolute path: $Q1M_PROBE_DIR" >&2; exit 1; }
+  mkdir -p "$Q1M_PROBE_DIR"
+  QOM_LOGS="$Q1M_PROBE_DIR/logs" Q1M_OFFSCREEN_DIR="$Q1M_PROBE_DIR/offscreen" Q1M_BUILD_LOCK="$Q1M_PROBE_DIR/lock"
+fi
 [[ -z "${QOM_LOGS:-}" ]] || export QL_LOGS="$QOM_LOGS"
 _SCRIPT_DIR="${${(%):-%x}:A:h}"
 ROOT="${_SCRIPT_DIR:h}"
@@ -163,6 +168,7 @@ say() { print -r -- "[q1-metal] $*"; }
 die() { print -r -- "[q1-metal] $*" >&2; exit 1; }
 
 no_game() {
+  [[ -z "${Q1M_PROBE_DIR:-}" ]] || return 0
   local g
   if [[ "$UNAME_S" == Darwin ]] && pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|ironwail|openq4|wine|wine64|wineserver' >/dev/null; then
     die "a game or Wine is running"
@@ -2513,6 +2519,28 @@ need_ironwail() {
   done
 }
 
+typeset -a pass_names=() pass_pids=() pass_logs=()
+start_pass() {
+  local name="$1" log="$2"
+  local -a running
+  shift 2
+  while running=(${(M)${(v)jobstates}:#running*}) && (( $#running >= Q1M_JOBS )); do sleep 0.05; done
+  "$@" >"$log" 2>&1 &
+  pass_names+=("$name")
+  pass_pids+=($!)
+  pass_logs+=("$log")
+}
+finish_passes() {
+  local i
+  local -a failed=()
+  for (( i = 1; i <= $#pass_pids; i++ )); do
+    wait $pass_pids[i] || failed+=("$pass_names[i]")
+    cat "$pass_logs[i]"
+  done
+  pass_names=() pass_pids=() pass_logs=()
+  (( ! $#failed )) || die "failed passes: $failed"
+}
+
 prepare_minimal_fixture() {
   local dir="$1"
   mkdir -p "$dir"
@@ -3541,11 +3569,9 @@ cmd_feature_check() {
   local scaled_up_w=$(( w * 2 )) scaled_up_h=$(( h * 2 ))
   local scaled_dn_w=$(( w / 2 )) scaled_dn_h=$(( h / 2 ))
   local run_dir="$Q1M_OFFSCREEN_DIR/fc"
-  local tmp_run_dir=""
   if (( ${#run_dir} + 44 >= 126 )); then
-    tmp_run_dir=$(mktemp -d "${TMPDIR:-/tmp}/q1m-fc.XXXXXX")
-    run_dir="$tmp_run_dir"
-    trap '[[ -z "$tmp_run_dir" ]] || rm -rf "$tmp_run_dir"' EXIT
+    STAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/q1m-fc.XXXXXX")
+    run_dir="$STAGE_DIR"
   fi
   local fixture_dir="$run_dir/fixture"
   local summary_log="$LOGS/q1-metal-feature-check.log"
@@ -3563,13 +3589,13 @@ cmd_feature_check() {
     local pass_dir="$run_dir/$name"
     local home_dir="$pass_dir/home"
     local shot_dir="$pass_dir/shots"
-    local pass_log="$pass_dir/$name.log"
+    local pass_log="$pass_dir/$name.log" console="$pass_dir/console.log"
     local record_file="$pass_dir/$name-record.json"
     local cfg_name="q1m_fc_${name}.cfg"
-    local cfg_path="$fixture_dir/id1/$cfg_name"
+    local cfg_path="$pass_dir/fixture/id1/$cfg_name"
 
-    rm -rf "$pass_dir" "$fixture_dir/id1/qconsole.log" "$fixture_dir/qw/qconsole.log"
     mkdir -p "$shot_dir"
+    cp -R "$fixture_dir" "$pass_dir/fixture"
     print -r -- "$cfg_body" >"$cfg_path"
 
     local -a pass_env=(
@@ -3605,7 +3631,7 @@ with open(log_path, "wb") as lf:
 sys.exit(rc)
 ' 90 "$pass_log" \
       "$Q1M_BIN/$Q1M_EXE_NAME" \
-        -basedir "$fixture_dir" \
+        -basedir "$pass_dir/fixture" \
         +set vid_fullscreen 0 \
         +set vid_win_width "$w" \
         +set vid_win_height "$h" \
@@ -3616,21 +3642,14 @@ sys.exit(rc)
         +set sshot_format png \
         +set cl_onload console \
         +set cl_confirmquit 0 \
-        -condebug \
+        -condebug "$console" \
         "$@" || { tail -60 "$pass_log" >&2 || true; die "feature-check pass '$name' failed: $pass_log"; }
 
-    {
-      print -r -- "=== feature-check pass: $name ==="
-      cat "$pass_log"
-    } >>"$summary_log"
-
-    local qcon
-    for qcon in "$fixture_dir/qw/qconsole.log" "$fixture_dir/id1/qconsole.log"; do
-      if [[ -f "$qcon" ]] && grep -q 'Host_Error:' "$qcon"; then
-        grep -C 3 'Host_Error:' "$qcon" >&2 || true
-        die "feature-check pass '$name' hit Host_Error: $qcon"
-      fi
-    done
+    [[ -s "$console" ]] || die "feature-check pass '$name' wrote no console log: $console"
+    if grep -q 'Host_Error:' "$console"; then
+      grep -C 3 'Host_Error:' "$console" >&2 || true
+      die "feature-check pass '$name' hit Host_Error: $console"
+    fi
 
     if [[ "$UNAME_S" == Darwin ]]; then
       verify_no_metal_validation_errors "$pass_log"
@@ -3643,10 +3662,17 @@ sys.exit(rc)
       { tail -60 "$pass_log" >&2 || true; die "feature-check metrics failed for '$name': $pass_log"; }
   }
 
+  local -a feature_passes=()
+  start_feature_pass() {
+    mkdir -p "$run_dir/$1"
+    feature_passes+=("$1")
+    start_pass "$1" "$run_dir/$1/result.log" run_feature_pass "$@"
+  }
+
   local base_preamble
   base_preamble=$'r_dynamic 0\nr_lightflicker 0\nr_explosiontype 0\ngl_powerupshells 0\nr_drawparticles 0\ncl_maxfps 30\nshowpause 0\nr_drawhud 0\nscr_viewsize 120\nshow_fps 0\nscr_showram 0\nscr_showturtle 0\ncrosshair 0\nr_drawviewmodel 0\ncon_notifytime 0\nfov 90\ncl_confirmquit 0\nplaydemo q1mtl\ncl_demospeed 0\nwait\nwait\nwait\nwait\nwait\nwait'
 
-  run_feature_pass "direct_base" "" \
+  start_feature_pass "direct_base" "" \
     "inplace=0 post=0 max_enc=1.05 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3665,13 +3691,7 @@ wait
 quit" \
     +set vid_framebuffer 0 +set vid_software_palette 0 +set gl_gamma 1 +set gl_contrast 1
 
-  local p_base="$run_dir/direct_base/shots/base.png"
-  verify_image_format "$p_base" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$run_dir/direct_base/shots/direct.png" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$run_dir/direct_base/shots/direct.jpg" jpg "$w" "$h" "$nonblank_flag"
-  verify_image_format "$run_dir/direct_base/shots/direct.tga" tga "$w" "$h" "$nonblank_flag"
-
-  run_feature_pass "direct_brighten" "" \
+  start_feature_pass "direct_brighten" "" \
     "inplace=1 post=0 max_enc=1.05 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3681,14 +3701,7 @@ wait
 quit" \
     +set vid_framebuffer 0 +set vid_software_palette 0 +set gl_gamma 1 +set gl_contrast 1.5
 
-  local p_brighten="$run_dir/direct_brighten/shots/brighten.png"
-  verify_image_format "$p_brighten" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_brighten" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.30 ||
-      die "direct_brighten did not brighten output vs base: $p_brighten"
-  fi
-
-  run_feature_pass "gamma_inplace" "" \
+  start_feature_pass "gamma_inplace" "" \
     "inplace=1 post=0 max_enc=1.05 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3704,14 +3717,7 @@ wait
 quit" \
     +set vid_framebuffer 0 +set vid_software_palette 1 +set gl_gamma 1.5 +set gl_contrast 1.3
 
-  local p_gamma_in="$run_dir/gamma_inplace/shots/gamma_inplace.png"
-  verify_image_format "$p_gamma_in" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_gamma_in" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.30 ||
-      die "gamma_inplace did not transform output vs base: $p_gamma_in"
-  fi
-
-  run_feature_pass "gamma_fallback" "Q1M_INPLACE_GAMMA=0" \
+  start_feature_pass "gamma_fallback" "Q1M_INPLACE_GAMMA=0" \
     "inplace=0 post=1 min_enc=1.80 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3727,14 +3733,7 @@ wait
 quit" \
     +set vid_framebuffer 0 +set vid_software_palette 1 +set gl_gamma 1.5 +set gl_contrast 1.3
 
-  local p_gamma_fb="$run_dir/gamma_fallback/shots/gamma_fallback.png"
-  verify_image_format "$p_gamma_fb" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_gamma_fb" --expect-size "${w}x${h}" --diff-from "$p_gamma_in" --max-mae 1.0 ||
-      die "gamma_fallback vs gamma_inplace MAE <= 1/255 check failed: $p_gamma_fb vs $p_gamma_in"
-  fi
-
-  run_feature_pass "fb_scale" "" \
+  start_feature_pass "fb_scale" "" \
     "inplace=0 post=1 fb_w=$scaled_up_w fb_h=$scaled_up_h world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3762,13 +3761,7 @@ wait
 quit" \
     +set vid_framebuffer 1 +set vid_framebuffer_scale 0.5 +set vid_framebuffer_smooth 1
 
-  verify_image_format "$run_dir/fb_scale/shots/fb_sshot_scaled.png" png "$scaled_up_w" "$scaled_up_h" "$nonblank_flag"
-  verify_image_format "$run_dir/fb_scale/shots/fb_sshot_win.png" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$run_dir/fb_scale/shots/fb.png" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$run_dir/fb_scale/shots/fb.jpg" jpg "$w" "$h" "$nonblank_flag"
-  verify_image_format "$run_dir/fb_scale/shots/fb.tga" tga "$w" "$h" "$nonblank_flag"
-
-  run_feature_pass "fb_3donly" "" \
+  start_feature_pass "fb_3donly" "" \
     "inplace=0 post=1 fb_w=$scaled_dn_w fb_h=$scaled_dn_h fb_hud=1 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3802,23 +3795,7 @@ wait
 quit" \
     +set vid_framebuffer 2 +set vid_framebuffer_scale 2 +set vid_framebuffer_smooth 1
 
-  local p_3do_s1="$run_dir/fb_3donly/shots/fb_3donly_smooth1.png"
-  local p_3do_s0="$run_dir/fb_3donly/shots/fb_3donly_smooth0.png"
-  local p_3do_hud="$run_dir/fb_3donly/shots/fb_3donly_hud.png"
-  verify_image_format "$p_3do_s1" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$p_3do_s0" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$p_3do_hud" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_3do_s1" --expect-size "${w}x${h}" --diff-from "$p_3do_s0" --min-diff-frac 0.05 ||
-      die "fb_3donly smooth=1 vs smooth=0 filtering probe failed: $p_3do_s1 vs $p_3do_s0"
-    "$Q1M_BIN/pngcheck" "$p_3do_hud" --expect-size "${w}x${h}" --diff-from "$p_3do_s1" --min-diff-frac 0.15 ||
-      die "fb_3donly native HUD overlay did not composite over 3D: $p_3do_hud"
-    "$Q1M_BIN/pngcheck" "$p_3do_hud" --expect-size "${w}x${h}" --region-frac 0.02,0.02,0.95,0.48 \
-      --nonblank --min-stddev 15 --checker --min-checker-edges 60 --min-checker-contrast 30 ||
-      die "fb_3donly native HUD crispness checker probe failed: $p_3do_hud"
-  fi
-
-  run_feature_pass "fb_msaa4" "" \
+  start_feature_pass "fb_msaa4" "" \
     "inplace=0 post=1 fb_samples=4 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3828,14 +3805,7 @@ wait
 quit" \
     +set vid_framebuffer 1 +set vid_framebuffer_multisample 4
 
-  local p_msaa="$run_dir/fb_msaa4/shots/fb_msaa4.png"
-  verify_image_format "$p_msaa" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_msaa" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.005 ||
-      die "fb_msaa4 did not differ from 1x base (MSAA resolve probe): $p_msaa"
-  fi
-
-  run_feature_pass "multiview" "" \
+  start_feature_pass "multiview" "" \
     "inplace=0 post=1 fb_samples=4" \
     "${base_preamble/q1mtl/q1multi}
 cl_multiview 2
@@ -3847,13 +3817,8 @@ wait
 wait
 quit" \
     +set vid_framebuffer 1 +set vid_framebuffer_multisample 4
-  verify_image_format "$run_dir/multiview/shots/multiview.png" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$run_dir/multiview/shots/multiview.png" --diff-from "$p_msaa" --min-diff-frac 0.1 ||
-      die "multiview did not change the single-view image"
-  fi
 
-  run_feature_pass "fb_hdr" "" \
+  start_feature_pass "fb_hdr" "" \
     "inplace=0 post=1 fb_hdr=1 tonemap=1 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3874,16 +3839,7 @@ wait
 quit" \
     +set vid_framebuffer 1 +set vid_framebuffer_hdr 1 +set vid_framebuffer_hdr_tonemap 0
 
-  local p_hdr_raw="$run_dir/fb_hdr/shots/fb_hdr_raw.png"
-  local p_hdr_tm="$run_dir/fb_hdr/shots/fb_hdr_tonemap.png"
-  verify_image_format "$p_hdr_raw" png "$w" "$h" "$nonblank_flag"
-  verify_image_format "$p_hdr_tm" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_hdr_tm" --expect-size "${w}x${h}" --diff-from "$p_hdr_raw" --min-diff-frac 0.30 ||
-      die "fb_hdr tonemap=1 did not differ from tonemap=0: $p_hdr_tm vs $p_hdr_raw"
-  fi
-
-  run_feature_pass "fb_fxaa2" "" \
+  start_feature_pass "fb_fxaa2" "" \
     "inplace=0 post=1 fxaa=11 world_outlines=0 world_normals=0" \
     "${base_preamble}
 gl_outline 0
@@ -3893,14 +3849,7 @@ wait
 quit" \
     +set vid_framebuffer 1 +set vid_framebuffer_fxaa 2
 
-  local p_fxaa="$run_dir/fb_fxaa2/shots/fb_fxaa2.png"
-  verify_image_format "$p_fxaa" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_fxaa" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.01 ||
-      die "fb_fxaa2 did not filter edges vs base: $p_fxaa"
-  fi
-
-  run_feature_pass "world_outline" "" \
+  start_feature_pass "world_outline" "" \
     "inplace=0 post=1 world_outlines=1 world_normals=1" \
     "${base_preamble}
 gl_outline 2
@@ -3914,6 +3863,91 @@ wait
 wait
 quit" \
     +set vid_framebuffer 1 +set gl_outline 2
+
+  finish_passes
+  local name
+  for name in $feature_passes; do
+    print -r -- "=== feature-check pass: $name ==="
+    cat "$run_dir/$name/$name.log"
+  done >"$summary_log"
+
+  local p_base="$run_dir/direct_base/shots/base.png"
+  verify_image_format "$p_base" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$run_dir/direct_base/shots/direct.png" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$run_dir/direct_base/shots/direct.jpg" jpg "$w" "$h" "$nonblank_flag"
+  verify_image_format "$run_dir/direct_base/shots/direct.tga" tga "$w" "$h" "$nonblank_flag"
+
+  local p_brighten="$run_dir/direct_brighten/shots/brighten.png"
+  verify_image_format "$p_brighten" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_brighten" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.30 ||
+      die "direct_brighten did not brighten output vs base: $p_brighten"
+  fi
+
+  local p_gamma_in="$run_dir/gamma_inplace/shots/gamma_inplace.png"
+  verify_image_format "$p_gamma_in" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_gamma_in" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.30 ||
+      die "gamma_inplace did not transform output vs base: $p_gamma_in"
+  fi
+
+  local p_gamma_fb="$run_dir/gamma_fallback/shots/gamma_fallback.png"
+  verify_image_format "$p_gamma_fb" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_gamma_fb" --expect-size "${w}x${h}" --diff-from "$p_gamma_in" --max-mae 1.0 ||
+      die "gamma_fallback vs gamma_inplace MAE <= 1/255 check failed: $p_gamma_fb vs $p_gamma_in"
+  fi
+
+  verify_image_format "$run_dir/fb_scale/shots/fb_sshot_scaled.png" png "$scaled_up_w" "$scaled_up_h" "$nonblank_flag"
+  verify_image_format "$run_dir/fb_scale/shots/fb_sshot_win.png" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$run_dir/fb_scale/shots/fb.png" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$run_dir/fb_scale/shots/fb.jpg" jpg "$w" "$h" "$nonblank_flag"
+  verify_image_format "$run_dir/fb_scale/shots/fb.tga" tga "$w" "$h" "$nonblank_flag"
+
+  local p_3do_s1="$run_dir/fb_3donly/shots/fb_3donly_smooth1.png"
+  local p_3do_s0="$run_dir/fb_3donly/shots/fb_3donly_smooth0.png"
+  local p_3do_hud="$run_dir/fb_3donly/shots/fb_3donly_hud.png"
+  verify_image_format "$p_3do_s1" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$p_3do_s0" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$p_3do_hud" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_3do_s1" --expect-size "${w}x${h}" --diff-from "$p_3do_s0" --min-diff-frac 0.05 ||
+      die "fb_3donly smooth=1 vs smooth=0 filtering probe failed: $p_3do_s1 vs $p_3do_s0"
+    "$Q1M_BIN/pngcheck" "$p_3do_hud" --expect-size "${w}x${h}" --diff-from "$p_3do_s1" --min-diff-frac 0.15 ||
+      die "fb_3donly native HUD overlay did not composite over 3D: $p_3do_hud"
+    "$Q1M_BIN/pngcheck" "$p_3do_hud" --expect-size "${w}x${h}" --region-frac 0.02,0.02,0.95,0.48 \
+      --nonblank --min-stddev 15 --checker --min-checker-edges 60 --min-checker-contrast 30 ||
+      die "fb_3donly native HUD crispness checker probe failed: $p_3do_hud"
+  fi
+
+  local p_msaa="$run_dir/fb_msaa4/shots/fb_msaa4.png"
+  verify_image_format "$p_msaa" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_msaa" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.005 ||
+      die "fb_msaa4 did not differ from 1x base (MSAA resolve probe): $p_msaa"
+  fi
+
+  verify_image_format "$run_dir/multiview/shots/multiview.png" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$run_dir/multiview/shots/multiview.png" --diff-from "$p_msaa" --min-diff-frac 0.1 ||
+      die "multiview did not change the single-view image"
+  fi
+
+  local p_hdr_raw="$run_dir/fb_hdr/shots/fb_hdr_raw.png"
+  local p_hdr_tm="$run_dir/fb_hdr/shots/fb_hdr_tonemap.png"
+  verify_image_format "$p_hdr_raw" png "$w" "$h" "$nonblank_flag"
+  verify_image_format "$p_hdr_tm" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_hdr_tm" --expect-size "${w}x${h}" --diff-from "$p_hdr_raw" --min-diff-frac 0.30 ||
+      die "fb_hdr tonemap=1 did not differ from tonemap=0: $p_hdr_tm vs $p_hdr_raw"
+  fi
+
+  local p_fxaa="$run_dir/fb_fxaa2/shots/fb_fxaa2.png"
+  verify_image_format "$p_fxaa" png "$w" "$h" "$nonblank_flag"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    "$Q1M_BIN/pngcheck" "$p_fxaa" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.01 ||
+      die "fb_fxaa2 did not filter edges vs base: $p_fxaa"
+  fi
 
   local p_wout="$run_dir/world_outline/shots/world_outline.png"
   verify_image_format "$p_wout" png "$w" "$h" "$nonblank_flag"
@@ -4106,12 +4140,16 @@ cmd_timedemo() {
     if [[ "${Q1M_NQUAKE:-0}" != 1 ]]; then
       print -r -- 'cl_maxfps "308"' >>"$basedir/qw/autoexec.cfg"
     fi
-    for cap in 154 231 308 0; do
+    fps_check() {
+      local cap="$1"
       local cap_dir="$run_dir/fps-$cap"
       local cap_log="$cap_dir/q1-metal-fps-$cap.log"
       local cap_con="$cap_dir/con.log"
       local cap_rec="$cap_dir/record.json"
-      mkdir -p "$cap_dir"
+      if [[ "${Q1M_NQUAKE:-0}" != 1 ]]; then
+        cp -R "$basedir" "$cap_dir/fixture"
+        basedir="$cap_dir/fixture"
+      fi
       Q1M_STATS=30 \
         Q1M_PRESENT="${Q1M_PRESENT:-tear}" \
         Q1M_MAX_FRAMES=90 \
@@ -4132,7 +4170,12 @@ cmd_timedemo() {
       fi
       verify_timedemo_run "maxfps_$cap" "$cap_log" "$cap_con" "$Q1M_PLATFORM" "$cap_rec" "fps_cap" "$cap" ||
         { tail -40 "$cap_log" >&2 || true; tail -30 "$cap_con" >&2 || true; die "cl_maxfps $cap / cl_independentPhysics config check failed: $cap_log"; }
+    }
+    for cap in 154 231 308 0; do
+      mkdir -p "$run_dir/fps-$cap"
+      start_pass "maxfps_$cap" "$run_dir/fps-$cap/result.log" fps_check "$cap"
     done
+    finish_passes
   fi
 
   say "timedemo ($demo, $size) + cl_maxfps 154/231/308/0 cap & cl_independentPhysics/cl_physfps config checks passed ($td_log)"
