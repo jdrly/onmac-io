@@ -10,6 +10,13 @@ unset Q3N_BUNDLE Q3N_APP Q3N_DATA Q3N_HOME Q3N_STORE Q3N_WORK Q3N_FEED_URL Q3N_E
   Q3N_WINDOW Q3N_OPEN Q3N_MOD_ARCHIVE_OVERRIDE Q3M_DEBUG Q3M_STATS MTL_HUD_ENABLED QL_LOGS QL_DOWNLOADS QL_FPS MACOSX_DEPLOYMENT_TARGET \
   QOM_LOGS QOM_ROOT QOM_SHARED
 
+portable=1
+if [[ "${1:-}" == --darwin ]]; then
+  [[ "$(uname -s)" == Darwin ]] || { print -u2 -r -- "--darwin runs the macOS part of this test on a Mac"; exit 1; }
+  portable=0
+  shift
+fi
+
 box="${1:-${TMPDIR:-/tmp}/q3-native bundle test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -219,6 +226,7 @@ ok "sv_pure 1 guard: store/depot/baseq3 contains ONLY pak0..pak8 (no z_unpure_cu
 ok "use depot never silently copies unknown q3config.cfg or autoexec.cfg" eval '[[ ! -e "$q3home/baseq3/q3config.cfg" && ! -e "$q3home/baseq3/autoexec.cfg" ]]'
 ok "corrupt Team Arena pak0.pk3 refuses import missionpack" eval '! q import missionpack'
 
+if (( portable )); then
 rm -f "$flat_ta_depot/missionpack/pak0.pk3"
 sized_zip "$flat_ta_depot/missionpack/pak1.pk3" 256
 is "Team Arena pak1.pk3 without pak0.pk3 reports ta_depot=downloading" "$(value ta_depot)" "downloading"
@@ -255,6 +263,7 @@ ok "import missionpack imports all 4 validated pak0..pak3 from multi-pak Team Ar
 is "after multi-pak import missionpack: missionpack_ready=1 and missionpack_paks=4" "$(value missionpack_ready):$(value missionpack_paks)" "1:4"
 ok "multi-pak Team Arena missionpack contains ONLY pak0..pak3 (no q3config.cfg, no z_ta_extra.pk3)" eval '
   [[ "$(ls -1 "$store/depot/missionpack" | LC_ALL=C sort | tr "\n" ",")" == "pak0.pk3,pak1.pk3,pak2.pk3,pak3.pk3," && ! -e "$q3home/missionpack/q3config.cfg" ]]'
+fi
 
 rm -rf "$QL_WORK/logs"
 start_app "$app" >/dev/null
@@ -277,6 +286,7 @@ ok "checkout applauncher: Q3N_LAUNCH_ARGS passes com_maxfps 0 and fs_game cpma" 
 ok "checkout applauncher: Q3N_FPS_IN_ARGS suppresses duplicate com_maxfps" eval '[[ "$(grep -c "^cvar:com_maxfps=" "$QL_WORK/logs/q3-native.log")" == 1 ]]'
 ok "checkout applauncher: MTL_HUD_ENABLED passes through" line "$out" "MTL_HUD_ENABLED=1"
 
+if (( portable )); then
 rm -rf "$flat_depot" "$flat_ta_depot" "$store/depot" "$store/current"
 q use none >/dev/null
 
@@ -301,6 +311,7 @@ touch -t 202601020000 "$flat_depot/baseq3"/pak*.pk3
 is "when both 2200/2201 depots are complete, newer flat mtime wins" "$(value depot_dir)" "$flat_depot"
 touch -t 202601030000 "$appbundle_depot/baseq3"/pak*.pk3
 is "when both 2200/2201 depots are complete, newer Steam.AppBundle mtime wins" "$(value depot_dir)" "$appbundle_depot"
+fi
 
 rm -rf "$appbundle_depot" "$flat_depot" "$appbundle_ta_depot" "$store/depot" "$store/current"
 q use none >/dev/null
@@ -359,6 +370,7 @@ ok "use folder refuses bad dir and keeps previous ready source" eval '! q use fo
 ok "use none clears source and current symlink while preserving imported copy" eval 'q use none && [[ "$(value source)" == "" && "$(value ready)" == 0 && ! -L "$store/current" && -f "$store/imported/baseq3/pak0.pk3" ]]'
 ok "use folder restores ready state from manual_dir" q use folder "$manual_dir"
 
+if (( portable )); then
 sized_zip "$q3home/cpma/z-cpma-pak153.pk3" 256
 sized_zip "$q3home/osp/z-osp-extra.pk3" 256
 sized_zip "$q3home/defrag/zz-defrag.pk3" 256
@@ -402,11 +414,14 @@ seta r_glDriver "opengl32"
 seta r_lastValidRenderer "Apple M5"
 bind SPACE "+moveup"
 CFG
+fi
+
 mkdir -p "$box/no-runtimes"
 for t in perl python3 python; do
   printf '#!/bin/sh\necho "$0 $*" >>"%s"\nexit 97\n' "$box/runtime.calls" >"$box/no-runtimes/$t"
   chmod +x "$box/no-runtimes/$t"
 done
+if (( portable )); then
 imp_cfg=$(PATH="$box/no-runtimes:$PATH" q import-config)
 ok "import-config copies q3config.cfg and autoexec.cfg without python/perl" eval '
   has "$imp_cfg" "imported 2 config file(s) from $manual_dir/baseq3" &&
@@ -835,6 +850,7 @@ else
 fi
 
 ok "launch refuses uninstalled mod cleanly" eval '! Q3N_LAUNCH_FOREGROUND=1 Q3N_LAUNCH_BIN="$box/q3e.stand-in" q launch --mod no_such_mod'
+fi
 
 ship="$box/ship/Quake3Native.app"
 ok "shared bundle-conf succeeds" eval 'Q3N_BUNDLE=shared Q3N_APP="$ship" q bundle-conf'
@@ -987,6 +1003,7 @@ ok "firststart_dir defaults to app/.build when Q3N_FIRSTSTART is unset and skips
     firststart_dir
   '\'' >/dev/null 2>&1'
 
+if (( portable )); then
 sandbox="$box/verify"
 ln -sfn "$shared" "$box/shared"
 mkdir -p "$sandbox"/{scripts/release,app/Resources/Art,q3mtl,release}
@@ -1070,6 +1087,7 @@ print changed >>"$sandbox/app/Resources/Art/q3-background.jpg"
 ok "Art change invalidates template stamp and rebuilds launcher" eval 'restage && [[ "$(grep -c built "$sandbox/launches")" == 3 ]]'
 print changed >>"$sandbox/Game.app/Contents/Resources/launcher.conf"
 ok "launcher mismatch falls back" eval 'restage && [[ "$(grep -c built "$sandbox/launches")" == 4 ]]'
+fi
 
 sign_log="$box/codesign.calls"
 sign_stub="$box/stub-codesign"
