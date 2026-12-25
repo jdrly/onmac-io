@@ -37,6 +37,7 @@ def files(folder):
 
 
 def copy(app, folder):
+    folder.mkdir(parents=True)
     subprocess.run(["ditto", app, folder / app.name], check=True)
     return folder / app.name
 

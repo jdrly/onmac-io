@@ -188,10 +188,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Give the runner a hostname that needs no DNS lookup
+      - name: Resolve the runner's hostname without DNS
         run: |
-          sudo scutil --set HostName 127.0.0.1
-          sudo hostname 127.0.0.1
+          echo "127.0.0.1 $(hostname)" | sudo tee -a /etc/hosts
+          python3 -c 'import socket, time; began = time.monotonic(); print(socket.gethostbyname(socket.gethostname()), f"{time.monotonic() - began:.2f} s")'
       - name: Test shared launcher release history (Swift 6)
         run: |
           zsh ../shared/kit/test-releases.zsh "$RUNNER_TEMP/kit"

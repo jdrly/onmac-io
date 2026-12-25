@@ -234,10 +234,10 @@ case ${1:-} in
     session) python3 -B "$root/iwmtl/tests/session.py" "$build" "${@:2}" ;;
     owner) owner "${@:2}" ;;
     verify) verify ;;
-    shaders) python3 "$root/iwmtl/tests/shaders.py" "$build" ;;
-    audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
+    shaders) python3 -B "$root/iwmtl/tests/shaders.py" "$build" ;;
+    audit) python3 -B "$root/iwmtl/tests/audit.py" "$build" ;;
     licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
-    source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
+    source) fetch; python3 -B "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
     *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|input|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|post|session [app]|shaders|audit|licenses|source|test|verify|owner [<check> pass|fail <notes>]" ;;
 esac
