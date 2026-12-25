@@ -41,7 +41,7 @@ QW mac-ezquake ezquake,release qw-fetch - ezQuake sources
 QW mac-ezquake ezquake qw-shaders qw shader invariants
 QW mac-ezquake ezquake qw-ab qw renderer comparison
 QW mac-ezquake ezquake,release qw-build - ezQuake build, linkage, symbol and ninja audits
-QW mac-ezquake ezquake qw-shadercheck - prebuilt q1mtl.metallib
+QW mac-ezquake ezquake,release qw-shadercheck - prebuilt q1mtl.metallib
 QW mac-ezquake ezquake qw-shot2d offscreen off-screen 2D
 QW mac-ezquake ezquake qw-shot3d offscreen off-screen 3D
 QW mac-ezquake ezquake qw-features offscreen feature check

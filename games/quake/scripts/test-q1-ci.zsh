@@ -162,6 +162,9 @@ for group in nothing - setup; do
   [[ ! -e "$box/q1-probes" ]] || fail "group $group reported probes it did not run"
 done
 
+steps=$(awk '$5 == "-" && $2 != "mac-launcher" && $3 !~ /(^|,)release(,|$)/ { print $2 "/" $4 }' "$here/q1-ci-probes.txt")
+[[ -z $steps ]] || fail "release runs record probes the gate does not expect: $steps"
+
 export IW_OWNER=$box/owner.txt
 owner=(zsh "$here/iw-metal.zsh" owner)
 checks=(${(f)"$(cut -d' ' -f1 "$here/../iwmtl/owner.txt")"})

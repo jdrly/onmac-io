@@ -182,7 +182,7 @@ jobs:
           finish
           [[ $EZQUAKE != false ]] || exit 0
           SECONDS=0
-          zsh scripts/q1-metal.zsh build
+          Q1M_IRONWAIL=0 zsh scripts/q1-metal.zsh build
           bash scripts/q1-ci.sh pass qw-build "$SECONDS"
       - name: Run every Ironwail probe
         run: bash scripts/q1-ci.sh run "$SCOPE" iw
@@ -605,12 +605,14 @@ jobs:
         with:
           name: launcher
           path: ${{ runner.temp }}/q1n-renders
+          overwrite: true
           if-no-files-found: error
       - name: Save Legal and engine version renders
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: legal
           path: ${{ runner.temp }}/legal
+          overwrite: true
           if-no-files-found: error
       - name: Pack the launcher build for the release job
         if: needs.scope.outputs.mac-release == 'true'
@@ -800,13 +802,13 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -B .github/scripts/ci-gate.py
       - name: Fetch the probe results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.scope.result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: q1-probes-*
           path: ${{ runner.temp }}/records
       - name: Require exactly one result for every expected probe
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.scope.result == 'success' }}
         env:
           SCOPE: ${{ needs.scope.outputs.scope }}
           KIT: ${{ needs.scope.outputs.kit }}

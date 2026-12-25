@@ -755,6 +755,7 @@ jobs:
         with:
           name: q2n-firststart-renders
           path: ${{ runner.temp }}/q2n-renders/*.png
+          overwrite: true
       - name: Run FirstStart handover suite (10 drive modes, fast path, real q2-metal.zsh e2e)
         if: needs.scope.outputs.handover == 'true'
         run: zsh app/test-handover.zsh

@@ -281,7 +281,7 @@ The results stay in `work/owner.txt`, outside Git. `owner` prints the table and 
 
 ## CI
 
-In CI I require every probe listed in [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt). Each row holds the milestone, the lane (the CI job that runs it), `always` or the parts of the [`ci-scope.py`](../../../.github/scripts/ci-scope.py) scope that need it, the probe name, its group and what it checks. The lanes are `linux`, `mac-ezquake`, `mac-ironwail`, `mac-launcher` and `mac-release`. The first four run in parallel. `mac-release` then checks the release packages with the engines and launcher that the other lanes built.
+In CI I require every probe listed in [`q1-ci-probes.txt`](../scripts/q1-ci-probes.txt). Each row holds the milestone, the lane (the CI job that runs it), the parts of the [`ci-scope.py`](../../../.github/scripts/ci-scope.py) scope that need it (`ironwail`, `ezquake`, `release`, `launcher`, `handover`, `kit`), the probe name, its group and what it checks. The lanes are `linux`, `mac-ezquake`, `mac-ironwail`, `mac-launcher` and `mac-release`. The first four run in parallel. `mac-release` then checks the release packages with the engines and launcher that the other lanes built.
 
 `q1-ci.sh run <scope> <group>` runs the `setup` rows of its lane in file order and the rows of `iw`, `qw` or `offscreen` at the same time, one per core, each with its own log. It waits for every probe before it fails, so one failure does not hide another. A new check of `iw-metal.zsh` needs only its row. `source`, `audio` and `licenses` do not depend on the system, so they run on Linux only. A probe with the group `-` has its own workflow step, which ends with `bash scripts/q1-ci.sh pass <probe> "$SECONDS"`.
 
