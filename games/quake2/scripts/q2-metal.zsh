@@ -84,7 +84,7 @@ else
   Q2M_STEAM_Q2_DIR=""
 fi
 Q2M_OUT="${Q2M_PROBE_DIR:-$Q2M_WORK}"
-[[ "$Q2M_OUT" == /* ]] || { print -r -- "[q2-metal] Q2M_PROBE_DIR must be an absolute path: '$Q2M_PROBE_DIR'" >&2; exit 1; }
+[[ -z "${Q2M_PROBE_DIR:-}" || "$Q2M_PROBE_DIR" == /* ]] || { print -r -- "[q2-metal] Q2M_PROBE_DIR must be an absolute path: '$Q2M_PROBE_DIR'" >&2; exit 1; }
 Q2M_OFFSCREEN_HOME="$Q2M_OUT/offscreen"
 Q2M_RELEASE=0
 if [[ -z "${Q2M_APP_VERSION:-}" && -f "$ROOT/scripts/release/quake2-native.zsh" ]]; then
