@@ -5,101 +5,66 @@ box=$(mktemp -d)
 trap 'rm -rf "$box"' EXIT
 fail() { print -ru2 -- "$*"; exit 1; }
 
-mkdir "$box/ci" "$box/repo"
-cp "$here"/{q1-ci.sh,q1-ci-probes.txt,ci-jobs.sh} "$box/ci"
-ci=(bash "$box/ci/q1-ci.sh")
+ci=$box/quake/scripts
+mkdir -p "$ci" "$box/shared/scripts"
+cp "$here"/{q1-ci.sh,q1-ci-probes.txt} "$ci"
+cp "$here/../../shared/scripts/ci-jobs.sh" "$box/shared/scripts"
+q1=(bash "$ci/q1-ci.sh")
 export RUNNER_TEMP=$box
 unset CI_JOB
 
-cd "$box/repo"
-git init -q
-git config user.name test
-git config user.email test@example.org
-moved=games/quake/q1mtl/moved.swift
-mkdir -p ${moved:h}
-print base >$moved
-git add .
-git commit -qm base
-base=$(git rev-parse HEAD)
-
-check() {
-  local expected=$1 kit=false f
-  shift
-  [[ " $*" != *" games/shared/kit/"* ]] || kit=true
-  git reset -q --hard $base
-  for f in "$@"; do mkdir -p ${f:h}; print change >>$f; done
-  git add .
-  git commit -qm change --allow-empty
-  [[ $("${ci[@]}" scope $base HEAD) == "launcher=$expected"$'\n'"kit=$kit" ]] || fail "scope of $*: expected launcher=$expected and kit=$kit"
-}
-
-app=games/quake/app/Q1NativeMain.swift
-kit=games/shared/kit/Sources/Window.swift
-check true $app
-check true $kit
-check true $app $kit
-check false
-for f in \
-  games/quake/iwmtl/frontend.c games/quake/iwmtl/sources.txt \
-  games/quake/scripts/{iw-metal,q1-metal}.zsh games/quake/patches/ironwail/0002-renderer.patch \
-  games/quake/patches/ezquake/0003-vcpkg-without-speex.patch games/quake/q1mtl/mtl_null.c \
-  games/shared/applauncher/applauncher.c games/shared/scripts/{common,sparkle}.zsh \
-  games/quake/scripts/release/quake-native.zsh games/quake/release/AppIcon.icon/icon.json \
-  games/quake/scripts/{q1-ci.sh,q1-ci-probes.txt,ci-jobs.sh} .github/workflows/q1-metal.yml; do
-  check false $f
-  check false $app $f
-  check false $f $kit
-done
-
-git reset -q --hard $base
-mkdir -p games/quake/app
-git mv $moved games/quake/app/
-git commit -qm move
-[[ $("${ci[@]}" scope $base HEAD) == launcher=false$'\n'* ]] || fail "a move into app/ hid an engine deletion"
-! "${ci[@]}" scope missing HEAD 2>/dev/null || fail "accepted a bad base"
-
 record() {
   rm -f "$box/q1-probes"
-  awk -v on=$1 -v launcher=$2 -v kit=$3 '$2 == on && ($3 == "always" || $3 == "full" && launcher != "true" || $3 == "kit" && kit != "false") { print $4 }' \
-    "$box/ci/q1-ci-probes.txt" | while read -r probe; do "${ci[@]}" pass $probe 3; done
+  awk -v on=$1 -v engine=${2%%-*} -v kit=$3 '$2 == on && ($3 == "always" || $3 == "kit" && kit != "false" ||
+    $3 != "kit" && engine != "launcher" && (engine !~ /^(ironwail|ezquake|release)$/ || index("," $3 ",", "," engine ","))) { print $4 }' \
+    "$ci/q1-ci-probes.txt" | while read -r probe; do "${q1[@]}" pass $probe 3; done
 }
 missing() {
-  ! out=$("${ci[@]}" gate $2 "$3" "$4" 2>&1) || fail "gate passed without $1"
+  ! out=$("${q1[@]}" gate $2 "$3" "$4" 2>&1) || fail "gate passed without $1"
   [[ $out == *"missing expected probes:"*" $1"* ]] || fail "$out"
 }
 
-for run in linux:false:false linux:: macos:false:false macos:false:true macos:: macos:true:false macos:true:true; do
-  IFS=: read -r platform launcher kit <<<$run
-  record $platform "$launcher" "$kit"
-  "${ci[@]}" gate $platform "$launcher" "$kit" >"$box/summary"
+for run in linux:{full,ironwail,ezquake,release,}:false linux:: macos:{full,ironwail,ezquake,release,launcher}:false \
+  macos:{full,ironwail,launcher}-kit:true macos::; do
+  IFS=: read -r platform scope kit <<<$run
+  record $platform "$scope" "$kit"
+  "${q1[@]}" gate $platform "$scope" "$kit" >"$box/summary"
   ! grep -q missing "$box/summary" || fail "complete $run run reported a gap"
   for probe in ${(f)"$(cut -d' ' -f1 "$box/q1-probes")"}; do
     grep -v "^$probe " "$box/q1-probes" >"$box/partial" || true
     cp "$box/q1-probes" "$box/all"
     mv "$box/partial" "$box/q1-probes"
-    missing $probe $platform "$launcher" "$kit"
+    missing $probe $platform "$scope" "$kit"
     mv "$box/all" "$box/q1-probes"
   done
 done
 
-record macos true true
-missing metal-device macos false true
-record macos true false
-missing kit-releases macos true true
-missing kit-releases macos true ""
-record macos false true
-! "${ci[@]}" pass iw-scene 3 2>/dev/null || fail "accepted an undeclared probe"
-print "M1 macos full iw-scene iw one scene" >>"$box/ci/q1-ci-probes.txt"
-missing iw-scene macos false true
-"${ci[@]}" pass iw-scene 3
-[[ $("${ci[@]}" gate macos false true) == *"| M1 | iw-scene | one scene | 3 |"* ]] || fail "the gate hides a probe's label"
+record macos launcher-kit true
+missing metal-device macos full-kit true
+record macos launcher false
+missing kit-releases macos launcher-kit true
+missing kit-releases macos launcher ""
+for engine other in ironwail qw-build ezquake iw-world release iw-world; do
+  record macos $engine false
+  "${q1[@]}" gate macos $engine false >"$box/summary"
+  ! grep -q "| $other |" "$box/summary" || fail "$engine expects $other"
+  missing $other macos full false
+  missing $other macos "" false
+  missing $other macos unknown false
+done
+record macos full true
+! "${q1[@]}" pass iw-scene 3 2>/dev/null || fail "accepted an undeclared probe"
+print "M1 macos ironwail iw-scene iw one scene" >>"$ci/q1-ci-probes.txt"
+missing iw-scene macos full true
+"${q1[@]}" pass iw-scene 3
+[[ $("${q1[@]}" gate macos full true) == *"| M1 | iw-scene | one scene | 3 |"* ]] || fail "the gate hides a probe's label"
 
-cat >"$box/ci/iw-metal.zsh" <<'PROBE'
+cat >"$ci/iw-metal.zsh" <<'PROBE'
 print -r -- "iw-$1" >>"$RUNNER_TEMP/ran"
 cat >/dev/null
 [[ iw-$1 != $BROKEN ]]
 PROBE
-cat >"$box/ci/q1-metal.zsh" <<'PROBE'
+cat >"$ci/q1-metal.zsh" <<'PROBE'
 [[ $Q1M_PROBE_DIR == $RUNNER_TEMP/$CI_JOB && $MTL_DEBUG_LAYER == 1 ]] || exit 1
 case "$* ${Q1M_SYNTHETIC:-0} ${MTL_SHADER_VALIDATION:-}" in
   "shot 0 0"|"shot q1mtl 1 0"|"feature-check 1 0"|"timedemo 0 "|"restart-test 0 ") print -r -- $CI_JOB >>"$RUNNER_TEMP/ran" ;;
@@ -108,30 +73,33 @@ esac
 PROBE
 for probe in source shaders bundle ab; do
   print -r -- 'name=${${0:t:r}#test-q1-metal-}; [[ "$*" != --darwin ]] || name=darwin
-print -r -- "qw-$name" >>"$RUNNER_TEMP/ran"' >"$box/ci/test-q1-metal-$probe.zsh"
+print -r -- "qw-$name" >>"$RUNNER_TEMP/ran"' >"$ci/test-q1-metal-$probe.zsh"
 done
 export BROKEN=none Q1M_SHADER_VALIDATION=0
 for run in {linux,macos}" "{setup,iw,qw,offscreen}; do
   platform=${run% *} group=${run#* }
   rm -f "$box/ran" "$box/q1-probes"
-  "${ci[@]}" run $platform $group </dev/null >"$box/out"
-  wanted=$(awk -v on=$platform -v group=$group '$2 == on && $5 == group { print $4 }' "$box/ci/q1-ci-probes.txt" | sort)
+  "${q1[@]}" run $platform full $group </dev/null >"$box/out"
+  wanted=$(awk -v on=$platform -v group=$group '$2 == on && $5 == group { print $4 }' "$ci/q1-ci-probes.txt" | sort)
   [[ -n $wanted && $(sort "$box/ran") == "$wanted" && $(cut -d' ' -f1 "$box/q1-probes" | sort) == "$wanted" ]] || fail "$run ran other probes: $(<"$box/out")"
   [[ $group == setup || $(sed -n 's/^::group::\(.*\): exit 0 .*/\1/p' "$box/out" | sort) == "$wanted" ]] || fail "$run did not print every log: $(<"$box/out")"
 done
 rm -f "$box/ran" "$box/q1-probes"
-! out=$(BROKEN=iw-audit "${ci[@]}" run macos iw 2>&1 </dev/null) || fail "a failed probe passed"
+! out=$(BROKEN=iw-audit "${q1[@]}" run macos full iw 2>&1 </dev/null) || fail "a failed probe passed"
 [[ $out == *"::error::failed jobs: iw-audit" ]] || fail "$out"
 [[ $(sort "$box/q1-probes" | cut -d' ' -f1) == "$(grep -vx iw-audit "$box/ran" | sort)" ]] || fail "a failed probe hid another result"
 rm -f "$box/ran" "$box/q1-probes"
-! BROKEN=iw-source "${ci[@]}" run linux setup >/dev/null 2>&1 </dev/null || fail "a failed fetch passed"
+! BROKEN=iw-source "${q1[@]}" run linux full setup >/dev/null 2>&1 </dev/null || fail "a failed fetch passed"
 [[ $(<"$box/ran") == iw-source && ! -e "$box/q1-probes" ]] || fail "a failed fetch did not stop the build"
-rm "$box/ci/test-q1-metal-ab.zsh"
-! out=$("${ci[@]}" run macos qw 2>&1 </dev/null) || fail "a missing probe script passed"
+rm -f "$box/ran" "$box/q1-probes"
+for group in setup iw qw offscreen; do "${q1[@]}" run macos ironwail $group </dev/null >"$box/out"; done
+[[ $(sort "$box/ran") == "$(awk '$2 == "macos" && $5 != "-" && $4 ~ /^iw-/ { print $4 }' "$ci/q1-ci-probes.txt" | sort)" ]] || fail "an Ironwail run started other probes: $(<"$box/ran")"
+rm "$ci/test-q1-metal-ab.zsh"
+! out=$("${q1[@]}" run macos full qw 2>&1 </dev/null) || fail "a missing probe script passed"
 [[ $out == *"::error::failed jobs: qw-ab" ]] || fail "$out"
 rm -f "$box/q1-probes"
 for group in nothing -; do
-  ! "${ci[@]}" run macos $group >/dev/null 2>&1 || fail "an unknown group passed"
+  ! "${q1[@]}" run macos full $group >/dev/null 2>&1 || fail "an unknown group passed"
   [[ ! -e "$box/q1-probes" ]] || fail "group $group reported probes it did not run"
 done
 
@@ -147,4 +115,4 @@ done
 for check in $checks; do out=$("${owner[@]}" $check pass "version 1.0") || [[ $check != $checks[-1] ]] || fail "$out"; done
 ! out=$("${owner[@]}" ad fail "version 1.1 | crash") || fail "a failed check passed"
 [[ $out == *"| ad | fail | "*" version 1.1   crash |"* && $(grep -c '| pass |' <<<$out) == $(( $#checks - 1 )) ]] || fail "$out"
-print "diff scopes, expected probes and owner checks passed"
+print "expected probes and owner checks passed"

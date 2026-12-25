@@ -1,75 +1,75 @@
-QW linux full tools - build tools
-QW linux full ci-scope - diff scopes and probe gate
-QW linux full qw-fetch - ezQuake sources
-QW linux full qw-source qw ezQuake sources and patches
-QW linux full qw-shaders qw shader invariants
-QW linux full qw-bundle qw bundle invariants
-QW linux full qw-ab qw renderer comparison
-QW linux full qw-build - ezQuake build, linkage, symbol and ninja audits
-QW linux full qw-shot2d offscreen off-screen 2D
-QW linux full qw-shot3d offscreen off-screen 3D
-QW linux full qw-features offscreen feature check
-QW linux full qw-timedemo offscreen timedemo
-QW linux full qw-restart offscreen 20x vid_restart
-M0 linux full iw-source setup Ironwail sources
-M0 linux full iw-build setup Ironwail build
-M0 linux full iw-audit iw entry point and linkage
-M0 linux full iw-licenses iw licenses
-M1 linux full iw-shaders iw iwmtl shader manifest
-M0 linux full iw-test iw dummy client
-M0 linux full iw-boot iw dummy client boot
-M1 linux full iw-input iw mouse input
-M1 linux full iw-video iw video restarts
-M1 linux full iw-resources iw textures and buffers
-M2 linux full iw-world iw BSP worlds
-M2 linux full iw-cull iw GPU visibility
-M2 linux full iw-lights iw lighting
-M2 linux full iw-sky iw sky, fog and liquids
-M2 linux full iw-models iw MDL and MD3 models
-M2 linux full iw-skeletons iw MD5 skeletons
-M2 linux full iw-blend iw sprites, particles and transparency
-M2 linux full iw-gui iw menus, console and HUD
-M2 linux full iw-post iw postprocessing and captures
-M0 linux full iw-profile iw isolated profiles
-M0 linux full iw-audio iw audio codecs
-M0 linux full iw-addons iw add-ons
-M3 linux full iw-session iw one integrated session
+QW linux ironwail,ezquake,release tools - build tools
+QW linux ironwail,ezquake,release ci-scope - diff scopes and probe gate
+QW linux ezquake,release qw-fetch - ezQuake sources
+QW linux ezquake qw-source qw ezQuake sources and patches
+QW linux ezquake qw-shaders qw shader invariants
+QW linux ezquake,release qw-bundle qw bundle invariants
+QW linux ezquake qw-ab qw renderer comparison
+QW linux ezquake,release qw-build - ezQuake build, linkage, symbol and ninja audits
+QW linux ezquake qw-shot2d offscreen off-screen 2D
+QW linux ezquake qw-shot3d offscreen off-screen 3D
+QW linux ezquake qw-features offscreen feature check
+QW linux ezquake qw-timedemo offscreen timedemo
+QW linux ezquake qw-restart offscreen 20x vid_restart
+M0 linux ironwail,release iw-source setup Ironwail sources
+M0 linux ironwail,release iw-build setup Ironwail build
+M0 linux ironwail iw-audit iw entry point and linkage
+M0 linux ironwail iw-licenses iw licenses
+M1 linux ironwail iw-shaders iw iwmtl shader manifest
+M0 linux ironwail iw-test iw dummy client
+M0 linux ironwail iw-boot iw dummy client boot
+M1 linux ironwail iw-input iw mouse input
+M1 linux ironwail iw-video iw video restarts
+M1 linux ironwail iw-resources iw textures and buffers
+M2 linux ironwail iw-world iw BSP worlds
+M2 linux ironwail iw-cull iw GPU visibility
+M2 linux ironwail iw-lights iw lighting
+M2 linux ironwail iw-sky iw sky, fog and liquids
+M2 linux ironwail iw-models iw MDL and MD3 models
+M2 linux ironwail iw-skeletons iw MD5 skeletons
+M2 linux ironwail iw-blend iw sprites, particles and transparency
+M2 linux ironwail iw-gui iw menus, console and HUD
+M2 linux ironwail iw-post iw postprocessing and captures
+M0 linux ironwail iw-profile iw isolated profiles
+M0 linux ironwail iw-audio iw audio codecs
+M0 linux ironwail iw-addons iw add-ons
+M3 linux ironwail iw-session iw one integrated session
 QW macos kit kit-releases - shared launcher release history
 QW macos always swift-renders - Swift 6 launcher and renders
 QW macos always handover - launcher handover
 QW macos always legal - Legal and engine versions
-QW macos full metal-tool - xcrun metal
-QW macos full metal-device - Metal device
-QW macos full tools - build tools
-QW macos full qw-fetch - ezQuake sources
-QW macos full qw-shaders qw shader invariants
-QW macos full qw-darwin qw bundles on macOS
-QW macos full qw-ab qw renderer comparison
-QW macos full qw-build - ezQuake build, linkage, symbol and ninja audits
-QW macos full qw-staging - staged, relocated and release bundles
-QW macos full qw-shadercheck - prebuilt q1mtl.metallib
-QW macos full qw-shot2d offscreen off-screen 2D
-QW macos full qw-shot3d offscreen off-screen 3D
-QW macos full qw-features offscreen feature check
-QW macos full qw-timedemo offscreen timedemo
-QW macos full qw-restart offscreen 20x vid_restart
-M0 macos full iw-build setup Ironwail build
-M0 macos full iw-audit iw entry point and linkage
-M1 macos full iw-shaders iw iwmtl shader manifest
-M1 macos full iw-input iw mouse input
-M1 macos full iw-video iw video restarts
-M1 macos full iw-resources iw textures and buffers
-M2 macos full iw-world iw BSP worlds
-M2 macos full iw-cull iw GPU visibility
-M2 macos full iw-lights iw lighting
-M2 macos full iw-sky iw sky, fog and liquids
-M2 macos full iw-models iw MDL and MD3 models
-M2 macos full iw-skeletons iw MD5 skeletons
-M2 macos full iw-blend iw sprites, particles and transparency
-M2 macos full iw-gui iw menus, console and HUD
-M2 macos full iw-post iw postprocessing and captures
-M0 macos full iw-profile iw isolated profiles
-M0 macos full iw-addons iw add-ons
-M3 macos full iw-session - one integrated session
-M4 macos full release - release dry run and DMG audit
-M4 macos full upgrade - upgrade from 1.0.0 and rollback
+QW macos ironwail,ezquake,release metal-tool - xcrun metal
+QW macos ironwail,ezquake,release metal-device - Metal device
+QW macos ironwail,ezquake,release tools - build tools
+QW macos ezquake,release qw-fetch - ezQuake sources
+QW macos ezquake qw-shaders qw shader invariants
+QW macos ezquake,release qw-darwin qw bundles on macOS
+QW macos ezquake qw-ab qw renderer comparison
+QW macos ezquake,release qw-build - ezQuake build, linkage, symbol and ninja audits
+QW macos release qw-staging - staged, relocated and release bundles
+QW macos ezquake qw-shadercheck - prebuilt q1mtl.metallib
+QW macos ezquake qw-shot2d offscreen off-screen 2D
+QW macos ezquake qw-shot3d offscreen off-screen 3D
+QW macos ezquake qw-features offscreen feature check
+QW macos ezquake qw-timedemo offscreen timedemo
+QW macos ezquake qw-restart offscreen 20x vid_restart
+M0 macos ironwail,release iw-build setup Ironwail build
+M0 macos ironwail iw-audit iw entry point and linkage
+M1 macos ironwail iw-shaders iw iwmtl shader manifest
+M1 macos ironwail iw-input iw mouse input
+M1 macos ironwail iw-video iw video restarts
+M1 macos ironwail iw-resources iw textures and buffers
+M2 macos ironwail iw-world iw BSP worlds
+M2 macos ironwail iw-cull iw GPU visibility
+M2 macos ironwail iw-lights iw lighting
+M2 macos ironwail iw-sky iw sky, fog and liquids
+M2 macos ironwail iw-models iw MDL and MD3 models
+M2 macos ironwail iw-skeletons iw MD5 skeletons
+M2 macos ironwail iw-blend iw sprites, particles and transparency
+M2 macos ironwail iw-gui iw menus, console and HUD
+M2 macos ironwail iw-post iw postprocessing and captures
+M0 macos ironwail iw-profile iw isolated profiles
+M0 macos ironwail iw-addons iw add-ons
+M3 macos release iw-session - one integrated session
+M4 macos release release - release dry run and DMG audit
+M4 macos release upgrade - upgrade from 1.0.0 and rollback

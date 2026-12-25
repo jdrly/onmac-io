@@ -6,18 +6,15 @@ expected=$here/q1-ci-probes.txt
 
 die() { echo "q1-ci: $*" >&2; exit 1; }
 
-scope() {
-  local files file launcher=true kit=false
-  files=$(git diff --name-only --no-renames "$1...$2")
-  while IFS= read -r file; do
-    case "$file" in
-      games/shared/kit/*) kit=true ;;
-      games/quake/app/*) ;;
-      *) launcher=false ;;
-    esac
-  done <<< "$files"
-  echo "launcher=$launcher"
-  echo "kit=$kit"
+wanted() {
+  case $1 in
+    always) ;;
+    kit) [[ $3 != false ]] ;;
+    *) case $2 in
+      launcher*) return 1 ;;
+      ironwail*|ezquake*|release*) [[ ,$1, == *",${2%%-*},"* ]] ;;
+    esac ;;
+  esac
 }
 
 pass() {
@@ -54,24 +51,25 @@ probe() {
 }
 
 run() {
-  local platform=$1 wanted=$2 ran="" milestone on when probe group label
-  [[ $wanted == setup || $wanted == iw || $wanted == qw || $wanted == offscreen ]] || die "unknown probe group $wanted"
-  source "$here/ci-jobs.sh"
+  local platform=$1 scope=$2 only=$3 ran="" milestone on when probe group label
+  [[ $only == setup || $only == iw || $only == qw || $only == offscreen ]] || die "unknown probe group $only"
+  source "$here/../../shared/scripts/ci-jobs.sh"
   while read -r -u 3 milestone on when probe group label; do
-    [[ $on == "$platform" && $group == "$wanted" ]] || continue
+    [[ $on == "$platform" && $group == "$only" ]] || continue
     ran=1
+    wanted "$when" "$scope" || continue
     if [[ $group == setup ]]; then
       probe "$group" "$probe" 3<&-
     else
       start "$probe" probe "$group" "$probe" 3<&-
     fi
   done 3< "$expected"
-  [[ -n $ran ]] || die "no $wanted probes for $platform"
+  [[ -n $ran ]] || die "no $only probes for $platform"
   finish
 }
 
 gate() {
-  local platform=$1 launcher=$2 kit=$3 milestone on when probe group label seconds missing=""
+  local platform=$1 scope=$2 kit=$3 milestone on when probe group label seconds missing=""
   touch "$RUNNER_TEMP/q1-probes"
   case $platform in
     linux) echo "### Results on the null renderer (Linux)" ;;
@@ -81,10 +79,7 @@ gate() {
   echo "|---|---|---|---|"
   while read -r milestone on when probe group label; do
     [[ $on == "$platform" ]] || continue
-    case $when in
-      full) [[ $launcher != true ]] || continue ;;
-      kit) [[ $kit != false ]] || continue ;;
-    esac
+    wanted "$when" "$scope" "$kit" || continue
     seconds=$(awk -v probe="$probe" '$1 == probe { s = $2 } END { print s }' "$RUNNER_TEMP/q1-probes")
     [[ -n $seconds ]] || missing+=" $probe"
     echo "| $milestone | $probe | $label | ${seconds:-missing} |"
@@ -93,6 +88,6 @@ gate() {
 }
 
 case "${1:-}:$#" in
-  scope:3|pass:3|run:3|gate:4) "$@" ;;
-  *) die "usage: q1-ci.sh scope <base> <tip> | pass <probe> <seconds> | run linux|macos setup|iw|qw|offscreen | gate linux|macos <launcher> <kit>" ;;
+  pass:3|run:4|gate:4) "$@" ;;
+  *) die "usage: q1-ci.sh pass <probe> <seconds> | run linux|macos <scope> setup|iw|qw|offscreen | gate linux|macos <scope> <kit>" ;;
 esac

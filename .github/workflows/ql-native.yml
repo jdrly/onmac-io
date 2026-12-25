@@ -8,7 +8,7 @@ on:
     paths:
       - games/quake-live/**
       - games/shared/**
-      - games/quake/scripts/ci-jobs.sh
+      - .github/scripts/**
       - .github/workflows/ql-native.yml
   pull_request:
     branches:
@@ -16,12 +16,12 @@ on:
     paths:
       - games/quake-live/**
       - games/shared/**
-      - games/quake/scripts/ci-jobs.sh
+      - .github/scripts/**
       - .github/workflows/ql-native.yml
 
 concurrency:
-  group: ql-native-${{ github.ref }}
-  cancel-in-progress: true
+  group: ql-native-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -37,7 +37,15 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
+      proof: ${{ steps.diff.outputs.proof }}
+      docs: ${{ steps.diff.outputs.docs }}
+      linux: ${{ steps.diff.outputs.linux }}
+      macos: ${{ steps.diff.outputs.macos }}
       launcher: ${{ steps.diff.outputs.launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
@@ -45,36 +53,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Test the scope script
+        working-directory: .
+        run: python3 -B .github/scripts/test_ci_scope.py
       - id: diff
-        name: Check for launcher-only changes
-        if: github.event_name == 'pull_request'
+        name: Pick the jobs this change needs
         working-directory: .
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          TIP: ${{ github.event.pull_request.head.sha }}
-        run: |
-          files=$(git diff --name-only --no-renames "$BASE...$TIP")
-          while IFS= read -r file; do
-            case "$file" in
-              games/shared/kit/*|games/quake-live/app/*) ;;
-              *) exit 0 ;;
-            esac
-          done <<< "$files"
-          echo "launcher=true" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/ci-scope.py ql
       - id: keys
         name: Fingerprint pins, patches and build settings
         working-directory: .
         run: |
           inputs=$(git ls-tree -r HEAD -- \
             games/quake-live/scripts games/quake-live/patches games/shared/scripts .github/workflows/ql-native.yml \
-            games/quake-live/renderermtl/shaders.mk games/quake-live/renderermtl/tools/Makefile | sha256sum)
+            games/quake-live/renderermtl/shaders.mk games/quake-live/renderermtl/tools/Makefile \
+            | grep -vE '/(test-[^/]*\.zsh|ci-jobs\.sh)$' | sha256sum)
           echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
           renderer=$(git rev-parse HEAD:games/quake-live/renderermtl)
           echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
 
+  docs:
+    needs: scope
+    if: needs.scope.outputs.docs == 'true'
+    name: renderermtl docs and source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh
+          zsh scripts/test-ql-native-source.zsh
+
   linux:
     needs: scope
-    if: needs.scope.outputs.launcher != 'true'
+    if: needs.scope.outputs.linux != 'false'
     name: renderermtl Linux (null backend + audits)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -98,15 +113,17 @@ jobs:
           echo "Not in the key:"
           for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
           echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
-        uses: actions/cache@v4
+      - name: Restore pinned mirrors and dependencies
+        id: deps
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &linux-deps-paths |
             ~/.cache/ql-on-mac/mirrors
             ~/.cache/ql-on-mac/deps
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
-        uses: actions/cache@v4
+      - name: Restore compiler outputs
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ql-on-mac/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -115,7 +132,7 @@ jobs:
         run: CCACHE_DIR="$HOME/.cache/ql-on-mac/ccache" ccache --zero-stats
       - name: Build SDL3 + ioquakezero (USE_METAL=1), run linkage/symbol/-MD audits, and run bundle packaging & zero-Wine data discovery sandbox tests
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           start build zsh scripts/ql-native.zsh build
           start bundle-test zsh scripts/test-ql-native-bundle.zsh
           start source-test zsh scripts/test-ql-native-source.zsh
@@ -124,7 +141,7 @@ jobs:
         run: zsh scripts/test-ql-native-offscreen.zsh
       - name: Verify the mtl_vk.h shim and 81-variant MSL shader manifest, and run off-screen 2D, 3D world (synthetic BSP v47), feature, and 20x vid_restart checks
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           probe() { QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}" | tee "$RUNNER_TEMP/ql-native-$1.out"; }
           start restart probe restart restart-test
           start shot probe shot shot
@@ -150,9 +167,31 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
         run: CCACHE_DIR="$HOME/.cache/ql-on-mac/ccache" ccache --show-stats
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *linux-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ql-on-mac/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-linux
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   macos:
     needs: scope
+    if: needs.scope.outputs.macos != 'false'
     name: renderermtl macOS arm64 (metalarm64.dylib + audits)
     runs-on: nomac
     timeout-minutes: 25
@@ -164,8 +203,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Cache Sparkle
-        uses: actions/cache@v4
+      - name: Restore Sparkle
+        id: sparkle
+        uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
@@ -256,17 +296,19 @@ jobs:
           echo "Not in the key:"
           for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
           echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
+      - name: Restore pinned mirrors and dependencies
+        id: deps
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &macos-deps-paths |
             .ci-cache/ql-on-mac/mirrors
             .ci-cache/ql-on-mac/deps
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
+      - name: Restore compiler outputs
+        id: ccache
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ci-cache/ql-on-mac/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -281,7 +323,7 @@ jobs:
         env:
           LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           launcher() {
             zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" 2>&1 | tee "$RUNNER_TEMP/firststart-build.out"
             if grep -F 'warning:' "$RUNNER_TEMP/firststart-build.out"; then exit 1; fi
@@ -301,7 +343,7 @@ jobs:
         env:
           LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           handover() {
             zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
             qln_box="$RUNNER_TEMP/qln-drive"
@@ -500,3 +542,30 @@ jobs:
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/ql-on-mac/ccache" ccache --show-stats
+      - name: Save Sparkle
+        if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: games/shared/.cache
+          key: ${{ steps.sparkle.outputs.cache-primary-key }}
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *macos-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-cache/ql-on-mac/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-macos
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

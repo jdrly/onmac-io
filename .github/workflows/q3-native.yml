@@ -8,8 +8,8 @@ on:
     paths:
       - games/quake3/**
       - games/shared/**
-      - games/quake/scripts/ci-jobs.sh
       - games/quake-live/renderermtl/**
+      - .github/scripts/**
       - .github/workflows/q3-native.yml
   pull_request:
     branches:
@@ -17,13 +17,13 @@ on:
     paths:
       - games/quake3/**
       - games/shared/**
-      - games/quake/scripts/ci-jobs.sh
       - games/quake-live/renderermtl/**
+      - .github/scripts/**
       - .github/workflows/q3-native.yml
 
 concurrency:
-  group: q3-native-${{ github.ref }}
-  cancel-in-progress: true
+  group: q3-native-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -39,7 +39,16 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
+      proof: ${{ steps.diff.outputs.proof }}
+      docs: ${{ steps.diff.outputs.docs }}
+      linux: ${{ steps.diff.outputs.linux }}
+      arm64: ${{ steps.diff.outputs.arm64 }}
+      macos: ${{ steps.diff.outputs.macos }}
       launcher: ${{ steps.diff.outputs.launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
@@ -47,36 +56,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Test the scope script
+        working-directory: .
+        run: python3 -B .github/scripts/test_ci_scope.py
       - id: diff
-        name: Check for launcher-only changes
-        if: github.event_name == 'pull_request'
+        name: Pick the jobs this change needs
         working-directory: .
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          TIP: ${{ github.event.pull_request.head.sha }}
-        run: |
-          files=$(git diff --name-only --no-renames "$BASE...$TIP")
-          while IFS= read -r file; do
-            case "$file" in
-              games/shared/kit/*|games/quake3/app/*) ;;
-              *) exit 0 ;;
-            esac
-          done <<< "$files"
-          echo "launcher=true" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/ci-scope.py q3
       - id: keys
         name: Fingerprint pins, patches and build settings
         working-directory: .
         run: |
           inputs=$(git ls-tree -r HEAD -- \
             games/quake3/scripts games/quake3/patches games/shared/scripts .github/workflows/q3-native.yml \
-            games/quake3/q3mtl/shaders.mk games/quake3/q3mtl/tools/Makefile | sha256sum)
+            games/quake3/q3mtl/shaders.mk games/quake3/q3mtl/tools/Makefile \
+            | grep -vE '/(test-[^/]*\.zsh|ci-jobs\.sh)$' | sha256sum)
           echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
           renderer=$(git rev-parse HEAD:games/quake3/q3mtl)
           echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
 
+  docs:
+    needs: scope
+    if: needs.scope.outputs.docs == 'true'
+    name: q3-metal docs and source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh
+          zsh scripts/test-q3-native-source.zsh
+          zsh scripts/check-q3mtl-drift.zsh
+
   linux:
     needs: scope
-    if: needs.scope.outputs.launcher != 'true'
+    if: needs.scope.outputs.linux != 'false'
     name: q3-metal Linux x86_64 (null backend, fixture, JIT, bundle & release audits)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -102,15 +119,17 @@ jobs:
           echo "Not in the key:"
           for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
           echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
-        uses: actions/cache@v4
+      - name: Restore pinned mirrors and dependencies
+        id: deps
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &linux-deps-paths |
             ~/.cache/q3-metal/mirrors
             ~/.cache/q3-metal/deps
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
-        uses: actions/cache@v4
+      - name: Restore compiler outputs
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -140,7 +159,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Run source and bundle tests, q3mtl shim, 75-variant shader manifest, and renderermtl drift checks, and headless null-backend shot, 3D feature-check, 20x vid_restart, and defaults-check
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           probe() { Q3N_PROBE_DIR="$RUNNER_TEMP/q3n/$1" "${@:2}" | tee "$RUNNER_TEMP/q3-$1.out"; }
           export Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
           start bundle-test zsh scripts/test-q3-native-bundle.zsh
@@ -156,10 +175,31 @@ jobs:
           zsh scripts/q3-native.zsh status
       - name: Report compiler cache hits
         run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --show-stats
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *linux-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/q3-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-linux
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   linux-arm64:
     needs: scope
-    if: needs.scope.outputs.launcher != 'true'
+    if: needs.scope.outputs.arm64 != 'false'
     name: q3-metal Linux aarch64 (QVM JIT parity & speedup)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
@@ -183,15 +223,17 @@ jobs:
           echo "Not in the key:"
           ccache --version | sed -n 1p
           echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
-        uses: actions/cache@v4
+      - name: Restore pinned mirrors and dependencies
+        id: deps
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &linux-arm64-deps-paths |
             ~/.cache/q3-metal/mirrors
             ~/.cache/q3-metal/deps
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
-        uses: actions/cache@v4
+      - name: Restore compiler outputs
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -221,9 +263,31 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
         run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --show-stats
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *linux-arm64-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/q3-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-arm64
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   macos:
     needs: scope
+    if: needs.scope.outputs.macos != 'false'
     name: q3-metal macOS arm64 (Metal 3, mtlshadercheck, MAP_JIT, FirstStart & signed bundle)
     runs-on: nomac
     timeout-minutes: 30
@@ -236,8 +300,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Cache Sparkle
-        uses: actions/cache@v4
+      - name: Restore Sparkle
+        id: sparkle
+        uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
@@ -333,17 +398,19 @@ jobs:
           echo "Not in the key:"
           for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
           echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
+      - name: Restore pinned mirrors and dependencies
+        id: deps
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &macos-deps-paths |
             .ci-cache/q3-metal/mirrors
             .ci-cache/q3-metal/deps
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
+      - name: Restore compiler outputs
+        id: ccache
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -358,7 +425,7 @@ jobs:
         env:
           LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           launcher() {
             zsh app/build.zsh --render "$RUNNER_TEMP/q3-firststart-renders" | tee "$RUNNER_TEMP/q3-firststart-build.out"
             if grep -F 'warning:' app/.build/swiftc.log; then exit 1; fi
@@ -388,7 +455,7 @@ jobs:
         env:
           LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           handover() {
             zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q3-firststart-handover.out"
           }
@@ -560,3 +627,30 @@ jobs:
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q3-metal/ccache" ccache --show-stats
+      - name: Save Sparkle
+        if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: games/shared/.cache
+          key: ${{ steps.sparkle.outputs.cache-primary-key }}
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *macos-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-cache/q3-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-macos
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

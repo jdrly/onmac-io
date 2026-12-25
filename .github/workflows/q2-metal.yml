@@ -8,7 +8,7 @@ on:
     paths:
       - games/quake2/**
       - games/shared/**
-      - games/quake/scripts/ci-jobs.sh
+      - .github/scripts/**
       - .github/workflows/q2-metal.yml
   pull_request:
     branches:
@@ -16,12 +16,12 @@ on:
     paths:
       - games/quake2/**
       - games/shared/**
-      - games/quake/scripts/ci-jobs.sh
+      - .github/scripts/**
       - .github/workflows/q2-metal.yml
 
 concurrency:
-  group: q2-metal-${{ github.ref }}
-  cancel-in-progress: true
+  group: q2-metal-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -37,7 +37,15 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
+      proof: ${{ steps.diff.outputs.proof }}
+      docs: ${{ steps.diff.outputs.docs }}
+      linux: ${{ steps.diff.outputs.linux }}
+      macos: ${{ steps.diff.outputs.macos }}
       launcher: ${{ steps.diff.outputs.launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
@@ -46,29 +54,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Test the scope script
+        working-directory: .
+        run: python3 -B .github/scripts/test_ci_scope.py
       - id: diff
-        name: Check for launcher-only changes
-        if: github.event_name == 'pull_request'
+        name: Pick the jobs this change needs
         working-directory: .
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          TIP: ${{ github.event.pull_request.head.sha }}
-        run: |
-          files=$(git diff --name-only --no-renames "$BASE...$TIP")
-          while IFS= read -r file; do
-            case "$file" in
-              games/shared/kit/*|games/quake2/app/*) ;;
-              *) exit 0 ;;
-            esac
-          done <<< "$files"
-          echo "launcher=true" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/ci-scope.py q2
       - id: keys
         name: Fingerprint pins, patches and build settings
         working-directory: .
         run: |
           inputs=$(git ls-tree -r HEAD -- \
             games/quake2/scripts games/quake2/patches games/shared/scripts .github/workflows/q2-metal.yml \
-            games/quake2/q2mtl/shaders/meson.build games/quake2/q2mtl/tools/meson.build | sha256sum)
+            games/quake2/q2mtl/shaders/meson.build games/quake2/q2mtl/tools/meson.build \
+            | grep -vE '/(test-[^/]*\.zsh|ci-jobs\.sh)$' | sha256sum)
           echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
           renderer=$(git rev-parse HEAD:games/quake2/q2mtl)
           echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
@@ -76,9 +78,22 @@ jobs:
           test -n "$demo"
           echo "demo=$demo" >> "$GITHUB_OUTPUT"
 
+  docs:
+    needs: scope
+    if: needs.scope.outputs.docs == 'true'
+    name: q2mtl docs and source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh
+          zsh scripts/test-q2-metal-source.zsh
+
   linux:
     needs: scope
-    if: needs.scope.outputs.launcher != 'true'
+    if: needs.scope.outputs.linux != 'false'
     name: q2mtl Linux (null backend, audits, timedemo, soak)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -102,16 +117,18 @@ jobs:
           echo "Not in the key:"
           for tool in cmake meson ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
           echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
-        uses: actions/cache@v4
+      - name: Restore pinned mirrors and dependencies
+        id: deps
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &linux-deps-paths |
             ~/.cache/q2-metal/mirrors
             ~/.cache/q2-metal/deps/sdl2-*
             ~/.cache/q2-metal/downloads/wraps-*
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
-        uses: actions/cache@v4
+      - name: Restore compiler outputs
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -120,14 +137,15 @@ jobs:
         run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         run: zsh scripts/q2-metal.zsh fetch
-      - name: Cache pinned Quake II demo archive
-        uses: actions/cache@v4
+      - name: Restore pinned Quake II demo archive
+        id: demo
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
       - name: Build static SDL2 + Q2PRO (USE_METAL=1), download demo data, and run source, draw command, bundle, fork, and shader tests and zero-GL audits
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           build() {
             Q2M_JOBS=$(nproc) zsh scripts/q2-metal.zsh build
             zsh scripts/test-q2-metal-source.zsh
@@ -144,7 +162,7 @@ jobs:
           finish
       - name: Headless timedemo, in_enable 0 guard, feature soak + 20x vid_restart, and off-screen 3D world, entity, and feature checks (null backend)
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           probe() {
             local name=$1
             shift
@@ -211,9 +229,37 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
         run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --show-stats
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *linux-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/q2-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Save pinned Quake II demo archive
+        if: github.ref == 'refs/heads/main' && steps.demo.outputs.cache-primary-key && steps.demo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
+          key: ${{ steps.demo.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-linux
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   macos:
     needs: scope
+    if: needs.scope.outputs.macos != 'false'
     name: q2mtl macOS arm64 (native Metal, smoke, shot, flipread, restart-test, audits)
     runs-on: nomac
     timeout-minutes: 25
@@ -225,8 +271,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Cache Sparkle
-        uses: actions/cache@v4
+      - name: Restore Sparkle
+        id: sparkle
+        uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
@@ -324,19 +371,21 @@ jobs:
           echo "Not in the key:"
           for tool in cmake meson ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
           echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors and dependencies
+      - name: Restore pinned mirrors and dependencies
+        id: deps
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &macos-deps-paths |
             .ci-cache/q2-metal/mirrors
             .ci-cache/q2-metal/deps/sdl2-*
             .ci-cache/q2-metal/deps/openal-*
             .ci-cache/q2-metal/downloads/wraps-*
           key: deps-${{ steps.build.outputs.key }}
-      - name: Cache compiler outputs
+      - name: Restore compiler outputs
+        id: ccache
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -347,9 +396,10 @@ jobs:
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
         if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh fetch
-      - name: Cache pinned Quake II demo archive
+      - name: Restore pinned Quake II demo archive
+        id: demo
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
@@ -357,7 +407,7 @@ jobs:
         env:
           LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           launcher() {
             zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
             expected=(
@@ -436,7 +486,7 @@ jobs:
       - name: "Verify q2pro.metallib, Metal ABI harness, and off-screen 2D, 3D, fog, entity, feature, and 20x vid_restart checks under Metal validation"
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          source ../quake/scripts/ci-jobs.sh
+          source ../shared/scripts/ci-jobs.sh
           source "$RUNNER_TEMP/metal.sh"
           shadercheck() {
             zsh scripts/q2-metal.zsh shadercheck | tee "$RUNNER_TEMP/q2m-shadercheck.out"
@@ -663,3 +713,36 @@ jobs:
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q2-metal/ccache" ccache --show-stats
+      - name: Save Sparkle
+        if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: games/shared/.cache
+          key: ${{ steps.sparkle.outputs.cache-primary-key }}
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *macos-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-cache/q2-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Save pinned Quake II demo archive
+        if: github.ref == 'refs/heads/main' && steps.demo.outputs.cache-primary-key && steps.demo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
+          key: ${{ steps.demo.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-macos
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

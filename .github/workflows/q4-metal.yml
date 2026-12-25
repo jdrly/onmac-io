@@ -8,6 +8,7 @@ on:
     paths:
       - games/quake4/**
       - games/shared/**
+      - .github/scripts/**
       - .github/workflows/q4-metal.yml
   pull_request:
     branches:
@@ -15,11 +16,12 @@ on:
     paths:
       - games/quake4/**
       - games/shared/**
+      - .github/scripts/**
       - .github/workflows/q4-metal.yml
 
 concurrency:
-  group: q4-metal-${{ github.ref }}
-  cancel-in-progress: true
+  group: q4-metal-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -36,7 +38,15 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
+      proof: ${{ steps.diff.outputs.proof }}
+      docs: ${{ steps.diff.outputs.docs }}
+      linux: ${{ steps.diff.outputs.linux }}
+      macos: ${{ steps.diff.outputs.macos }}
       launcher: ${{ steps.diff.outputs.launcher }}
       bundle: ${{ steps.diff.outputs.bundle }}
       inputs: ${{ steps.keys.outputs.inputs }}
@@ -45,64 +55,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Test the scope script
+        working-directory: .
+        run: python3 -B .github/scripts/test_ci_scope.py
       - id: diff
-        name: Check for launcher-only changes
-        if: github.event_name == 'pull_request'
+        name: Pick the jobs this change needs
         working-directory: .
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          TIP: ${{ github.event.pull_request.head.sha }}
-        run: |
-          base=$(git merge-base "$BASE" "$TIP")
-          files=$(git diff --name-only --no-renames "$base" "$TIP")
-          engine_workflow() {
-            git show "$1:.github/workflows/q4-metal.yml" | sed -E '
-              /^  scope:$/,/^  linux:$/d
-              /^      - name: Build (FirstStart|Swift 6) launcher /,/^          otool -L app\/\.build\/FirstStart /d'
-          }
-          launcher=false
-          bundle=false
-          while IFS= read -r file; do
-            case "$file" in
-              games/shared/kit/*|games/quake4/app/*) launcher=true ;;
-              games/quake4/docs/design-assets/q4-background.jpg|games/quake4/docs/design-assets/q4-logo.png)
-                launcher=true
-                bundle=true
-                ;;
-              .github/workflows/q4-metal.yml)
-                before=$(engine_workflow "$base")
-                after=$(engine_workflow "$TIP")
-                [[ "$before" == "$after" ]] || exit 0
-                ;;
-              games/quake4/scripts/q4-metal.zsh|games/quake4/scripts/release/quake4-native.zsh)
-                git diff --quiet "$base" "$TIP" --no-renames \
-                  -I '^  cp -f "[$]ROOT/docs/design-assets/q4-[-a-z.]*" "[$]res/Art/"$' \
-                  -I '^  cp -f "[$]SHARED/kit/LICENSE" "[$]to/launcher-kit-MIT.txt"$' \
-                  -I '^      "[$]SHARED"/kit/Resources/Fonts/\*\(\.\) docs/design-assets/[-a-z4*.,{}]+( "[$]SHARED"/kit/\{LICENSE,launcher-sources.list\})? \\$' \
-                  -I '^PUBLIC_ART=\(docs/design-assets/q4-[-a-z.]* docs/design-assets/q4-[-a-z.]*\)$' \
-                  -I '^           Resources/Art/q4-[-a-z.]* Resources/Art/q4-[-a-z.]* \\$' \
-                  -I '^  launcher-kit-MIT.txt$' -- "$file" || exit 0
-                bundle=true
-                ;;
-              *) exit 0 ;;
-            esac
-          done <<< "$files"
-          echo "launcher=$launcher" >> "$GITHUB_OUTPUT"
-          echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/ci-scope.py q4
       - id: keys
         name: Fingerprint pins, patches, and build settings
         working-directory: .
         run: |
           inputs=$(git ls-tree -r HEAD -- \
             games/quake4/scripts games/quake4/patches games/shared/scripts .github/workflows/q4-metal.yml \
-            games/quake4/q4mtl/meson.build games/quake4/q4mtl/shaders/meson.build | sha256sum)
+            games/quake4/q4mtl/meson.build games/quake4/q4mtl/shaders/meson.build \
+            | grep -vE '/(test-[^/]*\.zsh|ci-jobs\.sh)$' | sha256sum)
           echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
           renderer=$(git rev-parse HEAD:games/quake4/q4mtl)
           echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
 
+  docs:
+    needs: scope
+    if: needs.scope.outputs.docs == 'true'
+    name: q4mtl docs and source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh
+          zsh scripts/test-q4-config.zsh
+
   launcher-bundle:
     needs: scope
-    if: needs.scope.outputs.launcher == 'true' && needs.scope.outputs.bundle == 'true'
+    if: needs.scope.outputs.bundle == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -120,7 +109,7 @@ jobs:
 
   linux:
     needs: scope
-    if: needs.scope.outputs.launcher != 'true'
+    if: needs.scope.outputs.linux != 'false'
     name: q4mtl Linux (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -155,18 +144,20 @@ jobs:
           prefix="q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}"
           echo "env=$prefix" >> "$GITHUB_OUTPUT"
           echo "key=$prefix-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors, deps, and pure-compat packs
-        uses: actions/cache@v4
+      - name: Restore pinned mirrors, deps, and pure-compat packs
+        id: deps
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &linux-deps-paths |
             ~/.cache/q4-metal/openq4.git
             ~/.cache/q4-metal/tarballs
             ~/.cache/q4-metal/deps
             ~/.cache/q4-metal/pure-compat
           key: deps-${{ steps.build.outputs.key }}
           restore-keys: deps-${{ steps.build.outputs.env }}-
-      - name: Cache compiler outputs
-        uses: actions/cache@v4
+      - name: Restore compiler outputs
+        id: ccache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q4-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -266,9 +257,31 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
         run: CCACHE_DIR="$HOME/.cache/q4-metal/ccache" ccache --show-stats
+      - name: Save pinned mirrors, deps, and pure-compat packs
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *linux-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/q4-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key && !matrix.e2e
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-linux
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   macos:
     needs: scope
+    if: needs.scope.outputs.macos != 'false'
     name: q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)
     runs-on: nomac
     timeout-minutes: 40
@@ -280,8 +293,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Cache Sparkle
-        uses: actions/cache@v4
+      - name: Restore Sparkle
+        id: sparkle
+        uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
@@ -340,20 +354,22 @@ jobs:
           prefix="q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}"
           echo "env=$prefix" >> "$GITHUB_OUTPUT"
           echo "key=$prefix-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Cache pinned mirrors, deps, and pure-compat packs
+      - name: Restore pinned mirrors, deps, and pure-compat packs
+        id: deps
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &macos-deps-paths |
             .ci-cache/q4-metal/openq4.git
             .ci-cache/q4-metal/tarballs
             .ci-cache/q4-metal/deps
             .ci-cache/q4-metal/pure-compat
           key: deps-${{ steps.build.outputs.key }}
           restore-keys: deps-${{ steps.build.outputs.env }}-
-      - name: Cache compiler outputs
+      - name: Restore compiler outputs
+        id: ccache
         if: needs.scope.outputs.launcher != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q4-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -428,3 +444,30 @@ jobs:
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q4-metal/ccache" ccache --show-stats
+      - name: Save Sparkle
+        if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: games/shared/.cache
+          key: ${{ steps.sparkle.outputs.cache-primary-key }}
+      - name: Save pinned mirrors, deps, and pure-compat packs
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *macos-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-cache/q4-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-macos
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
