@@ -304,8 +304,7 @@ open_window() {
   local pid
   local -F began=$SECONDS
   rm -f "$box/started" "$box/ready"
-  "${app_env[@]}" FIRSTSTART_PICK= FIRSTSTART_READY="$box/ready" "${limited[@]}" "$app/Contents/MacOS/launch" \
-    -ApplePersistenceIgnoreState YES >"$box/out-app" 2>&1 &
+  "${app_env[@]}" FIRSTSTART_PICK= FIRSTSTART_READY="$box/ready" "${limited[@]}" "$app/Contents/MacOS/launch" >"$box/out-app" 2>&1 &
   pid=$!
   while [[ ! -e "$box/ready" ]] && (( SECONDS - began < 8 )) && kill -0 $pid 2>/dev/null; do sleep 0.1; done
   if [[ -e "$box/ready" ]]; then
