@@ -14,6 +14,13 @@ unset Q1M_BUNDLE Q1M_BUNDLE_ID Q1M_BUNDLE_NAME Q1M_APP Q1M_APP_VERSION Q1M_WORK 
       QL_WORK QL_LOGS QL_DOWNLOADS QL_FPS QOM_LOGS QOM_ROOT QOM_SHARED QOM_GAME_DIR \
       IW_WORK Q1M_SP_FLAVOR Q1M_SP_GAME APPLAUNCHER_PROFILE
 
+portable=1
+if [[ "${1:-}" == --darwin ]]; then
+  [[ "$(uname -s)" == Darwin ]] || { print -u2 -r -- "--darwin runs the macOS part of this test on a Mac"; exit 1; }
+  portable=0
+  shift
+fi
+
 box="${1:-${TMPDIR:-/tmp}/q1-metal bundle test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -289,6 +296,7 @@ ok "handed over QOM_GAME_DIR wins for HOME" line "$hout" "HOME=$handed/player di
 
 sp_starts checkout "$app"
 
+if (( portable )); then
 nospace_app="$box/nospace/QuakeNative.app"
 ok "Q1M_SPACE=0 bundle-conf succeeds" eval 'Q1M_SPACE=0 Q1M_APP="$nospace_app" q bundle-conf'
 ok "Q1M_SPACE=0 omits SDL_VIDEO_MAC_FULLSCREEN_SPACES for QuakeWorld" eval '! grep -q "SDL_VIDEO_MAC_FULLSCREEN_SPACES" "$nospace_app"/Contents/Resources/launcher{,-qw}.conf'
@@ -348,6 +356,7 @@ is "only the current launch and q1-sp stay cached" "$(print -rl -- "$q1m"/.cache
   ! firststart_fresh
 )
 is "the first-start window is rebuilt only for new sources or another Swift mode" $? 0
+fi
 
 if [[ $(uname -s) == Darwin ]]; then
   mkdir -p "$box/bin"
@@ -456,6 +465,7 @@ checks=$((checks + 1))
 zsh "$repo/tools/test-q1-sp-probe.zsh" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box/sp probe" || failures=$((failures + 1))
 checks=$((checks + 1))
 python3 -B "$repo/tools/test-q1-sp-import.py" "$bw/Contents/Resources/scripts/q1-metal.zsh" "$box" || failures=$((failures + 1))
+if (( portable )); then
 stamp_dir="$box/stamp-root"
 mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/tools"
 cp "$repo"/tools/q1-sp*.(c|h) "$stamp_dir/tools/"
@@ -496,6 +506,7 @@ rm "$stamp_dir/iw/licenses/jsmn-MIT.txt"
 next=$(stamp_fn)
 ok "bundle_stamp invalidates when a notice goes away" eval '[[ ${#next} == 64 && "$next" != "$stamp" ]]'
 ok "invalid Q1M_BUNDLE value is refused" eval '! Q1M_BUNDLE=bogus Q1M_APP="$box/bogus.app" q bundle-conf'
+fi
 
 pk="$box/pack/QuakeNative.app"
 ok "pack bundle-conf succeeds" eval 'Q1M_BUNDLE=pack Q1M_FIRSTSTART="$fs" Q1M_FEED_URL=https://example.invalid/appcast.xml Q1M_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== Q1M_APP="$pk" q bundle-conf'
@@ -519,6 +530,10 @@ env -i PATH="$PATH" HOME="$HOME" APPLAUNCHER_NO_ALERT=1 APPLAUNCHER_PLAY=1 QOM_G
 ok "pack launch goes straight to ezQuake" line "$(cat "$box/pack logs/q1-metal.log" 2>/dev/null)" "kv:-basedir=$box/pack player/game"
 ok "pack bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$pk/Contents/Resources/launcher.conf" "$pk/Contents/Info.plist" "$pk/Contents/MacOS/launch"'
 
+fix="$box/nquake fixture"
+"$here/test-q1-fixture.zsh" "$fix" >/dev/null
+
+if (( portable )); then
 win="$box/with window/QuakeNative.app"
 ok "shared bundle with FirstStart" eval 'Q1M_BUNDLE=shared Q1M_FIRSTSTART="$fs" Q1M_APP="$win" q bundle-conf'
 wres="$win/Contents/Resources"
@@ -531,9 +546,6 @@ $shared_env
 $window_lines"
 ok "shared bundle with FirstStart has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$wres"/launcher*.conf "$wres/first-start.conf" "$win/Contents/Info.plist" "$win/Contents/MacOS/launch"'
 install_standin "$win"
-
-fix="$box/nquake fixture"
-"$here/test-q1-fixture.zsh" "$fix" >/dev/null
 
 first_home="$box/first home"
 flib="$first_home/Library/Application Support/Quakes on Mac/games/quake-metal"
@@ -649,6 +661,7 @@ else
   appq Q1M_APP="$real" Q1M_FEED_URL=https://example.invalid/appcast.xml Q1M_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== >/dev/null &&
     cp "$iw_real/ironwail" "$real/Contents/MacOS/" && { [[ "$(uname -s)" != Darwin ]] || cp "$iw_real/iwmtl.metallib" "$real/Contents/Resources/"; } &&
     python3 -B "$repo/tools/test-q1-launch.py" "$real" || failures=$((failures + 1))
+fi
 fi
 
 snap_dir() { ( cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do print -r -- "$f"; cksum <"$f"; done ); }
@@ -1145,6 +1158,7 @@ if [[ "$(uname -s)" != Darwin ]]; then
   rejects "Ironwail in a pack" "unexpected code: MacOS/ironwail" "cp '$aud/Contents/MacOS/launch' '$aud/Contents/MacOS/ironwail'" pack
 fi
 
+if (( portable )); then
 lic_root="$box/lic-sandbox"
 lic_app="$lic_root/Quake Native.app"
 mkdir -p "$lic_app/Contents/MacOS" "$lic_app/Contents/Resources/Fonts" \
@@ -1196,6 +1210,7 @@ ok "put_licenses omits launcher-kit-MIT.txt and BarlowCondensed-OFL.txt when Fir
      ! -e "$lic_pack/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
      ! -e "$lic_pack/Contents/Resources/Licenses/BarlowCondensed-OFL.txt" ]] &&
   ! grep -qE "launcher-kit-MIT.txt|Ironwail" "$lic_pack/Contents/Resources/Licenses/README.txt"'
+fi
 
 rel_script="$here/release/quake-native.zsh"
 version=$(sed -n "s/^version=//p" "$rel_script")
@@ -1231,6 +1246,7 @@ for mode in "" --sign-only --no-notarize; do
   ok "quake-native.zsh ${mode:-release} refuses prebuilt parts" eval '(( code )) && has "$out" "only for --dry-run"'
 done
 
+if (( portable )); then
 feed="$box/feed" feed_prefix="https://github.com/jdrly/onmac-io/releases/download/quake1-v$version/"
 mkdir -p "$feed"
 print -r -- "a disk image" >"$feed/Quake-Native-$version.dmg"
@@ -1296,6 +1312,7 @@ out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
 ok "quake-native.zsh fails when entitlements plist is non-empty" eval '
   ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
   has "$out" "empty plist dict"'
+fi
 
 print -r -- "$checks checks, $failures failures"
 [[ -n "${1:-}" ]] || rm -rf "$box"
