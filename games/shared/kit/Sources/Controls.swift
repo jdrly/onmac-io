@@ -372,6 +372,8 @@ struct Segmented<Value: Hashable>: View {
   @Environment(\.isEnabled) private var enabled
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.controlRadius, style: .continuous)
+    let segment = RoundedRectangle(cornerRadius: LauncherShellMetrics.controlInnerRadius, style: .continuous)
     HStack(spacing: 2) {
       ForEach(options, id: \.value) { option in
         let selected = option.value == selection
@@ -382,7 +384,7 @@ struct Segmented<Value: Hashable>: View {
             .lineLimit(1)
             .padding(.horizontal, segmentWidth == nil ? 12 : 0)
             .frame(width: segmentWidth, height: 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? theme.surfaceHi : Color.clear))
+            .background(segment.fill(selected ? theme.surfaceHi : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -392,8 +394,8 @@ struct Segmented<Value: Hashable>: View {
       }
     }
     .padding(2)
-    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(theme.surface))
-    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
+    .background(shape.fill(theme.surface))
+    .overlay(shape.strokeBorder(theme.border, lineWidth: 1))
     .opacity(enabled ? 1 : 0.45)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(name)

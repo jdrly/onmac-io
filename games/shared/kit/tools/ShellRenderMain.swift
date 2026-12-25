@@ -7,7 +7,8 @@ enum ShellRenderMain {
   private static func checkChrome() {
     typealias Metrics = LauncherShellMetrics
     if #available(macOS 26, *) {
-      for hasToolbar in [false, true] {
+      enum Toolbar { case absent, initial, late }
+      for toolbar in [Toolbar.absent, .initial, .late] {
         let window = NSWindow(
           contentRect: NSRect(x: 0, y: 0, width: Metrics.referenceWidth, height: Metrics.referenceHeight),
           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -18,7 +19,7 @@ enum ShellRenderMain {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        if hasToolbar {
+        if toolbar == .initial {
           window.toolbarStyle = .unified
           window.toolbar = NSToolbar(identifier: "Launcher")
         }
@@ -32,11 +33,21 @@ enum ShellRenderMain {
           }
         }
         let before = frames()[0]
-        window.contentView = NSHostingView(rootView: LauncherFixtures.makeRenderView(screen: .settingsGraphics).launcherWindow())
-        window.contentView?.layoutSubtreeIfNeeded()
+        let host = NSHostingView(rootView: LauncherFixtures.makeRenderView(screen: .settingsGraphics).launcherWindow())
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        if toolbar == .late {
+          window.toolbarStyle = .unified
+          window.toolbar = NSToolbar(identifier: "Launcher")
+          precondition(window.toolbar != nil)
+          host.rootView = LauncherFixtures.makeRenderView(screen: .ready).launcherWindow()
+          host.layoutSubtreeIfNeeded()
+          RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        precondition(window.toolbar == nil, "Launcher toolbar still attached")
         let actual = frames()
-        print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString) close \(before) → buttons \(actual)")
+        print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString) \(toolbar) close \(before) → buttons \(actual)")
         precondition(window.isMovableByWindowBackground && window.styleMask.contains([.resizable, .fullSizeContentView]))
         precondition(actual[0].minX <= 15 && actual[0].minY <= 15, "Inflated launcher title bar")
         let size = TrafficLights.diameter

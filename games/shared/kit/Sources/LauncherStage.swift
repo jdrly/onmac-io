@@ -605,7 +605,7 @@ private struct LauncherSourceCardView: View {
   @State private var hovered = false
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.cardRadius, style: .continuous)
     Button(action: card.select) {
       VStack(spacing: 10) {
         Image(systemName: card.symbolName)
@@ -652,7 +652,7 @@ private struct LauncherCommandBoxView: View {
   @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.cardRadius, style: .continuous)
     HStack(spacing: 10) {
       Text(box.command)
         .font(.system(size: 13.5, weight: .medium, design: .monospaced))
@@ -1222,11 +1222,11 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
   @State private var hovered: ID?
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.cardRadius, style: .continuous)
     HStack(spacing: 2) {
       ForEach(options) { option in segment(option) }
     }
-    .padding(3)
+    .padding(LauncherShellMetrics.segmentInset)
     .background(shape.fill(Color.black.opacity(0.32)))
     .overlay(shape.strokeBorder(palette.controlBorder(increasedContrast: contrast == .increased)))
     .opacity(enabled ? 1 : 0.45)
@@ -1250,7 +1250,7 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
   private func segment(_ option: LauncherSegment<ID>) -> some View {
     let selected = option.id == selection
     let available = option.disabledReason == nil
-    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.segmentRadius, style: .continuous)
     return Button {
       select(option.id)
     } label: {

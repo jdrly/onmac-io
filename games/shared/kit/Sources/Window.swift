@@ -110,8 +110,8 @@ private struct UnderTitleBar: ViewModifier {
 private struct TitleBarProbe: NSViewRepresentable {
   let report: (CGFloat) -> Void
 
-  func makeNSView(context: Context) -> NSView { Probe(report: report) }
-  func updateNSView(_ view: NSView, context: Context) {}
+  func makeNSView(context: Context) -> Probe { Probe(report: report) }
+  func updateNSView(_ view: Probe, context: Context) { view.updateTitleBar() }
 
   final class Probe: NSView {
     let report: (CGFloat) -> Void
@@ -125,8 +125,16 @@ private struct TitleBarProbe: NSViewRepresentable {
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      updateTitleBar(onAttach: true)
+    }
+
+    func updateTitleBar(onAttach: Bool = false) {
       guard let window else { return }
-      if #available(macOS 26, *), window.toolbar != nil { window.toolbar = nil }
+      if #available(macOS 26, *), window.toolbar != nil {
+        window.toolbar = nil
+      } else if !onAttach {
+        return
+      }
       let height = window.frame.height - window.contentLayoutRect.height
       DispatchQueue.main.async { [report] in report(height) }
     }

@@ -44,6 +44,10 @@ enum LauncherShellMetrics {
   static let drawerSectionHeaderGap: CGFloat = 9
 
   static let cardRadius: CGFloat = 10
+  static let controlRadius = Tokens.radiusButton
+  static let controlInnerRadius: CGFloat = 6
+  static let segmentInset: CGFloat = 3
+  static let segmentRadius = cardRadius - segmentInset
   static let cardInset: CGFloat = 16
   static let rowMinHeight: CGFloat = 54
   static let settingsButtonHeight: CGFloat = 30
