@@ -1,0 +1,399 @@
+name: Q4 Metal (q4mtl)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - games/quake4/**
+      - games/shared/**
+      - .depot/workflows/q4-metal.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - games/quake4/**
+      - games/shared/**
+      - .depot/workflows/q4-metal.yml
+
+concurrency:
+  group: q4-metal-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: games/quake4
+
+env:
+  CCACHE_COMPILERCHECK: content
+  Q4M_CCACHE_MAXSIZE: 512M
+
+jobs:
+  scope:
+    runs-on: depot-ubuntu-24.04
+    outputs:
+      launcher: ${{ steps.diff.outputs.launcher }}
+      bundle: ${{ steps.diff.outputs.bundle }}
+      inputs: ${{ steps.keys.outputs.inputs }}
+      renderer: ${{ steps.keys.outputs.renderer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Check for launcher-only changes
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base=$(git merge-base "$BASE" "$TIP")
+          files=$(git diff --name-only --no-renames "$base" "$TIP")
+          engine_workflow() {
+            git show "$1:.depot/workflows/q4-metal.yml" | sed -E '
+              /^  scope:$/,/^  linux:$/d
+              /^      - name: Build (FirstStart|Swift 6) launcher /,/^          otool -L app\/\.build\/FirstStart /d'
+          }
+          launcher=false
+          bundle=false
+          while IFS= read -r file; do
+            case "$file" in
+              games/shared/kit/*|games/quake4/app/*) launcher=true ;;
+              games/quake4/docs/design-assets/q4-background.jpg|games/quake4/docs/design-assets/q4-logo.png)
+                launcher=true
+                bundle=true
+                ;;
+              .depot/workflows/q4-metal.yml)
+                before=$(engine_workflow "$base")
+                after=$(engine_workflow "$TIP")
+                [[ "$before" == "$after" ]] || exit 0
+                ;;
+              games/quake4/scripts/q4-metal.zsh|games/quake4/scripts/release/quake4-native.zsh)
+                git diff --quiet "$base" "$TIP" --no-renames \
+                  -I '^  cp -f "[$]ROOT/docs/design-assets/q4-[-a-z.]*" "[$]res/Art/"$' \
+                  -I '^  cp -f "[$]SHARED/kit/LICENSE" "[$]to/launcher-kit-MIT.txt"$' \
+                  -I '^      "[$]SHARED"/kit/Resources/Fonts/\*\(\.\) docs/design-assets/[-a-z4*.,{}]+( "[$]SHARED"/kit/\{LICENSE,launcher-sources.list\})? \\$' \
+                  -I '^PUBLIC_ART=\(docs/design-assets/q4-[-a-z.]* docs/design-assets/q4-[-a-z.]*\)$' \
+                  -I '^           Resources/Art/q4-[-a-z.]* Resources/Art/q4-[-a-z.]* \\$' \
+                  -I '^  launcher-kit-MIT.txt$' -- "$file" || exit 0
+                bundle=true
+                ;;
+              *) exit 0 ;;
+            esac
+          done <<< "$files"
+          echo "launcher=$launcher" >> "$GITHUB_OUTPUT"
+          echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
+      - id: keys
+        name: Fingerprint pins, patches, and build settings
+        working-directory: .
+        run: |
+          inputs=$(git ls-tree -r HEAD -- \
+            games/quake4/scripts games/quake4/patches games/shared/scripts .depot/workflows/q4-metal.yml \
+            games/quake4/q4mtl/meson.build games/quake4/q4mtl/shaders/meson.build | sha256sum)
+          echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
+          renderer=$(git rev-parse HEAD:games/quake4/q4mtl)
+          echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+
+  launcher-bundle:
+    needs: scope
+    if: needs.scope.outputs.launcher == 'true' && needs.scope.outputs.bundle == 'true'
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zsh zip rsync
+      - name: Fetch pinned sources for the bundle sandbox
+        shell: zsh {0}
+        run: |
+          source scripts/q4-metal.zsh fetch
+          fetch_tarball "$SDL3_URL" "$Q4M_DEPS_TARBALLS/SDL3-${SDL3_VER}.tar.gz" "$SDL3_SHA256"
+          fetch_tarball "$OPENAL_URL" "$Q4M_DEPS_TARBALLS/openal-soft-${OPENAL_VER}.tar.gz" "$OPENAL_SHA256"
+      - run: zsh scripts/test-q4-native-bundle.zsh
+
+  linux:
+    needs: scope
+    if: needs.scope.outputs.launcher != 'true'
+    name: q4mtl Linux (null backend + audits)
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache zsh cmake ninja-build pkg-config zip rsync libcurl4-openssl-dev libogg-dev libfreetype-dev libgl-dev
+          pipx install meson==1.10.1
+      - name: Fingerprint build environment
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ninja --version
+            meson --version
+            ccache --version
+          } | shasum -a 256)
+          prefix="q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}"
+          echo "env=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors, deps, and pure-compat packs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/q4-metal/openq4.git
+            ~/.cache/q4-metal/tarballs
+            ~/.cache/q4-metal/deps
+            ~/.cache/q4-metal/pure-compat
+          key: deps-${{ steps.build.outputs.key }}
+          restore-keys: deps-${{ steps.build.outputs.env }}-
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q4-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: |
+            ccache-${{ steps.build.outputs.key }}-
+            ccache-${{ steps.build.outputs.env }}-
+      - &prepare-cache
+        name: Validate restored build inputs and reset compiler statistics
+        if: needs.scope.outputs.launcher != 'true'
+        shell: zsh {0}
+        run: |
+          source scripts/q4-metal.zsh status
+          enable_ccache "$Q4M_SRC"
+          ccache --cleanup --zero-stats
+          echo "CCACHE_MAXSIZE=$CCACHE_MAXSIZE" >> "$GITHUB_ENV"
+
+          legacy_recipe=9ca82e838ecc4aa0473e8f8448c550b3b387879936dc47bcd7fdc10ed8662e90
+          recipe=$(sed -nE '
+            /^(OPENQ4_URL|OPENQ4_COMMIT|SDL3_VER|OPENAL_VER)=/p
+            /^typeset -a Q4M_(SPARSE_PATTERNS|GENERATED_UI_FILES)=\($/,/^\)$/p
+            /^(prepare_mirror|cmd_deps|build_deps)\(\) \{$/,/^\}$/p
+          ' scripts/q4-metal.zsh | sha256_of -)
+          saved="$Q4M_CACHE_DIR/deps/.recipe"
+          if [[ "$(cat "$saved" 2>/dev/null || echo "$legacy_recipe")" != "$recipe" ]]; then
+            rm -rf "$Q4M_CACHE_DIR"/{deps,openq4.git,tarballs}
+          fi
+          mkdir -p "$Q4M_CACHE_DIR/deps"
+          print -r -- "$recipe" > "$saved"
+          for dir in "$Q4M_CACHE_DIR"/deps/*(N/); do
+            [[ "$dir" == "$Q4M_DEPS" ]] || rm -rf "$dir"
+          done
+          rm -f "$Q4M_CACHE_DIR"/pure-compat/pak0-0.16.0-stock-*.pk4(N)
+      - name: Fetch pinned openQ4 + apply patches
+        run: zsh scripts/q4-metal.zsh fetch
+      - name: Patch, shader, config, and gltypes invariants
+        run: |
+          zsh scripts/check-q4m-patches.zsh | tee "$RUNNER_TEMP/q4m-patches.out"
+          zsh scripts/check-q4m-shaders.zsh | tee "$RUNNER_TEMP/q4m-shaders.out"
+          zsh scripts/test-q4-config.zsh | tee "$RUNNER_TEMP/q4m-config.out"
+          zsh scripts/q4-metal.zsh gen-gltypes --check | tee "$RUNNER_TEMP/q4m-gltypes.out"
+      - name: Build GL-free SDL3, OpenAL Soft, openQ4, and q4mtl (null backend)
+        run: |
+          zsh scripts/q4-metal.zsh deps
+          zsh scripts/q4-metal.zsh build
+          zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
+      - name: Fixture, smoke, and protocol 285 unit + client-e2e tests
+        run: |
+          zsh scripts/q4-metal.zsh fixture
+          zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
+          zsh scripts/q4-proto-harness.zsh test | tee "$RUNNER_TEMP/q4m-proto-unit.out"
+          PYTHONUNBUFFERED=1 zsh scripts/q4-proto-harness.zsh client-e2e | tee "$RUNNER_TEMP/q4m-proto-e2e.out"
+      - name: Bundle packaging, redaction, and release_check --dry sandbox tests
+        run: zsh scripts/test-q4-native-bundle.zsh | tee "$RUNNER_TEMP/q4m-bundle-test.out"
+      - name: Summary
+        run: |
+          {
+            echo "### Linux q4mtl verification"
+            echo '```'
+            cat "$RUNNER_TEMP/q4m-patches.out"
+            cat "$RUNNER_TEMP/q4m-shaders.out"
+            cat "$RUNNER_TEMP/q4m-config.out"
+            cat "$RUNNER_TEMP/q4m-gltypes.out"
+            cat "$RUNNER_TEMP/q4m-audit.out"
+            cat "$RUNNER_TEMP/q4m-smoke.out"
+            tail -n 20 "$RUNNER_TEMP/q4m-bundle-test.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        run: CCACHE_DIR="$HOME/.cache/q4-metal/ccache" ccache --show-stats
+
+  macos:
+    needs: scope
+    name: q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)
+    runs-on: depot-macos-27
+    timeout-minutes: 40
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: games/shared/.cache
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
+      - id: metal
+        name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          probe=$(zsh scripts/q4-metal.zsh metal-probe)
+          paravirtual_ci=$(printf '%s\n' "$probe" | awk -F= '$1 == "paravirtual_ci" { print $2; exit }')
+          if [[ "$paravirtual_ci" == "1" ]]; then
+            echo "paravirtual_no_metal3=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "paravirtual_no_metal3=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "### macOS arm64 runner environment"
+            echo '```'
+            echo "macOS $(sw_vers -productVersion) ($(uname -m))"
+            xcodebuild -version | sed -n '1,2p'
+            clang --version | sed -n 1p
+            if metal_bin=$(xcrun -f metal 2>/dev/null); then
+              echo "xcrun -f metal: $metal_bin"
+            else
+              echo "xcrun -f metal: NOT FOUND"
+            fi
+            printf '%s\n' "$probe"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Ensure meson, ninja, cmake, ccache, and pkg-config
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          missing=()
+          for tool in meson ninja cmake ccache pkg-config; do
+            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            brew install "${missing[@]}"
+          fi
+      - name: Fingerprint build environment
+        if: needs.scope.outputs.launcher != 'true'
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "${ImageOS:-depot} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${OBJCXX:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${OBJCXXFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ninja --version
+            meson --version
+            ccache --version
+            echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-build-version
+          } | shasum -a 256)
+          prefix="q4-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}"
+          echo "env=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors, deps, and pure-compat packs
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci-cache/q4-metal/openq4.git
+            .ci-cache/q4-metal/tarballs
+            .ci-cache/q4-metal/deps
+            .ci-cache/q4-metal/pure-compat
+          key: deps-${{ steps.build.outputs.key }}
+          restore-keys: deps-${{ steps.build.outputs.env }}-
+      - name: Cache compiler outputs
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/q4-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: |
+            ccache-${{ steps.build.outputs.key }}-
+            ccache-${{ steps.build.outputs.env }}-
+      - *prepare-cache
+      - name: Build Swift 6 launcher and verify renders, handover and updates
+        run: |
+          zsh app/build.zsh --render "$RUNNER_TEMP/renders" | tee "$RUNNER_TEMP/q4n-firststart-build.out"
+          for image in "$RUNNER_TEMP"/renders/q4-*.png; do
+            size=$(sips -g pixelWidth -g pixelHeight "$image" | awk '/pixelWidth:|pixelHeight:/ {print $2}' | paste -sd x -)
+            test "$size" = 2200x1400
+          done
+          zsh app/test-updates.zsh
+          zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q4n-firststart-handover.out"
+          otool -L app/.build/FirstStart | tee "$RUNNER_TEMP/q4n-firststart-otool.out"
+      - name: Fetch pinned openQ4 + verify patches, shaders, and config tests
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/q4-metal.zsh fetch
+          zsh scripts/check-q4m-patches.zsh | tee "$RUNNER_TEMP/q4m-patches.out"
+          zsh scripts/check-q4m-shaders.zsh | tee "$RUNNER_TEMP/q4m-shaders.out"
+          zsh scripts/test-q4-config.zsh | tee "$RUNNER_TEMP/q4m-config.out"
+      - name: Build Metal-only SDL3, OpenAL Soft, openQ4, and q4mtl (q4mtl.metallib)
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/q4-metal.zsh deps
+          zsh scripts/q4-metal.zsh build
+          zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
+      - name: Shadercheck, fixture, smoke, shot, and protocol unit tests
+        if: needs.scope.outputs.launcher != 'true'
+        env:
+          PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
+        run: |
+          zsh scripts/q4-metal.zsh shadercheck | tee "$RUNNER_TEMP/q4m-shadercheck.out"
+          zsh scripts/q4-metal.zsh fixture
+          if [[ "$PARAVIRTUAL_NO_METAL3" == "true" ]]; then
+            echo "[q4-metal] hosted macOS VM exposes paravirtual GPU without Metal 3 / MTLGPUFamilyApple7; running macOS arm64 null-backend smoke + shot (real Apple Silicon Metal 3 gate: zsh games/quake4/scripts/q4-metal.zsh verify-mac)"
+            null_build="$PWD/work/q4m/build/darwin-arm64-null"
+            Q4M_BACKEND=null Q4M_BUILD="$null_build" zsh scripts/q4-metal.zsh build
+            Q4M_BACKEND=null Q4M_BUILD="$null_build" zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
+            Q4M_BACKEND=null Q4M_BUILD="$null_build" zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
+          else
+            zsh scripts/q4-metal.zsh smoke | tee "$RUNNER_TEMP/q4m-smoke.out"
+            zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
+          fi
+          zsh scripts/q4-proto-harness.zsh test | tee "$RUNNER_TEMP/q4m-proto-unit.out"
+      - name: Bundle Quake 4 Native.app and run release_check + bundle sandbox tests
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/test-q4-native-bundle.zsh | tee "$RUNNER_TEMP/q4m-bundle-test.out"
+          Q4M_BUNDLE=app zsh scripts/q4-metal.zsh bundle | tee "$RUNNER_TEMP/q4m-bundle.out"
+          zsh scripts/release/quake4-native.zsh release_check "work/q4m/dist/Quake 4 Native.app" | tee "$RUNNER_TEMP/q4m-release-check.out"
+      - name: Summary
+        if: needs.scope.outputs.launcher != 'true'
+        env:
+          PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
+        run: |
+          {
+            echo "### macOS arm64 q4mtl verification"
+            if [[ "$PARAVIRTUAL_NO_METAL3" == "true" ]]; then
+              echo "Note: hosted macOS VM lacks MTLGPUFamilyApple7; smoke and shot ran on the macOS arm64 null backend while Metal 3 build, audit, shadercheck, FirstStart, and bundle release_check verified the real Metal 3 binaries. Run \`zsh games/quake4/scripts/q4-metal.zsh verify-mac\` on bare-metal Apple Silicon for live Metal 3 smoke/shot."
+            fi
+            echo '```'
+            cat "$RUNNER_TEMP/q4m-patches.out"
+            cat "$RUNNER_TEMP/q4m-shaders.out"
+            cat "$RUNNER_TEMP/q4m-shadercheck.out"
+            cat "$RUNNER_TEMP/q4m-audit.out"
+            cat "$RUNNER_TEMP/q4m-smoke.out"
+            cat "$RUNNER_TEMP/q4m-shot.out"
+            cat "$RUNNER_TEMP/q4m-release-check.out"
+            cat "$RUNNER_TEMP/q4n-firststart-build.out"
+            cat "$RUNNER_TEMP/q4n-firststart-handover.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q4-metal/ccache" ccache --show-stats

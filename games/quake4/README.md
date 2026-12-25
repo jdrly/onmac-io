@@ -62,7 +62,7 @@ zsh scripts/q4-proto-harness.zsh test
 zsh scripts/test-q4-native-bundle.zsh
 ```
 
-Run headless Linux null-backend checks (install the dev packages listed in `.github/workflows/q4-metal.yml`):
+Run headless Linux null-backend checks (install the dev packages listed in `.depot/workflows/q4-metal.yml`):
 
 ```zsh
 zsh scripts/q4-metal.zsh fetch

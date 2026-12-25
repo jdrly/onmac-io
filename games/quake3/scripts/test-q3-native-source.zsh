@@ -772,8 +772,8 @@ fi
 
 ok "Q3 scaffold files contain zero private paths or workspace pointers" eval '
   local priv="/(Users|home)/[A-Za-z0-9._-]+|7656119[0-9]{10}|(AGENTS|CLAUDE)\.md"
-  local q3_wf="$repo/.github/workflows/q3-native.yml"
-  [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.github/workflows/q3-native.yml"
+  local q3_wf="$repo/.depot/workflows/q3-native.yml"
+  [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.depot/workflows/q3-native.yml"
   local -a files=(
     "$repo/scripts/q3-native.zsh"
     "$repo/scripts/q3-native-fixture.py"
@@ -935,9 +935,9 @@ ok "q3mtl/tools/Makefile default goal builds mtlshadercheck (not a shader .air)"
   [[ "$out" == *"mtlshadercheck.m"* && "$out" == *"-o $box/tools-out/mtlshadercheck"* && "$out" != *".air"* ]]
 '
 
-ok ".github/workflows/q3-native.yml parses as valid YAML, is zero-secret, and runs required linux, arm64, and macos checks" eval '
-  local q3_wf="$repo/.github/workflows/q3-native.yml"
-  [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.github/workflows/q3-native.yml"
+ok ".depot/workflows/q3-native.yml parses as valid YAML, is zero-secret, and runs required linux, arm64, and macos checks" eval '
+  local q3_wf="$repo/.depot/workflows/q3-native.yml"
+  [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.depot/workflows/q3-native.yml"
   python3 -B - "$q3_wf" <<PY
 import json, re, subprocess, sys
 
@@ -963,8 +963,8 @@ assert "main" in pr_branches, f"missing main in PR branches: {pr_branches}"
 assert doc.get("permissions") == {"contents": "read"}
 jobs = doc.get("jobs") or {}
 assert {"linux", "linux-arm64", "macos"}.issubset(jobs.keys()), f"missing jobs: {jobs.keys()}"
-assert jobs["linux-arm64"].get("runs-on") == "ubuntu-24.04-arm"
-assert jobs["macos"].get("runs-on") == "nomac"
+assert jobs["linux-arm64"].get("runs-on") == "depot-ubuntu-24.04-arm-4"
+assert jobs["macos"].get("runs-on") == "depot-macos-27"
 linux_runs = "\n".join(s.get("run", "") for s in (jobs["linux"].get("steps") or []))
 for needle in [
     "check-q3-isolation.zsh",

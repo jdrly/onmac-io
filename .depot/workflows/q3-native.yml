@@ -1,0 +1,559 @@
+name: Q3 Native (q3-metal)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - games/quake3/**
+      - games/shared/**
+      - games/quake-live/renderermtl/**
+      - .depot/workflows/q3-native.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - games/quake3/**
+      - games/shared/**
+      - games/quake-live/renderermtl/**
+      - .depot/workflows/q3-native.yml
+
+concurrency:
+  group: q3-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: games/quake3
+
+env:
+  CCACHE_COMPILERCHECK: content
+
+jobs:
+  scope:
+    runs-on: depot-ubuntu-24.04
+    outputs:
+      launcher: ${{ steps.diff.outputs.launcher }}
+      inputs: ${{ steps.keys.outputs.inputs }}
+      renderer: ${{ steps.keys.outputs.renderer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Check for launcher-only changes
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TIP: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files=$(git diff --name-only --no-renames "$BASE...$TIP")
+          while IFS= read -r file; do
+            case "$file" in
+              games/shared/kit/*|games/quake3/app/*) ;;
+              *) exit 0 ;;
+            esac
+          done <<< "$files"
+          echo "launcher=true" >> "$GITHUB_OUTPUT"
+      - id: keys
+        name: Fingerprint pins, patches and build settings
+        working-directory: .
+        run: |
+          inputs=$(git ls-tree -r HEAD -- \
+            games/quake3/scripts games/quake3/patches games/shared/scripts .depot/workflows/q3-native.yml \
+            games/quake3/q3mtl/shaders.mk games/quake3/q3mtl/tools/Makefile | sha256sum)
+          echo "inputs=${inputs%% *}" >> "$GITHUB_OUTPUT"
+          renderer=$(git rev-parse HEAD:games/quake3/q3mtl)
+          echo "renderer=$renderer" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: scope
+    if: needs.scope.outputs.launcher != 'true'
+    name: q3-metal Linux x86_64 (null backend, fixture, JIT, bundle & release audits)
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache zsh build-essential cmake ninja-build pkg-config zip unzip rsync python3 python3-yaml libcurl4-openssl-dev
+      - name: Fingerprint build environment
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ccache --version
+          } | shasum -a 256)
+          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/q3-metal/mirrors
+            ~/.cache/q3-metal/deps
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q3-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Check Q3 isolation boundary against protected QL/shared paths
+        if: github.event_name == 'pull_request' && github.base_ref == 'quake/q3-metal'
+        run: |
+          if [ -f scripts/check-q3-isolation.zsh ]; then
+            base_ref="${GITHUB_BASE_REF:-quake/q3-metal}"
+            git fetch --no-tags origin "$base_ref" || true
+            zsh scripts/check-q3-isolation.zsh "origin/$base_ref"
+          fi
+      - name: QL Native source invariant regression check
+        run: |
+          if [ -f scripts/test-ql-native-source.zsh ]; then
+            zsh scripts/test-ql-native-source.zsh
+          fi
+      - name: QL Native release invariant regression check
+        run: |
+          if [ -f scripts/test-release.zsh ] && [ -f scripts/release/quakelive-native.zsh ]; then
+            zsh scripts/test-release.zsh quakelive-native
+          fi
+      - name: Q3 Native source, pin, patch, icon, and workflow invariant tests
+        run: zsh scripts/test-q3-native-source.zsh
+      - name: Q3 Native bundle, Steam depot/Team Arena/mods pipeline, and collect-logs tests
+        run: zsh scripts/test-q3-native-bundle.zsh
+      - name: Fetch pinned Quake3e + ioq3 + SDL3, build dedicated server and static-SDL3 q3mtl client
+        run: |
+          zsh scripts/q3-native.zsh fetch
+          zsh scripts/q3-native.zsh build-ded
+          zsh scripts/q3-native.zsh build
+      - name: Verify q3mtl shim, 75-variant shader manifest, and renderermtl drift guard
+        run: |
+          zsh scripts/check-q3mtl-shim.zsh
+          zsh scripts/check-q3mtl-shaders.zsh
+          if [ -f scripts/check-q3mtl-drift.zsh ] && [ -d ../quake-live/renderermtl ]; then
+            zsh scripts/check-q3mtl-drift.zsh
+          fi
+      - name: Build zero-retail synthetic fixture, boot dedicated server, and run x86_64 QVM JIT parity test
+        run: |
+          zsh scripts/q3-native.zsh fixture
+          work/q3-native/build/release-linux-x86_64/quake3e.ded.x86_64 \
+            +set fs_basepath work/q3-native/fixture \
+            +set fs_homepath work/q3-native/fixture/home \
+            +set fs_basegame q3m_fixture \
+            +set net_enabled 0 +set dedicated 1 +set vm_game 0 +set sv_pure 0 \
+            +map q3m_box +wait 10 +quit
+          zsh scripts/q3-native.zsh jit-test | tee "$RUNNER_TEMP/q3-jit-x86_64.out"
+          {
+            echo "### Linux x86_64 QVM JIT parity & speedup"
+            echo '```'
+            cat "$RUNNER_TEMP/q3-jit-x86_64.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run headless null-backend shot, 3D feature-check, 20x vid_restart, and defaults-check
+        run: |
+          Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy zsh scripts/q3-native.zsh shot | tee "$RUNNER_TEMP/q3-shot.out"
+          Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy zsh scripts/q3-native.zsh feature-check | tee "$RUNNER_TEMP/q3-features.out"
+          Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy zsh scripts/q3-native.zsh restart-test | tee "$RUNNER_TEMP/q3-restart.out"
+          Q3M_BACKEND=null SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy zsh scripts/q3-native.zsh defaults-check | tee "$RUNNER_TEMP/q3-defaults.out"
+          zsh scripts/q3-native.zsh status
+      - name: Q3 Native public export & 1.0.0 release invariant tests
+        run: |
+          if [ -f scripts/test-release.zsh ]; then
+            zsh scripts/test-release.zsh quake3-native
+          fi
+      - name: Report compiler cache hits
+        run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --show-stats
+
+  linux-arm64:
+    needs: scope
+    if: needs.scope.outputs.launcher != 'true'
+    name: q3-metal Linux aarch64 (QVM JIT parity & speedup)
+    runs-on: depot-ubuntu-24.04-arm-4
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache zsh build-essential rsync python3
+      - name: Fingerprint build environment
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            ccache --version
+          } | shasum -a 256)
+          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/q3-metal/mirrors
+            ~/.cache/q3-metal/deps
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/q3-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Fetch pinned Quake3e + ioq3 + SDL3, build aarch64 dedicated server, and compile GPL fixture
+        run: |
+          zsh scripts/q3-native.zsh fetch
+          zsh scripts/q3-native.zsh build-ded
+          zsh scripts/q3-native.zsh fixture
+      - name: Boot aarch64 dedicated server on q3m_box and verify aarch64 QVM JIT parity & speedup
+        run: |
+          work/q3-native/build/release-linux-aarch64/quake3e.ded.aarch64 \
+            +set fs_basepath work/q3-native/fixture \
+            +set fs_homepath work/q3-native/fixture/home \
+            +set fs_basegame q3m_fixture \
+            +set net_enabled 0 +set dedicated 1 +set vm_game 0 +set sv_pure 0 \
+            +map q3m_box +wait 10 +quit
+          zsh scripts/q3-native.zsh jit-test | tee "$RUNNER_TEMP/q3-jit-aarch64.out"
+          {
+            echo "### Linux aarch64 QVM JIT parity & speedup"
+            echo '```'
+            uname -m
+            cat "$RUNNER_TEMP/q3-jit-aarch64.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache hits
+        run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --show-stats
+
+  macos:
+    needs: scope
+    name: q3-metal macOS arm64 (Metal 3, mtlshadercheck, MAP_JIT, FirstStart & signed bundle)
+    runs-on: depot-macos-27
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
+      Q3N_SWIFT6: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: games/shared/.cache
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
+      - name: Probe macOS toolchain, xcrun metal, actool, and Metal GPU availability
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          {
+            echo "### macOS arm64 runner environment"
+            echo '```'
+            echo "macOS $(sw_vers -productVersion) ($(uname -m))"
+            xcodebuild -version | sed -n '1,2p'
+            clang --version | sed -n 1p
+            if metal_bin=$(xcrun -f metal 2>/dev/null); then
+              echo "xcrun -f metal: $metal_bin"
+            else
+              echo "xcrun -f metal: NOT FOUND"
+            fi
+            if actool_bin=$(xcrun -f actool 2>/dev/null); then
+              echo "xcrun -f actool: $actool_bin"
+            else
+              echo "xcrun -f actool: NOT FOUND"
+            fi
+            cat <<'OBJC' > "$RUNNER_TEMP/metal_probe.m"
+          #import <Foundation/Foundation.h>
+          #import <Metal/Metal.h>
+          int main(void) {
+            @autoreleasepool {
+              id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+              if (dev) {
+                printf("MTLCreateSystemDefaultDevice: %s\n", dev.name.UTF8String);
+              } else {
+                printf("MTLCreateSystemDefaultDevice: nil (no Metal GPU on runner)\n");
+              }
+            }
+            return 0;
+          }
+          OBJC
+            clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
+            "$RUNNER_TEMP/metal_probe"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Ensure cmake, ninja, and ccache
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
+            brew install cmake ninja ccache
+          fi
+      - name: Fingerprint build environment
+        if: needs.scope.outputs.launcher != 'true'
+        id: build
+        run: |
+          tools=$({
+            set -e
+            echo "${ImageOS:-depot} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
+            printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
+            cc --version
+            c++ --version
+            cmake --version
+            ccache --version
+            echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-build-version
+          } | shasum -a 256)
+          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned mirrors and dependencies
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci-cache/q3-metal/mirrors
+            .ci-cache/q3-metal/deps
+          key: deps-${{ steps.build.outputs.key }}
+      - name: Cache compiler outputs
+        if: needs.scope.outputs.launcher != 'true'
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/q3-metal/ccache
+          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
+          restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Source & bundle sandbox invariant tests
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/test-q3-native-source.zsh
+          zsh scripts/test-q3-native-bundle.zsh
+      - name: Build FirstStart SwiftUI onboarding launcher (Swift 6, zero warnings) and run handover suite
+        run: |
+          zsh app/build.zsh --render "$RUNNER_TEMP/q3-firststart-renders" | tee "$RUNNER_TEMP/q3-firststart-build.out"
+          if grep -F 'warning:' app/.build/swiftc.log; then exit 1; fi
+          zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q3-firststart-handover.out"
+          {
+            echo "### FirstStart SwiftUI onboarding build, renders & handover tests"
+            echo '```'
+            cat "$RUNNER_TEMP/q3-firststart-build.out"
+            cat "$RUNNER_TEMP/q3-firststart-handover.out"
+            ls -1 "$RUNNER_TEMP/q3-firststart-renders"/*.png
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch pinned Quake3e + ioq3 + SDL3, build dedicated server, fixture, and run Hardened Runtime MAP_JIT test
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/q3-native.zsh fetch
+          zsh scripts/q3-native.zsh build-ded
+          zsh scripts/q3-native.zsh fixture
+          zsh scripts/q3-native.zsh jit-test | tee "$RUNNER_TEMP/q3-jit-darwin.out"
+          {
+            echo "### macOS arm64 Hardened Runtime MAP_JIT positive & negative tests"
+            echo '```'
+            cat "$RUNNER_TEMP/q3-jit-darwin.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build static SDL3 + single static quake3e.aarch64 client + q3mtl.metallib
+        if: needs.scope.outputs.launcher != 'true'
+        run: zsh scripts/q3-native.zsh build
+      - name: Verify q3mtl shim, 75-variant shader manifest, and renderermtl drift guard
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/check-q3mtl-shim.zsh
+          zsh scripts/check-q3mtl-shaders.zsh
+          if [ -f scripts/check-q3mtl-drift.zsh ] && [ -d ../quake-live/renderermtl ]; then
+            zsh scripts/check-q3mtl-drift.zsh
+          fi
+      - name: Build and run mtlshadercheck against prebuilt q3mtl.metallib (75/75 variants)
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          make -C q3mtl/tools check \
+            OUT_DIR="$PWD/work/q3-native/tools" \
+            METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib" \
+            | tee "$RUNNER_TEMP/q3-mtlshadercheck.out"
+          {
+            echo "### Prebuilt q3mtl.metallib & mtlshadercheck"
+            echo '```'
+            ls -lh work/q3-native/build/release-darwin-aarch64/q3mtl.metallib
+            cat "$RUNNER_TEMP/q3-mtlshadercheck.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Off-screen 2D UI/console shot, 3D feature-check, 20x vid_restart, and defaults-check
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/q3-native.zsh shot | tee "$RUNNER_TEMP/q3-shot.out"
+          fc_out="$RUNNER_TEMP/q3-features.out"
+          fc_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          set +e
+          zsh scripts/q3-native.zsh feature-check >"$fc_out" 2>&1
+          fc_rc=$?
+          set -e
+          if (( fc_rc != 0 )); then
+            fc_clean=1
+            for fl in work/logs/q3-native-feature-*.log; do
+              [ -f "$fl" ] || continue
+              if ! grep -q 'q3mtl: shutdown complete' "$fl" || \
+                 grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|q3mtl: command buffer error' "$fl" \
+                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
+                fc_clean=0
+                break
+              fi
+            done
+            if (( fc_clean == 1 )) && grep -q 'rendered screenshot is completely black' "$fc_out"; then
+              echo "Note (feature-check): Apple Paravirtual device rendered blank or hung under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+              fc_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output or hangs under MTL_SHADER_VALIDATION=1)"
+              export MTL_SHADER_VALIDATION=''
+              zsh scripts/q3-native.zsh feature-check | tee "$fc_out"
+            else
+              cat "$fc_out"
+              exit "$fc_rc"
+            fi
+          else
+            cat "$fc_out"
+          fi
+          echo "Validation (feature-check, restart-test, defaults-check): $fc_note" >>"$fc_out"
+          zsh scripts/q3-native.zsh restart-test | tee "$RUNNER_TEMP/q3-restart.out"
+          zsh scripts/q3-native.zsh defaults-check | tee "$RUNNER_TEMP/q3-defaults.out"
+          {
+            echo "### macOS Metal off-screen shot, feature-check, 20x vid_restart & defaults-check"
+            echo '```'
+            cat "$RUNNER_TEMP/q3-shot.out"
+            cat "$RUNNER_TEMP/q3-features.out"
+            cat "$RUNNER_TEMP/q3-restart.out"
+            cat "$RUNNER_TEMP/q3-defaults.out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile Liquid Glass AppIcon via actool, assemble bundles, and verify codesign + allow-jit-only entitlements
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          zsh scripts/q3-native.zsh bundle
+          shared_app="$RUNNER_TEMP/shared-bundle/Quake3Native.app"
+          Q3N_BUNDLE=shared Q3N_APP="$shared_app" zsh scripts/q3-native.zsh bundle
+          codesign --verify --deep --strict work/q3-native/Quake3Native.app
+          codesign --verify --deep --strict "$shared_app"
+          for bundle in work/q3-native/Quake3Native.app "$shared_app"; do
+            test -s "$bundle/Contents/Resources/Assets.car"
+            test -s "$bundle/Contents/Resources/AppIcon.icns"
+            game_ent=$(codesign -d --entitlements - --xml "$bundle/Contents/MacOS/quake3e.aarch64" 2>/dev/null)
+            python3 -B - "$game_ent" <<'PY'
+          import plistlib, sys
+          raw = sys.argv[1].encode("utf-8")
+          start = raw.find(b"<?xml")
+          if start < 0:
+              start = raw.find(b"<plist")
+          assert start >= 0, "no XML plist in quake3e.aarch64 entitlements"
+          data = plistlib.loads(raw[start:])
+          assert data == {"com.apple.security.cs.allow-jit": True}, f"unexpected game entitlements: {data!r}"
+          PY
+            for aux in launch FirstStart; do
+              aux_ent=$(codesign -d --entitlements - --xml "$bundle/Contents/MacOS/$aux" 2>/dev/null || true)
+              python3 -B - "$aux_ent" "$aux" <<'PY'
+          import plistlib, sys
+          raw = sys.argv[1].encode("utf-8")
+          name = sys.argv[2]
+          start = raw.find(b"<?xml")
+          if start < 0:
+              start = raw.find(b"<plist")
+          if start >= 0:
+              data = plistlib.loads(raw[start:])
+              assert not data, f"{name} must have zero entitlements, got: {data!r}"
+          PY
+            done
+          done
+          sips -s format png work/q3-native/Quake3Native.app/Contents/Resources/AppIcon.icns --out "$RUNNER_TEMP/q3-appicon.png" >/dev/null
+          python3 -B - "$RUNNER_TEMP/q3-appicon.png" <<'PY'
+          import struct, sys, zlib
+          raw = open(sys.argv[1], "rb").read()
+          assert raw[:8] == b"\x89PNG\r\n\x1a\n"
+          pos, idat = 8, bytearray()
+          w = h = bd = ct = 0
+          while pos < len(raw):
+              ln = struct.unpack(">I", raw[pos:pos+4])[0]
+              tp = raw[pos+4:pos+8]
+              dt = raw[pos+8:pos+8+ln]
+              pos += 12 + ln
+              if tp == b"IHDR":
+                  w, h, bd, ct = struct.unpack(">IIBB", dt[:10])
+              elif tp == b"IDAT":
+                  idat.extend(dt)
+              elif tp == b"IEND":
+                  break
+          assert w >= 128 and h >= 128 and bd == 8 and ct in (2, 6), (w, h, bd, ct)
+          bpp = 4 if ct == 6 else 3
+          stride = w * bpp
+          dec = zlib.decompress(bytes(idat))
+          rows, prev = [], bytearray(stride)
+          for y in range(h):
+              off = y * (stride + 1)
+              ft = dec[off]
+              row = bytearray(dec[off+1:off+1+stride])
+              if ft == 1:
+                  for i in range(bpp, stride): row[i] = (row[i] + row[i-bpp]) & 0xff
+              elif ft == 2:
+                  for i in range(stride): row[i] = (row[i] + prev[i]) & 0xff
+              elif ft == 3:
+                  for i in range(stride):
+                      a = row[i-bpp] if i >= bpp else 0
+                      row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xff
+              elif ft == 4:
+                  for i in range(stride):
+                      a = row[i-bpp] if i >= bpp else 0
+                      b = prev[i]
+                      c = prev[i-bpp] if i >= bpp else 0
+                      p = a + b - c
+                      pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+                      pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                      row[i] = (row[i] + pr) & 0xff
+              rows.append(row)
+              prev = row
+          def px(nx, ny):
+              x, y = int(round(nx * (w - 1))), int(round(ny * (h - 1)))
+              r, g, b = rows[y][x*bpp:x*bpp+3]
+              return r, g, b
+          med = px(0.35, 0.35)
+          crs = max((px(i / 100.0, 0.50) for i in range(19, 28)), key=lambda c: c[0] - max(c[1], c[2]))
+          spk_l = px(0.405, 0.56)
+          spk_c = px(0.500, 0.56)
+          spk_r = px(0.592, 0.56)
+          print(f"Q3 AppIcon.icns {w}x{h} samples: medallion={med} crescent={crs} spikes=({spk_l}, {spk_c}, {spk_r})")
+          assert max(med) < 110, f"medallion interior not dark obsidian: {med}"
+          assert crs[0] > crs[1] + 40 and crs[0] > crs[2] + 40, f"crescent not fiery crimson: {crs}"
+          for lbl, sp in (("left", spk_l), ("center", spk_c), ("right", spk_r)):
+              assert min(sp) > 150, f"{lbl} spike not bright metallic silver-ivory (layer order?): {sp}"
+          PY
+          bin="work/q3-native/Quake3Native.app/Contents/MacOS"
+          {
+            echo "### macOS arm64 binary, icon, entitlements & codesign audits"
+            echo '```'
+            cat work/q3-native/Quake3Native.app/Contents/Resources/VERSION
+            ls -lh work/q3-native/Quake3Native.app/Contents/Resources/Assets.car work/q3-native/Quake3Native.app/Contents/Resources/AppIcon.icns
+            codesign --verify --deep --strict --verbose=2 work/q3-native/Quake3Native.app 2>&1
+            echo "launch: $(lipo -archs "$bin/launch")"
+            echo "FirstStart: $(lipo -archs "$bin/FirstStart")"
+            echo "quake3e.aarch64: $(lipo -archs "$bin/quake3e.aarch64")"
+            otool -L "$bin/quake3e.aarch64"
+            vk_count=$(nm -m "$bin/quake3e.aarch64" | grep -cE ' _vk([A-Za-z0-9_]*|\b)| _VK([A-Za-z0-9_]*|\b)| _Vk([A-Za-z0-9_]*|\b)| _glmt_' || true)
+            echo "quake3e.aarch64 _vk/_VK/_Vk/_glmt symbols: $vk_count"
+            test "$vk_count" -eq 0
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Q3 Native public export & 1.0.0 release invariant tests
+        if: needs.scope.outputs.launcher != 'true'
+        run: |
+          if [ -f scripts/test-release.zsh ]; then
+            zsh scripts/test-release.zsh quake3-native
+          fi
+      - name: Report compiler cache hits
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q3-metal/ccache" ccache --show-stats
