@@ -290,14 +290,34 @@ ENGINE
 done
 
 saved() { print -rl -- "game=$1" "skip_launcher=$2" metal_hud="$3" fps=231 debug_logging=1 >"$player/prefs.conf"; }
+typeset -F SECONDS
+app_env=("${clean[@]}" MTL_HUD_ENABLED=1 Q1M_FPS=60 Q1M_FPS_IN_ARGS=0 Q1M_LAUNCH_ARGS="+map stale"
+  Q1M_VIDEO="+set vid_width 640" Q1M_STATS=1 Q1M_FLIP_TRACE=/stale Q1M_DEBUG=1 Q1M_SP_FLAVOR=remaster Q1M_SP_GAME=stale)
+limited=(perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' 60)
 open_app() {
-  local binary=$1 pick=$2 limit=$3; shift 3
+  local binary=$1 pick=$2
   rm -f "$box/started"
   code=0
-  "${clean[@]}" "$@" FIRSTSTART_PICK="$pick" MTL_HUD_ENABLED=1 Q1M_FPS=60 Q1M_FPS_IN_ARGS=0 Q1M_LAUNCH_ARGS="+map stale" \
-    Q1M_VIDEO="+set vid_width 640" Q1M_STATS=1 Q1M_FLIP_TRACE=/stale Q1M_DEBUG=1 Q1M_SP_FLAVOR=remaster Q1M_SP_GAME=stale \
-    perl -e 'alarm shift; exec { $ARGV[0] } @ARGV' "$limit" "$app/Contents/MacOS/$binary" "${extra[@]}" >"$box/out-app" 2>&1 || code=$?
+  "${app_env[@]}" FIRSTSTART_PICK="$pick" "${limited[@]}" "$app/Contents/MacOS/$binary" "${extra[@]}" >"$box/out-app" 2>&1 || code=$?
 }
+open_window() {
+  local pid
+  local -F began=$SECONDS
+  rm -f "$box/started" "$box/ready"
+  "${app_env[@]}" FIRSTSTART_PICK= FIRSTSTART_READY="$box/ready" "${limited[@]}" "$app/Contents/MacOS/launch" >"$box/out-app" 2>&1 &
+  pid=$!
+  while [[ ! -e "$box/ready" ]] && (( SECONDS - began < 8 )) && kill -0 $pid 2>/dev/null; do sleep 0.1; done
+  if [[ -e "$box/ready" ]]; then
+    printf 'app: the window loaded after %.1f s\n' $(( SECONDS - began ))
+    sleep 2
+  else
+    printf 'app: no loaded window, watched the process for %.1f s\n' $(( SECONDS - began ))
+  fi
+  kill -TERM $pid 2>/dev/null || true
+  code=0
+  wait $pid || code=$?
+}
+stayed_open() { [[ "$code" == 143 ]]; }
 sp_env() {
   print -rl -- "HOME=$player/sp/home" "MTL_HUD_ENABLED=$2" "Q1M_SP_FLAVOR=${1%%/*}" "Q1M_SP_GAME=${1#*/}" \
     Q1M_{FPS,FPS_IN_ARGS,LAUNCH_ARGS,VIDEO,PRESENT,STATS,FLIP_TRACE,DEBUG}"=<unset>" APPLAUNCHER_{PLAY,PROFILE}"=<unset>" "saved=$1"
@@ -336,43 +356,43 @@ started_is() {
 extra=()
 for pick in $picks; do
   saved "$pick" 1 1
-  open_app launch "" 60
+  open_app launch ""
   started_is "app: skip-launcher starts $pick through the sp profile" "$(sp_wanted "$pick" 1)"
 done
 saved qw 1 1
-open_app launch "" 60
+open_app launch ""
 started_is "app: skip-launcher starts QuakeWorld through the qw profile" "$(qw_wanted +menu_main)"
 
 extra=(--drive single)
 for pick in $picks; do
   saved qw 0 0
-  open_app launch "$pick" 60
+  open_app launch "$pick"
   started_is "app: Play saves and starts $pick with nothing from QuakeWorld" "$(sp_wanted "$pick" 1 $extra)"
 done
 saved "rerelease/my mod" 0 1
 extra=(--drive single)
-open_app launch classic/id1 60
+open_app launch classic/id1
 started_is "app: a new choice wins over the saved mod" "$(sp_wanted classic/id1 "<unset>" $extra)"
 extra=(--drive play)
 saved qw 0 1
-open_app launch "" 60
+open_app launch ""
 started_is "app: Play starts QuakeWorld with its own settings" "$(qw_wanted $extra)"
 
 extra=(--drive single)
 saved qw 0 0
-open_app launch rerelease/id1 60
+open_app launch rerelease/id1
 started_is "app: the game before a repeat launch starts and exits" "$(sp_wanted rerelease/id1 1 $extra)"
 extra=()
 print -r -- game=rerelease/id1 >"$player/prefs.conf"
 for launch in first second; do
-  open_app launch "" 8
+  open_window
   started_is "app: $launch launch after a game with only a saved campaign starts nothing" ""
-  ok "app: $launch launch after a game with only a saved campaign stays on the window" test "$code" = 142
+  ok "app: $launch launch after a game with only a saved campaign stays on the window" stayed_open
 done
 
 extra=(--drive single)
 saved qw 0 0
-open_app FirstStart rerelease/mg3 60
+open_app FirstStart rerelease/mg3
 started_is "app: a window opened by itself starts nothing" ""
 ok "app: a window opened by itself says why" eval '[[ "$code" == 3 ]] && grep -q "opened by itself" "$box/out-app"'
 
@@ -380,14 +400,14 @@ print -rl -- sp_schema=1 sp_installed=rerelease/id1 sp_rerelease_mods= >"$box/sp
 for pick says in rerelease/mg1 "not imported yet" "rerelease/my mod" "no longer in Quake"; do
   extra=(--drive single)
   saved qw 0 0
-  open_app launch "$pick" 60
+  open_app launch "$pick"
   started_is "app: Play does not start a missing $pick" ""
   ok "app: a missing $pick offers recovery" eval '[[ "$code" == 4 ]] && grep -q "$says" "$box/logs/q1-metal.log"'
   extra=()
   saved "$pick" 1 1
-  open_app launch "" 8
+  open_window
   started_is "app: skip-launcher with a missing $pick starts nothing" ""
-  ok "app: skip-launcher with a missing $pick stays on the window" test "$code" = 142
+  ok "app: skip-launcher with a missing $pick stays on the window" stayed_open
 done
 
 python3 -B - "$box" <<'FIXTURE'

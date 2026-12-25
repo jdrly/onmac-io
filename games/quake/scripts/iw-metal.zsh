@@ -13,6 +13,8 @@ patches=$root/patches/ironwail
 src=$work/src
 build=$work/build
 downloads=$cache/downloads
+jobs=${CMAKE_BUILD_PARALLEL_LEVEL:-4}
+[[ $OSTYPE != darwin* ]] || jobs=${CMAKE_BUILD_PARALLEL_LEVEL:-$(sysctl -n hw.ncpu)}
 archives=(
     SDL2 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
     https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
@@ -31,6 +33,8 @@ archives=(
     xmp a25583aa3b031c78ba0b4e83387fa596fb05742622e60f60d1540ee2af79b8d9
     https://github.com/libxmp/libxmp/releases/download/libxmp-4.7.4/libxmp-4.7.4.tar.gz
 )
+
+zmodload -F zsh/stat b:zstat
 
 die() { print -ru2 -- "iw-metal: $*"; exit 1; }
 
@@ -86,7 +90,9 @@ fetch() {
         mv "$stage/mirror" "$mirror"
     fi
     checkout
-    local name digest url archive
+    local name digest url archive state
+    local -a file
+    mkdir -p "$work/verified"
     for name digest url in $archives; do
         archive=$downloads/${url:t}
         if [[ ! -f $archive ]]; then
@@ -94,7 +100,11 @@ fetch() {
             [[ $(shasum -a 256 <"$stage/${url:t}") == "$digest  -" ]] || die "$name checksum mismatch"
             mv "$stage/${url:t}" "$archive"
         fi
+        zstat -A file "$archive"
+        state="$digest ${file[2]} ${file[8]} ${file[10]} ${file[11]}"
+        [[ ! -f $work/verified/$name || $(<"$work/verified/$name") != "$state" ]] || continue
         [[ $(shasum -a 256 <"$archive") == "$digest  -" ]] || die "$name checksum mismatch"
+        print -r -- "$state" >"$work/verified/$name"
     done
 }
 
@@ -110,8 +120,25 @@ engine_notices() {
     sed -n '/^ \* Copyright (c) 1998/,/ OF THIS SOFTWARE\.$/{s/^ \* \{0,1\}//;p;}' "$quake/strlcpy.c" >"$to/strlcpy-ISC.txt"
 }
 
+build_state() {
+    local -a inputs=("$root"/iwmtl/**/*(.) "$patches"/*.patch "$root/scripts/iw-metal.zsh")
+    local -a outputs=("$build"/(ironwail|*-test|*check|*.metallib|VERSION|build.ninja)(N.) "$build"/licenses/*(N.))
+    {
+        print -r -- "$pin $OSTYPE $build $downloads $(git -C "$root" rev-parse HEAD)"
+        print -r -- "${CC:-} ${CXX:-} ${OBJC:-} ${CFLAGS:-} ${CXXFLAGS:-} ${OBJCFLAGS:-} ${LDFLAGS:-} ${SDKROOT:-} ${DEVELOPER_DIR:-}"
+        cc --version
+        cmake --version
+        [[ $OSTYPE != darwin* ]] || xcrun --sdk macosx --show-sdk-build-version
+        shasum -a 256 "${inputs[@]}" "${outputs[@]}"
+    } | shasum -a 256
+}
+
 compile_client() {
     fetch
+    if [[ -x $build/ironwail && -f $build/.state && $(<"$build/.state") == "$(build_state)" ]]; then
+        print "Ironwail is up to date in $build"
+        return
+    fi
     engine_notices
     local launcher="" name digest url
     local -a pins=()
@@ -125,7 +152,8 @@ compile_client() {
             -DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET)
     fi
     if whence -p ccache >/dev/null; then
-        export CCACHE_DIR="$cache/ccache" CCACHE_MAXSIZE=10G
+        export CCACHE_DIR="$cache/ccache" CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-10G}"
+        export CCACHE_BASEDIR="$root" CCACHE_NOHASHDIR=true
         launcher=ccache
     fi
     cmake -G Ninja -B "$build" -S "$root/iwmtl" -DIW_WORK="$work" \
@@ -133,8 +161,9 @@ compile_client() {
         -DCMAKE_C_COMPILER_LAUNCHER="$launcher" -DCMAKE_OBJC_COMPILER_LAUNCHER="$launcher" \
         "${platform[@]}" -DSDL_TEST=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF \
         -DSDL_VULKAN=OFF -DSDL_METAL=ON -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
-    cmake --build "$build" -j 4
+    cmake --build "$build" -j "$jobs"
     print -r -- "ironwail $tag (${pin[1,8]}), SDL2 ${${archives[3]:t:r:r}#SDL2-}, iwmtl $(git -C "$root" rev-parse --short HEAD)" >"$build/VERSION"
+    build_state >"$build/.state"
 }
 
 owner() {
@@ -156,11 +185,11 @@ owner() {
 }
 
 verify() {
-    local platform=linux here="null renderer (Linux)" other="GPU (macOS)" logs=$work/verify milestone on when probe
+    local platform=linux here="null renderer (Linux)" other="GPU (macOS)" logs=$work/verify milestone on when probe group label
     local -a probes run rows
     local -i failed=0
     [[ $OSTYPE != darwin* ]] || { platform=macos; here="GPU (macOS)"; other="null renderer (Linux)"; }
-    while read -r milestone on when probe; do
+    while read -r milestone on when probe group label; do
         [[ $on != $platform || $probe != iw-* ]] || probes+=($probe)
     done <"$root/scripts/q1-ci-probes.txt"
     mkdir -p "$logs"
@@ -205,10 +234,10 @@ case ${1:-} in
     session) python3 -B "$root/iwmtl/tests/session.py" "$build" "${@:2}" ;;
     owner) owner "${@:2}" ;;
     verify) verify ;;
-    shaders) python3 "$root/iwmtl/tests/shaders.py" "$build" ;;
-    audit) python3 "$root/iwmtl/tests/audit.py" "$build" ;;
+    shaders) python3 -B "$root/iwmtl/tests/shaders.py" "$build" ;;
+    audit) python3 -B "$root/iwmtl/tests/audit.py" "$build" ;;
     licenses) python3 -B "$root/iwmtl/tests/licenses.py" "$build" ;;
-    source) fetch; python3 "$root/iwmtl/tests/source.py" "$cache" ;;
+    source) fetch; python3 -B "$root/iwmtl/tests/source.py" "$cache" ;;
     test) "$build/realloc-test"; "$build/record-test" ;;
     *) die "usage: iw-metal.zsh fetch|build|boot|profile|audio|addons|input|video|resources|world|cull|lights|sky|models|skeletons|blend|gui|post|session [app]|shaders|audit|licenses|source|test|verify|owner [<check> pass|fail <notes>]" ;;
 esac

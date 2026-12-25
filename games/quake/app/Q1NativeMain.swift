@@ -48,6 +48,10 @@ struct Q1NativeApp: App {
           model.start()
           Q1NativeUpdates.windowOpened()
         }
+        .onChange(of: model.loaded) { _, loaded in
+          guard loaded, let ready = ProcessInfo.processInfo.environment["FIRSTSTART_READY"] else { return }
+          FileManager.default.createFile(atPath: ready, contents: nil)
+        }
         .onDisappear {
           model.stop()
         }

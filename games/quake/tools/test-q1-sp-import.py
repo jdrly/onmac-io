@@ -1,5 +1,5 @@
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import io
 import json
 import os
@@ -17,6 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / "iwmtl/tests"))
 from fixture import assets, level, pak, progs
+from loopback import LoopbackServer
 from music import mod, mp3, umx, wav
 
 script = Path(sys.argv[1] if len(sys.argv) > 1 else root / "scripts/q1-metal.zsh").resolve()
@@ -666,7 +667,7 @@ def test_engine():
     ok("the engine plays every imported codec without the source", code == 0 and "every audio step passed" in output, output[-3000:])
     ok("the engine reads the imported localization", "strings from" in output, output[-3000:])
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    server = LoopbackServer(("127.0.0.1", 0), Server)
     Thread(target=server.serve_forever, daemon=True).start()
     code, output = player.sp("run", "rerelease", "id1", engines / "addons-test", "-noudp", "-addons", f"http://127.0.0.1:{server.server_port}",
                              stdin=b"install good\nlist\n")

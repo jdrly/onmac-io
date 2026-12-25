@@ -307,9 +307,47 @@ arg -width
 arg 1280
 arg -height
 arg 720"
-ok "invalid Q1M_WINDOW rejected" eval '! Q1M_WINDOW=bad Q1M_APP="$box/badw.app" q bundle-conf'
+ok "invalid Q1M_WINDOW rejected before staging" eval '! Q1M_WINDOW=bad Q1M_APP="$box/badw.app" q bundle-conf && [[ ! -e "$box/badw.app" ]]'
 ok "Q1M_FPS=0 uncapped accepted in bundle-conf" eval 'Q1M_FPS=0 Q1M_APP="$box/fps0.app" q bundle-conf'
-ok "invalid Q1M_FPS rejected" eval '! Q1M_FPS=abc Q1M_APP="$box/badf.app" q bundle-conf'
+ok "invalid Q1M_FPS rejected before staging" eval '! Q1M_FPS=abc Q1M_APP="$box/badf.app" q bundle-conf && [[ ! -e "$box/badf.app" ]]'
+
+mkdir "$box/cc bin"
+cat >"$box/cc bin/cc" <<'CC'
+#!/bin/zsh
+[[ "$*" != --version ]] || { print -r -- "$CC_SAYS"; exit 0; }
+print -r -- "$*" >>"$CC_LOG"
+PATH="${PATH#*:}" exec cc "$@"
+CC
+chmod +x "$box/cc bin/cc"
+export CC_LOG="$box/cc.log"
+compiled() {
+  : >"$CC_LOG"
+  PATH="$box/cc bin:$PATH" CC_SAYS=$1 Q1M_APP="$box/cached.app" q bundle-conf >/dev/null || return 1
+  [[ "$(grep -c . "$CC_LOG")" == $2 && -x "$box/cached.app/Contents/MacOS/launch" && -x "$box/cached.app/Contents/Helpers/q1-sp" ]]
+}
+ok "a new compiler builds launch and q1-sp" compiled one 2
+ok "the same sources and compiler reuse launch and q1-sp" compiled one 0
+ok "another compiler rebuilds them" compiled two 2
+is "only the current launch and q1-sp stay cached" "$(print -rl -- "$q1m"/.cache/(launch|q1-sp)-*(N) | grep -c .)" 2
+
+(
+  ROOT="$box/fresh/quake" SHARED="$box/fresh/shared" Q1M_SRC="$box/fresh/src" Q1M_WORK="$box/fresh/work" SPARKLE_VERSION=1
+  sparkle="$SHARED/.cache/sparkle-1"
+  mkdir -p "$ROOT/app/.build" "$SHARED/scripts" "$SHARED/kit/Sources" "$sparkle"
+  touch "$ROOT/app/Q1Theme.swift" "$ROOT/app/build.zsh" "$SHARED/scripts/sparkle.zsh" "$SHARED/kit/Sources/Window.swift" "$sparkle/LICENSE"
+  touch -t 202001010000 "$ROOT"/app/*(.) "$SHARED"/**/*(.D)
+  print 'exit 0' >"$ROOT/app/.build/FirstStart"
+  chmod +x "$ROOT/app/.build/FirstStart"
+  print -r -- "0 $sparkle" >"$ROOT/app/.build/flavor"
+  setopt extendedglob
+  eval "$(sed -n '/^firststart_fresh() {$/,/^}$/p' "$here/q1-metal.zsh")"
+  unset Q1N_SWIFT6 Q1N_SPARKLE FIRSTSTART_SPARKLE
+  firststart_fresh || exit 1
+  ! Q1N_SWIFT6=1 firststart_fresh || exit 1
+  touch -t 203001010000 "$SHARED/kit/Sources/Window.swift"
+  ! firststart_fresh
+)
+is "the first-start window is rebuilt only for new sources or another Swift mode" $? 0
 
 if [[ $(uname -s) == Darwin ]]; then
   mkdir -p "$box/bin"

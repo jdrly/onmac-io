@@ -379,7 +379,7 @@ build_ezquake() {
   mkdir -p "$Q1M_BUILD" "$LOGS"
   local launcher=""
   if [[ "${Q1M_CCACHE:-1}" != 0 ]] && whence -p ccache >/dev/null; then
-    export CCACHE_DIR="$Q1M_CACHE_DIR/ccache" CCACHE_MAXSIZE=10G
+    export CCACHE_DIR="$Q1M_CACHE_DIR/ccache" CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-10G}"
     export CCACHE_BASEDIR="${Q1M_WORK:A}" CCACHE_NOHASHDIR=true
     launcher=ccache
   fi
@@ -1746,6 +1746,46 @@ use_source() {
   esac
 }
 
+artifact() {
+  local out=$1 name=$2 make=$3 kept
+  shift 3
+  kept="$Q1M_WORK/.cache/$name-$({
+    whence -f $make build_sp
+    print -rl -- "$ROOT" "$SHARED" "${LAUNCHER_ARCH[@]}" "${DEVELOPER_DIR:-}" "${SDKROOT:-}"
+    cc --version
+    [[ "$UNAME_S" != Darwin ]] || xcodebuild -version 2>/dev/null || true
+    "${SHA256[@]}" "$@"
+  } | "${SHA256[@]}" | cut -d' ' -f1)"
+  if [[ ! -d "$kept" ]]; then
+    mkdir -p "${kept:h}"
+    rm -rf "$Q1M_WORK/.cache/$name"-*(N)
+    mkdir "$kept.$$"
+    $make "$kept.$$" || { rm -rf "$kept.$$"; return 1; }
+    mv "$kept.$$" "$kept"
+  fi
+  mkdir -p "$out"
+  cp -f "$kept"/* "$out/"
+}
+
+make_sp() { build_sp "$1/q1-sp"; }
+
+make_launch() {
+  cc -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -ffile-prefix-map="$ROOT/"= -ffile-prefix-map="$SHARED/"= \
+    -o "$1/launch" "$SHARED/applauncher/applauncher.c" || die "applauncher failed to compile"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    strip -x "$1/launch" >/dev/null 2>&1 || die "strip failed on launch"
+  elif command -v strip >/dev/null 2>&1; then
+    strip --strip-debug "$1/launch" >/dev/null 2>&1 || true
+  fi
+}
+
+make_icon() {
+  xcrun actool "$ROOT/release/AppIcon.icon" --compile "$1" --platform macosx --minimum-deployment-target 15.0 \
+    --app-icon AppIcon --output-partial-info-plist "$1/partial.plist" >"$LOGS/q1-metal-build-icon.log" 2>&1 || true
+  rm -rf "$1"/^(Assets.car|AppIcon.icns)(N)
+  [[ -f "$1/Assets.car" && -f "$1/AppIcon.icns" ]]
+}
+
 build_sp() {
   local out=$1
   mkdir -p "${out:h}"
@@ -1853,10 +1893,22 @@ build_firststart() {
   local b="$ROOT/app/build.zsh"
   [[ "$UNAME_S" == Darwin && -f "$b" ]] || return 0
   (( ! ${+Q1M_FIRSTSTART} )) || return 0
+  ! firststart_fresh || return 0
   no_game
   say "building first-start window (app)"
   zsh "$b" >"$LOGS/q1-metal-build-firststart.log" 2>&1 ||
     { tail -20 "$LOGS/q1-metal-build-firststart.log" >&2; die "first-start window failed to build: $LOGS/q1-metal-build-firststart.log (Q1M_FIRSTSTART=0 builds without it)"; }
+}
+
+firststart_fresh() {
+  local built="$ROOT/app/.build" input
+  local sparkle="${Q1N_SPARKLE:-${FIRSTSTART_SPARKLE:-$SHARED/.cache/sparkle-$SPARKLE_VERSION}}"
+  [[ -x "$built/FirstStart" && "$(cat "$built/flavor" 2>/dev/null)" == "${Q1N_SWIFT6:-0} $sparkle" ]] || return 1
+  for input in "$ROOT"/app/*.(swift|zsh)(N) "$ROOT"/app/Resources/**/*(N.) "$SHARED"/kit/**/*(N.) \
+    "$SHARED"/applauncher/{applauncher_handover.h,LICENSE}(N) "$SHARED/scripts/sparkle.zsh" \
+    "$Q1M_SRC/LICENSE"(N) "$Q1M_WORK/sdl2/src/LICENSE.txt"(N) "$sparkle/LICENSE"; do
+    [[ "$built/flavor" -nt "$input" ]] || return 1
+  done
 }
 
 firststart_dir() {
@@ -1948,13 +2000,10 @@ put_sparkle() {
 }
 
 put_icon() {
-  local doc="$ROOT/release/AppIcon.icon" out="$Q1M_WORK/icon"
+  local doc="$ROOT/release/AppIcon.icon"
   [[ -f "$doc/icon.json" ]] || return 0
-  rm -rf "$out"; mkdir -p "$out" "$LOGS"
-  xcrun actool "$doc" --compile "$out" --platform macosx --minimum-deployment-target 15.0 \
-    --app-icon AppIcon --output-partial-info-plist "$out/partial.plist" >"$LOGS/q1-metal-build-icon.log" 2>&1 || true
-  [[ -f "$out/Assets.car" && -f "$out/AppIcon.icns" ]] || return 0
-  cp -f "$out/Assets.car" "$out/AppIcon.icns" "$1/Contents/Resources/" && print yes
+  mkdir -p "$LOGS"
+  ! artifact "$1/Contents/Resources" icon make_icon "$doc"/**/*(.) || print yes
 }
 
 put_licenses() {
@@ -2054,8 +2103,6 @@ emit_sp_conf() {
 
 emit_launcher_conf() {
   local window="$1" updates="$2" profile="${3:-}"
-  [[ "${Q1M_FPS:-308}" == <-> ]] || die "Q1M_FPS must be a non-negative integer: '$Q1M_FPS'"
-  [[ -z "${Q1M_WINDOW:-}" || "$Q1M_WINDOW" == <->x<-> ]] || die "Q1M_WINDOW must be WIDTHxHEIGHT: '$Q1M_WINDOW'"
   print -r -- "# Written by scripts/q1-metal.zsh (bundle-conf) for ../shared/applauncher/applauncher.c"
   if [[ -n "$profile" ]]; then
     emit_${profile}_conf
@@ -2090,11 +2137,18 @@ write_bundle() {
   local app="${1:-$Q1M_APP}" window=0 updates=0 icon=ezquake.icns iconname=""
   [[ "$Q1M_BUNDLE_ID" != cz.jandrly.quakeonmac && "$Q1M_BUNDLE_ID" != cz.jandrly.quakeonmac.* ]] ||
     die "Q1M_BUNDLE_ID collides with glmt Quake bundle: $Q1M_BUNDLE_ID"
+  [[ "${Q1M_FPS:-308}" == <-> ]] || die "Q1M_FPS must be a non-negative integer: '$Q1M_FPS'"
+  [[ -z "${Q1M_WINDOW:-}" || "$Q1M_WINDOW" == <->x<-> ]] || die "Q1M_WINDOW must be WIDTHxHEIGHT: '$Q1M_WINDOW'"
+  if [[ -n "${Q1M_FEED_URL:-}" ]]; then
+    firststart_dir >/dev/null || die "Q1M_FEED_URL needs a first-start window (Q1M_FIRSTSTART)"
+    [[ "${Q1M_ED_PUBLIC_KEY:-}" == [A-Za-z0-9+/=]## ]] || die "Q1M_FEED_URL needs Q1M_ED_PUBLIC_KEY (Sparkle public key)"
+    [[ "$Q1M_FEED_URL" == https://[A-Za-z0-9._~/-]## ]] || die "Q1M_FEED_URL is not an https address: $Q1M_FEED_URL"
+  fi
   bundle_defaults
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   rm -rf "$app/Contents/Helpers" "$app"/Contents/Resources/launcher-*.conf(N)
   ! put_firststart "$app" || window=1
-  (( Q1M_PACK )) || build_sp "$app/Contents/Helpers/q1-sp"
+  (( Q1M_PACK )) || artifact "$app/Contents/Helpers" q1-sp make_sp "$ROOT"/tools/q1-sp*.(c|h)
 
   local minimum=15.0
 
@@ -2124,9 +2178,6 @@ write_bundle() {
   fi
 
   if [[ -n "${Q1M_FEED_URL:-}" ]]; then
-    (( window )) || die "Q1M_FEED_URL needs a first-start window (Q1M_FIRSTSTART)"
-    [[ "${Q1M_ED_PUBLIC_KEY:-}" == [A-Za-z0-9+/=]## ]] || die "Q1M_FEED_URL needs Q1M_ED_PUBLIC_KEY (Sparkle public key)"
-    [[ "$Q1M_FEED_URL" == https://[A-Za-z0-9._~/-]## ]] || die "Q1M_FEED_URL is not an https address: $Q1M_FEED_URL"
     updates=1
     more+="  <key>SUFeedURL</key><string>$Q1M_FEED_URL</string>"$'\n'
     more+="  <key>SUPublicEDKey</key><string>$Q1M_ED_PUBLIC_KEY</string>"$'\n'
@@ -2168,13 +2219,7 @@ PLIST
   fi
   printf 'APPL????' >"$app/Contents/PkgInfo"
 
-  cc -O2 "${LAUNCHER_ARCH[@]}" -Wall -Wextra -ffile-prefix-map="$ROOT/"= -ffile-prefix-map="$SHARED/"= \
-    -o "$app/Contents/MacOS/launch" "$SHARED/applauncher/applauncher.c" || die "applauncher failed to compile"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    strip -x "$app/Contents/MacOS/launch" >/dev/null 2>&1 || die "strip failed on launch"
-  elif command -v strip >/dev/null 2>&1; then
-    strip --strip-debug "$app/Contents/MacOS/launch" >/dev/null 2>&1 || true
-  fi
+  artifact "$app/Contents/MacOS" launch make_launch "$SHARED"/applauncher/applauncher*.(c|h)
 
   emit_launcher_conf "$window" "$updates" >"$app/Contents/Resources/launcher.conf"
   (( ! Q1M_PACK )) || return 0

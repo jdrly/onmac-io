@@ -1,5 +1,5 @@
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
@@ -11,6 +11,7 @@ import tempfile
 from threading import Event, Thread
 
 from fixture import assets, pak
+from loopback import LoopbackServer
 from music import wav
 
 
@@ -62,7 +63,7 @@ class Server(BaseHTTPRequestHandler):
 
 
 def serve(context=None):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    server = LoopbackServer(("127.0.0.1", 0), Server)
     server.handle_error = lambda *args: None
     if context:
         server.socket = context.wrap_socket(server.socket, server_side=True)

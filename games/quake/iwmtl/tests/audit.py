@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 
+from depends import inputs
+
 
 build = Path(sys.argv[1]).resolve()
 iwmtl = Path(__file__).resolve().parents[1]
@@ -107,13 +109,13 @@ def audit(target, entry):
     if not all(path.is_relative_to(build) for path in archives) or {path.name for path in archives} - {"libSDL2.a"} != {
             f"lib{name}.a" for name in ("ogg", "vorbis", "vorbisfile", "mpg123", "FLAC", "opus", "opusfile", "xmp")}:
         sys.exit(f"unexpected static libraries in {target}: {sorted(map(str, archives))}")
-    deps = run("ninja", "-t", "deps", *objects)
+    deps = inputs(build, *objects)
     if str(sdl / "include/SDL2/SDL.h") not in deps or "deps not found" in deps:
         sys.exit("missing pinned SDL headers or Ninja dependency records")
     deps = "\n".join(line for line in deps.splitlines() if ".sdk/" not in line)
     reject(r"/(?:GL/|GLES|EGL/|OpenGL|SDL_opengl|SDL_vulkan|vulkan/|glquake\.h|glmt|MoltenVK)", deps)
     reject(foreign, deps)
-    reject(foreign, run("ninja", "-t", "deps", *pinned))
+    reject(foreign, inputs(build, *pinned))
     symbols(*objects)
     (macho if darwin else elf)(target)
     print(f"{target}: {len(objects)} objects, Ninja inputs, linkage and symbols passed")

@@ -38,11 +38,11 @@ static double share(double hz, double energy)
 
 static void play(int ms)
 {
-    Uint32 end = SDL_GetTicks() + ms;
-    do {
+    for (int elapsed = 0; elapsed < ms; elapsed += 5) {
+        SDL_PauseAudio(1);
+        shm->samplepos = (shm->samplepos + shm->speed / 200 * shm->channels) % shm->samples;
         Host_Frame(0.01);
-        SDL_Delay(5);
-    } while (!SDL_TICKS_PASSED(SDL_GetTicks(), end));
+    }
 }
 
 static qboolean idle(void)

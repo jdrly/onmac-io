@@ -33,6 +33,7 @@ defaults:
 
 env:
   CCACHE_COMPILERCHECK: content
+  CCACHE_MAXSIZE: 100M
 
 jobs:
   scope:
@@ -120,28 +121,17 @@ jobs:
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
         run: ccache --cleanup --zero-stats
-        env:
-          CCACHE_MAXSIZE: 100M
       - name: Check diff scopes and expected probe gate
         run: |
           zsh scripts/test-q1-ci.zsh
           bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
-      - name: Audit Ironwail sources, linkage, licenses, shader manifest, dummy client boot, mouse input, video restarts, textures and buffers, BSP worlds, GPU visibility, lighting, sky, fog and liquids, MDL and MD3 models, MD5 skeletons, sprites, particles and transparency, menus, console and HUD, postprocessing and captures, isolated profiles, audio codecs, add-ons and one integrated session
-        run: |
-          for probe in source build audit licenses shaders test boot input video resources world cull lights sky models skeletons blend gui post profile audio addons session; do
-            SECONDS=0
-            zsh scripts/iw-metal.zsh "$probe"
-            bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
-          done
+      - name: Run every Ironwail probe
+        run: bash scripts/q1-ci.sh run linux iw
       - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
         run: |
           zsh scripts/q1-metal.zsh fetch
           bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
-          for probe in source shaders bundle ab; do
-            SECONDS=0
-            zsh "scripts/test-q1-metal-$probe.zsh"
-            bash scripts/q1-ci.sh pass "qw-$probe" "$SECONDS"
-          done
+          bash scripts/q1-ci.sh run linux qw
       - name: Build ezQuake (RENDERER_METAL=ON) and run linkage/symbol/ninja audits
         run: |
           zsh scripts/q1-metal.zsh build
@@ -177,7 +167,7 @@ jobs:
             echo "### Caches"
             echo "Exact key hit: dependencies \`${{ steps.deps.outputs.cache-hit || 'false' }}\`, compiler \`${{ steps.ccache.outputs.cache-hit || 'false' }}\`"
             echo '```'
-            ccache --show-stats
+            ccache --show-stats | tee /dev/stderr
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Require every expected probe
@@ -198,6 +188,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
+      - name: Resolve the runner's hostname without DNS
+        run: |
+          echo "127.0.0.1 $(hostname)" | sudo tee -a /etc/hosts
+          python3 -c 'import socket, time; began = time.monotonic(); print(socket.gethostbyname(socket.gethostname()), f"{time.monotonic() - began:.2f} s")'
       - name: Test shared launcher release history (Swift 6)
         run: |
           zsh ../shared/kit/test-releases.zsh "$RUNNER_TEMP/kit"
@@ -246,15 +240,26 @@ jobs:
           }
           OBJC
             clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
-            if "$RUNNER_TEMP/metal_probe"; then
+            validation=1
+            if device=$("$RUNNER_TEMP/metal_probe"); then
               bash scripts/q1-ci.sh pass metal-device "$SECONDS"
             fi
+            echo "$device"
+            [[ $device != *"Apple Paravirtual"* ]] || validation=0
+            echo "MTL_SHADER_VALIDATION=$validation (Apple Paravirtual blanks its output under shader validation)"
+            echo "Q1M_SHADER_VALIDATION=$validation" >> "$GITHUB_ENV"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Ensure cmake, ninja, pkg-config, and ccache
+      - name: Install pinned ccache and ensure cmake, ninja and pkg-config
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          for tool in cmake ninja pkg-config ccache; do
+          mkdir "$RUNNER_TEMP/ccache"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP/ccache" --strip-components 1
+          "$RUNNER_TEMP/ccache/ccache" --version | sed -n 1p
+          echo "$RUNNER_TEMP/ccache" >> "$GITHUB_PATH"
+          for tool in cmake ninja pkg-config; do
             if ! command -v "$tool" >/dev/null 2>&1; then
               brew install "$tool"
             fi
@@ -305,26 +310,15 @@ jobs:
       - name: Reset compiler cache statistics
         if: needs.scope.outputs.launcher != 'true'
         run: ccache --cleanup --zero-stats
-        env:
-          CCACHE_MAXSIZE: 100M
-      - name: Audit Ironwail sources, arm64 entry point, system linkage, licenses, iwmtl.metallib, mouse input, Metal video restarts, textures and buffers, BSP worlds, GPU visibility, lighting, sky, fog and liquids, MDL and MD3 models, MD5 skeletons, sprites, particles and transparency, menus, console and HUD, postprocessing and captures, isolated profiles, audio codecs and add-ons
+      - name: Run every Ironwail probe
         if: needs.scope.outputs.launcher != 'true'
-        run: |
-          for probe in source build audit licenses shaders input video resources world cull lights sky models skeletons blend gui post profile audio addons; do
-            SECONDS=0
-            zsh scripts/iw-metal.zsh "$probe"
-            bash scripts/q1-ci.sh pass "iw-$probe" "$SECONDS"
-          done
+        run: bash scripts/q1-ci.sh run macos iw
       - name: Fetch ezQuake 3.6.9 and run source, patch, shader, and bundle invariant tests
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q1-metal.zsh fetch
           bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
-          for probe in source shaders bundle ab; do
-            SECONDS=0
-            zsh "scripts/test-q1-metal-$probe.zsh"
-            bash scripts/q1-ci.sh pass "qw-$probe" "$SECONDS"
-          done
+          bash scripts/q1-ci.sh run macos qw
       - name: Build ezQuake (RENDERER_METAL=ON, arm64), q1mtl.metallib, and run audits
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -358,29 +352,31 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         run: |
           mkdir "$RUNNER_TEMP"/{app,old,image}
-          unpack() {
-            hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" "$1" >/dev/null
-            ditto "$RUNNER_TEMP/image/Quake Native.app" "$2/Quake Native.app"
-            hdiutil detach -force "$RUNNER_TEMP/image" >/dev/null
-            codesign --verify --deep --strict "$2/Quake Native.app"
-          }
           Q1M_PREBUILT=1 zsh scripts/release/quake-native.zsh --dry-run | tee "$RUNNER_TEMP/q1m-release.out"
-          unpack work/release/quake-native/1.1.0-dry-run/Quake-Native-1.1.0.dmg "$RUNNER_TEMP/app"
+          test -s work/release/quake-native/1.1.0-dry-run/Quake-Native-1.1.0.dmg
+          ditto "work/release/quake-native/1.1.0-dry-run/Quake Native.app" "$RUNNER_TEMP/app/Quake Native.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/app/Quake Native.app"
           cmp work/q1-metal/bin/q1mtl.metallib "$RUNNER_TEMP/app/Quake Native.app/Contents/Resources/q1mtl.metallib"
           cmp work/iw-metal/build/iwmtl.metallib "$RUNNER_TEMP/app/Quake Native.app/Contents/Resources/iwmtl.metallib"
           bash scripts/q1-ci.sh pass release "$SECONDS"
           SECONDS=0
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/old.dmg" https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg
-          echo "fe1e5dc4f48af15fbc97dc526a1ee9694ab3b384ad5bc432f561acbe7f5c9749  $RUNNER_TEMP/old.dmg" | shasum -a 256 -c -
-          unpack "$RUNNER_TEMP/old.dmg" "$RUNNER_TEMP/old"
+          sum=fe1e5dc4f48af15fbc97dc526a1ee9694ab3b384ad5bc432f561acbe7f5c9749
+          old="$XDG_CACHE_HOME/q1-metal/downloads/Quake-Native-1.0.0-$sum.dmg"
+          mkdir -p "${old%/*}"
+          test -f "$old" || curl -fsSL --retry 3 -o "$old" https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg
+          echo "$sum  $old" | shasum -a 256 -c -
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" "$old" >/dev/null
+          ditto "$RUNNER_TEMP/image/Quake Native.app" "$RUNNER_TEMP/old/Quake Native.app"
+          hdiutil detach -force "$RUNNER_TEMP/image" >/dev/null
+          codesign --verify --deep --strict "$RUNNER_TEMP/old/Quake Native.app"
           python3 -B tools/test-q1-upgrade.py "$RUNNER_TEMP/old/Quake Native.app" "$RUNNER_TEMP/app/Quake Native.app" work/q1-metal/bin/mkq1fixture | tee "$RUNNER_TEMP/q1m-upgrade.out"
           bash scripts/q1-ci.sh pass upgrade "$SECONDS"
       - name: Stage both engines (default checkout, shared, and QuakeWorld-only pack), relocate them and the release app, run codesign/linkage/zero-leakage audits and start each engine
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
+          Q1M_FIRSTSTART="$PWD/app/.build" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
           Q1M_BUNDLE=shared Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
-          Q1M_BUNDLE=pack Q1M_APP="$RUNNER_TEMP/pack/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-pack.out"
+          Q1M_BUNDLE=pack Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/pack/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-pack.out"
           moved="$RUNNER_TEMP/moved here"
           mkdir "$moved"
           mv "$RUNNER_TEMP"/{shared,pack,app} "$moved/"
@@ -464,40 +460,17 @@ jobs:
         env:
           Q1M_OFFSCREEN_DIR: ${{ runner.temp }}/offscreen
         run: |
-          run_macos_shot() {
-            local label="$1" log_path="$2" out_path="$3" note_path="$4"
-            shift 4
-            local val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-            set +e
-            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 "$@" > "$out_path" 2>&1
-            local rc=$?
-            set -e
-            if (( rc != 0 )); then
-              if grep -q 'PNG mostly blank/black' "$out_path" && \
-                 grep -q 'q1mtl: shutdown complete mode=full backend=metal' "$log_path" && \
-                 ! grep -iE 'q1mtl: command buffer error|MTLCommandBufferStatusError|MTLDebug|Metal API Validation|MTLGPUDebug|AGX.*assert|Failed assertion|validate.*failed' "$log_path" \
-                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled|Frame Capture Enabled'; then
-                echo "Note ($label): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-                val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-                MTL_DEBUG_LAYER=1 "$@" | tee "$out_path"
-              else
-                cat "$out_path"
-                exit "$rc"
-              fi
-            else
-              cat "$out_path"
-            fi
-            printf '%s\n' "$val_note" > "$note_path"
+          shot() {
+            local out="$RUNNER_TEMP/$1"
+            shift
+            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="$Q1M_SHADER_VALIDATION" "$@" 2>&1 | tee "$out"
           }
           pass() { bash scripts/q1-ci.sh pass "$1" "$SECONDS"; SECONDS=0; }
-          run_macos_shot "2D shot" work/logs/q1-metal-shot.log "$RUNNER_TEMP/q1m-shot-macos.out" "$RUNNER_TEMP/q1m-shot-val-note.txt" \
-            zsh scripts/q1-metal.zsh shot
+          shot q1m-shot-macos.out zsh scripts/q1-metal.zsh shot
           pass qw-shot2d
-          run_macos_shot "3D shot q1mtl" work/logs/q1-metal-shot3d.log "$RUNNER_TEMP/q1m-shot3d-macos.out" "$RUNNER_TEMP/q1m-shot3d-val-note.txt" \
-            env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
+          shot q1m-shot3d-macos.out env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh shot q1mtl
           pass qw-shot3d
-          run_macos_shot "feature-check" work/logs/q1-metal-feature-check.log "$RUNNER_TEMP/q1m-fc-macos.out" "$RUNNER_TEMP/q1m-fc-val-note.txt" \
-            env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
+          shot q1m-fc-macos.out env Q1M_SYNTHETIC=1 zsh scripts/q1-metal.zsh feature-check
           pass qw-features
           MTL_DEBUG_LAYER=1 zsh scripts/q1-metal.zsh timedemo | tee "$RUNNER_TEMP/q1m-timedemo-macos.out"
           pass qw-timedemo
@@ -508,9 +481,7 @@ jobs:
         run: |
           {
             echo "### macOS arm64 q1mtl audits"
-            echo "Validation env (2D): \`$(cat "$RUNNER_TEMP/q1m-shot-val-note.txt")\`"
-            echo "Validation env (3D): \`$(cat "$RUNNER_TEMP/q1m-shot3d-val-note.txt")\`"
-            echo "Validation env (feature-check): \`$(cat "$RUNNER_TEMP/q1m-fc-val-note.txt")\`"
+            echo "Validation env (2D, 3D, feature-check): \`MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$Q1M_SHADER_VALIDATION\`"
             echo '```'
             cat work/q1-metal/bin/VERSION
             echo "--- q1mtlshadercheck ---"
@@ -545,7 +516,7 @@ jobs:
             echo "### Caches"
             echo "Exact key hit: Sparkle \`${{ steps.sparkle.outputs.cache-hit || 'false' }}\`, dependencies \`${{ steps.deps.outputs.cache-hit || 'false' }}\`, compiler \`${{ steps.ccache.outputs.cache-hit || 'false' }}\`"
             echo '```'
-            ccache --show-stats
+            ccache --show-stats | tee /dev/stderr
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Require every expected probe
