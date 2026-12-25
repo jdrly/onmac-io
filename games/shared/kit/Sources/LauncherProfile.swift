@@ -31,7 +31,8 @@ enum LauncherShellMetrics {
   static let drawerY: CGFloat = 12
   static let drawerWidth: CGFloat = 512
   static let drawerHeight: CGFloat = 676
-  static let drawerRadius: CGFloat = 28
+  static let windowRadius: CGFloat = 24
+  static let drawerRadius = windowRadius - drawerY
   static let drawerMargin: CGFloat = 22
   static let drawerHeaderY: CGFloat = 15
   static let drawerHeaderHeight: CGFloat = 38
@@ -42,7 +43,7 @@ enum LauncherShellMetrics {
   static let drawerSectionGap: CGFloat = 20
   static let drawerSectionHeaderGap: CGFloat = 9
 
-  static let cardRadius: CGFloat = 16
+  static let cardRadius: CGFloat = 10
   static let cardInset: CGFloat = 16
   static let rowMinHeight: CGFloat = 54
   static let settingsButtonHeight: CGFloat = 30

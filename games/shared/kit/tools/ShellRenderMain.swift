@@ -4,6 +4,54 @@ import SwiftUI
 @main
 enum ShellRenderMain {
   @MainActor
+  private static func checkChrome() {
+    typealias Metrics = LauncherShellMetrics
+    if #available(macOS 26, *) {
+      for hasToolbar in [false, true] {
+        let window = NSWindow(
+          contentRect: NSRect(x: 0, y: 0, width: Metrics.referenceWidth, height: Metrics.referenceHeight),
+          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+          backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        if hasToolbar {
+          window.toolbarStyle = .unified
+          window.toolbar = NSToolbar(identifier: "Launcher")
+        }
+        let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        func frames() -> [NSRect] {
+          window.contentView?.superview?.layoutSubtreeIfNeeded()
+          return buttons.map { kind in
+            let button = window.standardWindowButton(kind)!
+            let rect = button.superview!.convert(button.frame, to: nil)
+            return NSRect(x: rect.minX, y: window.frame.height - rect.maxY, width: rect.width, height: rect.height)
+          }
+        }
+        let before = frames()[0]
+        window.contentView = NSHostingView(rootView: LauncherFixtures.makeRenderView(screen: .settingsGraphics).launcherWindow())
+        window.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        let actual = frames()
+        print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString) close \(before) → buttons \(actual)")
+        precondition(window.isMovableByWindowBackground && window.styleMask.contains([.resizable, .fullSizeContentView]))
+        precondition(actual[0].minX <= 15 && actual[0].minY <= 15, "Inflated launcher title bar")
+        let size = TrafficLights.diameter
+        for (index, rect) in actual.enumerated() {
+          let x = TrafficLights.inset + CGFloat(index) * (size + TrafficLights.gap)
+          precondition(rect == NSRect(x: x, y: TrafficLights.inset, width: size, height: size))
+        }
+      }
+    }
+    precondition(Metrics.drawerRadius < Metrics.windowRadius)
+    precondition(Metrics.drawerRadius == 12)
+    precondition(Metrics.cardRadius <= Metrics.drawerRadius)
+  }
+
+  @MainActor
   static func main() {
     func menuWidth(_ groups: [[String]]) -> CGFloat {
       let sections = groups.enumerated().map { index, labels in
@@ -50,6 +98,8 @@ enum ShellRenderMain {
       )
       exit(1)
     }
+
+    checkChrome()
 
     let profiles: [LauncherProfile]
     if profileFilter == "all" {

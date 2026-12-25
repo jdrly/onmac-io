@@ -479,11 +479,15 @@ struct RadioMark: View {
 }
 
 struct TrafficLights: View {
+  static let inset: CGFloat = 9
+  static let diameter: CGFloat = 14
+  static let gap: CGFloat = 9
+
   var body: some View {
-    HStack(spacing: 8) {
-      Circle().fill(Color(rgba: 0xFF5F57FF)).frame(width: 12, height: 12)
-      Circle().fill(Color(rgba: 0xFEBC2EFF)).frame(width: 12, height: 12)
-      Circle().fill(Color(rgba: 0x28C840FF)).frame(width: 12, height: 12)
+    HStack(spacing: Self.gap) {
+      Circle().fill(Color(rgba: 0xFF5F57FF)).frame(width: Self.diameter, height: Self.diameter)
+      Circle().fill(Color(rgba: 0xFEBC2EFF)).frame(width: Self.diameter, height: Self.diameter)
+      Circle().fill(Color(rgba: 0x28C840FF)).frame(width: Self.diameter, height: Self.diameter)
     }
     .accessibilityHidden(true)
   }

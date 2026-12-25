@@ -377,7 +377,7 @@ struct LauncherShellView: View {
         )
 
         if chrome == .picture {
-          TrafficLights().offset(x: 16, y: 16)
+          TrafficLights().offset(x: TrafficLights.inset, y: TrafficLights.inset)
         }
 
         if let notice = snapshot.notice {
@@ -835,7 +835,7 @@ private struct LauncherModalDialogView: View {
   }
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.drawerRadius, style: .continuous)
     VStack(alignment: .leading, spacing: 14) {
       Text(modal.title)
         .font(.system(size: 17, weight: .bold))
@@ -959,7 +959,7 @@ private struct LauncherDirectorOverlayView: View {
   private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 7)
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.drawerRadius, style: .continuous)
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 10) {
         Image(systemName: "film")

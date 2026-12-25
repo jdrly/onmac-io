@@ -61,7 +61,7 @@ struct LauncherHeader: View {
         .init(color: theme.bg, location: 1),
       ], startPoint: .top, endPoint: .bottom)
       if chrome == .picture {
-        TrafficLights().offset(x: 16, y: 16)
+        TrafficLights().offset(x: TrafficLights.inset, y: TrafficLights.inset)
       }
       ArtView(art: art.logo)
         .offset(x: art.logo.box.minX, y: art.logo.box.minY)
@@ -125,6 +125,7 @@ private struct TitleBarProbe: NSViewRepresentable {
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       guard let window else { return }
+      if #available(macOS 26, *), window.toolbar != nil { window.toolbar = nil }
       let height = window.frame.height - window.contentLayoutRect.height
       DispatchQueue.main.async { [report] in report(height) }
     }
