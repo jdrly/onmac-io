@@ -1923,16 +1923,19 @@ class Q4ProtoUDPProxy:
     def serve(self, max_packets: Optional[int] = None, idle_timeout: Optional[float] = None) -> int:
         processed = 0
         last_activity = time.monotonic()
-        while not self._stop:
+        while True:
+            stopping = self._stop
             if max_packets is not None and processed >= max_packets:
                 break
-            timeout = 0.2
+            timeout = 0.0 if stopping else 0.2
             if idle_timeout is not None:
                 rem = idle_timeout - (time.monotonic() - last_activity)
                 if rem <= 0:
                     break
                 timeout = min(timeout, rem)
             ready, _, _ = select.select([self.client_sock, self.server_sock], [], [], timeout)
+            if stopping and not ready:
+                break
             for sock in ready:
                 data, addr = sock.recvfrom(65536)
                 last_activity = time.monotonic()
