@@ -3,6 +3,9 @@ dist/
 .astro/
 .wrangler/
 
+# CI dependency & compiler caches
+/.ci-cache/
+
 # Dependencies
 node_modules/
 

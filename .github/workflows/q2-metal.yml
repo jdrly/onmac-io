@@ -199,11 +199,12 @@ jobs:
   macos:
     needs: scope
     name: q2mtl macOS arm64 (native Metal, smoke, shot, flipread, restart-test, audits)
-    runs-on: macos-26
+    runs-on: nomac
     timeout-minutes: 25
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache Sparkle
@@ -260,7 +261,7 @@ jobs:
         run: |
           tools=$({
             set -e
-            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
@@ -277,16 +278,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/q2-metal/mirrors
-            ~/.cache/q2-metal/deps/sdl2-*
-            ~/.cache/q2-metal/deps/openal-*
-            ~/.cache/q2-metal/downloads/wraps-*
+            .ci-cache/q2-metal/mirrors
+            .ci-cache/q2-metal/deps/sdl2-*
+            .ci-cache/q2-metal/deps/openal-*
+            .ci-cache/q2-metal/downloads/wraps-*
           key: deps-${{ steps.build.outputs.key }}
       - name: Cache compiler outputs
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
-          path: ~/.cache/q2-metal/ccache
+          path: .ci-cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
@@ -766,4 +767,4 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
         if: needs.scope.outputs.launcher != 'true'
-        run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --show-stats
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q2-metal/ccache" ccache --show-stats

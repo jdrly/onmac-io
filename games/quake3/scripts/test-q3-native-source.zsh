@@ -964,7 +964,7 @@ assert doc.get("permissions") == {"contents": "read"}
 jobs = doc.get("jobs") or {}
 assert {"linux", "linux-arm64", "macos"}.issubset(jobs.keys()), f"missing jobs: {jobs.keys()}"
 assert jobs["linux-arm64"].get("runs-on") == "ubuntu-24.04-arm"
-assert jobs["macos"].get("runs-on") == "macos-26"
+assert jobs["macos"].get("runs-on") == "nomac"
 linux_runs = "\n".join(s.get("run", "") for s in (jobs["linux"].get("steps") or []))
 for needle in [
     "check-q3-isolation.zsh",

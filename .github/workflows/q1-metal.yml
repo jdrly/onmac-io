@@ -188,11 +188,12 @@ jobs:
     needs: scope
     if: ${{ !cancelled() }}
     name: q1mtl macOS arm64 (Metal scaffold + audits)
-    runs-on: macos-26
+    runs-on: nomac
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test shared launcher release history (Swift 6)
@@ -263,7 +264,7 @@ jobs:
         run: |
           tools=$({
             set -e
-            echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
+            echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
@@ -273,8 +274,8 @@ jobs:
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-build-version
           } | shasum -a 256)
-          echo "VCPKG_DEFAULT_BINARY_CACHE=$HOME/.cache/q1-metal/vcpkg-cache" >> "$GITHUB_ENV"
-          echo "CCACHE_DIR=$HOME/.cache/q1-metal/ccache" >> "$GITHUB_ENV"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$XDG_CACHE_HOME/q1-metal/vcpkg-cache" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$XDG_CACHE_HOME/q1-metal/ccache" >> "$GITHUB_ENV"
           echo "key=q1-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}" >> "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         id: deps
@@ -282,21 +283,21 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/q1-metal/*.git
-            ~/.cache/q1-metal/deps
-            ~/.cache/q1-metal/downloads
-            ~/.cache/q1-metal/vcpkg-cache
+            .ci-cache/q1-metal/*.git
+            .ci-cache/q1-metal/deps
+            .ci-cache/q1-metal/downloads
+            .ci-cache/q1-metal/vcpkg-cache
           key: deps-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
           restore-keys: deps-${{ steps.build.outputs.key }}-
       - name: Drop installed dependencies built from other settings
         if: needs.scope.outputs.launcher != 'true' && steps.deps.outputs.cache-hit != 'true'
-        run: rm -rf ~/.cache/q1-metal/deps
+        run: rm -rf "$XDG_CACHE_HOME/q1-metal/deps"
       - name: Cache compiler outputs
         id: ccache
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
         with:
-          path: ~/.cache/q1-metal/ccache
+          path: .ci-cache/q1-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
