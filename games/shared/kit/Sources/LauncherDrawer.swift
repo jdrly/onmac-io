@@ -45,6 +45,7 @@ struct LauncherDrawerShell<HeaderExtra: View, BodyContent: View, FooterTrailing:
   @ViewBuilder let bodyContent: () -> BodyContent
   @ViewBuilder let footerTrailing: () -> FooterTrailing
 
+  @Environment(\.kitChrome) private var chrome
   @Environment(\.launcherPalette) private var palette
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -55,7 +56,15 @@ struct LauncherDrawerShell<HeaderExtra: View, BodyContent: View, FooterTrailing:
   }
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.drawerRadius, style: .continuous)
+    if #available(macOS 26, *), chrome == .window {
+      let corners = Edge.Corner.Style.concentric(minimum: .fixed(LauncherShellMetrics.drawerRadius))
+      drawer(in: ConcentricRectangle(corners: corners, isUniform: true))
+    } else {
+      drawer(in: RoundedRectangle(cornerRadius: LauncherShellMetrics.drawerRadius, style: .continuous))
+    }
+  }
+
+  private func drawer(in shape: some Shape) -> some View {
     VStack(spacing: 0) {
       HStack(alignment: .center, spacing: 12) {
         Text(title)
@@ -129,13 +138,13 @@ struct LauncherDrawerShell<HeaderExtra: View, BodyContent: View, FooterTrailing:
         )
       }
     }
-    .clipShape(shape)
     .overlay(
-      shape.strokeBorder(
+      shape.stroke(
         Color(.sRGB, red: 1, green: 1, blue: 1, opacity: increasedContrast ? 0.34 : 0.13),
-        lineWidth: 1
+        lineWidth: 2
       )
     )
+    .clipShape(shape)
     .shadow(color: Color(rgba: 0x0000008C), radius: 36, x: -12, y: 0)
   }
 }
