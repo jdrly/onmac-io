@@ -129,7 +129,8 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ccache zsh cmake ninja-build meson pkg-config zip rsync libcurl4-openssl-dev libogg-dev libfreetype-dev libgl-dev
+          sudo apt-get install -y -qq ccache zsh cmake ninja-build pkg-config zip rsync libcurl4-openssl-dev libogg-dev libfreetype-dev libgl-dev
+          pipx install meson==1.10.1
       - name: Fingerprint build environment
         id: build
         run: |

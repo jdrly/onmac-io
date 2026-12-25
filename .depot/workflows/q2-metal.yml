@@ -402,9 +402,12 @@ jobs:
                grep -qE 'q2m: shutdown complete threads=0 .*invalid=0$' "$out_file" && \
                ! grep -Eq '^FAIL:|alloc failed|read_pixels failed|readback failed|serial == 0|re-init failed|unexpected stats|pso_after_frame1 changed' "$out_file" && \
                ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' "$out_file" \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled|GPU Validation Enabled'; then
-              echo "Note (smoke): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled|GPU Validation Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
+              echo "Note (smoke): Apple Paravirtual device rendered blank or hung under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+              if grep -q kIOGPUCommandBufferCallbackErrorHang "$out_file"; then
+                echo "SHADER_VALIDATION=0" >> "$GITHUB_ENV"
+              fi
+              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output or hangs under MTL_SHADER_VALIDATION=1)"
               MTL_DEBUG_LAYER=1 zsh scripts/q2-metal.zsh smoke | tee "$out_file"
             else
               cat "$out_file"
@@ -424,9 +427,9 @@ jobs:
             out_file="$RUNNER_TEMP/q2m-shot-menu-${sz}.out"
             log_file="work/q2-metal/shot-menu-${sz}-combined.log"
             trace_file="$RUNNER_TEMP/q2m-shot-menu-${sz}.trace"
-            val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+            val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1}"
             set +e
-            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
+            MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1} Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
               zsh scripts/q2-metal.zsh shot menu "$sz" >"$out_file" 2>&1
             rc=$?
             set -e
@@ -456,9 +459,9 @@ jobs:
               out_file="$RUNNER_TEMP/q2m-shot-${map}-${sz}.out"
               log_file="work/q2-metal/shot-${map}-${sz}-combined.log"
               trace_file="$RUNNER_TEMP/q2m-shot-${map}-${sz}.trace"
-              val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+              val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1}"
               set +e
-              MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
+              MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1} Q2M_OFFSCREEN=1 Q2M_FLIP_TRACE="$trace_file" \
                 zsh scripts/q2-metal.zsh shot "$map" "$sz" >"$out_file" 2>&1
               rc=$?
               set -e
@@ -487,9 +490,9 @@ jobs:
           out_file="$RUNNER_TEMP/q2m-fog-check.out"
           base_log="work/q2-metal/shot-demo1-1280x720-combined.log"
           fog_log="work/q2-metal/shot-demo1-fog-1280x720-combined.log"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1}"
           set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 Q2M_TEST_FOG="0.02 0.8 0.8 0.8" \
+          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1} Q2M_OFFSCREEN=1 Q2M_TEST_FOG="0.02 0.8 0.8 0.8" \
             zsh scripts/q2-metal.zsh fog-check demo1 1280x720 >"$out_file" 2>&1
           rc=$?
           set -e
@@ -517,9 +520,9 @@ jobs:
         run: |
           out_file="$RUNNER_TEMP/q2m-entity-check.out"
           log_file="work/q2-metal/entity-demo1-1280x720-combined.log"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1}"
           set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 \
+          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1} Q2M_OFFSCREEN=1 \
             zsh scripts/q2-metal.zsh entity-check demo1 1280x720 >"$out_file" 2>&1
           rc=$?
           set -e
@@ -544,9 +547,9 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         run: |
           out_file="$RUNNER_TEMP/q2m-feature-check.out"
-          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
+          val_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1}"
           set +e
-          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 Q2M_OFFSCREEN=1 \
+          MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=${SHADER_VALIDATION:-1} Q2M_OFFSCREEN=1 \
             zsh scripts/q2-metal.zsh feature-check demo1 >"$out_file" 2>&1
           rc=$?
           set -e

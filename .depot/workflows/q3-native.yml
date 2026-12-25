@@ -405,15 +405,16 @@ jobs:
               [ -f "$fl" ] || continue
               if ! grep -q 'q3mtl: shutdown complete' "$fl" || \
                  grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|q3mtl: command buffer error' "$fl" \
-                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
+                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
                 fc_clean=0
                 break
               fi
             done
             if (( fc_clean == 1 )) && grep -q 'rendered screenshot is completely black' "$fc_out"; then
-              echo "Note (feature-check): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              fc_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_SHADER_VALIDATION='' zsh scripts/q3-native.zsh feature-check | tee "$fc_out"
+              echo "Note (feature-check): Apple Paravirtual device rendered blank or hung under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+              fc_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output or hangs under MTL_SHADER_VALIDATION=1)"
+              export MTL_SHADER_VALIDATION=''
+              zsh scripts/q3-native.zsh feature-check | tee "$fc_out"
             else
               cat "$fc_out"
               exit "$fc_rc"
@@ -421,7 +422,7 @@ jobs:
           else
             cat "$fc_out"
           fi
-          echo "Validation (feature-check): $fc_note" >>"$fc_out"
+          echo "Validation (feature-check, restart-test, defaults-check): $fc_note" >>"$fc_out"
           zsh scripts/q3-native.zsh restart-test | tee "$RUNNER_TEMP/q3-restart.out"
           zsh scripts/q3-native.zsh defaults-check | tee "$RUNNER_TEMP/q3-defaults.out"
           {

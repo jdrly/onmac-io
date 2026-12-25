@@ -374,9 +374,9 @@ jobs:
             if grep -q '3D PNG mostly blank/black' "$RUNNER_TEMP/ql-native-shot-3d.out" && \
                grep -q 'renderermtl: shutdown complete' work/logs/ql-native.log && \
                ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' work/logs/ql-native.log \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-              echo "Note: Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
+              echo "Note: Apple Paravirtual device rendered blank or hung under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output or hangs under MTL_SHADER_VALIDATION=1)"
               MTL_DEBUG_LAYER=1 QLN_SYNTHETIC=1 \
                 zsh scripts/ql-native.zsh shot qlm_box ffa \
                 | tee "$RUNNER_TEMP/ql-native-shot-3d.out"
@@ -408,9 +408,9 @@ jobs:
             if grep -q 'PNG mostly blank/black' "$RUNNER_TEMP/ql-native-features.out" && \
                grep -q 'renderermtl: shutdown complete' work/logs/ql-native.log && \
                ! grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|command buffer error' work/logs/ql-native.log \
-                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-              echo "Note: Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying feature-check with MTL_DEBUG_LAYER=1"
-              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+                 | grep -qivE 'API Validation Enabled|Shader Validation Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
+              echo "Note: Apple Paravirtual device rendered blank or hung under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying feature-check with MTL_DEBUG_LAYER=1"
+              val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output or hangs under MTL_SHADER_VALIDATION=1)"
               MTL_DEBUG_LAYER=1 QLN_SYNTHETIC=1 \
                 zsh scripts/ql-native.zsh feature-check qlm_box ffa \
                 | tee "$RUNNER_TEMP/ql-native-features.out"

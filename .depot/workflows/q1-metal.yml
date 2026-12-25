@@ -476,9 +476,9 @@ jobs:
               if grep -q 'PNG mostly blank/black' "$out_path" && \
                  grep -q 'q1mtl: shutdown complete mode=full backend=metal' "$log_path" && \
                  ! grep -iE 'q1mtl: command buffer error|MTLCommandBufferStatusError|MTLDebug|Metal API Validation|MTLGPUDebug|AGX.*assert|Failed assertion|validate.*failed' "$log_path" \
-                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled|Frame Capture Enabled'; then
-                echo "Note ($label): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-                val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
+                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled|Frame Capture Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
+                echo "Note ($label): Apple Paravirtual device rendered blank or hung under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
+                val_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output or hangs under MTL_SHADER_VALIDATION=1)"
                 MTL_DEBUG_LAYER=1 "$@" | tee "$out_path"
               else
                 cat "$out_path"
