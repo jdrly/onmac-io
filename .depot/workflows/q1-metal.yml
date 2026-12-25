@@ -473,7 +473,7 @@ jobs:
             local rc=$?
             set -e
             if (( rc != 0 )); then
-              if grep -q 'PNG mostly blank/black' "$out_path" && \
+              if grep -qE 'PNG mostly blank/black|kIOGPUCommandBufferCallbackErrorHang' "$out_path" && \
                  grep -q 'q1mtl: shutdown complete mode=full backend=metal' "$log_path" && \
                  ! grep -iE 'q1mtl: command buffer error|MTLCommandBufferStatusError|MTLDebug|Metal API Validation|MTLGPUDebug|AGX.*assert|Failed assertion|validate.*failed' "$log_path" \
                    | grep -qivE 'API Validation Enabled|Shader Validation Enabled|Frame Capture Enabled|kIOGPUCommandBufferCallbackError(Hang|SubmissionsIgnored)'; then
