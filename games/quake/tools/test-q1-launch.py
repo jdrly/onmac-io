@@ -7,7 +7,7 @@ import zipfile
 
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / "iwmtl/tests"))
-from fixture import assets, level, pak, progs, registered
+from fixture import WINDOWED_OFFLINE, assets, level, pak, progs, registered
 
 app = Path(sys.argv[1]).resolve() / "Contents"
 qw_fixture = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix="q1 launch ") as temp:
     if qw_fixture:
         subprocess.run([qw_fixture, player / "game"], check=True, stdout=subprocess.DEVNULL)
         before = tree(store)
-        code, output = launch("+quit", Q1M_OFFSCREEN="1", Q1M_SP_FLAVOR="classic", Q1M_SP_GAME="id1", Q1M_VIDEO="+set vid_fullscreen 0")
+        code, output = launch("+quit", Q1M_OFFSCREEN="1", Q1M_SP_FLAVOR="classic", Q1M_SP_GAME="id1", Q1M_VIDEO=WINDOWED_OFFLINE)
         expect(code == 0 and "q1mtl: init complete" in output and "q1mtl: shutdown complete" in output, f"ezQuake exited with {code}", output)
         expect([log.name for log in logs.glob("*")] == ["q1-metal.log"] and tree(store) == before, "ezQuake touched single player", output)
         print("launch: plain play started the staged ezQuake and left single player alone")

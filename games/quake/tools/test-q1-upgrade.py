@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -5,17 +6,18 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+from time import monotonic
 
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / "iwmtl/tests"))
-from fixture import assets, level, pak, progs, registered
+from fixture import WINDOWED_OFFLINE, assets, level, pak, progs, registered
 
-old, new, qw_fixture = (Path(arg).resolve() for arg in sys.argv[1:4])
+released, staged, qw_fixture = (Path(arg).resolve() for arg in sys.argv[1:4])
 full = pak(registered(root / "work/iw-metal/src/Quake/common.c"))
 campaign = assets() | {"maps/start.bsp": level(), "progs.dat": progs(), "quake.rc": b"exec config.cfg\necho staged engine ran\nquit\n"}
 campaign["progs/player.mdl"] = campaign["progs/triangle.mdl"]
 SAVED = "fps=231", "metal_hud=1", "skip_launcher=1", "debug_logging=1"
-OFFSCREEN = {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "Q1M_OFFSCREEN": "1", "Q1M_VIDEO": "+set vid_fullscreen 0"}
+OFFSCREEN = {"SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "Q1M_OFFSCREEN": "1", "Q1M_VIDEO": WINDOWED_OFFLINE}
 
 
 def expect(condition, message, output=""):
@@ -34,8 +36,14 @@ def files(folder):
             if path.is_file() and not (name := str(path.relative_to(folder))).startswith("home/Library/")}
 
 
+def copy(app, folder):
+    subprocess.run(["ditto", app, folder / app.name], check=True)
+    return folder / app.name
+
+
 def upgrade(box, source):
-    home, nquake = box / "user home", box / "nquake"
+    old, new = copy(released, box / "old"), copy(staged, box / "new")
+    home, nquake, starts = box / "user home", box / "nquake", []
     player = home / "Library/Application Support/Quakes on Mac/games/quake-metal"
     logs = home / "Library/Logs/Quakes on Mac"
     subprocess.run([qw_fixture, box / "qw"], check=True, stdout=subprocess.DEVNULL)
@@ -69,7 +77,9 @@ def upgrade(box, source):
         return output
 
     def quakeworld(app):
+        began = monotonic()
         output = launch(app, "+sensitivity", "+quit", Q1M_LAUNCH_ARGS="-condebug")
+        starts.append(monotonic() - began)
         console = player / "game/qw/qconsole.log"
         output += console.read_text(errors="replace")
         console.unlink()
@@ -115,13 +125,14 @@ def upgrade(box, source):
     single(new)
     quakeworld(new)
     kept(profile, files(player), "the second upgrade")
-    print(f"upgrade: 1.0.0 with {source} data kept its QuakeWorld files, settings and choices through 1.1.0, back, and 1.1.0 again")
+    print(f"upgrade: 1.0.0 with {source} data kept its QuakeWorld files, settings and choices through 1.1.0, back, and 1.1.0 again; "
+          f"ezQuake started and quit in {', '.join(f'{seconds:.1f}' for seconds in starts)} s")
 
 
-before, after = (plistlib.loads((app / "Contents/Info.plist").read_bytes()) for app in (old, new))
+before, after = (plistlib.loads((app / "Contents/Info.plist").read_bytes()) for app in (released, staged))
 expect((before["CFBundleVersion"], after["CFBundleVersion"]) == ("1.0.0", "1.1.0"), "wrong versions")
 for key in "CFBundleIdentifier", "CFBundleName", "SUFeedURL", "LSMinimumSystemVersion":
     expect(before[key] == after[key], f"{key} changed from {before[key]} to {after[key]}")
-for source in "free", "folder":
-    with tempfile.TemporaryDirectory(prefix="q1 upgrade ") as temp:
-        upgrade(Path(temp).resolve(), source)
+with tempfile.TemporaryDirectory(prefix="q1 upgrade ") as temp, ThreadPoolExecutor(2) as pool:
+    for run in [pool.submit(upgrade, Path(temp).resolve() / source, source) for source in ("free", "folder")]:
+        run.result()

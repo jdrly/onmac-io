@@ -84,10 +84,32 @@ record macos true
 missing metal-device macos false
 record macos false
 ! "${ci[@]}" pass iw-scene 3 2>/dev/null || fail "accepted an undeclared probe"
-print "M1 macos full iw-scene" >>"$box/ci/q1-ci-probes.txt"
+print "M1 macos full iw-scene iw one scene" >>"$box/ci/q1-ci-probes.txt"
 missing iw-scene macos false
 "${ci[@]}" pass iw-scene 3
-"${ci[@]}" gate macos false >/dev/null
+[[ $("${ci[@]}" gate macos false) == *"| M1 | iw-scene | one scene | 3 |"* ]] || fail "the gate hides a probe's label"
+
+cat >"$box/ci/iw-metal.zsh" <<'PROBE'
+print -r -- "iw-$1" >>"$RUNNER_TEMP/ran"
+cat >/dev/null
+[[ iw-$1 != $BROKEN ]]
+PROBE
+for probe in source shaders bundle ab; do
+  print -r -- 'print -r -- "qw-${${0:t:r}#test-q1-metal-}" >>"$RUNNER_TEMP/ran"' >"$box/ci/test-q1-metal-$probe.zsh"
+done
+export BROKEN=none
+for run in "linux iw" "linux qw" "macos iw" "macos qw"; do
+  platform=${run% *} group=${run#* }
+  rm -f "$box/ran" "$box/q1-probes"
+  "${ci[@]}" run $platform $group </dev/null
+  wanted=$(awk -v on=$platform -v group=$group '$2 == on && $5 == group { print $4 }' "$box/ci/q1-ci-probes.txt")
+  [[ -n $wanted && $(<"$box/ran") == "$wanted" && $(cut -d' ' -f1 "$box/q1-probes") == "$wanted" ]] || fail "$run ran other probes"
+done
+rm -f "$box/ran" "$box/q1-probes"
+! BROKEN=iw-audit "${ci[@]}" run macos iw 2>/dev/null </dev/null || fail "a failed probe passed"
+[[ $(tail -1 "$box/ran") == iw-audit && $(tail -1 "$box/q1-probes") == iw-build\ * ]] || fail "a failed probe did not stop the run"
+! "${ci[@]}" run macos nothing 2>/dev/null || fail "an unknown group passed"
+
 export IW_OWNER=$box/owner.txt
 owner=(zsh "$here/iw-metal.zsh" owner)
 checks=(${(f)"$(cut -d' ' -f1 "$here/../iwmtl/owner.txt")"})

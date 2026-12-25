@@ -1,5 +1,5 @@
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,7 @@ from time import monotonic
 
 from bsp import BSP2, BSP29, PSB2, Face, Map, cube, rect
 from fixture import assets, colormap, md3, mdl, pak, tga
+from loopback import LoopbackServer
 from md5 import Skeleton, Surface
 from music import mod, mp3, umx, wav
 
@@ -401,7 +402,7 @@ with tempfile.TemporaryDirectory(prefix="iw session ") as temp:
     (box / "server/addon.pak").write_bytes(pak(configs(hop("addon", "id1"))))
     (box / "server/content.json").write_text(json.dumps({"addons": [{"gamedir": "addon", "download": "addon.pak", "name": "Session"}]}))
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Server, directory=box / "server"))
+    server = LoopbackServer(("127.0.0.1", 0), partial(Server, directory=box / "server"))
     Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}"
     _, fetched = launch(build / "addons-test", "-profile", box / "browser", steps="browse addon\n")

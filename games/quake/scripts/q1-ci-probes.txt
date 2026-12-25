@@ -1,79 +1,79 @@
-QW linux full tools
-QW linux full ci-scope
-QW linux full qw-fetch
-QW linux full qw-source
-QW linux full qw-shaders
-QW linux full qw-bundle
-QW linux full qw-ab
-QW linux full qw-build
-QW linux full qw-shot2d
-QW linux full qw-shot3d
-QW linux full qw-features
-QW linux full qw-timedemo
-QW linux full qw-restart
-M0 linux full iw-source
-M0 linux full iw-build
-M0 linux full iw-audit
-M0 linux full iw-licenses
-M1 linux full iw-shaders
-M0 linux full iw-test
-M0 linux full iw-boot
-M1 linux full iw-input
-M1 linux full iw-video
-M1 linux full iw-resources
-M2 linux full iw-world
-M2 linux full iw-cull
-M2 linux full iw-lights
-M2 linux full iw-sky
-M2 linux full iw-models
-M2 linux full iw-skeletons
-M2 linux full iw-blend
-M2 linux full iw-gui
-M2 linux full iw-post
-M0 linux full iw-profile
-M0 linux full iw-audio
-M0 linux full iw-addons
-M3 linux full iw-session
-QW macos always kit-releases
-QW macos always swift-renders
-QW macos always handover
-QW macos always legal
-QW macos full metal-tool
-QW macos full metal-device
-QW macos full tools
-QW macos full qw-fetch
-QW macos full qw-source
-QW macos full qw-shaders
-QW macos full qw-bundle
-QW macos full qw-ab
-QW macos full qw-build
-QW macos full qw-staging
-QW macos full qw-shadercheck
-QW macos full qw-shot2d
-QW macos full qw-shot3d
-QW macos full qw-features
-QW macos full qw-timedemo
-QW macos full qw-restart
-M0 macos full iw-source
-M0 macos full iw-build
-M0 macos full iw-audit
-M0 macos full iw-licenses
-M1 macos full iw-shaders
-M1 macos full iw-input
-M1 macos full iw-video
-M1 macos full iw-resources
-M2 macos full iw-world
-M2 macos full iw-cull
-M2 macos full iw-lights
-M2 macos full iw-sky
-M2 macos full iw-models
-M2 macos full iw-skeletons
-M2 macos full iw-blend
-M2 macos full iw-gui
-M2 macos full iw-post
-M0 macos full iw-profile
-M0 macos full iw-audio
-M0 macos full iw-addons
-M3 macos full iw-session
-M4 macos full release
-M4 macos full upgrade
+QW linux full tools - build tools
+QW linux full ci-scope - diff scopes and probe gate
+QW linux full qw-fetch - ezQuake sources
+QW linux full qw-source qw ezQuake sources and patches
+QW linux full qw-shaders qw shader invariants
+QW linux full qw-bundle qw bundle invariants
+QW linux full qw-ab qw renderer comparison
+QW linux full qw-build - ezQuake build, linkage, symbol and ninja audits
+QW linux full qw-shot2d - off-screen 2D
+QW linux full qw-shot3d - off-screen 3D
+QW linux full qw-features - feature check
+QW linux full qw-timedemo - timedemo
+QW linux full qw-restart - 20x vid_restart
+M0 linux full iw-source iw Ironwail sources
+M0 linux full iw-build iw Ironwail build
+M0 linux full iw-audit iw entry point and linkage
+M0 linux full iw-licenses iw licenses
+M1 linux full iw-shaders iw iwmtl shader manifest
+M0 linux full iw-test iw dummy client
+M0 linux full iw-boot iw dummy client boot
+M1 linux full iw-input iw mouse input
+M1 linux full iw-video iw video restarts
+M1 linux full iw-resources iw textures and buffers
+M2 linux full iw-world iw BSP worlds
+M2 linux full iw-cull iw GPU visibility
+M2 linux full iw-lights iw lighting
+M2 linux full iw-sky iw sky, fog and liquids
+M2 linux full iw-models iw MDL and MD3 models
+M2 linux full iw-skeletons iw MD5 skeletons
+M2 linux full iw-blend iw sprites, particles and transparency
+M2 linux full iw-gui iw menus, console and HUD
+M2 linux full iw-post iw postprocessing and captures
+M0 linux full iw-profile iw isolated profiles
+M0 linux full iw-audio iw audio codecs
+M0 linux full iw-addons iw add-ons
+M3 linux full iw-session iw one integrated session
+QW macos always kit-releases - shared launcher release history
+QW macos always swift-renders - Swift 6 launcher and renders
+QW macos always handover - launcher handover
+QW macos always legal - Legal and engine versions
+QW macos full metal-tool - xcrun metal
+QW macos full metal-device - Metal device
+QW macos full tools - build tools
+QW macos full qw-fetch - ezQuake sources
+QW macos full qw-source qw ezQuake sources and patches
+QW macos full qw-shaders qw shader invariants
+QW macos full qw-bundle qw bundle invariants
+QW macos full qw-ab qw renderer comparison
+QW macos full qw-build - ezQuake build, linkage, symbol and ninja audits
+QW macos full qw-staging - staged, relocated and release bundles
+QW macos full qw-shadercheck - prebuilt q1mtl.metallib
+QW macos full qw-shot2d - off-screen 2D
+QW macos full qw-shot3d - off-screen 3D
+QW macos full qw-features - feature check
+QW macos full qw-timedemo - timedemo
+QW macos full qw-restart - 20x vid_restart
+M0 macos full iw-source iw Ironwail sources
+M0 macos full iw-build iw Ironwail build
+M0 macos full iw-audit iw entry point and linkage
+M0 macos full iw-licenses iw licenses
+M1 macos full iw-shaders iw iwmtl shader manifest
+M1 macos full iw-input iw mouse input
+M1 macos full iw-video iw video restarts
+M1 macos full iw-resources iw textures and buffers
+M2 macos full iw-world iw BSP worlds
+M2 macos full iw-cull iw GPU visibility
+M2 macos full iw-lights iw lighting
+M2 macos full iw-sky iw sky, fog and liquids
+M2 macos full iw-models iw MDL and MD3 models
+M2 macos full iw-skeletons iw MD5 skeletons
+M2 macos full iw-blend iw sprites, particles and transparency
+M2 macos full iw-gui iw menus, console and HUD
+M2 macos full iw-post iw postprocessing and captures
+M0 macos full iw-profile iw isolated profiles
+M0 macos full iw-audio iw audio codecs
+M0 macos full iw-addons iw add-ons
+M3 macos full iw-session - one integrated session
+M4 macos full release - release dry run and DMG audit
+M4 macos full upgrade - upgrade from 1.0.0 and rollback

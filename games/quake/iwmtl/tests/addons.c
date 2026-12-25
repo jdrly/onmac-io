@@ -1,5 +1,8 @@
 #include "start.h"
 
+extern char *con_text;
+extern int con_buffersize;
+
 static const filelist_item_t *find(const char *name)
 {
     const filelist_item_t *item = modlist;
@@ -11,7 +14,21 @@ static const filelist_item_t *find(const char *name)
 static void frame(void)
 {
     Host_Frame(0.01);
-    SDL_Delay(5);
+    SDL_Delay(1);
+}
+
+static qboolean printed(const char *text)
+{
+    int length = strlen(text);
+    for (int i = 0; i + length <= con_buffersize; ++i)
+        if (!memcmp(con_text + i, text, length))
+            return true;
+    return false;
+}
+
+static qboolean listed(void)
+{
+    return printed("Add-on server status:") || printed("Failed to download");
 }
 
 int main(int argc, char **argv)
@@ -26,7 +43,8 @@ int main(int argc, char **argv)
             Cbuf_AddText(va("%s\n", step + 1));
             Cbuf_Execute();
         } else if (!name) {
-            for (int i = 0; i < 100; ++i)
+            Uint32 end = SDL_GetTicks() + 500;
+            while (!listed() && !SDL_TICKS_PASSED(SDL_GetTicks(), end))
                 frame();
             for (const filelist_item_t *item = modlist; item; item = item->next)
                 printf("addon %s %d\n", item->name, Modlist_GetStatus(item));

@@ -2,6 +2,7 @@ import re
 from struct import pack, unpack
 
 
+WINDOWED_OFFLINE = "+set vid_fullscreen 0 +set sys_update_check 0 +set qtv_api_url http://127.0.0.1:9/"
 SIZES = {256: (16, 16), 4096: (64, 64), 32768: (256, 128)}
 
 

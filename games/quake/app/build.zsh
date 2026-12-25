@@ -67,7 +67,7 @@ while IFS= read -r src; do
 done < "$shared/kit/launcher-sources.list"
 
 build_log="$build/swiftc.log"
-swiftc "${swift_flags[@]}" \
+swiftc "${swift_flags[@]}" -j "$(sysctl -n hw.ncpu)" \
   -import-objc-header "$shared/applauncher/applauncher_handover.h" \
   -F "$sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
@@ -90,6 +90,7 @@ if grep -E '(^|/)(Q1Theme|Q1Native[A-Za-z]+)\.swift:[0-9]+:[0-9]+: warning:' "$b
 fi
 
 strip -x "$build/FirstStart"
+print -r -- "${Q1N_SWIFT6:-0} $sparkle" >"$build/flavor"
 print "built $build/FirstStart ($art_status)"
 
 if [[ "${1:-}" == --render ]]; then
