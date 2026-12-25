@@ -412,6 +412,26 @@ extension LauncherProfile {
   static let allProfiles: [LauncherProfile] = [.q1, .q2, .q3, .ql, .q4]
 }
 
+struct LauncherWatchTiming: Equatable, Sendable {
+  var stability: TimeInterval = 1.0
+  var poll: TimeInterval = 0.5
+
+  var settle: TimeInterval { stability + 2 * poll }
+
+  static let current = resolve(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
+
+  static func resolve(arguments: [String], environment: [String: String]) -> Self {
+    var timing = Self()
+    guard arguments.contains("--drive") else { return timing }
+    func seconds(_ key: String) -> TimeInterval? {
+      environment[key].flatMap(TimeInterval.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+    timing.stability = seconds("FIRSTSTART_STABILITY_SECS") ?? timing.stability
+    timing.poll = seconds("FIRSTSTART_POLL_SECS") ?? timing.poll
+    return timing
+  }
+}
+
 struct LauncherPackStability {
   private var lastStamp: [(Int64, TimeInterval)] = []
   private var lastPacks: [LauncherPackState] = []

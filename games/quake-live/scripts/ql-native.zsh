@@ -1136,7 +1136,6 @@ sdl_path() {
     print -rl -- "$IOQL_SDL3_COMMIT" "$QLN_PLATFORM" "$QLN_ARCH" "${MACOSX_DEPLOYMENT_TARGET:-}" "${SDKROOT:-}" \
       "${CC:-cc}" "${CFLAGS:-}" "${LDFLAGS:-}" "$functions[compile_sdl3]"
     ${=CC:-cc} --version
-    cmake --version
   } | shasum -a 256 | cut -d' ' -f1)
   QLN_SDL="$QLN_CACHE_DIR/deps/$hash"
 }
@@ -1227,25 +1226,12 @@ bundle_defaults() {
   esac
 }
 
-unpack_sparkle() {
-  local dir
-  dir=$(sparkle_dir "$1/result")
-}
-
-shared_sparkle() {
-  source "$SHARED/scripts/sparkle.zsh"
-  local cache="$QLN_CACHE_DIR/downloads/$SPARKLE_SHA256"
-  cache_publish "$cache" unpack_sparkle
-  export FIRSTSTART_SPARKLE="$cache/sparkle-$SPARKLE_VERSION"
-}
-
 build_firststart() {
   local b="$ROOT/app/build.zsh"
   [[ "$UNAME_S" == Darwin && -z "${QLN_FIRSTSTART:-}" && -f "$b" ]] || return 0
   grep -q 'gameID = "quakelive"' "$ROOT/app/QLNativeOnboardingModel.swift" 2>/dev/null || return 0
   no_game
   say "the first-start window (app)"
-  [[ -n "${FIRSTSTART_SPARKLE:-}" ]] || shared_sparkle
   zsh "$b" >"$LOGS/ql-native-build-firststart.log" 2>&1 ||
     { tail -20 "$LOGS/ql-native-build-firststart.log" >&2; die "the first-start window does not build: $LOGS/ql-native-build-firststart.log (QLN_FIRSTSTART=0 builds the bundle without it)"; }
 }
@@ -1336,12 +1322,11 @@ put_sparkle() {
       SPARKLE_LICENSE="$FIRSTSTART_SPARKLE/LICENSE"
     else
       source "$SHARED/scripts/sparkle.zsh"
-      SPARKLE_LICENSE="$QLN_CACHE_DIR/downloads/$SPARKLE_SHA256/sparkle-$SPARKLE_VERSION/LICENSE"
-      [[ -f "$SPARKLE_LICENSE" ]] || SPARKLE_LICENSE="$SHARED/.cache/sparkle-$SPARKLE_VERSION/LICENSE"
+      SPARKLE_LICENSE="$SHARED/.cache/sparkle-$SPARKLE_VERSION/LICENSE"
     fi
   elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then
-    shared_sparkle
-    dir=$FIRSTSTART_SPARKLE
+    source "$SHARED/scripts/sparkle.zsh"
+    dir=$(sparkle_dir "$SHARED/.cache") || die "Sparkle is not there"
     from="$dir/Sparkle.framework" SPARKLE_LICENSE="$dir/LICENSE"
   fi
   [[ -d "$from" ]] || die "Sparkle.framework not found (QLN_SPARKLE, FirstStart build, or scripts/release/sparkle.zsh)"
@@ -2122,7 +2107,7 @@ PY
 }
 
 offscreen() {
-  local limit=$1 basedir=$2 homedir=$3 size=${QLN_SHOT_SIZE:-1280x720} pid waited=0 v
+  local limit=$1 basedir=$2 homedir=$3 size=${QLN_SHOT_SIZE:-1280x720} rc=0 v
   shift 3
   ioql_running && die "ioquakelive runs already: scripts/ql-native.zsh stop"
   no_game
@@ -2144,12 +2129,10 @@ offscreen() {
       +set cl_skipIntro 1 +set r_fullscreen 0 +set r_windowedMode -1 \
       +set r_windowedWidth "${size%x*}" +set r_windowedHeight "${size#*x}" \
       +set logfile 2 "$@" </dev/null >>"$LOGS/ql-native.log" 2>&1 ) &
-  pid=$!
-  while kill -0 $pid 2>/dev/null; do
-    (( waited++ < limit * 2 )) || { kill -9 $pid 2>/dev/null; tail -40 "$LOGS/ql-native.log" >&2 || true; die "ioquakelive did not end within $limit s and was ended: $LOGS/ql-native.log"; }
-    sleep 0.5
-  done
-  wait $pid || { tail -40 "$LOGS/ql-native.log" >&2 || true; die "ioquakelive ended with an error: $LOGS/ql-native.log"; }
+  wait_within "$limit" $! || rc=$?
+  (( rc == 0 )) || tail -40 "$LOGS/ql-native.log" >&2 || true
+  (( rc != 124 )) || die "ioquakelive did not end within $limit s and was ended: $LOGS/ql-native.log"
+  (( rc == 0 )) || die "ioquakelive ended with an error: $LOGS/ql-native.log"
 }
 
 verify_png_ui() {

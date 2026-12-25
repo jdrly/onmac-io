@@ -5,7 +5,9 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 cd "${0:A:h}"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-swiftc -j 4 -parse-as-library -target arm64-apple-macos15.0 \
+jobs=4
+[[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu)
+swiftc -j "$jobs" -parse-as-library -target arm64-apple-macos15.0 \
   -strict-concurrency=complete -swift-version 6 -warnings-as-errors \
   -o "$build/test-runner" Sources/Backend.swift tools/BackendRunnerTests.swift
 "$build/test-runner"

@@ -126,8 +126,14 @@ while True: held.append(s.accept())' $port >/dev/null 2>&1 &
 server=$!
 for i in {1..40}; do nc -z localhost $port >/dev/null 2>&1 && break; sleep 0.25; done
 ok "a server that takes the connection and says nothing is there" nc -z localhost $port
+ok "the limit is 12 seconds, before the launcher's 15" test "$(env -u QOM_UPDATE_TIMEOUT "$with_feed" --drive update-limit)" = 12
+for value in "" 0 -1 13 1.5 soon; do
+  ok "a limit of '$value' is refused" test "$(QOM_UPDATE_TIMEOUT="$value" "$with_feed" --drive update-limit)" = 12
+done
+export QOM_UPDATE_TIMEOUT=1
 probe "$with_feed" "$marker"
-ok "a feed that never answers: ended by its own limit of 12 seconds, before the launcher's 15" eval '[[ $code == 1 && "$said" == "failed: no answer"* ]] && (( took > 11 && took < 14 ))'
+unset QOM_UPDATE_TIMEOUT
+ok "a feed that never answers: ended by its own limit" eval '[[ $code == 1 && "$said" == "failed: no answer from the feed in 1 seconds" ]] && (( took > 0.9 && took < 4 ))'
 ok "and no marker" eval '[[ ! -e "$marker" ]]'
 kill $server 2>/dev/null; server=""
 

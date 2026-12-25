@@ -15,6 +15,16 @@ die() { print -r -- "[onmac] $*" >&2; exit 1; }
 sha256_of() { { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi; } 2>/dev/null | cut -d' ' -f1; }
 mac_only() { [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || die "this runs on an Apple Silicon Mac, not on $(uname -s) $(uname -m)"; }
 
+wait_within() {
+  local limit=$1 pid=$2 watchdog rc=0
+  ( zmodload zsh/zselect; zselect -t $((limit * 100)) || true; kill -9 "$pid" ) </dev/null >/dev/null 2>&1 &
+  watchdog=$!
+  wait "$pid" || rc=$?
+  kill "$watchdog" 2>/dev/null || true
+  ! wait "$watchdog" 2>/dev/null || return 124
+  return $rc
+}
+
 prepare_macos_make_dir() {
   local dir=$1
   [[ -f "$dir/.macos-target" && "$(<"$dir/.macos-target")" == "$MACOSX_DEPLOYMENT_TARGET" ]] && return 0

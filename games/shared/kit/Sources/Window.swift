@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 
 struct ArtPlacement {
@@ -206,8 +207,21 @@ struct GameStage<Action: View, Settings: View>: View {
   }
 }
 
+private struct RenderedPicture: @unchecked Sendable {
+  let rep: NSBitmapImageRep
+}
+
 @MainActor
 enum KitPicture {
+  nonisolated private static let encoders: DispatchGroup = {
+    atexit { KitPicture.finish() }
+    return DispatchGroup()
+  }()
+
+  nonisolated static func finish() {
+    encoders.wait()
+  }
+
   static func write<V: View>(_ view: V, background: Color, to file: URL) {
     func fail(_ reason: String) -> Never {
       FileHandle.standardError.write(Data("Cannot render \(file.path): \(reason)\n".utf8))
@@ -231,7 +245,11 @@ enum KitPicture {
     window.setContentSize(size)
     host.frame = CGRect(origin: .zero, size: size)
     host.layoutSubtreeIfNeeded()
-    RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+    for _ in 0..<3 {
+      CATransaction.flush()
+      RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+      host.layoutSubtreeIfNeeded()
+    }
 
     guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -246,12 +264,18 @@ enum KitPicture {
       NSGraphicsContext.restoreGraphicsState()
       host.cacheDisplay(in: host.bounds, to: rep)
     }
-    guard let png = rep.representation(using: .png, properties: [:]) else { fail("PNG encoding failed") }
-    do {
-      try png.write(to: file)
-    } catch {
-      fail(error.localizedDescription)
-    }
     window.close()
+    let picture = RenderedPicture(rep: rep)
+    DispatchQueue.global(qos: .userInitiated).async(group: encoders) {
+      do {
+        guard let png = picture.rep.representation(using: .png, properties: [:]) else {
+          throw CocoaError(.fileWriteUnknown)
+        }
+        try png.write(to: file)
+      } catch {
+        FileHandle.standardError.write(Data("Cannot write \(file.path): \(error.localizedDescription)\n".utf8))
+        _exit(1)
+      }
+    }
   }
 }

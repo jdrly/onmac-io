@@ -1160,7 +1160,7 @@ run_q3_offscreen() {
   local limit=$1 log_file=$2
   shift 2
   local shot_w="${Q3N_SHOT_SIZE%x*}" shot_h="${Q3N_SHOT_SIZE#*x}"
-  local pid waited=0 v
+  local rc=0 v
   local -a env_vars=(
     "Q3M_OFFSCREEN=1"
     "SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy}"
@@ -1192,17 +1192,10 @@ run_q3_offscreen() {
       +set com_maxfps 250 +set r_swapInterval 0 \
       "$@" </dev/null >"$log_file" 2>&1
   ) &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    (( waited++ < limit * 2 )) || {
-      kill -9 "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      tail -40 "$log_file" >&2 || true
-      die "offscreen run did not end within ${limit}s and was terminated: $log_file"
-    }
-    sleep 0.5
-  done
-  wait "$pid" || { tail -40 "$log_file" >&2 || true; die "offscreen run exited non-zero: $log_file"; }
+  wait_within "$limit" $! || rc=$?
+  (( rc == 0 )) || tail -40 "$log_file" >&2 || true
+  (( rc != 124 )) || die "offscreen run did not end within ${limit}s and was terminated: $log_file"
+  (( rc == 0 )) || die "offscreen run exited non-zero: $log_file"
 }
 
 cmd_shot() {
@@ -1583,7 +1576,7 @@ run_q3_defaults_probe() {
       *)               break ;;
     esac
   done
-  local pid waited=0
+  local rc=0
   local -a env_args=(
     -u Q3M_STATS
     -u Q3M_FLIP_TRACE
@@ -1619,17 +1612,10 @@ run_q3_defaults_probe() {
       +set net_enabled 0 +set sv_pure 0 \
       "$@" </dev/null >"$log_file" 2>&1
   ) &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    (( waited++ < limit * 2 )) || {
-      kill -9 "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      tail -40 "$log_file" >&2 || true
-      die "defaults-check run did not end within ${limit}s and was terminated: $log_file"
-    }
-    sleep 0.5
-  done
-  wait "$pid" || { tail -40 "$log_file" >&2 || true; die "defaults-check run exited non-zero: $log_file"; }
+  wait_within "$limit" $! || rc=$?
+  (( rc == 0 )) || tail -40 "$log_file" >&2 || true
+  (( rc != 124 )) || die "defaults-check run did not end within ${limit}s and was terminated: $log_file"
+  (( rc == 0 )) || die "defaults-check run exited non-zero: $log_file"
 }
 
 cmd_defaults_check() {

@@ -559,20 +559,20 @@ enum Q3NativeDrive {
       for i in 0..<5 {
         writeZip(baseq3.appendingPathComponent("pak\(i).pk3"), size: 256, withEOCD: true)
       }
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("partial depot (pak0..pak4) does not trigger clone", !model.autoCloned && !model.using && model.phase == .depotGuide(.baseq3))
 
       for i in 5..<8 {
         writeZip(baseq3.appendingPathComponent("pak\(i).pk3"), size: 256, withEOCD: true)
       }
       writeZip(baseq3.appendingPathComponent("pak8.pk3"), size: 256, withEOCD: false)
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("pak8.pk3 missing ZIP EOCD does not trigger clone", !model.autoCloned && !model.using && model.phase == .depotGuide(.baseq3))
 
       writeZip(baseq3.appendingPathComponent("pak8.pk3"), size: 256, withEOCD: true)
       let downloadingURL = baseq3.appendingPathComponent("pak8.pk3.downloading")
       FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("baseq3/.downloading temp file blocks clone", !model.autoCloned && !model.using && model.phase == .depotGuide(.baseq3))
       check("activateWindow not called while waiting in depotGuide", state.activatedCount == 0)
 
@@ -580,7 +580,7 @@ enum Q3NativeDrive {
       if ProcessInfo.processInfo.environment["FIRSTSTART_FAIL_DEPOT_ONCE"] == "1" {
         let failed = wait(10, until: { model.problem != nil && !model.using })
         check("failed depot import stays in depotGuide with problem set", failed && model.phase == .depotGuide(.baseq3) && !model.autoCloned)
-        _ = wait(2.0, until: { model.using || model.autoCloned })
+        _ = wait(LauncherWatchTiming.current.settle, until: { model.using || model.autoCloned })
         check("afterFailure guard prevents immediate retry loop on unchanged depot", !model.using && !model.autoCloned && model.phase == .depotGuide(.baseq3))
         model.retryDepotImport(for: .baseq3)
       }
@@ -621,19 +621,19 @@ enum Q3NativeDrive {
 
       try? FileManager.default.createDirectory(at: mp, withIntermediateDirectories: true)
       writeZip(mp.appendingPathComponent("pak0.pk3"), size: 256, withEOCD: false)
-      _ = wait(1.5, until: { model.autoCloned || model.importingTeamArena })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.importingTeamArena })
       check("incomplete missionpack/pak0.pk3 (missing EOCD) does not trigger import", !model.autoCloned && !model.importingTeamArena)
 
       writeZip(mp.appendingPathComponent("pak0.pk3"), size: 256, withEOCD: true)
       writeZip(mp.appendingPathComponent("pak1.pk3"), size: 256, withEOCD: false)
-      _ = wait(1.5, until: { model.autoCloned || model.importingTeamArena })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.importingTeamArena })
       check("truncated optional missionpack/pak1.pk3 blocks import", !model.autoCloned && !model.importingTeamArena)
 
       let tmpURL = mp.appendingPathComponent("pak0.pk3.tmp")
       FileManager.default.createFile(atPath: tmpURL.path, contents: Data([1, 2, 3]))
       FileManager.default.createFile(atPath: mp.appendingPathComponent("q3config.cfg").path, contents: Data("seta name \"RetailTA\"\n".utf8))
       try? FileManager.default.removeItem(at: mp.appendingPathComponent("pak1.pk3"))
-      _ = wait(1.5, until: { model.autoCloned || model.importingTeamArena })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.importingTeamArena })
       check("missionpack/.tmp temp file blocks import", !model.autoCloned && !model.importingTeamArena)
 
       try? FileManager.default.removeItem(at: tmpURL)

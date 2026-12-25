@@ -52,12 +52,29 @@ while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
 done < "$shared/kit/launcher-sources.list"
 
-swiftc -j 4 -swift-version 6 -strict-concurrency=complete -warnings-as-errors -parse-as-library -O -target arm64-apple-macos15.0 -import-objc-header "$shared/applauncher/applauncher_handover.h" \
-  -F "$sparkle" -framework Sparkle \
-  -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks \
-  -o "$build/FirstStart" "${kit_sources[@]}" "$here"/*.swift "$here/tools/FirstStartMain.swift" "$here/tools/FirstStartUpdates.swift"
-strip -x "$build/FirstStart"
-print "built $build/FirstStart (ql art)"
+swift_flags=(-swift-version 6 -strict-concurrency=complete -warnings-as-errors -parse-as-library -O -target arm64-apple-macos15.0)
+sources=("${kit_sources[@]}" "$here"/*.swift "$here/tools/FirstStartMain.swift" "$here/tools/FirstStartUpdates.swift")
+inputs=("${sources[@]}" "$here/build.zsh" "$shared/applauncher/applauncher_handover.h" "$sparkle/Sparkle.framework/Resources/Info.plist")
+stamp=$({
+  print -rl -- "${swift_flags[@]}" "${SDKROOT:-}" "$DEVELOPER_DIR"
+  swiftc --version 2>&1
+  xcrun --sdk macosx --show-sdk-build-version
+  shasum -a 256 "${inputs[@]}"
+} | shasum -a 256)
+if [[ -x "$build/FirstStart" && -f "$build/.stamp" && "$(<"$build/.stamp")" == "$stamp" ]]; then
+  print "current $build/FirstStart"
+else
+  jobs=4
+  [[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu)
+  rm -f "$build/.stamp"
+  swiftc -j "$jobs" "${swift_flags[@]}" -import-objc-header "$shared/applauncher/applauncher_handover.h" \
+    -F "$sparkle" -framework Sparkle \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks \
+    -o "$build/FirstStart" "${sources[@]}"
+  strip -x "$build/FirstStart"
+  print "built $build/FirstStart (ql art)"
+  print -r -- "$stamp" >"$build/.stamp"
+fi
 if [[ "${1:-}" == --render ]]; then
   out="${2:-$repo/work/firststart-renders}"
   mkdir -p "$out"

@@ -315,7 +315,7 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
   init(
     kind: Q3NativeDepotKind,
     depotURLs: [URL],
-    stabilitySeconds: TimeInterval = 1.0,
+    stabilitySeconds: TimeInterval = LauncherWatchTiming.current.stability,
     onUpdate: @escaping @MainActor @Sendable (Q3NativeDepotSnapshot) -> Void
   ) {
     self.kind = kind
@@ -328,7 +328,7 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
     stop()
     armFileSystemWatches()
     poll()
-    pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+    pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
       self?.poll()
     }
   }

@@ -105,8 +105,8 @@ scripts/ql-native.zsh check folder <dir>
 Each checkout keeps its own source, object files and staged app. The host cache
 defaults to `${XDG_CACHE_HOME:-$HOME/.cache}/ql-on-mac`. Set `QLN_CACHE_DIR` to
 isolate a run. It holds a bare mirror per upstream pin, SDL installations in
-`deps/<digest>`, Sparkle under `downloads/<archive SHA-256>` and a 10 GB
-`ccache/` when ccache is on PATH. Set `QLN_CCACHE=0` to use the compiler directly.
+`deps/<digest>` and a 10 GB `ccache/` when ccache is on PATH. Sparkle is in
+`games/shared/.cache`, which every game uses. Set `QLN_CCACHE=0` to use the compiler directly.
 The upstream Make build uses no precompiled headers.
 
 A writer takes a per-entry directory lock, builds in a unique sibling directory

@@ -67,30 +67,48 @@ while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
 done < "$shared/kit/launcher-sources.list"
 
-build_log="$build/swiftc.log"
-swiftc "${swift_flags[@]}" \
-  -import-objc-header "$shared/applauncher/applauncher_handover.h" \
-  -F "$sparkle" -framework Sparkle \
-  -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
-  -o "$build/FirstStart" \
-  "${kit_sources[@]}" \
-  "$here/Q3Theme.swift" \
-  "$here/Q3NativeUpdates.swift" \
-  "$here/Q3NativeOnboardingModel.swift" \
-  "$here/Q3NativeOnboardingViews.swift" \
-  "$here/Q3NativeMain.swift" >"$build_log" 2>&1 || {
-    cat "$build_log" >&2
+sources=(
+  "${kit_sources[@]}"
+  "$here/Q3Theme.swift"
+  "$here/Q3NativeUpdates.swift"
+  "$here/Q3NativeOnboardingModel.swift"
+  "$here/Q3NativeOnboardingViews.swift"
+  "$here/Q3NativeMain.swift"
+)
+inputs=("${sources[@]}" "$here/build.zsh" "$shared/applauncher/applauncher_handover.h" "$sparkle/Sparkle.framework/Resources/Info.plist")
+stamp=$({
+  print -rl -- "${swift_flags[@]}" "${SDKROOT:-}" "$DEVELOPER_DIR"
+  swiftc --version 2>&1
+  xcrun --sdk macosx --show-sdk-build-version
+  shasum -a 256 "${inputs[@]}"
+} | shasum -a 256)
+if [[ -x "$build/FirstStart" && -f "$build/.stamp" && "$(<"$build/.stamp")" == "$stamp" ]]; then
+  print "current $build/FirstStart"
+else
+  jobs=4
+  [[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu)
+  rm -f "$build/.stamp"
+  build_log="$build/swiftc.log"
+  swiftc -j "$jobs" "${swift_flags[@]}" \
+    -import-objc-header "$shared/applauncher/applauncher_handover.h" \
+    -F "$sparkle" -framework Sparkle \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+    -Xlinker -rpath -Xlinker @executable_path/Frameworks \
+    -o "$build/FirstStart" \
+    "${sources[@]}" >"$build_log" 2>&1 || {
+      cat "$build_log" >&2
+      exit 1
+    }
+  [[ ! -s "$build_log" ]] || cat "$build_log" >&2
+  if grep -E '(^|/)(Q3Theme|Q3Native[A-Za-z]+)\.swift:[0-9]+:[0-9]+: warning:' "$build_log" >/dev/null 2>&1; then
+    print -u2 "build failed: Swift warnings found in app/"
     exit 1
-  }
-[[ ! -s "$build_log" ]] || cat "$build_log" >&2
-if grep -E '(^|/)(Q3Theme|Q3Native[A-Za-z]+)\.swift:[0-9]+:[0-9]+: warning:' "$build_log" >/dev/null 2>&1; then
-  print -u2 "build failed: Swift warnings found in app/"
-  exit 1
-fi
+  fi
 
-strip -x "$build/FirstStart"
-print "built $build/FirstStart ($art_status)"
+  strip -x "$build/FirstStart"
+  print "built $build/FirstStart ($art_status)"
+  print -r -- "$stamp" >"$build/.stamp"
+fi
 
 if [[ "${1:-}" == --render ]]; then
   out="${2:-$repo/work/q3-firststart-renders}"

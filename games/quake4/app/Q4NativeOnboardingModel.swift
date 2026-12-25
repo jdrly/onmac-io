@@ -68,7 +68,7 @@ private final class Q4NativeDepotWatcher {
 
   init(
     rootURLs: [URL],
-    stabilitySeconds: TimeInterval = 1.0,
+    stabilitySeconds: TimeInterval = LauncherWatchTiming.current.stability,
     onUpdate: @escaping @MainActor (Q4NativeDepotSnapshot) -> Void
   ) {
     self.rootURLs = rootURLs
@@ -79,7 +79,7 @@ private final class Q4NativeDepotWatcher {
   func start() {
     stop()
     poll()
-    pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+    pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.poll() }
     }
   }

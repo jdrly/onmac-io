@@ -32,15 +32,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Check generated tokens
         run: python3 games/shared/kit/scripts/tokens.py check
-      - name: Check Swift 6 shipping and preview builds with warnings as errors and render the kit
-        run: zsh games/shared/kit/render.zsh
-      - name: Test cancellation and other kit behavior
+      - name: Render the Swift 6 kit, test its behavior and pack a standalone consumer
         shell: bash
         run: |
-          zsh games/shared/kit/test-cancel.zsh
+          names=() pids=() failed=0
+          start() {
+            local name=$1
+            shift
+            "$@" >"$RUNNER_TEMP/kit-$name.log" 2>&1 &
+            names+=("$name")
+            pids+=($!)
+          }
+          start render zsh games/shared/kit/render.zsh
           for test in games/shared/kit/test-*.zsh; do
-            [[ "$test" == games/shared/kit/test-cancel.zsh ]] && continue
-            zsh "$test"
+            [[ "$test" == games/shared/kit/test-cancel.zsh ]] || start "$(basename "$test" .zsh)" zsh "$test"
           done
-      - name: Pack and render a standalone Swift 6 consumer
-        run: zsh games/shared/kit/scripts/pack-kit.zsh kit-v0.0.0-dev "$RUNNER_TEMP"
+          start pack zsh games/shared/kit/scripts/pack-kit.zsh kit-v0.0.0-dev "$RUNNER_TEMP"
+          for i in "${!pids[@]}"; do
+            code=0
+            wait "${pids[$i]}" || code=$?
+            echo "::group::${names[$i]} (exit $code by ${SECONDS}s)"
+            cat "$RUNNER_TEMP/kit-${names[$i]}.log"
+            echo "::endgroup::"
+            (( code == 0 )) || failed=1
+          done
+          exit "$failed"
+      - name: Test cancellation timing on an idle machine
+        run: zsh games/shared/kit/test-cancel.zsh

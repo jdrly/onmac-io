@@ -4,8 +4,8 @@ import Foundation
 enum CancelMain {
   static func main() {
     let arguments = CommandLine.arguments
-    guard arguments.count == 4, ["stop", "terminate", "one"].contains(arguments[1]) else {
-      FileHandle.standardError.write(Data("usage: cancel-probe stop|terminate|one <script> <pid file>\n".utf8))
+    guard arguments.count == 4, ["stop", "terminate"].contains(arguments[1]) else {
+      FileHandle.standardError.write(Data("usage: cancel-probe stop|terminate <script> <pid file>\n".utf8))
       exit(64)
     }
     let how = arguments[1], pidFile = arguments[3]
@@ -38,11 +38,7 @@ enum CancelMain {
     print("group_of_its_own=\(getpgid(pid) == pid && getpgrp() != pid ? "yes" : "no")")
     print("step_in_that_group=\(step > 0 && getpgid(step) == pid ? "yes" : "no")")
     let began = Date()
-    switch how {
-    case "stop": Backend.stop(process)
-    case "terminate": process.terminate()
-    default: kill(pid, SIGTERM)
-    }
+    if how == "stop" { Backend.stop(process) } else { process.terminate() }
     var stepGone = -1.0
     let end = Date().addingTimeInterval(30)
     while Date() < end && (process.isRunning || (step > 0 && stepGone < 0)) {

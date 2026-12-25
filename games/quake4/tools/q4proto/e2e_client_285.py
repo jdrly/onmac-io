@@ -14,6 +14,7 @@ import re
 import select
 import shutil
 import socket
+import socketserver
 import struct
 import subprocess
 import sys
@@ -2527,6 +2528,12 @@ def scenario_11_q4max_retained_ui_and_pure_popups(
     )
 
 
+class FastHTTPServer(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
 def _start_loopback_http_server(
     routes: dict[str, tuple[int, bytes, dict[str, str]]],
 ) -> tuple[ThreadingHTTPServer, threading.Thread, list[str], str]:
@@ -2553,7 +2560,7 @@ def _start_loopback_http_server(
         def log_message(self, _fmt: str, *_args: Any) -> None:
             return
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd = FastHTTPServer(("127.0.0.1", 0), Handler)
     port = httpd.server_address[1]
     t = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     t.start()

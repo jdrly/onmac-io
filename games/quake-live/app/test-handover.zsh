@@ -19,7 +19,7 @@ case "\${1:-}" in
     print -r -- "steam=\$(cat "$box/steam" 2>/dev/null || print absent)"
     if [[ -f "$box/folder" ]]; then print -r -- "folder=\$(cat "$box/folder")"; print -r -- "folder_state=ok"; print -r -- "folder_message=pak1.pak found."
     else print -r -- "folder_state=none"; fi
-    if [[ -f "$box/busy" ]]; then print -r -- "free=downloading"; print -r -- "free_bytes=100"; print -r -- "free_total=400"
+    if [[ -f "$box/busy" ]]; then : >"$box/busy-seen"; print -r -- "free=downloading"; print -r -- "free_bytes=100"; print -r -- "free_total=400"
     elif [[ -n "\$chosen" ]]; then print -r -- "free=ready"
     else print -r -- "free=absent"; fi
     print -r -- "busy=\$(cat "$box/busy" 2>/dev/null || true)" ;;
@@ -32,7 +32,10 @@ case "\${1:-}" in
     print -r -- "use \$2 \${3:-}" >>"$box/calls"
     if [[ "\$2" == steam && -f "$box/steam-fails" ]]; then print -r -- "[q1] Steam's Quake is not in the bottle, or Steam is still at it (absent)"; exit 1; fi
     if [[ "\$2" == folder ]]; then has_pak "\$3" || { print -r -- "[q1] no pak1.pak in \$3 or its id1"; exit 1; }; fi
-    print -r -- "use-\$2" >"$box/busy"; sleep 1.5; rm -f "$box/busy"
+    rm -f "$box/busy-seen"; print -r -- "use-\$2" >"$box/busy"
+    for i in {1..100}; do [[ ! -f "$box/busy-seen" ]] || break; sleep 0.05; done
+    [[ -f "$box/busy-seen" ]] || { print -r -- "[q1] the window never saw the busy state"; exit 1; }
+    rm -f "$box/busy"
     [[ "\$2" != folder ]] || print -r -- "\$3" >"$box/folder"
     print -r -- "\$2" >"$box/chosen"
     print -r -- "[q1] done" ;;
@@ -47,8 +50,8 @@ if [[ "\${1:-}" == status ]]; then
   exit 0
 fi
 [[ ! -f "$box/backend-fails" ]] || { print -r -- "@error Steam's installer could not be downloaded from Valve."; exit 1; }
-print -r -- "@step 1 5 Wine"; print -r -- "@progress 10 100"; sleep 0.5
-print -r -- "@step 5 5 Quake, in Steam"; sleep 0.5
+print -r -- "@step 1 5 Wine"; print -r -- "@progress 10 100"
+print -r -- "@step 5 5 Quake, in Steam"
 print found >"$box/steam"
 print -r -- "@done"
 BACKEND

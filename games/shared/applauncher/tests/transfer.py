@@ -2,6 +2,7 @@ from os import environ
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from subprocess import Popen, run
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -32,7 +33,13 @@ class Download(BaseHTTPRequestHandler):
             self.wfile.write(data[offset:])
 
 
-with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Download) as server:
+class FastHTTPServer(HTTPServer):
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+with TemporaryDirectory() as tmp, FastHTTPServer(("127.0.0.1", 0), Download) as server:
     Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}"
     part = Path(tmp, digest + ".part")

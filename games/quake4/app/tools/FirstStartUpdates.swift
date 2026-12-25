@@ -48,6 +48,14 @@ enum FirstStartUpdates {
     return URL(fileURLWithPath: path)
   }
 
+  static let answerSeconds = 12
+
+  static var answerLimit: Int {
+    guard let value = ProcessInfo.processInfo.environment["QOM_UPDATE_TIMEOUT"].flatMap({ Int($0) }),
+          (1...answerSeconds).contains(value) else { return answerSeconds }
+    return value
+  }
+
   static var broughtForAnUpdate: Bool {
     !(ProcessInfo.processInfo.environment["APPLAUNCHER_WINDOW_IF"] ?? "").isEmpty
   }
@@ -65,9 +73,10 @@ enum FirstStartUpdates {
     let missing = events.missing
     guard missing.isEmpty else { end(4, "internal: Sparkle would never call \(missing.joined(separator: ", "))") }
     let limit = DispatchSource.makeTimerSource(queue: .global(qos: .background))
-    limit.schedule(deadline: .now() + 12)
+    let seconds = answerLimit
+    limit.schedule(deadline: .now() + .seconds(seconds))
     limit.setEventHandler { @Sendable in
-      print("failed: no answer from the feed in 12 seconds")
+      print("failed: no answer from the feed in \(seconds) seconds")
       exit(1)
     }
     limit.resume()

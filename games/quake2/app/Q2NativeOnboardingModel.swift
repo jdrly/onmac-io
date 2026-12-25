@@ -118,7 +118,7 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
   init(
     depotURLs: [URL],
     expectedPak0Size: Int64 = Q2NativeDepotWatcher.resolvedExpectedPak0Size(),
-    stabilitySeconds: TimeInterval = 1.0,
+    stabilitySeconds: TimeInterval = LauncherWatchTiming.current.stability,
     onUpdate: @escaping @MainActor @Sendable (Q2NativeDepotSnapshot) -> Void
   ) {
     self.depotURLs = depotURLs
@@ -139,7 +139,7 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
     stop()
     armFileSystemWatches()
     poll()
-    pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+    pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
       self?.poll()
     }
   }

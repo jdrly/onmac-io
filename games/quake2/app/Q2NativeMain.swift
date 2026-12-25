@@ -557,7 +557,7 @@ enum Q2NativeDrive {
       try? FileManager.default.removeItem(at: lastPack)
       writePack(baseq2.appendingPathComponent("pak0.pak"), size: pak0Size, validDirectory: true)
       writePack(baseq2.appendingPathComponent("pak1.pak"), size: 256, validDirectory: true)
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("partial depot has no failed rows", !model.depotSnapshot.packRows.contains { $0.state == .failed })
       check("partial depot (pak0..pak1) does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
@@ -575,13 +575,13 @@ enum Q2NativeDrive {
       }))
       try? FileManager.default.removeItem(at: downloadingURL)
       writePack(baseq2.appendingPathComponent("pak2.pak"), size: 256, validDirectory: false)
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("preallocated pack is still downloading", model.depotSnapshot.packRows.last?.statusText == "Downloading")
       check("preallocated pak2.pak (zero directory) does not trigger import", !model.autoCloned && !model.using && model.phase == .depotGuide)
 
       writePack(baseq2.appendingPathComponent("pak2.pak"), size: 256, validDirectory: true)
       FileManager.default.createFile(atPath: downloadingURL.path, contents: Data([1, 2, 3, 4]))
-      _ = wait(1.5, until: { model.autoCloned || model.using })
+      _ = wait(LauncherWatchTiming.current.settle, until: { model.autoCloned || model.using })
       check("baseq2/.downloading temp file blocks import", !model.autoCloned && !model.using && model.phase == .depotGuide)
       check("activateWindow not called while waiting in depotGuide", state.activatedCount == 0)
 

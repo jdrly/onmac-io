@@ -89,16 +89,17 @@ jobs:
       - name: Fingerprint build environment
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            cmake --version
-            ccache --version
-          } | shasum -a 256)
-          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
+          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         uses: actions/cache@v4
         with:
@@ -112,6 +113,8 @@ jobs:
           path: ~/.cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --zero-stats
       - name: Check Q3 isolation boundary against protected QL/shared paths
         if: github.event_name == 'pull_request' && github.base_ref == 'quake/q3-metal'
         run: |
@@ -192,15 +195,17 @@ jobs:
       - name: Fingerprint build environment
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "$ImageOS $ImageVersion $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            ccache --version
-          } | shasum -a 256)
-          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          ccache --version | sed -n 1p
+          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         uses: actions/cache@v4
         with:
@@ -214,6 +219,8 @@ jobs:
           path: ~/.cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        run: CCACHE_DIR="$HOME/.cache/q3-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Quake3e + ioq3 + SDL3, build aarch64 dedicated server, and compile GPL fixture
         run: |
           zsh scripts/q3-native.zsh fetch
@@ -292,9 +299,33 @@ jobs:
           }
           OBJC
             clang -fobjc-arc -framework Foundation -framework Metal "$RUNNER_TEMP/metal_probe.m" -o "$RUNNER_TEMP/metal_probe"
-            "$RUNNER_TEMP/metal_probe"
+            gpu=$("$RUNNER_TEMP/metal_probe")
+            shader_validation=1
+            [[ "$gpu" != *"Apple Paravirtual"* ]] || shader_validation=0
+            echo "METAL_SHADER_VALIDATION=$shader_validation" >> "$GITHUB_ENV"
+            echo "$gpu"
+            echo "MTL_SHADER_VALIDATION=$shader_validation (Apple Paravirtual renders blank under shader validation)"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          cat <<'SH' > "$RUNNER_TEMP/metal.sh"
+          metal_check() {
+            local label=$1 out=$2 log
+            local -a logs=()
+            shift 2
+            while [[ "$1" != -- ]]; do logs+=("$1"); shift; done
+            shift
+            env MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="$METAL_SHADER_VALIDATION" "$@" 2>&1 | tee "$out"
+            for log in "${logs[@]}"; do
+              test -s "$log"
+              if grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|command buffer error' "$log" \
+                | grep -viE '(API|Shader|GPU) Validation Enabled'; then
+                echo "$label: Metal validation errors in $log" >&2
+                return 1
+              fi
+            done
+            echo "Validation ($label): MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$METAL_SHADER_VALIDATION" | tee -a "$out"
+          }
+          SH
       - name: Ensure cmake, ninja, and ccache
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -305,19 +336,20 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
-          tools=$({
-            set -e
+          {
             echo "${ImageOS:-nomac} ${ImageVersion:-$(sw_vers -productVersion)} $HOME $GITHUB_WORKSPACE"
             printf '%s\n' "${CC:-}" "${CXX:-}" "${OBJC:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${OBJCFLAGS:-}" "${LDFLAGS:-}"
             cc --version
             c++ --version
-            cmake --version
-            ccache --version
             echo "${SDKROOT:-} ${MACOSX_DEPLOYMENT_TARGET:-}"
             xcodebuild -version
             xcrun --sdk macosx --show-sdk-build-version
-          } | shasum -a 256)
-          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/cache-inputs.txt"
+          tools=$(shasum -a 256 < "$RUNNER_TEMP/cache-inputs.txt")
+          cat "$RUNNER_TEMP/cache-inputs.txt"
+          echo "Not in the key:"
+          for tool in cmake ccache; do echo "$tool $("$tool" --version | sed -n 1p)"; done
+          echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Cache pinned mirrors and dependencies
         if: needs.scope.outputs.launcher != 'true'
         uses: actions/cache@v4
@@ -333,6 +365,9 @@ jobs:
           path: .ci-cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
+      - name: Reset compiler cache statistics
+        if: needs.scope.outputs.launcher != 'true'
+        run: CCACHE_DIR="$XDG_CACHE_HOME/q3-metal/ccache" ccache --zero-stats
       - name: Source & bundle sandbox invariant tests
         if: needs.scope.outputs.launcher != 'true'
         run: |
@@ -366,6 +401,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build static SDL3 + single static quake3e.aarch64 client + q3mtl.metallib
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          Q3N_FIRSTSTART: ${{ github.workspace }}/games/quake3/app/.build
         run: zsh scripts/q3-native.zsh build
       - name: Verify q3mtl shim, 75-variant shader manifest, and renderermtl drift guard
         if: needs.scope.outputs.launcher != 'true'
@@ -393,35 +430,10 @@ jobs:
         if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q3-native.zsh shot | tee "$RUNNER_TEMP/q3-shot.out"
-          fc_out="$RUNNER_TEMP/q3-features.out"
-          fc_note="MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1"
-          set +e
-          zsh scripts/q3-native.zsh feature-check >"$fc_out" 2>&1
-          fc_rc=$?
-          set -e
-          if (( fc_rc != 0 )); then
-            fc_clean=1
-            for fl in work/logs/q3-native-feature-*.log; do
-              [ -f "$fl" ] || continue
-              if ! grep -q 'q3mtl: shutdown complete' "$fl" || \
-                 grep -iE 'MTLDebug|Metal API Validation|MTLGPUDebug|failed assertion|Execution of the command buffer was aborted|q3mtl: command buffer error' "$fl" \
-                   | grep -qivE 'API Validation Enabled|Shader Validation Enabled'; then
-                fc_clean=0
-                break
-              fi
-            done
-            if (( fc_clean == 1 )) && grep -q 'rendered screenshot is completely black' "$fc_out"; then
-              echo "Note (feature-check): Apple Paravirtual device rendered blank under MTL_SHADER_VALIDATION=1 with 0 validation errors; verifying with MTL_DEBUG_LAYER=1"
-              fc_note="MTL_DEBUG_LAYER=1 (Apple Paravirtual device blanks output under MTL_SHADER_VALIDATION=1)"
-              MTL_SHADER_VALIDATION= zsh scripts/q3-native.zsh feature-check | tee "$fc_out"
-            else
-              cat "$fc_out"
-              exit "$fc_rc"
-            fi
-          else
-            cat "$fc_out"
-          fi
-          echo "Validation (feature-check): $fc_note" >>"$fc_out"
+          source "$RUNNER_TEMP/metal.sh"
+          metal_check feature-check "$RUNNER_TEMP/q3-features.out" \
+            work/logs/q3-native-feature-{core,wire,singlepass,fallback}.log -- \
+            zsh scripts/q3-native.zsh feature-check
           zsh scripts/q3-native.zsh restart-test | tee "$RUNNER_TEMP/q3-restart.out"
           zsh scripts/q3-native.zsh defaults-check | tee "$RUNNER_TEMP/q3-defaults.out"
           {
@@ -435,6 +447,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Compile Liquid Glass AppIcon via actool, assemble bundles, and verify codesign + allow-jit-only entitlements
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          Q3N_FIRSTSTART: ${{ github.workspace }}/games/quake3/app/.build
         run: |
           zsh scripts/q3-native.zsh bundle
           shared_app="$RUNNER_TEMP/shared-bundle/Quake3Native.app"
