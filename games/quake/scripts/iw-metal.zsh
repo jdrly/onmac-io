@@ -185,12 +185,12 @@ owner() {
 }
 
 verify() {
-    local platform=linux here="null renderer (Linux)" other="GPU (macOS)" logs=$work/verify milestone on when probe group label
+    local lanes=linux here="null renderer (Linux)" other="GPU (macOS)" logs=$work/verify milestone on when probe group label
     local -a probes run rows
     local -i failed=0
-    [[ $OSTYPE != darwin* ]] || { platform=macos; here="GPU (macOS)"; other="null renderer (Linux)"; }
+    [[ $OSTYPE != darwin* ]] || { lanes='mac-*'; here="GPU (macOS)"; other="null renderer (Linux)"; }
     while read -r milestone on when probe group label; do
-        [[ $on != $platform || $probe != iw-* ]] || probes+=($probe)
+        [[ $on != ${~lanes} || $probe != iw-* ]] || probes+=($probe)
     done <"$root/scripts/q1-ci-probes.txt"
     mkdir -p "$logs"
     for probe in $probes quakeworld; do

@@ -1,0 +1,75 @@
+name: Nightly full suite
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.last.outputs.run }}
+    steps:
+      - id: last
+        name: Skip a scheduled run when this commit already passed one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=0
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?status=success&head_sha=$GITHUB_SHA" --jq .total_count) || passed=0
+          fi
+          echo "Green full-suite runs of $GITHUB_SHA: $passed"
+          if [[ "$passed" =~ ^[1-9][0-9]*$ ]]; then run=false; else run=true; fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+  q1:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    uses: ./.github/workflows/q1-metal.yml
+    with:
+      cold: true
+
+  q2:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    uses: ./.github/workflows/q2-metal.yml
+    with:
+      cold: true
+
+  q3:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    uses: ./.github/workflows/q3-native.yml
+    with:
+      cold: true
+
+  q4:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    uses: ./.github/workflows/q4-metal.yml
+    with:
+      cold: true
+
+  ql:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    uses: ./.github/workflows/ql-native.yml
+    with:
+      cold: true
+
+  kit:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    uses: ./.github/workflows/launcher-kit.yml

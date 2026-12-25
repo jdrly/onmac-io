@@ -603,7 +603,7 @@ cmd_build() {
   bin=$(built_binary_path)
   [[ -n "$bin" && -x "$bin" ]] || die "built ezQuake binary not found in $Q1M_BUILD"
   audit_build "$bin"
-  build_ironwail
+  [[ "${Q1M_IRONWAIL:-1}" == 0 ]] || build_ironwail
 }
 
 cmd_status() {

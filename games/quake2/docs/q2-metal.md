@@ -341,7 +341,7 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `scripts/test-q2-metal-bundle.zsh` | Sandboxed `Q2PROMetal.app` & `Quake II Native.app` bundle, `FirstStart`/feed/`applauncher` handover, release-identity validation, `quakeonmac.cfg` parity vs `scripts/q2.zsh`, `pak_complete`, `source`/`use`/`import extras`/`check folder`/`remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `Q2M_SRC` guard, `ab --parse-dir`, and `work/q2` SHA-256 isolation tests |
 | `scripts/check-q2m-forks.zsh` | Tier C upstream SHA-256 verification and `q2m_gl.h` vs upstream `gl.h` alignment |
 | `scripts/check-q2m-shaders.zsh` | Static MSL/uniform/FC/GLS audit, 3-tier manifest uniqueness checks, and `--keys` soak log verification |
-| `.github/workflows/q2-metal.yml` | `linux` (`ubuntu-latest`) and `macos` (`nomac` arm64) CI |
+| `.github/workflows/q2-metal.yml` | `linux` (`ubuntu-latest`), `mac-engine` and `mac-launcher` (`nomac` arm64) CI behind `q2 gate` |
 
 ## Directional audio on macOS
 

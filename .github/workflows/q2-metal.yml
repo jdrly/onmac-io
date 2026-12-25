@@ -2,6 +2,13 @@ name: Q2 Metal (q2mtl)
 
 on:
   workflow_dispatch:
+    inputs: &inputs
+      cold:
+        description: Ignore every cache
+        type: boolean
+        default: false
+  workflow_call:
+    inputs: *inputs
   push:
     branches:
       - main
@@ -44,9 +51,10 @@ jobs:
     outputs:
       proof: ${{ steps.diff.outputs.proof }}
       docs: ${{ steps.diff.outputs.docs }}
+      handover: ${{ steps.diff.outputs.handover }}
       linux: ${{ steps.diff.outputs.linux }}
-      macos: ${{ steps.diff.outputs.macos }}
-      launcher: ${{ steps.diff.outputs.launcher }}
+      mac-engine: ${{ steps.diff.outputs.mac-engine }}
+      mac-launcher: ${{ steps.diff.outputs.mac-launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
       demo: ${{ steps.keys.outputs.demo }}
@@ -93,7 +101,7 @@ jobs:
 
   linux:
     needs: scope
-    if: needs.scope.outputs.linux != 'false'
+    if: needs.scope.outputs.linux == 'true'
     name: q2mtl Linux (null backend, audits, timedemo, soak)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -119,6 +127,7 @@ jobs:
           echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &linux-deps-paths |
@@ -128,6 +137,7 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q2-metal/ccache
@@ -139,6 +149,7 @@ jobs:
         run: zsh scripts/q2-metal.zsh fetch
       - name: Restore pinned Quake II demo archive
         id: demo
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
@@ -257,28 +268,30 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  macos:
+  mac-engine:
     needs: scope
-    if: needs.scope.outputs.macos != 'false'
-    name: q2mtl macOS arm64 (native Metal, smoke, shot, flipread, restart-test, audits)
+    if: needs.scope.outputs.mac-engine == 'true'
+    name: q2mtl macOS arm64 engine (native Metal, smoke, shot, flipread, restart-test, bundle audits)
     runs-on: nomac
     timeout-minutes: 25
-    env:
+    env: &mac-env
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+      - &zshenv
+        name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Restore Sparkle
+      - &sparkle
+        name: Restore Sparkle
         id: sparkle
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -335,7 +348,6 @@ jobs:
           }
           SH
       - name: Install pinned meson and ccache and ensure ninja, cmake, and pkg-config
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           mkdir "$RUNNER_TEMP/meson"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/meson.tar.gz" https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz
@@ -354,7 +366,6 @@ jobs:
             command -v "$tool" >/dev/null 2>&1 || brew install "$tool"
           done
       - name: Fingerprint build environment
-        if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
           {
@@ -373,7 +384,7 @@ jobs:
           echo "key=q2-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &macos-deps-paths |
@@ -384,80 +395,26 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q2-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Q2PRO, apply patches/q2pro-metal, and sync q2mtl/
-        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q2-metal.zsh fetch
       - name: Restore pinned Quake II demo archive
         id: demo
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
-      - name: Build and render FirstStart, build static SDL2 + Q2PRO native Metal (.m, -Werror), q2pro.metallib, q2mshadercheck, and q2m_smoke, download demo data, and run source, draw command, bundle, fork, and shader tests
-        env:
-          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
+      - name: Build FirstStart and static SDL2 + Q2PRO native Metal (.m, -Werror), q2pro.metallib, q2mshadercheck, and q2m_smoke, download demo data, and run source, draw command, bundle, fork, and shader tests
         run: |
           source ../shared/scripts/ci-jobs.sh
-          launcher() {
-            zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
-            expected=(
-              q2n-1-first-launch-depot
-              q2n-2-depot-guide-watching
-              q2n-3-depot-guide-copying
-              q2n-4-ready-depot
-              q2n-5-ready-with-extras
-              q2n-6-extras-found
-              q2n-7-existing-install-found
-              q2n-8-folder-missing-pak
-              q2n-9-steam-absent
-              q2n-10-free-demo-downloading
-              q2n-11-launch-options-debug-and-imported-config
-              q2n-12-importing-and-problems
-              q2n-13-config-applied
-              q2n-14-welcome
-              q2n-15-settings-config
-              q2n-16-settings-game
-              q2n-17-settings-updates
-              q2n-18-settings-recovery
-              q2n-19-social
-              q2n-20-legal
-              q2n-21-license-reader
-              q2n-22-update-available
-              q2n-23-patch-notes
-            )
-            for name in "${expected[@]}"; do
-              png="$RUNNER_TEMP/q2n-renders/${name}.png"
-              test -s "$png"
-              w=$(sips -g pixelWidth "$png" | awk '/pixelWidth:/ { print $2 }')
-              echo "${name}.png: width=${w}"
-              test "$w" = "2200"
-            done
-            fs="app/.build/FirstStart"
-            otool -L "$fs" | tee "$RUNNER_TEMP/q2n-firststart-otool.out"
-            if otool -L "$fs" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|/opt/homebrew|/usr/local'; then
-              echo "FAIL: forbidden linkage in FirstStart" >&2
-              exit 1
-            fi
-            if otool -L "$fs" | tail -n +2 | grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/)'; then
-              echo "FAIL: non-allowlisted library in FirstStart" >&2
-              exit 1
-            fi
-            leaked=$(strings -a "$fs" | grep -F -e "$GITHUB_WORKSPACE" -e "$PWD" -e "$HOME" || true)
-            if [ -n "$leaked" ]; then
-              echo "FAIL: host-path leakage in FirstStart: $leaked" >&2
-              exit 1
-            fi
-          }
           build() {
             Q2M_JOBS=$(sysctl -n hw.ncpu) zsh scripts/q2-metal.zsh build --no-install
             zsh scripts/test-q2-metal-source.zsh
@@ -465,26 +422,15 @@ jobs:
           }
           shaders() { zsh scripts/check-q2m-shaders.zsh | tee "$RUNNER_TEMP/q2m-shaders.out"; }
           bundle_test() { Q2M_WORK="$RUNNER_TEMP/unbuilt" zsh scripts/test-q2-metal-bundle.zsh --darwin | tee "$RUNNER_TEMP/q2m-bundle-test.out"; }
-          start launcher launcher
-          if [[ $LAUNCHER_ONLY != true ]]; then
-            start build build
-            start demo-data zsh scripts/q2-metal.zsh demo
-            start draw-commands zsh scripts/test-q2-metal-validator.zsh
-            start forks zsh scripts/check-q2m-forks.zsh
-            start shaders shaders
-            start bundle-test bundle_test
-          fi
+          start launcher zsh app/build.zsh
+          start build build
+          start demo-data zsh scripts/q2-metal.zsh demo
+          start draw-commands zsh scripts/test-q2-metal-validator.zsh
+          start forks zsh scripts/check-q2m-forks.zsh
+          start shaders shaders
+          start bundle-test bundle_test
           finish
-      - name: Upload FirstStart render PNGs (CI artefact only)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: q2n-firststart-renders
-          path: ${{ runner.temp }}/q2n-renders/*.png
-      - name: "Run FirstStart handover suite (10 drive modes, fast path, real q2-metal.zsh e2e)"
-        if: needs.scope.outputs.launcher == 'true'
-        run: zsh app/test-handover.zsh
       - name: "Verify q2pro.metallib, Metal ABI harness, and off-screen 2D, 3D, fog, entity, feature, and 20x vid_restart checks under Metal validation"
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           source ../shared/scripts/ci-jobs.sh
           source "$RUNNER_TEMP/metal.sh"
@@ -520,7 +466,6 @@ jobs:
           start restart restart
           finish
       - name: "Verify Q2PROMetal.app bundle (FirstStart, Sparkle, icon, licences, shared mode, handover, launch, codesign, audits, MTLBinaryArchive)"
-        if: needs.scope.outputs.launcher != 'true'
         env:
           Q2M_FIRSTSTART: ${{ github.workspace }}/games/quake2/app/.build
         run: |
@@ -678,7 +623,6 @@ jobs:
             fi
           } | tee "$out"
       - name: Summary
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 native Metal backend verification"
@@ -698,8 +642,6 @@ jobs:
             cat "$RUNNER_TEMP/q2m-feature-check.out"
             cat "$RUNNER_TEMP/q2m-restart.out"
             cat "$RUNNER_TEMP/q2m-bundle-test.out"
-            cat "$RUNNER_TEMP/q2n-firststart-build.out"
-            cat "$RUNNER_TEMP/q2n-firststart-otool.out"
             cat "$RUNNER_TEMP/q2m-bundle-audit.out"
             cat "$RUNNER_TEMP/q2m-audit.out"
             echo "--- lipo -archs ---"
@@ -711,9 +653,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q2-metal/ccache" ccache --show-stats
-      - name: Save Sparkle
+      - &save-sparkle
+        name: Save Sparkle
         if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -738,11 +680,110 @@ jobs:
           path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: ${{ steps.demo.outputs.cache-primary-key }}
       - name: Let main reuse this result
-        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ needs.scope.outputs.proof }}-macos
+          name: ${{ needs.scope.outputs.proof }}-mac-engine
           path: LICENSING.md
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  mac-launcher:
+    needs: scope
+    if: needs.scope.outputs.mac-launcher == 'true'
+    name: q2mtl macOS arm64 launcher (Swift 6, renders, handover)
+    runs-on: nomac
+    timeout-minutes: 15
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *sparkle
+      - name: Build and render FirstStart and audit its size, linkage and host paths
+        run: |
+          zsh app/build.zsh --render "$RUNNER_TEMP/q2n-renders" | tee "$RUNNER_TEMP/q2n-firststart-build.out"
+          expected=(
+            q2n-1-first-launch-depot
+            q2n-2-depot-guide-watching
+            q2n-3-depot-guide-copying
+            q2n-4-ready-depot
+            q2n-5-ready-with-extras
+            q2n-6-extras-found
+            q2n-7-existing-install-found
+            q2n-8-folder-missing-pak
+            q2n-9-steam-absent
+            q2n-10-free-demo-downloading
+            q2n-11-launch-options-debug-and-imported-config
+            q2n-12-importing-and-problems
+            q2n-13-config-applied
+            q2n-14-welcome
+            q2n-15-settings-config
+            q2n-16-settings-game
+            q2n-17-settings-updates
+            q2n-18-settings-recovery
+            q2n-19-social
+            q2n-20-legal
+            q2n-21-license-reader
+            q2n-22-update-available
+            q2n-23-patch-notes
+          )
+          for name in "${expected[@]}"; do
+            png="$RUNNER_TEMP/q2n-renders/${name}.png"
+            test -s "$png"
+            w=$(sips -g pixelWidth "$png" | awk '/pixelWidth:/ { print $2 }')
+            echo "${name}.png: width=${w}"
+            test "$w" = "2200"
+          done
+          fs="app/.build/FirstStart"
+          otool -L "$fs" | tee "$RUNNER_TEMP/q2n-firststart-otool.out"
+          if otool -L "$fs" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|/opt/homebrew|/usr/local'; then
+            echo "FAIL: forbidden linkage in FirstStart" >&2
+            exit 1
+          fi
+          if otool -L "$fs" | tail -n +2 | grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/)'; then
+            echo "FAIL: non-allowlisted library in FirstStart" >&2
+            exit 1
+          fi
+          leaked=$(strings -a "$fs" | grep -F -e "$GITHUB_WORKSPACE" -e "$PWD" -e "$HOME" || true)
+          if [ -n "$leaked" ]; then
+            echo "FAIL: host-path leakage in FirstStart: $leaked" >&2
+            exit 1
+          fi
+      - name: Upload FirstStart render PNGs (CI artefact only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: q2n-firststart-renders
+          path: ${{ runner.temp }}/q2n-renders/*.png
+          overwrite: true
+      - name: Run FirstStart handover suite (10 drive modes, fast path, real q2-metal.zsh e2e)
+        if: needs.scope.outputs.handover == 'true'
+        run: zsh app/test-handover.zsh
+      - *save-sparkle
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-mac-launcher
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  gate:
+    needs: [scope, docs, linux, mac-engine, mac-launcher]
+    if: always()
+    name: q2 gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Require every job this change needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B .github/scripts/ci-gate.py

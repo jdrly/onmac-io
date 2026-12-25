@@ -2,14 +2,23 @@
 import importlib.util
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 import unittest
 
 here = pathlib.Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location('ci_scope', here / 'ci-scope.py')
-ci = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ci)
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), here / f'{name}.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ci = load('ci-scope')
+gate = load('ci-gate')
 
 REPO = 'jdrly/onmac-io'
 TREE = 'a' * 40
@@ -57,6 +66,10 @@ def scope(game, *files, main=False):
     return ci.classify(game, list(files), main)['scope']
 
 
+def everything(game):
+    return set(ci.GAMES[game]['groups']) - {'launcher-bundle'}
+
+
 def jobs(game, *files, main=False):
     out = ci.classify(game, list(files), main)
     return {name for name in ('docs', *ci.GAMES[game]['groups']) if out[name]}
@@ -68,10 +81,9 @@ class Classify(unittest.TestCase):
             for game in GAMES:
                 with self.subTest(game=game, first=files[0]):
                     out = ci.classify(game, files)
-                    self.assertTrue(out['launcher'])
-                    self.assertTrue(out['macos'])
-                    self.assertFalse(out['ironwail'] or out['ezquake'] or out['release'])
-                    self.assertEqual(out['linux'], game == 'q2' and files is PR_179)
+                    linux = {'linux'} if game == 'q2' and files is PR_179 else set()
+                    self.assertEqual(jobs(game, *files) - {'docs'}, {'mac-launcher'} | linux)
+                    self.assertEqual(out['handover'], files is PR_179 or files is PR_178 and game == 'q1')
             self.assertEqual(ci.classify('q1', files)['kit'], True)
             self.assertEqual(jobs('kit', *files), {'macos'})
         self.assertEqual(scope('q2', *PR_179), 'linux-launcher')
@@ -91,13 +103,19 @@ class Classify(unittest.TestCase):
         self.assertEqual(scope('q3', 'games/quake3/q3mtl/DELTA.md'), 'docs')
 
     def test_docs_ride_along(self):
-        self.assertEqual(jobs('q2', 'games/quake2/README.md', 'games/quake2/app/A.swift'), {'docs', 'macos'})
-        self.assertEqual(jobs('q2', 'games/quake2/README.md', 'games/quake2/q2mtl/a.m'), {'linux', 'macos'})
-        self.assertEqual(jobs('q1', 'games/quake/README.md', 'games/quake/iwmtl/a.c'), {'docs', 'linux', 'macos'})
+        self.assertEqual(jobs('q2', 'games/quake2/README.md', 'games/quake2/app/A.swift'), {'docs', 'mac-launcher'})
+        self.assertEqual(jobs('q2', 'games/quake2/README.md', 'games/quake2/q2mtl/a.m'), {'linux', 'mac-engine'})
+        self.assertEqual(jobs('q1', 'games/quake/README.md', 'games/quake/iwmtl/a.c'),
+                         {'docs', 'linux', 'mac-ironwail'})
 
     def test_shared_paths(self):
         for game in GAMES:
-            self.assertEqual(scope(game, KIT), 'launcher-kit' if game == 'q1' else 'launcher')
+            kit = '-kit' if game == 'q1' else ''
+            self.assertEqual(scope(game, KIT), f'renders{kit}')
+            self.assertFalse(ci.classify(game, [KIT])['handover'])
+            self.assertEqual(scope(game, KIT, main=True), f'launcher{kit}')
+            self.assertTrue(ci.classify(game, [KIT], True)['handover'])
+            self.assertEqual(jobs(game, KIT, main=True), {'mac-launcher'})
             self.assertEqual(scope(game, f'{DIRS[game]}/app/Main.swift'), 'launcher')
             for path in ('games/shared/applauncher/applauncher.c', 'games/shared/scripts/common.zsh',
                          'games/shared/scripts/ci-jobs.sh', 'games/shared/LICENSE', '.github/scripts/ci-scope.py',
@@ -115,7 +133,7 @@ class Classify(unittest.TestCase):
                 with self.subTest(game=game, other=other):
                     self.assertEqual(jobs(game, *noise), set())
                     self.assertEqual(scope(game, *noise, f'{DIRS[game]}/app/Main.swift'), 'launcher')
-                    self.assertEqual(scope(game, *noise, KIT).split('-')[0], 'launcher')
+                    self.assertEqual(scope(game, *noise, KIT).split('-')[0], 'renders')
 
     def test_unknown_paths_run_everything(self):
         for game in GAMES:
@@ -125,50 +143,64 @@ class Classify(unittest.TestCase):
                     continue
                 with self.subTest(game=game, path=path):
                     self.assertEqual(scope(game, path), 'full')
-                    self.assertEqual(jobs(game, path, 'games/shared/README.md'), set(ci.GAMES[game]['groups']))
+                    self.assertEqual(jobs(game, path, 'games/shared/README.md'), everything(game))
             self.assertEqual(scope(game), 'full')
             out = ci.classify(game, None)
             self.assertEqual(out['scope'], 'full-kit' if game == 'q1' else 'full')
-            self.assertFalse(out['launcher'])
+            self.assertTrue(out['handover'])
 
     def test_q1_engines(self):
         ironwail = ('games/quake/iwmtl/a.c', 'games/quake/patches/ironwail/1.patch', 'games/quake/scripts/iw-metal.zsh')
         ezquake = ('games/quake/q1mtl/a.m', 'games/quake/patches/ezquake/1.patch',
                    'games/quake/patches/ezquake-metal/1.patch', 'games/quake/scripts/test-q1-metal-ab.zsh')
         release = ('games/quake/release/release-notes/1.1.0.md', 'games/quake/scripts/release/quake-native.zsh')
-        for name, files, builds in (('ironwail', ironwail, (True, False, False)),
-                                    ('ezquake', ezquake, (False, True, False)),
-                                    ('release', release, (True, True, True))):
+        for name, files, lanes in (('ironwail', ironwail, {'mac-ironwail'}),
+                                   ('ezquake', ezquake, {'mac-ezquake'}),
+                                   ('release', release, everything('q1') - {'linux'})):
             for path in files:
                 with self.subTest(path=path):
-                    out = ci.classify('q1', [path])
-                    self.assertEqual(out['scope'], name)
-                    self.assertEqual((out['ironwail'], out['ezquake'], out['release']), builds)
-                    self.assertFalse(out['launcher'])
-                    self.assertEqual(jobs('q1', path), {'linux', 'macos'})
+                    self.assertEqual(scope('q1', path), name)
+                    self.assertEqual(jobs('q1', path), {'linux'} | lanes)
                     self.assertEqual(scope('q1', path, main=True), 'full')
             self.assertEqual(scope('q1', *files), name)
-            self.assertEqual(scope('q1', *files, 'games/quake/app/A.swift'), name)
-            self.assertEqual(scope('q1', *files, KIT), f'{name}-kit')
-        for mixed in ((ironwail[0], ezquake[0]), (ironwail[0], release[0]), (ezquake[0], 'LICENSING.md')):
+            whole = name == 'release'
+            self.assertEqual(scope('q1', *files, 'games/quake/app/A.swift'), name if whole else f'{name}-launcher')
+            self.assertEqual(scope('q1', *files, KIT), 'release-kit' if whole else f'{name}-renders-kit')
+        self.assertEqual(scope('q1', ironwail[0], ezquake[0]), 'engines')
+        self.assertEqual(jobs('q1', ironwail[0], ezquake[0]), {'linux', 'mac-ironwail', 'mac-ezquake'})
+        for mixed in ((ironwail[0], release[0]), (ezquake[0], 'LICENSING.md')):
             self.assertEqual(scope('q1', *mixed), 'full')
-        for path in ('games/quake/scripts/q1-metal.zsh', 'games/quake/scripts/q1-ci.sh', 'LICENSING.md'):
+        for path in ('games/quake/scripts/q1-metal.zsh', 'games/quake/scripts/q1-ci.sh', 'LICENSING.md',
+                     'games/shared/applauncher/applauncher.c'):
             self.assertEqual(scope('q1', path), 'full')
+            self.assertEqual(jobs('q1', path), everything('q1'))
+
+    def test_other_engines(self):
+        for game, renderer in (('q2', 'q2mtl'), ('q3', 'q3mtl'), ('q4', 'q4mtl'), ('ql', 'renderermtl')):
+            native = {'linux', 'mac-engine'} | ({'linux-arm64'} if game == 'q3' else set())
+            for path in (f'{DIRS[game]}/{renderer}/a.m', f'{DIRS[game]}/patches/a.patch'):
+                with self.subTest(path=path):
+                    self.assertEqual((scope(game, path), jobs(game, path)), ('engine', native))
+                    self.assertEqual(jobs(game, path, main=True), everything(game))
+                    self.assertEqual(jobs(game, path, KIT), native | {'mac-launcher'})
+        source = 'games/quake3/scripts/test-q3-native-source.zsh'
+        self.assertEqual(jobs('q3', source), {'linux'})
+        self.assertEqual(jobs('q3', source, main=True), everything('q3'))
 
     def test_quake_live_renderer_only_checks_drift_in_q3(self):
         path = 'games/quake-live/renderermtl/mtl_draw.m'
         for main in (False, True):
             self.assertEqual(scope('q3', path, main=main), 'drift')
             self.assertEqual(jobs('q3', path, main=main), {'docs'})
-        self.assertEqual(jobs('q3', path, KIT), {'docs', 'macos'})
-        self.assertEqual(scope('q3', path, 'games/quake3/q3mtl/a.m'), 'full')
-        self.assertEqual(scope('ql', path), 'full')
+        self.assertEqual(jobs('q3', path, KIT), {'docs', 'mac-launcher'})
+        self.assertEqual(scope('q3', path, 'games/quake3/q3mtl/a.m'), 'engine')
+        self.assertEqual(scope('ql', path), 'engine')
 
     def test_q4_artwork(self):
         art = 'games/quake4/docs/design-assets/q4-logo.png'
-        out = ci.classify('q4', [art])
-        self.assertEqual((out['scope'], out['bundle'], out['linux']), ('launcher-bundle', True, False))
-        self.assertFalse(ci.classify('q4', [art, 'games/quake4/q4mtl/a.m'])['bundle'])
+        self.assertEqual(scope('q4', art), 'launcher-bundle')
+        self.assertEqual(jobs('q4', art), {'launcher-bundle', 'mac-launcher'})
+        self.assertEqual(jobs('q4', art, 'games/quake4/scripts/q4-metal.zsh'), everything('q4'))
 
 
 class Events(unittest.TestCase):
@@ -216,7 +248,7 @@ class Events(unittest.TestCase):
         self.assertEqual(self.plan('pull_request', event, ('area:games',))['scope'], 'docs')
         out = self.plan('pull_request', event, ('area:games', 'ci:full'))
         self.assertEqual(out['scope'], 'full-kit')
-        self.assertTrue(out['linux'] and out['macos'] and out['release'])
+        self.assertTrue(all(out[job] for job in ci.GAMES['q1']['groups']))
 
         def broken(path):
             raise subprocess.CalledProcessError(1, path)
@@ -224,7 +256,7 @@ class Events(unittest.TestCase):
 
     def test_a_move_counts_as_a_deletion(self):
         tip = self.commit(move=('games/quake/q1mtl/a.m', 'games/quake/app/a.m'))
-        self.assertEqual(self.plan('pull_request', self.pull(tip))['scope'], 'ezquake')
+        self.assertEqual(self.plan('pull_request', self.pull(tip))['scope'], 'ezquake-launcher')
 
     def test_a_bad_pull_request_base_fails(self):
         with self.assertRaises(subprocess.CalledProcessError):
@@ -240,8 +272,10 @@ class Events(unittest.TestCase):
         for unclear in ({'before': '0' * 40}, {'before': 'b' * 40}, {'before': f'{tip}~1', 'forced': True}):
             self.assertEqual(self.plan('push', {**push, **unclear}, game='q2')['scope'], 'full')
 
-    def test_dispatch_runs_everything(self):
-        self.assertEqual(self.plan('workflow_dispatch', {})['scope'], 'full-kit')
+    def test_dispatch_and_schedule_run_everything(self):
+        for name in ('workflow_dispatch', 'schedule'):
+            out = self.plan(name, {})
+            self.assertEqual((out['scope'], out['proof'], out['reused']), ('full-kit', '', ''))
 
 
 class Reuse(unittest.TestCase):
@@ -262,25 +296,41 @@ class Reuse(unittest.TestCase):
     def left(self, *files, fetch=None, tree=TREE):
         out = ci.classify('q1', files, True)
         ci.reuse('q1', out, REPO, tree, fetch or self.fetch)
-        return {group for group in ('linux', 'macos') if out[group]}
+        self.reused = out['reused']
+        return {group for group in ci.GAMES['q1']['groups'] if out[group]}
 
-    def test_only_the_proven_group_is_skipped(self):
-        self.assertEqual(self.left('games/quake/scripts/q1-metal.zsh'), {'macos'})
-        self.names.add(f'ci-proof-q1-full-{TREE}-macos')
-        self.assertEqual(self.left('games/quake/scripts/q1-metal.zsh'), set())
+    def prove(self, scope, *groups):
+        self.names = {f'ci-proof-q1-{scope}-{TREE}-{group}' for group in groups or ci.GAMES['q1']['groups']}
+
+    def test_only_proven_jobs_are_skipped(self):
+        path = 'games/quake/scripts/q1-metal.zsh'
+        self.assertEqual(self.left(path), everything('q1') - {'linux'})
+        self.assertEqual(self.reused, 'linux')
+        self.prove('full')
+        self.assertEqual(self.left(path), set())
+        self.assertEqual(self.reused.split(), list(ci.GAMES['q1']['groups']))
+
+    def test_the_release_job_needs_the_builds_of_its_own_run(self):
+        self.prove('full', 'linux', 'mac-ezquake', 'mac-ironwail', 'mac-launcher')
+        self.assertEqual(self.left('LICENSING.md'), everything('q1') - {'linux'})
+        self.assertEqual(self.reused, 'linux')
+        self.prove('full', 'mac-ezquake', 'mac-release')
+        self.assertEqual(self.left('LICENSING.md'), {'linux', 'mac-ironwail', 'mac-launcher'})
 
     def test_scope_must_match(self):
-        self.names = {f'ci-proof-q1-{scope}-{TREE}-{group}' for scope in ('ironwail', 'launcher', 'full')
-                      for group in ('linux', 'macos')}
-        self.assertEqual(self.left('LICENSING.md', KIT), {'linux', 'macos'})
-        self.names = {f'ci-proof-q1-ironwail-{TREE}-{group}' for group in ('linux', 'macos')}
-        self.assertEqual(self.left('games/quake/iwmtl/a.c'), {'linux', 'macos'})
-        self.names = {f'ci-proof-q1-full-kit-{TREE}-{group}' for group in ('linux', 'macos')}
+        for scope in ('ironwail', 'launcher', 'full'):
+            self.prove(scope)
+            self.assertEqual(self.left('LICENSING.md', KIT), everything('q1'))
+        self.prove('ironwail')
+        self.assertEqual(self.left('games/quake/iwmtl/a.c'), everything('q1'))
+        self.prove('renders-kit')
+        self.assertEqual(self.left(KIT), {'mac-launcher'})
+        self.prove('full-kit')
         self.assertEqual(self.left('games/quake/iwmtl/a.c'), set())
         self.assertEqual(self.left(KIT), set())
 
     def test_anything_unclear_runs(self):
-        both = {'linux', 'macos'}
+        both = everything('q1')
         path = 'games/quake/scripts/q1-metal.zsh'
         self.assertEqual(self.left(path, tree='b' * 40), both)
         for change in ({'conclusion': 'failure'}, {'conclusion': None}, {'status': 'in_progress'}, {'event': 'push'},
@@ -299,6 +349,38 @@ class Reuse(unittest.TestCase):
         def broken(_):
             raise subprocess.CalledProcessError(1, 'gh')
         self.assertEqual(self.left(path, fetch=broken), both)
+
+
+class Gate(unittest.TestCase):
+    def needs(self, outputs, **results):
+        return {'scope': {'result': 'success', 'outputs': outputs},
+                **{job: {'result': result} for job, result in results.items()}}
+
+    def test_results_must_match_the_scope(self):
+        outputs = {'linux': 'true', 'docs': 'false'}
+        self.assertEqual(gate.problems(self.needs(outputs, linux='success', docs='skipped')), [])
+        for result in ('failure', 'cancelled', 'skipped'):
+            self.assertEqual(len(gate.problems(self.needs(outputs, linux=result, docs='skipped'))), 1)
+        for result in ('failure', 'cancelled', 'success'):
+            self.assertEqual(len(gate.problems(self.needs(outputs, linux='success', docs=result))), 1)
+        for result in ('success', 'skipped'):
+            self.assertEqual(len(gate.problems(self.needs({}, linux=result))), 1)
+        for result in ('failure', 'cancelled', 'skipped'):
+            needs = {**self.needs({}, linux='skipped'), 'scope': {'result': result, 'outputs': {}}}
+            self.assertEqual(gate.problems(needs), [f'scope: {result}'])
+
+    def test_every_job_is_gated(self):
+        for game in GAMES:
+            text = (here.parent / 'workflows' / ci.GAMES[game]['workflow']).read_text(encoding='utf-8')
+            found = dict(re.findall(r'^  ([\w-]+):\n((?:(?:    .*)?\n)+)', text.split('\njobs:\n')[1], re.M))
+            with self.subTest(game=game):
+                self.assertEqual(set(found), {'scope', 'docs', 'gate', *ci.GAMES[game]['groups']})
+                needs = re.search(r'^    needs: \[(.*)\]$', found['gate'], re.M).group(1).split(', ')
+                self.assertEqual(set(needs), set(found) - {'gate'})
+                self.assertIn('\n    if: always()\n', '\n' + found['gate'])
+                for job in set(needs) - {'scope'}:
+                    self.assertIn(f'      {job}: ${{{{ steps.diff.outputs.{job} }}}}\n', found['scope'])
+                    self.assertIn(f"needs.scope.outputs.{job} == 'true'", found[job])
 
 
 class Sites(unittest.TestCase):

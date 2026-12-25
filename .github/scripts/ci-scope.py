@@ -10,7 +10,7 @@ GAMES = {
     'q1': {
         'dir': 'games/quake',
         'workflow': 'q1-metal.yml',
-        'groups': ('linux', 'macos'),
+        'groups': ('linux', 'mac-ezquake', 'mac-ironwail', 'mac-launcher', 'mac-release'),
         'rules': [
             ('LICENSING.md', 'full'),
             ('games/quake/release/*', 'release'),
@@ -31,14 +31,20 @@ GAMES = {
     'q2': {
         'dir': 'games/quake2',
         'workflow': 'q2-metal.yml',
-        'groups': ('linux', 'macos'),
-        'rules': [('games/quake2/scripts/test-q2-metal-source.zsh', 'linux')],
+        'groups': ('linux', 'mac-engine', 'mac-launcher'),
+        'rules': [
+            ('games/quake2/q2mtl/*', 'engine'),
+            ('games/quake2/patches/*', 'engine'),
+            ('games/quake2/scripts/test-q2-metal-source.zsh', 'linux'),
+        ],
     },
     'q3': {
         'dir': 'games/quake3',
         'workflow': 'q3-native.yml',
-        'groups': ('linux', 'arm64', 'macos'),
+        'groups': ('linux', 'linux-arm64', 'mac-engine', 'mac-launcher'),
         'rules': [
+            ('games/quake3/q3mtl/*', 'engine'),
+            ('games/quake3/patches/*', 'engine'),
             ('games/quake-live/renderermtl/*', 'drift'),
             ('games/quake3/scripts/test-q3-native-source.zsh', 'linux'),
         ],
@@ -46,8 +52,10 @@ GAMES = {
     'q4': {
         'dir': 'games/quake4',
         'workflow': 'q4-metal.yml',
-        'groups': ('linux', 'macos'),
+        'groups': ('linux', 'launcher-bundle', 'mac-engine', 'mac-launcher'),
         'rules': [
+            ('games/quake4/q4mtl/*', 'engine'),
+            ('games/quake4/patches/*', 'engine'),
             ('games/quake4/docs/design-assets/q4-background.jpg', 'bundle'),
             ('games/quake4/docs/design-assets/q4-logo.png', 'bundle'),
         ],
@@ -55,8 +63,12 @@ GAMES = {
     'ql': {
         'dir': 'games/quake-live',
         'workflow': 'ql-native.yml',
-        'groups': ('linux', 'macos'),
-        'rules': [('games/quake-live/scripts/test-ql-native-source.zsh', 'linux')],
+        'groups': ('linux', 'mac-engine', 'mac-launcher'),
+        'rules': [
+            ('games/quake-live/renderermtl/*', 'engine'),
+            ('games/quake-live/patches/*', 'engine'),
+            ('games/quake-live/scripts/test-ql-native-source.zsh', 'linux'),
+        ],
     },
     'kit': {
         'dir': 'games/shared/kit',
@@ -74,7 +86,8 @@ FOREIGN = (
     '.github/workflows/*', '.github/ISSUE_TEMPLATE/*', '.github/PULL_REQUEST_TEMPLATE.md', '.github/actionlint.yaml',
     'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
 )
-SINGLE = {'ironwail', 'ezquake', 'release', 'linux'}
+ENGINES = {'full', 'release', 'engine', 'ironwail', 'ezquake', 'linux'}
+WHOLE = ('full', 'release')
 FORCE = 'ci:full'
 
 SITES = ('hub', 'quake', 'quake1', 'quake2', 'quake3', 'quake4', 'quakelive')
@@ -113,33 +126,43 @@ def classify(game, files, main=False):
     if files is None:
         areas.add('kit')
     areas.discard(None)
-    engines = areas & (SINGLE | {'full'})
-    engine = next(iter(engines)) if len(engines) == 1 else 'full' if engines else ''
+    engines = areas & ENGINES
+    if engines == {'ironwail', 'ezquake'}:
+        engine = 'engines'
+    else:
+        engine = next(iter(engines)) if len(engines) == 1 else 'full' if engines else ''
     if main and engine:
         engine = 'full'
-    launcher = bool(areas & {'launcher', 'kit', 'bundle'})
+    whole = engine in WHOLE
+    launcher = whole or bool(areas & {'launcher', 'kit', 'bundle'})
+    handover = whole or launcher and (main or bool(areas & {'launcher', 'bundle'}))
     kit = game == 'q1' and 'kit' in areas
     bundle = game == 'q4' and 'bundle' in areas and engine != 'full'
     native = engine not in ('', 'linux')
-    macos = native or launcher
     checks = areas & {'docs', 'drift'}
-    if engine:
-        parts = [engine] + ['launcher'] * (launcher and not native)
-    else:
-        parts = ['launcher'] if launcher else sorted(checks) or ['none']
-    out = {
-        'scope': '-'.join(parts + ['kit'] * kit + ['bundle'] * bundle),
-        'docs': bool(checks) and engine not in ('full', 'linux'),
-        'launcher': not native,
-        'kit': kit,
-        'bundle': bundle,
-        'ironwail': engine in ('full', 'ironwail', 'release'),
-        'ezquake': engine in ('full', 'ezquake', 'release'),
-        'release': engine in ('full', 'release'),
+    parts = [engine] if engine else []
+    if launcher and not whole:
+        parts.append('launcher' if handover else 'renders')
+    parts = parts or sorted(checks) or ['none']
+    jobs = {
+        'linux': bool(engine),
+        'linux-arm64': native,
+        'launcher-bundle': bundle,
+        'mac-engine': native,
+        'mac-ezquake': whole or engine in ('engines', 'ezquake'),
+        'mac-ironwail': whole or engine in ('engines', 'ironwail'),
+        'mac-launcher': launcher,
+        'mac-release': whole,
+        'macos': native or launcher,
     }
-    for group in GAMES[game]['groups']:
-        out[group] = macos if group == 'macos' else bool(engine)
-    return out
+    return {
+        'scope': '-'.join(parts + ['kit'] * kit + ['bundle'] * bundle),
+        'docs': bool(checks) and engine in ('', 'release', 'ironwail', 'ezquake'),
+        'handover': handover,
+        'kit': kit,
+        'ezquake': jobs['mac-ezquake'],
+        **{group: jobs[group] for group in GAMES[game]['groups']},
+    }
 
 
 def select_sites(event_name, event, files):
@@ -222,13 +245,17 @@ def proven(repo, workflow, name, fetch=api):
 
 
 def reuse(game, out, repo, tree, fetch=api):
+    found = []
     for group in GAMES[game]['groups']:
         for scope in dict.fromkeys((out['scope'], 'full-kit' if game == 'q1' else 'full')):
             name = f'ci-proof-{game}-{scope}-{tree}-{group}'
-            url = out[group] and proven(repo, GAMES[game]['workflow'], name, fetch)
+            url = out[group] and group not in found and proven(repo, GAMES[game]['workflow'], name, fetch)
             if url:
                 print(f'::notice::{group} already passed on this tree: {url}')
-                out[group] = False
+                found.append(group)
+    if out.get('mac-release') and 'mac-release' not in found:
+        found = [group for group in found if group == 'linux']
+    out.update(dict.fromkeys(found, False), reused=' '.join(found))
 
 
 def plan(game, event_name, event, repo, ref, fetch=api):
@@ -238,7 +265,7 @@ def plan(game, event_name, event, repo, ref, fetch=api):
         files = None
     out = classify(game, files, main)
     tree = git('rev-parse', 'HEAD^{tree}').strip()
-    out['proof'] = ''
+    out['proof'] = out['reused'] = ''
     if event_name == 'pull_request' and trusted(event, repo):
         out['proof'] = f"ci-proof-{game}-{out['scope']}-{tree}"
     if main:

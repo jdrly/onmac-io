@@ -611,6 +611,19 @@ class TestDemoAndPk4(unittest.TestCase):
 
 
 class TestLoopbackProxyAndMockServer(unittest.TestCase):
+    def test_stopped_proxy_records_packets_already_sent(self) -> None:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            target.bind(("127.0.0.1", 0))
+            proxy = Q4ProtoUDPProxy("127.0.0.1", 0, *target.getsockname())
+            try:
+                for _ in range(3):
+                    client.sendto(build_get_info(0x5151), proxy.listen_addr)
+                proxy.stop()
+                self.assertEqual(proxy.serve(), 3)
+                self.assertEqual([record["command"] for record in proxy.records], ["getInfo"] * 3)
+            finally:
+                proxy.close()
+
     def test_full_handshake_auth_timeout_pure_and_fragmented_channel(self) -> None:
         server = MockServer285(
             host="127.0.0.1",

@@ -2,6 +2,13 @@ name: Q4 Metal (q4mtl)
 
 on:
   workflow_dispatch:
+    inputs: &inputs
+      cold:
+        description: Ignore every cache
+        type: boolean
+        default: false
+  workflow_call:
+    inputs: *inputs
   push:
     branches:
       - main
@@ -45,10 +52,11 @@ jobs:
     outputs:
       proof: ${{ steps.diff.outputs.proof }}
       docs: ${{ steps.diff.outputs.docs }}
+      handover: ${{ steps.diff.outputs.handover }}
       linux: ${{ steps.diff.outputs.linux }}
-      macos: ${{ steps.diff.outputs.macos }}
-      launcher: ${{ steps.diff.outputs.launcher }}
-      bundle: ${{ steps.diff.outputs.bundle }}
+      launcher-bundle: ${{ steps.diff.outputs.launcher-bundle }}
+      mac-engine: ${{ steps.diff.outputs.mac-engine }}
+      mac-launcher: ${{ steps.diff.outputs.mac-launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
     steps:
@@ -91,7 +99,7 @@ jobs:
 
   launcher-bundle:
     needs: scope
-    if: needs.scope.outputs.bundle == 'true'
+    if: needs.scope.outputs.launcher-bundle == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -109,7 +117,7 @@ jobs:
 
   linux:
     needs: scope
-    if: needs.scope.outputs.linux != 'false'
+    if: needs.scope.outputs.linux == 'true'
     name: q4mtl Linux (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -146,6 +154,7 @@ jobs:
           echo "key=$prefix-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors, deps, and pure-compat packs
         id: deps
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &linux-deps-paths |
@@ -157,6 +166,7 @@ jobs:
           restore-keys: deps-${{ steps.build.outputs.env }}-
       - name: Restore compiler outputs
         id: ccache
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q4-metal/ccache
@@ -166,7 +176,6 @@ jobs:
             ccache-${{ steps.build.outputs.env }}-
       - &prepare-cache
         name: Validate restored build inputs and reset compiler statistics
-        if: needs.scope.outputs.launcher != 'true'
         shell: zsh {0}
         run: |
           source scripts/q4-metal.zsh status
@@ -279,29 +288,31 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  macos:
+  mac-engine:
     needs: scope
-    if: needs.scope.outputs.macos != 'false'
-    name: q4mtl macOS arm64 (Metal 3 + bundle + FirstStart)
+    if: needs.scope.outputs.mac-engine == 'true'
+    name: q4mtl macOS arm64 engine (Metal 3 + bundle)
     runs-on: nomac
     timeout-minutes: 40
-    env:
+    env: &mac-env
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+      - &zshenv
+        name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Restore Sparkle
+      - &sparkle
+        name: Restore Sparkle
         id: sparkle
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - id: metal
         name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           probe=$(zsh scripts/q4-metal.zsh metal-probe)
           paravirtual_ci=$(printf '%s\n' "$probe" | awk -F= '$1 == "paravirtual_ci" { print $2; exit }')
@@ -325,7 +336,6 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Ensure meson, ninja, cmake, ccache, and pkg-config
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           missing=()
           for tool in meson ninja cmake ccache pkg-config; do
@@ -335,7 +345,6 @@ jobs:
             brew install "${missing[@]}"
           fi
       - name: Fingerprint build environment
-        if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
           {
@@ -356,7 +365,7 @@ jobs:
           echo "key=$prefix-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors, deps, and pure-compat packs
         id: deps
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &macos-deps-paths |
@@ -368,7 +377,7 @@ jobs:
           restore-keys: deps-${{ steps.build.outputs.env }}-
       - name: Restore compiler outputs
         id: ccache
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q4-metal/ccache
@@ -377,21 +386,11 @@ jobs:
             ccache-${{ steps.build.outputs.key }}-
             ccache-${{ steps.build.outputs.env }}-
       - *prepare-cache
-      - name: Build Swift 6 launcher and verify renders, handover and updates
-        run: |
-          zsh app/build.zsh --render "$RUNNER_TEMP/renders" | tee "$RUNNER_TEMP/q4n-firststart-build.out"
-          for image in "$RUNNER_TEMP"/renders/q4-*.png; do
-            size=$(sips -g pixelWidth -g pixelHeight "$image" | awk '/pixelWidth:|pixelHeight:/ {print $2}' | paste -sd x -)
-            test "$size" = 2200x1400
-          done
-          zsh app/test-updates.zsh
-          zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q4n-firststart-handover.out"
-          otool -L app/.build/FirstStart | tee "$RUNNER_TEMP/q4n-firststart-otool.out"
+      - name: Build the launcher for the bundle
+        run: zsh app/build.zsh
       - name: Fetch pinned openQ4 + apply patches
-        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q4-metal.zsh fetch
       - name: Build Metal-only SDL3, OpenAL Soft, openQ4, and q4mtl (q4mtl.metallib)
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           Q4M_JOBS=$(sysctl -n hw.ncpu)
           export Q4M_JOBS
@@ -399,7 +398,6 @@ jobs:
           zsh scripts/q4-metal.zsh build
           zsh scripts/q4-metal.zsh audit | tee "$RUNNER_TEMP/q4m-audit.out"
       - name: Shadercheck, fixture, smoke, and shot
-        if: needs.scope.outputs.launcher != 'true'
         env:
           PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
         run: |
@@ -416,20 +414,18 @@ jobs:
             zsh scripts/q4-metal.zsh shot | tee "$RUNNER_TEMP/q4m-shot.out"
           fi
       - name: Bundle Quake 4 Native.app and run release_check + macOS bundle tests
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/test-q4-native-bundle.zsh --platform
           Q4M_FIRSTSTART="$PWD/app/.build" Q4M_BUNDLE=app zsh scripts/q4-metal.zsh bundle | tee "$RUNNER_TEMP/q4m-bundle.out"
           zsh scripts/release/quake4-native.zsh release_check "work/q4m/dist/Quake 4 Native.app" | tee "$RUNNER_TEMP/q4m-release-check.out"
       - name: Summary
-        if: needs.scope.outputs.launcher != 'true'
         env:
           PARAVIRTUAL_NO_METAL3: ${{ steps.metal.outputs.paravirtual_no_metal3 }}
         run: |
           {
             echo "### macOS arm64 q4mtl verification"
             if [[ "$PARAVIRTUAL_NO_METAL3" == "true" ]]; then
-              echo "Note: hosted macOS VM lacks MTLGPUFamilyApple7; smoke and shot ran on the macOS arm64 null backend while Metal 3 build, audit, shadercheck, FirstStart, and bundle release_check verified the real Metal 3 binaries. Run \`zsh games/quake4/scripts/q4-metal.zsh verify-mac\` on bare-metal Apple Silicon for live Metal 3 smoke/shot."
+              echo "Note: hosted macOS VM lacks MTLGPUFamilyApple7; smoke and shot ran on the macOS arm64 null backend while Metal 3 build, audit, shadercheck, and bundle release_check verified the real Metal 3 binaries. Run \`zsh games/quake4/scripts/q4-metal.zsh verify-mac\` on bare-metal Apple Silicon for live Metal 3 smoke/shot."
             fi
             echo '```'
             cat "$RUNNER_TEMP/q4m-shadercheck.out"
@@ -437,14 +433,12 @@ jobs:
             cat "$RUNNER_TEMP/q4m-smoke.out"
             cat "$RUNNER_TEMP/q4m-shot.out"
             cat "$RUNNER_TEMP/q4m-release-check.out"
-            cat "$RUNNER_TEMP/q4n-firststart-build.out"
-            cat "$RUNNER_TEMP/q4n-firststart-handover.out"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q4-metal/ccache" ccache --show-stats
-      - name: Save Sparkle
+      - &save-sparkle
+        name: Save Sparkle
         if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -463,11 +457,63 @@ jobs:
           path: .ci-cache/q4-metal/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Let main reuse this result
-        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ needs.scope.outputs.proof }}-macos
+          name: ${{ needs.scope.outputs.proof }}-mac-engine
           path: LICENSING.md
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  mac-launcher:
+    needs: scope
+    if: needs.scope.outputs.mac-launcher == 'true'
+    name: q4mtl macOS arm64 launcher (Swift 6, renders, updates, handover)
+    runs-on: nomac
+    timeout-minutes: 15
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *sparkle
+      - name: Build Swift 6 launcher and verify renders and updates
+        run: |
+          zsh app/build.zsh --render "$RUNNER_TEMP/renders"
+          for image in "$RUNNER_TEMP"/renders/q4-*.png; do
+            size=$(sips -g pixelWidth -g pixelHeight "$image" | awk '/pixelWidth:|pixelHeight:/ {print $2}' | paste -sd x -)
+            test "$size" = 2200x1400
+          done
+          zsh app/test-updates.zsh
+          otool -L app/.build/FirstStart
+      - name: Run FirstStart handover suite
+        if: needs.scope.outputs.handover == 'true'
+        run: zsh app/test-handover.zsh
+      - *save-sparkle
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-mac-launcher
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  gate:
+    needs: [scope, docs, linux, launcher-bundle, mac-engine, mac-launcher]
+    if: always()
+    name: q4 gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Require every job this change needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B .github/scripts/ci-gate.py
