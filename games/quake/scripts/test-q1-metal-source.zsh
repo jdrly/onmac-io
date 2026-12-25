@@ -241,7 +241,7 @@ ok "release script and docs contain no stale template paths, tag refs, or publis
   grep -qF "Quake-Native-$version.dmg" "$repo/README.md" && grep -qF "(tag \`quake1-v$version\`)" "$repo/README.md" &&
   grep -qF "### 7. Quake Native $version release checklist" "$repo/docs/q1-metal.md" &&
   grep -qF "gh release create quake1-v$version " "$repo/docs/q1-metal.md" &&
-  grep -qF "quake-native/$version-dry-run/Quake-Native-$version.dmg" "$repo/../../.github/workflows/q1-metal.yml" &&
+  grep -qF "quake-native/$version-dry-run/Quake-Native-$version.dmg" "$repo/../../.depot/workflows/q1-metal.yml" &&
   ! grep -qF "—" "$repo/release/release-notes/$version.md" &&
   ! grep -qE "example/quake-native|app/scripts/check-appcast\.swift|releases/latest/download/appcast\.xml|releases/download/v\\\$version/|gh release|git push|git tag" "$repo/scripts/release/quake-native.zsh" &&
   ! grep -rnE "example/quake-native|tag \`v1\.0\.0" "$repo/README.md" "$repo/ART.md" "$repo/docs/q1-metal.md" "$repo/release/release-notes"

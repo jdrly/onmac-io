@@ -66,7 +66,7 @@ zsh scripts/test-q1-metal-verify.zsh
 zsh scripts/test-q1-ci.zsh
 ```
 
-Build and run headless engine and renderer checks (Linux `mtl_null` or macOS Metal; on Linux, install the dev libraries listed in `.github/workflows/q1-metal.yml`):
+Build and run headless engine and renderer checks (Linux `mtl_null` or macOS Metal; on Linux, install the dev libraries listed in `.depot/workflows/q1-metal.yml`):
 
 ```zsh
 zsh scripts/q1-metal.zsh fetch

@@ -2,20 +2,6 @@ name: QL Native (renderermtl)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - games/quake-live/**
-      - games/shared/**
-      - .github/workflows/ql-native.yml
-  pull_request:
-    branches:
-      - main
-    paths:
-      - games/quake-live/**
-      - games/shared/**
-      - .github/workflows/ql-native.yml
 
 concurrency:
   group: ql-native-${{ github.ref }}

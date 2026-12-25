@@ -2,20 +2,6 @@ name: Q4 Metal (q4mtl)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - games/quake4/**
-      - games/shared/**
-      - .github/workflows/q4-metal.yml
-  pull_request:
-    branches:
-      - main
-    paths:
-      - games/quake4/**
-      - games/shared/**
-      - .github/workflows/q4-metal.yml
 
 concurrency:
   group: q4-metal-${{ github.ref }}
