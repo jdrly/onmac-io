@@ -2,6 +2,13 @@ name: Q3 Native (q3-metal)
 
 on:
   workflow_dispatch:
+    inputs: &inputs
+      cold:
+        description: Ignore every cache
+        type: boolean
+        default: false
+  workflow_call:
+    inputs: *inputs
   push:
     branches:
       - main
@@ -46,10 +53,11 @@ jobs:
     outputs:
       proof: ${{ steps.diff.outputs.proof }}
       docs: ${{ steps.diff.outputs.docs }}
+      handover: ${{ steps.diff.outputs.handover }}
       linux: ${{ steps.diff.outputs.linux }}
-      arm64: ${{ steps.diff.outputs.arm64 }}
-      macos: ${{ steps.diff.outputs.macos }}
-      launcher: ${{ steps.diff.outputs.launcher }}
+      linux-arm64: ${{ steps.diff.outputs.linux-arm64 }}
+      mac-engine: ${{ steps.diff.outputs.mac-engine }}
+      mac-launcher: ${{ steps.diff.outputs.mac-launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
     steps:
@@ -93,7 +101,7 @@ jobs:
 
   linux:
     needs: scope
-    if: needs.scope.outputs.linux != 'false'
+    if: needs.scope.outputs.linux == 'true'
     name: q3-metal Linux x86_64 (null backend, fixture, JIT, bundle & release audits)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -121,6 +129,7 @@ jobs:
           echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &linux-deps-paths |
@@ -129,6 +138,7 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q3-metal/ccache
@@ -199,7 +209,7 @@ jobs:
 
   linux-arm64:
     needs: scope
-    if: needs.scope.outputs.arm64 != 'false'
+    if: needs.scope.outputs.linux-arm64 == 'true'
     name: q3-metal Linux aarch64 (QVM JIT parity & speedup)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
@@ -225,6 +235,7 @@ jobs:
           echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &linux-arm64-deps-paths |
@@ -233,6 +244,7 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q3-metal/ccache
@@ -279,35 +291,37 @@ jobs:
         if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ needs.scope.outputs.proof }}-arm64
+          name: ${{ needs.scope.outputs.proof }}-linux-arm64
           path: LICENSING.md
           if-no-files-found: error
           overwrite: true
           retention-days: 7
 
-  macos:
+  mac-engine:
     needs: scope
-    if: needs.scope.outputs.macos != 'false'
-    name: q3-metal macOS arm64 (Metal 3, mtlshadercheck, MAP_JIT, FirstStart & signed bundle)
+    if: needs.scope.outputs.mac-engine == 'true'
+    name: q3-metal macOS arm64 engine (Metal 3, mtlshadercheck, MAP_JIT & signed bundle)
     runs-on: nomac
     timeout-minutes: 30
-    env:
+    env: &mac-env
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
       Q3N_SWIFT6: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+      - &zshenv
+        name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Restore Sparkle
+      - &sparkle
+        name: Restore Sparkle
         id: sparkle
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - name: Probe macOS toolchain, xcrun metal, actool, and Metal GPU availability
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -369,7 +383,6 @@ jobs:
           }
           SH
       - name: Install pinned ccache and ensure cmake and ninja
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           mkdir "$RUNNER_TEMP/ccache"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
@@ -381,7 +394,6 @@ jobs:
             command -v "$tool" >/dev/null 2>&1 || brew install "$tool"
           done
       - name: Fingerprint build environment
-        if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
           {
@@ -400,7 +412,7 @@ jobs:
           echo "key=q3-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &macos-deps-paths |
@@ -409,40 +421,29 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q3-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q3-metal/ccache" ccache --zero-stats
       - name: Fetch pinned Quake3e + ioq3 + SDL3
-        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/q3-native.zsh fetch
-      - name: Build and render FirstStart SwiftUI onboarding launcher (Swift 6, zero warnings), build dedicated server, fixture, static SDL3 + single static quake3e.aarch64 client + q3mtl.metallib, and run bundle tests
-        env:
-          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
+      - name: Build FirstStart, dedicated server, fixture, static SDL3 + single static quake3e.aarch64 client + q3mtl.metallib, and run bundle tests
         run: |
           source ../shared/scripts/ci-jobs.sh
-          launcher() {
-            zsh app/build.zsh --render "$RUNNER_TEMP/q3-firststart-renders" | tee "$RUNNER_TEMP/q3-firststart-build.out"
-            if grep -F 'warning:' app/.build/swiftc.log; then exit 1; fi
-          }
           engine() {
             zsh scripts/q3-native.zsh build-ded
             zsh scripts/q3-native.zsh build
             zsh scripts/q3-native.zsh fixture
           }
-          start launcher launcher
-          if [[ $LAUNCHER_ONLY != true ]]; then
-            start engine engine
-            start bundle-test zsh scripts/test-q3-native-bundle.zsh --darwin
-          fi
+          start launcher zsh app/build.zsh
+          start engine engine
+          start bundle-test zsh scripts/test-q3-native-bundle.zsh --darwin
           finish
       - name: Run Hardened Runtime MAP_JIT test
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           zsh scripts/q3-native.zsh jit-test | tee "$RUNNER_TEMP/q3-jit-darwin.out"
           {
@@ -451,51 +452,34 @@ jobs:
             cat "$RUNNER_TEMP/q3-jit-darwin.out"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Run handover suite, q3mtl shim, 75-variant shader manifest, renderermtl drift and mtlshadercheck checks, off-screen 2D UI/console shot, 3D feature-check, 20x vid_restart, and defaults-check, and assemble bundles with the Liquid Glass AppIcon
-        env:
-          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
+      - name: Run q3mtl shim, 75-variant shader manifest, renderermtl drift and mtlshadercheck checks, off-screen 2D UI/console shot, 3D feature-check, 20x vid_restart, and defaults-check, and assemble bundles with the Liquid Glass AppIcon
         run: |
           source ../shared/scripts/ci-jobs.sh
-          handover() {
-            zsh app/test-handover.zsh | tee "$RUNNER_TEMP/q3-firststart-handover.out"
+          source "$RUNNER_TEMP/metal.sh"
+          shadercheck() {
+            make -C q3mtl/tools check \
+              OUT_DIR="$PWD/work/q3-native/tools" \
+              METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib" \
+              | tee "$RUNNER_TEMP/q3-mtlshadercheck.out"
           }
-          start handover handover
-          if [[ $LAUNCHER_ONLY != true ]]; then
-            source "$RUNNER_TEMP/metal.sh"
-            shadercheck() {
-              make -C q3mtl/tools check \
-                OUT_DIR="$PWD/work/q3-native/tools" \
-                METALLIB="$PWD/work/q3-native/build/release-darwin-aarch64/q3mtl.metallib" \
-                | tee "$RUNNER_TEMP/q3-mtlshadercheck.out"
-            }
-            probe() { Q3N_PROBE_DIR="$RUNNER_TEMP/q3n/$1" "${@:2}" | tee "$RUNNER_TEMP/q3-$1.out"; }
-            features() {
-              metal_check feature-check "$RUNNER_TEMP/q3-features.out" \
-                "$RUNNER_TEMP"/q3n/features/logs/q3-native-feature-{core,wire,singlepass,fallback}.log -- \
-                env Q3N_PROBE_DIR="$RUNNER_TEMP/q3n/features" zsh scripts/q3-native.zsh feature-check
-            }
-            start restart probe restart zsh scripts/q3-native.zsh restart-test
-            start defaults probe defaults zsh scripts/q3-native.zsh defaults-check
-            start shot probe shot zsh scripts/q3-native.zsh shot
-            start features features
-            export Q3N_FIRSTSTART="$PWD/app/.build"
-            start bundle probe bundle zsh scripts/q3-native.zsh bundle
-            start bundle-shared probe bundle-shared env Q3N_BUNDLE=shared Q3N_APP="$RUNNER_TEMP/shared-bundle/Quake3Native.app" zsh scripts/q3-native.zsh bundle
-            start shim zsh scripts/check-q3mtl-shim.zsh
-            start shaders zsh scripts/check-q3mtl-shaders.zsh
-            start drift zsh scripts/check-q3mtl-drift.zsh
-            start shadercheck shadercheck
-          fi
+          probe() { Q3N_PROBE_DIR="$RUNNER_TEMP/q3n/$1" "${@:2}" | tee "$RUNNER_TEMP/q3-$1.out"; }
+          features() {
+            metal_check feature-check "$RUNNER_TEMP/q3-features.out" \
+              "$RUNNER_TEMP"/q3n/features/logs/q3-native-feature-{core,wire,singlepass,fallback}.log -- \
+              env Q3N_PROBE_DIR="$RUNNER_TEMP/q3n/features" zsh scripts/q3-native.zsh feature-check
+          }
+          start restart probe restart zsh scripts/q3-native.zsh restart-test
+          start defaults probe defaults zsh scripts/q3-native.zsh defaults-check
+          start shot probe shot zsh scripts/q3-native.zsh shot
+          start features features
+          export Q3N_FIRSTSTART="$PWD/app/.build"
+          start bundle probe bundle zsh scripts/q3-native.zsh bundle
+          start bundle-shared probe bundle-shared env Q3N_BUNDLE=shared Q3N_APP="$RUNNER_TEMP/shared-bundle/Quake3Native.app" zsh scripts/q3-native.zsh bundle
+          start shim zsh scripts/check-q3mtl-shim.zsh
+          start shaders zsh scripts/check-q3mtl-shaders.zsh
+          start drift zsh scripts/check-q3mtl-drift.zsh
+          start shadercheck shadercheck
           finish
-          {
-            echo "### FirstStart SwiftUI onboarding build, renders & handover tests"
-            echo '```'
-            cat "$RUNNER_TEMP/q3-firststart-build.out"
-            cat "$RUNNER_TEMP/q3-firststart-handover.out"
-            ls -1 "$RUNNER_TEMP/q3-firststart-renders"/*.png
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          [[ $LAUNCHER_ONLY != true ]] || exit 0
           {
             echo "### Prebuilt q3mtl.metallib & mtlshadercheck"
             echo '```'
@@ -513,7 +497,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Verify the bundles' codesign, AppIcon, and allow-jit-only entitlements
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           shared_app="$RUNNER_TEMP/shared-bundle/Quake3Native.app"
           codesign --verify --deep --strict work/q3-native/Quake3Native.app
@@ -625,9 +608,9 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/q3-metal/ccache" ccache --show-stats
-      - name: Save Sparkle
+      - &save-sparkle
+        name: Save Sparkle
         if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -646,11 +629,65 @@ jobs:
           path: .ci-cache/q3-metal/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Let main reuse this result
-        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ needs.scope.outputs.proof }}-macos
+          name: ${{ needs.scope.outputs.proof }}-mac-engine
           path: LICENSING.md
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  mac-launcher:
+    needs: scope
+    if: needs.scope.outputs.mac-launcher == 'true'
+    name: q3-metal macOS arm64 launcher (Swift 6, renders, handover)
+    runs-on: nomac
+    timeout-minutes: 15
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *sparkle
+      - name: Build and render FirstStart SwiftUI onboarding launcher (Swift 6, zero warnings)
+        run: |
+          zsh app/build.zsh --render "$RUNNER_TEMP/q3-firststart-renders" | tee "$RUNNER_TEMP/q3-firststart-build.out"
+          if grep -F 'warning:' app/.build/swiftc.log; then exit 1; fi
+          {
+            echo "### FirstStart SwiftUI onboarding build and renders"
+            echo '```'
+            cat "$RUNNER_TEMP/q3-firststart-build.out"
+            ls -1 "$RUNNER_TEMP/q3-firststart-renders"/*.png
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run FirstStart handover suite
+        if: needs.scope.outputs.handover == 'true'
+        run: zsh app/test-handover.zsh
+      - *save-sparkle
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-mac-launcher
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  gate:
+    needs: [scope, docs, linux, linux-arm64, mac-engine, mac-launcher]
+    if: always()
+    name: q3 gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Require every job this change needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B .github/scripts/ci-gate.py

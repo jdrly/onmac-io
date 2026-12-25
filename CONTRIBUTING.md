@@ -63,6 +63,19 @@ Requires an Apple Silicon Mac (macOS 15.0+), Xcode with the Metal toolchain, Git
 
 See each game's `README.md` for full prerequisites, depot import commands, and verification steps.
 
+### CI
+
+[`ci-scope.py`](.github/scripts/ci-scope.py) picks the jobs a change needs. The `gate` job of each game passes only when every picked job passed.
+
+| Tier | What runs |
+|---|---|
+| Pull request | Linux checks and the engine or launcher jobs of the parts you touched. Kit-only changes build and render each launcher and leave the handover suites to `main`. |
+| `main` | The full suite of every game with a changed engine, including the Quake release checks, except jobs that already passed on the same tree in the pull request. |
+| Nightly | `nightly.yml` runs everything without caches, unless that commit already passed. |
+| Release | Run `gh workflow run nightly.yml` and wait for it to pass on the commit you release. |
+
+Changes to `games/quake/scripts/q1-metal.zsh`, `games/quake/release/` or `games/shared/applauncher/` run the Quake release checks before the merge. Add the `ci:full` label to run everything on any pull request, then push or re-run the workflows.
+
 ## Licensing
 
 Directories in this monorepo use distinct licenses. Contributions must match the license of the modified path. See [`LICENSING.md`](LICENSING.md) for the full component table, third-party notices, and trademark disclaimers:

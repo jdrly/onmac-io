@@ -2,6 +2,13 @@ name: QL Native (renderermtl)
 
 on:
   workflow_dispatch:
+    inputs: &inputs
+      cold:
+        description: Ignore every cache
+        type: boolean
+        default: false
+  workflow_call:
+    inputs: *inputs
   push:
     branches:
       - main
@@ -44,9 +51,10 @@ jobs:
     outputs:
       proof: ${{ steps.diff.outputs.proof }}
       docs: ${{ steps.diff.outputs.docs }}
+      handover: ${{ steps.diff.outputs.handover }}
       linux: ${{ steps.diff.outputs.linux }}
-      macos: ${{ steps.diff.outputs.macos }}
-      launcher: ${{ steps.diff.outputs.launcher }}
+      mac-engine: ${{ steps.diff.outputs.mac-engine }}
+      mac-launcher: ${{ steps.diff.outputs.mac-launcher }}
       inputs: ${{ steps.keys.outputs.inputs }}
       renderer: ${{ steps.keys.outputs.renderer }}
     steps:
@@ -89,7 +97,7 @@ jobs:
 
   linux:
     needs: scope
-    if: needs.scope.outputs.linux != 'false'
+    if: needs.scope.outputs.linux == 'true'
     name: renderermtl Linux (null backend + audits)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -115,6 +123,7 @@ jobs:
           echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &linux-deps-paths |
@@ -123,6 +132,7 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/ql-on-mac/ccache
@@ -189,28 +199,30 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  macos:
+  mac-engine:
     needs: scope
-    if: needs.scope.outputs.macos != 'false'
-    name: renderermtl macOS arm64 (metalarm64.dylib + audits)
+    if: needs.scope.outputs.mac-engine == 'true'
+    name: renderermtl macOS arm64 engine (metalarm64.dylib, Metal probes, bundle audits)
     runs-on: nomac
     timeout-minutes: 25
-    env:
+    env: &mac-env
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+      - &zshenv
+        name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Restore Sparkle
+      - &sparkle
+        name: Restore Sparkle
         id: sparkle
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
       - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -267,7 +279,6 @@ jobs:
           }
           SH
       - name: Install pinned ccache and ensure cmake and ninja
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           mkdir "$RUNNER_TEMP/ccache"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
@@ -279,7 +290,6 @@ jobs:
             command -v "$tool" >/dev/null 2>&1 || brew install "$tool"
           done
       - name: Fingerprint build environment
-        if: needs.scope.outputs.launcher != 'true'
         id: build
         run: |
           {
@@ -298,7 +308,7 @@ jobs:
           echo "key=ql-on-mac-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}-${{ needs.scope.outputs.inputs }}" | tee -a "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &macos-deps-paths |
@@ -307,130 +317,52 @@ jobs:
           key: deps-${{ steps.build.outputs.key }}
       - name: Restore compiler outputs
         id: ccache
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: .ci-cache/ql-on-mac/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/ql-on-mac/ccache" ccache --zero-stats
       - name: Fetch pinned ioquakezero and SDL3
-        if: needs.scope.outputs.launcher != 'true'
         run: zsh scripts/ql-native.zsh fetch
-      - name: Build and render FirstStart SwiftUI onboarding, build SDL3 + ioquakezero (USE_METAL=1, arm64), and run bundle packaging & zero-Wine data discovery sandbox tests
-        env:
-          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
+      - name: Build FirstStart, SDL3 + ioquakezero (USE_METAL=1, arm64), and run bundle packaging & zero-Wine data discovery sandbox tests
         run: |
           source ../shared/scripts/ci-jobs.sh
-          launcher() {
-            zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" 2>&1 | tee "$RUNNER_TEMP/firststart-build.out"
-            if grep -F 'warning:' "$RUNNER_TEMP/firststart-build.out"; then exit 1; fi
-          }
-          start launcher launcher
-          if [[ $LAUNCHER_ONLY != true ]]; then
-            QLN_FIRSTSTART=0 start build zsh scripts/ql-native.zsh build
-            start bundle-test zsh scripts/test-ql-native-bundle.zsh --darwin
-          fi
+          start launcher zsh app/build.zsh
+          QLN_FIRSTSTART=0 start build zsh scripts/ql-native.zsh build
+          start bundle-test zsh scripts/test-ql-native-bundle.zsh --darwin
           finish
       - name: I verify incremental renderer API rebuilds, the signed QuakeLive.app with FirstStart, and 4K offscreen startup with dummy SDL
-        if: needs.scope.outputs.launcher != 'true'
         env:
           QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
         run: zsh scripts/test-ql-native-offscreen.zsh
-      - name: Verify FirstStart handover, drive ql-native watcher + Steam prompt, verify the mtl_vk.h shim, 81-variant MSL shader manifest and renderermtl.metallib, stage the shared bundle, and run off-screen 2D, 3D world, feature, and 20x vid_restart checks under Metal validation
-        env:
-          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
+      - name: Verify the mtl_vk.h shim, 81-variant MSL shader manifest and renderermtl.metallib, stage the shared bundle, and run off-screen 2D, 3D world, feature, and 20x vid_restart checks under Metal validation
         run: |
           source ../shared/scripts/ci-jobs.sh
-          handover() {
-            zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
-            qln_box="$RUNNER_TEMP/qln-drive"
-            rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
-            cat >"$qln_box/launcher" <<'LAUNCH'
-          #!/bin/sh
-          echo "APPLAUNCHER_PLAY=$APPLAUNCHER_PLAY" >"$QLN_HANDED"
-          LAUNCH
-            chmod +x "$qln_box/launcher"
-            cat >"$qln_box/script" <<'SCRIPT'
-          #!/bin/zsh
-          case "${1:-}" in
-            source)
-              chosen=$(cat "$QLN_DRIVE_BOX/chosen" 2>/dev/null || true)
-              print -r -- "ready=$([[ -n "$chosen" ]] && print 1 || print 0)"
-              print -r -- "source=$chosen"
-              print -r -- "depot=$([[ -f "$QLN_STEAM_DEPOT/baseq3/pak00.pk3" && -f "$QLN_STEAM_DEPOT/baseq3/bin.pk3" ]] && print found || print absent)"
-              print -r -- "depot_dir=$QLN_STEAM_DEPOT"
-              print -r -- "steam=absent"
-              print -r -- "folder_state=none"
-              print -r -- "busy=" ;;
-            use)
-              [[ "${2:-}" == depot && -f "$QLN_STEAM_DEPOT/baseq3/pak00.pk3" ]] || exit 1
-              shift 2
-              no_web=0; no_bin=0
-              for a in "$@"; do
-                case "$a" in
-                  --no-webpak) no_web=1 ;;
-                  --no-binpk3) no_bin=1 ;;
-                  *) exit 1 ;;
-                esac
-              done
-              (( no_bin )) || [[ -f "$QLN_STEAM_DEPOT/baseq3/bin.pk3" ]] || exit 1
-              (( no_web )) || [[ -f "$QLN_STEAM_DEPOT/web.pak" ]] || exit 1
-              print -r -- depot >"$QLN_DRIVE_BOX/chosen"
-              print -r -- "[ql-native] cloned depot" ;;
-          esac
-          SCRIPT
-            chmod +x "$qln_box/script"
-            FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1 \
-              QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
-              FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
-              QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
-              app/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
-            QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" \
-              QLN_HANDED="$qln_box/handed" APPLAUNCHER_EXECUTABLE="$qln_box/launcher" \
-              FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
-              QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
-              app/.build/FirstStart --drive steam-prompt
-            grep -qx "APPLAUNCHER_PLAY=1" "$qln_box/handed"
+          source "$RUNNER_TEMP/metal.sh"
+          shadercheck() {
+            make -C renderermtl/tools check \
+              OUT_DIR="$PWD/work/ql-native/tools" \
+              METALLIB="$PWD/work/ql-native/QuakeLive.app/Contents/Resources/renderermtl.metallib" \
+              | tee "$RUNNER_TEMP/mtlshadercheck.out"
           }
-          start handover handover
-          if [[ $LAUNCHER_ONLY != true ]]; then
-            source "$RUNNER_TEMP/metal.sh"
-            shadercheck() {
-              make -C renderermtl/tools check \
-                OUT_DIR="$PWD/work/ql-native/tools" \
-                METALLIB="$PWD/work/ql-native/QuakeLive.app/Contents/Resources/renderermtl.metallib" \
-                | tee "$RUNNER_TEMP/mtlshadercheck.out"
-            }
-            probe() { QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}" | tee "$RUNNER_TEMP/ql-native-$1.out"; }
-            metal_probe() {
-              metal_check "$1" "$RUNNER_TEMP/ql-native-$1.out" "$RUNNER_TEMP/qln/$1/logs/ql-native.log" -- \
-                env QLN_SYNTHETIC=1 QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}"
-            }
-            start features metal_probe features feature-check qlm_box ffa
-            start shot-3d metal_probe shot-3d shot qlm_box ffa
-            start shot probe shot shot
-            start restart probe restart restart-test
-            QLN_BUNDLE=shared QLN_FIRSTSTART="$PWD/app/.build" QLN_APP="$RUNNER_TEMP/shared-bundle/QuakeLive.app" \
-              start shared-bundle probe shared-bundle install
-            start shim zsh scripts/check-mtl-shim.zsh
-            start shaders zsh scripts/check-mtl-shaders.zsh
-            start shadercheck shadercheck
-          fi
+          probe() { QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}" | tee "$RUNNER_TEMP/ql-native-$1.out"; }
+          metal_probe() {
+            metal_check "$1" "$RUNNER_TEMP/ql-native-$1.out" "$RUNNER_TEMP/qln/$1/logs/ql-native.log" -- \
+              env QLN_SYNTHETIC=1 QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}"
+          }
+          start features metal_probe features feature-check qlm_box ffa
+          start shot-3d metal_probe shot-3d shot qlm_box ffa
+          start shot probe shot shot
+          start restart probe restart restart-test
+          QLN_BUNDLE=shared QLN_FIRSTSTART="$PWD/app/.build" QLN_APP="$RUNNER_TEMP/shared-bundle/QuakeLive.app" \
+            start shared-bundle probe shared-bundle install
+          start shim zsh scripts/check-mtl-shim.zsh
+          start shaders zsh scripts/check-mtl-shaders.zsh
+          start shadercheck shadercheck
           finish
-          {
-            echo "### FirstStart SwiftUI onboarding build, renders & drives"
-            echo '```'
-            cat "$RUNNER_TEMP/firststart-build.out"
-            cat "$RUNNER_TEMP/firststart-handover.out"
-            cat "$RUNNER_TEMP/qln-drive-watch.out"
-            echo "qln-drive steam-prompt + Continue Offline handover: OK"
-            ls -1 "$RUNNER_TEMP/firststart-renders"/qln-*.png
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          [[ $LAUNCHER_ONLY != true ]] || exit 0
           {
             echo "### Prebuilt renderermtl.metallib & mtlshadercheck"
             echo '```'
@@ -445,7 +377,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Explicit Darwin binary, bundle, codesign, and shared-bundle zero-leakage audit
-        if: needs.scope.outputs.launcher != 'true'
         run: |
           bin="work/ql-native/QuakeLive.app/Contents/MacOS"
           shared_app="$RUNNER_TEMP/shared-bundle/QuakeLive.app"
@@ -540,9 +471,9 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Report compiler cache hits
-        if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/ql-on-mac/ccache" ccache --show-stats
-      - name: Save Sparkle
+      - &save-sparkle
+        name: Save Sparkle
         if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -561,11 +492,114 @@ jobs:
           path: .ci-cache/ql-on-mac/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Let main reuse this result
-        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ needs.scope.outputs.proof }}-macos
+          name: ${{ needs.scope.outputs.proof }}-mac-engine
           path: LICENSING.md
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  mac-launcher:
+    needs: scope
+    if: needs.scope.outputs.mac-launcher == 'true'
+    name: renderermtl macOS arm64 launcher (Swift 6, renders, handover)
+    runs-on: nomac
+    timeout-minutes: 15
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *sparkle
+      - name: Build and render FirstStart SwiftUI onboarding (zero warnings)
+        run: |
+          zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" 2>&1 | tee "$RUNNER_TEMP/firststart-build.out"
+          if grep -F 'warning:' "$RUNNER_TEMP/firststart-build.out"; then exit 1; fi
+          {
+            echo "### FirstStart SwiftUI onboarding build and renders"
+            echo '```'
+            cat "$RUNNER_TEMP/firststart-build.out"
+            ls -1 "$RUNNER_TEMP/firststart-renders"/qln-*.png
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify FirstStart handover and drive ql-native watcher + Steam prompt
+        if: needs.scope.outputs.handover == 'true'
+        run: |
+          zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
+          qln_box="$RUNNER_TEMP/qln-drive"
+          rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
+          cat >"$qln_box/launcher" <<'LAUNCH'
+          #!/bin/sh
+          echo "APPLAUNCHER_PLAY=$APPLAUNCHER_PLAY" >"$QLN_HANDED"
+          LAUNCH
+          chmod +x "$qln_box/launcher"
+          cat >"$qln_box/script" <<'SCRIPT'
+          #!/bin/zsh
+          case "${1:-}" in
+            source)
+              chosen=$(cat "$QLN_DRIVE_BOX/chosen" 2>/dev/null || true)
+              print -r -- "ready=$([[ -n "$chosen" ]] && print 1 || print 0)"
+              print -r -- "source=$chosen"
+              print -r -- "depot=$([[ -f "$QLN_STEAM_DEPOT/baseq3/pak00.pk3" && -f "$QLN_STEAM_DEPOT/baseq3/bin.pk3" ]] && print found || print absent)"
+              print -r -- "depot_dir=$QLN_STEAM_DEPOT"
+              print -r -- "steam=absent"
+              print -r -- "folder_state=none"
+              print -r -- "busy=" ;;
+            use)
+              [[ "${2:-}" == depot && -f "$QLN_STEAM_DEPOT/baseq3/pak00.pk3" ]] || exit 1
+              shift 2
+              no_web=0; no_bin=0
+              for a in "$@"; do
+                case "$a" in
+                  --no-webpak) no_web=1 ;;
+                  --no-binpk3) no_bin=1 ;;
+                  *) exit 1 ;;
+                esac
+              done
+              (( no_bin )) || [[ -f "$QLN_STEAM_DEPOT/baseq3/bin.pk3" ]] || exit 1
+              (( no_web )) || [[ -f "$QLN_STEAM_DEPOT/web.pak" ]] || exit 1
+              print -r -- depot >"$QLN_DRIVE_BOX/chosen"
+              print -r -- "[ql-native] cloned depot" ;;
+          esac
+          SCRIPT
+          chmod +x "$qln_box/script"
+          FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1 \
+            QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
+            FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
+            QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
+            app/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
+          QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" \
+            QLN_HANDED="$qln_box/handed" APPLAUNCHER_EXECUTABLE="$qln_box/launcher" \
+            FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
+            QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
+            app/.build/FirstStart --drive steam-prompt
+          grep -qx "APPLAUNCHER_PLAY=1" "$qln_box/handed"
+      - *save-sparkle
+      - name: Let main reuse this result
+        if: needs.scope.outputs.proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-mac-launcher
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  gate:
+    needs: [scope, docs, linux, mac-engine, mac-launcher]
+    if: always()
+    name: ql gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Require every job this change needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B .github/scripts/ci-gate.py

@@ -10,54 +10,110 @@ mkdir -p "$ci" "$box/shared/scripts"
 cp "$here"/{q1-ci.sh,q1-ci-probes.txt} "$ci"
 cp "$here/../../shared/scripts/ci-jobs.sh" "$box/shared/scripts"
 q1=(bash "$ci/q1-ci.sh")
-export RUNNER_TEMP=$box
+mkdir "$box/tools"
+print '#!/bin/sh
+[ "$GITHUB_JOB" = linux ] && set -- "$1" Linux x86_64 || set -- "$1" Darwin arm64
+[ "$1" = -s ] && echo "$2" || echo "$3"' >"$box/tools/uname"
+chmod +x "$box/tools/uname"
+path=("$box/tools" $path)
+export RUNNER_TEMP=$box GITHUB_SHA=${(l:40::a:):-} GITHUB_JOB=linux
 unset CI_JOB
+lanes=(linux mac-ezquake mac-ironwail mac-launcher mac-release)
+records=$box/records
 
 record() {
-  rm -f "$box/q1-probes"
-  awk -v on=$1 -v engine=${2%%-*} -v kit=$3 '$2 == on && ($3 == "always" || $3 == "kit" && kit != "false" ||
-    $3 != "kit" && engine != "launcher" && (engine !~ /^(ironwail|ezquake|release)$/ || index("," $3 ",", "," engine ","))) { print $4 }' \
-    "$ci/q1-ci-probes.txt" | while read -r probe; do "${q1[@]}" pass $probe 3; done
+  local lane probe platform
+  rm -rf "$records"
+  for lane probe in $@; do
+    mkdir -p "$records/q1-probes-$lane"
+    platform=Darwin-arm64
+    [[ $lane != linux ]] || platform=Linux-x86_64
+    print -r -- "$GITHUB_SHA $platform $lane $probe 3" >>"$records/q1-probes-$lane/q1-probes"
+  done
 }
-missing() {
-  ! out=$("${q1[@]}" gate $2 "$3" "$4" 2>&1) || fail "gate passed without $1"
-  [[ $out == *"missing expected probes:"*" $1"* ]] || fail "$out"
+gate() { "${q1[@]}" gate "$1" "$2" "$3" "$records"; }
+passes() { gate "$@" >"$box/summary" 2>&1 || fail "$scope: $(<"$box/summary")"; }
+refuses() {
+  local says=$1
+  shift
+  ! out=$(gate "$@" 2>&1) || fail "the gate passed, wanted: $says"
+  [[ $out == *"$says"* ]] || fail "wanted $says, got: $out"
 }
+rows() { awk -v tokens="$1" '{ n = split($3, all, ","); for (i = 1; i <= n; i++) if (index(" " tokens " ", " " all[i] " ")) { print $2, $4; next } }' "$ci/q1-ci-probes.txt"; }
 
-for run in linux:{full,ironwail,ezquake,release,}:false linux:: macos:{full,ironwail,ezquake,release,launcher}:false \
-  macos:{full,ironwail,launcher}-kit:true macos::; do
-  IFS=: read -r platform scope kit <<<$run
-  record $platform "$scope" "$kit"
-  "${q1[@]}" gate $platform "$scope" "$kit" >"$box/summary"
-  ! grep -q missing "$box/summary" || fail "complete $run run reported a gap"
-  for probe in ${(f)"$(cut -d' ' -f1 "$box/q1-probes")"}; do
-    grep -v "^$probe " "$box/q1-probes" >"$box/partial" || true
-    cp "$box/q1-probes" "$box/all"
-    mv "$box/partial" "$box/q1-probes"
-    missing $probe $platform "$scope" "$kit"
-    mv "$box/all" "$box/q1-probes"
+every="ironwail ezquake release launcher handover"
+for scope kit tokens in \
+  full false $every full-kit true "$every kit" "" "" "$every kit" unknown false $every \
+  ironwail false ironwail ezquake false ezquake engines false "ironwail ezquake" \
+  release false "release launcher handover" release-kit true "release launcher handover kit" \
+  launcher false "launcher handover" launcher-kit true "launcher handover kit" renders-kit true "launcher kit" \
+  ironwail-launcher false "ironwail launcher handover" ezquake-renders-kit true "ezquake launcher kit"; do
+  wanted=(${(f)"$(rows $tokens)"})
+  record ${=wanted}
+  passes "$scope" "$kit" ""
+  [[ $(grep -c '| 3 |$' "$box/summary") == $#wanted ]] || fail "$scope: $(<"$box/summary")"
+  [[ $scope == full-kit ]] || continue
+  for row in $wanted; do
+    lane=${row% *} probe=${row#* }
+    file=$records/q1-probes-$lane/q1-probes
+    cp "$file" "$box/kept"
+    grep -v " $probe 3$" "$box/kept" >"$file" || true
+    refuses "exactly one result for each of: $lane/$probe" "$scope" "$kit" ""
+    cp "$box/kept" "$file"
   done
 done
 
-record macos launcher-kit true
-missing metal-device macos full-kit true
-record macos launcher false
-missing kit-releases macos launcher-kit true
-missing kit-releases macos launcher ""
-for engine other in ironwail qw-build ezquake iw-world release iw-world; do
-  record macos $engine false
-  "${q1[@]}" gate macos $engine false >"$box/summary"
-  ! grep -q "| $other |" "$box/summary" || fail "$engine expects $other"
-  missing $other macos full false
-  missing $other macos "" false
-  missing $other macos unknown false
+for scope in docs none; do
+  rm -rf "$records"
+  mkdir "$records"
+  passes $scope false ""
 done
-record macos full true
-! "${q1[@]}" pass iw-scene 3 2>/dev/null || fail "accepted an undeclared probe"
-print "M1 macos ironwail iw-scene iw one scene" >>"$ci/q1-ci-probes.txt"
-missing iw-scene macos full true
-"${q1[@]}" pass iw-scene 3
-[[ $("${q1[@]}" gate macos full true) == *"| M1 | iw-scene | one scene | 3 |"* ]] || fail "the gate hides a probe's label"
+for engine tokens other in ironwail ironwail mac-ezquake/qw-build ezquake ezquake mac-ironwail/iw-world \
+  release "release launcher handover" mac-ironwail/iw-world engines "ironwail ezquake" mac-release/upgrade; do
+  record ${=${(f)"$(rows $tokens)"}}
+  passes $engine false ""
+  ! grep -q "| ${other%/*} | ${other#*/} |" "$box/summary" || fail "$engine expects $other"
+  refuses " $other" full false ""
+done
+record ${=${(f)"$(rows launcher)"}}
+passes renders false ""
+refuses "mac-launcher/handover" launcher false ""
+refuses "mac-launcher/kit-releases" renders-kit true ""
+
+wanted=(${(f)"$(rows $every)"})
+for lane in $lanes; do
+  record ${=${wanted:#$lane *}}
+  refuses "exactly one result for each of: $lane/" full false ""
+  passes full false $lane
+done
+record ${=wanted}
+refuses "unexpected result: $GITHUB_SHA Darwin-arm64 mac-launcher" full false mac-launcher
+file=$records/q1-probes-mac-release/q1-probes
+cp "$file" "$box/kept"
+sed "s/^$GITHUB_SHA/${(l:40::b:):-}/" "$box/kept" >"$file"
+refuses "exactly one result for each of: mac-release/" full false ""
+sed "s/Darwin-arm64/Linux-x86_64/" "$box/kept" >"$file"
+refuses "exactly one result for each of: mac-release/" full false ""
+sed -n 1p "$box/kept" | cat "$box/kept" - >"$file"
+refuses "exactly one result for each of: mac-release/" full false ""
+{ cat "$box/kept"; print "$GITHUB_SHA Darwin-arm64 mac-release iw-scene 3" } >"$file"
+refuses "unexpected result: $GITHUB_SHA Darwin-arm64 mac-release iw-scene" full false ""
+rm -rf "$records"
+for lane in $lanes; do
+  mkdir -p "$records/$lane"
+  for row in ${(M)wanted:#$lane *}; do GITHUB_JOB=$lane "${q1[@]}" pass ${row#* } 3; done
+  mv "$box/q1-probes" "$records/$lane"
+done
+passes full false ""
+for lane probe in mac-ironwail iw-scene linux qw-staging nothing tools; do
+  ! GITHUB_JOB=$lane "${q1[@]}" pass $probe 3 2>/dev/null || fail "accepted the undeclared probe $probe in $lane"
+done
+print "M1 mac-ironwail ironwail iw-scene iw one scene" >>"$ci/q1-ci-probes.txt"
+record ${=wanted}
+refuses "exactly one result for each of: mac-ironwail/iw-scene" full false ""
+record ${=wanted} mac-ironwail iw-scene
+passes full false ""
+grep -qF "| M1 | mac-ironwail | iw-scene | one scene | 3 |" "$box/summary" || fail "the gate hides a probe's label"
 
 cat >"$ci/iw-metal.zsh" <<'PROBE'
 print -r -- "iw-$1" >>"$RUNNER_TEMP/ran"
@@ -76,30 +132,33 @@ for probe in source shaders bundle ab; do
 print -r -- "qw-$name" >>"$RUNNER_TEMP/ran"' >"$ci/test-q1-metal-$probe.zsh"
 done
 export BROKEN=none Q1M_SHADER_VALIDATION=0
-for run in {linux,macos}" "{setup,iw,qw,offscreen}; do
-  platform=${run% *} group=${run#* }
+for run in linux" "{setup,iw,qw,offscreen} "mac-ezquake "{qw,offscreen} "mac-ironwail "{setup,iw} "mac-release qw"; do
+  export GITHUB_JOB=${run% *}
+  group=${run#* }
   rm -f "$box/ran" "$box/q1-probes"
-  "${q1[@]}" run $platform full $group </dev/null >"$box/out"
-  wanted=$(awk -v on=$platform -v group=$group '$2 == on && $5 == group { print $4 }' "$ci/q1-ci-probes.txt" | sort)
-  [[ -n $wanted && $(sort "$box/ran") == "$wanted" && $(cut -d' ' -f1 "$box/q1-probes" | sort) == "$wanted" ]] || fail "$run ran other probes: $(<"$box/out")"
+  "${q1[@]}" run full $group </dev/null >"$box/out"
+  wanted=$(awk -v on=$GITHUB_JOB -v group=$group '$2 == on && $5 == group { print $4 }' "$ci/q1-ci-probes.txt" | sort)
+  [[ -n $wanted && $(sort "$box/ran") == "$wanted" && $(cut -d' ' -f4 "$box/q1-probes" | sort) == "$wanted" ]] || fail "$run ran other probes: $(<"$box/out")"
   [[ $group == setup || $(sed -n 's/^::group::\(.*\): exit 0 .*/\1/p' "$box/out" | sort) == "$wanted" ]] || fail "$run did not print every log: $(<"$box/out")"
 done
 rm -f "$box/ran" "$box/q1-probes"
-! out=$(BROKEN=iw-audit "${q1[@]}" run macos full iw 2>&1 </dev/null) || fail "a failed probe passed"
+export GITHUB_JOB=mac-ironwail
+! out=$(BROKEN=iw-audit "${q1[@]}" run full iw 2>&1 </dev/null) || fail "a failed probe passed"
 [[ $out == *"::error::failed jobs: iw-audit" ]] || fail "$out"
-[[ $(sort "$box/q1-probes" | cut -d' ' -f1) == "$(grep -vx iw-audit "$box/ran" | sort)" ]] || fail "a failed probe hid another result"
+[[ $(cut -d' ' -f4 "$box/q1-probes" | sort) == "$(grep -vx iw-audit "$box/ran" | sort)" ]] || fail "a failed probe hid another result"
 rm -f "$box/ran" "$box/q1-probes"
-! BROKEN=iw-source "${q1[@]}" run linux full setup >/dev/null 2>&1 </dev/null || fail "a failed fetch passed"
+! GITHUB_JOB=linux BROKEN=iw-source "${q1[@]}" run full setup >/dev/null 2>&1 </dev/null || fail "a failed fetch passed"
 [[ $(<"$box/ran") == iw-source && ! -e "$box/q1-probes" ]] || fail "a failed fetch did not stop the build"
 rm -f "$box/ran" "$box/q1-probes"
-for group in setup iw qw offscreen; do "${q1[@]}" run macos ironwail $group </dev/null >"$box/out"; done
-[[ $(sort "$box/ran") == "$(awk '$2 == "macos" && $5 != "-" && $4 ~ /^iw-/ { print $4 }' "$ci/q1-ci-probes.txt" | sort)" ]] || fail "an Ironwail run started other probes: $(<"$box/ran")"
+for lane group in mac-ironwail setup mac-ironwail iw mac-ezquake qw mac-ezquake offscreen mac-release qw; do GITHUB_JOB=$lane "${q1[@]}" run ironwail $group </dev/null >"$box/out"; done
+[[ $(sort "$box/ran") == "$(awk '$2 == "mac-ironwail" && $5 != "-" && $4 ~ /^iw-/ { print $4 }' "$ci/q1-ci-probes.txt" | sort)" ]] || fail "an Ironwail run started other probes: $(<"$box/ran")"
 rm "$ci/test-q1-metal-ab.zsh"
-! out=$("${q1[@]}" run macos full qw 2>&1 </dev/null) || fail "a missing probe script passed"
+export GITHUB_JOB=mac-ezquake
+! out=$("${q1[@]}" run full qw 2>&1 </dev/null) || fail "a missing probe script passed"
 [[ $out == *"::error::failed jobs: qw-ab" ]] || fail "$out"
 rm -f "$box/q1-probes"
-for group in nothing -; do
-  ! "${q1[@]}" run macos full $group >/dev/null 2>&1 || fail "an unknown group passed"
+for group in nothing - setup; do
+  ! "${q1[@]}" run full $group >/dev/null 2>&1 || fail "an unknown group passed"
   [[ ! -e "$box/q1-probes" ]] || fail "group $group reported probes it did not run"
 done
 

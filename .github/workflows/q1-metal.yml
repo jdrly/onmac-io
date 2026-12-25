@@ -2,6 +2,13 @@ name: Q1 Metal (q1mtl)
 
 on:
   workflow_dispatch:
+    inputs: &inputs
+      cold:
+        description: Ignore every cache
+        type: boolean
+        default: false
+  workflow_call:
+    inputs: *inputs
   push:
     branches:
       - main
@@ -47,14 +54,16 @@ jobs:
     outputs:
       scope: ${{ steps.diff.outputs.scope }}
       proof: ${{ steps.diff.outputs.proof }}
+      reused: ${{ steps.diff.outputs.reused }}
       docs: ${{ steps.diff.outputs.docs }}
-      linux: ${{ steps.diff.outputs.linux }}
-      macos: ${{ steps.diff.outputs.macos }}
-      launcher: ${{ steps.diff.outputs.launcher }}
+      handover: ${{ steps.diff.outputs.handover }}
       kit: ${{ steps.diff.outputs.kit }}
-      ironwail: ${{ steps.diff.outputs.ironwail }}
       ezquake: ${{ steps.diff.outputs.ezquake }}
-      release: ${{ steps.diff.outputs.release }}
+      linux: ${{ steps.diff.outputs.linux }}
+      mac-ezquake: ${{ steps.diff.outputs.mac-ezquake }}
+      mac-ironwail: ${{ steps.diff.outputs.mac-ironwail }}
+      mac-launcher: ${{ steps.diff.outputs.mac-launcher }}
+      mac-release: ${{ steps.diff.outputs.mac-release }}
       deps: ${{ steps.keys.outputs.deps }}
       objects: ${{ steps.keys.outputs.objects }}
     steps:
@@ -100,7 +109,7 @@ jobs:
 
   linux:
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.linux != 'false' }}
+    if: needs.scope.outputs.linux == 'true'
     name: q1mtl Linux (mtl_null + audits + headless boot)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -134,6 +143,7 @@ jobs:
           echo "key=q1-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}" >> "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: &linux-deps-paths |
@@ -147,6 +157,7 @@ jobs:
         run: rm -rf ~/.cache/q1-metal/deps
       - name: Restore compiler outputs
         id: ccache
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/q1-metal/ccache
@@ -166,7 +177,7 @@ jobs:
             bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
           }
           start scopes scopes
-          start ironwail bash scripts/q1-ci.sh run linux "$SCOPE" setup
+          start ironwail bash scripts/q1-ci.sh run "$SCOPE" setup
           [[ $EZQUAKE == false ]] || start ezquake-fetch fetch
           finish
           [[ $EZQUAKE != false ]] || exit 0
@@ -174,11 +185,11 @@ jobs:
           zsh scripts/q1-metal.zsh build
           bash scripts/q1-ci.sh pass qw-build "$SECONDS"
       - name: Run every Ironwail probe
-        run: bash scripts/q1-ci.sh run linux "$SCOPE" iw
+        run: bash scripts/q1-ci.sh run "$SCOPE" iw
       - name: Run ezQuake source, patch, shader, and bundle invariant tests
-        run: bash scripts/q1-ci.sh run linux "$SCOPE" qw
+        run: bash scripts/q1-ci.sh run "$SCOPE" qw
       - name: Off-screen 2D + 3D + feature-check + timedemo + 20x vid_restart check (Linux null)
-        run: bash scripts/q1-ci.sh run linux "$SCOPE" offscreen
+        run: bash scripts/q1-ci.sh run "$SCOPE" offscreen
       - name: Summary
         run: |
           {
@@ -200,9 +211,16 @@ jobs:
             ccache --show-stats | tee /dev/stderr
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Require every expected probe
+      - &save-probes
+        name: Save the probe results for the gate
         if: ${{ !cancelled() }}
-        run: bash scripts/q1-ci.sh gate linux "${{ needs.scope.outputs.scope }}" "${{ needs.scope.outputs.kit }}" | tee -a "$GITHUB_STEP_SUMMARY"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: q1-probes-${{ github.job }}
+          path: ${{ runner.temp }}/q1-probes
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - name: Save pinned mirrors and dependencies
         if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -225,46 +243,29 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  macos:
+  mac-ezquake:
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.macos != 'false' }}
-    name: q1mtl macOS arm64 (Metal scaffold + audits)
+    if: needs.scope.outputs.mac-ezquake == 'true'
+    name: q1mtl macOS arm64 ezQuake (Metal build, audits, off-screen)
     runs-on: nomac
     timeout-minutes: 30
-    env:
+    env: &mac-env
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
       SCOPE: ${{ needs.scope.outputs.scope }}
-      EZQUAKE: ${{ needs.scope.outputs.ezquake }}
-      LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Stop NoMac's zshenv from resetting PATH in every zsh
+      - &zshenv
+        name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
-      - name: Resolve the runner's hostname without DNS
+      - &hostname
+        name: Resolve the runner's hostname without DNS
         run: |
           echo "127.0.0.1 $(hostname)" | sudo tee -a /etc/hosts
           python3 -c 'import socket, time; began = time.monotonic(); print(socket.gethostbyname(socket.gethostname()), f"{time.monotonic() - began:.2f} s")'
-      - name: Test shared launcher release history (Swift 6)
-        if: needs.scope.outputs.kit != 'false'
-        run: |
-          zsh ../shared/kit/test-releases.zsh "$RUNNER_TEMP/kit"
-          bash scripts/q1-ci.sh pass kit-releases "$SECONDS"
-      - name: Save patch notes renders
-        if: needs.scope.outputs.kit != 'false'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: patch-notes
-          path: ${{ runner.temp }}/kit/*.png
-          if-no-files-found: error
-      - name: Restore Sparkle
-        id: sparkle
-        uses: actions/cache/restore@v4
-        with:
-          path: games/shared/.cache
-          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
-      - name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
+      - &metal
+        name: Probe macOS toolchain, xcrun metal, and Metal GPU availability
         run: |
           {
             echo "### macOS arm64 runner environment"
@@ -306,8 +307,8 @@ jobs:
             echo "Q1M_SHADER_VALIDATION=$validation" >> "$GITHUB_ENV"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Install pinned ccache and ensure cmake, ninja and pkg-config
-        if: needs.scope.outputs.launcher != 'true'
+      - &tools
+        name: Install pinned ccache and ensure cmake, ninja and pkg-config
         run: |
           mkdir "$RUNNER_TEMP/ccache"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
@@ -321,8 +322,8 @@ jobs:
             fi
           done
           bash scripts/q1-ci.sh pass tools "$SECONDS"
-      - name: Fingerprint build environment
-        if: needs.scope.outputs.launcher != 'true'
+      - &fingerprint
+        name: Fingerprint build environment
         id: build
         run: |
           tools=$({
@@ -342,36 +343,224 @@ jobs:
           echo "key=q1-metal-${RUNNER_OS}-${RUNNER_ARCH}-${tools%% *}" >> "$GITHUB_OUTPUT"
       - name: Restore pinned mirrors and dependencies
         id: deps
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
-          path: &macos-deps-paths |
+          path: &ezquake-deps-paths |
             .ci-cache/q1-metal/*.git
             .ci-cache/q1-metal/deps
-            .ci-cache/q1-metal/downloads
             .ci-cache/q1-metal/vcpkg-cache
-          key: deps-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
-          restore-keys: deps-${{ steps.build.outputs.key }}-
+          key: deps-ezquake-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
+          restore-keys: deps-ezquake-${{ steps.build.outputs.key }}-
       - name: Drop installed dependencies built from other settings
-        if: needs.scope.outputs.launcher != 'true' && steps.deps.outputs.cache-hit != 'true'
+        if: steps.deps.outputs.cache-hit != 'true'
         run: rm -rf "$XDG_CACHE_HOME/q1-metal/deps"
       - name: Restore compiler outputs
         id: ccache
-        if: needs.scope.outputs.launcher != 'true'
+        if: ${{ !inputs.cold }}
         uses: actions/cache/restore@v4
         with:
           path: .ci-cache/q1-metal/ccache
-          key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
-          restore-keys: ccache-${{ steps.build.outputs.key }}-
-      - name: Reset compiler cache statistics
-        if: needs.scope.outputs.launcher != 'true'
+          key: ccache-ezquake-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
+          restore-keys: ccache-ezquake-${{ steps.build.outputs.key }}-
+      - &reset-ccache
+        name: Reset compiler cache statistics
         run: ccache --cleanup --zero-stats
-      - name: Fetch ezQuake 3.6.9
-        if: needs.scope.outputs.ezquake != 'false'
+      - name: Fetch ezQuake 3.6.9 and build it (RENDERER_METAL=ON, arm64) with q1mtl.metallib and audits
         run: |
           zsh scripts/q1-metal.zsh fetch
           bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
-      - name: Build Q1Native launcher (Swift 6) with --render, Ironwail, and ezQuake (RENDERER_METAL=ON, arm64) with q1mtl.metallib, tests and audits
+          SECONDS=0
+          Q1M_IRONWAIL=0 zsh scripts/q1-metal.zsh build
+          bash scripts/q1-ci.sh pass qw-build "$SECONDS"
+      - name: Run ezQuake shader and comparison tests and verify the prebuilt q1mtl.metallib with q1mtlshadercheck
+        run: |
+          bash scripts/q1-ci.sh run "$SCOPE" qw
+          SECONDS=0
+          test -f work/q1-metal/bin/q1mtl.metallib
+          test -x work/q1-metal/bin/q1mtlshadercheck
+          work/q1-metal/bin/q1mtlshadercheck work/q1-metal/bin/q1mtl.metallib | tee "$RUNNER_TEMP/q1mtlshadercheck.out"
+          ! nm -m work/q1-metal/bin/q1mtlshadercheck | grep 'newLibraryWithSource' || exit 1
+          bash scripts/q1-ci.sh pass qw-shadercheck "$SECONDS"
+      - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation and 20x vid_restart leak check (macOS Metal)
+        run: bash scripts/q1-ci.sh run "$SCOPE" offscreen
+      - name: Pack the ezQuake build for the release job
+        if: needs.scope.outputs.mac-release == 'true'
+        run: |
+          copyrights=()
+          for file in work/q1-metal/build/{q1m-vcpkg,vcpkg_installed}/*/share/*/copyright; do
+            [[ ! -f $file ]] || copyrights+=("games/quake/$file")
+          done
+          (( ${#copyrights[@]} ))
+          cd "$GITHUB_WORKSPACE"
+          tar -czf "$RUNNER_TEMP/q1-ezquake.tar.gz" games/quake/work/q1-metal/bin \
+            games/quake/work/q1-metal/src/ezquake/{LICENSE,dist/macOS/ezquake.icns} \
+            .ci-cache/q1-metal/deps/sdl2-*/LICENSE.txt "${copyrights[@]}"
+      - name: Hand the ezQuake build to the release job
+        if: needs.scope.outputs.mac-release == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: q1-build-ezquake
+          path: ${{ runner.temp }}/q1-ezquake.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 1
+      - name: Summary
+        if: ${{ !startsWith(needs.scope.outputs.scope, 'release') }}
+        run: |
+          {
+            echo "### macOS arm64 q1mtl audits"
+            echo "Validation env (2D, 3D, feature-check): \`MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$Q1M_SHADER_VALIDATION\`"
+            echo '```'
+            cat work/q1-metal/bin/VERSION
+            echo "--- q1mtlshadercheck ---"
+            cat "$RUNNER_TEMP/q1mtlshadercheck.out"
+            echo "--- shot (2D) ---"
+            cat "$RUNNER_TEMP/jobs/qw-shot2d.log"
+            echo "--- shot (3D q1mtl) ---"
+            cat "$RUNNER_TEMP/jobs/qw-shot3d.log"
+            echo "--- feature-check ---"
+            cat "$RUNNER_TEMP/jobs/qw-features.log"
+            echo "--- timedemo ---"
+            cat "$RUNNER_TEMP/jobs/qw-timedemo.log"
+            echo "--- restart-test ---"
+            cat "$RUNNER_TEMP/jobs/qw-restart.log"
+            echo "--- otool -L ---"
+            otool -L work/q1-metal/bin/ezquake
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - &cache-hits
+        name: Report cache hits
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          {
+            echo "### Caches"
+            echo "Exact key hit: dependencies \`${{ steps.deps.outputs.cache-hit || 'false' }}\`, compiler \`${{ steps.ccache.outputs.cache-hit || 'false' }}\`"
+            echo '```'
+            ccache --show-stats | tee /dev/stderr
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - *save-probes
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *ezquake-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - &save-ccache
+        name: Save compiler outputs
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-cache/q1-metal/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - &engine-proof
+        name: Let main reuse this result
+        if: needs.scope.outputs.proof && steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-${{ github.job }}
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  mac-ironwail:
+    needs: scope
+    if: needs.scope.outputs.mac-ironwail == 'true'
+    name: q1mtl macOS arm64 Ironwail (Metal build, audits, probes)
+    runs-on: nomac
+    timeout-minutes: 30
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *hostname
+      - *metal
+      - *tools
+      - *fingerprint
+      - name: Restore pinned mirrors and dependencies
+        id: deps
+        if: ${{ !inputs.cold }}
+        uses: actions/cache/restore@v4
+        with:
+          path: &ironwail-deps-paths |
+            .ci-cache/q1-metal/ironwail-*.git
+            .ci-cache/q1-metal/downloads
+          key: deps-ironwail-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.deps }}
+          restore-keys: deps-ironwail-${{ steps.build.outputs.key }}-
+      - name: Restore compiler outputs
+        id: ccache
+        if: ${{ !inputs.cold }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-cache/q1-metal/ccache
+          key: ccache-ironwail-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
+          restore-keys: ccache-ironwail-${{ steps.build.outputs.key }}-
+      - *reset-ccache
+      - name: Build Ironwail with iwmtl.metallib
+        run: bash scripts/q1-ci.sh run "$SCOPE" setup
+      - name: Run every Ironwail probe
+        run: bash scripts/q1-ci.sh run "$SCOPE" iw
+      - name: Pack the Ironwail build for the release job
+        if: needs.scope.outputs.mac-release == 'true'
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          tar -czf "$RUNNER_TEMP/q1-ironwail.tar.gz" games/quake/work/iw-metal/src/Quake \
+            games/quake/work/iw-metal/build/{ironwail,iwmtl.metallib,encode-test,addons-test,VERSION,licenses}
+      - name: Hand the Ironwail build to the release job
+        if: needs.scope.outputs.mac-release == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: q1-build-ironwail
+          path: ${{ runner.temp }}/q1-ironwail.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 1
+      - name: Summary
+        run: |
+          {
+            echo '```'
+            cat work/iw-metal/build/VERSION
+            otool -L work/iw-metal/build/ironwail
+            echo '```'
+            zsh scripts/iw-metal.zsh owner || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - *cache-hits
+      - *save-probes
+      - name: Save pinned mirrors and dependencies
+        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *ironwail-deps-paths
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - *save-ccache
+      - *engine-proof
+
+  mac-launcher:
+    needs: scope
+    if: needs.scope.outputs.mac-launcher == 'true'
+    name: q1mtl macOS arm64 launcher (Swift 6, renders, handover)
+    runs-on: nomac
+    timeout-minutes: 20
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *hostname
+      - &sparkle
+        name: Restore Sparkle
+        id: sparkle
+        if: ${{ !inputs.cold }}
+        uses: actions/cache/restore@v4
+        with:
+          path: games/shared/.cache
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
+      - name: Build Q1Native launcher (Swift 6) with --render, and test the shared launcher release history when the kit changed
+        env:
+          KIT: ${{ needs.scope.outputs.kit }}
         run: |
           source ../shared/scripts/ci-jobs.sh
           launcher() {
@@ -380,20 +569,24 @@ jobs:
             test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
             bash scripts/q1-ci.sh pass swift-renders "$SECONDS"
           }
-          engines() {
-            bash scripts/q1-ci.sh run macos "$SCOPE" setup
-            [[ $EZQUAKE != false ]] || return 0
-            SECONDS=0
-            zsh scripts/q1-metal.zsh build
-            bash scripts/q1-ci.sh pass qw-build "$SECONDS"
-            bash scripts/q1-ci.sh run macos "$SCOPE" qw
+          kit() {
+            zsh ../shared/kit/test-releases.zsh "$RUNNER_TEMP/kit"
+            bash scripts/q1-ci.sh pass kit-releases "$SECONDS"
           }
           start launcher launcher
-          if [[ $LAUNCHER_ONLY != true ]]; then
-            start engines engines
-          fi
+          [[ $KIT == false ]] || start kit kit
           finish
-      - name: Run test-handover.zsh, test-legal.zsh and every Ironwail probe
+      - name: Save patch notes renders
+        if: needs.scope.outputs.kit != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: patch-notes
+          path: ${{ runner.temp }}/kit/*.png
+          overwrite: true
+          if-no-files-found: error
+      - name: Run test-handover.zsh and test-legal.zsh
+        env:
+          HANDOVER: ${{ needs.scope.outputs.handover }}
         run: |
           source ../shared/scripts/ci-jobs.sh
           handover() {
@@ -404,9 +597,8 @@ jobs:
             zsh app/test-legal.zsh "$RUNNER_TEMP/legal"
             bash scripts/q1-ci.sh pass legal "$SECONDS"
           }
-          start handover handover
+          [[ $HANDOVER == false ]] || start handover handover
           start legal legal
-          [[ $LAUNCHER_ONLY == true ]] || start ironwail-probes bash scripts/q1-ci.sh run macos "$SCOPE" iw
           finish
       - name: Save launcher renders
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -420,8 +612,63 @@ jobs:
           name: legal
           path: ${{ runner.temp }}/legal
           if-no-files-found: error
+      - name: Pack the launcher build for the release job
+        if: needs.scope.outputs.mac-release == 'true'
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          tar -czf "$RUNNER_TEMP/q1-launcher.tar.gz" games/quake/app/.build/{FirstStart,Resources,Frameworks}
+      - name: Hand the launcher build to the release job
+        if: needs.scope.outputs.mac-release == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: q1-build-launcher
+          path: ${{ runner.temp }}/q1-launcher.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 1
+      - *save-probes
+      - name: Save Sparkle
+        if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: games/shared/.cache
+          key: ${{ steps.sparkle.outputs.cache-primary-key }}
+      - &proof
+        name: Let main reuse this result
+        if: needs.scope.outputs.proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.proof }}-${{ github.job }}
+          path: LICENSING.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  mac-release:
+    needs: [scope, mac-ezquake, mac-ironwail, mac-launcher]
+    if: needs.scope.outputs.mac-release == 'true'
+    name: q1mtl macOS arm64 release (assembled app, upgrade, session)
+    runs-on: nomac
+    timeout-minutes: 30
+    env: *mac-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *zshenv
+      - *hostname
+      - *sparkle
+      - name: Fetch the builds of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: q1-build-*
+          path: ${{ runner.temp }}/builds
+          merge-multiple: true
+      - name: Unpack ezQuake, Ironwail and the launcher where they were built
+        run: |
+          for build in ezquake ironwail launcher; do
+            tar -xzf "$RUNNER_TEMP/builds/q1-$build.tar.gz" -C "$GITHUB_WORKSPACE"
+          done
       - name: Package the prebuilt engines, shaders and launcher as a release dry run, audit its DMG, then upgrade the published 1.0.0 to it and roll back
-        if: needs.scope.outputs.release != 'false'
         run: |
           mkdir "$RUNNER_TEMP"/{app,old,image}
           Q1M_PREBUILT=1 zsh scripts/release/quake-native.zsh --dry-run | tee "$RUNNER_TEMP/q1m-release.out"
@@ -433,9 +680,8 @@ jobs:
           bash scripts/q1-ci.sh pass release "$SECONDS"
           SECONDS=0
           sum=fe1e5dc4f48af15fbc97dc526a1ee9694ab3b384ad5bc432f561acbe7f5c9749
-          old="$XDG_CACHE_HOME/q1-metal/downloads/Quake-Native-1.0.0-$sum.dmg"
-          mkdir -p "${old%/*}"
-          test -f "$old" || curl -fsSL --retry 3 -o "$old" https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg
+          old="$RUNNER_TEMP/Quake-Native-1.0.0.dmg"
+          curl -fsSL --retry 3 -o "$old" https://github.com/jdrly/onmac-io/releases/download/quake1-v1.0.0/Quake-Native-1.0.0.dmg
           echo "$sum  $old" | shasum -a 256 -c -
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" "$old" >/dev/null
           ditto "$RUNNER_TEMP/image/Quake Native.app" "$RUNNER_TEMP/old/Quake Native.app"
@@ -444,7 +690,6 @@ jobs:
           python3 -B tools/test-q1-upgrade.py "$RUNNER_TEMP/old/Quake Native.app" "$RUNNER_TEMP/app/Quake Native.app" work/q1-metal/bin/mkq1fixture | tee "$RUNNER_TEMP/q1m-upgrade.out"
           bash scripts/q1-ci.sh pass upgrade "$SECONDS"
       - name: Stage both engines (default checkout, shared, and QuakeWorld-only pack), relocate them and the release app, run codesign/linkage/zero-leakage audits and start each engine
-        if: needs.scope.outputs.release != 'false'
         run: |
           Q1M_FIRSTSTART="$PWD/app/.build" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-checkout.out"
           Q1M_BUNDLE=shared Q1M_FIRSTSTART="$PWD/app/.build" Q1M_APP="$RUNNER_TEMP/shared/QuakeNative.app" zsh scripts/q1-metal.zsh install | tee "$RUNNER_TEMP/q1m-install-shared.out"
@@ -516,47 +761,16 @@ jobs:
           test -z "$(git status --porcelain -- ../shared/applauncher/)"
           test ! -e work/q1
           bash scripts/q1-ci.sh pass qw-staging "$SECONDS"
-      - name: Verify prebuilt q1mtl.metallib with q1mtlshadercheck
-        if: needs.scope.outputs.ezquake != 'false'
+      - name: Run the macOS bundle tests and one integrated Ironwail session in the relocated app
         run: |
-          test -f work/q1-metal/bin/q1mtl.metallib
-          test -x work/q1-metal/bin/q1mtlshadercheck
-          work/q1-metal/bin/q1mtlshadercheck work/q1-metal/bin/q1mtl.metallib | tee "$RUNNER_TEMP/q1mtlshadercheck.out"
-          ! nm -m work/q1-metal/bin/q1mtlshadercheck | grep 'newLibraryWithSource' || exit 1
-          bash scripts/q1-ci.sh pass qw-shadercheck "$SECONDS"
-      - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation, 20x vid_restart leak check (macOS Metal), and one integrated Ironwail session in the relocated app
-        if: needs.scope.outputs.launcher != 'true'
-        env:
-          RELEASE: ${{ needs.scope.outputs.release }}
-        run: |
-          source ../shared/scripts/ci-jobs.sh
-          session() {
-            zsh scripts/iw-metal.zsh session "$RUNNER_TEMP/moved here/app/Quake Native.app"
-            bash scripts/q1-ci.sh pass iw-session "$SECONDS"
-          }
-          [[ $RELEASE == false ]] || start iw-session session
-          start offscreen bash scripts/q1-ci.sh run macos "$SCOPE" offscreen
-          finish
+          bash scripts/q1-ci.sh run "$SCOPE" qw
+          SECONDS=0
+          zsh scripts/iw-metal.zsh session "$RUNNER_TEMP/moved here/app/Quake Native.app" | tee "$RUNNER_TEMP/iw-session.out"
+          bash scripts/q1-ci.sh pass iw-session "$SECONDS"
       - name: Summary
-        if: startsWith(needs.scope.outputs.scope, 'full')
         run: |
           {
-            echo "### macOS arm64 q1mtl audits"
-            echo "Validation env (2D, 3D, feature-check): \`MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$Q1M_SHADER_VALIDATION\`"
             echo '```'
-            cat work/q1-metal/bin/VERSION
-            echo "--- q1mtlshadercheck ---"
-            cat "$RUNNER_TEMP/q1mtlshadercheck.out"
-            echo "--- shot (2D) ---"
-            cat "$RUNNER_TEMP/jobs/qw-shot2d.log"
-            echo "--- shot (3D q1mtl) ---"
-            cat "$RUNNER_TEMP/jobs/qw-shot3d.log"
-            echo "--- feature-check ---"
-            cat "$RUNNER_TEMP/jobs/qw-features.log"
-            echo "--- timedemo ---"
-            cat "$RUNNER_TEMP/jobs/qw-timedemo.log"
-            echo "--- restart-test ---"
-            cat "$RUNNER_TEMP/jobs/qw-restart.log"
             echo "--- bundle install (checkout / shared / pack) ---"
             cat "$RUNNER_TEMP/q1m-install-checkout.out"
             cat "$RUNNER_TEMP/q1m-install-shared.out"
@@ -564,49 +778,39 @@ jobs:
             echo "--- release dry run, upgrade and rollback ---"
             cat "$RUNNER_TEMP/q1m-release.out" "$RUNNER_TEMP/q1m-upgrade.out"
             echo "--- Ironwail session (relocated app) ---"
-            cat "$RUNNER_TEMP/jobs/iw-session.log"
+            cat "$RUNNER_TEMP/iw-session.out"
             echo "--- otool -L ---"
             otool -L work/q1-metal/QuakeNative.app/Contents/MacOS/{ezquake,ironwail}
             echo '```'
-            zsh scripts/iw-metal.zsh owner || true
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Report cache hits
-        if: ${{ !cancelled() && steps.ccache.conclusion == 'success' }}
-        run: |
-          {
-            echo "### Caches"
-            echo "Exact key hit: Sparkle \`${{ steps.sparkle.outputs.cache-hit || 'false' }}\`, dependencies \`${{ steps.deps.outputs.cache-hit || 'false' }}\`, compiler \`${{ steps.ccache.outputs.cache-hit || 'false' }}\`"
-            echo '```'
-            ccache --show-stats | tee /dev/stderr
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Require every expected probe
+      - *save-probes
+      - *proof
+
+  gate:
+    needs: [scope, docs, linux, mac-ezquake, mac-ironwail, mac-launcher, mac-release]
+    if: always()
+    name: q1 gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Require every job this change needs
+        working-directory: .
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -B .github/scripts/ci-gate.py
+      - name: Fetch the probe results
         if: ${{ !cancelled() }}
-        run: bash scripts/q1-ci.sh gate macos "${{ needs.scope.outputs.scope }}" "${{ needs.scope.outputs.kit }}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Save Sparkle
-        if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: games/shared/.cache
-          key: ${{ steps.sparkle.outputs.cache-primary-key }}
-      - name: Save pinned mirrors and dependencies
-        if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: *macos-deps-paths
-          key: ${{ steps.deps.outputs.cache-primary-key }}
-      - name: Save compiler outputs
-        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .ci-cache/q1-metal/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-      - name: Let main reuse this result
-        if: needs.scope.outputs.proof && (needs.scope.outputs.launcher == 'true' || steps.deps.outputs.cache-hit == 'true' && steps.ccache.outputs.cache-matched-key)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ needs.scope.outputs.proof }}-macos
-          path: LICENSING.md
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 7
+          pattern: q1-probes-*
+          path: ${{ runner.temp }}/records
+      - name: Require exactly one result for every expected probe
+        if: ${{ !cancelled() }}
+        env:
+          SCOPE: ${{ needs.scope.outputs.scope }}
+          KIT: ${{ needs.scope.outputs.kit }}
+          REUSED: ${{ needs.scope.outputs.reused }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/records"
+          bash scripts/q1-ci.sh gate "$SCOPE" "$KIT" "$REUSED" "$RUNNER_TEMP/records" | tee -a "$GITHUB_STEP_SUMMARY"

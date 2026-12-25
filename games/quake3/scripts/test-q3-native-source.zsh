@@ -935,7 +935,7 @@ ok "q3mtl/tools/Makefile default goal builds mtlshadercheck (not a shader .air)"
   [[ "$out" == *"mtlshadercheck.m"* && "$out" == *"-o $box/tools-out/mtlshadercheck"* && "$out" != *".air"* ]]
 '
 
-ok ".github/workflows/q3-native.yml parses as valid YAML, is zero-secret, and runs required linux, arm64, and macos checks" eval '
+ok ".github/workflows/q3-native.yml parses as valid YAML, is zero-secret, and runs required linux, arm64, engine, launcher, and gate checks" eval '
   local q3_wf="$repo/.github/workflows/q3-native.yml"
   [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.github/workflows/q3-native.yml"
   python3 -B - "$q3_wf" <<PY
@@ -962,9 +962,12 @@ pr_branches = set((on_cfg.get("pull_request") or {}).get("branches") or [])
 assert "main" in pr_branches, f"missing main in PR branches: {pr_branches}"
 assert doc.get("permissions") == {"contents": "read"}
 jobs = doc.get("jobs") or {}
-assert {"linux", "linux-arm64", "macos"}.issubset(jobs.keys()), f"missing jobs: {jobs.keys()}"
+assert {"linux", "linux-arm64", "mac-engine", "mac-launcher", "gate"}.issubset(jobs.keys()), f"missing jobs: {jobs.keys()}"
 assert jobs["linux-arm64"].get("runs-on") == "ubuntu-24.04-arm"
-assert jobs["macos"].get("runs-on") == "nomac"
+assert jobs["mac-engine"].get("runs-on") == "nomac"
+assert jobs["mac-launcher"].get("runs-on") == "nomac"
+assert jobs["gate"].get("if") == "always()"
+assert set(jobs["gate"].get("needs") or []) == jobs.keys() - {"gate"}
 linux_runs = "\n".join(s.get("run", "") for s in (jobs["linux"].get("steps") or []))
 for needle in [
     "test-q3-native-source.zsh",
@@ -991,7 +994,7 @@ for needle in [
     "q3-native.zsh jit-test",
 ]:
     assert needle in arm_runs, f"missing linux-arm64 step command: {needle}"
-mac_runs = "\n".join(s.get("run", "") for s in (jobs["macos"].get("steps") or []))
+mac_runs = "\n".join(s.get("run", "") for s in (jobs["mac-engine"].get("steps") or []))
 for needle in [
     "test-q3-native-bundle.zsh --darwin",
     "check-q3mtl-shim.zsh",
@@ -1009,11 +1012,13 @@ for needle in [
     "q3-native.zsh bundle",
     "make -C q3mtl/tools check",
     "app/build.zsh",
-    "app/test-handover.zsh",
     "codesign --verify --deep --strict",
     "com.apple.security.cs.allow-jit",
 ]:
-    assert needle in mac_runs, f"missing macos step command: {needle}"
+    assert needle in mac_runs, f"missing mac-engine step command: {needle}"
+launcher_runs = "\n".join(s.get("run", "") for s in (jobs["mac-launcher"].get("steps") or []))
+for needle in ["app/build.zsh --render", "app/test-handover.zsh"]:
+    assert needle in launcher_runs, f"missing mac-launcher step command: {needle}"
 PY
 '
 

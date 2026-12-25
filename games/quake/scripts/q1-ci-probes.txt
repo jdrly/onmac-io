@@ -34,42 +34,45 @@ M0 linux ironwail iw-profile iw isolated profiles
 M0 linux ironwail iw-audio iw audio codecs
 M0 linux ironwail iw-addons iw add-ons
 M3 linux ironwail iw-session iw one integrated session
-QW macos kit kit-releases - shared launcher release history
-QW macos always swift-renders - Swift 6 launcher and renders
-QW macos always handover - launcher handover
-QW macos always legal - Legal and engine versions
-QW macos ironwail,ezquake,release metal-tool - xcrun metal
-QW macos ironwail,ezquake,release metal-device - Metal device
-QW macos ironwail,ezquake,release tools - build tools
-QW macos ezquake,release qw-fetch - ezQuake sources
-QW macos ezquake qw-shaders qw shader invariants
-QW macos ezquake,release qw-darwin qw bundles on macOS
-QW macos ezquake qw-ab qw renderer comparison
-QW macos ezquake,release qw-build - ezQuake build, linkage, symbol and ninja audits
-QW macos release qw-staging - staged, relocated and release bundles
-QW macos ezquake qw-shadercheck - prebuilt q1mtl.metallib
-QW macos ezquake qw-shot2d offscreen off-screen 2D
-QW macos ezquake qw-shot3d offscreen off-screen 3D
-QW macos ezquake qw-features offscreen feature check
-QW macos ezquake qw-timedemo offscreen timedemo
-QW macos ezquake qw-restart offscreen 20x vid_restart
-M0 macos ironwail,release iw-build setup Ironwail build
-M0 macos ironwail iw-audit iw entry point and linkage
-M1 macos ironwail iw-shaders iw iwmtl shader manifest
-M1 macos ironwail iw-input iw mouse input
-M1 macos ironwail iw-video iw video restarts
-M1 macos ironwail iw-resources iw textures and buffers
-M2 macos ironwail iw-world iw BSP worlds
-M2 macos ironwail iw-cull iw GPU visibility
-M2 macos ironwail iw-lights iw lighting
-M2 macos ironwail iw-sky iw sky, fog and liquids
-M2 macos ironwail iw-models iw MDL and MD3 models
-M2 macos ironwail iw-skeletons iw MD5 skeletons
-M2 macos ironwail iw-blend iw sprites, particles and transparency
-M2 macos ironwail iw-gui iw menus, console and HUD
-M2 macos ironwail iw-post iw postprocessing and captures
-M0 macos ironwail iw-profile iw isolated profiles
-M0 macos ironwail iw-addons iw add-ons
-M3 macos release iw-session - one integrated session
-M4 macos release release - release dry run and DMG audit
-M4 macos release upgrade - upgrade from 1.0.0 and rollback
+QW mac-ezquake ezquake,release metal-tool - xcrun metal
+QW mac-ezquake ezquake,release metal-device - Metal device
+QW mac-ezquake ezquake,release tools - build tools
+QW mac-ezquake ezquake,release qw-fetch - ezQuake sources
+QW mac-ezquake ezquake qw-shaders qw shader invariants
+QW mac-ezquake ezquake qw-ab qw renderer comparison
+QW mac-ezquake ezquake,release qw-build - ezQuake build, linkage, symbol and ninja audits
+QW mac-ezquake ezquake qw-shadercheck - prebuilt q1mtl.metallib
+QW mac-ezquake ezquake qw-shot2d offscreen off-screen 2D
+QW mac-ezquake ezquake qw-shot3d offscreen off-screen 3D
+QW mac-ezquake ezquake qw-features offscreen feature check
+QW mac-ezquake ezquake qw-timedemo offscreen timedemo
+QW mac-ezquake ezquake qw-restart offscreen 20x vid_restart
+M0 mac-ironwail ironwail,release metal-tool - xcrun metal
+M0 mac-ironwail ironwail,release metal-device - Metal device
+M0 mac-ironwail ironwail,release tools - build tools
+M0 mac-ironwail ironwail,release iw-build setup Ironwail build
+M0 mac-ironwail ironwail iw-audit iw entry point and linkage
+M1 mac-ironwail ironwail iw-shaders iw iwmtl shader manifest
+M1 mac-ironwail ironwail iw-input iw mouse input
+M1 mac-ironwail ironwail iw-video iw video restarts
+M1 mac-ironwail ironwail iw-resources iw textures and buffers
+M2 mac-ironwail ironwail iw-world iw BSP worlds
+M2 mac-ironwail ironwail iw-cull iw GPU visibility
+M2 mac-ironwail ironwail iw-lights iw lighting
+M2 mac-ironwail ironwail iw-sky iw sky, fog and liquids
+M2 mac-ironwail ironwail iw-models iw MDL and MD3 models
+M2 mac-ironwail ironwail iw-skeletons iw MD5 skeletons
+M2 mac-ironwail ironwail iw-blend iw sprites, particles and transparency
+M2 mac-ironwail ironwail iw-gui iw menus, console and HUD
+M2 mac-ironwail ironwail iw-post iw postprocessing and captures
+M0 mac-ironwail ironwail iw-profile iw isolated profiles
+M0 mac-ironwail ironwail iw-addons iw add-ons
+QW mac-launcher kit kit-releases - shared launcher release history
+QW mac-launcher launcher swift-renders - Swift 6 launcher and renders
+QW mac-launcher handover handover - launcher handover
+QW mac-launcher launcher legal - Legal and engine versions
+QW mac-release release qw-darwin qw bundles on macOS
+QW mac-release release qw-staging - staged, relocated and release bundles
+M3 mac-release release iw-session - one integrated session
+M4 mac-release release release - release dry run and DMG audit
+M4 mac-release release upgrade - upgrade from 1.0.0 and rollback
