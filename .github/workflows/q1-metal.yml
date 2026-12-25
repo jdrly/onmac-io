@@ -461,6 +461,8 @@ jobs:
           bash scripts/q1-ci.sh pass qw-shadercheck "$SECONDS"
       - name: Off-screen 2D + 3D + feature-check PNG/JPG/TGA probes, PSO/ring metrics, Metal validation, and 20x vid_restart leak check (macOS Metal)
         if: needs.scope.outputs.launcher != 'true'
+        env:
+          Q1M_OFFSCREEN_DIR: ${{ runner.temp }}/offscreen
         run: |
           run_macos_shot() {
             local label="$1" log_path="$2" out_path="$3" note_path="$4"
