@@ -129,17 +129,17 @@ jobs:
             zsh scripts/test-q1-ci.zsh
             bash scripts/q1-ci.sh pass ci-scope "$SECONDS"
           }
-          ezquake() {
+          fetch() {
             zsh scripts/q1-metal.zsh fetch
             bash scripts/q1-ci.sh pass qw-fetch "$SECONDS"
-            SECONDS=0
-            zsh scripts/q1-metal.zsh build
-            bash scripts/q1-ci.sh pass qw-build "$SECONDS"
           }
           start scopes scopes
           start ironwail bash scripts/q1-ci.sh run linux setup
-          start ezquake ezquake
+          start ezquake-fetch fetch
           finish
+          SECONDS=0
+          zsh scripts/q1-metal.zsh build
+          bash scripts/q1-ci.sh pass qw-build "$SECONDS"
       - name: Run every Ironwail probe
         run: bash scripts/q1-ci.sh run linux iw
       - name: Run ezQuake source, patch, shader, and bundle invariant tests
@@ -325,14 +325,15 @@ jobs:
             test -s "$RUNNER_TEMP/q1n-renders/q1n-2-depot-guide-watching.png"
             bash scripts/q1-ci.sh pass swift-renders "$SECONDS"
           }
-          ezquake() {
+          engines() {
+            bash scripts/q1-ci.sh run macos setup
+            SECONDS=0
             zsh scripts/q1-metal.zsh build
             bash scripts/q1-ci.sh pass qw-build "$SECONDS"
           }
           start launcher launcher
           if [[ $LAUNCHER_ONLY != true ]]; then
-            start ironwail bash scripts/q1-ci.sh run macos setup
-            start ezquake ezquake
+            start engines engines
             start ezquake-tests bash scripts/q1-ci.sh run macos qw
           fi
           finish

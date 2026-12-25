@@ -9,6 +9,7 @@ mkdir "$box/ci" "$box/repo"
 cp "$here"/{q1-ci.sh,q1-ci-probes.txt,ci-jobs.sh} "$box/ci"
 ci=(bash "$box/ci/q1-ci.sh")
 export RUNNER_TEMP=$box
+unset CI_JOB
 
 cd "$box/repo"
 git init -q
