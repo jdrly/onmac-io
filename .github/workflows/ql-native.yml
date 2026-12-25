@@ -274,6 +274,9 @@ jobs:
       - name: Reset compiler cache statistics
         if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/ql-on-mac/ccache" ccache --zero-stats
+      - name: Fetch pinned ioquakezero and SDL3
+        if: needs.scope.outputs.launcher != 'true'
+        run: zsh scripts/ql-native.zsh fetch
       - name: Build and render FirstStart SwiftUI onboarding, build SDL3 + ioquakezero (USE_METAL=1, arm64), and run bundle packaging & zero-Wine data discovery sandbox tests
         env:
           LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}

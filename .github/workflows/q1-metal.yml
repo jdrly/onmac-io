@@ -330,11 +330,11 @@ jobs:
             SECONDS=0
             zsh scripts/q1-metal.zsh build
             bash scripts/q1-ci.sh pass qw-build "$SECONDS"
+            bash scripts/q1-ci.sh run macos qw
           }
           start launcher launcher
           if [[ $LAUNCHER_ONLY != true ]]; then
             start engines engines
-            start ezquake-tests bash scripts/q1-ci.sh run macos qw
           fi
           finish
       - name: Run test-handover.zsh, test-legal.zsh and every Ironwail probe
