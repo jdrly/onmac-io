@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from depends import inputs as dependencies
+
 
 build = Path(sys.argv[1]).resolve()
 root = Path(__file__).resolve().parents[2]
@@ -14,18 +16,14 @@ quake = build.parent / "src/Quake"
 retained = ["ezQuake-GPL-2.0.txt", "applauncher-LGPL-2.1.txt", "Sparkle-LICENSE.txt", "BarlowCondensed-OFL.txt"]
 
 
-def run(*args):
-    return subprocess.check_output(["ninja", "-t", *args], cwd=build, text=True)
-
-
 def compiled():
-    commands = run("commands", "ironwail").splitlines()
+    commands = subprocess.check_output(["ninja", "-t", "commands", "ironwail"], cwd=build, text=True).splitlines()
     link = {Path(arg).name for arg in shlex.split(commands[-1])}
     inputs = {name for name in link if name.endswith(".a")}
     if any(name.startswith("libSDL2-2.0.so") for name in link):
         inputs.add("libSDL2.a")
     objects = [args[args.index("-o") + 1] for args in map(shlex.split, commands) if "-c" in args]
-    for path in set(re.findall(rf"^ +({re.escape(str(quake))}/\S+)$", run("deps", *objects), re.MULTILINE)):
+    for path in set(re.findall(rf"^ +({re.escape(str(quake))}/\S+)$", dependencies(build, *objects), re.MULTILINE)):
         text = Path(path).read_text(errors="replace")
         if re.search("copyright|public domain", text, re.IGNORECASE) and "GNU General Public License" not in text:
             inputs.add(Path(path).name)
