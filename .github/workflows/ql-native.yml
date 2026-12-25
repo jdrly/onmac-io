@@ -8,6 +8,7 @@ on:
     paths:
       - games/quake-live/**
       - games/shared/**
+      - games/quake/scripts/ci-jobs.sh
       - .github/workflows/ql-native.yml
   pull_request:
     branches:
@@ -15,6 +16,7 @@ on:
     paths:
       - games/quake-live/**
       - games/shared/**
+      - games/quake/scripts/ci-jobs.sh
       - .github/workflows/ql-native.yml
 
 concurrency:
@@ -111,52 +113,32 @@ jobs:
           restore-keys: ccache-${{ steps.build.outputs.key }}-
       - name: Reset compiler cache statistics
         run: CCACHE_DIR="$HOME/.cache/ql-on-mac/ccache" ccache --zero-stats
-      - name: Source & patch invariant tests
-        run: zsh scripts/test-ql-native-source.zsh
-      - name: Bundle packaging & zero-Wine data discovery sandbox tests
-        run: zsh scripts/test-ql-native-bundle.zsh
-      - name: Build SDL3 + ioquakezero (USE_METAL=1) and run linkage/symbol/-MD audits
-        run: zsh scripts/ql-native.zsh build
+      - name: Build SDL3 + ioquakezero (USE_METAL=1), run linkage/symbol/-MD audits, and run bundle packaging & zero-Wine data discovery sandbox tests
+        run: |
+          source ../quake/scripts/ci-jobs.sh
+          start build zsh scripts/ql-native.zsh build
+          start bundle-test zsh scripts/test-ql-native-bundle.zsh
+          start source-test zsh scripts/test-ql-native-source.zsh
+          finish
       - name: I verify incremental renderer API rebuilds and 4K offscreen startup with dummy SDL
         run: zsh scripts/test-ql-native-offscreen.zsh
-      - name: Verify mtl_vk.h shim sync against upstream vk.h
-        run: zsh scripts/check-mtl-shim.zsh
-      - name: Verify 81-variant MSL shader manifest and GLSL/MSL bindings
-        run: zsh scripts/check-mtl-shaders.zsh
-      - name: Off-screen 2D UI/font/console render check, PNG readback, PSO/ring metrics, QLM_STATS, and QLM_FLIP_TRACE
+      - name: Verify the mtl_vk.h shim and 81-variant MSL shader manifest, and run off-screen 2D, 3D world (synthetic BSP v47), feature, and 20x vid_restart checks
         run: |
-          zsh scripts/ql-native.zsh shot | tee "$RUNNER_TEMP/ql-native-shot.out"
+          source ../quake/scripts/ci-jobs.sh
+          probe() { QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}" | tee "$RUNNER_TEMP/ql-native-$1.out"; }
+          start restart probe restart restart-test
+          start shot probe shot shot
+          QLN_SYNTHETIC=1 start shot-3d probe shot-3d shot qlm_box ffa
+          QLN_SYNTHETIC=1 start features probe features feature-check qlm_box ffa
+          start shim zsh scripts/check-mtl-shim.zsh
+          start shaders zsh scripts/check-mtl-shaders.zsh
+          finish
           {
-            echo "### Off-screen 2D UI/font/console render, PSO/ring metrics, QLM_STATS & QLM_FLIP_TRACE"
+            echo "### Off-screen 2D UI/font/console render, 3D world static VBO/IBO & features (synthetic BSP v47), and 20x vid_restart leak check"
             echo '```'
-            cat "$RUNNER_TEMP/ql-native-shot.out"
+            cat "$RUNNER_TEMP"/ql-native-{shot,shot-3d,features,restart}.out
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: "Off-screen 3D world static VBO/IBO & feature check (synthetic BSP v47)"
-        run: |
-          QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh shot qlm_box ffa | tee "$RUNNER_TEMP/ql-native-shot-3d.out"
-          QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh feature-check qlm_box ffa | tee "$RUNNER_TEMP/ql-native-features.out"
-          {
-            echo "### Off-screen 3D world static VBO/IBO & features (synthetic BSP v47)"
-            echo '```'
-            cat "$RUNNER_TEMP/ql-native-shot-3d.out"
-            cat "$RUNNER_TEMP/ql-native-features.out"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: 20x vid_restart leak check (presenter threads & currentAllocatedSize)
-        run: |
-          zsh scripts/ql-native.zsh restart-test | tee "$RUNNER_TEMP/ql-native-restart.out"
-          {
-            echo "### 20x vid_restart leak check"
-            echo '```'
-            cat "$RUNNER_TEMP/ql-native-restart.out"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Public export & 1.0.0 release invariant tests
-        run: |
-          if [ -f scripts/test-release.zsh ]; then
-            zsh scripts/test-release.zsh quakelive-native
-          fi
       - name: Summary
         run: |
           {
@@ -244,12 +226,18 @@ jobs:
             echo "Validation ($label): MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=$METAL_SHADER_VALIDATION" | tee -a "$out"
           }
           SH
-      - name: Ensure cmake, ninja, and ccache
+      - name: Install pinned ccache and ensure cmake and ninja
         if: needs.scope.outputs.launcher != 'true'
         run: |
-          if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1 || ! command -v ccache >/dev/null 2>&1; then
-            brew install cmake ninja ccache
-          fi
+          mkdir "$RUNNER_TEMP/ccache"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP/ccache" --strip-components 1
+          "$RUNNER_TEMP/ccache/ccache" --version | sed -n 1p
+          echo "$RUNNER_TEMP/ccache" >> "$GITHUB_PATH"
+          for tool in cmake ninja; do
+            command -v "$tool" >/dev/null 2>&1 || brew install "$tool"
+          done
       - name: Fingerprint build environment
         if: needs.scope.outputs.launcher != 'true'
         id: build
@@ -286,25 +274,41 @@ jobs:
       - name: Reset compiler cache statistics
         if: needs.scope.outputs.launcher != 'true'
         run: CCACHE_DIR="$XDG_CACHE_HOME/ql-on-mac/ccache" ccache --zero-stats
-      - name: Source & patch invariant tests
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/test-ql-native-source.zsh
-      - name: Bundle packaging & zero-Wine data discovery sandbox tests
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/test-ql-native-bundle.zsh
-      - name: Build FirstStart SwiftUI onboarding, verify handover, and drive ql-native watcher + Steam prompt
+      - name: Build and render FirstStart SwiftUI onboarding, build SDL3 + ioquakezero (USE_METAL=1, arm64), and run bundle packaging & zero-Wine data discovery sandbox tests
+        env:
+          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
         run: |
-          zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" 2>&1 | tee "$RUNNER_TEMP/firststart-build.out"
-          if grep -F 'warning:' "$RUNNER_TEMP/firststart-build.out"; then exit 1; fi
-          zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
-          qln_box="$RUNNER_TEMP/qln-drive"
-          rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
-          cat >"$qln_box/launcher" <<'LAUNCH'
+          source ../quake/scripts/ci-jobs.sh
+          launcher() {
+            zsh app/build.zsh --render "$RUNNER_TEMP/firststart-renders" 2>&1 | tee "$RUNNER_TEMP/firststart-build.out"
+            if grep -F 'warning:' "$RUNNER_TEMP/firststart-build.out"; then exit 1; fi
+          }
+          start launcher launcher
+          if [[ $LAUNCHER_ONLY != true ]]; then
+            QLN_FIRSTSTART=0 start build zsh scripts/ql-native.zsh build
+            start bundle-test zsh scripts/test-ql-native-bundle.zsh --darwin
+          fi
+          finish
+      - name: I verify incremental renderer API rebuilds, the signed QuakeLive.app with FirstStart, and 4K offscreen startup with dummy SDL
+        if: needs.scope.outputs.launcher != 'true'
+        env:
+          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
+        run: zsh scripts/test-ql-native-offscreen.zsh
+      - name: Verify FirstStart handover, drive ql-native watcher + Steam prompt, verify the mtl_vk.h shim, 81-variant MSL shader manifest and renderermtl.metallib, stage the shared bundle, and run off-screen 2D, 3D world, feature, and 20x vid_restart checks under Metal validation
+        env:
+          LAUNCHER_ONLY: ${{ needs.scope.outputs.launcher }}
+        run: |
+          source ../quake/scripts/ci-jobs.sh
+          handover() {
+            zsh app/test-handover.zsh | tee "$RUNNER_TEMP/firststart-handover.out"
+            qln_box="$RUNNER_TEMP/qln-drive"
+            rm -rf "$qln_box"; mkdir -p "$qln_box/depot" "$qln_box/store"
+            cat >"$qln_box/launcher" <<'LAUNCH'
           #!/bin/sh
           echo "APPLAUNCHER_PLAY=$APPLAUNCHER_PLAY" >"$QLN_HANDED"
           LAUNCH
-          chmod +x "$qln_box/launcher"
-          cat >"$qln_box/script" <<'SCRIPT'
+            chmod +x "$qln_box/launcher"
+            cat >"$qln_box/script" <<'SCRIPT'
           #!/bin/zsh
           case "${1:-}" in
             source)
@@ -333,18 +337,44 @@ jobs:
               print -r -- "[ql-native] cloned depot" ;;
           esac
           SCRIPT
-          chmod +x "$qln_box/script"
-          FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1 \
-            QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
-            FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
-            QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
-            app/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
-          QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" \
-            QLN_HANDED="$qln_box/handed" APPLAUNCHER_EXECUTABLE="$qln_box/launcher" \
-            FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
-            QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
-            app/.build/FirstStart --drive steam-prompt
-          grep -qx "APPLAUNCHER_PLAY=1" "$qln_box/handed"
+            chmod +x "$qln_box/script"
+            FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1 \
+              QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" QLN_TEST_PAK00_SIZE=4096 \
+              FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
+              QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
+              app/.build/FirstStart --drive watch | tee "$RUNNER_TEMP/qln-drive-watch.out"
+            QLN_DRIVE_BOX="$qln_box" QLN_STEAM_DEPOT="$qln_box/depot" \
+              QLN_HANDED="$qln_box/handed" APPLAUNCHER_EXECUTABLE="$qln_box/launcher" \
+              FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$qln_box/script" \
+              QUAKE_KIT_RESOURCES="$PWD/app/.build/Resources" \
+              app/.build/FirstStart --drive steam-prompt
+            grep -qx "APPLAUNCHER_PLAY=1" "$qln_box/handed"
+          }
+          start handover handover
+          if [[ $LAUNCHER_ONLY != true ]]; then
+            source "$RUNNER_TEMP/metal.sh"
+            shadercheck() {
+              make -C renderermtl/tools check \
+                OUT_DIR="$PWD/work/ql-native/tools" \
+                METALLIB="$PWD/work/ql-native/QuakeLive.app/Contents/Resources/renderermtl.metallib" \
+                | tee "$RUNNER_TEMP/mtlshadercheck.out"
+            }
+            probe() { QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}" | tee "$RUNNER_TEMP/ql-native-$1.out"; }
+            metal_probe() {
+              metal_check "$1" "$RUNNER_TEMP/ql-native-$1.out" "$RUNNER_TEMP/qln/$1/logs/ql-native.log" -- \
+                env QLN_SYNTHETIC=1 QLN_PROBE_DIR="$RUNNER_TEMP/qln/$1" zsh scripts/ql-native.zsh "${@:2}"
+            }
+            start features metal_probe features feature-check qlm_box ffa
+            start shot-3d metal_probe shot-3d shot qlm_box ffa
+            start shot probe shot shot
+            start restart probe restart restart-test
+            QLN_BUNDLE=shared QLN_FIRSTSTART="$PWD/app/.build" QLN_APP="$RUNNER_TEMP/shared-bundle/QuakeLive.app" \
+              start shared-bundle probe shared-bundle install
+            start shim zsh scripts/check-mtl-shim.zsh
+            start shaders zsh scripts/check-mtl-shaders.zsh
+            start shadercheck shadercheck
+          fi
+          finish
           {
             echo "### FirstStart SwiftUI onboarding build, renders & drives"
             echo '```'
@@ -355,29 +385,7 @@ jobs:
             ls -1 "$RUNNER_TEMP/firststart-renders"/qln-*.png
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Build SDL3 + ioquakezero (USE_METAL=1, arm64) and assemble signed QuakeLive.app
-        if: needs.scope.outputs.launcher != 'true'
-        env:
-          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
-        run: zsh scripts/ql-native.zsh build
-      - name: I verify incremental renderer API rebuilds and 4K offscreen startup with dummy SDL
-        if: needs.scope.outputs.launcher != 'true'
-        env:
-          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
-        run: zsh scripts/test-ql-native-offscreen.zsh
-      - name: Verify mtl_vk.h shim sync against upstream vk.h
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/check-mtl-shim.zsh
-      - name: Verify 81-variant MSL shader manifest and GLSL/MSL bindings
-        if: needs.scope.outputs.launcher != 'true'
-        run: zsh scripts/check-mtl-shaders.zsh
-      - name: Build and run mtlshadercheck against prebuilt renderermtl.metallib
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          make -C renderermtl/tools check \
-            OUT_DIR="$PWD/work/ql-native/tools" \
-            METALLIB="$PWD/work/ql-native/QuakeLive.app/Contents/Resources/renderermtl.metallib" \
-            | tee "$RUNNER_TEMP/mtlshadercheck.out"
+          [[ $LAUNCHER_ONLY != true ]] || exit 0
           {
             echo "### Prebuilt renderermtl.metallib & mtlshadercheck"
             echo '```'
@@ -385,58 +393,17 @@ jobs:
             cat "$RUNNER_TEMP/mtlshadercheck.out"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Off-screen 2D UI/font/console render check, PNG readback, PSO/ring metrics, QLM_STATS, and QLM_FLIP_TRACE
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          zsh scripts/ql-native.zsh shot | tee "$RUNNER_TEMP/ql-native-shot.out"
           {
-            echo "### Off-screen 2D UI/font/console render, PSO/ring metrics, QLM_STATS & QLM_FLIP_TRACE"
+            echo "### Off-screen 2D UI/font/console render, 3D world render (static VBO/IBO, sky, fog, dlights) + Metal validation, features, and 20x vid_restart leak check"
             echo '```'
-            cat "$RUNNER_TEMP/ql-native-shot.out"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Off-screen 3D world render check (static VBO/IBO, sky, fog, dlights, depth ranges) + Metal validation
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          metal_check shot "$RUNNER_TEMP/ql-native-shot-3d.out" work/logs/ql-native.log -- \
-            env QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh shot qlm_box ffa
-          {
-            echo "### Off-screen 3D world render (static VBO/IBO, sky, fog, dlights) + Metal validation"
-            echo '```'
-            cat "$RUNNER_TEMP/ql-native-shot-3d.out"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: "Off-screen feature check (QL bloom, classic bloom, mirror, flare occlusion, MSAA 4x, greyscale/gamma, r_showtris, r_renderScale, capture)"
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          source "$RUNNER_TEMP/metal.sh"
-          metal_check feature-check "$RUNNER_TEMP/ql-native-features.out" work/logs/ql-native.log -- \
-            env QLN_SYNTHETIC=1 zsh scripts/ql-native.zsh feature-check qlm_box ffa
-          {
-            echo "### Off-screen feature check"
-            echo '```'
-            cat "$RUNNER_TEMP/ql-native-features.out"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: 20x vid_restart leak check (presenter threads & currentAllocatedSize)
-        if: needs.scope.outputs.launcher != 'true'
-        run: |
-          zsh scripts/ql-native.zsh restart-test | tee "$RUNNER_TEMP/ql-native-restart.out"
-          {
-            echo "### 20x vid_restart leak check"
-            echo '```'
-            cat "$RUNNER_TEMP/ql-native-restart.out"
+            cat "$RUNNER_TEMP"/ql-native-{shot,shot-3d,features,restart}.out
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Explicit Darwin binary, bundle, codesign, and shared-bundle zero-leakage audit
         if: needs.scope.outputs.launcher != 'true'
-        env:
-          QLN_FIRSTSTART: ${{ github.workspace }}/games/quake-live/app/.build
         run: |
           bin="work/ql-native/QuakeLive.app/Contents/MacOS"
           shared_app="$RUNNER_TEMP/shared-bundle/QuakeLive.app"
-          QLN_BUNDLE=shared QLN_APP="$shared_app" zsh scripts/ql-native.zsh install
           codesign --verify --deep --strict work/ql-native/QuakeLive.app
           codesign --verify --deep --strict "$shared_app"
           test -s work/ql-native/QuakeLive.app/Contents/Resources/Assets.car

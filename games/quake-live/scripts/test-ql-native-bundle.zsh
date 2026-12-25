@@ -6,6 +6,13 @@ shared="${repo:h}/shared"
 export QLN_FIRSTSTART=0
 unset QLN_BUNDLE QLN_APP QLN_DATA QLN_HOME QLN_STORE QLN_WORK QLN_FEED_URL QLN_ED_PUBLIC_KEY QLN_APP_VERSION QLN_EXTRA_BOTTLES QLN_STEAM_DEPOT QLN_STEAM_QL_DIR QLN_IMPORT_CONFIG QLN_FPS QLN_SPARKLE QLN_BUILD_LOCK QLN_SIGN_IDENTITY QLN_ENTITLEMENTS QL_LOGS QL_DOWNLOADS QL_FPS MACOSX_DEPLOYMENT_TARGET QOM_LOGS QOM_ROOT QOM_SHARED
 
+portable=1
+if [[ "${1:-}" == --darwin ]]; then
+  [[ "$(uname -s)" == Darwin ]] || { print -u2 -r -- "--darwin runs the macOS part of this test on a Mac"; exit 1; }
+  portable=0
+  shift
+fi
+
 box="${1:-${TMPDIR:-/tmp}/ql-native bundle test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -579,6 +586,17 @@ ok "daily check skips re-running within 24 hours of stamp" eval '[[ ! -s "$wsays
 arun APPLAUNCHER_PLAY=1 APPLAUNCHER_NO_DAILY=1
 ok "APPLAUNCHER_PLAY=1 goes straight to game" eval '[[ ! -s "$wsays" ]]'
 
+mkdir -p "$box/no-runtimes"
+for t in perl python3 python; do
+  printf '#!/bin/sh\necho "$0 $*" >>"%s"\nexit 97\n' "$box/runtime.calls" >"$box/no-runtimes/$t"
+  chmod +x "$box/no-runtimes/$t"
+done
+
+sized_zip "$depot_dir/baseq3/pak00.pk3" $PAK00_SIZE
+sized_zip "$depot_dir/baseq3/bin.pk3" 2048
+printf '\x04\x00\x00\x00depot-web-pak\n' >"$depot_dir/web.pak"
+
+if (( portable )); then
 steam_ql_box="$box/steam ql sandbox"
 cfg_old="$steam_ql_box/10000000000000001/baseq3"
 cfg_new="$steam_ql_box/10000000000000002/baseq3"
@@ -650,14 +668,6 @@ ok "import-config refuses while ioquakelive is running" eval '
   has "$out" "Quake Live is running"'
 rm -rf "$qln/home/baseq3" "$qln/config.conf" "$xo_cfg"
 
-sized_zip "$depot_dir/baseq3/pak00.pk3" $PAK00_SIZE
-sized_zip "$depot_dir/baseq3/bin.pk3" 2048
-printf '\x04\x00\x00\x00depot-web-pak\n' >"$depot_dir/web.pak"
-mkdir -p "$box/no-runtimes"
-for t in perl python3 python; do
-  printf '#!/bin/sh\necho "$0 $*" >>"%s"\nexit 97\n' "$box/runtime.calls" >"$box/no-runtimes/$t"
-  chmod +x "$box/no-runtimes/$t"
-done
 mkdir -p "$qln/home/baseq3/ui"
 print old >"$qln/home/baseq3/qzconfig.cfg"
 print menu >"$qln/home/baseq3/ui/custom.menu"
@@ -734,6 +744,7 @@ is "prefs.conf persists values" "$(PATH="$box/no-runtimes:$PATH" q prefs get | t
 is "status reflects updated prefs" "$(q status | sed -n 's/^pref_//p' | tr '\n' '|')" "metal_hud=1|fps=125|skip_launcher=1|debug_logging=1|"
 ok "prefs set rejects bad value without modifying prefs.conf" eval '! q prefs set fps=60 && [[ "$(q prefs get fps)" == "125" ]]'
 ok "prefs set rejects bad debug_logging without modifying prefs.conf" eval '! q prefs set debug_logging=yes && [[ "$(q prefs get debug_logging)" == "1" ]]'
+fi
 
 ok "source, status, check folder, use depot, use steam, use folder, use none run with no perl/python" eval '
   PATH="$box/no-runtimes:$PATH" q source >/dev/null &&
@@ -745,6 +756,7 @@ ok "source, status, check folder, use depot, use steam, use folder, use none run
   PATH="$box/no-runtimes:$PATH" q use none >/dev/null'
 ok "nothing invoked perl or python" test ! -e "$box/runtime.calls"
 
+if (( portable )); then
 mig_home="$box/migrate home"
 mkdir -p "$mig_home/baseq3"
 cat >"$mig_home/baseq3/qzconfig.cfg" <<'CFG'
@@ -857,6 +869,7 @@ ok "qzbin signing uses hardened runtime, timestamp and zip -X, omitting Finder m
   grep -q " -X " "$sign_box/zip.args" &&
   [[ "$(unzip -p "$sign_box/qzbin.pk3" vm/game.dylib)" == signed ]] &&
   ! unzip -Z1 "$sign_box/qzbin.pk3" | grep -E "__MACOSX|[.]DS_Store"'
+fi
 
 run_put_icon() {
   local stub_path=$1 rel=$2 app_dir=$3 root_dir=${4:-$repo}
@@ -918,6 +931,7 @@ if [[ "$(uname -s)" == Darwin ]] && xcrun -f actool >/dev/null 2>&1; then
     [[ -s "$real_icon_app/Contents/Resources/Assets.car" && -s "$real_icon_app/Contents/Resources/AppIcon.icns" ]]'
 fi
 
+if (( portable )); then
 lic_app="$box/lic-test/Quake Live Native.app"
 lic_src="$box/lic-src"
 mkdir -p "$lic_app/Contents/Resources/Fonts" "$lic_app/Contents/Frameworks/Sparkle.framework" "$lic_src/code/SDL3"
@@ -967,6 +981,7 @@ print -r -- "ql-gen-6" >"$rot_logs/ql-native.log"
 run_rotate
 ok "rotate_logs preserves flip-trace.log.1..4 when no new flip-trace.log exists" eval '
   [[ "$(cat "$rot_logs/ql-native.log.1")" == "ql-gen-6" && "$(cat "$rot_logs/flip-trace.log.1")" == "flip-gen-5" ]]'
+fi
 
 cl_box="$box/collect sandbox"
 cl_logs="$cl_box/logs"
@@ -1214,6 +1229,7 @@ ok "collect_leak_check fails closed on unredacted IPv6, Steam3, space-form secre
     collect_leak_check "$d/clean.txt" "$d/empty" "$d/empty" "$d/empty" "" "$d/plong" "$d/empty" 1
   '\'''
 
+if (( portable )); then
 fixture="$box/plan"
 mkdir -p "$fixture"/{scripts,app,docs,renderermtl,release}
 cp "$here/ql-native.zsh" "$fixture/scripts/" && cp "$shared/scripts/common.zsh" "$fixture/scripts/"
@@ -1300,6 +1316,7 @@ print changed >>"$fs/FirstStart"
 ok "FirstStart input change rebuilds bundle" eval 'mac_stage && cmp -s "$fs/FirstStart" "$fast_app/MacOS/FirstStart"'
 print checkout >"$fast_app/Resources/launcher.conf"
 ok "changed launcher mode forces shared rewrite" eval 'mac_stage && grep -qx "window FirstStart" "$fast_app/Resources/launcher.conf"'
+fi
 
 rel_app="$box/release-check/Quake Live Native.app"
 ok "release app bundle passes quakelive-native.zsh metadata, release_commit, release_macho, and release_check" zsh -c '

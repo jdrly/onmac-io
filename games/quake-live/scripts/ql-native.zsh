@@ -36,6 +36,11 @@ QLN_BUNDLE_ID="${QLN_BUNDLE_ID:-cz.jandrly.quakeonmac.quakelive}"
 QLN_BUNDLE_NAME="${QLN_BUNDLE_NAME:-Quake Live Native}"
 QLN_HOME="${QLN_HOME:-$QLN_WORK/home}"
 QLN_OFFSCREEN_HOME="$QLN_WORK/offscreen"
+if [[ -n "${QLN_PROBE_DIR:-}" ]]; then
+  [[ "$QLN_PROBE_DIR" == /* ]] || { print -r -- "[ql-native] QLN_PROBE_DIR must be an absolute path: '$QLN_PROBE_DIR'" >&2; exit 1; }
+  mkdir -p "$QLN_PROBE_DIR"
+  LOGS="$QLN_PROBE_DIR/logs" QLN_OFFSCREEN_HOME="$QLN_PROBE_DIR/offscreen" QLN_BUILD_LOCK="$QLN_PROBE_DIR/build.lock"
+fi
 QLN_FPS="${QLN_FPS:-$QL_FPS}"
 QLN_SIGN_IDENTITY="${QLN_SIGN_IDENTITY:--}"
 QLN_ENTITLEMENTS="${QLN_ENTITLEMENTS:-$ROOT/scripts/release/quakelive-native.entitlements.plist}"
@@ -998,6 +1003,7 @@ need_built() { built || die "ioquakezero is not built: scripts/ql-native.zsh bui
 ioql_running() { [[ -n "$(ps -axww -o command= 2>/dev/null | awk -v b="$QLN_BIN/$QLN_EXE" 'index($0, b) == 1' || true)" ]]; }
 
 no_game() {
+  [[ -z "${QLN_PROBE_DIR:-}" ]] || return 0
   local g=$(ps -axww -o command= 2>/dev/null | grep -i -E '^[a-z]:\\.*\\(quakelive_steam|quake4|quake2)\.exe( |$)' | head -1 || true)
   [[ -n "$g" ]] || g=$(ps -axww -o comm= 2>/dev/null | grep -E '/(q2pro|ezquake[^/]*|ioquakelive[^/]*)$' | head -1 || true)
   [[ -z "$g" ]] || die "a game runs (${g[1,80]}): this waits until it has ended. Run the command again then"
@@ -1371,7 +1377,7 @@ put_licenses() {
 
 put_icon() {
   [[ "$UNAME_S" == Darwin ]] || return 0
-  local doc="$ROOT/release/AppIcon.icon" out="$QLN_BUILD/icon"
+  local doc="$ROOT/release/AppIcon.icon" out="${QLN_PROBE_DIR:-$QLN_BUILD}/icon"
   if (( ! QLN_RELEASE )); then
     rm -f "$QLN_APP/Contents/Resources/"{Assets.car,AppIcon.icns}
   fi
@@ -2109,7 +2115,7 @@ PY
 offscreen() {
   local limit=$1 basedir=$2 homedir=$3 size=${QLN_SHOT_SIZE:-1280x720} rc=0 v
   shift 3
-  ioql_running && die "ioquakelive runs already: scripts/ql-native.zsh stop"
+  [[ -n "${QLN_PROBE_DIR:-}" ]] || ! ioql_running || die "ioquakelive runs already: scripts/ql-native.zsh stop"
   no_game
   rotate_logs
   mkdir -p "$homedir/baseq3"
@@ -4019,7 +4025,7 @@ case "${1:-}" in
       say "feature-check 6/6: r_enablePostProcess 0 + r_gamma 1.5 + r_overBrightBits 1 + r_greyscale 1 (in-place vs fallback parity)"
       QLM_FORCE_PRESENT_PASS=1 QLM_INPLACE_GAMMA=1 offscreen 120 "$basedir" "$QLN_OFFSCREEN_HOME" \
         +set r_vbo 1 +set r_enablePostProcess 0 +set r_enableBloom 0 +set r_ext_multisample 0 +set r_overBrightBits 1 +set r_gamma 1.5 +set r_greyscale 1 \
-        +set cg_drawFPS 0 +set cg_drawTimer 0 +set con_notifytime 0 \
+        +set fixedtime 20 +set cg_drawFPS 0 +set cg_drawTimer 0 +set con_notifytime 0 \
         +devmap "$map" "$factory" +wait "$wait_load" \
         +screenshotPNG qlm_feat_gamma_inplace +wait 4 +quit
       verify_png_basic "$sdir/qlm_feat_gamma_inplace.png" "$w" "$h" 1 || die "feature-check 6/6 in-place gamma PNG failed"
@@ -4028,7 +4034,7 @@ case "${1:-}" in
       rm -f "$QLN_OFFSCREEN_HOME/baseq3/qzconfig.cfg" "$QLN_OFFSCREEN_HOME/baseq3/repconfig.cfg"
       QLM_FORCE_PRESENT_PASS=1 QLM_INPLACE_GAMMA=0 offscreen 120 "$basedir" "$QLN_OFFSCREEN_HOME" \
         +set r_vbo 1 +set r_enablePostProcess 0 +set r_enableBloom 0 +set r_ext_multisample 0 +set r_overBrightBits 1 +set r_gamma 1.5 +set r_greyscale 1 \
-        +set cg_drawFPS 0 +set cg_drawTimer 0 +set con_notifytime 0 \
+        +set fixedtime 20 +set cg_drawFPS 0 +set cg_drawTimer 0 +set con_notifytime 0 \
         +devmap "$map" "$factory" +wait "$wait_load" \
         +screenshotPNG qlm_feat_gamma_fallback +wait 4 +quit
       verify_png_basic "$sdir/qlm_feat_gamma_fallback.png" "$w" "$h" 1 || die "feature-check 6/6 fallback gamma PNG failed"
