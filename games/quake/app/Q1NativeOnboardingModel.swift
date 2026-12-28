@@ -715,6 +715,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
       if now != .absent && problem == Self.steamNotInstalledProblem {
         problem = nil
       }
+      if now == .running && problem?.hasPrefix("Steam could not be opened") == true {
+        problem = nil
+      }
     }
     if now == .running && openingSteam {
       openingSteam = false
