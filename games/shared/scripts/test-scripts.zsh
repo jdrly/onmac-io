@@ -48,11 +48,19 @@ pids=()
 for i in 1 2 3 4; do sparkle_dir "$cache" >"$box/out$i" 2>/dev/null & pids+=($!); done
 for pid in $pids; do ok 'builds sharing a cache all succeed' wait "$pid"; done
 for i in 1 2 3 4; do ok 'each gets the cached directory' eval '[[ "$(<"$box/out$i")" == "$dir" ]]'; done
-ok 'the cache holds only the archive and its directory' eval '[[ "$(print -l "$cache"/*(DN:t))" == $'\''Sparkle-'\''$SPARKLE_VERSION.tar.xz$'\''\n'\''sparkle-$SPARKLE_VERSION && ! -e "$dir/unpacked" ]]'
+ok 'the cache holds only the lock, the archive and its directory' eval '[[ "$(print -l "$cache"/*(DN:t))" == $'\''.sparkle.lock\nSparkle-'\''$SPARKLE_VERSION.tar.xz$'\''\n'\''sparkle-$SPARKLE_VERSION && ! -e "$dir/unpacked" ]]'
 touch "$box/offline"
 rm "$dir/LICENSE"
 touch "$dir/stale"
 ok 'a cached directory without its licence is replaced from the archive' eval 'sparkle_dir "$cache" >/dev/null && [[ -s "$dir/LICENSE" && ! -e "$dir/stale" ]]'
+rm "$dir/LICENSE"
+( mv() { [[ "$2" != */broken ]] || sleep 1; command mv "$@"; }
+  sparkle_dir "$cache" >/dev/null ) & slow=$!
+sleep 0.3
+sparkle_dir "$cache" >/dev/null
+touch "$dir/in-use"
+wait $slow
+ok 'a slower build leaves the directory another build already uses' [ -e "$dir/in-use" ]
 SPARKLE_SHA256=0
 rm -r "$dir"
 code=0
