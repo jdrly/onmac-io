@@ -4,12 +4,13 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 USAGE = "usage: tokens.py <pen|swift|check>"
 
 KIT = pathlib.Path(__file__).resolve().parent.parent
-REPO = KIT.parent.parent
-PEN = next(iter(sorted((REPO / "docs").glob("*.pen"))), None)
+REPO = KIT.parent.parent.parent
+PEN = REPO / "docs" / "designs" / "quakeonmac.pen"
 JSON = KIT / "tokens.json"
 SWIFT = KIT / "Sources" / "Tokens.swift"
 
@@ -25,13 +26,15 @@ STRINGS = [("font-body", "fontBody"), ("font-display", "fontDisplay")]
 
 
 def read_pen():
-    if PEN is None or not shutil.which("pen"):
+    if not PEN.is_file() or not shutil.which("pen"):
         return None
     calls = 'execute({ input: "Print(\'@@\' + JSON.stringify(GetVariables()))" })\nexit()\n'
-    out = subprocess.run(["pen", "interactive", "-i", str(PEN), "-o", str(PEN)], input=calls,
-                         capture_output=True, text=True, check=True).stdout
+    with tempfile.TemporaryDirectory() as scratch:
+        out = subprocess.run(["pen", "interactive", "-i", str(PEN), "-o", f"{scratch}/read.pen"], input=calls,
+                             capture_output=True, text=True, check=True).stdout
     line = next(l for l in out.splitlines() if l.startswith("@@"))
-    return json.loads(line[2:].strip())
+    data = json.loads(line[2:].strip())
+    return data if data.get("variables") else None
 
 
 def canonical(data):
@@ -87,7 +90,7 @@ def main():
     if command == "pen":
         data = read_pen()
         if data is None:
-            sys.exit("the pen CLI or the design file is not on this machine")
+            sys.exit("the pen CLI or a design file with variables is not on this machine")
         JSON.write_text(canonical(data))
         print(f"wrote {JSON}")
     elif command == "swift":
@@ -99,7 +102,7 @@ def main():
             sys.exit("Tokens.swift is not what tokens.json gives: run tokens.py swift")
         pen = read_pen()
         if pen is None:
-            print("Tokens.swift matches tokens.json (no pen CLI or no design file here: the design file was not read)")
+            print("Tokens.swift matches tokens.json (no pen CLI or no design file with variables here to compare)")
         elif canonical(pen) != JSON.read_text():
             sys.exit("tokens.json is not what the pen file holds: run tokens.py pen, then swift")
         else:

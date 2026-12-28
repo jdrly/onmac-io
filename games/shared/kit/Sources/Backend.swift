@@ -48,11 +48,16 @@ enum Backend {
   }
 
   static func error(in output: String) -> String? {
-    output.split(separator: "\n").last { $0.hasPrefix("@error ") }.map { String($0.dropFirst(7)) }
+    errorLine(in: output).flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  private static func errorLine(in output: String) -> String? {
+    output.split(separator: "\n").last { $0.hasPrefix("@error ") }
+      .map { $0.dropFirst(7).trimmingCharacters(in: .whitespaces) }
   }
 
   static func reason(in output: String) -> String? {
-    if let error = error(in: output) { return error }
+    if let line = errorLine(in: output) { return line.isEmpty ? nil : line }
     guard var line = output.split(separator: "\n").last.map(String.init) else { return nil }
     if line.hasPrefix("["), let end = line.firstIndex(of: "]") {
       line = String(line[line.index(after: end)...]).trimmingCharacters(in: .whitespaces)

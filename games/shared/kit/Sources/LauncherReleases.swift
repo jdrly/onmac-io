@@ -65,45 +65,42 @@ struct LauncherReleaseEntry: Identifiable, Equatable, Hashable, Sendable {
 enum LauncherReleaseMarkdownParser {
   static func parse(_ markdown: String) -> [LauncherReleaseNoteBlock] {
     var blocks: [LauncherReleaseNoteBlock] = []
-    var paragraphLines: [String] = []
-    var nextID = 0
+    var textLines: [String] = []
+    var inBullet = false
 
-    func flushParagraph() {
-      guard !paragraphLines.isEmpty else { return }
-      let joined = paragraphLines.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-      paragraphLines.removeAll()
-      if !joined.isEmpty {
-        blocks.append(LauncherReleaseNoteBlock(id: nextID, kind: .paragraph(cleanInline(joined))))
-        nextID += 1
-      }
+    func append(_ kind: LauncherReleaseNoteBlock.Kind) {
+      blocks.append(LauncherReleaseNoteBlock(id: blocks.count, kind: kind))
+    }
+
+    func flushText() {
+      let text = cleanInline(textLines.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines))
+      if !text.isEmpty { append(inBullet ? .bullet(text) : .paragraph(text)) }
+      textLines.removeAll()
+      inBullet = false
     }
 
     for rawLine in markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
       let line = rawLine.trimmingCharacters(in: .whitespaces)
       if line.isEmpty {
-        flushParagraph()
+        flushText()
         continue
       }
-      if line.hasPrefix("#") {
-        flushParagraph()
-        let heading = line.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)
-        if !heading.isEmpty {
-          blocks.append(LauncherReleaseNoteBlock(id: nextID, kind: .heading(cleanInline(heading))))
-          nextID += 1
-        }
+      let heading = line.drop(while: { $0 == "#" })
+      if heading.count < line.count, heading.first?.isWhitespace ?? true {
+        flushText()
+        let text = heading.trimmingCharacters(in: .whitespaces)
+        if !text.isEmpty { append(.heading(cleanInline(text))) }
         continue
       }
       if let bulletText = stripBulletPrefix(line) {
-        flushParagraph()
-        if !bulletText.isEmpty {
-          blocks.append(LauncherReleaseNoteBlock(id: nextID, kind: .bullet(cleanInline(bulletText))))
-          nextID += 1
-        }
+        flushText()
+        inBullet = true
+        textLines.append(bulletText)
         continue
       }
-      paragraphLines.append(line)
+      textLines.append(line)
     }
-    flushParagraph()
+    flushText()
     return blocks
   }
 
@@ -161,9 +158,13 @@ struct LauncherReleasesModel {
     return state.entries.first { $0.version == version }?.url ?? githubURL
   }
 
+  static func isPreview(_ version: String) -> Bool {
+    version.contains("-dev.") || version.contains("-rc.")
+  }
+
   func missingVersions(in entries: [LauncherReleaseEntry]) -> [String] {
     let installed = installedVersion.flatMap { version in
-      version == offeredVersion || version.contains("-dev.") || version.contains("-rc.") ? nil : version
+      version == offeredVersion || Self.isPreview(version) ? nil : version
     }
     return [offeredVersion, installed].compactMap { $0 }.filter { version in
       !entries.contains { $0.version == version }

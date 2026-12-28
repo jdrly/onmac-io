@@ -36,5 +36,6 @@ enum StandaloneConsumer {
       shell.frame(width: LauncherShellMetrics.referenceWidth, height: LauncherShellMetrics.referenceHeight),
       background: profile.palette.base, to: URL(fileURLWithPath: CommandLine.arguments[1])
     )
+    KitPicture.finish()
   }
 }

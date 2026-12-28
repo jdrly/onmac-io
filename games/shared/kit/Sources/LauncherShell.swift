@@ -83,14 +83,6 @@ final class LauncherNavigationState: ObservableObject {
     openDrawer(.settings, from: opener)
   }
 
-  func toggleDrawer(_ kind: LauncherDrawerKind, from opener: LauncherFocusTarget) {
-    if activeDrawer == kind {
-      _ = closeDrawer()
-    } else {
-      openDrawer(kind, from: opener)
-    }
-  }
-
   func openLicense(_ id: String) {
     legalReturnScrollID = id
     selectedLicenseID = id
@@ -116,15 +108,9 @@ final class LauncherNavigationState: ObservableObject {
   }
 
 #if LAUNCHER_PREVIEW
-  func toggleDirector() {
-    if showDirector {
-      showDirector = false
-    } else {
-      activeDrawer = nil
-      selectedLicenseID = nil
-      lastOpener = .topDirector
-      showDirector = true
-    }
+  func openDirector() {
+    lastOpener = nil
+    showDirector = true
   }
 #endif
 
@@ -132,7 +118,7 @@ final class LauncherNavigationState: ObservableObject {
   func dismissForemostLayer(hasModal: Bool, dismissModal: () -> Void) -> LauncherFocusTarget? {
     if hasModal {
       dismissModal()
-      return activeDrawer != nil ? .drawerClose : lastOpener
+      return nil
     }
 #if LAUNCHER_PREVIEW
     if showDirector {
@@ -333,7 +319,6 @@ struct LauncherShellView: View {
   @Environment(\.kitChrome) private var chrome
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @Environment(\.colorSchemeContrast) private var contrast
   @FocusState private var focusedTarget: LauncherFocusTarget?
 
   private var directorOverlayActive: Bool {
@@ -410,8 +395,8 @@ struct LauncherShellView: View {
           .padding(.top, LauncherShellMetrics.topUtilityY)
           .padding(.trailing, LauncherShellMetrics.topUtilityRightInset)
           .frame(width: width, alignment: .topTrailing)
-          .allowsHitTesting(snapshot.modal == nil)
-          .disabled(snapshot.modal != nil)
+          .allowsHitTesting(!stageBlocked)
+          .disabled(stageBlocked)
           .zIndex(3)
 
         if let activeDrawer = navigation.activeDrawer {
@@ -466,16 +451,14 @@ struct LauncherShellView: View {
 #endif
 
         if let modal = snapshot.modal {
-          Color(rgba: reduceTransparency ? 0x0000008A : 0x00000059)
-            .frame(width: width, height: height)
-            .contentShape(Rectangle())
-            .onTapGesture {
-              modal.onDismiss()
-              if let restored = navigation.activeDrawer != nil ? LauncherFocusTarget.drawerClose : navigation.lastOpener {
-                focusedTarget = restored
-              }
-            }
-            .zIndex(8)
+          Button(action: modal.onDismiss) {
+            Color(rgba: reduceTransparency ? 0x0000008A : 0x00000059)
+              .frame(width: width, height: height)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Dismiss dialog")
+          .zIndex(8)
 
           LauncherModalDialogView(modal: modal, focus: $focusedTarget)
             .frame(width: width, height: height, alignment: .center)
@@ -544,6 +527,8 @@ struct LauncherShellView: View {
       if newValue != nil {
         navigation.settingsMenuID = nil
         focusedTarget = .modalPrimary
+      } else {
+        focusedTarget = navigation.activeDrawer != nil ? .drawerClose : navigation.lastOpener
       }
     }
   }
@@ -557,13 +542,13 @@ struct LauncherShellView: View {
       directorOpen: directorOverlayActive,
       focus: $focusedTarget,
       onDirector: {
-        navigation.toggleDirector()
+        navigation.openDirector()
       },
       onSocial: {
-        navigation.toggleDrawer(.social, from: .topSocial)
+        navigation.openDrawer(.social, from: .topSocial)
       },
       onSettings: {
-        navigation.toggleDrawer(.settings, from: .topSettings)
+        navigation.openDrawer(.settings, from: .topSettings)
       }
     )
 #else
@@ -571,10 +556,10 @@ struct LauncherShellView: View {
       activeDrawer: navigation.activeDrawer,
       focus: $focusedTarget,
       onSocial: {
-        navigation.toggleDrawer(.social, from: .topSocial)
+        navigation.openDrawer(.social, from: .topSocial)
       },
       onSettings: {
-        navigation.toggleDrawer(.settings, from: .topSettings)
+        navigation.openDrawer(.settings, from: .topSettings)
       }
     )
 #endif
@@ -806,7 +791,7 @@ private struct LauncherNoticePill: View {
         .lineLimit(1)
     }
     .padding(.horizontal, 18)
-    .frame(minWidth: 260, minHeight: 40, maxHeight: 40)
+    .frame(minWidth: 220, minHeight: 40, maxHeight: 40)
     .background(Capsule().fill(Color(rgba: 0x1B1613E0)))
     .overlay(
       Capsule().strokeBorder(

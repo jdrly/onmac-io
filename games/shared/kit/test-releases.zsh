@@ -8,12 +8,10 @@ zsh ../applauncher/test-session.zsh
 zsh ../applauncher/test-recovery.zsh
 zsh ../applauncher/test-profiles.zsh
 python3 ../applauncher/tests/transfer.py
+zsh ../scripts/test-scripts.zsh
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-sources=(Sources/{Backend,Controls,Rows,Theme,Tokens,Window,QuakeProfiles}.swift)
-while IFS= read -r src; do
-  [[ -n "$src" ]] && sources+=("Sources/$src")
-done < launcher-sources.list
+sources=(Sources/QuakeProfiles.swift Sources/${^${(f)"$(<standalone-base-sources.list)"}} Sources/${^${(f)"$(<launcher-sources.list)"}})
 jobs=4
 [[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu)
 swiftc -j "$jobs" -parse-as-library -target arm64-apple-macos15.0 \

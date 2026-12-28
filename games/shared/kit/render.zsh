@@ -11,17 +11,12 @@ resources="${ONMAC_KIT_RESOURCES:-${QUAKE_KIT_RESOURCES:-$here/Resources}}"
 jobs=4 optimize=(-O)
 [[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu) optimize=()
 
-launcher_sources=()
-for list in standalone-base-sources.list launcher-sources.list; do
-  while IFS= read -r src; do
-    launcher_sources+=("$here/Sources/$src")
-  done < "$here/$list"
-done
+launcher_sources=("$here"/Sources/${^${(f)"$(<"$here/standalone-base-sources.list")"}} "$here"/Sources/${^${(f)"$(<"$here/launcher-sources.list")"}})
 
 gallery() {
   swiftc -j "$jobs" -parse-as-library "${optimize[@]}" -target arm64-apple-macos15.0 \
     -o "$build/kit-gallery" \
-    "$here"/Sources/*.swift "$here/tools/GalleryMain.swift"
+    "${launcher_sources[@]}" "$here/Sources/Gallery.swift" "$here/tools/GalleryMain.swift"
   ONMAC_KIT_RESOURCES="$resources" "$build/kit-gallery" "${out:A}"
 }
 

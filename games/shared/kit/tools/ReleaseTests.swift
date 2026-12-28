@@ -63,8 +63,58 @@ enum ReleaseTests {
   }
 
   @MainActor
+  static func checkKit() {
+    let markdown = """
+      ## Fixes
+      - Wrapped bullet
+        keeps `its` second line
+      * Next bullet
+
+      #204 is not
+      a heading
+      -
+      #
+      ### Last
+      text
+      """
+    precondition(LauncherReleaseMarkdownParser.parse(markdown).map(\.kind) == [
+      .heading("Fixes"), .bullet("Wrapped bullet keeps its second line"), .bullet("Next bullet"),
+      .paragraph("#204 is not a heading -"), .heading("Last"), .paragraph("text"),
+    ])
+    precondition(Backend.reason(in: "[q1] working\n@error  No disk. \n") == "No disk.")
+    precondition(Backend.reason(in: "[q1] working\n@error \n") == nil && Backend.error(in: "@error \n") == nil)
+    precondition(Backend.reason(in: "one\n[q1] two\n") == "two")
+
+    func place(_ y: CGFloat, options: Int = 20) -> (y: CGFloat, height: CGFloat) {
+      LauncherSettingsMenuPanel.placement(
+        options: options, trigger: CGRect(x: 0, y: y, width: 200, height: 32), height: 540
+      )
+    }
+    precondition(place(40) == (79, 300) && place(300, options: 2) == (339, 76))
+    precondition(place(480) == (173, 300))
+    for y in stride(from: CGFloat(20), through: 490, by: 10) {
+      let panel = place(y)
+      precondition(panel.height > 0 && panel.y >= 12 && panel.y + panel.height <= 528)
+      precondition(panel.y >= y + 32 || panel.y + panel.height <= y, "Menu covers its trigger at \(y)")
+    }
+
+    func rows(_ packs: [LauncherPackState], temporary: Bool) -> [String] {
+      LauncherPackState.rows(packs, prefix: "", hasTempFiles: temporary, stable: true).map(\.statusText)
+    }
+    precondition(rows([.verified, .absent, .absent], temporary: true) == ["Verified", "Downloading", "Waiting"])
+    precondition(rows([.verified, .absent], temporary: false) == ["Verified", "Waiting"])
+    precondition(rows([.incomplete, .invalid], temporary: false) == ["Downloading", "Invalid"])
+
+    let folders = LauncherLicenseLoader.defaultDirectories().map(\.standardizedFileURL.path)
+    precondition(folders.first == Kit.resources.appendingPathComponent("Licenses").standardizedFileURL.path)
+    precondition(Set(folders).count == folders.count)
+    print("PASS wrapped notes, blank errors, menu placement, pack rows and license folder order")
+  }
+
+  @MainActor
   static func main() async throws {
     checkWatchTiming()
+    checkKit()
     if CommandLine.arguments.count > 2 {
       try render(to: URL(fileURLWithPath: CommandLine.arguments[2]))
     }
@@ -87,6 +137,14 @@ enum ReleaseTests {
     let live = LauncherReleasesModel.github(profile: .q1, offeredVersion: "3")
     precondition(live.link(for: .loaded(entries: entries)).absoluteString == "https://github.com/r/3")
     print("PASS paginated stable tags, exact versions, release order, Markdown and empty body")
+
+    let onePage = LauncherReleaseClient(directory: directory) { request in
+      precondition(request.url?.absoluteString == endpoint)
+      return reply(request, first, headers: next)
+    }
+    guard case .loaded = await onePage.load(profile: .q1, offered: "2", installed: "3-dev.1") else {
+      fatalError("Expected one page for a preview build")
+    }
 
     let (started, signal) = AsyncStream<Void>.makeStream()
     let interrupted = LauncherReleaseClient(directory: directory) { request in
