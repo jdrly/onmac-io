@@ -430,9 +430,6 @@ static BOOL mtl_clamp_scissor( const VkRect2D *inRect, uint32_t dstW, uint32_t d
 	if ( y + h > maxH ) {
 		h = maxH - y;
 	}
-	if ( w <= 0 || h <= 0 ) {
-		return NO;
-	}
 	outSr->x = (NSUInteger)x;
 	outSr->y = (NSUInteger)y;
 	outSr->width = (NSUInteger)w;

@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-Subject: [PATCH 1/3] renderermtl/SDL3: add USE_METAL=1 renderer build,
+Subject: [PATCH 1/6] renderermtl/SDL3: add USE_METAL=1 renderer build,
  tr_local.h switch, Darwin Objective-C Metal rules, and Metal SDLimp
 
 With USE_METAL=1, ioquakezero builds only renderermtl (metal<arch>.<ext>)
@@ -18,7 +18,7 @@ Makefile changes to replace stale objects from earlier builds.
   Foundation/Metal/QuartzCore/CoreGraphics/CoreVideo, add
   -DUSE_METAL_API -DUSE_QLMAC -I$(RMTLDIR) -I$(RVKDIR) -MD, add
   DO_REFMTL_OBJC (-fobjc-arc -Wall -Wextra -Werror) compiling
-  renderermtl/mtl_{device,present,buffers,image,pipeline,draw}.m on Darwin while
+  renderermtl/mtl_{device,present,buffers,image,pipeline,draw,post}.m on Darwin while
   keeping mtl_null.c on Linux, stage the three direct-#include-"vk.h"
   frontend files (tr_bsp.c, tr_init.c, vk_vbo.c) into $(B)/renderermtl/src
   so renderermtl/vk.h shadows renderervk/vk.h without modifying upstream .c
@@ -39,13 +39,6 @@ Makefile changes to replace stale objects from earlier builds.
 
 I rebased this patch on foressssst/ioquakezero f38a5be12db770c7eac12105a776bd6c37aa4b08.
 ---
- Makefile                   | 170 +++++++++++++++++++++-
- code/client/cl_main.c      |  12 ++
- code/qcommon/q_shared.h    |   4 +
- code/renderervk/tr_local.h |   4 +
- code/sdl/sdl_glimp.c       | 344 ++++++++++++++++++++++++++++++++++++++++++++-
- 5 files changed, 529 insertions(+), 5 deletions(-)
-
 diff --git a/Makefile b/Makefile
 index d1f5c60..ae015e3 100644
 --- a/Makefile
@@ -96,7 +89,7 @@ index d1f5c60..ae015e3 100644
 +    CLIENT_LDFLAGS += -Wl,-rpath,@loader_path
 +    RENDERER_LDFLAGS += -Wl,-rpath,@loader_path
 +  else
-+  ifneq (,$(findstring "$(PLATFORM)", "linux" "gnu_kfreebsd" "kfreebsd-gnu" "gnu"))
++  ifeq ($(PLATFORM),linux)
 +    RENDERER_LDFLAGS += -Wl,-rpath,'$$ORIGIN'
 +  endif
 +  endif
@@ -375,7 +368,6 @@ index 1b93a75..80dd93a 100644
  	GL_NEAREST,
  	GL_LINEAR,
 diff --git a/code/sdl/sdl_glimp.c b/code/sdl/sdl_glimp.c
-index 788d454..6131031 100644
 --- a/code/sdl/sdl_glimp.c
 +++ b/code/sdl/sdl_glimp.c
 @@ -26,7 +26,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
@@ -747,7 +739,7 @@ index 788d454..6131031 100644
      int mode;
  
      ri.Printf(PRINT_DEVELOPER, "Glimp_Init( )\n");
-@@ -1318,10 +1584,16 @@ success:
+@@ -1318,12 +1584,31 @@
      ri.Cvar_Get("r_availableModes", "", CVAR_ROM);
  
      ri.IN_Init(SDL_window);
@@ -763,112 +755,30 @@ index 788d454..6131031 100644
 +#endif
  }
  
++#ifdef USE_METAL_API
++qboolean GLimp_SpawnRenderThread(void (*function)(void)) {
++    (void)function;
++    return qfalse;
++}
++
++void GLimp_ShutdownRenderThread(void) {}
++qboolean GLimp_IsRenderThread(void) { return qfalse; }
++void* GLimp_RendererSleep(void) { return NULL; }
++qboolean GLimp_FrontEndSleep(void) { return qfalse; }
++void GLimp_FrontEndAcquire(void) {}
++void GLimp_WakeRenderer(void* data) { (void)data; }
++#else
  enum { SMP_NOBODY, SMP_FRONTEND, SMP_RENDERER };
-@@ -1330,7 +1602,9 @@ static SDL_Thread* smpThread = NULL;
- static SDL_ThreadID smpThreadId;
- static SDL_Mutex* smpMutex = NULL;
- static SDL_Condition* smpCond = NULL;
-+#if !defined(__APPLE__) && !defined(USE_METAL_API)
- static void (*smpFunction)(void);
-+#endif
- static void* volatile smpData;
- static qboolean smpBusy;
- static qboolean smpQuit;
-@@ -1348,14 +1622,16 @@ static void GLimp_DestroyRenderSync(void) {
-     }
- }
  
-+#if !defined(__APPLE__) && !defined(USE_METAL_API)
- static int SDLCALL GLimp_RenderThreadMain(void* arg) {
-     (void)arg;
-     smpFunction();
-     return 0;
- }
-+#endif
- 
- qboolean GLimp_SpawnRenderThread(void (*function)(void)) {
--#ifdef __APPLE__
-+#if defined(__APPLE__) || defined(USE_METAL_API)
-     (void)function;
-     return qfalse;
- #else
-@@ -1406,9 +1682,11 @@ void GLimp_ShutdownRenderThread(void) {
-     smpThread = NULL;
- 
-     if (smpOwner != SMP_FRONTEND) {
-+#ifndef USE_METAL_API
-         if (SDL_glContext) {
-             SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
-         }
-+#endif
-         smpOwner = SMP_FRONTEND;
-     }
- 
-@@ -1430,9 +1708,11 @@ void* GLimp_RendererSleep(void) {
-     for (;;) {
-         if (smpRelease) {
-             if (smpOwner == SMP_RENDERER) {
-+#ifndef USE_METAL_API
-                 if (SDL_glContext) {
-                     SDL_GL_MakeCurrent(SDL_window, NULL);
-                 }
-+#endif
-                 smpOwner = SMP_NOBODY;
-             }
-             smpRelease = qfalse;
-@@ -1446,9 +1726,11 @@ void* GLimp_RendererSleep(void) {
- 
-     if (smpQuit) {
-         if (smpOwner == SMP_RENDERER) {
-+#ifndef USE_METAL_API
-             if (SDL_glContext) {
-                 SDL_GL_MakeCurrent(SDL_window, NULL);
-             }
-+#endif
-             smpOwner = SMP_NOBODY;
-         }
-         SDL_BroadcastCondition(smpCond);
-@@ -1461,9 +1743,11 @@ void* GLimp_RendererSleep(void) {
-     smpBusy = qtrue;
- 
-     if (smpOwner != SMP_RENDERER) {
-+#ifndef USE_METAL_API
-         if (SDL_glContext) {
-             SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
-         }
-+#endif
-         smpOwner = SMP_RENDERER;
-     }
- 
-@@ -1494,6 +1778,7 @@ void GLimp_FrontEndAcquire(void) {
-     while (smpData || smpBusy) {
-         SDL_WaitCondition(smpCond, smpMutex);
-     }
-+#ifndef USE_METAL_API
-     if (SDL_glContext) {
-         if (smpOwner == SMP_RENDERER) {
-             smpRelease = qtrue;
-@@ -1504,6 +1789,7 @@ void GLimp_FrontEndAcquire(void) {
-         }
-         SDL_GL_MakeCurrent(SDL_window, SDL_glContext);
-     }
-+#endif
-     smpOwner = SMP_FRONTEND;
+ static SDL_Thread* smpThread = NULL;
+@@ -1521,5 +1806,6 @@
      SDL_UnlockMutex(smpMutex);
  }
-@@ -1511,9 +1797,11 @@ void GLimp_FrontEndAcquire(void) {
- void GLimp_WakeRenderer(void* data) {
-     SDL_LockMutex(smpMutex);
-     if (smpOwner == SMP_FRONTEND) {
-+#ifndef USE_METAL_API
-         if (SDL_glContext) {
-             SDL_GL_MakeCurrent(SDL_window, NULL);
-         }
 +#endif
-         smpOwner = SMP_NOBODY;
-     }
-     smpData = data;
-@@ -1551,6 +1839,7 @@ void GLimp_UpdateFullscreen(void) {
+
+ void GLimp_UpdateFullscreen(void) {
+     if (r_fullscreen->modified) {
+@@ -1551,6 +1837,7 @@
  }
  
  void GLimp_EndFrame(void) {
@@ -876,15 +786,13 @@ index 788d454..6131031 100644
      if (Q_stricmp(r_drawBuffer->string, "GL_FRONT") != 0) {
          SDL_GL_SwapWindow(SDL_window);
      }
-@@ -1562,12 +1851,63 @@ void GLimp_EndFrame(void) {
-             ri.Printf(PRINT_DEVELOPER, "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError());
-         }
-     }
-+#endif
- 
+@@ -1566,7 +1853,60 @@
      if (!smpThread) {
          GLimp_UpdateFullscreen();
      }
++#else
++    GLimp_UpdateFullscreen();
++#endif
  }
  
 +#ifdef USE_METAL_API
@@ -939,4 +847,3 @@ index 788d454..6131031 100644
 +
  #ifdef USE_VULKAN_API
  void VKimp_Init(glconfig_t* config) {
-     int mode;

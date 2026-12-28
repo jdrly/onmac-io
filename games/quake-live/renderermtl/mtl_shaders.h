@@ -1,7 +1,6 @@
 #pragma once
 
 #include <stddef.h>
-#include <stdint.h>
 
 #define MTL_SHADER_VARIANT_COUNT 81
 
@@ -19,7 +18,6 @@ typedef struct {
 
 extern const mtl_shader_variant_t mtl_shader_variants[MTL_SHADER_VARIANT_COUNT];
 
-size_t                      mtl_shader_variant_count( void );
 const mtl_shader_variant_t *mtl_shader_find( const char *name );
 const mtl_shader_variant_t *mtl_shader_gen_vert( int tx_count, int cl, int env, int fog );
 const mtl_shader_variant_t *mtl_shader_gen_vert_ident( int tx_count, int env, int fog );

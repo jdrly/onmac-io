@@ -23,37 +23,14 @@ MtlRuntime *g_mtl = nil;
 
 - (void)releaseAllObjects {
 	uint32_t i;
-
-	activeEncoder = nil;
-	activeCB = nil;
-	mtl_draw_reset_frame_state( self );
 	mtl_pipeline_shutdown( self );
 	mtl_image_shutdown( self );
 	mtl_post_release_pipelines( self );
-	vboBuf = nil;
-	dummyVtxBuf = nil;
 	for ( i = 0; i < MTL_FRAME_SLOTS; i++ ) {
-		slotGameCB[i] = nil;
 		geomBuf[i] = nil;
-		visBuf[i] = nil;
-		color[i] = nil;
-		presentColor[i] = nil;
-		slotPresentTex[i] = nil;
 	}
 	lastPresentCB = nil;
-	asyncPresentTex = nil;
-	bloomFusedTex = nil;
-	bloomFused = NO;
 	storageBuf = nil;
-	depth = nil;
-	msaaColor = nil;
-	screenMapColor = nil;
-	screenMapColorMsaa = nil;
-	screenMapDepth = nil;
-	capture = nil;
-	for ( i = 0; i < MTL_BLOOM_IMAGES; i++ ) {
-		bloom[i] = nil;
-	}
 	layer = nil;
 	library = nil;
 	metallibPath = nil;
@@ -63,7 +40,6 @@ MtlRuntime *g_mtl = nil;
 }
 
 - (void)dealloc {
-	[self releaseAllObjects];
 	pthread_cond_destroy( &onWayCond );
 	pthread_mutex_destroy( &onWayLock );
 	pthread_cond_destroy( &asyncCond );
@@ -113,7 +89,7 @@ static NSArray<NSString *> *mtl_candidate_metallib_paths( void ) {
 		}
 	}
 
-	return paths;
+	return [NSOrderedSet orderedSetWithArray:paths].array;
 }
 
 static os_unfair_lock s_libLock = OS_UNFAIR_LOCK_INIT;
@@ -168,16 +144,6 @@ static id<MTLLibrary> mtl_load_prebuilt_library( id<MTLDevice> dev,
 		NSURL *url = [NSURL fileURLWithPath:path];
 		NSError *err = nil;
 		id<MTLLibrary> lib = [dev newLibraryWithURL:url error:&err];
-		if ( !lib ) {
-			NSData *raw = [NSData dataWithContentsOfURL:url];
-			if ( raw && raw.length >= 4 && memcmp( raw.bytes, "MTLB", 4 ) == 0 ) {
-				dispatch_data_t ddata = dispatch_data_create(
-					raw.bytes, raw.length, dispatch_get_global_queue( QOS_CLASS_DEFAULT, 0 ),
-					DISPATCH_DATA_DESTRUCTOR_DEFAULT );
-				err = nil;
-				lib = [dev newLibraryWithData:ddata error:&err];
-			}
-		}
 
 		if ( lib ) {
 			os_unfair_lock_lock( &s_libLock );
@@ -206,7 +172,7 @@ static id<MTLLibrary> mtl_load_prebuilt_library( id<MTLDevice> dev,
 	return nil;
 }
 
-void mtl_update_layer_geometry( MtlRuntime *m ) {
+static void mtl_update_layer_geometry( MtlRuntime *m ) {
 	if ( !m || !m->layer ) {
 		return;
 	}
@@ -279,7 +245,7 @@ static id<MTLTexture> mtl_make_depth_tex( id<MTLDevice> dev, MTLPixelFormat fmt,
 	                          MTLStorageModePrivate );
 }
 
-void mtl_destroy_attachments( MtlRuntime *m ) {
+static void mtl_destroy_attachments( MtlRuntime *m ) {
 	uint32_t i;
 
 	if ( !m ) {
@@ -326,7 +292,7 @@ id<MTLTexture> mtl_ensure_present_color( MtlRuntime *m, uint32_t slot ) {
 	return tex;
 }
 
-void mtl_create_attachments( MtlRuntime *m ) {
+static void mtl_create_attachments( MtlRuntime *m ) {
 	uint32_t i;
 	MTLTextureUsage rtRead = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
 
@@ -576,7 +542,7 @@ void vk_initialize( void ) {
 			m->offscreen ? "offscreen" : "layer",
 			m->renderWidth, m->renderHeight,
 			(unsigned int)MTL_FRAME_SLOTS,
-			(unsigned int)mtl_shader_variant_count(),
+			(unsigned int)MTL_SHADER_VARIANT_COUNT,
 			(double)m->device.currentAllocatedSize / ( 1024.0 * 1024.0 ) );
 
 		ri.Printf( ( m->debug || m->statsInterval > 0 || m->offscreen ) ? PRINT_ALL : PRINT_DEVELOPER,
@@ -639,12 +605,9 @@ void vk_shutdown( refShutdownCode_t code ) {
 		uint64_t presentPassInplace = m->presentPassInplace;
 
 		@autoreleasepool {
-			mtl_present_shutdown( m );
-
-			mtl_buffers_shutdown( m );
-
 			mtl_present_log_stats_if_due( m, YES );
-			mtl_trace_flush();
+			mtl_present_shutdown( m );
+			mtl_buffers_shutdown( m );
 			mtl_trace_close();
 
 			mtl_destroy_attachments( m );

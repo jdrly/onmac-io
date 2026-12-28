@@ -1,4 +1,3 @@
-GAME=quakelive-native
 REPO=jdrly/onmac-io
 TAG_PREFIX=quakelive-v
 APP_NAME="Quake Live Native"
@@ -8,81 +7,8 @@ FEED_URL=https://quakelive.onmac.io/appcast.xml
 MACOS_MIN=15.0
 NEEDS_COMPONENTS=0
 ENTITLEMENTS=scripts/release/quakelive-native.entitlements.plist
+ENTITLEMENTS_APP=0
 ENTITLEMENTS_MACHO=(Contents/MacOS/ioquakelive.arm64)
-
-PUBLIC_FILES=release
-PUBLIC_OWN=(ql-native quakelive quakelive-native)
-PUBLIC_ART=(app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png)
-PUBLIC_GLMT=0
-PUBLIC_PATHS=(
-  ../../.gitignore
-  ../../.github/workflows/ql-native.yml
-  renderermtl
-  patches/ioquakezero
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  ../shared/applauncher/LICENSE
-  scripts/ql-native.zsh
-  ../shared/scripts/common.zsh
-  ../shared/scripts/platform.zsh
-  scripts/ql-ab.zsh
-  scripts/check-mtl-shaders.zsh
-  scripts/check-mtl-shim.zsh
-  scripts/test-ql-native-source.zsh
-  scripts/test-ql-native-bundle.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quakelive-native.zsh
-  scripts/release/quakelive-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  ../shared/kit
-  app
-  ../shared/scripts/check-bundle.zsh
-  ../shared/scripts/check-appcast.swift
-  ../shared/scripts/testcopy.zsh
-  release
-)
-PUBLIC_NEED=(
-  ../../.github/workflows/ql-native.yml
-  renderermtl/README.md
-  renderermtl/mtl_vk.h
-  renderermtl/shaders.mk
-  patches/ioquakezero/0001-renderermtl-build.patch
-  patches/ioquakezero/0002-macos-platform.patch
-  patches/ioquakezero/0003-disable-upstream-updater.patch
-  patches/ioquakezero/0004-smooth-default-cfg.patch
-  patches/ioquakezero/0005-allow-cg-shadows-stencil.patch
-  patches/ioquakezero/0006-gate-version-watermark.patch
-  ../shared/applauncher/LICENSE
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  ../shared/kit/LICENSE
-  ../shared/kit/launcher-sources.list
-  ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf
-  ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt
-  scripts/ql-native.zsh
-  ../shared/scripts/common.zsh
-  ../shared/scripts/platform.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quakelive-native.zsh
-  scripts/release/quakelive-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  app/build.zsh
-  app/test-handover.zsh
-  app/Resources/Art/ql-background.jpg
-  app/Resources/Art/ql-logo.png
-  release/release-notes/$APP_VERSION.md
-  release/README.md
-  release/ART.md
-  release/LICENSE
-  release/AppIcon.icon/icon.json
-  release/AppIcon.icon/Assets/medallion.svg
-  release/AppIcon.icon/Assets/crescent.svg
-  release/AppIcon.icon/Assets/spike.svg
-  release/images/quake-live.jpg
-  release/images/window.png
-)
 
 NOTES=release/release-notes/$APP_VERSION.md
 LICENSES=(
@@ -173,6 +99,7 @@ release_sign_extra() {
 
   for d in "${dylibs[@]}"; do
     [[ -w "$d" ]] || chmod u+w "$d" || return 1
+    strip -S "$d" || return 1
     codesign --force --timestamp --options runtime --sign "$identity" "$d" || return 1
   done
 

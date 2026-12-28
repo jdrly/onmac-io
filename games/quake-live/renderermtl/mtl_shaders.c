@@ -95,10 +95,6 @@ const mtl_shader_variant_t mtl_shader_variants[MTL_SHADER_VARIANT_COUNT] = {
 	{ "qlcopy_frag_spv",         MTL_SHADER_STAGE_FRAGMENT, "qlpost.metal",     "" }
 };
 
-size_t mtl_shader_variant_count( void ) {
-	return sizeof( mtl_shader_variants ) / sizeof( mtl_shader_variants[0] );
-}
-
 const mtl_shader_variant_t *mtl_shader_find( const char *name ) {
 	size_t i;
 

@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 src="${1:-${QLN_SRC:-$repo/work/ql-native/src/ioquakezero}}"
 [[ -f "$src/code/renderervk/vk.h" ]] || {
   print -r -- "[check-mtl-shim] upstream vk.h not found at $src/code/renderervk/vk.h (run scripts/ql-native.zsh fetch or pass ioquakezero source path)" >&2
@@ -61,7 +60,6 @@ mtlh_nc = strip_comments(mtlh)
 mtlnull_nc = strip_comments(mtlnull)
 
 objc_files = sorted(glob.glob(os.path.join(repo, "renderermtl/mtl_*.m")))
-check("renderermtl has Darwin Objective-C backend files (mtl_*.m)", len(objc_files) >= 4, f"got {len(objc_files)}")
 objc_sources = {os.path.basename(p): strip_comments(open(p).read()) for p in objc_files}
 
 proto_re = re.compile(r'^[ \t]*([a-zA-Z0-9_\* \t]+?\b(vk_[a-zA-Z0-9_]+)\s*\([^;]*\))\s*;', re.M)

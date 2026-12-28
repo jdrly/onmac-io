@@ -136,7 +136,6 @@ typedef struct {
 	uint8_t         shadowPhase;
 	uint8_t         requiredVtxMask;
 	uint8_t         requiredTexMask;
-	uint8_t         _pad;
 } MtlPipelineEntry;
 
 @interface MtlRuntime : NSObject {
@@ -412,16 +411,12 @@ typedef struct {
 	os_unfair_lock              statsLock;
 }
 
-- (void)releaseAllObjects;
 @end
 
 extern MtlRuntime *g_mtl;
 
 qboolean       mtl_ui_neutral( void );
-void           mtl_create_attachments( MtlRuntime *m );
-void           mtl_destroy_attachments( MtlRuntime *m );
 id<MTLTexture> mtl_ensure_present_color( MtlRuntime *m, uint32_t slot );
-void           mtl_update_layer_geometry( MtlRuntime *m );
 
 void     mtl_post_build_pipelines( MtlRuntime *m );
 void     mtl_post_release_pipelines( MtlRuntime *m );
@@ -445,15 +440,12 @@ void                mtl_image_init( MtlRuntime *m );
 void                mtl_image_shutdown( MtlRuntime *m );
 void                mtl_image_begin_slot( MtlRuntime *m, uint32_t slot );
 void                mtl_image_retire_object( MtlRuntime *m, id obj );
-id<MTLTexture>      mtl_image_desc_texture( MtlRuntime *m, VkDescriptorSet desc );
-id<MTLSamplerState> mtl_image_desc_sampler( MtlRuntime *m, VkDescriptorSet desc );
 void                mtl_image_mark_desc_bound( MtlRuntime *m, VkDescriptorSet desc );
 
 void     mtl_buffers_init( MtlRuntime *m );
 void     mtl_discard_frame( MtlRuntime *m );
 void     mtl_buffers_shutdown( MtlRuntime *m );
 void     mtl_buffers_request_grow( MtlRuntime *m, uint64_t requiredBytes );
-void     mtl_buffers_grow_if_needed( MtlRuntime *m );
 id<MTLRenderCommandEncoder> mtl_ensure_render_pass( MtlRuntime *m );
 void     mtl_end_render_pass_ex( MtlRuntime *m, BOOL storeDepth, BOOL storeStencil, BOOL storeMsaa );
 

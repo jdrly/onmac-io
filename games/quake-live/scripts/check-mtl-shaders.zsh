@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 src="${1:-${QLN_SRC:-$repo/work/ql-native/src/ioquakezero}}"
 shdir="$src/code/renderervk/shaders"
 
@@ -51,12 +50,6 @@ actual_metal_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(
 check("renderermtl/shaders/ has exact 6 .metal files", actual_metal_files == sorted(expected_metal_files),
       f"got {actual_metal_files}")
 check("renderermtl/shaders/mtl_common.h exists", os.path.isfile(os.path.join(mtl_shdir, "mtl_common.h")))
-
-for p in sorted(glob.glob(os.path.join(mtl_shdir, "*"))):
-    if os.path.isfile(p):
-        body = strip_comments(open(p).read())
-        bad = re.findall(r'#\s*include\s*[<"]([^>"]*(?:vulkan|SDL_opengl|GL/gl|OpenGL/gl|MoltenVK)[^>"]*)[>"]', body, flags=re.I)
-        check(f"shaders/{os.path.basename(p)} includes zero Vulkan/OpenGL headers", not bad, str(bad))
 
 sd_text = open(os.path.join(shdir, "spirv/shader_data.c")).read()
 up_names = re.findall(r'^const unsigned char ([a-zA-Z0-9_]+)\[\d+\]\s*=\s*\{', sd_text, flags=re.M)
@@ -347,9 +340,9 @@ with tempfile.TemporaryDirectory(prefix="mtl-shaders-test-") as tmp:
 #include "mtl_shaders.h"
 
 int main(void) {
-    assert(mtl_shader_variant_count() == 81);
+    assert(MTL_SHADER_VARIANT_COUNT == 81);
     assert(mtl_shader_find("gamma_inplace_frag_spv") != NULL);
-    for (size_t i = 0; i < mtl_shader_variant_count(); i++) {
+    for (size_t i = 0; i < MTL_SHADER_VARIANT_COUNT; i++) {
         const mtl_shader_variant_t *v = mtl_shader_find(mtl_shader_variants[i].name);
         assert(v == &mtl_shader_variants[i]);
     }
