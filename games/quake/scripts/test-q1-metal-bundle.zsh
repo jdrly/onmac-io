@@ -9,7 +9,7 @@ unset Q1M_BUNDLE Q1M_BUNDLE_ID Q1M_BUNDLE_NAME Q1M_APP Q1M_APP_VERSION Q1M_WORK 
       Q1M_GAME Q1M_HOME Q1M_DIR Q1M_BASEDIR Q1M_SEED_DIR Q1M_FEED_URL Q1M_ED_PUBLIC_KEY Q1M_SPARKLE \
       Q1M_EXTRA_BOTTLES Q1M_STEAM_NATIVE Q1M_DEPOT_DIR Q1M_FPS Q1M_FPS_IN_ARGS Q1M_LAUNCH_ARGS \
       Q1M_DEBUG Q1M_STATS Q1M_FLIP_TRACE MTL_HUD_ENABLED Q1M_SPACE Q1M_WINDOW Q1M_VIDEO Q1M_BUILD_LOCK Q1M_OPEN \
-      Q1M_SIGN_IDENTITY Q1M_ENTITLEMENTS Q1M_NQUAKE_URL Q1M_NQUAKE_LIST Q1_NQUAKE_URL Q1_NQUAKE_LIST \
+      Q1M_SIGN_IDENTITY Q1M_ENTITLEMENTS Q1M_NQUAKE_URL Q1M_NQUAKE_LIST \
       Q1M_COLLECT_SKIP_SYS Q1M_COLLECT_USER Q1M_COLLECT_FULLNAME Q1M_COLLECT_HOSTNAME Q1M_SCREEN_LIMIT \
       QL_WORK QL_LOGS QL_DOWNLOADS QL_FPS QOM_LOGS QOM_ROOT QOM_SHARED QOM_GAME_DIR \
       IW_WORK Q1M_SP_FLAVOR Q1M_SP_GAME APPLAUNCHER_PROFILE
@@ -339,7 +339,7 @@ ok "another compiler rebuilds them" compiled two 2
 is "only the current launch and q1-sp stay cached" "$(print -rl -- "$q1m"/.cache/(launch|q1-sp)-*(N) | grep -c .)" 2
 
 (
-  ROOT="$box/fresh/quake" SHARED="$box/fresh/shared" Q1M_SRC="$box/fresh/src" Q1M_WORK="$box/fresh/work" SPARKLE_VERSION=1
+  ROOT="$box/fresh/quake" SHARED="$box/fresh/shared" Q1M_SRC="$box/fresh/src" Q1M_SDL="$box/fresh/sdl" SPARKLE_VERSION=1
   sparkle="$SHARED/.cache/sparkle-1"
   mkdir -p "$ROOT/app/.build" "$SHARED/scripts" "$SHARED/kit/Sources" "$sparkle"
   touch "$ROOT/app/Q1Theme.swift" "$ROOT/app/build.zsh" "$SHARED/scripts/sparkle.zsh" "$SHARED/kit/Sources/Window.swift" "$sparkle/LICENSE"
@@ -720,6 +720,13 @@ is "work/q1/ still 100% untouched after use folder" "$(snap_dir "$QL_WORK/q1")" 
 
 ok "use free after use folder restores gpl_maps.pk3 and keeps pak1.pak" eval 'q_no_rt use free && [[ -f "$q1m/data/pak1.pak" && ! -e "$q1m/game/id1/pak1.pak" && -f "$q1m/game/id1/gpl_maps.pk3" ]]'
 
+own_manifest="$QL_WORK/bottle/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_2310.acf"
+is "without Steam's Quake: steam=absent" "$(q_no_rt source | sed -n 's/^steam=//p')" absent
+mkdir -p "${own_manifest:h}"
+printf '"AppState"\n{\n\t"StateFlags"\t\t"1026"\n}\n' >"$own_manifest"
+is "a Steam download that has no pak yet: steam=installing" "$(q_no_rt source | sed -n 's/^steam=//p')" installing
+rm -f "$own_manifest"
+
 xo_bottle="$HOME/Library/Application Support/CrossOver/Bottles/QuakeSteam"
 xo_q1="$xo_bottle/drive_c/Program Files (x86)/Steam/steamapps/common/Quake"
 xo_manifest="$xo_bottle/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_2310.acf"
@@ -974,6 +981,9 @@ pngcheck: ok
 home path: $HOME/Library/Application Support/Quakes on Mac
 mac path: /Users/secretuser/Quake/id1
 linux path: /home/secretlinux/Quake/id1
+escaped {"home":"\/Users\/secretuser\/Quake","mount":"\/home\/secretlinux\/Quake"}
+session=keyleak1 ticket: keyleak2 crashReporterKey="keyleak3"
+two bearer keyleak4 and bearer keyleak5
 rcon_password "hunter2"
 password=topsecret
 Authorization: Bearer tok_supersecret99
@@ -1033,11 +1043,12 @@ ok "collect-logs packages q1-metal.log, qconsole.log, VERSION, source.conf, pref
 ok "collect-logs redacts home, usernames to /Users/<user>, and player name to PLAYER" eval '
   grep -qF "/Users/<user>/Library/Application Support/Quakes on Mac" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "/Users/<user>/Quake/id1" "${diag_root[1]}/logs/q1-metal.log" &&
+  grep -qF "\"home\":\"\\/Users\\/<user>\\/Quake\"" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "/Users/<user>/Quake/qw" "${diag_root[1]}/logs/qconsole.log" &&
   grep -qF "PLAYER entered the game" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "PLAYER rides rocket" "${diag_root[1]}/logs/qconsole.log"'
 ok "collect-logs strips all credentials, userinfo secrets, tokens, IPs, SteamIDs, emails, JWTs, serials, QW chat, player names, hostnames" eval '
-  ! grep -rnE "secretuser|secretlinux|secretmac|hunter2|topsecret|qconsecret|infosecret99|tok_supersecret99|dXNlcjpwYXNz|203\.0\.113\.42|2001:db8:85a3|76561198012345678|player@example\.org|eyJhbGci|C02XYZ123456|hello private chat|gg wp private|quad soon private|console chat line|team chat line|FragMaster" "${diag_root[1]}" &&
+  ! grep -rnE "secretuser|secretlinux|secretmac|hunter2|topsecret|keyleak|qconsecret|infosecret99|tok_supersecret99|dXNlcjpwYXNz|203\.0\.113\.42|2001:db8:85a3|76561198012345678|player@example\.org|eyJhbGci|C02XYZ123456|hello private chat|gg wp private|quad soon private|console chat line|team chat line|FragMaster" "${diag_root[1]}" &&
   grep -qF "127.0.0.1:27500" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "version 1.2.3.4" "${diag_root[1]}/logs/q1-metal.log" &&
   grep -qF "vsync: Failed to disable vsync on display" "${diag_root[1]}/logs/q1-metal.log" &&
@@ -1052,6 +1063,24 @@ ok "collect-logs keeps the single player log without names, chat, paths, address
   grep -qxF "PLAYER renamed to PLAYER" "$spl" &&
   grep -qxF "PLAYER was slain by PLAYER" "$spl" &&
   grep -qxF "PLAYER left the game with 3 frags" "$spl"'
+leaks() {
+  local out
+  out=$(Q1M_BUNDLE_ID=test zsh -c '
+    source <(sed -n "/^COLLECT_AWK=/,/^collect_add_log() {/p" "$1" | sed "\$d")
+    print -r -- "$2" >"$3"
+    : >"$3.none"
+    collect_leak_check "$3" 0 "$3.none" "$3.none" "$3.none" "" "$3.none" "$3.none" && print clean || print leaked
+  ' leaks "$here/q1-metal.zsh" "$1" "$box/leak-line")
+  print -r -- "$out"
+}
+for line in '\/Users\/someone\/Quake' '\/home\/someone\/Quake' 'bearer REDACTED bearer abc123' \
+  'passwd=x1' 'pwd=x1' 'ticket=x1' 'session=x1' 'secret=x1' 'crashReporterKey: x1' 'deviceIdentifierForVendor: x1' \
+  'bootSessionUUID: x1' 'sleepWakeUUID: x1' 'token "x1"' '\cl_guid\x1' 'peer 203.0.113.4' 'peer 2001:db8::7'; do
+  is "the leak check stops: $line" "$(leaks "$line")" leaked
+done
+for line in '\/Users\/<user>\/Quake' 'authorization: bearer REDACTED' 'session=REDACTED password="REDACTED"' 'version 1.2.3.4'; do
+  is "the leak check passes: $line" "$(leaks "$line")" clean
+done
 diag_dir="$box/diag-dir"
 mkdir -p "$diag_dir"
 dir_zip=$(Q1M_COLLECT_SKIP_SYS=1 Q1M_COLLECT_USER=secretuser Q1M_COLLECT_HOSTNAME=secretmac q_no_rt collect-logs "$diag_dir")

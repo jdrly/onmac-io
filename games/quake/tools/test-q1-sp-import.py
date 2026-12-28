@@ -390,6 +390,16 @@ def test_content():
     equal("symbolic links are never imported", (other.sp("import", "folder", linked)[0], other.status()["sp_installed"],
           (other.data() / "rerelease/id1/music/track02.ogg").exists()), (0, "rerelease/id1,rerelease/mg1", False))
     refused("an installed generation is not a source", player.sp("import", "folder", player.data()), "inside the import folder")
+    deep = player.data()
+    start = os.getcwd()
+    os.chdir(deep)
+    for _ in range(1000):
+        os.mkdir("d")
+        os.chdir("d")
+    shutil.copytree(good, ".", dirs_exist_ok=True)
+    os.chdir(start)
+    refused("a source too deep to place is refused", player.sp("import", "folder", str(deep) + "/d" * 1000), "inside the import folder")
+    shutil.rmtree(deep / "d")
     trap = Player("trapped player")
     trap.store.mkdir()
     (box / "outside").mkdir()
