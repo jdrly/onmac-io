@@ -1259,7 +1259,8 @@ steam_quake_probe() {
     return 0
   fi
   local native="${Q1M_STEAM_NATIVE:-${HOME:+$HOME/Library/Application Support/Steam}}"
-  local -a stores=(${^${(f)"$(extra_bottles)"}}"/drive_c/Program Files (x86)/Steam" $native)
+  local -a bottles=(${(f)"$(extra_bottles)"})
+  local -a stores=("${(@)^bottles}/drive_c/Program Files (x86)/Steam" $native)
   for s in "${stores[@]}"; do
     g="$s/steamapps/common/Quake"
     m="$s/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf"
