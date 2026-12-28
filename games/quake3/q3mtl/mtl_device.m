@@ -195,7 +195,7 @@ static id<MTLLibrary> mtl_load_prebuilt_library( id<MTLDevice> dev,
 	return nil;
 }
 
-void mtl_update_layer_geometry( MtlRuntime *m ) {
+static void mtl_update_layer_geometry( MtlRuntime *m ) {
 	if ( !m || !m->layer ) {
 		return;
 	}
@@ -268,7 +268,7 @@ static id<MTLTexture> mtl_make_depth_tex( id<MTLDevice> dev, MTLPixelFormat fmt,
 	                          MTLStorageModePrivate );
 }
 
-void mtl_destroy_attachments( MtlRuntime *m ) {
+static void mtl_destroy_attachments( MtlRuntime *m ) {
 	uint32_t i;
 
 	if ( !m ) {
@@ -314,7 +314,7 @@ id<MTLTexture> mtl_ensure_present_color( MtlRuntime *m, uint32_t slot ) {
 	return tex;
 }
 
-void mtl_create_attachments( MtlRuntime *m ) {
+static void mtl_create_attachments( MtlRuntime *m ) {
 	uint32_t i;
 	MTLTextureUsage rtRead = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
 

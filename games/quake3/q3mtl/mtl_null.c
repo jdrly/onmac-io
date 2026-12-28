@@ -12,10 +12,7 @@ typedef struct {
 	uint64_t images_created;
 	uint64_t image_uploads;
 	uint64_t vbo_allocs;
-	uint64_t pipelines_found;
-	uint64_t pipelines_created;
 	uint64_t pso_after_frame1;
-	uint64_t clears;
 	uint64_t bloom_calls;
 	uint64_t flare_dots;
 	uint64_t sky_draws;
@@ -98,7 +95,6 @@ static uint32_t mtl_null_alloc_pipeline( const Vk_Pipeline_Def *def ) {
 	index = vk.pipelines_count++;
 	Com_Memcpy( &s_pipelines[index], def, sizeof( *def ) );
 	vk.pipeline_create_count++;
-	s_stats.pipelines_created++;
 	if ( s_stats.frames >= 1 && s_frame_depth > 0 ) {
 		s_stats.pso_after_frame1++;
 	}
@@ -155,25 +151,23 @@ static void mtl_null_end_encoder( void ) {
 	s_encoder_is_screenmap = qfalse;
 }
 
+static qboolean mtl_null_size_mismatch( void ) {
+	int rw = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
+	int rh = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
+	int ww = gls.windowWidth > 0 ? gls.windowWidth : rw;
+	int wh = gls.windowHeight > 0 ? gls.windowHeight : rh;
+
+	return ( rw != ww || rh != wh ) ? qtrue : qfalse;
+}
+
 static qboolean mtl_null_present_pass_needed( void ) {
 	float gamma_val;
 	float ob_scale;
 	float grey;
 	int dither;
-	int rw, rh, ww, wh;
 
-	if ( r_hdr && r_hdr->integer > 0 ) {
+	if ( ( r_hdr && r_hdr->integer > 0 ) || mtl_null_size_mismatch() ) {
 		return qtrue;
-	}
-	rw = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
-	rh = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
-	ww = gls.windowWidth > 0 ? gls.windowWidth : rw;
-	wh = gls.windowHeight > 0 ? gls.windowHeight : rh;
-	if ( rw != ww || rh != wh ) {
-		return qtrue;
-	}
-	if ( !vk.fboActive ) {
-		return qfalse;
 	}
 	gamma_val = ( r_gamma && r_gamma->value > 0.0f ) ? ( 1.0f / r_gamma->value ) : 1.0f;
 	ob_scale = (float)( 1 << tr.overbrightBits );
@@ -189,19 +183,7 @@ static qboolean mtl_null_present_pass_needed( void ) {
 }
 
 static qboolean mtl_null_present_inplace_ok( void ) {
-	int rw, rh, ww, wh;
-
-	if ( !s_inplace_gamma_enabled || !vk.fboActive ) {
-		return qfalse;
-	}
-	if ( r_hdr && r_hdr->integer > 0 ) {
-		return qfalse;
-	}
-	rw = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
-	rh = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
-	ww = gls.windowWidth > 0 ? gls.windowWidth : rw;
-	wh = gls.windowHeight > 0 ? gls.windowHeight : rh;
-	if ( rw != ww || rh != wh ) {
+	if ( !s_inplace_gamma_enabled || ( r_hdr && r_hdr->integer > 0 ) || mtl_null_size_mismatch() ) {
 		return qfalse;
 	}
 	if ( r_renderScale && ( r_renderScale->integer == 2 || r_renderScale->integer == 4 ) ) {
@@ -301,8 +283,6 @@ void vk_initialize( void ) {
 			ri.Error( ERR_FATAL, "mtl_initialize: failed to allocate geometry scratch buffer" );
 		}
 		s_live_geom_buffers++;
-		s_present_color_allocated[i] = qfalse;
-		Com_Memset( &s_tess[i], 0, sizeof( s_tess[i] ) );
 		s_tess[i].vertex_buffer = (VkBuffer)(uintptr_t)( i + 1 );
 		s_tess[i].vertex_buffer_ptr = s_geom_buf[i];
 		s_tess[i].uniform_descriptor = (VkDescriptorSet)(uintptr_t)( i + 1 );
@@ -354,9 +334,6 @@ void vk_initialize( void ) {
 }
 
 void vk_init_descriptors( void ) {
-	if ( !vk.screenMap.color_descriptor ) {
-		vk.screenMap.color_descriptor = (VkDescriptorSet)(uintptr_t)0x200;
-	}
 }
 
 void vk_shutdown( refShutdownCode_t code ) {
@@ -515,7 +492,6 @@ uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboole
 	if ( !def ) {
 		return 0;
 	}
-	s_stats.pipelines_found++;
 
 	for ( index = base; index < vk.pipelines_count; index++ ) {
 		if ( memcmp( &s_pipelines[index], def, sizeof( *def ) ) == 0 ) {
@@ -543,239 +519,124 @@ void vk_create_post_process_pipeline( int program_index, uint32_t width, uint32_
 	(void)height;
 }
 
-void vk_create_pipelines( void ) {
-	unsigned int state_bits;
+static uint32_t mtl_null_pipeline( Vk_Shader_Type shader, unsigned int state_bits, cullType_t cull, Vk_Primitive_Topology prim ) {
 	Vk_Pipeline_Def def;
 
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.shader_type = TYPE_SIGNLE_TEXTURE_FIXED_COLOR;
-		def.color.rgb = tr.identityLightByte;
-		def.color.alpha = tr.identityLightByte;
-		def.face_culling = CT_FRONT_SIDED;
-		def.polygon_offset = qfalse;
-		def.mirror = qfalse;
-		vk.skybox_pipeline = vk_find_pipeline_ext( 0, &def, qtrue );
-	}
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.shader_type = shader;
+	def.state_bits = state_bits;
+	def.face_culling = cull;
+	def.primitives = prim;
+	return vk_find_pipeline_ext( 0, &def, qfalse );
+}
 
-	{
-		cullType_t cull_types[2] = { CT_FRONT_SIDED, CT_BACK_SIDED };
-		qboolean mirror_flags[2] = { qfalse, qtrue };
-		int i, j;
+void vk_create_pipelines( void ) {
+	static const unsigned int fog_state_bits[2] = {
+		GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHFUNC_EQUAL,
+		GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA
+	};
+	static const unsigned int dlight_state_bits[2] = {
+		GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL,
+		GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL
+	};
+	const unsigned int tris_state = GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE;
+	Vk_Pipeline_Def def;
+	int i, j, k, l;
 
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.polygon_offset = qfalse;
-		def.state_bits = 0;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.shadow_phase = SHADOW_EDGES;
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.shader_type = TYPE_SIGNLE_TEXTURE_FIXED_COLOR;
+	def.color.rgb = tr.identityLightByte;
+	def.color.alpha = tr.identityLightByte;
+	def.face_culling = CT_FRONT_SIDED;
+	vk.skybox_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
 
-		for ( i = 0; i < 2; i++ ) {
-			def.face_culling = cull_types[i];
-			for ( j = 0; j < 2; j++ ) {
-				def.mirror = mirror_flags[j];
-				vk.shadow_volume_pipelines[i][j] = vk_find_pipeline_ext( 0, &def,
-					( r_shadows && r_shadows->integer ) ? qtrue : qfalse );
-			}
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.shader_type = TYPE_SIGNLE_TEXTURE;
+	def.shadow_phase = SHADOW_EDGES;
+	for ( i = 0; i < 2; i++ ) {
+		def.face_culling = i ? CT_BACK_SIDED : CT_FRONT_SIDED;
+		for ( j = 0; j < 2; j++ ) {
+			def.mirror = j ? qtrue : qfalse;
+			vk.shadow_volume_pipelines[i][j] = vk_find_pipeline_ext( 0, &def, qfalse );
 		}
 	}
 
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.face_culling = CT_FRONT_SIDED;
-		def.polygon_offset = qfalse;
-		def.state_bits = GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.mirror = qfalse;
-		def.shadow_phase = SHADOW_FS_QUAD;
-		def.primitives = TRIANGLE_STRIP;
-		vk.shadow_finish_pipeline = vk_find_pipeline_ext( 0, &def,
-			( r_shadows && r_shadows->integer ) ? qtrue : qfalse );
-	}
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.face_culling = CT_FRONT_SIDED;
+	def.state_bits = GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
+	def.shader_type = TYPE_SIGNLE_TEXTURE;
+	def.shadow_phase = SHADOW_FS_QUAD;
+	def.primitives = TRIANGLE_STRIP;
+	vk.shadow_finish_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
 
-	{
-		unsigned int fog_state_bits[2] = {
-			GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHFUNC_EQUAL,
-			GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA
-		};
-		unsigned int dlight_state_bits[2] = {
-			GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL,
-			GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL
-		};
-		qboolean polygon_offset[2] = { qfalse, qtrue };
-		int i, j, k;
-#ifdef USE_PMLIGHT
-		int l;
-#endif
-
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.mirror = qfalse;
-
-		for ( i = 0; i < 2; i++ ) {
-			unsigned int fog_state = fog_state_bits[i];
-			unsigned int dlight_state = dlight_state_bits[i];
-
-			for ( j = 0; j < 3; j++ ) {
-				def.face_culling = (cullType_t)j;
-
-				for ( k = 0; k < 2; k++ ) {
-					def.polygon_offset = polygon_offset[k];
+	Com_Memset( &def, 0, sizeof( def ) );
+	for ( i = 0; i < 2; i++ ) {
+		for ( j = 0; j < 3; j++ ) {
+			def.face_culling = (cullType_t)j;
+			for ( k = 0; k < 2; k++ ) {
+				def.polygon_offset = k ? qtrue : qfalse;
 #ifdef USE_FOG_ONLY
-					def.shader_type = TYPE_FOG_ONLY;
+				def.shader_type = TYPE_FOG_ONLY;
 #else
-					def.shader_type = TYPE_SIGNLE_TEXTURE;
+				def.shader_type = TYPE_SIGNLE_TEXTURE;
 #endif
-					def.state_bits = fog_state;
-					vk.fog_pipelines[i][j][k] = vk_find_pipeline_ext( 0, &def, qtrue );
-
-					def.shader_type = TYPE_SIGNLE_TEXTURE;
-					def.state_bits = dlight_state;
+				def.state_bits = fog_state_bits[i];
+				vk.fog_pipelines[i][j][k] = vk_find_pipeline_ext( 0, &def, qfalse );
 #ifdef USE_LEGACY_DLIGHTS
+				def.shader_type = TYPE_SIGNLE_TEXTURE;
+				def.state_bits = dlight_state_bits[i];
+				vk.dlight_pipelines[i][j][k] = vk_find_pipeline_ext( 0, &def, qfalse );
+#endif
+			}
+		}
+	}
+
 #ifdef USE_PMLIGHT
-					vk.dlight_pipelines[i][j][k] = vk_find_pipeline_ext( 0, &def,
-						( r_dlightMode && r_dlightMode->integer == 0 ) ? qtrue : qfalse );
-#else
-					vk.dlight_pipelines[i][j][k] = vk_find_pipeline_ext( 0, &def, qtrue );
-#endif
-#endif
+	def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL;
+	for ( i = 0; i < 3; i++ ) {
+		def.face_culling = (cullType_t)i;
+		for ( j = 0; j < 2; j++ ) {
+			def.polygon_offset = j ? qtrue : qfalse;
+			for ( k = 0; k < 2; k++ ) {
+				def.fog_stage = k;
+				for ( l = 0; l < 2; l++ ) {
+					def.abs_light = l;
+					def.shader_type = TYPE_SIGNLE_TEXTURE_LIGHTING;
+					vk.dlight_pipelines_x[i][j][k][l] = vk_find_pipeline_ext( 0, &def, qfalse );
+					def.shader_type = TYPE_SIGNLE_TEXTURE_LIGHTING_LINEAR;
+					vk.dlight1_pipelines_x[i][j][k][l] = vk_find_pipeline_ext( 0, &def, qfalse );
 				}
 			}
 		}
-
-#ifdef USE_PMLIGHT
-		def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL;
-		for ( i = 0; i < 3; i++ ) {
-			def.face_culling = (cullType_t)i;
-			for ( j = 0; j < 2; j++ ) {
-				def.polygon_offset = polygon_offset[j];
-				for ( k = 0; k < 2; k++ ) {
-					def.fog_stage = k;
-					for ( l = 0; l < 2; l++ ) {
-						def.abs_light = l;
-						def.shader_type = TYPE_SIGNLE_TEXTURE_LIGHTING;
-						vk.dlight_pipelines_x[i][j][k][l] = vk_find_pipeline_ext( 0, &def, qfalse );
-						def.shader_type = TYPE_SIGNLE_TEXTURE_LIGHTING_LINEAR;
-						vk.dlight1_pipelines_x[i][j][k][l] = vk_find_pipeline_ext( 0, &def, qfalse );
-					}
-				}
-			}
-		}
+	}
 #endif
-	}
 
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
-		def.face_culling = CT_FRONT_SIDED;
-		def.primitives = TRIANGLE_STRIP;
-		vk.surface_beam_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
+	vk.surface_beam_pipeline = mtl_null_pipeline( TYPE_COLOR_BLACK, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, CT_FRONT_SIDED, TRIANGLE_STRIP );
+	vk.surface_axis_pipeline = mtl_null_pipeline( TYPE_SIGNLE_TEXTURE, GLS_DEFAULT, CT_TWO_SIDED, LINE_LIST );
+	vk.dot_pipeline = mtl_null_pipeline( TYPE_DOT, 0, CT_TWO_SIDED, POINT_LIST );
 
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = GLS_DEFAULT;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.face_culling = CT_TWO_SIDED;
-		def.primitives = LINE_LIST;
-		vk.surface_axis_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
+	vk.tris_debug_pipeline = mtl_null_pipeline( TYPE_COLOR_WHITE, tris_state, CT_FRONT_SIDED, TRIANGLE_LIST );
+	vk.tris_mirror_debug_pipeline = mtl_null_pipeline( TYPE_COLOR_WHITE, tris_state, CT_BACK_SIDED, TRIANGLE_LIST );
+	vk.tris_debug_green_pipeline = mtl_null_pipeline( TYPE_COLOR_GREEN, tris_state, CT_FRONT_SIDED, TRIANGLE_LIST );
+	vk.tris_mirror_debug_green_pipeline = mtl_null_pipeline( TYPE_COLOR_GREEN, tris_state, CT_BACK_SIDED, TRIANGLE_LIST );
+	vk.tris_debug_red_pipeline = mtl_null_pipeline( TYPE_COLOR_RED, tris_state, CT_FRONT_SIDED, TRIANGLE_LIST );
+	vk.tris_mirror_debug_red_pipeline = mtl_null_pipeline( TYPE_COLOR_RED, tris_state, CT_BACK_SIDED, TRIANGLE_LIST );
 
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.face_culling = CT_TWO_SIDED;
-		def.shader_type = TYPE_DOT;
-		def.primitives = POINT_LIST;
-		vk.dot_pipeline = vk_find_pipeline_ext( 0, &def, qtrue );
-	}
-
-	state_bits = GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE;
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = state_bits;
-		def.shader_type = TYPE_COLOR_WHITE;
-		def.face_culling = CT_FRONT_SIDED;
-		vk.tris_debug_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = state_bits;
-		def.shader_type = TYPE_COLOR_WHITE;
-		def.face_culling = CT_BACK_SIDED;
-		vk.tris_mirror_debug_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = state_bits;
-		def.shader_type = TYPE_COLOR_GREEN;
-		def.face_culling = CT_FRONT_SIDED;
-		vk.tris_debug_green_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = state_bits;
-		def.shader_type = TYPE_COLOR_GREEN;
-		def.face_culling = CT_BACK_SIDED;
-		vk.tris_mirror_debug_green_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = state_bits;
-		def.shader_type = TYPE_COLOR_RED;
-		def.face_culling = CT_FRONT_SIDED;
-		vk.tris_debug_red_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = state_bits;
-		def.shader_type = TYPE_COLOR_RED;
-		def.face_culling = CT_BACK_SIDED;
-		vk.tris_mirror_debug_red_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = GLS_DEPTHMASK_TRUE;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.primitives = LINE_LIST;
-		vk.normals_debug_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		vk.surface_debug_pipeline_solid = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.primitives = LINE_LIST;
-		vk.surface_debug_pipeline_outline = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
-
-	{
-		Com_Memset( &def, 0, sizeof( def ) );
-		def.state_bits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
-		def.shader_type = TYPE_SIGNLE_TEXTURE;
-		def.primitives = TRIANGLE_STRIP;
-		vk.images_debug_pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
-
-		def.state_bits = GLS_DEPTHTEST_DISABLE;
-		def.shader_type = TYPE_COLOR_BLACK;
-		def.primitives = TRIANGLE_STRIP;
-		vk.images_debug_pipeline2 = vk_find_pipeline_ext( 0, &def, qfalse );
-	}
+	vk.normals_debug_pipeline = mtl_null_pipeline( TYPE_SIGNLE_TEXTURE, GLS_DEPTHMASK_TRUE, CT_FRONT_SIDED, LINE_LIST );
+	vk.surface_debug_pipeline_solid = mtl_null_pipeline( TYPE_SIGNLE_TEXTURE,
+		GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, CT_FRONT_SIDED, TRIANGLE_LIST );
+	vk.surface_debug_pipeline_outline = mtl_null_pipeline( TYPE_SIGNLE_TEXTURE,
+		tris_state | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, CT_FRONT_SIDED, LINE_LIST );
+	vk.images_debug_pipeline = mtl_null_pipeline( TYPE_SIGNLE_TEXTURE,
+		GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, CT_FRONT_SIDED, TRIANGLE_STRIP );
+	vk.images_debug_pipeline2 = mtl_null_pipeline( TYPE_COLOR_BLACK, GLS_DEPTHTEST_DISABLE, CT_FRONT_SIDED, TRIANGLE_STRIP );
 
 	vk.pipelines_world_base = vk.pipelines_count;
 }
 
 void vk_clear_color( const vec4_t color ) {
 	(void)color;
-	s_stats.clears++;
-	if ( s_encoder_open ) {
-		mtl_null_end_encoder();
-	}
+	mtl_null_end_encoder();
 }
 
 void vk_clear_depth( qboolean clear_stencil ) {
@@ -784,10 +645,7 @@ void vk_clear_depth( qboolean clear_stencil ) {
 		return;
 	}
 	vk_world.dirty_depth_attachment = 0;
-	s_stats.clears++;
-	if ( s_encoder_open ) {
-		mtl_null_end_encoder();
-	}
+	mtl_null_end_encoder();
 }
 
 void vk_begin_frame( void ) {
@@ -829,7 +687,7 @@ void vk_end_frame( void ) {
 		vk.stats.vertex_buffer_max = vk.cmd->vertex_buffer_offset;
 	}
 
-	if ( vk.fboActive && r_bloom && r_bloom->integer ) {
+	if ( r_bloom && r_bloom->integer ) {
 		vk_bloom();
 	}
 
@@ -844,7 +702,7 @@ void vk_end_frame( void ) {
 		mtl_null_ensure_encoder();
 	}
 
-	want_capture = ( vk.fboActive && backEnd.screenshotMask ) ? qtrue : qfalse;
+	want_capture = backEnd.screenshotMask ? qtrue : qfalse;
 	want_present = ( !vk.offscreenRender || s_force_present_pass ) ? qtrue : qfalse;
 	need_present_pass = want_present ? mtl_null_present_pass_needed() : qfalse;
 
@@ -957,7 +815,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height ) {
 }
 
 qboolean vk_bloom( void ) {
-	if ( !vk.fboActive || vk.renderPassIndex == RENDER_PASS_SCREENMAP || !backEnd.doneSurfaces || backEnd.doneBloom ) {
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP || !backEnd.doneSurfaces || backEnd.doneBloom ) {
 		return qfalse;
 	}
 	mtl_null_end_encoder();

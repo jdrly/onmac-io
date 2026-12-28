@@ -83,9 +83,7 @@ static id<MTLRenderPipelineState> mtl_make_post_pso( MtlRuntime *m, NSString *fr
                                                      int blendMode, NSString *label ) {
 	NSError *err = nil;
 	id<MTLFunction> vs = [m->library newFunctionWithName:@"gamma_vert_spv"];
-	id<MTLFunction> fs = fc
-		? [m->library newFunctionWithName:fragName constantValues:fc error:&err]
-		: [m->library newFunctionWithName:fragName];
+	id<MTLFunction> fs = [m->library newFunctionWithName:fragName constantValues:fc error:&err];
 	if ( !vs || !fs ) {
 		ri.Error( ERR_FATAL, "q3mtl: missing post shader %s in metallib: %s",
 			fragName.UTF8String, err ? err.localizedDescription.UTF8String : "nil" );

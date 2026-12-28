@@ -123,24 +123,6 @@ static id<MTLTexture> mtl_lookup_texture( MtlRuntime *m, VkImage handle ) {
 	return m->textures[idVal];
 }
 
-id<MTLTexture> mtl_image_desc_texture( MtlRuntime *m, VkDescriptorSet desc ) {
-	uintptr_t idVal = (uintptr_t)desc;
-
-	if ( !m || idVal == 0 || idVal >= MTL_MAX_DESCRIPTORS || !m->descUsed[idVal] ) {
-		return nil;
-	}
-	return m->descTextures[idVal];
-}
-
-id<MTLSamplerState> mtl_image_desc_sampler( MtlRuntime *m, VkDescriptorSet desc ) {
-	uintptr_t idVal = (uintptr_t)desc;
-
-	if ( !m || idVal == 0 || idVal >= MTL_MAX_DESCRIPTORS || !m->descUsed[idVal] ) {
-		return nil;
-	}
-	return m->descSamplers[idVal];
-}
-
 void mtl_image_mark_desc_bound( MtlRuntime *m, VkDescriptorSet desc ) {
 	uintptr_t idVal = (uintptr_t)desc;
 
@@ -168,12 +150,6 @@ static byte *mtl_alloc_upload_staging( MtlRuntime *m, size_t size,
 		uint32_t newSize = m->uploadBufSize[slot] ? m->uploadBufSize[slot] : MTL_UPLOAD_STAGING_DEFAULT;
 		while ( (size_t)newSize < alignedSize && newSize < MTL_UPLOAD_STAGING_MAX ) {
 			newSize <<= 1;
-		}
-		if ( (size_t)newSize < alignedSize ) {
-			newSize = (uint32_t)alignedSize;
-		}
-		if ( newSize > MTL_UPLOAD_STAGING_MAX ) {
-			newSize = MTL_UPLOAD_STAGING_MAX;
 		}
 		if ( m->uploadBuf[slot] ) {
 			mtl_image_retire_object( m, m->uploadBuf[slot] );
@@ -204,8 +180,6 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	MtlRuntime *m = g_mtl;
 	uint32_t slot;
 	uint32_t dslot = 0;
-	qboolean poolFull = qfalse;
-	qboolean descFull = qfalse;
 
 	if ( !image || !m || !m->device ) {
 		return;
@@ -215,22 +189,16 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	if ( !( slot > 0 && slot < MTL_MAX_TEXTURES && m->textures[slot] ) ) {
 		slot = mtl_alloc_texture_slot( m );
 		if ( slot == 0 ) {
-			poolFull = qtrue;
+			ri.Error( ERR_DROP, "q3mtl: texture pool exhausted (%u)", (unsigned int)MTL_MAX_TEXTURES );
+			return;
 		}
 	}
-	if ( !poolFull && image->descriptor == VK_NULL_HANDLE ) {
+	if ( image->descriptor == VK_NULL_HANDLE ) {
 		dslot = mtl_alloc_desc_slot( m );
 		if ( dslot == 0 ) {
-			descFull = qtrue;
+			ri.Error( ERR_DROP, "q3mtl: descriptor table exhausted (%u)", (unsigned int)MTL_MAX_DESCRIPTORS );
+			return;
 		}
-	}
-	if ( poolFull ) {
-		ri.Error( ERR_DROP, "q3mtl: texture pool exhausted (%u)", (unsigned int)MTL_MAX_TEXTURES );
-		return;
-	}
-	if ( descFull ) {
-		ri.Error( ERR_DROP, "q3mtl: descriptor table exhausted (%u)", (unsigned int)MTL_MAX_DESCRIPTORS );
-		return;
 	}
 
 	@autoreleasepool {

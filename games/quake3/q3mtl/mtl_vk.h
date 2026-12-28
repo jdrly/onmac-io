@@ -13,8 +13,6 @@ typedef void *VkBuffer;
 typedef void *VkImage;
 typedef void *VkImageView;
 typedef void *VkDescriptorSet;
-typedef void *VkSampler;
-typedef void *VkPipeline;
 
 typedef struct {
 	int32_t x;
@@ -54,31 +52,17 @@ typedef struct {
 	VkFormat format;
 } VkSurfaceFormatKHR;
 
-#define MAX_SWAPCHAIN_IMAGES 8
-#define MIN_SWAPCHAIN_IMAGES_IMM 3
-#define MIN_SWAPCHAIN_IMAGES_FIFO 3
-#define MIN_SWAPCHAIN_IMAGES_FIFO_0 4
-#define MIN_SWAPCHAIN_IMAGES_MAILBOX 3
-
 #define MAX_VK_SAMPLERS 32
 #define MAX_VK_PIPELINES ((1024 + 128) * 2)
 
 #define VERTEX_BUFFER_SIZE     (4 * 1024 * 1024)
 #define VERTEX_BUFFER_SIZE_HI  (8 * 1024 * 1024)
 
-#define STAGING_BUFFER_SIZE    (2 * 1024 * 1024)
-#define STAGING_BUFFER_SIZE_HI (24 * 1024 * 1024)
-
-#define IMAGE_CHUNK_SIZE (32 * 1024 * 1024)
-#define MAX_IMAGE_CHUNKS 56
-
 #define NUM_COMMAND_BUFFERS 2
 
 #define USE_REVERSED_DEPTH
 
 #define VK_NUM_BLOOM_PASSES 4
-
-#define MAX_ATTACHMENTS_IN_POOL (8 + VK_NUM_BLOOM_PASSES * 2)
 
 #define VK_DESC_STORAGE      0
 #define VK_DESC_UNIFORM      0

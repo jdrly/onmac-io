@@ -1,7 +1,6 @@
 #pragma once
 
 #include <stddef.h>
-#include <stdint.h>
 
 #define MTL_SHADER_VARIANT_COUNT 75
 

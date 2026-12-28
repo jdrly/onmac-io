@@ -54,9 +54,6 @@ void mtl_buffers_init( MtlRuntime *m ) {
 	Com_Memset( m->dummyVtxBuf.contents, 0, MTL_DUMMY_VTX_BYTES );
 
 	NSUInteger storageBytes = (NSUInteger)MAX_FLARES * (NSUInteger)vk.storage_alignment;
-	if ( storageBytes < MTL_STORAGE_BYTES ) {
-		storageBytes = MTL_STORAGE_BYTES;
-	}
 	m->storageBuf = [m->device newBufferWithLength:storageBytes
 	                                       options:MTLResourceStorageModeShared];
 	if ( !m->storageBuf ) {
@@ -111,7 +108,7 @@ void mtl_buffers_request_grow( MtlRuntime *m, uint64_t requiredBytes ) {
 	}
 }
 
-void mtl_buffers_grow_if_needed( MtlRuntime *m ) {
+static void mtl_buffers_grow_if_needed( MtlRuntime *m ) {
 	uint32_t nextSize;
 
 	if ( !m || m->geomBufSizeNew == 0 ) {
@@ -157,9 +154,7 @@ void mtl_buffers_shutdown( MtlRuntime *m ) {
 	}
 
 	mtl_end_render_pass_ex( m, NO, NO, NO );
-	if ( m->activeCB ) {
-		m->activeCB = nil;
-	}
+	m->activeCB = nil;
 	if ( m->frameSemHeld && m->frameSem ) {
 		dispatch_semaphore_signal( m->frameSem );
 		m->frameSemHeld = NO;
@@ -234,6 +229,20 @@ static qboolean mtl_find_screenmap_drawsurfs( void ) {
 	}
 }
 
+static void mtl_set_pass_dimensions( MtlRuntime *m, BOOL isScreenMap ) {
+	if ( isScreenMap ) {
+		m->passWidth = m->screenMapWidth;
+		m->passHeight = m->screenMapHeight;
+		m->renderScaleX = ( glConfig.vidWidth > 0 ) ? ( (float)m->passWidth / (float)glConfig.vidWidth ) : 1.0f;
+		m->renderScaleY = ( glConfig.vidHeight > 0 ) ? ( (float)m->passHeight / (float)glConfig.vidHeight ) : 1.0f;
+	} else {
+		m->passWidth = m->renderWidth;
+		m->passHeight = m->renderHeight;
+		m->renderScaleX = 1.0f;
+		m->renderScaleY = 1.0f;
+	}
+}
+
 id<MTLRenderCommandEncoder> mtl_ensure_render_pass( MtlRuntime *m ) {
 	if ( !m || !m->activeCB ) {
 		return nil;
@@ -254,17 +263,7 @@ id<MTLRenderCommandEncoder> mtl_ensure_render_pass( MtlRuntime *m ) {
 			return nil;
 		}
 
-		if ( isScreenMap ) {
-			m->passWidth = m->screenMapWidth;
-			m->passHeight = m->screenMapHeight;
-			m->renderScaleX = ( glConfig.vidWidth > 0 ) ? ( (float)m->passWidth / (float)glConfig.vidWidth ) : 1.0f;
-			m->renderScaleY = ( glConfig.vidHeight > 0 ) ? ( (float)m->passHeight / (float)glConfig.vidHeight ) : 1.0f;
-		} else {
-			m->passWidth = m->renderWidth;
-			m->passHeight = m->renderHeight;
-			m->renderScaleX = 1.0f;
-			m->renderScaleY = 1.0f;
-		}
+		mtl_set_pass_dimensions( m, isScreenMap );
 
 		BOOL clearColorNow = ( ( isScreenMap ? !m->screenMapDrawn : !m->colorDrawn ) || m->pendingClearColor ) ? YES : NO;
 		MTLClearColor cc = m->clearColor;
@@ -299,7 +298,6 @@ id<MTLRenderCommandEncoder> mtl_ensure_render_pass( MtlRuntime *m ) {
 			vk_world.dirty_depth_attachment = 0;
 		}
 		m->pendingClearColor = NO;
-		m->pendingClearColorExplicit = NO;
 		m->pendingClearDepth = NO;
 		m->pendingClearStencil = NO;
 		if ( isScreenMap ) {
@@ -356,13 +354,9 @@ void vk_begin_main_render_pass( void ) {
 		}
 		mtl_end_render_pass_ex( m, NO, NO, NO );
 		vk.renderPassIndex = RENDER_PASS_MAIN;
-		m->passWidth = m->renderWidth;
-		m->passHeight = m->renderHeight;
-		m->renderScaleX = 1.0f;
-		m->renderScaleY = 1.0f;
+		mtl_set_pass_dimensions( m, NO );
 		if ( !m->colorDrawn ) {
 			m->pendingClearColor = YES;
-			m->pendingClearColorExplicit = NO;
 		}
 		m->pendingClearDepth = YES;
 		m->clearDepth = 0.0;
@@ -392,7 +386,6 @@ void vk_clear_color( const vec4_t color ) {
 	}
 	m->clearColor = MTLClearColorMake( (double)color[0], (double)color[1], (double)color[2], (double)color[3] );
 	m->pendingClearColor = YES;
-	m->pendingClearColorExplicit = YES;
 	if ( m->activeEncoder ) {
 		mtl_end_render_pass_ex( m, YES, YES, NO );
 	}
@@ -479,7 +472,6 @@ void vk_begin_frame( void ) {
 			Com_Memset( m->visBuf[slot].contents, 0, (size_t)MAX_FLARES * sizeof( uint64_t ) );
 		}
 		m->pendingClearColor = YES;
-		m->pendingClearColorExplicit = NO;
 		m->clearColor = MTLClearColorMake( 0.0, 0.0, 0.0, 1.0 );
 		m->pendingClearDepth = YES;
 		m->clearDepth = 0.0;
@@ -490,16 +482,10 @@ void vk_begin_frame( void ) {
 
 		if ( mtl_find_screenmap_drawsurfs() && m->screenMapColor != nil ) {
 			vk.renderPassIndex = RENDER_PASS_SCREENMAP;
-			m->passWidth = m->screenMapWidth;
-			m->passHeight = m->screenMapHeight;
-			m->renderScaleX = ( glConfig.vidWidth > 0 ) ? ( (float)m->passWidth / (float)glConfig.vidWidth ) : 1.0f;
-			m->renderScaleY = ( glConfig.vidHeight > 0 ) ? ( (float)m->passHeight / (float)glConfig.vidHeight ) : 1.0f;
+			mtl_set_pass_dimensions( m, YES );
 		} else {
 			vk.renderPassIndex = RENDER_PASS_MAIN;
-			m->passWidth = m->renderWidth;
-			m->passHeight = m->renderHeight;
-			m->renderScaleX = 1.0f;
-			m->renderScaleY = 1.0f;
+			mtl_set_pass_dimensions( m, NO );
 		}
 	}
 }
