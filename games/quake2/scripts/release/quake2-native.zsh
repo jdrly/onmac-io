@@ -7,45 +7,8 @@ APP_VERSION=1.0.0
 FEED_URL=https://quake2.onmac.io/appcast.xml
 MACOS_MIN=15.0
 NEEDS_COMPONENTS=0
-ENTITLEMENTS=scripts/release/quake2-native.entitlements.plist
-ENTITLEMENTS_MACHO=()
 ENTITLEMENTS_APP=0
 
-PUBLIC_FILES=release
-PUBLIC_OWN=(q2 q2-metal q2-native quake2 quake2-native)
-PUBLIC_ART=(app/Resources/Art/q2-background.jpg app/Resources/Art/q2-logo.png docs/design-assets/q2-steam-library-hero.jpg docs/design-assets/q2-steam-logo.png)
-PUBLIC_GLMT=0
-PUBLIC_PATHS=(
-  .gitignore
-  .github/workflows/q2-metal.yml
-  q2mtl
-  assets/q2-hud/{fonts,pics,themes}
-  assets/q2-hud/sound/weapons/marker.wav
-  scripts/gen-q2-hud.py
-  patches/q2pro-metal
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  ../shared/applauncher/LICENSE
-  scripts/q2-metal.zsh
-  ../shared/scripts/common.zsh
-  ../shared/scripts/platform.zsh
-  scripts/check-q2m-forks.zsh
-  scripts/check-q2m-shaders.zsh
-  scripts/test-q2-metal-source.zsh
-  scripts/test-q2-metal-bundle.zsh
-  scripts/test-q2-metal-validator.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quake2-native.zsh
-  scripts/release/quake2-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  ../shared/kit
-  app
-  ../shared/scripts/check-bundle.zsh
-  ../shared/scripts/check-appcast.swift
-  ../shared/scripts/testcopy.zsh
-  release
-)
 HUD_FONT_FILES=(conchars.png {num,anum}_{0,1,2,3,4,5,6,7,8,9,minus}.png)
 HUD_PICTURES=(
   ${^HUD_FONT_FILES} ch{1..18}.png marker.png
@@ -54,64 +17,6 @@ HUD_PICTURES=(
   w_{blaster,shotgun,sshotgun,machinegun,chaingun,glauncher,rlauncher,hyperblaster,railgun,bfg}.png
   p_{quad,invulnerability,silencer,rebreather,envirosuit}.png inventory.png
 )
-PUBLIC_NEED=(
-  .github/workflows/q2-metal.yml
-  q2mtl/q2m_gl.h
-  q2mtl/q2m_backend.h
-  patches/q2pro-metal/0001-metal-build-sdl-video.patch
-  patches/q2pro-metal/0002-sdl-raw-mouse-macos.patch
-  patches/q2pro-metal/0003-refresh-metal-hooks.patch
-  patches/q2pro-metal/0004-macos-keyboard-hygiene.patch
-  patches/q2pro-metal/0005-local-dm-bots.patch
-  patches/q2pro-metal/0006-r-maxfps-subms-pacing.patch
-  patches/q2pro-metal/0007-crosshair-pack-and-menu.patch
-  patches/q2pro-metal/0008-per-weapon-crosshairs-and-viewmodel.patch
-  patches/q2pro-metal/0009-custom-hud-layouts.patch
-  patches/q2pro-metal/0010-weapon-ammo-bar.patch
-  patches/q2pro-metal/0011-crosshair-menu-preview.patch
-  patches/q2pro-metal/0012-ingame-hud-editor-and-fonts.patch
-  patches/q2pro-metal/0013-skin-browser-and-enemy-model.patch
-  patches/q2pro-metal/0014-brightskin-zones-and-menu.patch
-  patches/q2pro-metal/0015-macos-preserve-app-icon.patch
-  patches/q2pro-metal/0016-openal-bundled-hrtf.patch
-  patches/q2pro-metal/0017-hitmarker-sound-and-game-events.patch
-  patches/q2pro-metal/0018-startserver-mod-picker.patch
-  patches/q2pro-metal/0019-input-guard-in-enable-zero.patch
-  scripts/gen-q2-hud.py
-  ../shared/kit/Resources/Fonts/BarlowCondensed-{Bold.ttf,OFL.txt}
-  assets/q2-hud/fonts/{NotoSansMono-Bold.ttf,OFL.txt}
-  assets/q2-hud/fonts/{ChakraPetch-Bold,RussoOne-Regular,Rajdhani-Bold}.ttf
-  assets/q2-hud/fonts/{ChakraPetch,RussoOne,Rajdhani}-OFL.txt
-  assets/q2-hud/themes/labels.txt
-  assets/q2-hud/themes/{q4,cpma,tech}/${^HUD_FONT_FILES}
-  assets/q2-hud/pics/${^HUD_PICTURES}
-  assets/q2-hud/sound/weapons/marker.wav
-  ../shared/applauncher/LICENSE
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  scripts/q2-metal.zsh
-  ../shared/scripts/common.zsh
-  ../shared/scripts/platform.zsh
-  scripts/check-q2m-forks.zsh
-  scripts/check-q2m-shaders.zsh
-  scripts/test-q2-metal-source.zsh
-  scripts/test-q2-metal-bundle.zsh
-  scripts/test-q2-metal-validator.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quake2-native.zsh
-  scripts/release/quake2-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  app/build.zsh
-  app/test-handover.zsh
-  app/Resources/Art/q2-background.jpg
-  app/Resources/Art/q2-logo.png
-  release/release-notes/$APP_VERSION.md
-  release/AppIcon.icon/icon.json
-  release/AppIcon.icon/Assets/crescent.svg
-  release/AppIcon.icon/Assets/numeral.svg
-)
-
 NOTES=release/release-notes/$APP_VERSION.md
 LICENSES=(
   Q2PRO-GPL-2.0.txt
@@ -128,8 +33,8 @@ LICENSES=(
 
 release_build() {
   local app=$1 work=$2 feed=${3:-} key=${4:-} sparkle
-  sparkle=$(sparkle_dir "${work:h}/cache") || return 1
-  QL_WORK="$work" Q2M_BUNDLE=app Q2M_APP="$app" Q2M_APP_VERSION="$APP_VERSION" \
+  sparkle=$(sparkle_dir "$SHARED/.cache") || return 1
+  QL_WORK="$work" Q2M_WORK="$work/q2-metal" Q2M_BUNDLE=app Q2M_APP="$app" Q2M_APP_VERSION="$APP_VERSION" \
     Q2M_BUNDLE_ID="$BUNDLE_ID" Q2M_BUNDLE_NAME="$APP_NAME" \
     Q2M_SPARKLE="$sparkle" \
     Q2M_FEED_URL="$feed" Q2M_ED_PUBLIC_KEY="$key" \
@@ -166,7 +71,6 @@ release_check() {
   check_openal "$app/Contents/Frameworks/libopenal.1.dylib" || print -r -- "invalid or missing Contents/Frameworks/libopenal.1.dylib"
   for f in MacOS/launch MacOS/q2pro MacOS/FirstStart \
            Resources/q2pro.metallib Resources/q2pro.menu \
-           Resources/hud/themes/labels.txt \
            Resources/hud/themes/{q4,cpma,tech}/${^HUD_FONT_FILES} \
            Resources/hud/sound/weapons/marker.wav \
            Resources/hud/pics/${^HUD_PICTURES} \
@@ -224,7 +128,8 @@ release_verify_signed() {
 
   local ent_xml
   for f in "${targets[@]}"; do
-    ent_xml=$(codesign -d --entitlements - --xml "$f" 2>/dev/null || true)
+    ent_xml=$(codesign -d --entitlements - --xml "$f" 2>/dev/null) ||
+      { print -u2 -r -- "release_verify_signed: codesign -d failed on ${f#$app/}"; return 1; }
     if [[ -n "$ent_xml" ]]; then
       python3 -B - "$ent_xml" "${f#$app/}" <<'PY' || return 1
 import plistlib, sys
@@ -234,10 +139,11 @@ rel = sys.argv[2]
 start = raw.find(b"<?xml")
 if start < 0:
     start = raw.find(b"<plist")
-if start >= 0:
-    data = plistlib.loads(raw[start:])
-    if data:
-        sys.exit(f"release_verify_signed: {rel} must have zero entitlements, got: {data!r}")
+if start < 0:
+    sys.exit(f"release_verify_signed: codesign returned no plist for {rel}")
+data = plistlib.loads(raw[start:])
+if data:
+    sys.exit(f"release_verify_signed: {rel} must have zero entitlements, got: {data!r}")
 PY
     fi
   done

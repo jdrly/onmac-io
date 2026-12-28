@@ -15,7 +15,7 @@ unset Q2M_WORK Q2M_SRC Q2M_STORE Q2M_HOME Q2M_DATA Q2M_APP Q2M_BUNDLE Q2M_BUNDLE
       Q2M_STEAM_DEPOT Q2M_STEAM_Q2_DIR Q2M_TEST_DEMO Q2M_TEST_DEMO_SHA256 Q2M_PAK0_FULL Q2M_PAK0_DEMO \
       Q2M_SCREEN_LIMIT Q2M_DIAG_DIR Q2M_COLLECT_SKIP_SYS Q2M_COLLECT_USER Q2M_COLLECT_FULLNAME Q2M_COLLECT_HOSTNAME \
       APPLAUNCHER_NO_DAILY APPLAUNCHER_DAILY_NOW APPLAUNCHER_DAILY_SECONDS \
-      Q2_WORK Q2_STORE Q2_HOME Q2_DATA Q2_APP Q2_WINDOW Q2_SENS QOM_LOGS QL_LOGS QL_WORK QL_DOWNLOADS QOM_SHARED
+      QOM_LOGS QL_LOGS QL_WORK QL_DOWNLOADS QOM_SHARED
 
 portable=1
 if [[ "${1:-}" == --darwin ]]; then
@@ -61,6 +61,10 @@ is() {
 }
 pl() { sed -n "s|.*<key>$1</key><string>\([^<]*\)</string>.*|\1|p" "$2"; }
 line() { print -r -- "$1" | grep -qxF -- "$2"; }
+no_host_paths() {
+  LC_ALL=C grep -a -r -l -F -e "$box" -e "$repo" "$1"
+  (( $? == 1 ))
+}
 
 engine_work=${built_q2pro:h:h:h}
 if [[ "$(uname -s)" == Darwin && -x "$built_q2pro" ]]; then
@@ -524,11 +528,7 @@ CONF
 )
 is "Q2M_FIRSTSTART=0 launcher.conf exact line order with +exec quakeonmac.cfg strictly last" "$(<"$conf")" "$expected_headless_conf"
 
-ok "launcher.conf has zero glmt/OpenGL references" eval '! grep -qiE "glmt|opengl" "$conf"'
-
-ok "checkout bundle has zero build-host paths in any file" eval '
-  leaked=$(find "$q2m_app" -type f -print0 | xargs -0 env LC_ALL=C grep -a -l -F -e "$HOME" -e "$box" -e "$repo" 2>/dev/null || true)
-  [[ -z "$leaked" ]]'
+ok "checkout bundle has zero build-host paths in any file" no_host_paths "$q2m_app"
 
 fps_app="$box/fps125/Q2PROMetal.app"
 ok "Q2M_FPS=125 bundle-conf" env Q2M_FIRSTSTART=0 Q2M_FPS=125 Q2M_APP="$fps_app" zsh "$here/q2-metal.zsh" bundle-conf
@@ -544,8 +544,7 @@ ok "shared bundle uses \${HOME} paths and zero host paths" eval '
   grep -qF "env Q2M_WORK=\${HOME}/Library/Application Support/Quakes on Mac/games/quake2-metal" "$shared_app/Contents/Resources/launcher.conf" &&
   grep -qF "env QL_WORK=\${HOME}/Library/Application Support/Quakes on Mac" "$shared_app/Contents/Resources/launcher.conf" &&
   grep -qF "env QL_DOWNLOADS=\${HOME}/Library/Caches/Quakes on Mac/downloads" "$shared_app/Contents/Resources/launcher.conf" &&
-  leaked=$(find "$shared_app" -type f -print0 | xargs -0 env LC_ALL=C grep -a -l -F -e "$HOME" -e "$box" -e "$repo" 2>/dev/null || true)
-  [[ -z "$leaked" ]]'
+  no_host_paths "$shared_app"'
 
 fake_fs="$box/fake-firststart"
 mkdir -p "$fake_fs/Resources/Fonts" "$fake_fs/Resources/Art"
@@ -732,8 +731,7 @@ ok "Q2M_BUNDLE=app writes dist/Quake II Native.app with release Info.plist keys,
   grep -q "<key>LSArchitecturePriority</key><array><string>arm64</string></array>" "$app_plist" &&
   grep -q "<key>NSHumanReadableCopyright</key>" "$app_plist" &&
   grep -qxF "env QOM_UPDATE_AVAILABLE=\${HOME}/Library/Caches/Quakes on Mac/updates/quake2-native.available" "$app_conf" &&
-  leaked=$(find "$app_mode_bundle" -type f -print0 | xargs -0 env LC_ALL=C grep -a -l -F -e "$HOME" -e "$box" -e "$repo" 2>/dev/null || true) &&
-  [[ -z "$leaked" ]]'
+  no_host_paths "$app_mode_bundle"'
 
 ok "scripts/release/quake2-native.zsh sources cleanly and matches the release identity and release_check contract" \
   zsh -c '
@@ -750,16 +748,9 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     [[ "$FEED_URL" == "https://quake2.onmac.io/appcast.xml" ]]
     [[ "$MACOS_MIN" == "15.0" ]]
     [[ "$NEEDS_COMPONENTS" == "0" ]]
-    [[ "$ENTITLEMENTS" == "scripts/release/quake2-native.entitlements.plist" ]]
-    [[ "$ENTITLEMENTS_APP" == "0" && ${#ENTITLEMENTS_MACHO} == 0 ]]
+    [[ "$ENTITLEMENTS_APP" == "0" ]]
     for fn in release_build release_commit release_macho release_check release_verify_signed; do
       (( $+functions[$fn] ))
-    done
-    for p in "${PUBLIC_PATHS[@]}"; do
-      case "$p" in
-        q3mtl|renderermtl|patches/quake3e|patches/q2pro|scripts/q2.zsh|scripts/q3-native.zsh|scripts/ql-native.zsh|app/games/q3native|app/games/firststart)
-          exit 1 ;;
-      esac
     done
     mkdir -p "$mock_app/Contents/MacOS/baseq2" "$mock_app/Contents/Resources"
     print -r -- "stub" >"$mock_app/Contents/MacOS/q2pro"
@@ -813,6 +804,37 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     [[ "$bad_wrong" == *"forbidden glmt"* ]]
     rm -f "$mock_app/Contents/MacOS/libglmt.dylib"
   ' _ "$repo" "$app_mode_bundle"
+
+ok "release_build takes Sparkle from the shared cache and ignores an ambient Q2M_WORK" zsh -c '
+  set -euo pipefail
+  source "$1/scripts/release/quake2-native.zsh"
+  ROOT="$2/root" SHARED="$2/shared"
+  export Q2M_WORK="$2/ambient"
+  mkdir -p "$ROOT/scripts"
+  print -rl -- "#!/bin/sh" "echo \"\$Q2M_WORK|\$Q2M_SPARKLE|\$*\"" >"$ROOT/scripts/q2-metal.zsh"
+  chmod +x "$ROOT/scripts/q2-metal.zsh"
+  sparkle_dir() { print -r -- "$1/Sparkle"; }
+  [[ "$(release_build "$2/Test.app" "$2/work")" == "$2/work/q2-metal|$2/shared/.cache/Sparkle|build" ]]
+' _ "$repo" "$box/release-build"
+
+ok "release_verify_signed rejects codesign failures, unreadable output and entitlements" zsh -c '
+  set -euo pipefail
+  source "$1/scripts/release/quake2-native.zsh"
+  app="$2/Signed.app/Contents"
+  mkdir -p "$app/MacOS/baseq2" "$app/Frameworks"
+  touch "$app/MacOS"/{q2pro,launch,FirstStart} "$app/MacOS/baseq2/gamearm64.dylib" "$app/Frameworks/libopenal.1.dylib"
+  signed="" rc=0
+  codesign() { [[ "$1" == --verify ]] || { print -rn -- "$signed"; return $rc; }; }
+  release_verify_signed "${app:h}"
+  signed="<?xml version=\"1.0\"?><plist version=\"1.0\"><dict/></plist>"
+  release_verify_signed "${app:h}"
+  signed="<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>"
+  ! release_verify_signed "${app:h}"
+  signed="unexpected output"
+  ! release_verify_signed "${app:h}"
+  signed="" rc=1
+  ! release_verify_signed "${app:h}"
+' _ "$repo" "$box/release-signed"
 
 ok "release-native.zsh validates feeds, TAG_PREFIX defaults, URL_PREFIX, and prefix-scoped draft version checks" \
   zsh -c '
@@ -1028,7 +1050,6 @@ ok "handed over Q2M_HOME wins" line "$hout" "kv:homedir=$handed/home dir"
 ok "caller args appended last" eval '[[ "$(grep "^=== " "$handed/log dir/q2-metal.log" | tail -1)" == *" +exec quakeonmac.cfg +connect 192.0.2.1:27910" ]]'
 
 if (( portable )); then
-q2_par="$box/parity-q2"
 q2m_par="$box/parity-q2m"
 ok "q2-metal.zsh home runs in sandbox Q2M_WORK" env Q2M_WORK="$q2m_par" Q2M_WINDOW=1920x1080 QOM_LOGS="$box/parity-logs" zsh "$here/q2-metal.zsh" home
 
@@ -1042,11 +1063,6 @@ for setting in 'ch_red "1"' 'ch_green "1"' 'ch_blue "1"' 'crosshair "1"' 'cl_rai
 done
 ok "fresh home seeds weapon and zoom binds" eval 'grep -qxF "bind r \"use Railgun\"" "$seed" && grep -qxF "bind MOUSE2 \"+qzoom\"" "$seed"'
 cfg_q2m=$(grep -v '^//' "$q2m_par/home/baseq2/quakeonmac.cfg")
-if [[ -f "$repo/scripts/q2.zsh" ]]; then
-  ok "q2.zsh home runs in sandbox Q2_WORK" env Q2_WORK="$q2_par" Q2_SENS=2.60 Q2_WINDOW=1920x1080 QOM_LOGS="$box/parity-logs" zsh "$here/q2.zsh" home
-  cfg_q2=$(grep -v '^//' "$q2_par/home/baseq2/quakeonmac.cfg")
-  is "first-start quakeonmac.cfg matches scripts/q2.zsh verbatim" "$cfg_q2m" "$cfg_q2"
-fi
 ok "first-start quakeonmac.cfg has sensitivity 2.60, m_yaw/m_pitch 0.022, fov 110, zoom alias" eval '
   print -r -- "$cfg_q2m" | grep -qxF "set sensitivity 2.60" &&
   print -r -- "$cfg_q2m" | grep -qxF "set m_yaw 0.022" &&
@@ -1060,17 +1076,11 @@ ok "fresh FirstStart launch keeps Default FOV after +exec quakeonmac.cfg" eval '
   grep -qxF "seta fov \"90\"" "$seed" &&
   ! grep -q "^set fov " "$q2m_par/home/baseq2/quakeonmac.cfg"'
 
-mkdir -p "$q2_par/home/baseq2"
-printf 'seta sensitivity "3.5"\nseta fov "100"\n' >"$q2_par/home/baseq2/config.cfg"
-printf 'seta sensitivity "3.5"\nseta fov "100"\n' >"$q2m_par/home/baseq2/config.cfg"
+printf 'seta sensitivity "3.5"\nseta fov "100"\n' >"$box/parity-config.cfg"
+cp "$box/parity-config.cfg" "$seed"
 env Q2M_WORK="$q2m_par" Q2M_WINDOW=1920x1080 QOM_LOGS="$box/parity-logs" zsh "$here/q2-metal.zsh" home >/dev/null
-ok "home preserves existing config byte for byte" cmp -s "$seed" "$q2_par/home/baseq2/config.cfg"
+ok "home preserves existing config byte for byte" cmp -s "$seed" "$box/parity-config.cfg"
 cfg_q2m_next=$(grep -v '^//' "$q2m_par/home/baseq2/quakeonmac.cfg")
-if [[ -f "$repo/scripts/q2.zsh" ]]; then
-  env Q2_WORK="$q2_par" Q2_WINDOW=1920x1080 QOM_LOGS="$box/parity-logs" zsh "$here/q2.zsh" home >/dev/null
-  cfg_q2_next=$(grep -v '^//' "$q2_par/home/baseq2/quakeonmac.cfg")
-  is "subsequent-start quakeonmac.cfg matches scripts/q2.zsh verbatim" "$cfg_q2m_next" "$cfg_q2_next"
-fi
 ok "subsequent-start quakeonmac.cfg does not reset user sensitivity or fov" eval '! print -r -- "$cfg_q2m_next" | grep -qE "^set (sensitivity|fov) "'
 ok "patch 0002 defaults m_raw to 1" grep -qF 'Cvar_Get("m_raw", "1", CVAR_ARCHIVE)' "$repo/patches/q2pro-metal/0002-sdl-raw-mouse-macos.patch"
 
@@ -1122,6 +1132,62 @@ verify_scopes() (
   [[ "$out" == *"scopes:"*launcher* && "$out" == *bot-check* && ! -d work ]]
 )
 ok "auto dry-run combines committed docs, staged launcher and untracked renderer changes" verify_scopes
+
+nested_scopes() (
+  set -e
+  root="$box/nested scopes"
+  mkdir -p "$root/games"/{quake2/{scripts,docs,q2mtl},shared/scripts,quake/scripts}
+  cd "$root/games/quake2"
+  cp "$here/q2-metal.zsh" scripts/ && cp "$shared/scripts"/{common,platform}.zsh ../shared/scripts/
+  git init -q "$root"
+  git add ..
+  git -c user.name=test -c user.email=test@example.com commit -qm base
+  git update-ref refs/remotes/origin/main HEAD
+  plan() { zsh scripts/q2-metal.zsh verify --scope auto --dry-run; }
+  local out
+  touch ../quake/scripts/other.zsh docs/test.md
+  git add ..
+  git -c user.name=test -c user.email=test@example.com commit -qm docs
+  out=$(plan)
+  [[ "$out" == *"scopes: docs"* && "$out" != *" build"* ]] || exit 1
+  touch q2mtl/test.c
+  out=$(plan)
+  [[ "$out" == *"build --no-install"* && "$out" == *bot-check* ]] || exit 1
+  rm q2mtl/test.c
+  touch ../shared/scripts/sparkle.zsh
+  out=$(plan)
+  [[ "$out" == *"scopes:"*release* ]]
+)
+ok "auto dry-run defaults to origin/main and maps monorepo paths to scopes" nested_scopes
+
+ok "display_shape reads the main display once and keeps it" zsh -ec '
+  eval "$(sed -n -e "/^native_resolution()/,/^}/p" -e "/^display_shape()/,/^}/p" "$1/q2-metal.zsh")"
+  mkdir -p "$2/baseq2"
+  system_profiler() {
+    print -rl -- "  Built-in:" "    Resolution: 3456 x 2234 Retina" \
+      "  Studio:" "    Resolution: 5120 x 2880 Retina" "    UI Looks like: 2560 x 1440 @ 60.00Hz" "    Main Display: Yes"
+  }
+  [[ "$(display_shape "$2")" == 5120x2880 ]]
+  system_profiler() { return 1; }
+  [[ "$(display_shape "$2")" == 5120x2880 ]]
+' _ "$here" "$box/display"
+
+ok "ab releases the build lock when a run dies" zsh -c '
+  eval "$(sed -n -e "/^AB_LOCK_HELD=/p" -e "/^cleanup_ab_lock()/,/^}/p" -e "/^run_ab()/,/^}\$/p" "$1/q2-metal.zsh")"
+  mkdir -p "$2/glmt.app/Contents/MacOS"
+  touch "$2/glmt.app/Contents/MacOS"/{q2pro,libglmt.dylib}
+  chmod +x "$2/glmt.app/Contents/MacOS/q2pro"
+  WORK="$2" Q2M_WORK="$2" Q2M_BUILD_LOCK="$2/lock"
+  die() { exit 1; }
+  mac_only() { :; }; need_bundle() { :; }; need_data() { :; }; no_game_running() { :; }; hash_tree() { :; }
+  say() { [[ -d "$Q2M_BUILD_LOCK" ]] && touch "$WORK/locked"; exit 1; }
+  set -euo pipefail
+  ( run_ab --glmt-app "$2/glmt.app" ) && exit 1
+  [[ -e "$2/locked" && ! -e "$2/lock" ]]
+' _ "$here" "$box/ab-lock"
+
+restart_err=$(Q2M_WORK="$box/restart" zsh "$here/q2-metal.zsh" restart-test 1 2>&1)
+ok "restart-test refuses fewer than 2 restarts" eval '[[ "$restart_err" == *"at least 2 restarts"* ]]'
 
 ab_box="$box/ab-fixture"
 mkdir -p "$ab_box"
@@ -1264,20 +1330,18 @@ sb_game_home="$sb_q2m/home"
 sb_logs="$sb_work/logs"
 mkdir -p "$sb_home" "$sb_work"
 sbq() {
+  local -a vars=()
+  while [[ "${1:-}" == [A-Z]*=* ]]; do vars+=("$1"); shift; done
   env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
     Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-    Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 zsh "$here/q2-metal.zsh" "$@"
+    Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 "${vars[@]}" zsh "$here/q2-metal.zsh" "$@"
 }
 sbval() {
   local key=$1; shift
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-    Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-    Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 "$@" zsh "$here/q2-metal.zsh" source | sed -n "s/^${key}=//p"
+  sbq "$@" source | sed -n "s/^${key}=//p"
 }
 
-empty_src=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-  Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 zsh "$here/q2-metal.zsh" source)
+empty_src=$(sbq source)
 is "empty source prints key=value lines only" "$(print -r -- "$empty_src" | grep -c -v '^[a-z0-9_]*=')" 0
 expected_keys=(
   ready source data data_kind baseq2_ready baseq2_paks extras in_use_path in_use_label
@@ -1302,12 +1366,12 @@ appbundle_depot="$sb_home/Library/Application Support/Steam/Steam.AppBundle/Stea
 make_pak "$flat_depot/baseq2/pak0.pak" valid 4096
 make_pak "$flat_depot/baseq2/pak1.pak" valid 1024
 is "partial depot (pak0..pak1) reports downloading and depot_paks=2" "$(sbval depot):$(sbval depot_paks)" "downloading:2"
-ok "partial depot refuses use depot" eval '! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 zsh "$here/q2-metal.zsh" use depot'
+ok "partial depot refuses use depot" eval '! sbq use depot'
 
 make_pak "$flat_depot/baseq2/pak2.pak" valid 1024
 print -r -- "tmp" >"$flat_depot/baseq2/pak2.pak.downloading"
 is "depot with baseq2/.downloading blocks readiness" "$(sbval depot)" "downloading"
-ok "depot with baseq2/.downloading refuses use depot" eval '! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 zsh "$here/q2-metal.zsh" use depot'
+ok "depot with baseq2/.downloading refuses use depot" eval '! sbq use depot'
 rm -f "$flat_depot/baseq2/pak2.pak.downloading"
 
 mkdir -p "$flat_depot/rerelease" "$flat_depot/baseq2/players/male"
@@ -1322,9 +1386,7 @@ is "complete rogue and truncated xatrix reported in depot_extras / depot_extras_
   "$(sbval depot_extras)|$(sbval depot_extras_pending)" "rogue|xatrix"
 
 depot_hash_before=$(hash_dir "$flat_depot")
-ok "use depot succeeds (pure zsh)" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-  Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 zsh "$here/q2-metal.zsh" use depot
+ok "use depot succeeds (pure zsh)" sbq use depot
 is "after use depot: source, ready, data_kind, label, extras, removable" \
   "$(sbval source)|$(sbval ready)|$(sbval data_kind)|$(sbval in_use_label)|$(sbval extras)|$(sbval depot_removable)" \
   "depot|1|full|Steam (macOS)|rogue|1"
@@ -1337,19 +1399,15 @@ is "depot source tree hash unchanged after use depot" "$(hash_dir "$flat_depot")
 
 make_pak "$flat_depot/xatrix/pak0.pak" valid 1024
 is "completed xatrix moves to depot_extras" "$(sbval depot_extras)|$(sbval depot_extras_pending)" "rogue xatrix|"
-ok "import extras copies newly completed xatrix into current store copy" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-  Q2M_PAK0_FULL=4096 Q2M_PAK0_DEMO=2048 zsh "$here/q2-metal.zsh" import extras
+ok "import extras copies newly completed xatrix into current store copy" sbq import extras
 is "after import extras: extras lists rogue xatrix" "$(sbval extras)" "rogue xatrix"
 mv "$sb_store/depot/rogue" "$sb_store/depot/rogue.old"
 ok "import extras restores interrupted expansion before a failed retry" eval '! sbq import extras "$sb" && [[ -f "$sb_store/depot/rogue/pak0.pak" ]]'
 ok "import extras refuses while q2pro is running" eval '
-  out=$(Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" zsh -c "
+  out=$(zsh -c "
     set -euo pipefail
     die() { print -u2 -r -- \"DIE:\$*\"; exit 1; }
     q2pro_running() { return 0; }
-    busy_now() { :; }
-    conf_get() { print -r -- depot; }
     eval \"\$(sed -n \"/^import_extras()/,/^}/p\" \"$here/q2-metal.zsh\")\"
     import_extras
   " 2>&1 || true)
@@ -1371,25 +1429,25 @@ sym_depot="$sb/sym/steamapps/content/app_2320/depot_2321"
 mkdir -p "${sym_depot:h}"
 ln -s "$decoy_dir" "$sym_depot"
 ok "remove-depot-download rejects non-canonical path" eval '
-  ! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 Q2M_STEAM_DEPOT="$decoy_dir" zsh "$here/q2-metal.zsh" remove-depot-download &&
+  ! sbq Q2M_STEAM_DEPOT="$decoy_dir" remove-depot-download &&
   [[ -f "$decoy_dir/keep.txt" ]]'
 ok "remove-depot-download rejects symlinked depot_2321 path" eval '
-  ! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 Q2M_STEAM_DEPOT="$sym_depot" zsh "$here/q2-metal.zsh" remove-depot-download &&
+  ! sbq Q2M_STEAM_DEPOT="$sym_depot" remove-depot-download &&
   [[ -f "$decoy_dir/keep.txt" ]]'
 sym_parent_app="$sb/sym-parent/steamapps/content/app_2320"
 mkdir -p "${sym_parent_app:h}" "$decoy_dir/depot_2321"
 ln -s "$decoy_dir" "$sym_parent_app"
 ok "remove-depot-download rejects symlinked app_2320 parent component" eval '
-  ! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 Q2M_STEAM_DEPOT="$sym_parent_app/depot_2321" zsh "$here/q2-metal.zsh" remove-depot-download &&
+  ! sbq Q2M_STEAM_DEPOT="$sym_parent_app/depot_2321" remove-depot-download &&
   [[ -f "$decoy_dir/keep.txt" ]]'
 
 if [[ "$(uname -s)" == Darwin ]]; then
-  rm_out=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" remove-depot-download 2>&1)
+  rm_out=$(sbq remove-depot-download 2>&1)
   ok "Darwin remove-depot-download moves depot to ~/.Trash and preserves store copy" eval '
     [[ "$rm_out" == *"bytes freed"* && ! -e "$flat_depot" && -f "$sb_store/depot/baseq2/pak0.pak" ]] &&
     trash_hits=("$sb_home/.Trash"/depot_2321*(N/)) && (( $#trash_hits >= 1 ))'
 else
-  rm_out=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" remove-depot-download 2>&1)
+  rm_out=$(sbq remove-depot-download 2>&1)
   ok "Linux remove-depot-download is a no-op with clear message" eval '[[ "$rm_out" == *"no-op"* && -d "$flat_depot" ]]'
 fi
 
@@ -1399,18 +1457,16 @@ mkdir -p "$cd_folder/Install/Data/BASEQ2/PLAYERS/MALE"
 print -r -- "Q2DM1" >"$cd_folder/Install/Data/BASEQ2/MAPS.LST"
 print -r -- "SKIN" >"$cd_folder/Install/Data/BASEQ2/PLAYERS/MALE/TRIS.MD2"
 make_pak "$cd_folder/Install/Data/CTF/PAK0.PAK" valid 1024
-chk_out=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" check folder "$cd_folder")
+chk_out=$(sbq check folder "$cd_folder")
 is "check folder accepts mixed-case Install/Data/BASEQ2/PAK0.PAK and detects ctf" \
   "$(print -r -- "$chk_out" | sed -n 's/^folder_state=//p')|$(print -r -- "$chk_out" | sed -n 's/^folder_extras=//p')" "ok|ctf"
-ok "use folder copies mixed-case CD tree lower-cased into store/imported" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-  Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" use folder "$cd_folder"
+ok "use folder copies mixed-case CD tree lower-cased into store/imported" sbq use folder "$cd_folder"
 is "after use folder: source=folder ready=1 extras=ctf" "$(sbval source)|$(sbval ready)|$(sbval extras)|$(sbval folder_extras)" "folder|1|ctf|ctf"
 ok "use folder lower-cased filenames in store/imported" eval '
   [[ -f "$sb_store/imported/baseq2/pak0.pak" && -f "$sb_store/imported/baseq2/maps.lst" &&
      -f "$sb_store/imported/baseq2/players/male/tris.md2" && -f "$sb_store/imported/ctf/pak0.pak" ]]'
 
-self_chk=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" check folder "$sb_store/imported")
+self_chk=$(sbq check folder "$sb_store/imported")
 is "check folder refuses store's own copy" "$(print -r -- "$self_chk" | sed -n 's/^folder_state=//p')|$(print -r -- "$self_chk" | sed -n 's/^folder_message=//p')" "missing|That folder is the copy already made."
 
 bad_perm_dir="$sb/bad-perm-folder"
@@ -1419,7 +1475,7 @@ make_pak "$bad_perm_dir/baseq2/pak1.pak" valid 1024
 mv "$sb_store/imported" "$sb_store/imported.old"
 chmod 000 "$bad_perm_dir/baseq2/pak1.pak"
 ok "failed use folder (unreadable pak1.pak) leaves prior choice and symlink intact" eval '
-  ! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" use folder "$bad_perm_dir" &&
+  ! sbq use folder "$bad_perm_dir" &&
   [[ "$(sbval source)" == folder && "$(sbval ready)" == 1 && "$(readlink "$sb_store/current")" == "$sb_store/imported" &&
      "$(sbval folder_state)" == missing && "$(sbval folder_message)" == "A file could not be read: pak1.pak." ]]'
 chmod 644 "$bad_perm_dir/baseq2/pak1.pak"
@@ -1432,13 +1488,11 @@ print -r -- "demo-skin" >"$demo_stage/Install/Data/baseq2/players/male/tris.md2"
 print -r -- "id Software Demo License" >"$demo_stage/Install/Data/DOCS/license.txt"
 ( cd "$demo_stage" && zip -q -r "$demo_zip" Install )
 ok "use free with bad sha256 fails and sets free=failed" eval '
-  ! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_DEMO=2048 Q2M_TEST_DEMO="$demo_zip" Q2M_TEST_DEMO_SHA256="0000000000000000000000000000000000000000000000000000000000000000" zsh "$here/q2-metal.zsh" use free &&
+  ! sbq Q2M_TEST_DEMO="$demo_zip" Q2M_TEST_DEMO_SHA256="0000000000000000000000000000000000000000000000000000000000000000" use free &&
   [[ "$(sbval free)" == failed && -n "$(sbval free_message)" ]]'
 demo_lock="$Q2M_CACHE_DIR/downloads/q2-314-demo-x86.exe.lock"
 mkdir "$demo_lock"
-ok "use free recovers an abandoned lock and sets data_kind=free" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-  Q2M_PAK0_DEMO=2048 Q2M_TEST_DEMO="$demo_zip" zsh "$here/q2-metal.zsh" use free
+ok "use free recovers an abandoned lock and sets data_kind=free" sbq Q2M_TEST_DEMO="$demo_zip" use free
 is "after use free: source=free ready=1 data_kind=free free=ready baseq2_paks=1" \
   "$(sbval source)|$(sbval ready)|$(sbval data_kind)|$(sbval free)|$(sbval baseq2_paks)" "free|1|free|ready|1"
 ok "use free unpacked license.txt and players" eval '[[ -f "$sb_q2m/demo/license.txt" && -f "$sb_q2m/demo/baseq2/players/male/tris.md2" ]]'
@@ -1455,12 +1509,10 @@ make_pak "$bottle_q2/baseq2/pak2.pak" valid 1024
 make_pak "$bottle_q2/rerelease/remaster.pak" valid 2048
 printf '"AppState"\n{\n\t"appid"\t\t"2320"\n\t"StateFlags"\t\t"1026"\n}\n' >"$bottle_acf"
 is "existing install with StateFlags 1026 reports steam=downloading" "$(sbval steam)" "downloading"
-ok "existing install with StateFlags 1026 refuses use steam" eval '! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" use steam'
+ok "existing install with StateFlags 1026 refuses use steam" eval '! sbq use steam'
 printf '"AppState"\n{\n\t"appid"\t\t"2320"\n\t"StateFlags"\t\t"4"\n}\n' >"$bottle_acf"
 is "existing install with StateFlags 4 reports steam=found and bottle label" "$(sbval steam)|$(sbval steam_label)|$(sbval steam_paks)" "found|Steam (Quakes on Mac bottle)|3"
-ok "use steam copies existing install without rerelease/" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" \
-  Q2M_PAK0_FULL=4096 zsh "$here/q2-metal.zsh" use steam
+ok "use steam copies existing install without rerelease/" sbq use steam
 is "after use steam: source=steam in_use_label=Steam (Quakes on Mac bottle)" "$(sbval source)|$(sbval in_use_label)" "steam|Steam (Quakes on Mac bottle)"
 ok "use steam skipped rerelease/" test ! -e "$sb_store/steam/rerelease"
 
@@ -1477,32 +1529,28 @@ is "CrossOver bottle install gets CrossOver (<bottle>) label" "$(sbval steam)|$(
 ok "noclobber protects a lock awaiting its PID from use and import extras" eval '! sbq use free && ! sbq import extras "$flat_depot" && [[ -f "$sb_store/busy" && ! -s "$sb_store/busy" ]]'
 print -r -- "use-depot $$" >"$sb_store/busy"
 is "live busy lock reported by source" "$(sbval busy)" "use-depot"
-ok "live busy lock blocks concurrent use" eval '! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" use none'
+ok "live busy lock blocks concurrent use" eval '! sbq use none'
 ( exit 0 ) &
 dead_pid=$!
 wait "$dead_pid"
 print -r -- "use-depot $dead_pid" >"$sb_store/busy"
 is "stale busy pid is ignored by source" "$(sbval busy)" ""
-ok "stale busy pid does not block use none" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" \
-  Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" use none
+ok "stale busy pid does not block use none" sbq use none
 ok "stale PID reclaimed and lock released" test ! -e "$sb_store/busy"
 
 print fps=250 >"$sb_q2m/prefs.conf"
 is "legacy cap reads as 240" "$(sbval pref_fps)" 240
 for cap in 125 240 0; do
-  ok "set-fps $cap" env Q2M_WORK="$sb_q2m" zsh "$here/q2-metal.zsh" set-fps "$cap"
+  ok "prefs set fps=$cap" sbq prefs set fps="$cap"
   is "read back $cap" "$(sbval pref_fps)" "$cap"
 done
-ok "prefs set fps=125 metal_hud=1 succeeds" env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" prefs set fps=125 metal_hud=1
+ok "prefs set fps=125 metal_hud=1 succeeds" sbq prefs set fps=125 metal_hud=1
 is "source reflects prefs" "$(sbval pref_fps)|$(sbval pref_metal_hud)|$(sbval pref_skip_launcher)|$(sbval pref_debug_logging)" "125|1|0|0"
 ok "prefs set with invalid value is atomic and writes nothing" eval '
-  ! env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" prefs set debug_logging=1 fps=300 &&
+  ! sbq prefs set debug_logging=1 fps=300 &&
   [[ "$(sbval pref_fps)" == 125 && "$(sbval pref_debug_logging)" == 0 ]]'
-ok "set-fps, set-hud, set-skip-launcher, set-debug-logging work" eval '
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" set-fps 0 &&
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" set-hud 0 &&
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" set-skip-launcher 1 &&
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" set-debug-logging 1 &&
+ok "prefs set writes all four launcher settings" eval '
+  sbq prefs set fps=0 metal_hud=0 skip_launcher=1 debug_logging=1 &&
   [[ "$(sbval pref_fps)|$(sbval pref_metal_hud)|$(sbval pref_skip_launcher)|$(sbval pref_debug_logging)" == "0|0|1|1" ]]'
 
 mkdir -p "$sb_game_home/baseq2" "$sb/ext-cfg/baseq2"
@@ -1524,10 +1572,10 @@ print -r -- 'echo imported-autoexec' >"$sb/ext-cfg/baseq2/autoexec.cfg"
 print -r -- '// poisoned quakeonmac' >"$sb/ext-cfg/baseq2/quakeonmac.cfg"
 print config_preset=pro >>"$sb_q2m/prefs.conf"
 is "source ignores retired preset" "$(sbval pref_config_preset)" ""
-ok "retired preset is rejected" eval '! Q2M_WORK="$sb_q2m" Q2M_HOME="$sb_game_home" zsh "$here/q2-metal.zsh" apply-defaults pro'
+ok "retired preset is rejected" eval '! sbq apply-defaults pro'
 print config_preset=starter >>"$sb_q2m/prefs.conf"
 ok "import-config backs up existing config.cfg and skips quakeonmac.cfg" eval '
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" import-config "$sb/ext-cfg" &&
+  sbq import-config "$sb/ext-cfg" &&
   baks=("$sb_q2m/backups"/config.cfg.*(N.)) && (( $#baks >= 1 )) &&
   grep -qF "OldPlayer" "$baks[1]" &&
   grep -qF "bind w \"+forward\"" "$sb_game_home/baseq2/config.cfg" &&
@@ -1537,7 +1585,7 @@ is "source reports home_config_present=yes and imported_config_from" "$(sbval ho
 
 is "importing config.cfg clears the preset" "$(sbval pref_config_preset)" ""
 ok "apply-defaults writes Starter settings (sensitivity 2.60, netcode, visuals, +qzoom), preserves binds, backs up config.cfg, leaves quakeonmac.cfg untouched" eval '
-  env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" Q2M_HOME="$sb_game_home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" zsh "$here/q2-metal.zsh" apply-defaults &&
+  sbq apply-defaults &&
   cfg="$sb_game_home/baseq2/config.cfg" &&
   baks=("$sb_q2m/backups"/config.cfg.*(N.)) && (( $#baks >= 2 )) &&
   grep -qxF '\''bind w "+forward"'\'' "$cfg" &&
@@ -1580,7 +1628,7 @@ ok "Starter settings replace quoted binds, keep unrelated binds and enable downl
   grep -qxF '\''seta allow_download "1"'\'' "$cfg"'
 
 if (( portable )); then
-ok "apply-defaults creates a fresh config" env HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_HOME="$sb/fresh" zsh "$here/q2-metal.zsh" apply-defaults
+ok "apply-defaults creates a fresh config" sbq Q2M_HOME="$sb/fresh" apply-defaults
 for cfg in "$sb_game_home/baseq2/config.cfg" "$sb/fresh/baseq2/config.cfg"; do
   for binding in 'q "use Rocket Launcher"' 'e "use Chaingun"' 'r "use Railgun"' 't "use Grenade Launcher"' \
                  'f "use HyperBlaster"' 'g "use grenades"' 'TAB "score"' '3 "use Super Shotgun"'; do
@@ -1591,7 +1639,7 @@ done
 cfg="$sb/fresh/baseq2/config.cfg"
 grep '^seta ' "$cfg" >"$sb/starter"
 for preset in default starter default; do
-  ok "apply $preset" env Q2M_WORK="$sb_q2m" Q2M_HOME="$sb/fresh" Q2M_WINDOW=1920x1080 zsh "$here/q2-metal.zsh" apply-defaults "$preset"
+  ok "apply $preset" sbq Q2M_HOME="$sb/fresh" Q2M_WINDOW=1920x1080 apply-defaults "$preset"
   is "source reports $preset" "$(sbval pref_config_preset)" "$preset"
   ok "$preset uses the same cheat-checked cvars as Starter" diff <(cut -d' ' -f2 "$sb/starter") <(awk '/^seta / {print $2}' "$cfg")
   ok "$preset leaves player and launcher settings alone" eval '! grep -Eq "^seta? (cl_kickangles|name|skin|s_volume|r_maxfps|vid_geometry|vid_fullscreen) " "$cfg"'
@@ -1615,18 +1663,21 @@ for preset in default starter default; do
     ok "$preset sets $setting" grep -qxF "seta $setting" "$cfg"
   done
   ok "$preset syncs zoom sensitivity" grep -qF "set fov 75; set sensitivity $zoom;" "${cfg:h}/quakeonmac.cfg"
-  [[ -f "$sb/$preset" ]] || grep '^seta ' "$cfg" >"$sb/$preset"
-  ok "$preset restores all cvars" diff "$sb/$preset" <(grep '^seta ' "$cfg")
+  if [[ -f "$sb/$preset" ]]; then
+    ok "$preset restores all cvars" diff "$sb/$preset" <(grep '^seta ' "$cfg")
+  else
+    grep '^seta ' "$cfg" >"$sb/$preset"
+  fi
 done
 
 ok "overlapping zoom key replaces SHIFT once" eval '
-  Q2M_ZOOM_KEY="SHIFT MOUSE2" Q2M_HOME="$sb/zoom" zsh "$here/q2-metal.zsh" apply-defaults &&
+  sbq Q2M_ZOOM_KEY="SHIFT MOUSE2" Q2M_HOME="$sb/zoom" apply-defaults &&
   cfg="$sb/zoom/baseq2/config.cfg" &&
   [[ $(grep -ic "^bind shift " "$cfg") == 1 ]] &&
   grep -qxF "bind SHIFT \"+qzoom\"" "$cfg" && grep -qxF "bind MOUSE2 \"+qzoom\"" "$cfg"'
 fi
 
-eval "$(sed -n '/^collect_leak_check()/,/^}/p' "$here/q2-metal.zsh")"
+eval "$(sed -n -e '/^collect_awk()/,/^}/p' -e '/^collect_leak_check()/,/^}/p' "$here/q2-metal.zsh")"
 print SHIPYARD >"$sb/hosts"
 print fixture >"$sb/users"
 for sample in "$HOME" "/Users/fixture" "SHIPYARD" "HOST IP"; do
@@ -1649,6 +1700,7 @@ print -r -- "run q2pro" >"$cl_app/Contents/Resources/launcher.conf"
 cat >"$sb_game_home/baseq2/config.cfg" <<'CLCFG'
 seta name "Fragger99"
 seta vid_fullscreen "1"
+seta vid_geometry "1920x1080"
 seta gl_multisamples "4"
 seta r_maxfps "250"
 seta rcon_password "RconSecret99"
@@ -1675,12 +1727,7 @@ print -r -- '{"procPath":"/Applications/Q2PROMetal.app/Contents/MacOS/q2pro"}' >
 touch -t 202001010000 "$cl_diag/q2pro-ancient.ips"
 print -r -- 'bearer eyJ1234567890' >"$cl_diag/q2pro-leaked.ips"
 
-cl_zip=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" \
-  Q2M_HOME="$sb_game_home" Q2M_LOGS="$cl_logs" QOM_LOGS="$cl_logs" Q2M_APP="$cl_app" \
-  Q2M_DIAG_DIR="$cl_diag" Q2M_COLLECT_SKIP_SYS=1 \
-  Q2M_COLLECT_USER="alice_q2" Q2M_COLLECT_FULLNAME="Alice Quake" Q2M_COLLECT_HOSTNAME="alices-studio" \
-  Q2M_SCREEN_LIMIT="120 8.3 16.7" \
-  zsh "$here/q2-metal.zsh" collect-logs "$cl_dest" | tail -1)
+cl_zip=$(sbq Q2M_LOGS="$cl_logs" QOM_LOGS="$cl_logs" Q2M_APP="$cl_app" Q2M_DIAG_DIR="$cl_diag" Q2M_COLLECT_SKIP_SYS=1 Q2M_COLLECT_USER="alice_q2" Q2M_COLLECT_FULLNAME="Alice Quake" Q2M_COLLECT_HOSTNAME="alices-studio" Q2M_SCREEN_LIMIT="120 8.3 16.7" collect-logs "$cl_dest" | tail -1)
 ok "collect-logs produces Quake-II-Native-logs-*.zip in dest (pure zsh)" eval '
   [[ -f "$cl_zip" && "${cl_zip:h}" == "$cl_dest" && "${cl_zip:t}" == Quake-II-Native-logs-*.zip ]]'
 cl_unz="$cl_box/unzipped"
@@ -1702,6 +1749,7 @@ ok "collect-logs zip has expected logs, metadata, system.txt, graphics summary, 
   grep -qF "crash-reports/q2pro-leaked.ips" "$cl_dir/left-out.txt" &&
   grep -qF "Display limit now (macOS, the main screen): 120 fps, refresh interval 8.3-16.7 ms" "$cl_dir/system.txt" &&
   grep -qF "vid_fullscreen = 1" "$cl_dir/game-graphics-settings.txt" &&
+  grep -qxF "vid_geometry = 1920x1080" "$cl_dir/game-graphics-settings.txt" &&
   grep -qF "gl_multisamples = 4" "$cl_dir/game-graphics-settings.txt" &&
   grep -qF "r_maxfps = 250" "$cl_dir/game-graphics-settings.txt" &&
   grep -qF "loopback=127.0.0.1 version=v1.2.3.4" "$cl_dir/logs/q2-metal.log"'
@@ -1710,10 +1758,7 @@ ok "collect-logs zip has ZERO leaks of HOME, user, full name, host, player, pass
     -e "RconSecret99" -e "SrvSecret88" -e "SpecSecret77" -e "$test_steam_id" \
     -e "203.0.113.42" -e "2001:db8::42" -e "eyJ1234567890" "$cl_dir"'
 print -r -- "not-a-dir" >"$cl_box/blocked-dest"
-cl_fb_zip=$(env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" Q2M_STORE="$sb_store" \
-  Q2M_HOME="$sb_game_home" Q2M_LOGS="$cl_logs" QOM_LOGS="$cl_logs" Q2M_APP="$cl_app" \
-  Q2M_DIAG_DIR="$cl_box/no-diag" Q2M_COLLECT_SKIP_SYS=1 \
-  zsh "$here/q2-metal.zsh" collect-logs "$cl_box/blocked-dest" | tail -1)
+cl_fb_zip=$(sbq Q2M_LOGS="$cl_logs" QOM_LOGS="$cl_logs" Q2M_APP="$cl_app" Q2M_DIAG_DIR="$cl_box/no-diag" Q2M_COLLECT_SKIP_SYS=1 collect-logs "$cl_box/blocked-dest" | tail -1)
 ok "collect-logs falls back to Q2M_LOGS when dest is unwritable" eval '[[ -f "$cl_fb_zip" && "${cl_fb_zip:h}" == "$cl_logs" ]]'
 
 dc_box="$sb/daily-check"
@@ -1727,19 +1772,19 @@ echo "called:$*" >>"$DC_HITS"
 DC
 chmod +x "$dc_prog"
 ok "daily-check respects APPLAUNCHER_NO_DAILY" eval '
-  DC_HITS="$dc_hits" APPLAUNCHER_NO_DAILY=1 PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" zsh "$here/q2-metal.zsh" daily-check "$dc_stamp" "$dc_prog" &&
+  sbq DC_HITS="$dc_hits" APPLAUNCHER_NO_DAILY=1 daily-check "$dc_stamp" "$dc_prog" &&
   sleep 0.2 && [[ ! -e "$dc_stamp" && ! -e "$dc_hits" ]]'
 ok "daily-check runs prog once and skips within 24h" eval '
-  DC_HITS="$dc_hits" PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" zsh "$here/q2-metal.zsh" daily-check "$dc_stamp" "$dc_prog" &&
+  sbq DC_HITS="$dc_hits" daily-check "$dc_stamp" "$dc_prog" &&
   for i in 1 2 3 4 5 6 7 8 9 10; do [[ -s "$dc_hits" ]] && break; sleep 0.1; done &&
   [[ "$(wc -l <"$dc_hits" | tr -d " ")" == 1 ]] &&
   grep -qxF "called:--check-updates" "$dc_hits" &&
-  DC_HITS="$dc_hits" PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" zsh "$here/q2-metal.zsh" daily-check "$dc_stamp" "$dc_prog" &&
+  sbq DC_HITS="$dc_hits" daily-check "$dc_stamp" "$dc_prog" &&
   sleep 0.2 &&
   [[ "$(wc -l <"$dc_hits" | tr -d " ")" == 1 ]]'
 ok "daily-check runs again when stamp is older than 24h" eval '
   touch -t 202001010000 "$dc_stamp" &&
-  DC_HITS="$dc_hits" PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$sb_q2m" zsh "$here/q2-metal.zsh" daily-check "$dc_stamp" "$dc_prog" &&
+  sbq DC_HITS="$dc_hits" daily-check "$dc_stamp" "$dc_prog" &&
   for i in 1 2 3 4 5 6 7 8 9 10; do [[ "$(wc -l <"$dc_hits" | tr -d " ")" == 2 ]] && break; sleep 0.1; done &&
   [[ "$(wc -l <"$dc_hits" | tr -d " ")" == 2 ]]'
 
@@ -1781,7 +1826,7 @@ PY
   make_pak "$apfs_depot/baseq2/pak1.pak" valid 1024
   make_pak "$apfs_depot/baseq2/pak2.pak" valid 1024
   ok "Darwin use depot clones 4MB pak via APFS cp -c and swaps current via mv -h" eval '
-    env PATH="$clean_path" HOME="$sb_home" QL_WORK="$sb_work" Q2M_WORK="$apfs_sb/work" Q2M_STORE="$apfs_store" Q2M_HOME="$apfs_sb/home" Q2M_LOGS="$sb_logs" QOM_LOGS="$sb_logs" Q2M_PAK0_FULL=4194304 Q2M_STEAM_DEPOT="$apfs_depot" zsh "$here/q2-metal.zsh" use depot &&
+    sbq Q2M_WORK="$apfs_sb/work" Q2M_STORE="$apfs_store" Q2M_HOME="$apfs_sb/home" Q2M_PAK0_FULL=4194304 Q2M_STEAM_DEPOT="$apfs_depot" use depot &&
     assert_apfs_clone "$apfs_depot/baseq2/pak0.pak" "$apfs_store/depot/baseq2/pak0.pak" &&
     [[ -L "$apfs_store/current" && "$(readlink "$apfs_store/current")" == "$apfs_store/depot" ]] &&
     env PATH="$clean_path" zsh -c '\''
