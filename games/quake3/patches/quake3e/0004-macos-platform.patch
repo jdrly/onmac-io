@@ -409,14 +409,16 @@ index 9e6b13d..e2b436b 100644
  				{
  					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELDOWN, qtrue, 0, NULL );
  					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELDOWN, qfalse, 0, NULL );
-@@ -1471,7 +1487,34 @@ void HandleEvents( void )
+@@ -1471,7 +1487,36 @@ void HandleEvents( void )
  			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
  			case SDL_EVENT_WINDOW_METAL_VIEW_RESIZED:
  				if ( SDL_window ) {
 -					SDL_GetWindowSize( SDL_window, &glw_state.window_width, &glw_state.window_height );
 +					int winW = 0, winH = 0;
++					qboolean resized = qfalse;
 +
 +					if ( SDL_GetWindowSize( SDL_window, &winW, &winH ) && winW > 0 && winH > 0 ) {
++						resized = ( winW != glw_state.window_width || winH != glw_state.window_height ) ? qtrue : qfalse;
 +						glw_state.window_width = winW;
 +						glw_state.window_height = winH;
 +					}
@@ -430,7 +432,7 @@ index 9e6b13d..e2b436b 100644
 +							drawW = glw_state.window_width;
 +							drawH = glw_state.window_height;
 +						}
-+						if ( !isFS && glw_state.window_width > 0 && glw_state.window_height > 0 ) {
++						if ( !isFS && resized ) {
 +							Cvar_SetIntegerValue( "r_customWidth", glw_state.window_width );
 +							Cvar_SetIntegerValue( "r_customHeight", glw_state.window_height );
 +							Cvar_SetIntegerValue( "r_mode", -1 );
@@ -445,7 +447,7 @@ index 9e6b13d..e2b436b 100644
  				}
  				break;
  
-@@ -1612,6 +1655,84 @@ static void IN_Minimize( void )
+@@ -1612,6 +1657,84 @@ static void IN_Minimize( void )
  }
  
  
@@ -530,7 +532,7 @@ index 9e6b13d..e2b436b 100644
  /*
  ===============
  IN_Frame
-@@ -1623,6 +1744,21 @@ void IN_Frame( void )
+@@ -1623,6 +1746,21 @@ void IN_Frame( void )
  	IN_JoyMove();
  #endif
  
@@ -552,7 +554,7 @@ index 9e6b13d..e2b436b 100644
  	if ( Key_GetCatcher() & KEYCATCH_CONSOLE ) {
  		// temporarily deactivate if not in the game and
  		// running on the desktop with multimonitor configuration
-@@ -1732,13 +1868,12 @@ void IN_Init( void )
+@@ -1732,13 +1870,12 @@ void IN_Init( void )
  	mouseAvailable = ( in_mouse->value != 0 ) ? qtrue : qfalse;
  
  #ifdef USE_SDL3
@@ -571,7 +573,7 @@ index 9e6b13d..e2b436b 100644
  #else
  	SDL_StartTextInput();
  #endif
-@@ -1764,9 +1899,24 @@ IN_Shutdown
+@@ -1764,9 +1901,24 @@ IN_Shutdown
  void IN_Shutdown( void )
  {
  #ifdef USE_SDL3

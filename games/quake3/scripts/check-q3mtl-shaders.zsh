@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 src="${1:-${Q3N_Q3E_SRC:-$repo/work/q3-native/src/quake3e}}"
 shdir="$src/code/renderervk/shaders"
 
@@ -192,6 +191,9 @@ def msl_func_consts(text):
 
 def extract_shader_block(msl_text, shader_name):
     blocks = re.findall(rf'#ifdef\s+MTL_SHADER_{re.escape(shader_name)}\b(.*?)^#endif\b', msl_text, flags=re.S | re.M)
+    for guard, body in re.findall(r'^#if (defined\(MTL_SHADER_[^\n]+)\n(.*?)^#endif\b', msl_text, flags=re.S | re.M):
+        if f"defined(MTL_SHADER_{shader_name})" in guard.split(" || "):
+            blocks.append(body)
     return "\n".join(blocks)
 
 gen_v_glsl = strip_comments(open(os.path.join(shdir, "gen_vert.tmpl")).read())
@@ -329,7 +331,6 @@ with tempfile.TemporaryDirectory(prefix="q3mtl-shaders-test-") as tmp:
     with open(drv, "w") as f:
         f.write(r'''
 #include <assert.h>
-#include <stdio.h>
 #include <string.h>
 #include "mtl_shaders.h"
 

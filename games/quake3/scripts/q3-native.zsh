@@ -65,33 +65,13 @@ Q3N_CONFIG_CONF="$Q3N_WORK/config.conf"
 Q3N_PREFS_CONF="$Q3N_WORK/prefs.conf"
 Q3N_BUSY="$Q3N_STORE/busy"
 
-Q3N_STEAM_DEPOT_EXPLICIT=0
-if (( ${+Q3N_STEAM_DEPOT} )); then
-  Q3N_STEAM_DEPOT_EXPLICIT=1
-else
-  Q3N_STEAM_DEPOT=""
-fi
-Q3N_STEAM_TA_DEPOT_EXPLICIT=0
-if (( ${+Q3N_STEAM_TA_DEPOT} )); then
-  Q3N_STEAM_TA_DEPOT_EXPLICIT=1
-else
-  Q3N_STEAM_TA_DEPOT=""
-fi
-Q3N_STEAM_Q3_DIR_EXPLICIT=0
-if (( ${+Q3N_STEAM_Q3_DIR} )); then
-  Q3N_STEAM_Q3_DIR_EXPLICIT=1
-else
-  Q3N_STEAM_Q3_DIR=""
-fi
-Q3N_STEAM_TA_DIR_EXPLICIT=0
-if (( ${+Q3N_STEAM_TA_DIR} )); then
-  Q3N_STEAM_TA_DIR_EXPLICIT=1
-else
-  Q3N_STEAM_TA_DIR=""
-fi
+Q3N_STEAM_DEPOT_EXPLICIT=${+Q3N_STEAM_DEPOT} Q3N_STEAM_DEPOT="${Q3N_STEAM_DEPOT-}"
+Q3N_STEAM_TA_DEPOT_EXPLICIT=${+Q3N_STEAM_TA_DEPOT} Q3N_STEAM_TA_DEPOT="${Q3N_STEAM_TA_DEPOT-}"
+Q3N_STEAM_Q3_DIR_EXPLICIT=${+Q3N_STEAM_Q3_DIR} Q3N_STEAM_Q3_DIR="${Q3N_STEAM_Q3_DIR-}"
+Q3N_STEAM_TA_DIR_EXPLICIT=${+Q3N_STEAM_TA_DIR} Q3N_STEAM_TA_DIR="${Q3N_STEAM_TA_DIR-}"
 
 setopt extendedglob
-zmodload -F zsh/stat b:zstat 2>/dev/null || true
+zmodload -F zsh/stat b:zstat
 
 Q3_URL=https://github.com/ec-/Quake3e
 Q3_COMMIT=93a40f91bac25ad3076515148d5b4161863fb068
@@ -171,6 +151,16 @@ with_cache_lock() {
   trap "rm -rf -- ${(q)stage}; rmdir -- ${(q)lock}" EXIT
   unsetopt errexit
   ( set -e; "$@" )
+}
+
+run_logged() {
+  local what=$1 log=$2 rc=0
+  shift 2
+  setopt localoptions
+  unsetopt errexit
+  ( set -e; "$@" ) >"$log" 2>&1
+  rc=$?
+  (( rc == 0 )) || { tail -40 "$log" >&2; die "$what failed: $log"; }
 }
 
 prepare_mirror() {
@@ -314,8 +304,6 @@ sdl3_cmake_flags() {
 }
 
 build_sdl3() {
-  whence -p cmake >/dev/null || die "cmake is not on the PATH"
-  verify_sdl3_ready
   local -a flags=("${(@f)$(sdl3_cmake_flags)}")
   local stamp_file="$target/.sdl3-stamp"
   local lib="$Q3N_SDL3_PREFIX/lib/libSDL3.a"
@@ -350,11 +338,10 @@ build_sdl3() {
   }
   [[ -s "$stage$lib" && -s "$stage$target/include/SDL3/SDL.h" ]] || die "static libSDL3.a missing after build: $lib"
   [[ -s "$stage$pc" ]] || die "sdl3.pc missing after build: $pc"
-  if [[ -f "$Q3N_BUILD/sdl3/CMakeCache.txt" ]]; then
-    grep -q '^SDL_OPENGL:BOOL=OFF$' "$Q3N_BUILD/sdl3/CMakeCache.txt" || die "SDL3 CMakeCache enabled SDL_OPENGL"
-    grep -q '^SDL_OPENGLES:BOOL=OFF$' "$Q3N_BUILD/sdl3/CMakeCache.txt" || die "SDL3 CMakeCache enabled SDL_OPENGLES"
-    grep -q '^SDL_VULKAN:BOOL=OFF$' "$Q3N_BUILD/sdl3/CMakeCache.txt" || die "SDL3 CMakeCache enabled SDL_VULKAN"
-  fi
+  local gl
+  for gl in SDL_OPENGL SDL_OPENGLES SDL_VULKAN; do
+    grep -q "^$gl:BOOL=OFF\$" "$Q3N_BUILD/sdl3/CMakeCache.txt" || die "SDL3 CMakeCache did not disable $gl"
+  done
   print -r -- "$want_stamp" >"$stage$stamp_file"
   publish_dependency "$stage$target"
 }
@@ -611,41 +598,14 @@ compile_qvm_module() {
   for src in "${sources[@]}"; do
     base="${src:t:r}"
     asm_out="$mod_dir/${base}.asm"
-    if [[ -n "$def_flag" ]]; then
-      ${Q3N_NICE[@]} "$Q3N_TOOLS/q3lcc" "-D${def_flag}" -o "$asm_out" "$src"
-    else
-      ${Q3N_NICE[@]} "$Q3N_TOOLS/q3lcc" -o "$asm_out" "$src"
-    fi
+    ${Q3N_NICE[@]} "$Q3N_TOOLS/q3lcc" ${def_flag:+"-D$def_flag"} -o "$asm_out" "$src"
     asm_files+=("$asm_out")
   done
   asm_files+=("$syscalls_asm")
   ${Q3N_NICE[@]} "$Q3N_TOOLS/q3asm" -o "$out_qvm" "${asm_files[@]}"
 }
 
-cmd_fixture() {
-  local tool
-  for tool in cc python3; do
-    whence -p "$tool" >/dev/null || die "$tool is not on the PATH"
-  done
-  case "${Q3N_FIXTURE_GAME:l}" in
-    baseq3|demoq3|missionpack)
-      die "Q3N_FIXTURE_GAME='$Q3N_FIXTURE_GAME' triggers FS_CheckIdPaks(): use a non-retail dir such as q3m_fixture"
-      ;;
-  esac
-  [[ -d "$Q3N_IOQ3_SRC/code/tools/lcc" && -d "$Q3N_IOQ3_SRC/code/tools/asm" ]] || \
-    die "ioq3 source not found in $Q3N_IOQ3_SRC: run scripts/q3-native.zsh fetch"
-  local ioq3_head
-  ioq3_head=$(git -C "$Q3N_IOQ3_SRC" rev-parse HEAD 2>/dev/null || true)
-  [[ "$ioq3_head" == "$IOQ3_COMMIT" ]] || \
-    die "ioq3 HEAD is '${ioq3_head:-none}', expected $IOQ3_COMMIT: run scripts/q3-native.zsh fetch"
-  [[ -f "$ROOT/tests/q3vm/vmtest.c" ]] || die "missing $ROOT/tests/q3vm/vmtest.c"
-  [[ -f "$ROOT/scripts/q3-native-fixture.py" ]] || die "missing $ROOT/scripts/q3-native-fixture.py"
-
-  no_game
-  acquire_lock
-  dependency_paths
-  mkdir -p "$Q3N_QVM_BUILD" "$Q3N_FIXTURE" "$Q3N_FIXTURE_VMS" "$LOGS"
-
+compile_fixture_qvms() {
   local src_code="$Q3N_IOQ3_SRC/code"
   local -a shared_sources=(
     "$src_code/qcommon/q_math.c"
@@ -755,23 +715,42 @@ cmd_fixture() {
     "$src_code/q3_ui/ui_video.c"
     "${shared_sources[@]}"
   )
+  rm -f "$Q3N_FIXTURE_VMS"/*.qvm(N)
+  compile_qvm_module qagame QAGAME "$src_code/game/g_syscalls.asm" "$Q3N_FIXTURE_VMS/qagame.qvm" "${game_sources[@]}"
+  compile_qvm_module cgame CGAME "$src_code/cgame/cg_syscalls.asm" "$Q3N_FIXTURE_VMS/cgame.qvm" "${cgame_sources[@]}"
+  compile_qvm_module ui UI "$src_code/ui/ui_syscalls.asm" "$Q3N_FIXTURE_VMS/ui.qvm" "${ui_sources[@]}"
+  compile_qvm_module vmtest "" "$src_code/game/g_syscalls.asm" "$Q3N_FIXTURE_VMS/vmtest.qvm" "$ROOT/tests/q3vm/vmtest.c"
+}
+
+cmd_fixture() {
+  local tool
+  for tool in cc python3; do
+    whence -p "$tool" >/dev/null || die "$tool is not on the PATH"
+  done
+  case "${Q3N_FIXTURE_GAME:l}" in
+    baseq3|demoq3|missionpack)
+      die "Q3N_FIXTURE_GAME='$Q3N_FIXTURE_GAME' triggers FS_CheckIdPaks(): use a non-retail dir such as q3m_fixture"
+      ;;
+  esac
+  [[ -d "$Q3N_IOQ3_SRC/code/tools/lcc" && -d "$Q3N_IOQ3_SRC/code/tools/asm" ]] || \
+    die "ioq3 source not found in $Q3N_IOQ3_SRC: run scripts/q3-native.zsh fetch"
+  local ioq3_head
+  ioq3_head=$(git -C "$Q3N_IOQ3_SRC" rev-parse HEAD 2>/dev/null || true)
+  [[ "$ioq3_head" == "$IOQ3_COMMIT" ]] || \
+    die "ioq3 HEAD is '${ioq3_head:-none}', expected $IOQ3_COMMIT: run scripts/q3-native.zsh fetch"
+  [[ -f "$ROOT/tests/q3vm/vmtest.c" ]] || die "missing $ROOT/tests/q3vm/vmtest.c"
+  [[ -f "$ROOT/scripts/q3-native-fixture.py" ]] || die "missing $ROOT/scripts/q3-native-fixture.py"
+
+  no_game
+  acquire_lock
+  dependency_paths
+  mkdir -p "$Q3N_QVM_BUILD" "$Q3N_FIXTURE" "$Q3N_FIXTURE_VMS" "$LOGS"
 
   say "1/4 building q3lcc and q3asm from pinned ioq3 ${IOQ3_COMMIT[1,8]}"
-  with_cache_lock "$Q3N_TOOLS" build_qvm_tools >"$LOGS/q3-native-qvm-tools.log" 2>&1 || {
-    tail -40 "$LOGS/q3-native-qvm-tools.log" >&2
-    die "qvm tools build failed: $LOGS/q3-native-qvm-tools.log"
-  }
+  run_logged "qvm tools build" "$LOGS/q3-native-qvm-tools.log" with_cache_lock "$Q3N_TOOLS" build_qvm_tools
 
   say "2/4 compiling GPL qagame.qvm, cgame.qvm, ui.qvm, and vmtest.qvm"
-  {
-    compile_qvm_module qagame QAGAME "$src_code/game/g_syscalls.asm" "$Q3N_FIXTURE_VMS/qagame.qvm" "${game_sources[@]}"
-    compile_qvm_module cgame CGAME "$src_code/cgame/cg_syscalls.asm" "$Q3N_FIXTURE_VMS/cgame.qvm" "${cgame_sources[@]}"
-    compile_qvm_module ui UI "$src_code/ui/ui_syscalls.asm" "$Q3N_FIXTURE_VMS/ui.qvm" "${ui_sources[@]}"
-    compile_qvm_module vmtest "" "$src_code/game/g_syscalls.asm" "$Q3N_FIXTURE_VMS/vmtest.qvm" "$ROOT/tests/q3vm/vmtest.c"
-  } >"$LOGS/q3-native-qvm-compile.log" 2>&1 || {
-    tail -40 "$LOGS/q3-native-qvm-compile.log" >&2
-    die "QVM compilation failed: $LOGS/q3-native-qvm-compile.log"
-  }
+  run_logged "QVM compilation" "$LOGS/q3-native-qvm-compile.log" compile_fixture_qvms
 
   say "3/4 generating synthetic fixture pk3s in $Q3N_FIXTURE ($Q3N_FIXTURE_GAME + vmtest)"
   rm -rf "$Q3N_FIXTURE/$Q3N_FIXTURE_GAME" "$Q3N_FIXTURE/vmtest"
@@ -927,59 +906,18 @@ import struct, sys, zlib
 
 def read_png(path):
     data = open(path, "rb").read()
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-        sys.exit(f"invalid PNG signature: {path}")
-    pos = 8
-    ihdr = None
-    idat = bytearray()
-    while pos + 8 <= len(data):
-        ln, ct = struct.unpack(">I4s", data[pos:pos + 8])
-        ch = data[pos + 8:pos + 8 + ln]
-        pos += 12 + ln
-        if ct == b"IHDR":
-            ihdr = struct.unpack(">IIBBBBB", ch)
-        elif ct == b"IDAT":
-            idat.extend(ch)
-        elif ct == b"IEND":
-            break
-    if not ihdr:
-        sys.exit(f"missing IHDR in {path}")
-    w, h, _, ct, _, _, _ = ihdr
-    bpp = 3 if ct == 2 else 4
-    raw = zlib.decompress(bytes(idat))
-    stride = w * bpp
-    prev = bytearray(stride)
-    rgb = bytearray(w * h * 3)
-    for y in range(h):
-        off = y * (stride + 1)
-        ft = raw[off]
-        row = bytearray(raw[off + 1:off + 1 + stride])
-        if ft == 1:
-            for i in range(bpp, stride):
-                row[i] = (row[i] + row[i - bpp]) & 0xFF
-        elif ft == 2:
-            for i in range(stride):
-                row[i] = (row[i] + prev[i]) & 0xFF
-        elif ft == 3:
-            for i in range(stride):
-                a = row[i - bpp] if i >= bpp else 0
-                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
-        elif ft == 4:
-            for i in range(stride):
-                a = row[i - bpp] if i >= bpp else 0
-                b = prev[i]
-                c = prev[i - bpp] if i >= bpp else 0
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
-                row[i] = (row[i] + pr) & 0xFF
-        if bpp == 3:
-            rgb[y * w * 3:(y + 1) * w * 3] = row
-        else:
-            for x in range(w):
-                rgb[(y * w + x) * 3:(y * w + x) * 3 + 3] = row[x * 4:x * 4 + 3]
-        prev = row
-    return w, h, rgb
+    w, h, depth, color = struct.unpack(">IIBB", data[16:26])
+    pos, idat = 8, b""
+    while pos < len(data):
+        size, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind == b"IDAT":
+            idat += data[pos + 8:pos + 8 + size]
+        pos += 12 + size
+    raw = zlib.decompress(idat)
+    stride = 1 + w * 3
+    if (depth, color) != (8, 2) or len(raw) != h * stride or any(raw[::stride]):
+        sys.exit(f"not an unfiltered 8-bit RGB PNG: {path}")
+    return w, h, b"".join(raw[y * stride + 1:(y + 1) * stride] for y in range(h))
 
 w1, h1, a = read_png(sys.argv[1])
 w2, h2, b = read_png(sys.argv[2])
@@ -1005,14 +943,11 @@ print(f"PNG parity OK: {w1}x{h1} MAE={mae:.6f}/255 max_diff={maxd} diff_px={diff
 PY
 }
 
-verify_q3_feature_log() {
-  local log=$1 mode=$2
-  python3 -B - "$log" "$mode" <<'PY'
+verify_metal_validation() {
+  python3 -B - "$1" <<'PY'
 import re, sys
 
 text = open(sys.argv[1], errors="replace").read()
-mode = sys.argv[2]
-
 bad_val = re.findall(
     r"(?i)(MTLDebug[^\n]*|Metal API Validation[^\n]*|MTLGPUDebug[^\n]*|"
     r"failed assertion[^\n]*|Execution of the command buffer was aborted[^\n]*|"
@@ -1022,30 +957,34 @@ bad_val = re.findall(
 bad_val = [b for b in bad_val if not re.search(r"API Validation Enabled|Shader Validation Enabled", b, re.I)]
 if bad_val:
     sys.exit("Metal validation error(s) detected:\n" + "\n".join(bad_val[:5]))
+PY
+}
 
-m = re.findall(
-    r"q3mtl: shutdown complete alloc_bytes=(\d+) presenter_threads=(\d+) "
-    r"frames=(\d+) draws=(\d+) "
-    r"pso_total=(\d+) pso_after_frame1=(\d+) geom_max=(\d+) "
-    r"vbo_allocs=(\d+) vbo_bytes=(\d+) vbo_draws=(\d+) vbo_ibo_draws=(\d+) vbo_idx=(\d+) "
-    r"sky_draws=(\d+) fog_draws=(\d+) dlight_draws=(\d+) classic_bloom=(\d+) "
-    r"flare_dots=(\d+) screenmap_passes=(\d+) shadow_draws=(\d+) static_tex_untracked=(\d+) "
-    r"present_pass=(\d+) present_bypass=(\d+) present_inplace=(\d+) "
-    r"present_color_allocs=(\d+) render_encoders=(\d+)",
-    text,
-)
-if not m:
+verify_q3_feature_log() {
+  local log=$1 mode=$2
+  verify_metal_validation "$log" || return 1
+  python3 -B - "$log" "$mode" <<'PY'
+import re, sys
+
+text = open(sys.argv[1], errors="replace").read()
+mode = sys.argv[2]
+
+shutdowns = re.findall(r"q3mtl: shutdown complete ([^\n]+)", text)
+if not shutdowns:
     sys.exit("missing q3mtl shutdown complete metrics line in log")
-
-(
-    alloc, threads, frames, draws,
-    pso_total, pso_after1, geom_max,
-    vbo_allocs, vbo_bytes, vbo_draws, vbo_ibo_draws, vbo_idx,
-    sky_draws, fog_draws, dlight_draws, classic_bloom,
-    flare_dots, screenmap_passes, shadow_draws, static_tex_untracked,
-    present_pass, present_bypass, present_inplace,
-    present_color_allocs, render_encoders,
-) = map(int, m[-1])
+vals = {k: int(v) for k, v in re.findall(r"([a-z0-9_]+)=([0-9]+)", shutdowns[-1])}
+required = (
+    "presenter_threads", "frames", "draws", "pso_total", "pso_after_frame1", "vbo_allocs", "vbo_draws", "vbo_idx",
+    "sky_draws", "fog_draws", "dlight_draws", "flare_dots", "screenmap_passes", "shadow_draws",
+    "present_pass", "present_inplace", "present_color_allocs", "render_encoders",
+)
+missing = set(required) - vals.keys()
+if missing:
+    sys.exit(f"missing q3mtl shutdown metrics: {sorted(missing)}")
+threads, frames, draws = vals["presenter_threads"], vals["frames"], vals["draws"]
+pso_total, pso_after1 = vals["pso_total"], vals["pso_after_frame1"]
+present_pass, present_inplace = vals["present_pass"], vals["present_inplace"]
+present_color_allocs, render_encoders = vals["present_color_allocs"], vals["render_encoders"]
 
 init_inplace = re.findall(r"q3mtl: init complete .*inplace_gamma=(\d+)", text)
 has_inplace = bool(init_inplace and int(init_inplace[-1]) == 1)
@@ -1061,25 +1000,16 @@ if pso_total <= 0 or pso_after1 != 0:
 if mode == "core":
     if not stats_lines:
         sys.exit("expected Q3M_STATS output lines in core pass")
-    for name, val in (
-        ("vbo_allocs", vbo_allocs),
-        ("vbo_draws", vbo_draws),
-        ("vbo_idx", vbo_idx),
-        ("sky_draws", sky_draws),
-        ("fog_draws", fog_draws),
-        ("dlight_draws", dlight_draws),
-        ("flare_dots", flare_dots),
-        ("screenmap_passes", screenmap_passes),
-        ("shadow_draws", shadow_draws),
-    ):
-        if val <= 0:
-            sys.exit(f"core pass expected {name} > 0, got {val}")
+    for name in ("vbo_allocs", "vbo_draws", "vbo_idx", "sky_draws", "fog_draws", "dlight_draws",
+                 "flare_dots", "screenmap_passes", "shadow_draws"):
+        if vals[name] <= 0:
+            sys.exit(f"core pass expected {name} > 0, got {vals[name]}")
     occl = re.findall(r"flare adds:(\d+) tests:(\d+) renders:(\d+)", text)
     if not any(int(t) >= 2 and int(r) == 1 for _, t, r in occl):
         sys.exit(f"expected flare occlusion (tests>=2, renders==1) in r_speeds 6 output; got {occl[-5:]}")
 elif mode == "wire":
-    if dlight_draws <= 0:
-        sys.exit(f"wire/PM-dlight pass expected dlight_draws > 0, got {dlight_draws}")
+    if vals["dlight_draws"] <= 0:
+        sys.exit(f"wire/PM-dlight pass expected dlight_draws > 0, got {vals['dlight_draws']}")
 elif mode == "singlepass":
     if not stats_lines:
         sys.exit("expected Q3M_STATS output lines in singlepass check")
@@ -1104,8 +1034,8 @@ else:
 
 print(
     f"q3mtl {mode} metrics OK: frames={frames} draws={draws} pso_total={pso_total} "
-    f"pso_after_frame1={pso_after1} sky={sky_draws} fog={fog_draws} dlight={dlight_draws} "
-    f"flares={flare_dots} screenmap={screenmap_passes} shadows={shadow_draws} "
+    f"pso_after_frame1={pso_after1} sky={vals['sky_draws']} fog={vals['fog_draws']} dlight={vals['dlight_draws']} "
+    f"flares={vals['flare_dots']} screenmap={vals['screenmap_passes']} shadows={vals['shadow_draws']} "
     f"present_pass={present_pass} present_inplace={present_inplace} "
     f"present_color_allocs={present_color_allocs} render_encoders={render_encoders}"
 )
@@ -1114,21 +1044,12 @@ PY
 
 verify_q3_restart_log() {
   local log=$1 want_restarts=$2
+  verify_metal_validation "$log" || return 1
   python3 -B - "$log" "$want_restarts" <<'PY'
 import re, sys
 
 text = open(sys.argv[1], errors="replace").read()
 want = int(sys.argv[2])
-
-bad_val = re.findall(
-    r"(?i)(MTLDebug[^\n]*|Metal API Validation[^\n]*|MTLGPUDebug[^\n]*|"
-    r"failed assertion[^\n]*|Execution of the command buffer was aborted[^\n]*|"
-    r"q3mtl: command buffer error[^\n]*)",
-    text,
-)
-bad_val = [b for b in bad_val if not re.search(r"API Validation Enabled|Shader Validation Enabled", b, re.I)]
-if bad_val:
-    sys.exit("Metal validation error(s) detected:\n" + "\n".join(bad_val[:5]))
 
 inits = [(int(a), int(t)) for a, t in re.findall(r"q3mtl: init complete .*alloc_bytes=(\d+) presenter_threads=(\d+)", text)]
 shuts = [(int(a), int(t)) for a, t in re.findall(r"q3mtl: shutdown complete alloc_bytes=(\d+) presenter_threads=(\d+)", text)]
@@ -1178,7 +1099,6 @@ run_q3_offscreen() {
       [[ -z "${(P)v:-}" ]] || env_vars+=("$v=${(P)v}")
     done
   else
-    env_vars+=("Q3M_BACKEND=${Q3M_BACKEND:-null}")
     for v in Q3M_STATS Q3M_DEBUG Q3M_FORCE_PRESENT_PASS Q3M_INPLACE_GAMMA; do
       [[ -z "${(P)v:-}" ]] || env_vars+=("$v=${(P)v}")
     done
@@ -1210,7 +1130,6 @@ cmd_shot() {
 
   no_game
   acquire_lock
-  mkdir -p "$Q3N_OFFSCREEN_HOME/$Q3N_FIXTURE_GAME" "$LOGS"
 
   local shot_w="${Q3N_SHOT_SIZE%x*}" shot_h="${Q3N_SHOT_SIZE#*x}"
   local wait_frames=$(( Q3N_SHOT_FRAMES - 5 ))
@@ -1322,6 +1241,10 @@ PY
   say "Linux null $pass_name OK ($summary)"
 }
 
+write_feature_cfg() {
+  print -rl -- "devmap q3m_box" "wait $2" "screenshot $1" "wait 3" ${3:+"$3"} quit >"$gdir/$1.cfg"
+}
+
 cmd_feature_check() {
   need_client_and_fixture
   no_game
@@ -1336,30 +1259,9 @@ cmd_feature_check() {
   rm -f "$gdir/q3config.cfg" "$gdir"/q3m_feat_*.cfg(N) "$sdir"/q3m_feat_*.tga(N) "$sdir"/q3m_feat_*.png(N) \
         "$Q3N_OFFSCREEN_HOME"/q3m_feat_*.trace(N)
 
-  cat >"$gdir/q3m_feat_core.cfg" <<'CFG'
-devmap q3m_box
-wait 35
-screenshot q3m_feat_core
-wait 3
-gfxinfo
-quit
-CFG
-
-  cat >"$gdir/q3m_feat_wire.cfg" <<'CFG'
-devmap q3m_box
-wait 25
-screenshot q3m_feat_wire
-wait 3
-quit
-CFG
-
-  cat >"$gdir/q3m_feat_singlepass.cfg" <<'CFG'
-devmap q3m_box
-wait 25
-screenshot q3m_feat_singlepass
-wait 3
-quit
-CFG
+  write_feature_cfg q3m_feat_core 35 gfxinfo
+  write_feature_cfg q3m_feat_wire 25
+  write_feature_cfg q3m_feat_singlepass 25
 
   local -a core_cvars=(
     +set r_mergeLightmaps 1 +set r_overBrightBits 1 +set r_vbo 1
@@ -1426,13 +1328,7 @@ CFG
     [[ -s "$trace3" ]] || die "Q3M_FLIP_TRACE missing at $trace3"
     python3 -B "$SHARED/applauncher/flipread.py" --window 4 "$trace3" || die "../shared/applauncher/flipread.py failed on $trace3"
 
-    cat >"$gdir/q3m_feat_fallback.cfg" <<'CFG'
-devmap q3m_box
-wait 25
-screenshot q3m_feat_fallback
-wait 3
-quit
-CFG
+    write_feature_cfg q3m_feat_fallback 25
     local log3b="$LOGS/q3-native-feature-fallback.log"
     rm -f "$gdir/q3config.cfg"
     MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION="${MTL_SHADER_VALIDATION-1}" Q3M_STATS=10 Q3M_FORCE_PRESENT_PASS=1 Q3M_INPLACE_GAMMA=0 \
@@ -1449,6 +1345,45 @@ CFG
     verify_null_feature_pass "$log3" singlepass
     say "Linux headless null feature-check passed all 10 3D features across 3 passes"
   fi
+}
+
+verify_q3_modswitch_log() {
+  local log=$1 uname=$2
+  [[ "$uname" != Darwin ]] || verify_metal_validation "$log" || return 1
+  python3 -B - "$log" "$uname" <<'PY'
+import re, sys
+
+text = open(sys.argv[1], errors="replace").read()
+uname = sys.argv[2]
+win_inits = len(re.findall(r"Using 24 color bits, 24 depth, 8 stencil display", text))
+if win_inits != 1:
+    sys.exit(f"expected SDL window to stay alive (1 init) across mod switch, got {win_inits}")
+snd_inits = len(re.findall(r"SDL audio initialized\.", text))
+if snd_inits < 2:
+    sys.exit(f"expected sound to restart on kept-window vid_restart (>= 2 inits), got {snd_inits}")
+if "33 files in 2 pk3 files" not in text:
+    sys.exit("expected vmtest mod to mount (33 files in 2 pk3 files)")
+if not re.search(r'"fs_game" is:"(?:\^7)?"', text):
+    sys.exit("expected fs_game to reset to empty string after returning to base game")
+if uname == "Darwin":
+    shuts = re.findall(r"q3mtl: shutdown complete [^\n]+", text)
+    if len(shuts) < 2:
+        sys.exit(f"expected >= 2 Metal shutdowns across mod switch, got {len(shuts)}")
+    for idx, line in enumerate(shuts):
+        m = re.search(r"presenter_threads=([0-9]+)", line)
+        if not m or int(m.group(1)) != 0:
+            sys.exit(f"presenter thread leak on mod-switch shutdown #{idx}: {line}")
+else:
+    shuts = re.findall(r"q3mtl-null shutdown: [^\n]+", text)
+    if len(shuts) < 2:
+        sys.exit(f"expected >= 2 null shutdowns across mod switch, got {len(shuts)}")
+    for idx, line in enumerate(shuts):
+        vals = {k: int(v) for k, v in re.findall(r"([a-z0-9_]+)=([0-9]+)", line)}
+        for key in ("live_geom", "live_storage", "live_images", "live_vbos", "leaks"):
+            if vals.get(key) != 0:
+                sys.exit(f"resource leak on mod-switch shutdown #{idx}: {key}={vals.get(key)} ({line})")
+print(f"mod-switch OK: window_inits={win_inits}, shutdowns={len(shuts)}, fs_game reset cleanly, 0 leaks")
+PY
 }
 
 cmd_restart_test() {
@@ -1535,40 +1470,7 @@ PY
   else
     Q3M_DEBUG=1 run_q3_offscreen "$limit" "$mod_log" "${mod_args[@]}"
   fi
-  python3 -B - "$mod_log" "$UNAME_S" <<'PY' || { tail -40 "$mod_log" >&2; die "mod-switch restart verification failed: $mod_log"; }
-import re, sys
-
-text = open(sys.argv[1], errors="replace").read()
-uname = sys.argv[2]
-win_inits = len(re.findall(r"Using 24 color bits, 24 depth, 8 stencil display", text))
-if win_inits != 1:
-    sys.exit(f"expected SDL window to stay alive (1 init) across mod switch, got {win_inits}")
-snd_inits = len(re.findall(r"SDL audio initialized\.", text))
-if snd_inits < 2:
-    sys.exit(f"expected sound to restart on kept-window vid_restart (>= 2 inits), got {snd_inits}")
-if "33 files in 2 pk3 files" not in text:
-    sys.exit("expected vmtest mod to mount (33 files in 2 pk3 files)")
-if not re.search(r'"fs_game" is:"(?:\^7)?"', text):
-    sys.exit("expected fs_game to reset to empty string after returning to base game")
-if uname == "Darwin":
-    shuts = re.findall(r"q3mtl: shutdown complete [^\n]+", text)
-    if len(shuts) < 2:
-        sys.exit(f"expected >= 2 Metal shutdowns across mod switch, got {len(shuts)}")
-    for idx, line in enumerate(shuts):
-        m = re.search(r"presenter_threads=([0-9]+)", line)
-        if not m or int(m.group(1)) != 0:
-            sys.exit(f"presenter thread leak on mod-switch shutdown #{idx}: {line}")
-else:
-    shuts = re.findall(r"q3mtl-null shutdown: [^\n]+", text)
-    if len(shuts) < 2:
-        sys.exit(f"expected >= 2 null shutdowns across mod switch, got {len(shuts)}")
-    for idx, line in enumerate(shuts):
-        vals = {k: int(v) for k, v in re.findall(r"([a-z0-9_]+)=([0-9]+)", line)}
-        for key in ("live_geom", "live_storage", "live_images", "live_vbos", "leaks"):
-            if vals.get(key) != 0:
-                sys.exit(f"resource leak on mod-switch shutdown #{idx}: {key}={vals.get(key)} ({line})")
-print(f"mod-switch OK: window_inits={win_inits}, shutdowns={len(shuts)}, fs_game reset cleanly, 0 leaks")
-PY
+  verify_q3_modswitch_log "$mod_log" "$UNAME_S" || { tail -40 "$mod_log" >&2; die "mod-switch restart verification failed: $mod_log"; }
   say "mod-switch window-preservation test passed ($mod_log)"
 }
 
@@ -1600,8 +1502,6 @@ run_q3_defaults_probe() {
   fi
   if [[ "$UNAME_S" == Darwin ]]; then
     env_args+=("Q3M_METALLIB=${Q3M_METALLIB:-$Q3N_METALLIB}")
-  else
-    env_args+=("Q3M_BACKEND=${Q3M_BACKEND:-null}")
   fi
 
   rm -f "$log_file"
@@ -1785,7 +1685,7 @@ for rom_name in ("r_fbo", "cl_renderer", "protocol"):
     if "R" not in flags:
         sys.exit(f"{rom_name}='{val}' is not CVAR_ROM (flags='{flags}')")
 
-for arch_name in ("ui_cdkeychecked", "r_fovAspectAdjust"):
+for arch_name in ("ui_cdkeychecked", "r_fovAspectAdjust", *(f"sv_master{i}" for i in range(1, 6))):
     if "A" not in cvars[arch_name][0]:
         sys.exit(f"{arch_name} is not CVAR_ARCHIVE (flags='{cvars[arch_name][0]}')")
 
@@ -2388,39 +2288,9 @@ PY
   say "defaults-check passed (quiet startup console + authentic Q3/Protocol 68 + Hor+ FOV + 4K legacy UI + modlist + competitive first-run defaults)"
 }
 
-file_size() {
-  if [[ ! -f "$1" ]]; then
-    print 0
-    return 0
-  fi
-  if (( $+builtins[zstat] )); then
-    zstat +size -- "$1" 2>/dev/null || print 0
-    return 0
-  fi
-  wc -c <"$1" | tr -d ' '
-}
-file_mtime() {
-  if (( $+builtins[zstat] )); then
-    zstat +mtime -- "$1" 2>/dev/null || print 0
-    return 0
-  fi
-  if [[ "$UNAME_S" == Darwin ]]; then
-    stat -f %m -- "$1" 2>/dev/null || print 0
-  else
-    stat -c %Y -- "$1" 2>/dev/null || print 0
-  fi
-}
-file_mtime_human() {
-  if (( $+builtins[zstat] )); then
-    zstat -F '%Y-%m-%d %H:%M' +mtime -- "$1" 2>/dev/null || print unknown
-    return 0
-  fi
-  if [[ "$UNAME_S" == Darwin ]]; then
-    stat -f '%Sm' -t '%Y-%m-%d %H:%M' -- "$1" 2>/dev/null || print unknown
-  else
-    date -r "$1" '+%Y-%m-%d %H:%M' 2>/dev/null || print unknown
-  fi
-}
+file_size() { [[ -f "$1" ]] && zstat +size -- "$1" 2>/dev/null || print 0; }
+file_mtime() { zstat +mtime -- "$1" 2>/dev/null || print 0; }
+file_mtime_human() { zstat -F '%Y-%m-%d %H:%M' +mtime -- "$1" 2>/dev/null || print unknown; }
 tree_bytes() {
   local -a sizes; local -i sum=0; local s
   [[ -d "$1" ]] || { print 0; return 0; }
@@ -2430,10 +2300,10 @@ tree_bytes() {
 }
 kv_get() { [[ -f "$1" ]] && sed -n "s/^$2=//p" "$1" | tail -1 || true; }
 kv_set() {
-  local file=$1 key=$2 val=$3
+  local file=$1 key=$2 val=$3 new="$1.new.$$"
   mkdir -p "${file:h}"
-  { [[ ! -f "$file" ]] || grep -v "^$key=" "$file" || true; [[ -z "$val" ]] || print -r -- "$key=$val"; } >"$file.new"
-  mv -f "$file.new" "$file"
+  { [[ ! -f "$file" ]] || grep -v "^$key=" "$file" || true; [[ -z "$val" ]] || print -r -- "$key=$val"; } >"$new"
+  mv -f "$new" "$file"
 }
 conf_get() { kv_get "$Q3N_SOURCE_CONF" "$1"; }
 conf_set() { kv_set "$Q3N_SOURCE_CONF" "$1" "$2"; }
@@ -2490,9 +2360,7 @@ pref_get() {
   local key=$1 val
   pref_default "$key" >/dev/null || die "unknown preference key: $key (expected fps, metal_hud, skip_launcher, debug_logging, or mod)"
   val=$(kv_get "$Q3N_PREFS_CONF" "$key")
-  if [[ "$key" == fps && "$val" == 250 ]]; then
-    print -r -- 125
-  elif [[ -n "$val" ]] && pref_valid "$key" "$val"; then
+  if [[ -n "$val" ]] && pref_valid "$key" "$val"; then
     print -r -- "$val"
   else
     pref_default "$key"
@@ -2518,15 +2386,11 @@ cmd_prefs() {
       fi ;;
     set)
       (( $# >= 1 )) || die "usage: q3-native.zsh prefs set key=val ..."
-      if (( $# == 2 )) && [[ "$1" != *=* ]]; then
-        keys=("$1"); vals=("$2")
-      else
-        for arg in "$@"; do
-          [[ "$arg" == *=* ]] || die "usage: q3-native.zsh prefs set key=val ..."
-          keys+=("${arg%%=*}")
-          vals+=("${arg#*=}")
-        done
-      fi
+      for arg in "$@"; do
+        [[ "$arg" == *=* ]] || die "usage: q3-native.zsh prefs set key=val ..."
+        keys+=("${arg%%=*}")
+        vals+=("${arg#*=}")
+      done
       for (( i = 1; i <= $#keys; i++ )); do
         k=$keys[i]; v=$vals[i]
         pref_default "$k" >/dev/null || die "unknown preference key: $k (expected fps, metal_hud, skip_launcher, debug_logging, or mod)"
@@ -2564,18 +2428,9 @@ dir_has_temp_files() {
 }
 
 depot_has_temp_files() {
-  local d=$1 sub
+  local d=$1 name=${2:-baseq3} sub
   dir_has_temp_files "$d" && return 0
-  for sub in "$d"/(#i)baseq3(N/); do
-    dir_has_temp_files "$sub" && return 0
-  done
-  return 1
-}
-
-ta_depot_has_temp_files() {
-  local d=$1 sub
-  dir_has_temp_files "$d" && return 0
-  for sub in "$d"/(#i)missionpack(N/); do
+  for sub in "$d"/(#i)${~name}(N/); do
     dir_has_temp_files "$sub" && return 0
   done
   return 1
@@ -2739,26 +2594,25 @@ manifest_ready_state() {
 }
 
 probe_q3_depot_dir() {
-  local d=$1 bdir=""
+  local d=$1 bdir="" has_temp=0
   local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_INVALID=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_MISSING="" PROBED_INVALID_LIST=""
   local -a PROBED_PATHS=()
-  DEPOT_IS=absent DEPOT_PAKS=0 DEPOT_BYTES=0 DEPOT_MTIME=0 DEPOT_HAS_TEMP=0 DEPOT_MISSING=""
+  DEPOT_IS=absent DEPOT_PAKS=0 DEPOT_BYTES=0 DEPOT_MTIME=0
   [[ -n "$d" && -d "$d" ]] || return 1
   bdir=$(find_baseq3_dir "$d")
   if [[ -n "$bdir" ]]; then
     probe_paks "$bdir" 8 || true
     DEPOT_BYTES=$PROBED_BYTES
     DEPOT_MTIME=$PROBED_MTIME
-    DEPOT_MISSING=$PROBED_MISSING
   fi
   if depot_has_temp_files "$d"; then
-    DEPOT_HAS_TEMP=1
+    has_temp=1
   else
     DEPOT_PAKS=$PROBED_VALID
   fi
-  if (( ! DEPOT_HAS_TEMP && DEPOT_PAKS == 9 )); then
+  if (( ! has_temp && DEPOT_PAKS == 9 )); then
     DEPOT_IS=found
-  elif (( PROBED_PRESENT > 0 || DEPOT_HAS_TEMP )); then
+  elif (( PROBED_PRESENT > 0 || has_temp )); then
     DEPOT_IS=downloading
   fi
   return 0
@@ -2775,7 +2629,7 @@ resolve_q3_steam_depot() {
   local -a candidates=("$appbundle" "$flat")
   local cand best=""
   local -i best_rank=-1 best_score=-1 rank score
-  local DEPOT_IS DEPOT_PAKS DEPOT_BYTES DEPOT_MTIME DEPOT_HAS_TEMP DEPOT_MISSING
+  local DEPOT_IS DEPOT_PAKS DEPOT_BYTES DEPOT_MTIME
   for cand in "${candidates[@]}"; do
     probe_q3_depot_dir "$cand" || continue
     if [[ "$DEPOT_IS" == found ]]; then
@@ -2806,10 +2660,10 @@ depot_state() {
 }
 
 probe_ta_dir() {
-  local d=$1 allow_flat=${2:-1} mdir="" item=""
+  local d=$1 allow_flat=${2:-1} mdir="" item="" has_temp=0
   local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_INVALID=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_MISSING="" PROBED_INVALID_LIST=""
   local -a PROBED_PATHS=() ta_issues=()
-  TA_IS=absent TA_PAKS=0 TA_BYTES=0 TA_MTIME=0 TA_HAS_TEMP=0 TA_MISSING="" TA_RESOLVED=""
+  TA_IS=absent TA_PAKS=0 TA_BYTES=0 TA_MTIME=0 TA_MISSING="" TA_RESOLVED=""
   [[ -n "$d" && ( -d "$d" || -f "$d" ) ]] || return 1
   mdir=$(find_missionpack_dir "$d" "$allow_flat")
   if [[ -n "$mdir" ]]; then
@@ -2831,14 +2685,14 @@ probe_ta_dir() {
     fi
     TA_MISSING="${(j:, :)ta_issues}"
   fi
-  if { (( allow_flat )) && ta_depot_has_temp_files "$d"; } || { [[ -n "$mdir" ]] && dir_has_temp_files "$mdir"; }; then
-    TA_HAS_TEMP=1
+  if { (( allow_flat )) && depot_has_temp_files "$d" missionpack; } || { [[ -n "$mdir" ]] && dir_has_temp_files "$mdir"; }; then
+    has_temp=1
   else
     TA_PAKS=$PROBED_VALID
   fi
-  if (( ! TA_HAS_TEMP && PROBED_INVALID == 0 )) && [[ -n "${PROBED_PATHS[1]:-}" ]]; then
+  if (( ! has_temp && PROBED_INVALID == 0 )) && [[ -n "${PROBED_PATHS[1]:-}" ]]; then
     TA_IS=found
-  elif (( PROBED_PRESENT > 0 || TA_HAS_TEMP )); then
+  elif (( PROBED_PRESENT > 0 || has_temp )); then
     TA_IS=downloading
   fi
   return 0
@@ -2855,7 +2709,7 @@ resolve_ta_steam_depot() {
   local -a candidates=("$appbundle" "$flat")
   local cand best=""
   local -i best_rank=-1 best_score=-1 rank score
-  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_HAS_TEMP TA_MISSING TA_RESOLVED
+  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_MISSING TA_RESOLVED
   for cand in "${candidates[@]}"; do
     probe_ta_dir "$cand" 1 || continue
     if [[ "$TA_IS" == found ]]; then
@@ -2882,16 +2736,15 @@ resolve_ta_steam_depot() {
 
 ta_depot_state() {
   TA_DEPOT_DIR=$(resolve_ta_steam_depot)
-  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_HAS_TEMP TA_MISSING TA_RESOLVED
+  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_MISSING TA_RESOLVED
   probe_ta_dir "$TA_DEPOT_DIR" 1 || true
   TA_DEPOT_IS=${TA_IS:-absent}
   TA_DEPOT_PAKS=${TA_PAKS:-0}
-  TA_DEPOT_BYTES=${TA_BYTES:-0}
 }
 
 probe_steam_q3_dir() {
   local d=$1 mf="" mstate="none"
-  local DEPOT_IS DEPOT_PAKS DEPOT_BYTES DEPOT_MTIME DEPOT_HAS_TEMP DEPOT_MISSING
+  local DEPOT_IS DEPOT_PAKS DEPOT_BYTES DEPOT_MTIME
   STEAM_CAND_IS=absent STEAM_CAND_PAKS=0 STEAM_CAND_BYTES=0 STEAM_CAND_MTIME=0
   [[ -n "$d" && -d "$d" ]] || return 1
   mf="${d:h:h}/appmanifest_2200.acf"
@@ -2971,7 +2824,7 @@ ta_steam_state() {
   local -a candidates=()
   local cand mf mstate best="" best_is=absent
   local -i best_rank=-1 best_score=-1 rank score best_paks=0
-  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_HAS_TEMP TA_MISSING TA_RESOLVED
+  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_MISSING TA_RESOLVED
   TA_STEAM_IS=absent TA_STEAM_DIR="" TA_STEAM_PAKS=0
   if (( Q3N_STEAM_TA_DIR_EXPLICIT )); then
     [[ -z "$Q3N_STEAM_TA_DIR" ]] || candidates=("$Q3N_STEAM_TA_DIR")
@@ -3082,7 +2935,7 @@ folder_verdict() {
   local chosen=${1:A} copy bdir
   local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_INVALID=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_MISSING="" PROBED_INVALID_LIST=""
   local -a PROBED_PATHS=()
-  VERDICT=ok MESSAGE="baseq3 pak0.pk3..pak8.pk3 found." BASEQ3_DIR="" FOLDER_PAKS=0 FOLDER_BYTES=0 FOLDER_TA=0
+  VERDICT=ok MESSAGE="baseq3 pak0.pk3..pak8.pk3 found." BASEQ3_DIR="" FOLDER_PAKS=0 FOLDER_TA=0
   bdir=$(find_baseq3_dir "$chosen")
   if [[ -z "$bdir" ]]; then
     VERDICT=missing MESSAGE="No baseq3/pak0.pk3..pak8.pk3 in that folder."
@@ -3094,20 +2947,19 @@ folder_verdict() {
       return 0
     fi
   done
-  if depot_has_temp_files "$(origin_dir_from_baseq3 "$bdir")" || dir_has_temp_files "$bdir"; then
+  if depot_has_temp_files "$(origin_dir_from_baseq3 "$bdir")"; then
     VERDICT=missing MESSAGE="That folder has partial download temp files (.part/.tmp/.download/.downloading)."
     return 0
   fi
   probe_paks "$bdir" 8 || true
   FOLDER_PAKS=$PROBED_VALID
-  FOLDER_BYTES=$PROBED_BYTES
   if (( PROBED_VALID < 9 )); then
     VERDICT=missing MESSAGE="Incomplete or invalid baseq3 paks ($PROBED_VALID/9 valid; missing/invalid: $PROBED_MISSING)."
     return 0
   fi
   BASEQ3_DIR="$bdir"
   local origin=$(origin_dir_from_baseq3 "$bdir")
-  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_HAS_TEMP TA_MISSING TA_RESOLVED
+  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_MISSING TA_RESOLVED
   probe_ta_dir "$origin" 0 || true
   if [[ "$TA_IS" == found ]]; then
     FOLDER_TA=1
@@ -3144,7 +2996,7 @@ copy_q3_data() {
   base_paths=("${PROBED_PATHS[@]}")
   total=$PROBED_BYTES
 
-  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_HAS_TEMP TA_MISSING TA_RESOLVED
+  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_MISSING TA_RESOLVED
   if probe_ta_dir "$COPIED_ORIGIN" 0 && [[ "$TA_IS" == found ]]; then
     ta_src="$TA_RESOLVED"
   elif [[ "$TA_IS" == downloading ]]; then
@@ -3226,18 +3078,20 @@ copy_q3_data() {
 }
 
 import_folder() {
-  local dir=$1 ta_extra=${2:-}
+  local dir=$1
   conf_set folder_tried "${dir:A}"
-  copy_q3_data "$dir" "$Q3N_IMPORTED" folder_error "$ta_extra" || return 1
+  copy_q3_data "$dir" "$Q3N_IMPORTED" folder_error || return 1
   conf_set folder "${dir:A}"
   conf_set folder_tried ""
 }
 
 import_missionpack() {
-  local explicit=${1:-} target="" src="" i
-  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_HAS_TEMP TA_MISSING TA_RESOLVED
+  setopt localtraps
+  local explicit=${1:-} busy=$(busy_now) target="" src="" i
+  local TA_IS TA_PAKS TA_BYTES TA_MTIME TA_MISSING TA_RESOLVED
   local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_INVALID=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_MISSING="" PROBED_INVALID_LIST=""
   local -a PROBED_PATHS=()
+  [[ -z "$busy" ]] || die "$busy is still running: wait for it (scripts/q3-native.zsh source), then try again"
   target=$(data_dir)
   [[ -n "$target" ]] || die "import base Quake III Arena first before importing Team Arena"
   q3_running && die "Quake III Arena is running: stop it before importing Team Arena"
@@ -3255,8 +3109,7 @@ import_missionpack() {
       steam_state
       ta_steam_state
       if [[ "$TA_STEAM_IS" == found ]]; then
-        probe_ta_dir "$TA_STEAM_DIR" 1 || true
-        src="$TA_RESOLVED"
+        src="$TA_STEAM_DIR"
       else
         die "no complete Team Arena source found (ta_depot=$TA_DEPOT_IS in $TA_DEPOT_DIR, ta_steam=$TA_STEAM_IS): run download_depot 2350 2351 or pass a folder"
       fi
@@ -3265,6 +3118,11 @@ import_missionpack() {
   ! dir_has_temp_files "$src" || die "Team Arena source in $src has partial download temp files"
   probe_paks "$src" 3 || true
   (( PROBED_INVALID == 0 )) && [[ -n "${PROBED_PATHS[1]:-}" ]] || die "incomplete or invalid Team Arena paks in $src (${TA_MISSING:-pak0.pk3})"
+  mkdir -p "$Q3N_STORE"
+  print -r -- "import-missionpack $$" >"$Q3N_BUSY"
+  trap "rm -f -- ${(q)Q3N_BUSY}" EXIT
+  trap "rm -f -- ${(q)Q3N_BUSY}; exit 130" INT
+  trap "rm -f -- ${(q)Q3N_BUSY}; exit 143" TERM
   rm -rf "$target/missionpack.new"
   mkdir -p "$target/missionpack.new"
   for (( i = 0; i <= 3; i++ )); do
@@ -3337,7 +3195,7 @@ use_source() {
     case "$what" in
       depot)  copy_q3_data "$DEPOT_DIR" "$Q3N_DEPOT_COPY" depot_error "$ta_extra" ;;
       steam)  copy_q3_data "$STEAM_FOUND_DIR" "$Q3N_STEAM_COPY" steam_error "$ta_extra" ;;
-      folder) import_folder "$dir" "$ta_extra" ;;
+      folder) import_folder "$dir" ;;
     esac || { rm -f "$Q3N_BUSY"; return 1; }
     rm -f "$Q3N_BUSY"
   fi
@@ -3409,7 +3267,7 @@ cmd_import() {
     folder)
       shift
       use_source folder "$@" ;;
-    missionpack|--missionpack)
+    missionpack)
       shift
       (( $# <= 1 )) || die "usage: q3-native.zsh import missionpack [dir]"
       import_missionpack "${1:-}" ;;
@@ -3501,6 +3359,8 @@ import_config() {
   local src_dir="" dst="$Q3N_HOME/baseq3" f
   local -a cfgs=()
   q3_running && die "Quake III Arena is running and would overwrite q3config.cfg on exit: stop it first"
+  local busy=$(busy_now)
+  [[ -z "$busy" ]] || die "$busy is still running: wait for it, then try again"
   if [[ -n "${1:-}" ]]; then
     src_dir=$(resolve_config_dir "$1")
   else
@@ -4518,8 +4378,7 @@ cmd_install_mod() {
     unzip -q -o -d "$stage_root/$MOD_CAT_TARGET" "$zip_file" </dev/null || die "failed to extract $MOD_CAT_NAME archive"
   fi
 
-  [[ -z "$(find "$stage_root" -type l 2>/dev/null)" ]] || die "archive extracted a forbidden symlink"
-  [[ -z "$(find "$stage_root" ! -type f ! -type d 2>/dev/null)" ]] || die "archive extracted a forbidden special file"
+  [[ -z "$(find "$stage_root" ! -type f ! -type d 2>/dev/null)" ]] || die "archive extracted a forbidden symlink or special file"
 
   local -a staged_top=("$stage_root"/*(ND))
   (( $#staged_top == 1 )) && [[ -d "$staged_top[1]" && "${(L)staged_top[1]:t}" == "$MOD_CAT_TARGET" ]] || \
@@ -4693,8 +4552,8 @@ bundle_defaults() {
       ) ;;
     shared)
       local -a dirs=()
-      dirs=("${(@f)$(env -u QOM_ROOT -u QL_WORK -u QL_LOGS -u QL_DOWNLOADS QOM_SHARED=1 HOME='${HOME}' zsh -fc 'source "$1"; print -rl -- "$WORK" "$DOWNLOADS" "$LOGS" "$GAMES_DIR/quake3"' platform "$([[ -f "${${(%):-%x}:A:h}/platform.zsh" ]] && print -r -- "${${(%):-%x}:A:h}/platform.zsh" || print -r -- "$SHARED/scripts/platform.zsh")")}")
-      [[ $#dirs == 4 && -z "${(M)dirs:#^\$\{HOME\}/*}" ]] || die "scripts/platform.zsh did not say where the shared folders are"
+      dirs=("${(@f)$(env -u QOM_ROOT -u QL_WORK -u QL_LOGS -u QL_DOWNLOADS QOM_SHARED=1 HOME='${HOME}' zsh -fc 'source "$1"; print -rl -- "$WORK" "$DOWNLOADS" "$LOGS" "$GAMES_DIR/quake3"' platform "$SHARED/scripts/platform.zsh")}")
+      [[ $#dirs == 4 && -z "${(M)dirs:#^\$\{HOME\}/*}" ]] || die "$SHARED/scripts/platform.zsh did not say where the shared folders are"
       BUNDLE_ROOT="$dirs[1]" BUNDLE_DOWNLOADS="$dirs[2]" BUNDLE_LOGS="$dirs[3]"
       BUNDLE_UPDATES="${dirs[2]:h}/updates"
       BUNDLE_WORK="$dirs[4]" BUNDLE_STORE='${Q3N_WORK}/data' BUNDLE_HOME='${HOME}/Library/Application Support/Quake3'
@@ -4745,10 +4604,7 @@ put_firststart() {
 }
 
 check_sign_prereqs() {
-  local need_ent=${1:-0}
-  if (( need_ent )) && [[ ! -f "$Q3N_ENTITLEMENTS" ]]; then
-    die "game Mach-O signing requires entitlements file (Q3N_ENTITLEMENTS=$Q3N_ENTITLEMENTS)"
-  fi
+  [[ -f "$Q3N_ENTITLEMENTS" ]] || die "game Mach-O signing requires entitlements file (Q3N_ENTITLEMENTS=$Q3N_ENTITLEMENTS)"
 }
 
 sign_item() {
@@ -4759,7 +4615,7 @@ sign_item() {
   fi
   [[ "$Q3N_SIGN_IDENTITY" == "-" ]] || args+=(--timestamp)
   if (( with_entitlements )); then
-    check_sign_prereqs 1
+    check_sign_prereqs
     args+=(--entitlements "$Q3N_ENTITLEMENTS")
   fi
   codesign "${args[@]}" "$target"
@@ -4778,12 +4634,10 @@ put_sparkle() {
     SPARKLE_LICENSE=("$SHARED"/.cache/sparkle-*/LICENSE(N[1]))
   elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then
     source "$SHARED/scripts/sparkle.zsh"
-    local cache="$Q3N_WORK/cache"
-    [[ ! -d "$ROOT/app" ]] || cache="$SHARED/.cache"
-    dir=$(sparkle_dir "$cache") || die "Sparkle is not there"
+    dir=$(sparkle_dir "$SHARED/.cache") || die "Sparkle is not there"
     from="$dir/Sparkle.framework" SPARKLE_LICENSE="$dir/LICENSE"
   fi
-  [[ -d "$from" ]] || die "Sparkle.framework not found (Q3N_SPARKLE, FirstStart build, or scripts/release/sparkle.zsh)"
+  [[ -d "$from" ]] || die "Sparkle.framework not found (Q3N_SPARKLE, FirstStart build, or $SHARED/scripts/sparkle.zsh)"
   mkdir -p "$Q3N_APP/Contents/Frameworks"
   ditto "$from" "$fw" || die "Sparkle.framework does not copy"
   rm -rf "$fw/XPCServices" "$fw/Versions/B/XPCServices"
@@ -4920,7 +4774,7 @@ PLIST
       print -r -- "window FirstStart"
       print -r -- "env APPLAUNCHER_WINDOW=1"
     fi
-    if (( window )) && [[ -n "${Q3N_FEED_URL:-}" ]] && grep -q '"window-if"' "$SHARED/applauncher/applauncher.c"; then
+    if (( window )) && [[ -n "${Q3N_FEED_URL:-}" ]]; then
       print -r -- "env QOM_UPDATE_AVAILABLE=$BUNDLE_UPDATES/quake3-native.available"
       print -r -- 'window-if ${QOM_UPDATE_AVAILABLE}'
       print -r -- "daily $BUNDLE_UPDATES/quake3-native.checked|FirstStart --check-updates"
@@ -4974,7 +4828,7 @@ cmd_bundle() {
   [[ -x "$Q3N_CLIENT_BIN" ]] || die "client binary missing ($Q3N_CLIENT_BIN): run scripts/q3-native.zsh build"
   if [[ "$UNAME_S" == Darwin ]]; then
     [[ -f "$Q3N_METALLIB" ]] || die "q3mtl.metallib missing ($Q3N_METALLIB): run scripts/q3-native.zsh build"
-    check_sign_prereqs 1
+    check_sign_prereqs
   fi
   [[ -n "${Q3N_PROBE_DIR:-}" ]] || ! q3_running || die "Quake III Arena is running: stop it before bundling"
   no_game
@@ -5147,7 +5001,7 @@ cmd_launch() {
   if [[ "$dbg" == 1 ]]; then
     env_vars+=("Q3M_DEBUG=1" "Q3M_STATS=${Q3M_STATS:-250}" "Q3M_FLIP_TRACE=${Q3M_FLIP_TRACE:-$LOGS/flip-trace.log}")
   fi
-  for v in Q3M_METALLIB Q3M_BACKEND Q3M_PRESENT_LEAD Q3M_INPLACE_GAMMA Q3M_MEMORYLESS_DEPTH Q3M_FORCE_PRESENT_PASS MTL_DEBUG_LAYER MTL_SHADER_VALIDATION SDL_VIDEODRIVER SDL_AUDIODRIVER; do
+  for v in Q3M_METALLIB Q3M_PRESENT_LEAD Q3M_INPLACE_GAMMA Q3M_MEMORYLESS_DEPTH Q3M_FORCE_PRESENT_PASS MTL_DEBUG_LAYER MTL_SHADER_VALIDATION SDL_VIDEODRIVER SDL_AUDIODRIVER; do
     [[ -z "${(P)v:-}" ]] || env_vars+=("$v=${(P)v}")
   done
 
@@ -5162,19 +5016,20 @@ cmd_launch() {
     launch_args+=(+set logfile 2)
   fi
 
+  local -a window_args=()
+  if [[ "${Q3N_WINDOW:-}" == <->x<-> ]]; then
+    window_args=(+set r_fullscreen 0 +set r_mode -1 +set r_customwidth "${Q3N_WINDOW%x*}" +set r_customheight "${Q3N_WINDOW#*x}")
+  fi
   local -a direct_args=(
     +set fs_basepath "$data"
     +set fs_homepath "$Q3N_HOME"
     +set cl_renderer metal
     "${launch_args[@]}"
     +set r_swapInterval 0
+    +set r_fullscreen 1 +set r_mode -2
+    "${window_args[@]}"
+    "$@"
   )
-  if [[ "${Q3N_WINDOW:-}" == <->x<-> ]]; then
-    direct_args+=(+set r_fullscreen 0 +set r_mode -1 +set r_customwidth "${Q3N_WINDOW%x*}" +set r_customheight "${Q3N_WINDOW#*x}")
-  else
-    direct_args+=(+set r_fullscreen 1 +set r_mode -2)
-  fi
-  direct_args+=("$@")
 
   rotate_logs
   mkdir -p "$Q3N_HOME/baseq3" "$LOGS"
@@ -5194,7 +5049,7 @@ cmd_launch() {
       "Q3N_LAUNCH_ARGS=${(j: :)launch_args}"
     )
     for e in "${env_vars[@]}"; do open_env+=(--env "$e"); done
-    ${Q3N_TEST_OPEN:-open} -n -a "$Q3N_APP" "${open_env[@]}" --args "$@" || die "macOS does not open $Q3N_APP"
+    ${Q3N_TEST_OPEN:-open} -n -a "$Q3N_APP" "${open_env[@]}" --args "${window_args[@]}" "$@" || die "macOS does not open $Q3N_APP"
     return 0
   fi
 
@@ -5385,7 +5240,7 @@ collect_session_report() {
 }
 
 collect_graphics_settings() {
-  local dir="$Q3N_HOME/baseq3" f="$Q3N_HOME/baseq3/q3config.cfg"
+  local f="$Q3N_HOME/baseq3/q3config.cfg"
   if [[ ! -f "$f" ]]; then
     print -r -- "none (no q3config.cfg in Q3N_HOME/baseq3)"
     return 0
@@ -5534,41 +5389,14 @@ collect_q3keys() {
   done | sort -u
 }
 
-collect_redact() {
-  local hosts_long=$1 hosts_short=$2 users_file=$3 full_name=$4 players_long=$5 players_short=$6 keys_file=$7 drop_chat=${8:-0}
+collect_awk() {
+  local program=$1 hosts_long=$2 hosts_short=$3 users_file=$4 full_name=$5 players_long=$6 players_short=$7 keys_file=$8 chat=$9
   local hpath="${HOME:-}"
+  shift 9
   [[ "$hpath" == "/" ]] || hpath="${hpath%/}"
   Q3N_R_HOME="$hpath" Q3N_R_FULLNAME="$full_name" \
   LC_ALL=C awk -v hlong="$hosts_long" -v hshort="$hosts_short" -v ufile="$users_file" \
-      -v plong="$players_long" -v pshort="$players_short" -v kfile="$keys_file" -v dropchat="$drop_chat" '
-    function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, last) {
-      if (w == "") return s
-      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; last = ""
-      while ((p = index(ls, lw)) > 0) {
-        before = p > 1 ? substr(ls, p - 1, 1) : last
-        after = substr(ls, p + n, 1)
-        if (!whole || (before !~ /[a-z0-9_]/ && after !~ /[a-z0-9_]/))
-          res = res substr(s, 1, p - 1) r
-        else
-          res = res substr(s, 1, p - 1 + n)
-        last = substr(ls, p + n - 1, 1)
-        s = substr(s, p + n); ls = substr(ls, p + n)
-      }
-      return res s
-    }
-    function rep_path(s, w, r, sep,    ls, lw, res, p, n, after) {
-      if (w == "") return s
-      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""
-      while ((p = index(ls, lw)) > 0) {
-        after = substr(ls, p + n, 1)
-        if (after == "" || after == sep || after ~ /[ \t"\047<>:,;)}\]]/)
-          res = res substr(s, 1, p - 1) r
-        else
-          res = res substr(s, 1, p - 1 + n)
-        s = substr(s, p + n); ls = substr(ls, p + n)
-      }
-      return res s
-    }
+      -v plong="$players_long" -v pshort="$players_short" -v kfile="$keys_file" -v chat="$chat" '
     function is_chat(s,    ls) {
       if (s ~ /\031[ \t]*:[ \t]/) return 1
       if (s ~ /\^7(\^[0-9A-Za-z])?[ \t]*:[ \t]/) return 1
@@ -5658,14 +5486,8 @@ collect_redact() {
       secret_key = "(password|rconpassword|g_password|passwd|pwd|token|ticket|session|secret|" \
         "cl_cdkey|cdkey|q3key|cl_guid|crashreporterkey|deviceidentifierforvendor|bootsessionuuid|sleepwakeuuid)[\"\047]?[ \t]*[:=][ \t]*[\"\047]?"
       secret_value = "^[^\"\047&,; \t}]+"
-      u_pfx = "/Users/"; h_pfx = "/home/"
-      u_rep = u_pfx "USER"; h_rep = h_pfx "USER"
-      ue_pfx = "\\\\/Users\\\\/"; he_pfx = "\\\\/home\\\\/"
-      ue_rep = "\\/Users\\/USER"; he_rep = "\\/home\\/USER"
       home = ENVIRON["Q3N_R_HOME"]
       fullname = ENVIRON["Q3N_R_FULLNAME"]
-      split("admin user users mac test game guest root home apple steam shared quake quake3 quake3e metal native", w, " ")
-      for (i in w) common[w[i]] = 1
       nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
       nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
       ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
@@ -5673,10 +5495,51 @@ collect_redact() {
       nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
       nk = 0; while ((getline l < kfile) > 0) if (l != "") keys[++nk] = l
     }
+'"$program" "$@"
+}
+
+collect_redact() {
+  collect_awk '
+    function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, last) {
+      if (w == "") return s
+      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; last = ""
+      while ((p = index(ls, lw)) > 0) {
+        before = p > 1 ? substr(ls, p - 1, 1) : last
+        after = substr(ls, p + n, 1)
+        if (!whole || (before !~ /[a-z0-9_]/ && after !~ /[a-z0-9_]/))
+          res = res substr(s, 1, p - 1) r
+        else
+          res = res substr(s, 1, p - 1 + n)
+        last = substr(ls, p + n - 1, 1)
+        s = substr(s, p + n); ls = substr(ls, p + n)
+      }
+      return res s
+    }
+    function rep_path(s, w, r, sep,    ls, lw, res, p, n, after) {
+      if (w == "") return s
+      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""
+      while ((p = index(ls, lw)) > 0) {
+        after = substr(ls, p + n, 1)
+        if (after == "" || after == sep || after ~ /[ \t"\047<>:,;)}\]]/)
+          res = res substr(s, 1, p - 1) r
+        else
+          res = res substr(s, 1, p - 1 + n)
+        s = substr(s, p + n); ls = substr(ls, p + n)
+      }
+      return res s
+    }
+    BEGIN {
+      u_pfx = "/Users/"; h_pfx = "/home/"
+      u_rep = u_pfx "USER"; h_rep = h_pfx "USER"
+      ue_pfx = "\\\\/Users\\\\/"; he_pfx = "\\\\/home\\\\/"
+      ue_rep = "\\/Users\\/USER"; he_rep = "\\/home\\/USER"
+      split("admin user users mac test game guest root home apple steam shared quake quake3 quake3e metal native", w, " ")
+      for (i in w) common[w[i]] = 1
+    }
     {
       line = tolower($0)
       if (line ~ /serial number|hardware uuid|provisioning udid/) next
-      if (dropchat && is_chat($0)) next
+      if (chat && is_chat($0)) next
       s = $0
       if (home != "" && home != "/") {
         s = rep_path(s, home, "~", "/")
@@ -5687,10 +5550,10 @@ collect_redact() {
       gsub(h_pfx "[^/ \"\047<>:]+", h_rep, s)
       gsub(ue_pfx "[^\\\\/ \"\047<>:]+", ue_rep, s)
       gsub(he_pfx "[^\\\\/ \"\047<>:]+", he_rep, s)
+      if (length(fullname) >= 3) s = rep(s, fullname, "NAME", 1)
       for (i = 1; i <= nu; i++) {
         if (length(users[i]) >= 2 && !(tolower(users[i]) in common)) s = rep(s, users[i], "USER", 1)
       }
-      if (length(fullname) >= 3) s = rep(s, fullname, "NAME", 1)
       for (i = 1; i <= npl; i++) s = rep(s, plit[i], "PLAYER", 0)
       for (i = 1; i <= nps; i++) s = rep(s, psh[i], "PLAYER", 1)
       for (i = 1; i <= nk; i++) s = rep(s, keys[i], "REDACTED", 0)
@@ -5707,24 +5570,11 @@ collect_redact() {
       s = ipv4(s)
       s = ipv6(s)
       print s
-    }'
+    }' "${@[1,7]}" "${8:-0}"
 }
 
 collect_leak_check() {
-  local file=$1 hosts_long=$2 hosts_short=$3 users_file=$4 full_name=$5 players_long=$6 players_short=$7 keys_file=$8 check_chat=${9:-0}
-  local hpath="${HOME:-}"
-  [[ "$hpath" == "/" ]] || hpath="${hpath%/}"
-  Q3N_R_HOME="$hpath" Q3N_R_FULLNAME="$full_name" \
-  LC_ALL=C awk -v hlong="$hosts_long" -v hshort="$hosts_short" -v ufile="$users_file" \
-      -v plong="$players_long" -v pshort="$players_short" -v kfile="$keys_file" -v chkchat="$check_chat" '
-    function is_chat(s,    ls) {
-      if (s ~ /\031[ \t]*:[ \t]/) return 1
-      if (s ~ /\^7(\^[0-9A-Za-z])?[ \t]*:[ \t]/) return 1
-      if (s ~ /^[ \t]*(\^[0-9A-Za-z])?\([^)]+\)([ \t]*\([^)]+\))?[ \t]*(\^[0-9A-Za-z])?:[ \t]/) return 1
-      ls = tolower(s)
-      if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team|tell|tell_target|tell_attacker)[ \t]+/) return 1
-      return 0
-    }
+  collect_awk '
     function has_word(s, w,    ls, lw, p, n, before, after, last) {
       if (w == "") return 0
       ls = tolower(s); lw = tolower(w); n = length(lw); last = ""
@@ -5737,98 +5587,9 @@ collect_leak_check() {
       }
       return 0
     }
-    function valid_ipv4(m,    a, n, i) {
-      n = split(m, a, ".")
-      if (n != 4) return 0
-      for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
-      return 1
-    }
-    function has_ipv4(s,    pre, m, rest) {
-      while (match(s, /[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (valid_ipv4(m) && m != "127.0.0.1" && tolower(" " pre) !~ /[^a-z](version|ver|v)[:= ]*$/ && pre !~ /[0-9.]$/ && rest !~ /^[0-9.]/) return 1
-        s = rest
-      }
-      return 0
-    }
-    function has_ipv6(s,    pre, m, rest, nc, t) {
-      while (match(s, /[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (pre ~ /[A-Za-z0-9_.]$/ && match(m, /^[0-9A-Fa-f]*:/) && substr(m, RLENGTH + 1, 1) != ":") {
-          pre = pre substr(m, 1, RLENGTH)
-          m = substr(m, RLENGTH + 1)
-        }
-        t = m; nc = gsub(/:/, ":", t)
-        if ((index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/) return 1
-        s = rest
-      }
-      return 0
-    }
-    function has_unredacted_secret(s,    ls, p, q, v, matched) {
-      ls = tolower(s)
-      while (match(ls, /(password|rconpassword|g_password|token|cl_cdkey|cdkey|q3key|cl_guid)["\047]?[ \t]*[:=][ \t]*["\047]?/)) {
-        p = RSTART + RLENGTH - 1
-        q = substr(s, p, 1)
-        s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (q == "\"" || q == "\047") {
-          matched = (q == "\"") ? match(s, /^[^"]*/) : match(s, /^[^\047]*/)
-          if (matched) {
-            v = substr(s, 1, RLENGTH)
-            if (v != "" && v != "REDACTED") return 1
-            s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-          }
-        } else if (match(s, /^[^"\047&,; \t}]+/)) {
-          v = substr(s, 1, RLENGTH)
-          if (v != "REDACTED") return 1
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return 0
-    }
-    function has_unredacted_qsecret(s,    ls, p, v) {
-      ls = tolower(s)
-      while (match(ls, /(^|[ \t;])(seta?[ \t]+)?(rconpassword|g_password|password|token|cl_cdkey|cdkey|q3key|cl_guid)[ \t]+/)) {
-        p = RSTART + RLENGTH - 1
-        s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (substr(s, 1, 1) == "\"") {
-          if (match(s, /^"[^"]*"/)) {
-            v = substr(s, 2, RLENGTH - 2)
-            if (v != "" && v != "REDACTED") return 1
-            s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-          }
-        } else if (match(s, /^[^ \t;"]+/)) {
-          v = substr(s, 1, RLENGTH)
-          if (v != "REDACTED") return 1
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return 0
-    }
-    function has_unredacted_infosecret(s,    ls, p, v) {
-      ls = tolower(s)
-      while (match(ls, /\\(password|g_password|rconpassword|token|cl_cdkey|cdkey|q3key|cl_guid)\\/)) {
-        p = RSTART + RLENGTH - 1
-        s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (match(s, /^[^\\"\r\n]+/)) {
-          v = substr(s, 1, RLENGTH)
-          if (v != "REDACTED") return 1
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return 0
-    }
     BEGIN {
       u_pfx = "/Users/"; h_pfx = "/home/"
       ue_pfx = "\\/Users\\/"; he_pfx = "\\/home\\/"
-      home = ENVIRON["Q3N_R_HOME"]
-      fullname = ENVIRON["Q3N_R_FULLNAME"]
-      nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
-      nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
-      ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
-      npl = 0; while ((getline l < plong) > 0) if (l != "") plit[++npl] = l
-      nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
-      nk = 0; while ((getline l < kfile) > 0) if (l != "") keys[++nk] = l
-      leaked = 0
     }
     {
       s = $0
@@ -5854,18 +5615,15 @@ collect_leak_check() {
       if (s ~ /eyJ[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]/) { leaked = 1; exit 1 }
       if (s ~ /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+/) { leaked = 1; exit 1 }
       if (s ~ /[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]/) { leaked = 1; exit 1 }
-      if (has_unredacted_secret(s)) { leaked = 1; exit 1 }
-      if (has_unredacted_qsecret(s)) { leaked = 1; exit 1 }
-      if (has_unredacted_infosecret(s)) { leaked = 1; exit 1 }
-      if (has_ipv4(s)) { leaked = 1; exit 1 }
-      if (has_ipv6(s)) { leaked = 1; exit 1 }
-      if (chkchat && is_chat(s)) { leaked = 1; exit 1 }
+      if (secrets(s) != s || qsecrets(s) != s || infosecrets(s) != s || ipv4(s) != s || ipv6(s) != s) { leaked = 1; exit 1 }
+      if (chat && is_chat(s)) { leaked = 1; exit 1 }
     }
-    END { exit leaked }' "$file"
+    END { exit leaked }' "${@[2,8]}" "${9:-0}" "$1"
 }
 
 collect_add_log() {
-  local src=$1 dest_file=$2 max_bytes=$3 hdr_lines=$4 hosts_long=$5 hosts_short=$6 users_file=$7 full_name=$8 players_long=$9 players_short=${10} keys_file=${11} drop_chat=${12:-0}
+  local src=$1 dest_file=$2 max_bytes=$3 hdr_lines=$4
+  shift 4
   local sz
   [[ -f "$src" ]] || return 0
   mkdir -p "${dest_file:h}"
@@ -5879,9 +5637,9 @@ collect_add_log() {
         print -r -- "[Quake III Native: only the last $((max_bytes / 1000000)) MB of ${src:t}]"
       fi
       tail -c "$max_bytes" "$src" | LC_ALL=C awk 'NR > 1'
-    } | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" "$drop_chat" >"$dest_file"
+    } | collect_redact "$@" >"$dest_file"
   else
-    collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" "$drop_chat" <"$src" >"$dest_file"
+    collect_redact "$@" <"$src" >"$dest_file"
   fi
 }
 
@@ -5919,6 +5677,7 @@ collect_logs() {
   LC_ALL=C awk 'length($0) >= 4' "$work/players" >"$players_long"
   LC_ALL=C awk 'length($0) < 4' "$work/players" >"$players_short"
   collect_q3keys >"$keys_file"
+  local -a rargs=("$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file")
 
   {
     [[ -z "${Q3N_COLLECT_HOSTNAME:-}" ]] || print -r -- "$Q3N_COLLECT_HOSTNAME"
@@ -5940,26 +5699,26 @@ collect_logs() {
 
   local f sel_mod=$(pref_get mod)
   for f in "$LOGS/q3-native.log" "$LOGS/q3-native.log.1" "$LOGS/q3-native.log.2" "$LOGS/q3-native.log.3" "$LOGS/q3-native.log.4"; do
-    collect_add_log "$f" "$out/logs/${f:t}" 5000000 20 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 1
+    collect_add_log "$f" "$out/logs/${f:t}" 5000000 20 "${rargs[@]}" 1
   done
   for f in "$LOGS/flip-trace.log" "$LOGS/flip-trace.log.1" "$LOGS/flip-trace.log.2" "$LOGS/flip-trace.log.3" "$LOGS/flip-trace.log.4"; do
-    collect_add_log "$f" "$out/logs/${f:t}" 5000000 5 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0
+    collect_add_log "$f" "$out/logs/${f:t}" 5000000 5 "${rargs[@]}" 0
   done
-  collect_add_log "$Q3N_HOME/baseq3/qconsole.log" "$out/logs/qconsole.log" 5000000 0 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 1
+  collect_add_log "$Q3N_HOME/baseq3/qconsole.log" "$out/logs/qconsole.log" 5000000 0 "${rargs[@]}" 1
   if [[ "$sel_mod" != baseq3 && -f "$Q3N_HOME/$sel_mod/qconsole.log" ]]; then
-    collect_add_log "$Q3N_HOME/$sel_mod/qconsole.log" "$out/logs/qconsole-$sel_mod.log" 5000000 0 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 1
+    collect_add_log "$Q3N_HOME/$sel_mod/qconsole.log" "$out/logs/qconsole-$sel_mod.log" 5000000 0 "${rargs[@]}" 1
   fi
 
-  [[ ! -f "$Q3N_PREFS_CONF" ]] || collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 <"$Q3N_PREFS_CONF" >"$out/prefs.conf"
-  [[ ! -f "$Q3N_SOURCE_CONF" ]] || collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 <"$Q3N_SOURCE_CONF" >"$out/source.conf"
+  [[ ! -f "$Q3N_PREFS_CONF" ]] || collect_redact "${rargs[@]}" 0 <"$Q3N_PREFS_CONF" >"$out/prefs.conf"
+  [[ ! -f "$Q3N_SOURCE_CONF" ]] || collect_redact "${rargs[@]}" 0 <"$Q3N_SOURCE_CONF" >"$out/source.conf"
   local ver_file=""
   if [[ -f "$Q3N_APP/Contents/Resources/VERSION" ]]; then
     ver_file="$Q3N_APP/Contents/Resources/VERSION"
   fi
-  [[ -z "$ver_file" ]] || collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 <"$ver_file" >"$out/VERSION"
+  [[ -z "$ver_file" ]] || collect_redact "${rargs[@]}" 0 <"$ver_file" >"$out/VERSION"
 
-  collect_session_report "$LOGS/q3-native.log" | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 >"$out/session-report.txt"
-  collect_graphics_settings | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 >"$out/game-graphics-settings.txt"
+  collect_session_report "$LOGS/q3-native.log" | collect_redact "${rargs[@]}" 0 >"$out/session-report.txt"
+  collect_graphics_settings | collect_redact "${rargs[@]}" 0 >"$out/game-graphics-settings.txt"
 
   collect_crash_list "$diag_dir" >"$work/crash-list"
   : >"$work/crash-index"
@@ -5967,8 +5726,8 @@ collect_logs() {
   while IFS=$'\t' read -r kind payload; do
     case "$kind" in
       add)
-        zbase=$(print -r -- "${payload:t}" | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0)
-        collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 <"$payload" >"$out/crash-reports/$zbase"
+        zbase=$(print -r -- "${payload:t}" | collect_redact "${rargs[@]}" 0)
+        collect_redact "${rargs[@]}" 0 <"$payload" >"$out/crash-reports/$zbase"
         csz=$(file_size "$payload")
         cts=$(file_mtime_human "$payload")
         print -r -- "  $zbase ($cts, $(((csz + 999) / 1000)) KB)" >>"$work/crash-index" ;;
@@ -5977,7 +5736,7 @@ collect_logs() {
     esac
   done <"$work/crash-list"
 
-  collect_gpu_errors "$work" "$skip_sys" | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 >"$out/gpu-errors.txt"
+  collect_gpu_errors "$work" "$skip_sys" | collect_redact "${rargs[@]}" 0 >"$out/gpu-errors.txt"
 
   local plist="$Q3N_APP/Contents/Info.plist" d=$(data_dir)
   local -a MODS_IDS=()
@@ -6044,7 +5803,7 @@ collect_logs() {
     print -r -- ""
     print -r -- "GPU errors of the last 2 hours (in gpu-errors.txt):"
     print -r -- "  $(cat "$work/gpu-summary" 2>/dev/null || print 'not read')"
-  } 2>&1 | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" 0 >"$out/system-info.txt"
+  } 2>&1 | collect_redact "${rargs[@]}" 0 >"$out/system-info.txt"
 
   : >"$work/leaks"
   local rel chk_chat
@@ -6055,7 +5814,7 @@ collect_logs() {
     case "$rel" in
       logs/q3-native.log|logs/q3-native.log.[1-4]|logs/qconsole*.log) chk_chat=1 ;;
     esac
-    if ! collect_leak_check "$f" "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$keys_file" "$chk_chat"; then
+    if ! collect_leak_check "$f" "${rargs[@]}" "$chk_chat"; then
       rm -f "$f"
       print -r -- "$rel" >>"$work/leaks"
     fi
@@ -6208,7 +5967,7 @@ verify_run() {
 
 cmd_verify() {
   cd "$ROOT"
-  local dry=0 base="" ref f changes area
+  local dry=0 base="" ref f changes area prefix
   local -a requested=() all=(source engine renderer bundle ui release) selected=()
   while (( $# )); do
     case "$1" in
@@ -6222,7 +5981,7 @@ cmd_verify() {
     esac
   done
   if [[ -z "$base" ]]; then
-    for ref in origin/quake/q3-metal quake/q3-metal HEAD~1; do
+    for ref in origin/main main HEAD~1; do
       if git rev-parse --quiet --verify "$ref^{commit}" >/dev/null; then base=$ref; break; fi
     done
   fi
@@ -6230,11 +5989,18 @@ cmd_verify() {
     requested=("${all[@]}")
   elif [[ "$requested" == auto ]]; then
     [[ -n "$base" ]] || die "no verify base, pass --base"
-    changes=$(git diff --no-renames --name-only "$base...HEAD" &&
+    changes=$(cd "$(git rev-parse --show-toplevel)" &&
+              git diff --no-renames --name-only "$base...HEAD" &&
               git diff --no-renames --name-only HEAD &&
               git ls-files --others --exclude-standard) || die "cannot classify changes against $base"
+    prefix=$(git rev-parse --show-prefix)
     requested=(source)
     for f in "${(@f)changes}"; do
+      case "$f" in
+        "$prefix"*) f=${f#"$prefix"} ;;
+        games/shared/*|.github/workflows/q3-native.yml|.github/scripts/*) ;;
+        *) continue ;;
+      esac
       case "$f" in
         app/*) requested+=(ui bundle) ;;
         q3mtl/*|patches/quake3e/*|scripts/check-q3mtl-*) requested+=(engine renderer) ;;
@@ -6280,12 +6046,11 @@ cmd_verify() {
     verify_run app/build.zsh
     verify_run app/test-handover.zsh
   fi
-  if (( requested[(I)bundle] )); then
+  if (( requested[(I)bundle] || requested[(I)release] )); then
     verify_run scripts/test-q3-native-bundle.zsh
-    [[ "$UNAME_S" != Darwin ]] || verify_run scripts/q3-native.zsh bundle
   fi
-  if (( requested[(I)release] )); then
-    verify_run ../quake-live/scripts/test-ql-native-source.zsh
+  if (( requested[(I)bundle] )) && [[ "$UNAME_S" == Darwin ]]; then
+    verify_run scripts/q3-native.zsh bundle
   fi
 }
 

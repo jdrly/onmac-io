@@ -73,9 +73,9 @@ zsh app/build.zsh && zsh app/test-handover.zsh
 games/quake3/
   app/               Unified SwiftUI launcher (FirstStart), artwork, build & handover tests
   docs/              Technical architecture notes (q3-native.md) and Steam design assets
-  patches/quake3e/   5 numbered patches on pinned Quake3e (MAP_JIT, q3mtl, SDL3, macOS, defaults)
+  patches/quake3e/   6 numbered patches on pinned Quake3e (MAP_JIT, q3mtl, SDL3, macOS, defaults, masters)
   q3mtl/             Direct Metal 3 renderer, 75-variant MSL shaders, shaders.mk, mtlshadercheck
-  release/           Release README, release notes, Liquid Glass AppIcon.icon, screenshots
+  release/           Release notes, Liquid Glass AppIcon.icon, screenshots
   scripts/           Fetch/build/bundle/fixture/data/mod tooling, test suites, release config
   tests/q3vm/        Zero-retail QVM JIT parity & speedup test harness (vmtest.c)
 ```

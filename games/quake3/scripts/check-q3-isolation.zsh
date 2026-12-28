@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${Q3_ISOLATION_REPO:-${0:A:h:h}}"
-shared="${repo:h}/shared"
 base="${1:-}"
 (( $# <= 1 )) || { print -u2 -r -- "usage: check-q3-isolation.zsh [base-ref]"; exit 2; }
 
@@ -12,49 +11,33 @@ if [[ -n "$base" ]]; then
     exit 2
   }
 else
-  if git -C "$repo" rev-parse --verify --quiet "origin/quake/q3-metal^{commit}" >/dev/null; then
-    base="origin/quake/q3-metal"
-  elif git -C "$repo" rev-parse --verify --quiet "quake/q3-metal^{commit}" >/dev/null; then
-    base="quake/q3-metal"
-  elif git -C "$repo" rev-parse --verify --quiet "HEAD~1^{commit}" >/dev/null; then
-    base="HEAD~1"
-  else
-    print -u2 -r -- "[q3-isolation] cannot resolve base ref (tried origin/quake/q3-metal, quake/q3-metal, HEAD~1)"
-    exit 2
-  fi
+  for base in origin/main main HEAD~1 ''; do
+    [[ -n "$base" ]] || {
+      print -u2 -r -- "[q3-isolation] cannot resolve base ref (tried origin/main, main, HEAD~1)"
+      exit 2
+    }
+    ! git -C "$repo" rev-parse --verify --quiet "${base}^{commit}" >/dev/null || break
+  done
 fi
 
 is_protected() {
-  case "$1" in
-    renderermtl|renderermtl/*|\
-    glmt|glmt/*|\
-    app/kit|app/kit/*|\
-    app/games/firststart|app/games/firststart/*|\
-    patches/ioquakezero|patches/ioquakezero/*|\
-    scripts/ql-native.zsh|\
-    scripts/test-ql-native-*|\
-    scripts/check-mtl-*|\
-    release/quakelive-native|release/quakelive-native/*)
-      return 0 ;;
-  esac
-  return 1
+  [[ "$1" == games/(quake-live|shared)/* ]]
 }
 
-typeset -A seen=()
-local -a changed=() violations=()
-local f
+collect_changed() {
+  local top
+  top="$(git -C "$repo" rev-parse --show-toplevel)" || return 1
+  git -C "$top" -c core.quotePath=false diff --no-relative --no-renames --name-only "${base}...HEAD" || return 1
+  git -C "$top" -c core.quotePath=false diff --no-relative --no-renames --name-only HEAD || return 1
+  git -C "$top" -c core.quotePath=false ls-files --others --exclude-standard || return 1
+}
 
-while IFS= read -r f; do
-  [[ -n "$f" ]] || continue
-  if [[ -z "${seen[$f]:-}" ]]; then
-    seen[$f]=1
-    changed+=("$f")
-  fi
-done < <(
-  git -C "$repo" diff --no-renames --name-only "${base}...HEAD"
-  git -C "$repo" diff --no-renames --name-only HEAD
-  git -C "$repo" ls-files --others --exclude-standard
-)
+out="$(collect_changed)" || {
+  print -u2 -r -- "[q3-isolation] cannot list changes against $base"
+  exit 2
+}
+typeset -aU changed=(${(f)out})
+typeset -a violations=()
 
 for f in "${changed[@]}"; do
   if is_protected "$f"; then
