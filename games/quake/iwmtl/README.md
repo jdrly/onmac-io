@@ -1,4 +1,4 @@
-# Ironwail client boot
+# iwmtl - Ironwail 0.8.2 on Metal 3
 
 I run [Ironwail v0.8.2](https://github.com/andrei-drexler/ironwail/tree/1eabd0df21130e55d94496c7af177e2dcbed75df) on a Metal 3 device layer on macOS and on a recording renderer on Linux, without game data. [`q1-metal.zsh install`](../scripts/q1-metal.zsh) stages it beside ezQuake in QuakeNative.app.
 

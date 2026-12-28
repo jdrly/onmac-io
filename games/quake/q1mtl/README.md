@@ -4,11 +4,13 @@ Native Apple Silicon (`arm64`, `macOS 15.0+`) Metal 3 renderer (`RENDERER_OPTION
 
 ## Architecture & Build
 
-- `CMakeLists.q1mtl.cmake`: included when `-DRENDERER_METAL=ON`; builds Objective-C ARC sources (`-std=gnu11 -fobjc-arc -Wall -Wextra -Werror`, linking `Metal`, `QuartzCore`, `CoreVideo`, `CoreGraphics`), precompiles `q1mtl.metallib` (`xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror` + `metallib`), and builds `q1mtlshadercheck` on Darwin; compiles `mtl_null.c` + `mtl_shaders.c` on Linux (`-std=gnu11 -Wall -Wextra -Werror`), plus C99 tools `mkq1fixture` and `pngcheck`.
+- `CMakeLists.q1mtl.cmake`: included when `-DRENDERER_METAL=ON`; builds Objective-C ARC sources (`-std=gnu11 -fobjc-arc -Wall -Wextra -Werror`, linking `Metal`, `QuartzCore`, `CoreVideo`, `CoreGraphics`), precompiles `q1mtl.metallib` (`xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror` + `metallib`), and builds `q1mtlshadercheck` on Darwin; compiles `mtl_null.c` on Linux and `mtl_common.c` on both (`-std=gnu11 -Wall -Wextra -Werror`), plus C99 tools `mkq1fixture` and `pngcheck`.
 - `q1mtl_gltypes.h`: plain-C scalar typedefs for `src/gl_local.h` under `RENDERER_OPTION_METAL` without system OpenGL headers.
 - `q1mtl_shared.h`: shared C/MSL uniform, vertex, binding, and function-constant definitions (`22` function constants) checked with `static_assert` on both sides.
-- `mtl_shaders.h` / `mtl_shaders.c`: manifest of all `23` prebuilt MSL entry points, `22` function constants, `11` upstream modern `r_program_id` mappings, and `2` Metal-only programs (`q1m_program_gamma_inplace`, `q1m_program_fxaa`).
-- `shaders/`: `q1_common.h`, `world.metal`, `alias.metal`, `sprite.metal`, `hud.metal`, `simple.metal`, `outline.metal`, `fxaa.metal`, `post.metal` (including in-tile `[[color(0)]]` `gamma_inplace_fs`), and `lighting.metal` (`lighting_cs` 4x4 compute kernel).
+- `mtl_shaders.h` / `mtl_shaders.c`: names of the `18` prebuilt MSL entry points for `q1mtlshadercheck`.
+- `mtl_vertex.h`: Metal vertex attribute tables shared by the pipeline cache and `q1mtlshadercheck`.
+- `mtl_common.h` / `mtl_common.c`: plain C helpers shared by the Metal and null backends.
+- `shaders/`: `q1_common.h`, `world.metal`, `alias.metal`, `sprite.metal`, `hud.metal`, `outline.metal`, `fxaa.metal` (included by `post.metal`), `post.metal` (with in-tile `[[color(0)]]` `gamma_inplace_fs`), and `lighting.metal` (`lighting_cs` 4x4 compute kernel).
 
 ## Runtime Modules & Tools
 

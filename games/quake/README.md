@@ -89,7 +89,7 @@ games/quake/
   app/        Native SwiftUI launcher (FirstStart), art, build and handover tests
   docs/       Architecture notes (q1-metal.md) and reference Steam assets
   iwmtl/      Ironwail 0.8.2 (single player) with its native Metal 3 renderer
-  patches/    ezQuake 3.6.9 patches (ezquake/ 0003-0005, ezquake-metal/ 0010-0015)
+  patches/    ezQuake 3.6.9 (ezquake/, ezquake-metal/) and Ironwail 0.8.2 (ironwail/) patches
   q1mtl/      Native Metal 3 renderer, MSL shaders, and shader/fixture tools
   release/    Liquid Glass AppIcon.icon and release notes
   scripts/    Fetch, build, bundle, test, A/B benchmark, and release zsh scripts
@@ -98,7 +98,7 @@ games/quake/
 
 ## License & Credits
 
-- Port code in `games/quake/` (`q1mtl/`, patches, scripts, launcher integration): `GPL-2.0-or-later` ([`LICENSE`](LICENSE)).
+- Port code in `games/quake/` (`q1mtl/`, `iwmtl/`, `tools/`, patches, scripts, launcher integration): `GPL-2.0-or-later` ([`LICENSE`](LICENSE)).
 - Shared app launcher (`../shared/applauncher/`): `LGPL-2.1-or-later` ([`../shared/applauncher/LICENSE`](../shared/applauncher/LICENSE)).
 - Shared SwiftUI launcher kit (`../shared/kit/`): `MIT` ([`../shared/kit/LICENSE`](../shared/kit/LICENSE)); Barlow Condensed font: `SIL OFL 1.1`.
 - Artwork, app icons, and reference Steam assets are excluded from code licenses: see [`ART.md`](ART.md).
