@@ -148,7 +148,7 @@ private enum QLNativeBundleMetadata {
 @MainActor
 struct QLNativeOnboardingWindow: View {
   @ObservedObject var model: QLNativeOnboardingModel
-  @ObservedObject private var updateState = FirstStartUpdates.state
+  @ObservedObject private var updateState = LauncherUpdates.state
   @StateObject private var navigation: LauncherNavigationState
   @State private var setupStep: QLNativeSetupStep
   @State private var changingSource: Bool
@@ -185,7 +185,7 @@ struct QLNativeOnboardingWindow: View {
   }
 
   private var offeredVersion: String? {
-    previewOfferVersion ?? FirstStartUpdates.availableVersion
+    previewOfferVersion ?? LauncherUpdates.availableVersion
   }
 
   private var showUpdateOffer: Bool {
@@ -193,7 +193,7 @@ struct QLNativeOnboardingWindow: View {
     if previewOfferVersion != nil {
       return !updateState.offerDismissed
     }
-    return FirstStartUpdates.hasPendingOffer
+    return LauncherUpdates.hasPendingOffer
   }
 
   private var activeSourceBadge: String? {
@@ -244,7 +244,7 @@ struct QLNativeOnboardingWindow: View {
     let (stage, actions) = buildStageAndActions()
     let releases = previewReleases ?? LauncherReleasesModel.github(
       profile: profile,
-      offeredVersion: FirstStartUpdates.availableVersion
+      offeredVersion: LauncherUpdates.availableVersion
     )
     let snapshot = LauncherSnapshot(
       stage: stage,
@@ -280,6 +280,11 @@ struct QLNativeOnboardingWindow: View {
         changingSource = false
       }
     }
+    .onChange(of: model.phase) { _, phase in
+      if phase == .steamPrompt {
+        changingSource = false
+      }
+    }
     .onDisappear {
       noticeTask?.cancel()
       noticeTask = nil
@@ -299,6 +304,18 @@ struct QLNativeOnboardingWindow: View {
       guard !Task.isCancelled else { return }
       transientNotice = nil
     }
+  }
+
+  private func changeSource() {
+    _ = navigation.closeDrawer()
+    switch model.phase {
+    case .depotGuide: model.cancelDepotGuide()
+    case .steamPrompt: model.dismissSteamPrompt()
+    case .choices: break
+    }
+    if showUpdateOffer { LauncherUpdates.dismissOffer() }
+    changingSource = true
+    setupStep = .chooseSource
   }
 
   private func buildStageAndActions() -> (LauncherStageState, LauncherActionBar) {
@@ -362,7 +379,7 @@ struct QLNativeOnboardingWindow: View {
       bodyText: body,
       inlinePill: LauncherInlinePill(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes, action: nil)
     )
-    let canInstall = FirstStartUpdates.hasFeed || previewOfferVersion != nil
+    let canInstall = (LauncherUpdates.hasFeed || previewOfferVersion != nil) && !updateState.checking
     let actions = LauncherActionBar(
       primary: .button(
         "Update now",
@@ -372,13 +389,13 @@ struct QLNativeOnboardingWindow: View {
         if navigation.activeDrawer != nil {
           _ = navigation.closeDrawer()
         }
-        FirstStartUpdates.checkNow()
+        LauncherUpdates.checkNow()
       },
       secondary: LauncherSecondaryAction(title: "Later") {
         if navigation.activeDrawer == .patchNotes {
           _ = navigation.closeDrawer()
         }
-        FirstStartUpdates.dismissOffer()
+        LauncherUpdates.dismissOffer()
       }
     )
     return (stage, actions)
@@ -824,7 +841,7 @@ struct QLNativeOnboardingWindow: View {
       done: snap.binPk3Bytes,
       total: snap.binPk3Ready ? snap.binPk3Bytes : QLNativeArt.expectedBinPk3Size,
       ready: snap.binPk3Ready,
-      verifying: snap.binPk3Bytes > 0 && !snap.binPk3Ready,
+      verifying: snap.binPk3Bytes >= QLNativeArt.expectedBinPk3Size && !snap.binPk3Ready,
       hasTempFiles: snap.hasTempFiles
     )
     let webRow = depotFileRow(
@@ -1119,12 +1136,8 @@ struct QLNativeOnboardingWindow: View {
               title: "Game source",
               kind: .action(
                 labels: LauncherActionLabels(idle: "Change..."),
-                phase: isBusy ? .disabled : .idle,
-                onTap: {
-                  _ = navigation.closeDrawer()
-                  changingSource = true
-                  setupStep = .chooseSource
-                }
+                phase: isBusy || !model.loaded ? .disabled : .idle,
+                onTap: changeSource
               )
             ),
           ]
@@ -1166,10 +1179,10 @@ struct QLNativeOnboardingWindow: View {
         title: versionTitle,
         kind: .action(
           labels: LauncherActionLabels(idle: "Check now", busy: "Checking...", disabled: "Unavailable"),
-          phase: FirstStartUpdates.hasFeed ? (updateState.checking ? .busy : .idle) : .disabled,
+          phase: LauncherUpdates.hasFeed ? (updateState.checking ? .busy : .idle) : .disabled,
           onTap: {
             _ = navigation.closeDrawer()
-            FirstStartUpdates.checkNow()
+            LauncherUpdates.checkNow()
           }
         )
       ),

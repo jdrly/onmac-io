@@ -133,7 +133,8 @@ enum Q1NativeFastPath {
   }
 
   static func playerDirectory(in environment: [String: String]) -> String? {
-    let keys = environment["QOM_SHARED"] == "1" ? ["QOM_GAME_DIR", "Q1M_DIR"] : ["QOM_GAME_DIR", "Q1M_DIR", "Q1M_WORK"]
+    let shared = environment["QOM_SHARED"] == "1" || !(environment["QOM_ROOT"] ?? "").isEmpty
+    let keys = shared ? ["QOM_GAME_DIR", "Q1M_DIR"] : ["QOM_GAME_DIR", "Q1M_DIR", "Q1M_WORK"]
     for key in keys {
       if let value = environment[key], !value.isEmpty {
         return value
@@ -149,7 +150,7 @@ enum Q1NativeFastPath {
       return Backend.values(contents)["skip_launcher"] == "1"
     }
     let result = runScriptSync(script: script, arguments: ["prefs", "get", "skip_launcher"], environment: environment)
-    guard result.code == 0 else { return true }
+    guard result.code == 0 else { return false }
     return result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
   }
 
@@ -581,6 +582,7 @@ enum Q1NativeDrive {
     var copied: [String] = []
     var openedURLs: [String] = []
     var openedSteamCount = 0
+    var steamFailed: (@MainActor (String) -> Void)?
     var activatedCount = 0
     var steamState: Q1NativeOnboardingModel.SteamAppState = .running
     var looked = false
@@ -605,7 +607,7 @@ enum Q1NativeDrive {
     let state = DriveState()
     model.copyToClipboard = { state.copied.append($0) }
     model.openURL = { url in state.openedURLs.append(url.absoluteString); return true }
-    model.openSteamApp = { state.openedSteamCount += 1; return true }
+    model.openSteamApp = { state.openedSteamCount += 1; state.steamFailed = $0; return true }
     model.activateWindow = { state.activatedCount += 1 }
     model.probeSteamApp = { state.steamState }
 
@@ -690,6 +692,9 @@ enum Q1NativeDrive {
       model.refreshSteamApp()
       model.triggerOpenSteam()
       check("triggerOpenSteam invokes Steam launcher hook", state.openedSteamCount == 1 && model.openingSteam)
+      state.steamFailed?("Steam is damaged.")
+      check("a Steam that does not open is reported and can be tried again",
+            !model.openingSteam && (model.problem ?? "").contains("Steam is damaged."))
 
       state.steamState = .absent
       model.refreshSteamApp()
@@ -731,6 +736,7 @@ enum Q1NativeDrive {
         _ = wait(15, until: { state.looked })
         print("looked at the folder: \(model.folderState), \(model.folderMessage)")
         fflush(stdout)
+        if ProcessInfo.processInfo.environment["FIRSTSTART_BACK"] == "1" { model.cancelSourceChange() }
       }
       guard model.canPlaySelected else {
         print("not handed over: Play is not available with this folder")
@@ -950,7 +956,6 @@ enum Q1NativeDrive {
       .appendingPathComponent("q1n-pack-test-\(ProcessInfo.processInfo.processIdentifier)")
     try? FileManager.default.removeItem(at: tmpPackDir)
     try? FileManager.default.createDirectory(at: tmpPackDir, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: tmpPackDir) }
 
     let goodPak0 = tmpPackDir.appendingPathComponent("pak0.pak")
     let goodPak1 = tmpPackDir.appendingPathComponent("pak1.pak")
@@ -1066,6 +1071,12 @@ enum Q1NativeDrive {
     let proDefaultsModel = Q1NativeOnboardingModel(status: ["home_config_present": "yes", "pro_defaults_applied": "1"])
     check("proDefaultsApplied is backed by saved state and not inferred from home_config_present",
           !unappliedConfigModel.proDefaultsApplied && proDefaultsModel.proDefaultsApplied)
+    let lostMod = Q1NativeGame.single(.rerelease, "arcane")
+    let found = ["sp_schema": "1", "sp_available": "rerelease/id1", "sp_rerelease_ready": "1", "sp_rerelease_source": "depot"]
+    let withQuake = Q1NativeSinglePlayer(status: found.merging(["sp_installed": "rerelease/id1"]) { $1 })
+    check("a saved mod without Quake offers the Quake files that were found",
+          Q1NativeSinglePlayer(status: found).nextImport(for: lostMod) == .single(.rerelease, "id1"))
+    check("a saved mod that is gone offers no import once Quake is installed", withQuake.nextImport(for: lostMod) == nil)
     let updateMarker = tmpPackDir.appendingPathComponent("quake-metal.available")
     try? "1.0.1\n".write(to: updateMarker, atomically: true, encoding: .utf8)
     let prevMarker = ProcessInfo.processInfo.environment["QOM_UPDATE_AVAILABLE"]
@@ -1086,6 +1097,7 @@ enum Q1NativeDrive {
     } else {
       unsetenv("QOM_UPDATE_AVAILABLE")
     }
+    try? FileManager.default.removeItem(at: tmpPackDir)
 
     let env = ProcessInfo.processInfo.environment
     if failures == 0, env["FIRSTSTART_SKIP_EXEC"] == "1" {

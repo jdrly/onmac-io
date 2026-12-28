@@ -33,7 +33,7 @@ else
   sparkle="$shared/.cache/sparkle-2.10.0"
 fi
 [[ -d "$sparkle/Sparkle.framework" ]] || {
-  print -u2 "no Sparkle.framework in $sparkle: set Q1N_SPARKLE=<unpacked archive> or run scripts/release/sparkle.zsh"
+  print -u2 "no Sparkle.framework in $sparkle: set Q1N_SPARKLE=<unpacked archive>"
   exit 1
 }
 [[ ! -f "$sparkle/LICENSE" ]] || cp "$sparkle/LICENSE" "$build/Resources/Licenses/Sparkle-LICENSE.txt"
@@ -61,6 +61,7 @@ kit_sources=(
   "$shared/kit/Sources/Tokens.swift"
   "$shared/kit/Sources/Window.swift"
   "$shared/kit/Sources/QuakeProfiles.swift"
+  "$shared"/kit/Sources/Launcher{Steam,Updates}.swift
 )
 while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")

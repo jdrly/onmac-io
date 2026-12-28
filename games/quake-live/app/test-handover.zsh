@@ -5,56 +5,7 @@ bin="$here/.build/FirstStart"
 [[ -x "$bin" ]] || { print -u2 "no FirstStart: run build.zsh first"; exit 1; }
 box=$(mktemp -d /tmp/firststart-handover.XXXXXX)
 trap 'rm -rf "$box"' EXIT
-mkdir -p "$box/good" "$box/other" "$box/empty"
-: >"$box/good/pak1.pak"; : >"$box/other/pak1.pak"
 
-cat >"$box/script" <<SCRIPT
-#!/bin/zsh
-has_pak() { [[ -f "\$1/pak1.pak" ]]; }
-case "\${1:-}" in
-  source)
-    chosen=\$(cat "$box/chosen" 2>/dev/null || true)
-    print -r -- "ready=\$([[ -n "\$chosen" ]] && print 1 || print 0)"
-    print -r -- "source=\$chosen"
-    print -r -- "steam=\$(cat "$box/steam" 2>/dev/null || print absent)"
-    if [[ -f "$box/folder" ]]; then print -r -- "folder=\$(cat "$box/folder")"; print -r -- "folder_state=ok"; print -r -- "folder_message=pak1.pak found."
-    else print -r -- "folder_state=none"; fi
-    if [[ -f "$box/busy" ]]; then : >"$box/busy-seen"; print -r -- "free=downloading"; print -r -- "free_bytes=100"; print -r -- "free_total=400"
-    elif [[ -n "\$chosen" ]]; then print -r -- "free=ready"
-    else print -r -- "free=absent"; fi
-    print -r -- "busy=\$(cat "$box/busy" 2>/dev/null || true)" ;;
-  check)
-    print -r -- "check \$2 \$3" >>"$box/calls"
-    print -r -- "folder=\$3"
-    if has_pak "\$3"; then print -r -- "folder_state=ok"; print -r -- "folder_message=pak1.pak found."
-    else print -r -- "folder_state=missing"; print -r -- "folder_message=No pak1.pak in that folder."; fi ;;
-  use)
-    print -r -- "use \$2 \${3:-}" >>"$box/calls"
-    if [[ "\$2" == steam && -f "$box/steam-fails" ]]; then print -r -- "[q1] Steam's Quake is not in the bottle, or Steam is still at it (absent)"; exit 1; fi
-    if [[ "\$2" == folder ]]; then has_pak "\$3" || { print -r -- "[q1] no pak1.pak in \$3 or its id1"; exit 1; }; fi
-    rm -f "$box/busy-seen"; print -r -- "use-\$2" >"$box/busy"
-    for i in {1..100}; do [[ ! -f "$box/busy-seen" ]] || break; sleep 0.05; done
-    [[ -f "$box/busy-seen" ]] || { print -r -- "[q1] the window never saw the busy state"; exit 1; }
-    rm -f "$box/busy"
-    [[ "\$2" != folder ]] || print -r -- "\$3" >"$box/folder"
-    print -r -- "\$2" >"$box/chosen"
-    print -r -- "[q1] done" ;;
-esac
-SCRIPT
-cat >"$box/backend" <<BACKEND
-#!/bin/zsh
-print -r -- "\$*" >>"$box/backend-calls"
-if [[ "\${1:-}" == status ]]; then
-  print -r -- "old_ql=\$([[ -f "$box/old-ql" ]] && print yes || print no)"
-  print -r -- "bottle=none"
-  exit 0
-fi
-[[ ! -f "$box/backend-fails" ]] || { print -r -- "@error Steam's installer could not be downloaded from Valve."; exit 1; }
-print -r -- "@step 1 5 Wine"; print -r -- "@progress 10 100"
-print -r -- "@step 5 5 Quake, in Steam"
-print found >"$box/steam"
-print -r -- "@done"
-BACKEND
 cat >"$box/launcher" <<LAUNCHER
 #!/bin/sh
 {
@@ -71,88 +22,11 @@ cat >"$box/launcher" <<LAUNCHER
   for a in "\$@"; do echo "argument=\$a"; done
 } >"$box/handed"
 LAUNCHER
-chmod +x "$box/script" "$box/backend" "$box/launcher"
+chmod +x "$box/launcher"
 
 pass=0 failed=0
 ok() { local what=$1; shift; if "$@" >/dev/null 2>&1; then pass=$((pass + 1)); else failed=$((failed + 1)); print -r -- "FAIL: $what"; fi; }
-export FIRSTSTART_GAME=quake FIRSTSTART_SCRIPT="$box/script" QUAKE_KIT_RESOURCES="$here/.build/Resources"
-drive() { "$bin" --drive "$@"; }
-reset() { rm -f "$box/handed" "$box/chosen" "$box/folder" "$box/steam" "$box/steam-fails" "$box/backend-fails" "$box/old-ql"; : >"$box/calls"; : >"$box/backend-calls"; }
-
-reset
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" drive free one "two words" >"$box/out1" 2>&1 || code=$?
-ok "Play with the free version: the process became the launcher (exit 0)" test "$code" = 0
-ok "the script was asked to use the free version first" grep -q "^use free" "$box/calls"
-ok "the launcher was told to play" grep -qx "APPLAUNCHER_PLAY=1" "$box/handed"
-ok "the program's four arguments were passed on, four" grep -qx "count=4" "$box/handed"
-ok "one of two words still one" grep -qx "argument=two words" "$box/handed"
-
-rm -f "$box/handed"; : >"$box/calls"
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" drive free >"$box/out2" 2>&1 || code=$?
-ok "Play with the source ready: handed over (exit 0)" test "$code" = 0
-ok "and the launcher was told to play" grep -qx "APPLAUNCHER_PLAY=1" "$box/handed"
-ok "without a second use" test ! -s "$box/calls"
-
-reset
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/good" drive folder >"$box/out3" 2>&1 || code=$?
-ok "a folder: handed over (exit 0)" test "$code" = 0
-ok "it was looked at first" grep -qx "check folder $box/good" "$box/calls"
-ok "and the row had its verdict" grep -q "looked at the folder: ok, pak1.pak found." "$box/out3"
-ok "Play took that folder" grep -qx "use folder $box/good" "$box/calls"
-ok "looking came before taking" test "$(grep -n -m1 '^check' "$box/calls" | cut -d: -f1)" -lt "$(grep -n -m1 '^use' "$box/calls" | cut -d: -f1)"
-
-rm -f "$box/handed"; : >"$box/calls"
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/other" drive folder >"$box/out4" 2>&1 || code=$?
-ok "another folder: handed over (exit 0)" test "$code" = 0
-ok "after the new folder was taken" grep -qx "use folder $box/other" "$box/calls"
-ok "and the script has the new one" test "$(cat "$box/folder")" = "$box/other"
-
-reset
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/empty" drive folder >"$box/out5" 2>&1 || code=$?
-ok "a folder without the file: no hand-over" test "$code" != 0
-ok "the row says what is missing" grep -q "looked at the folder: missing, No pak1.pak in that folder." "$box/out5"
-ok "Play did not take it" eval '! grep -q "^use" "$box/calls"'
-ok "nothing was chosen and nothing started" test ! -e "$box/chosen" -a ! -e "$box/handed"
-
-reset
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_BACKEND="$box/backend" drive get >"$box/out6" 2>&1 || code=$?
-ok "Download on Steam: to its end (exit 0)" test "$code" = 0
-ok "the backend was asked for Steam's copy of this game" grep -qx "steam-copy quake" "$box/backend-calls"
-ok "after it was asked whether QL on Mac has a Steam of its own (it has not: no question)" eval '[[ "$(head -1 "$box/backend-calls")" == status && "$(grep -c . "$box/backend-calls")" == 2 ]]'
-ok "Steam's files were then taken" grep -q "^use steam" "$box/calls"
-ok "the game was not started: that is Play's" test ! -e "$box/handed"
-
-reset; : >"$box/backend-fails"
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_BACKEND="$box/backend" drive get >"$box/out7" 2>&1 || code=$?
-ok "a backend that fails: exit 3" test "$code" = 3
-ok "its reason is said" grep -q "not fetched: Steam's installer could not be downloaded from Valve." "$box/out7"
-ok "nothing was taken" eval '! grep -q "^use" "$box/calls"'
-
-reset
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" drive get >"$box/out8" 2>&1 || code=$?
-ok "no backend: exit 3, and it says the build has none" eval '[[ "$code" == 3 ]] && grep -q "is not in this build yet" "$box/out8"'
-
-reset; print found >"$box/steam"; : >"$box/steam-fails"
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" drive steam >"$box/out9" 2>&1 || code=$?
-ok "a use that fails: no hand-over (exit 3)" test "$code" = 3
-ok "its reason is said, without the script's tag" grep -q "not handed over: Steam's Quake is not in the bottle" "$box/out9"
-ok "nothing was started" test ! -e "$box/handed"
-
-reset; print free >"$box/chosen"
-code=0; env -u APPLAUNCHER_EXECUTABLE "$bin" --drive free >"$box/out10" 2>&1 || code=$?
-ok "without a launcher: no hand-over (exit 3)" test "$code" = 3
-ok "and the reason is said" grep -q "opened by itself" "$box/out10"
-
-code=0; APPLAUNCHER_EXECUTABLE="$box/no-such-launcher" drive free >"$box/out11" 2>&1 || code=$?
-ok "a launcher that is not there: no hand-over (exit 3)" test "$code" = 3
-ok "and the reason names the error" grep -q "could not be started" "$box/out11"
-
-reset; : >"$box/old-ql"
-code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_BACKEND="$box/backend" drive old >"$box/out12" 2>&1 || code=$?
-ok "QL on Mac found: the question, its answers, and the download going on by itself (exit 0)" test "$code" = 0
-ok "each of its nine checks holds" eval '[[ "$(grep -c "^ok" "$box/out12")" == 9 ]] && ! grep -q "^FAIL" "$box/out12"'
-ok "the backend was asked twice whether QL on Mac has a Steam of its own, and once for Steam's copy, last" eval '[[ "$(grep -cx status "$box/backend-calls")" == 2 && "$(grep -cx "steam-copy quake" "$box/backend-calls")" == 1 && "$(tail -1 "$box/backend-calls")" == "steam-copy quake" ]]'
-ok "Steam's files were then taken, and the game was not started" eval 'grep -q "^use steam" "$box/calls" && [[ ! -e "$box/handed" ]]'
+export QUAKE_KIT_RESOURCES="$here/.build/Resources"
 
 cat >"$box/qln-script" <<QLNSCRIPT
 #!/bin/zsh
@@ -240,6 +114,9 @@ case "\${1:-}" in
       print -r -- "folder_message=No pak00.pk3 in that folder."
       print -r -- "folder_binpk3=0"
     fi ;;
+  use)
+    print -r -- "[ql-native] The disk is full."
+    exit 1 ;;
   apply-defaults)
     print starter >"$box/qln-imported-cfg" ;;
   import-config)
@@ -255,7 +132,7 @@ qln_reset() {
   : >"$box/qln-calls"
 }
 qln_drive() {
-  env -u QLN_WORK FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$box/qln-script" "$bin" --drive "$@"
+  env -u QLN_WORK FIRSTSTART_SCRIPT="$box/qln-script" "$bin" --drive "$@"
 }
 
 qln_reset
@@ -338,7 +215,7 @@ ok "ql-native skip-launcher: skip=0 did not launch game" test ! -e "$box/handed"
 
 mkdir -p "$box/qln-work"
 : >"$box/qln-calls"
-code=0; QLN_WORK="$box/qln-work" APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_GAME=quakelive FIRSTSTART_SCRIPT="$box/qln-script" FIRSTSTART_SKIP_EXEC=1 FIRSTSTART_EXPECT_NO_EXEC=1 "$bin" --drive skip-launcher >"$box/out16f" 2>&1 || code=$?
+code=0; QLN_WORK="$box/qln-work" APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_SCRIPT="$box/qln-script" FIRSTSTART_SKIP_EXEC=1 FIRSTSTART_EXPECT_NO_EXEC=1 "$bin" --drive skip-launcher >"$box/out16f" 2>&1 || code=$?
 ok "ql-native skip-launcher: missing prefs.conf in QLN_WORK returns without spawning script (exit 0)" test "$code" = 0
 ok "ql-native skip-launcher: QLN_WORK fast-check made zero script calls" test ! -s "$box/qln-calls"
 
@@ -352,5 +229,20 @@ ok "ql-native skip-launcher: saved MTL_HUD_ENABLED=1 applied" grep -qx "MTL_HUD_
 ok "ql-native skip-launcher: saved QLN_LAUNCH_ARGS=+set com_maxfps 125 applied" grep -qx "QLN_LAUNCH_ARGS=+set com_maxfps 125" "$box/handed"
 ok "ql-native skip-launcher: saved debug_logging=1 sets QLM_DEBUG, QLM_STATS, QLM_FLIP_TRACE" eval 'grep -qx "QLM_DEBUG=1" "$box/handed" && grep -qx "QLM_STATS=1000" "$box/handed" && grep -qx "QLM_FLIP_TRACE=$box/qln-logs/flip-trace.log" "$box/handed"'
 
+qln_reset
+print -r -- folder >"$box/qln-source"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/qln-folder-b" qln_drive folder >"$box/out-folder-fails" 2>&1 || code=$?
+ok "ql-native folder: a failed import says why and does not start the installed copy" eval '
+  [[ "$code" == 3 && ! -e "$box/handed" ]] && grep -qx "use folder $box/qln-folder-b" "$box/qln-calls" &&
+  grep -q "not handed over: The disk is full" "$box/out-folder-fails"'
+
+qln_reset
+code=0; env -u APPLAUNCHER_EXECUTABLE -u QLN_WORK FIRSTSTART_SCRIPT="$box/qln-script" "$bin" --drive play-pending >"$box/out-alone" 2>&1 || code=$?
+ok "ql-native play without a launcher: no handover, and the reason is said" eval '[[ "$code" == 3 ]] && grep -q "opened by itself" "$box/out-alone"'
+
+qln_reset
+code=0; APPLAUNCHER_EXECUTABLE="$box/no-such-launcher" qln_drive play-pending >"$box/out-no-launcher" 2>&1 || code=$?
+ok "ql-native play with a missing launcher: no handover, and the reason names the error" eval '[[ "$code" == 3 ]] && grep -q "could not be started: No such file" "$box/out-no-launcher"'
+
 print -r -- "$pass passed, $failed failed"
-(( failed == 0 )) || { for f in "$box"/out*; do print -r -- "--- ${f:t}"; cat "$f"; done; print -r -- "--- calls"; cat "$box/calls"; [[ ! -f "$box/qln-calls" ]] || { print -r -- "--- qln-calls"; cat "$box/qln-calls"; }; exit 1; }
+(( failed == 0 )) || { for f in "$box"/out*; do print -r -- "--- ${f:t}"; cat "$f"; done; [[ ! -f "$box/qln-calls" ]] || { print -r -- "--- qln-calls"; cat "$box/qln-calls"; }; exit 1; }

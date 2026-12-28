@@ -340,6 +340,14 @@ struct Q2NativeOnboardingWindow: View {
     }
   }
 
+  private func changeSource() {
+    _ = navigation.closeDrawer()
+    if model.phase == .depotGuide { model.cancelDepotGuide() }
+    if showUpdateOffer { Q2NativeUpdates.dismissOffer() }
+    changingSource = true
+    setupStep = .chooseSource
+  }
+
   private func buildStageAndActions() -> (LauncherStageState, LauncherActionBar) {
     if !model.hasScript {
       let stage = LauncherStageState(
@@ -549,8 +557,8 @@ struct Q2NativeOnboardingWindow: View {
     ]
 
     let backAction = LauncherSecondaryAction(title: "Back") {
-      if changingSource, let active = model.readyOn {
-        model.selectSourceOnly(active)
+      if changingSource, model.readyOn != nil {
+        model.cancelSourceChange()
         changingSource = false
       } else {
         setupStep = .welcome
@@ -570,7 +578,10 @@ struct Q2NativeOnboardingWindow: View {
           }
         )
         let actions = LauncherActionBar(
-          primary: .button("Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+          primary: .button(
+            model.readyOn == .steam ? "Play" : "Import & Play",
+            icon: LauncherActionIcon(model.readyOn == .steam ? "play" : "arrow.down.to.line", placement: .leading)
+          ) {
             model.selectSourceOnly(.steam)
             model.play()
           },
@@ -1149,12 +1160,8 @@ struct Q2NativeOnboardingWindow: View {
         title: "Game source",
         kind: .action(
           labels: LauncherActionLabels(idle: "Change..."),
-          phase: isBusy ? .disabled : .idle,
-          onTap: {
-            _ = navigation.closeDrawer()
-            changingSource = true
-            setupStep = .chooseSource
-          }
+          phase: isBusy || !model.loaded ? .disabled : .idle,
+          onTap: changeSource
         )
       ),
     ]

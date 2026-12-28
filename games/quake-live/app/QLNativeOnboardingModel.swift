@@ -8,7 +8,6 @@ enum QLNativeArt {
   static let depotCommand = "download_depot 282440 282441"
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
-  static let steamBundleID = "com.valvesoftware.steam"
   static let defaultPak00Size: Int64 = 962_052_238
   static let expectedBinPk3Size: Int64 = 1_381_099
   static let expectedWebPakSize: Int64 = 128_130_284
@@ -35,6 +34,11 @@ struct QLNativeDepotSnapshot: Equatable, Sendable {
   var binPk3Ready: Bool { binPk3Bytes > 0 && binPk3MagicOK && binPk3Stable && !hasTempFiles }
   var webPakReady: Bool { webPakBytes > 0 && webPakMagicOK && webPakStable && !hasTempFiles }
   var allReady: Bool { pakReady && binPk3Ready && webPakReady }
+  var files: Self {
+    var files = self
+    files.pakOnlyStableSeconds = 0
+    return files
+  }
 
   var pakFraction: Double {
     guard pakExpected > 0 else { return 0 }
@@ -75,8 +79,7 @@ private final class QLNativeDepotWatcher {
   private let onUpdate: @MainActor (QLNativeDepotSnapshot) -> Void
 
   private var pollTimer: Timer?
-  private var fsSources: [DispatchSourceFileSystemObject] = []
-  private var watchedPaths: Set<String> = []
+  private let watches = LauncherFolderWatches()
   private var candidateStates: [String: CandidateState] = [:]
 
   init(
@@ -93,7 +96,6 @@ private final class QLNativeDepotWatcher {
 
   func start() {
     stop()
-    armFileSystemWatches()
     poll()
     pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.poll() }
@@ -103,11 +105,7 @@ private final class QLNativeDepotWatcher {
   func stop() {
     pollTimer?.invalidate()
     pollTimer = nil
-    for source in fsSources {
-      source.cancel()
-    }
-    fsSources.removeAll()
-    watchedPaths.removeAll()
+    watches.stop()
     candidateStates.removeAll()
   }
 
@@ -116,45 +114,14 @@ private final class QLNativeDepotWatcher {
   }
 
   private func armFileSystemWatches() {
-    let fm = FileManager.default
     for depotURL in depotURLs {
-      var candidates: [URL] = [
+      let candidates: [URL] = [
         depotURL,
         depotURL.appendingPathComponent("baseq3"),
         depotURL.deletingLastPathComponent(),
         depotURL.deletingLastPathComponent().deletingLastPathComponent(),
       ]
-      var walk = depotURL.deletingLastPathComponent()
-      for _ in 0..<12 {
-        if fm.fileExists(atPath: walk.path) {
-          candidates.append(walk)
-          break
-        }
-        let parent = walk.deletingLastPathComponent()
-        if parent.path == walk.path { break }
-        walk = parent
-      }
-      for url in candidates {
-        let path = url.path
-        guard !watchedPaths.contains(path), fm.fileExists(atPath: path) else { continue }
-        let fd = open(path, O_EVTONLY)
-        guard fd >= 0 else { continue }
-        let source = DispatchSource.makeFileSystemObjectSource(
-          fileDescriptor: fd,
-          eventMask: [.write, .extend, .rename, .delete, .attrib],
-          queue: .main
-        )
-        source.setEventHandler { [weak self] in
-          self?.armFileSystemWatches()
-          self?.poll()
-        }
-        source.setCancelHandler {
-          close(fd)
-        }
-        source.resume()
-        fsSources.append(source)
-        watchedPaths.insert(path)
-      }
+      watches.arm(candidates, above: depotURL) { [weak self] in self?.poll() }
     }
   }
 
@@ -172,9 +139,9 @@ private final class QLNativeDepotWatcher {
     }
 
     let snapshot = best
-    let onUpdate = self.onUpdate
-    Task { @MainActor in
-      onUpdate(snapshot)
+    Task { [weak self] in
+      guard let self, self.pollTimer != nil else { return }
+      self.onUpdate(snapshot)
     }
   }
 
@@ -313,7 +280,8 @@ private final class QLNativeDepotWatcher {
       guard let tail = try handle.read(upToCount: Int(tailLen)), tail.count >= 22 else { return false }
       let tb = [UInt8](tail)
       for i in stride(from: tb.count - 22, through: 0, by: -1) {
-        if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 {
+        if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 &&
+          i + 22 + Int(tb[i + 20]) + Int(tb[i + 21]) << 8 == tb.count {
           return true
         }
       }
@@ -405,40 +373,16 @@ final class QLNativeOnboardingModel: ObservableObject {
     NSWorkspace.shared.activateFileViewerSelecting([url])
     return true
   }
-  var revealFolder: (URL) -> Bool = { url in
-    if !FileManager.default.fileExists(atPath: url.path) {
-      try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    NSWorkspace.shared.activateFileViewerSelecting([url])
-    return true
-  }
-  var openSteamApp: () -> Bool = {
-    if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: QLNativeArt.steamBundleID) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: appURL, configuration: config)
-      return true
-    }
-    let fallback = URL(fileURLWithPath: "/Applications/Steam.app")
-    if FileManager.default.fileExists(atPath: fallback.path) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: fallback, configuration: config)
-      return true
-    }
-    if let url = URL(string: "steam://") {
-      return NSWorkspace.shared.open(url)
-    }
-    return false
-  }
+  var revealFolder: @MainActor (URL) -> Bool = LauncherSteam.reveal
+  var openSteamApp: @MainActor (@escaping @MainActor @Sendable (String) -> Void) -> Bool = LauncherSteam.open
   var expectedPakSize: Int64 = QLNativeArt.defaultPak00Size
   var probeSteamApp: () -> SteamAppState = {
     let running = NSWorkspace.shared.runningApplications.contains { app in
-      app.bundleIdentifier == QLNativeArt.steamBundleID ||
+      app.bundleIdentifier == LauncherSteam.bundleID ||
         app.executableURL?.lastPathComponent == "steam_osx"
     }
     if running { return .running }
-    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: QLNativeArt.steamBundleID) != nil ||
+    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: LauncherSteam.bundleID) != nil ||
        FileManager.default.fileExists(atPath: "/Applications/Steam.app") ||
        FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Application Support/Steam/Steam.AppBundle") {
       return .stopped
@@ -1106,7 +1050,7 @@ final class QLNativeOnboardingModel: ObservableObject {
   func showSteamApp() {
     guard !preview else { return }
     problem = nil
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       problem = "Steam was not found in Applications. Install Steam first."
     }
   }
@@ -1115,10 +1059,15 @@ final class QLNativeOnboardingModel: ObservableObject {
     guard !preview else { return }
     problem = nil
     openingSteam = true
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       openingSteam = false
       problem = "Steam was not found in Applications. Install Steam or continue offline."
     }
+  }
+
+  private func steamFailedToOpen(_ reason: String) {
+    openingSteam = false
+    problem = "Steam could not be opened: \(reason)"
   }
 
   func cancelDepotGuide() {
@@ -1138,27 +1087,29 @@ final class QLNativeOnboardingModel: ObservableObject {
     watcher?.stop()
     watcher = nil
     var extra: [String] = []
-    if !depotSnapshot.webPakReady { extra.append("--no-webpak") }
-    if !depotSnapshot.binPk3Ready { extra.append("--no-binpk3") }
-    runImport(.depot, extraArgs: extra, depotOverride: depotSnapshot.depotURL) { [weak self] ok in
+    let snapshot = depotSnapshot
+    if !snapshot.webPakReady { extra.append("--no-webpak") }
+    if !snapshot.binPk3Ready { extra.append("--no-binpk3") }
+    runImport(.depot, extraArgs: extra, depotOverride: snapshot.depotURL) { [weak self] ok in
       guard let self else { return }
       if ok {
         self.openedOn = .depot
         self.autoCloned = true
         self.phase = .choices
         self.activateWindow()
-      } else {
+      } else if self.phase == .depotGuide {
         self.autoCloneTriggered = false
+        self.startDepotWatcher(afterFailure: snapshot)
       }
     }
   }
 
-  private func startDepotWatcher() {
+  private func startDepotWatcher(afterFailure failed: QLNativeDepotSnapshot? = nil) {
     watcher?.stop()
     let w = QLNativeDepotWatcher(depotURLs: depotCandidateURLs, expectedPakSize: expectedPakSize) { [weak self] snapshot in
-      guard let self, self.watcher != nil else { return }
+      guard let self else { return }
       self.depotSnapshot = snapshot
-      if snapshot.allReady && !self.autoCloneTriggered && !self.using {
+      if snapshot.files != failed?.files && snapshot.allReady && !self.autoCloneTriggered && !self.using {
         self.autoCloneTriggered = true
         self.watcher?.stop()
         self.watcher = nil
@@ -1169,8 +1120,9 @@ final class QLNativeOnboardingModel: ObservableObject {
             self.autoCloned = true
             self.phase = .choices
             self.activateWindow()
-          } else {
+          } else if self.phase == .depotGuide {
             self.autoCloneTriggered = false
+            self.startDepotWatcher(afterFailure: snapshot)
           }
         }
       }
@@ -1187,8 +1139,9 @@ final class QLNativeOnboardingModel: ObservableObject {
       return
     }
     playing = choice
-    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] _ in
+    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] ok in
       guard let self else { return }
+      guard ok else { self.playing = nil; return }
       self.verdictFrom = self.asked + 1
     }
   }
@@ -1236,9 +1189,8 @@ final class QLNativeOnboardingModel: ObservableObject {
       using = false
       let ok = (result.code == 0)
       if !ok {
-        if source != .folder {
-          problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
-        }
+        problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
+        if source == .folder { looked = nil }
       }
       completion(ok)
       refresh()
@@ -1340,8 +1292,9 @@ final class QLNativeOnboardingModel: ObservableObject {
     stop()
     Self.applyLaunchEnvironment(metalHUD: metalHUD, frameCap: frameCap, debugLogging: debugLogging)
     _ = applauncher_play(CommandLine.unsafeArgv)
+    let reason = String(cString: strerror(errno))
     playing = nil
-    problem = "\(QLNativeArt.name) could not be started: \(String(cString: strerror(errno)))."
+    problem = "\(QLNativeArt.name) could not be started: \(reason)."
     start()
   }
 }

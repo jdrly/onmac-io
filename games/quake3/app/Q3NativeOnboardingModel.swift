@@ -9,7 +9,6 @@ enum Q3NativeArt {
   static let teamArenaDepotCommand = "download_depot 2350 2351"
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
-  static let steamBundleID = "com.valvesoftware.steam"
 }
 
 @MainActor
@@ -88,11 +87,6 @@ enum Q3NativeBundleMetadata {
     let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return trimmed.isEmpty ? nil : trimmed
   }
-}
-
-struct Q3NativeByteProgress: Equatable, Sendable {
-  let done: Int64
-  let total: Int64
 }
 
 struct Q3NativeMod: Identifiable, Equatable, Hashable, Sendable {
@@ -296,7 +290,8 @@ struct Q3NativeDepotSnapshot: Equatable, Sendable {
   }
 }
 
-private final class Q3NativeDepotWatcher: @unchecked Sendable {
+@MainActor
+private final class Q3NativeDepotWatcher {
   private struct CandidateState {
     var lastStamp: [(Int64, TimeInterval)]?
     var firstStableAt: Date?
@@ -308,8 +303,7 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
   private let onUpdate: @MainActor @Sendable (Q3NativeDepotSnapshot) -> Void
 
   private var pollTimer: Timer?
-  private var fsSources: [DispatchSourceFileSystemObject] = []
-  private var watchedPaths: Set<String> = []
+  private let watches = LauncherFolderWatches()
   private var candidateStates: [String: CandidateState] = [:]
 
   init(
@@ -326,68 +320,32 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
 
   func start() {
     stop()
-    armFileSystemWatches()
     poll()
     pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
-      self?.poll()
+      MainActor.assumeIsolated { self?.poll() }
     }
   }
 
   func stop() {
     pollTimer?.invalidate()
     pollTimer = nil
-    for source in fsSources {
-      source.cancel()
-    }
-    fsSources.removeAll()
-    watchedPaths.removeAll()
+    watches.stop()
     candidateStates.removeAll()
   }
 
-  deinit {
+  isolated deinit {
     stop()
   }
 
   private func armFileSystemWatches() {
-    let fm = FileManager.default
     for depotURL in depotURLs {
-      var candidates: [URL] = [
+      let candidates: [URL] = [
         depotURL,
         depotURL.appendingPathComponent(kind.subdir),
         depotURL.deletingLastPathComponent(),
         depotURL.deletingLastPathComponent().deletingLastPathComponent(),
       ]
-      var walk = depotURL.deletingLastPathComponent()
-      for _ in 0..<12 {
-        if fm.fileExists(atPath: walk.path) {
-          candidates.append(walk)
-          break
-        }
-        let parent = walk.deletingLastPathComponent()
-        if parent.path == walk.path { break }
-        walk = parent
-      }
-      for url in candidates {
-        let path = url.path
-        guard !watchedPaths.contains(path), fm.fileExists(atPath: path) else { continue }
-        let fd = open(path, O_EVTONLY)
-        guard fd >= 0 else { continue }
-        let source = DispatchSource.makeFileSystemObjectSource(
-          fileDescriptor: fd,
-          eventMask: [.write, .extend, .rename, .delete, .attrib],
-          queue: .main
-        )
-        source.setEventHandler { [weak self] in
-          self?.armFileSystemWatches()
-          self?.poll()
-        }
-        source.setCancelHandler {
-          close(fd)
-        }
-        source.resume()
-        fsSources.append(source)
-        watchedPaths.insert(path)
-      }
+      watches.arm(candidates, above: depotURL) { [weak self] in self?.poll() }
     }
   }
 
@@ -404,9 +362,9 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
       }
     }
     let snapshot = best
-    let onUpdate = self.onUpdate
-    Task { @MainActor in
-      onUpdate(snapshot)
+    Task { [weak self] in
+      guard let self, self.pollTimer != nil else { return }
+      self.onUpdate(snapshot)
     }
   }
 
@@ -555,7 +513,8 @@ private final class Q3NativeDepotWatcher: @unchecked Sendable {
       guard let tail = try handle.read(upToCount: Int(tailLen)), tail.count >= 22 else { return false }
       let tb = [UInt8](tail)
       for i in stride(from: tb.count - 22, through: 0, by: -1) {
-        if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 {
+        if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 &&
+          i + 22 + Int(tb[i + 20]) + Int(tb[i + 21]) << 8 == tb.count {
           return true
         }
       }
@@ -622,39 +581,15 @@ final class Q3NativeOnboardingModel: ObservableObject {
   var openURL: @MainActor (URL) -> Bool = { url in
     NSWorkspace.shared.open(url)
   }
-  var revealFolder: @MainActor (URL) -> Bool = { url in
-    if !FileManager.default.fileExists(atPath: url.path) {
-      try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    NSWorkspace.shared.activateFileViewerSelecting([url])
-    return true
-  }
-  var openSteamApp: @MainActor () -> Bool = {
-    if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q3NativeArt.steamBundleID) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: appURL, configuration: config)
-      return true
-    }
-    let fallback = URL(fileURLWithPath: "/Applications/Steam.app")
-    if FileManager.default.fileExists(atPath: fallback.path) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: fallback, configuration: config)
-      return true
-    }
-    if let url = URL(string: "steam://") {
-      return NSWorkspace.shared.open(url)
-    }
-    return false
-  }
+  var revealFolder: @MainActor (URL) -> Bool = LauncherSteam.reveal
+  var openSteamApp: @MainActor (@escaping @MainActor @Sendable (String) -> Void) -> Bool = LauncherSteam.open
   var probeSteamApp: @MainActor () -> SteamAppState = {
     let running = NSWorkspace.shared.runningApplications.contains { app in
-      app.bundleIdentifier == Q3NativeArt.steamBundleID ||
+      app.bundleIdentifier == LauncherSteam.bundleID ||
         app.executableURL?.lastPathComponent == "steam_osx"
     }
     if running { return .running }
-    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q3NativeArt.steamBundleID) != nil ||
+    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: LauncherSteam.bundleID) != nil ||
        FileManager.default.fileExists(atPath: "/Applications/Steam.app") ||
        FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Application Support/Steam/Steam.AppBundle") {
       return .stopped
@@ -925,10 +860,10 @@ final class Q3NativeOnboardingModel: ObservableObject {
       modCatalog.contains(where: { $0.id == selectedCatalogModID })
   }
 
-  var importProgress: Q3NativeByteProgress? {
+  var importProgress: ByteProgress? {
     guard let done = Int64(status["import_bytes"] ?? ""),
           let total = Int64(status["import_total"] ?? ""), total > 0 else { return nil }
-    return Q3NativeByteProgress(done: min(done, total), total: total)
+    return ByteProgress(done: min(done, total), total: total)
   }
 
   var playsAtOnce: Bool { readyOn == choice && !(choice == .folder && looked != nil) }
@@ -1406,7 +1341,6 @@ final class Q3NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["import-config", sourceDir], environment: env)
-      importingConfig = false
       let ok = (result.code == 0)
       if !ok {
         configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
@@ -1414,6 +1348,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      importingConfig = false
       completion?(ok)
     }
   }
@@ -1429,7 +1364,6 @@ final class Q3NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["apply-defaults"], environment: env)
-      applyingDefaults = false
       let ok = (result.code == 0)
       if ok {
         configNotice = "Applied"
@@ -1439,6 +1373,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      applyingDefaults = false
       completion?(ok)
     }
   }
@@ -1454,7 +1389,6 @@ final class Q3NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["sync-config"], environment: env)
-      syncingConfig = false
       let ok = (result.code == 0)
       if ok {
         configNotice = "Synced"
@@ -1464,6 +1398,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      syncingConfig = false
       completion?(ok)
     }
   }
@@ -1481,7 +1416,6 @@ final class Q3NativeOnboardingModel: ObservableObject {
     }
     Task {
       let result = await Backend.run(script: script, arguments: ["import", "missionpack"], environment: env)
-      importingTeamArena = false
       let ok = (result.code == 0)
       if !ok {
         problem = Backend.reason(in: result.output) ?? "Team Arena files could not be imported."
@@ -1489,6 +1423,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      importingTeamArena = false
       completion?(ok)
     }
   }
@@ -1509,6 +1444,15 @@ final class Q3NativeOnboardingModel: ObservableObject {
     guard playing == nil, !fetching, !isInstallingMod else { return }
     choice = source
     problem = nil
+  }
+
+  func cancelSourceChange() {
+    guard playing == nil, !fetching, !isInstallingMod else { return }
+    looked = nil
+    problem = nil
+    if let active = readyOn {
+      choice = active
+    }
   }
 
   func select(_ source: Source) {
@@ -1604,7 +1548,7 @@ final class Q3NativeOnboardingModel: ObservableObject {
   func showSteamApp() {
     guard !preview else { return }
     problem = nil
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       problem = "Steam was not found in Applications. Install Steam first."
     }
   }
@@ -1613,10 +1557,15 @@ final class Q3NativeOnboardingModel: ObservableObject {
     guard !preview else { return }
     problem = nil
     openingSteam = true
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       openingSteam = false
       problem = "Steam was not found in Applications. Install Steam first."
     }
+  }
+
+  private func steamFailedToOpen(_ reason: String) {
+    openingSteam = false
+    problem = "Steam could not be opened: \(reason)"
   }
 
   func cancelDepotGuide() {
@@ -1689,7 +1638,8 @@ final class Q3NativeOnboardingModel: ObservableObject {
       let taOnly = Q3NativeDepotWatcher(kind: .missionpack, depotURLs: taDepotCandidateURLs) { [weak self] snapshot in
         guard let self, self.watcherToken == token else { return }
         self.taDepotSnapshot = snapshot
-        if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.importingTeamArena {
+        if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered &&
+          !self.fetching && !self.isConfigBusy && !self.isInstallingMod && self.playing == nil {
           self.autoCloneTriggered = true
           self.watcherToken += 1
           self.taWatcher?.stop()
@@ -1720,8 +1670,9 @@ final class Q3NativeOnboardingModel: ObservableObject {
       return
     }
     playing = choice
-    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] _ in
+    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] ok in
       guard let self else { return }
+      guard ok else { self.playing = nil; return }
       self.verdictFrom = self.asked + 1
     }
   }
@@ -1750,9 +1701,8 @@ final class Q3NativeOnboardingModel: ObservableObject {
       using = false
       let ok = (result.code == 0)
       if !ok {
-        if source != .folder {
-          problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
-        }
+        problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
+        if source == .folder { looked = nil }
       }
       completion?(ok)
       refresh()
@@ -1903,8 +1853,9 @@ final class Q3NativeOnboardingModel: ObservableObject {
       homeDir: modsDir
     )
     _ = applauncher_play(CommandLine.unsafeArgv)
+    let reason = String(cString: strerror(errno))
     playing = nil
-    problem = "\(Q3NativeArt.name) could not be started: \(String(cString: strerror(errno)))."
+    problem = "\(Q3NativeArt.name) could not be started: \(reason)."
     start()
   }
 }
