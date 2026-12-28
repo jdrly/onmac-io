@@ -465,15 +465,6 @@ int main( int argc, char **argv ) {
 		"  }\n"
 		"}\n"
 		"\n"
-		"q4m/mirror\n"
-		"{\n"
-		"  mirror\n"
-		"  {\n"
-		"    blend blend\n"
-		"    map textures/q4m/checker.tga\n"
-		"  }\n"
-		"}\n"
-		"\n"
 		"q4m/heathaze\n"
 		"{\n"
 		"  translucent\n"
@@ -685,15 +676,6 @@ int main( int argc, char **argv ) {
 		"    linear\n"
 		"    map textures/q4m/bc3_test.dds\n"
 		"    colored\n"
-		"  }\n"
-		"}\n"
-		"\n"
-		"q4m/dxt\n"
-		"{\n"
-		"  {\n"
-		"    nopicmip\n"
-		"    linear\n"
-		"    map textures/q4m/bc1_test.dds\n"
 		"  }\n"
 		"}\n"
 		"\n"
@@ -1148,19 +1130,9 @@ int main( int argc, char **argv ) {
 		return 1;
 	}
 
-	static const unsigned char kEmptyZip[ 22 ] = {
-		0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-	};
 	const fs::path pakPath = q4baseDir / "pak001.pk4";
-	std::ofstream pak( pakPath, std::ios::binary | std::ios::trunc );
-	if ( !pak ) {
+	if ( !WriteStoredZip( pakPath, {} ) ) {
 		std::fprintf( stderr, "q4mfixture: failed to write %s\n", pakPath.string().c_str() );
-		return 1;
-	}
-	pak.write( reinterpret_cast<const char *>( kEmptyZip ), sizeof( kEmptyZip ) );
-	pak.close();
-	if ( !pak ) {
-		std::fprintf( stderr, "q4mfixture: failed to flush %s\n", pakPath.string().c_str() );
 		return 1;
 	}
 

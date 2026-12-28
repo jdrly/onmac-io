@@ -7,13 +7,10 @@ import argparse
 import io
 import json
 import re
-import select
 import signal
-import socket
 import statistics
 import struct
 import sys
-import time
 import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -24,12 +21,9 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tools.q4proto.q4proto_proxy import (
-    CONNECTIONLESS_ID,
-    FRAGMENT_BIT,
-    FRAGMENT_SIZE,
+    DemoReader,
     GAME_PAK_SLOTS,
     MAX_CLIENTS,
-    MAX_DICT_KEYS,
     MAX_ENTITIES,
     MAX_GAME_MESSAGE_SIZE,
     MAX_MESSAGE_SIZE,
@@ -37,18 +31,18 @@ from tools.q4proto.q4proto_proxy import (
     MAX_QUEUE_SIZE,
     MAX_SNAPSHOTS,
     MAX_STATE_BYTES,
-    MAX_STRING_LEN,
     NDMO_IDENT,
     NDMO_VERSION,
     PROTOCOL_MAJOR,
     PROTOCOL_MINOR,
     PVS_WORDS,
     ProtocolError,
-    Q4ProtoSessionDecoder,
+    Q4ProtoUDPProxy,
+    RetailChannelDecoder,
+    RETAIL_GAME_RELIABLE,
     RETAIL_CLIENT_RELIABLE,
     RETAIL_SERVER_RELIABLE,
     USERCMD_BACKUP,
-    decode_zero_run,
     md4_block_checksum,
     to_i32,
     u32_hex,
@@ -64,56 +58,12 @@ DEFAULT_MAX_ENTITY_BITS = MAX_STATE_BYTES * 8 + 2048
 DEFAULT_MAX_BACKTRACK_NODES = 8192
 MAX_NESTED_PK4_BYTES = 256 * 1024 * 1024
 
-RETAIL_GAME_RELIABLE: dict[int, str] = {
-    0: "SPAWN_PLAYER",
-    1: "DELETE_ENT",
-    2: "CHAT",
-    3: "TCHAT",
-    4: "DB",
-    5: "KILL",
-    6: "DROPWEAPON",
-    7: "RESTART",
-    8: "SERVERINFO",
-    9: "CALLVOTE",
-    10: "CASTVOTE",
-    11: "STARTVOTE",
-    12: "UPDATEVOTE",
-    13: "PORTALSTATES",
-    14: "PORTAL",
-    15: "VCHAT",
-    16: "STARTSTATE",
-    17: "MENU",
-    18: "EVENT",
-    19: "ITEMACQUIRESOUND",
-    20: "DEATH",
-    21: "GAMESTATE",
-    22: "STAT",
-    23: "ALL_STATS",
-    24: "INGAMEAWARD",
-    25: "SET_INSTANCE",
-    26: "VOICECHAT_MUTING",
-    27: "SERVER_ADMIN",
-    28: "CALLPACKEDVOTE",
-    29: "STARTPACKEDVOTE",
-    30: "GETADMINBANLIST",
-    31: "PRINT",
-    32: "VOICEDATA_CLIENT",
-    33: "VOICEDATA_CLIENT_ECHO",
-    34: "VOICEDATA_CLIENT_TEST",
-    35: "VOICEDATA_CLIENT_ECHO_TEST",
-    36: "GETVOTEMAPS",
-    37: "UNRELIABLE_MESSAGE",
-    38: "EVENT_ACK",
-}
-RETAIL_GAME_RELIABLE_MAX_ID = 38
-
 RETAIL_GAME_UNRELIABLE: dict[int, str] = {
     0: "EVENT",
     1: "EFFECT",
     2: "HITSCAN",
     3: "VOICEDATA_SERVER",
 }
-RETAIL_GAME_UNRELIABLE_MAX_ID = 3
 
 GAME_UNRELIABLE_RECORD_CLIENTNUM = 0
 GAME_UNRELIABLE_RECORD_AREAS = 1
@@ -200,24 +150,26 @@ class BitView:
         return hits
 
 
+class _SnapshotHeaderError(ProtocolError):
+    pass
+
+
 def _parse_unreliable_queue(queue_bytes: bytes, server_demo: bool) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     off = 0
     total = len(queue_bytes)
     while off < total:
         if total - off < 2:
-            raise ProtocolError("truncated nested unreliable record header")
+            raise _SnapshotHeaderError("truncated nested unreliable record header")
         rec_size = struct.unpack_from("<H", queue_bytes, off)[0]
         off += 2
         if rec_size <= 0 or off + rec_size > total:
-            raise ProtocolError(f"invalid nested unreliable record size {rec_size}")
+            raise _SnapshotHeaderError(f"invalid nested unreliable record size {rec_size}")
         raw = queue_bytes[off : off + rec_size]
         off += rec_size
         cursor = 0
         route_type: Optional[int] = None
         if server_demo:
-            if len(raw) < 1:
-                raise ProtocolError("truncated server-demo unreliable route")
             route_type = raw[0]
             if route_type == GAME_UNRELIABLE_RECORD_CLIENTNUM:
                 cursor = 2
@@ -226,9 +178,9 @@ def _parse_unreliable_queue(queue_bytes: bytes, server_demo: bool) -> list[dict[
             elif route_type == GAME_UNRELIABLE_RECORD_AREAS_INSTANCE:
                 cursor = 10
             else:
-                raise ProtocolError(f"invalid server-demo unreliable route {route_type}")
+                raise _SnapshotHeaderError(f"invalid server-demo unreliable route {route_type}")
             if cursor >= len(raw):
-                raise ProtocolError("truncated server-demo unreliable payload")
+                raise _SnapshotHeaderError("truncated server-demo unreliable payload")
         msg_id = raw[cursor]
         payload = raw[cursor + 1 :]
         known = msg_id in RETAIL_GAME_UNRELIABLE
@@ -387,7 +339,7 @@ def decode_snapshot_tag_synced(
     max_entity_def: Optional[int] = None,
 ) -> dict[str, Any]:
     if len(game_payload) < 10:
-        raise ProtocolError(f"snapshot payload too short ({len(game_payload)} bytes)")
+        raise _SnapshotHeaderError(f"snapshot payload too short ({len(game_payload)} bytes)")
     bases = entity_bases if entity_bases is not None else {}
     def_upper = max_entity_def if max_entity_def is not None else (1 << (entity_def_bits - 1))
     view = BitView(game_payload)
@@ -399,7 +351,7 @@ def decode_snapshot_tag_synced(
     queue_start_byte = 6
     queue_end_byte = queue_start_byte + encoded_queue_size
     if queue_end_byte + 4 > len(game_payload):
-        raise ProtocolError(
+        raise _SnapshotHeaderError(
             f"unreliable queue size {encoded_queue_size} exceeds snapshot length {len(game_payload)}"
         )
     queue_bytes = game_payload[queue_start_byte:queue_end_byte]
@@ -409,7 +361,7 @@ def decode_snapshot_tag_synced(
     unrel_tag = view.read_bits(unrel_tag_bit, 32)
     expected_unrel_tag = rng.random_int()
     if unrel_tag != expected_unrel_tag:
-        raise ProtocolError(
+        raise _SnapshotHeaderError(
             f"unreliable-message tag mismatch: got {u32_hex(unrel_tag)}, expected {u32_hex(expected_unrel_tag)}"
         )
 
@@ -774,70 +726,8 @@ def load_entity_def_map(path: Path) -> list[dict[str, Any]]:
     raise ProtocolError("invalid entityDef map JSON format")
 
 
-class _DemoStreamReader:
-    def __init__(self, data: bytes) -> None:
-        self.data = data
-        self.pos = 0
-
-    def need(self, count: int) -> None:
-        if count < 0 or self.pos + count > len(self.data):
-            raise ProtocolError(f"demo truncated at {self.pos} reading {count} bytes")
-
-    def i32(self) -> int:
-        self.need(4)
-        val = struct.unpack_from("<i", self.data, self.pos)[0]
-        self.pos += 4
-        return val
-
-    def u16(self) -> int:
-        self.need(2)
-        val = struct.unpack_from("<H", self.data, self.pos)[0]
-        self.pos += 2
-        return val
-
-    def u8(self) -> int:
-        self.need(1)
-        val = self.data[self.pos]
-        self.pos += 1
-        return val
-
-    def read_bytes(self, count: int) -> bytes:
-        self.need(count)
-        out = self.data[self.pos : self.pos + count]
-        self.pos += count
-        return out
-
-    def skip(self, count: int) -> None:
-        self.need(count)
-        self.pos += count
-
-    def string(self, limit: int) -> str:
-        count = self.i32()
-        if count < 0 or count > limit:
-            raise ProtocolError(f"demo string length {count}")
-        raw = self.read_bytes(count)
-        if b"\x00" in raw:
-            raise ProtocolError("demo string contains NUL")
-        return raw.decode("latin-1", errors="replace")
-
-    def dict(self) -> dict[str, str]:
-        count = self.i32()
-        if count < 0 or count > MAX_DICT_KEYS:
-            raise ProtocolError(f"demo dict count {count}")
-        return {self.string(MAX_STRING_LEN): self.string(MAX_STRING_LEN) for _ in range(count)}
-
-    def usercmd(self) -> Optional[tuple[int, ...]]:
-        frame = self.i32()
-        if frame == -1:
-            return None
-        self.need(25)
-        rest = struct.unpack_from("<iiih3bhhh2B", self.data, self.pos)
-        self.pos += 25
-        return (frame,) + rest
-
-
 def _parse_ndmo85_raw(data: bytes) -> dict[str, Any]:
-    r = _DemoStreamReader(data)
+    r = DemoReader(data)
     if len(data) < 16 or r.i32() != NDMO_IDENT:
         raise ProtocolError("not a Quake 4 network demo")
     version = r.i32()
@@ -1022,96 +912,12 @@ def _parse_ndmo85_raw(data: bytes) -> dict[str, Any]:
     }
 
 
-@dataclass
-class _RawChannelStream:
-    direction: str
-    expected_id: Optional[int] = None
-    incoming_sequence: int = 0
-    fragment_sequence: int = 0
-    fragment_buffer: bytearray = field(default_factory=bytearray)
-    reliable_last: int = 0
-    dropped_packets: int = 0
-
-    def feed(self, packet: bytes) -> Optional[dict[str, Any]]:
-        if len(packet) < 6:
-            self.dropped_packets += 1
+class _RawChannelStream(RetailChannelDecoder):
+    def feed_raw(self, packet: bytes) -> Optional[dict[str, Any]]:
+        if packet.startswith(b"\xff\xff"):
             return None
-        pkt_id_signed = struct.unpack_from("<h", packet, 0)[0]
-        if pkt_id_signed == CONNECTIONLESS_ID:
-            return None
-        pkt_id = pkt_id_signed & 0xFFFF
-        if self.expected_id is not None and pkt_id != (self.expected_id & 0xFFFF):
-            self.dropped_packets += 1
-            return None
-        seq_bits = struct.unpack_from("<I", packet, 2)[0]
-        fragmented = bool(seq_bits & FRAGMENT_BIT)
-        sequence = seq_bits & 0x7FFFFFFF
-        cursor = 6
-        if fragmented:
-            if len(packet) < 10:
-                self.dropped_packets += 1
-                return None
-            frag_start, frag_len = struct.unpack_from("<hh", packet, 6)
-            cursor = 10
-            if sequence <= self.incoming_sequence:
-                return None
-            if sequence != self.fragment_sequence:
-                self.fragment_sequence = sequence
-                self.fragment_buffer = bytearray()
-            if (
-                frag_start != len(self.fragment_buffer)
-                or frag_len < 0
-                or frag_len > FRAGMENT_SIZE
-                or frag_len > len(packet) - cursor
-                or len(self.fragment_buffer) + frag_len > MAX_MESSAGE_SIZE
-            ):
-                self.dropped_packets += 1
-                return None
-            self.fragment_buffer.extend(packet[cursor : cursor + frag_len])
-            if frag_len == FRAGMENT_SIZE:
-                return None
-            payload = bytes(self.fragment_buffer)
-            self.fragment_buffer = bytearray()
-        else:
-            if sequence <= self.incoming_sequence:
-                return None
-            payload = packet[cursor:]
-
-        self.incoming_sequence = sequence
-        if len(payload) < 2:
-            self.dropped_packets += 1
-            return None
-        message_size = struct.unpack_from("<h", payload, 0)[0]
-        if (
-            message_size < 6
-            or message_size > MAX_MESSAGE_SIZE
-            or message_size > 4 * (len(payload) - 2) + 8
-        ):
-            raise ProtocolError(f"invalid channel message size {message_size}")
-        message = decode_zero_run(payload[2:], message_size)
-        at = 4
-        reliables: list[tuple[int, bool, bytes]] = []
-        while True:
-            if at + 2 > len(message):
-                raise ProtocolError("truncated reliable header")
-            rel_size = struct.unpack_from("<h", message, at)[0]
-            at += 2
-            if rel_size == 0:
-                break
-            if rel_size < 0 or at + 4 + rel_size > len(message):
-                raise ProtocolError(f"invalid reliable size {rel_size}")
-            rel_seq = struct.unpack_from("<i", message, at)[0]
-            rel_body = message[at + 4 : at + 4 + rel_size]
-            at += 4 + rel_size
-            is_new = rel_seq == self.reliable_last + 1
-            if is_new:
-                self.reliable_last = rel_seq
-            reliables.append((rel_seq, is_new, rel_body))
-        return {
-            "sequence": sequence,
-            "reliables": reliables,
-            "unreliable_raw": message[at:],
-        }
+        record = self.feed(packet, raw=True)
+        return record if "unreliable_raw" in record else None
 
 
 def _extract_base_header(state_bytes: bytes, entity_def_bits: int) -> Optional[tuple[int, int]]:
@@ -1278,63 +1084,47 @@ class _AnalysisSession:
         for k in stale_pvs:
             del self.unapplied_pvs[k]
 
+    def _decode_snapshot(self, game_payload: bytes) -> dict[str, Any]:
+        if not self.tagless_mode:
+            try:
+                return decode_snapshot_tag_synced(
+                    game_payload,
+                    entity_bases=self.entity_bases,
+                    server_demo=self.server_demo,
+                    entity_def_bits=self.entity_def_bits,
+                    base_pvs=self.current_pvs,
+                    max_entity_def=max(self.def_by_index) + 1 if self.def_by_index else None,
+                )
+            except _SnapshotHeaderError as err:
+                if self.snapshots_decoded:
+                    raise
+                try:
+                    decoded = decode_snapshot_tagless_unreliables(game_payload, server_demo=self.server_demo)
+                except ProtocolError:
+                    raise err from None
+                self.tagless_mode = True
+                return decoded
+        return decode_snapshot_tagless_unreliables(game_payload, server_demo=self.server_demo)
+
     def process_snapshot(self, seq: int, game_payload: bytes) -> None:
         self.snapshots_seen += 1
-        if self.tagless_mode:
-            try:
-                tagless = decode_snapshot_tagless_unreliables(game_payload, server_demo=self.server_demo)
-            except ProtocolError as err:
-                self.snapshots_failed += 1
-                if len(self.failure_samples) < 10:
-                    self.failure_samples.append({"snapshot_sequence": seq, "error": str(err)})
-                return
-            self.snapshots_tagless += 1
-            for unrel in tagless["unreliable_messages"]:
-                self.game_unreliables[unrel["id"]].add(unrel["payload_bytes"], unrel.get("sample_hex"))
-            return
-        max_edef = (max(self.def_by_index) + 1) if self.def_by_index else None
         try:
-            decoded = decode_snapshot_tag_synced(
-                game_payload,
-                entity_bases=self.entity_bases,
-                server_demo=self.server_demo,
-                entity_def_bits=self.entity_def_bits,
-                base_pvs=self.current_pvs,
-                max_entity_def=max_edef,
-            )
+            decoded = self._decode_snapshot(game_payload)
         except ProtocolError as err:
-            err_text = str(err)
-            if (
-                self.snapshots_decoded == 0
-                and (
-                    "unreliable-message tag mismatch" in err_text
-                    or "unreliable queue size" in err_text
-                    or "nested unreliable record" in err_text
-                    or "unreliable queue truncated" in err_text
-                )
-            ):
-                try:
-                    tagless = decode_snapshot_tagless_unreliables(game_payload, server_demo=self.server_demo)
-                except ProtocolError:
-                    pass
-                else:
-                    self.tagless_mode = True
-                    self.snapshots_tagless += 1
-                    for unrel in tagless["unreliable_messages"]:
-                        self.game_unreliables[unrel["id"]].add(unrel["payload_bytes"], unrel.get("sample_hex"))
-                    return
             self.snapshots_failed += 1
             if len(self.failure_samples) < 10:
                 self.failure_samples.append({"snapshot_sequence": seq, "error": str(err)})
             return
 
+        for unrel in decoded["unreliable_messages"]:
+            self.game_unreliables[unrel["id"]].add(unrel["payload_bytes"], unrel.get("sample_hex"))
+        if self.tagless_mode:
+            self.snapshots_tagless += 1
+            return
         self.snapshots_decoded += 1
         self.max_backtrack_nodes_seen = max(self.max_backtrack_nodes_seen, decoded["backtrack_nodes"])
         self.pvs_bits_list.append(decoded["pvs_bits"])
         self.post_pvs_bits_list.append(decoded["post_pvs_bits"])
-
-        for unrel in decoded["unreliable_messages"]:
-            self.game_unreliables[unrel["id"]].add(unrel["payload_bytes"], unrel.get("sample_hex"))
 
         snap_updates: dict[int, tuple[int, int]] = {}
         for ent in decoded["entities"]:
@@ -1525,7 +1315,7 @@ def analyze_ndmo85(
     packet_errors = 0
     for _, offset, size in raw["packets"]:
         try:
-            decoded_pkt = channel.feed(data[offset : offset + size])
+            decoded_pkt = channel.feed_raw(data[offset : offset + size])
         except ProtocolError:
             packet_errors += 1
             channel.dropped_packets += 1
@@ -1638,7 +1428,7 @@ def analyze_q4pcap(
                 pkt_bytes = bytes.fromhex(raw_hex)
                 stream = s2c_raw if direction == "s2c" else c2s_raw
                 try:
-                    decoded_pkt = stream.feed(pkt_bytes)
+                    decoded_pkt = stream.feed_raw(pkt_bytes)
                 except ProtocolError:
                     packet_errors += 1
                     continue
@@ -2062,7 +1852,7 @@ def inspect_paks(paths: list[Path], base_pak_dir: Optional[Path] = None) -> dict
     }
 
 
-class SanitizingRawCaptureProxy:
+class SanitizingRawCaptureProxy(Q4ProtoUDPProxy):
 
     def __init__(
         self,
@@ -2073,86 +1863,21 @@ class SanitizingRawCaptureProxy:
         capture_path: Path,
         on_record: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
-        self.target = (socket.gethostbyname(target_host), target_port)
-        self.capture_path = capture_path
-        self.on_record = on_record
-        self.decoder = Q4ProtoSessionDecoder(sanitize=True, strict_retail_c2s=False)
-        self.client_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.client_sock.bind((listen_host, listen_port))
-        self.listen_addr = self.client_sock.getsockname()
-        self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.server_sock.bind(("0.0.0.0", 0))
-        self.peer_client: Optional[tuple[str, int]] = None
-        self._stop = False
-        capture_path.parent.mkdir(parents=True, exist_ok=True)
-        self._capture_fp = capture_path.open("w", encoding="utf-8")
+        super().__init__(
+            listen_host, listen_port, target_host, target_port, capture_path,
+            on_record=on_record, keep_records=False, strict_retail_c2s=False,
+        )
 
-    def stop(self) -> None:
-        self._stop = True
+    def _accept_client(self, addr: tuple[str, int], packet: bytes) -> bool:
+        return self.peer_client is None or addr == self.peer_client or (
+            addr[0] == self.peer_client[0] and packet.startswith(b"\xff\xff")
+        )
 
-    def close(self) -> None:
-        self.client_sock.close()
-        self.server_sock.close()
-        if self._capture_fp is not None:
-            self._capture_fp.close()
-            self._capture_fp = None
-
-    def _emit(self, direction: str, packet: bytes) -> None:
-        is_oob = len(packet) >= 2 and struct.unpack_from("<h", packet, 0)[0] == CONNECTIONLESS_ID
-        try:
-            rec = self.decoder.decode(direction, packet)
-        except ProtocolError as err:
-            rec = {
-                "kind": "error",
-                "direction": direction,
-                "ts": round(time.time(), 6),
-                "size": len(packet),
-                "error": str(err),
-            }
-        if not is_oob and direction == "s2c" and rec.get("kind") == "channel":
+    def _decode_record(self, direction: str, packet: bytes) -> dict[str, Any]:
+        rec = super()._decode_record(direction, packet)
+        if direction == "s2c" and len(packet) >= 6 and not packet.startswith(b"\xff\xff"):
             rec["raw_hex"] = packet.hex()
-        if self._capture_fp is not None:
-            self._capture_fp.write(json.dumps(rec, sort_keys=True) + "\n")
-            self._capture_fp.flush()
-        if self.on_record is not None:
-            self.on_record(rec)
-
-    def serve(self, max_packets: Optional[int] = None, idle_timeout: Optional[float] = None) -> int:
-        processed = 0
-        last_activity = time.monotonic()
-        while not self._stop:
-            if max_packets is not None and processed >= max_packets:
-                break
-            timeout = 0.2
-            if idle_timeout is not None:
-                rem = idle_timeout - (time.monotonic() - last_activity)
-                if rem <= 0:
-                    break
-                timeout = min(timeout, rem)
-            ready, _, _ = select.select([self.client_sock, self.server_sock], [], [], timeout)
-            for sock in ready:
-                data, addr = sock.recvfrom(65536)
-                last_activity = time.monotonic()
-                if sock is self.client_sock:
-                    is_oob = len(data) >= 2 and struct.unpack_from("<h", data, 0)[0] == CONNECTIONLESS_ID
-                    if self.peer_client is None:
-                        self.peer_client = addr
-                    elif addr != self.peer_client:
-                        if is_oob and addr[0] == self.peer_client[0]:
-                            self.peer_client = addr
-                        else:
-                            continue
-                    self._emit("c2s", data)
-                    self.server_sock.sendto(data, self.target)
-                    processed += 1
-                else:
-                    if addr != self.target:
-                        continue
-                    self._emit("s2c", data)
-                    if self.peer_client is not None:
-                        self.client_sock.sendto(data, self.peer_client)
-                    processed += 1
-        return processed
+        return rec
 
 
 def _resolve_entity_defs(args: argparse.Namespace) -> Optional[list[dict[str, Any]]]:

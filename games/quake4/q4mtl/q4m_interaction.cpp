@@ -56,6 +56,8 @@ struct q4mInterPass_t {
 	unsigned int          specTableHandle;
 	float                 ambientDir[3];
 	uint16_t              lightId;
+	idScreenRect          lightClip;
+	bool                  useScissor;
 	bool                  enhancedChain;
 	float                 fogColor[4];
 	float                 blendColor[4];
@@ -259,6 +261,18 @@ static void Q4M_DrawShadowDebugVolume( const drawSurf_t *surf, const srfTriangle
 		0.0f, surf->space->weaponDepthHack ? 0.5f : 1.0f, false, 0.0f, 0.0f, NULL );
 }
 
+static bool Q4M_EmitLightScissor( const drawSurf_t *surf, bool shadow ) {
+	idScreenRect clip = s_inter.lightClip;
+	if ( s_inter.useScissor && ( !shadow || !surf->scissorRect.IsEmpty() ) ) {
+		clip.Intersect( surf->scissorRect );
+		if ( clip.IsEmpty() ) {
+			return false;
+		}
+	}
+	Q4M_EmitRectScissor( s_inter.viewDef, clip, s_inter.fbW, s_inter.fbH );
+	return true;
+}
+
 static bool Q4M_StencilShadowPass( const drawSurf_t *drawSurfs, bool *outEmitted ) {
 	if ( outEmitted != NULL ) {
 		*outEmitted = false;
@@ -315,7 +329,9 @@ static bool Q4M_StencilShadowPass( const drawSurf_t *drawSurfs, bool *outEmitted
 			continue;
 		}
 
-		Q4M_EmitSurfScissor( s_inter.viewDef, surf, s_inter.fbW, s_inter.fbH );
+		if ( !Q4M_EmitLightScissor( surf, true ) ) {
+			continue;
+		}
 		Q4M_UpdateSpace( surf );
 
 		idVec4 localLight( 0.0f, 0.0f, 0.0f, 0.0f );
@@ -586,12 +602,6 @@ static void Q4M_CreateSingleDrawInteractions( const drawSurf_t *surf, bool isTra
 		return;
 	}
 	const srfTriangles_t *tri = surf->geo;
-	idScreenRect clip = surf->scissorRect;
-	if ( r_useScissor.GetBool() ) {
-		clip.Intersect( backEnd.vLight->scissorRect );
-		clip.Intersect( s_inter.viewDef->scissor );
-		if ( clip.IsEmpty() ) return;
-	}
 	if ( tri->numIndexes < 3 || ( tri->ambientCache == NULL && tri->verts == NULL ) ) {
 		return;
 	}
@@ -599,11 +609,10 @@ static void Q4M_CreateSingleDrawInteractions( const drawSurf_t *surf, bool isTra
 	uint32_t vbOff = 0u;
 	uint32_t ibOff = 0u;
 	uint8_t geoFlags = 0u;
-	if ( !Q4M_BindTriGeometry( tri, vbOff, ibOff, geoFlags ) ) {
+	if ( !Q4M_EmitLightScissor( surf, false ) || !Q4M_BindTriGeometry( tri, vbOff, ibOff, geoFlags ) ) {
 		return;
 	}
 
-	Q4M_EmitSurfScissor( s_inter.viewDef, surf, s_inter.fbW, s_inter.fbH );
 	Q4M_UpdateSpace( surf );
 
 	const idMaterial *surfaceShader = surf->material;
@@ -672,28 +681,25 @@ static void Q4M_CreateSingleDrawInteractions( const drawSurf_t *surf, bool isTra
 
 		for ( int surfaceStageNum = 0; surfaceStageNum < surfaceStageCount; ++surfaceStageNum ) {
 			const shaderStage_t *surfaceStage = surfaceShader->GetStage( surfaceStageNum );
-			if ( surfaceStage == NULL ) {
+			if ( surfaceStage == NULL || surfaceStage->lighting == SL_AMBIENT
+					|| ( surfaceRegs != NULL && !surfaceRegs[ surfaceStage->conditionRegister ] ) ) {
 				continue;
+			}
+			if ( surfaceStage->lighting == SL_BUMP
+					|| ( surfaceStage->lighting == SL_DIFFUSE && inter.diffuseImage != NULL )
+					|| ( surfaceStage->lighting == SL_SPECULAR && inter.specularImage != NULL ) ) {
+				Q4M_SubmitInteraction( &inter, vbOff, ibOff, geoFlags, cull, ccw, polygonOffset, isTranslucent, useStencil );
+				inter.diffuseImage = NULL;
+				inter.specularImage = NULL;
+				inter.flatDiffuseParams.Zero();
 			}
 			switch ( surfaceStage->lighting ) {
 				case SL_AMBIENT:
 					break;
 				case SL_BUMP:
-					if ( surfaceRegs != NULL && !surfaceRegs[ surfaceStage->conditionRegister ] ) {
-						break;
-					}
-					Q4M_SubmitInteraction( &inter, vbOff, ibOff, geoFlags, cull, ccw, polygonOffset, isTranslucent, useStencil );
-					inter.diffuseImage = NULL;
-					inter.specularImage = NULL;
 					Q4M_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.bumpImage, inter.bumpMatrix, NULL );
 					break;
 				case SL_DIFFUSE:
-					if ( surfaceRegs != NULL && !surfaceRegs[ surfaceStage->conditionRegister ] ) {
-						break;
-					}
-					if ( inter.diffuseImage != NULL ) {
-						Q4M_SubmitInteraction( &inter, vbOff, ibOff, geoFlags, cull, ccw, polygonOffset, isTranslucent, useStencil );
-					}
 					Q4M_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.diffuseImage,
 						inter.diffuseMatrix, inter.diffuseColor.ToFloatPtr() );
 					RB_ApplyFlatDiffuseStage( surf, &inter.diffuseImage,
@@ -705,12 +711,6 @@ static void Q4M_CreateSingleDrawInteractions( const drawSurf_t *surf, bool isTra
 					inter.vertexColor = surfaceStage->vertexColor;
 					break;
 				case SL_SPECULAR:
-					if ( surfaceRegs != NULL && !surfaceRegs[ surfaceStage->conditionRegister ] ) {
-						break;
-					}
-					if ( inter.specularImage != NULL ) {
-						Q4M_SubmitInteraction( &inter, vbOff, ibOff, geoFlags, cull, ccw, polygonOffset, isTranslucent, useStencil );
-					}
 					Q4M_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.specularImage,
 						inter.specularMatrix, inter.specularColor.ToFloatPtr() );
 					inter.specularColor[0] *= lightColor[0];
@@ -796,6 +796,7 @@ void Q4M_Interactions_DrawLights( const viewDef_t *viewDef ) {
 	Q4M_EmitViewport( vpX, vpYGL, vpW, vpH, s_inter.fbH, 0.0f, 1.0f );
 	Q4M_EmitDepthBias( 0.0f, 0.0f );
 
+	s_inter.useScissor = r_useScissor.GetBool();
 	uint16_t lightIndex = 0u;
 	const int showShadows = r_showShadows.GetInteger();
 
@@ -806,6 +807,14 @@ void Q4M_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		}
 		if ( vLight->localInteractions == NULL && vLight->globalInteractions == NULL
 				&& vLight->translucentInteractions == NULL ) {
+			continue;
+		}
+
+		s_inter.lightClip = viewDef->scissor;
+		if ( s_inter.useScissor ) {
+			s_inter.lightClip.Intersect( vLight->scissorRect );
+		}
+		if ( s_inter.lightClip.IsEmpty() ) {
 			continue;
 		}
 
@@ -832,8 +841,7 @@ void Q4M_Interactions_DrawLights( const viewDef_t *viewDef ) {
 				s_inter.weaponDepthRange = false;
 				Q4M_EmitViewport( vpX, vpYGL, vpW, vpH, s_inter.fbH, 0.0f, 1.0f );
 			}
-			const idScreenRect &clearRect = r_useScissor.GetBool() ? vLight->scissorRect : viewDef->scissor;
-			Q4M_EmitStencilClearQuad( viewDef, clearRect, s_inter.fbW, s_inter.fbH, 128u, lightIndex );
+			Q4M_EmitStencilClearQuad( viewDef, s_inter.lightClip, s_inter.fbW, s_inter.fbH, 128u, lightIndex );
 			s_inter.currentSpace = NULL;
 		}
 

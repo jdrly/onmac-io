@@ -15,16 +15,20 @@ static bool q4m_alloc_dyn_ring( Q4MRuntime *m, uint32_t slotBytes, char *outReas
 	if ( slotBytes > Q4M_DYN_MAX_BYTES ) slotBytes = Q4M_DYN_MAX_BYTES;
 
 	const MTLResourceOptions opts = MTLResourceStorageModeShared | MTLResourceHazardTrackingModeUntracked;
+	id<MTLBuffer> pending[ Q4M_FRAME_SLOTS ] = {};
 	for ( uint32_t i = 0; i < Q4M_FRAME_SLOTS; i++ ) {
-		m->dynBuf[ i ] = [m->device newBufferWithLength:(NSUInteger)slotBytes options:opts];
-		if ( !m->dynBuf[ i ] ) {
+		pending[ i ] = [m->device newBufferWithLength:(NSUInteger)slotBytes options:opts];
+		if ( !pending[ i ] || !pending[ i ].contents ) {
 			if ( outReason != NULL && reasonLength > 0 ) {
 				snprintf( outReason, static_cast<size_t>( reasonLength ),
 					"q4m: failed to allocate dynamic ring[%u] (%u bytes)", i, slotBytes );
 			}
 			return false;
 		}
-		m->dynBuf[ i ].label = [NSString stringWithFormat:@"q4m.dyn[%u]", i];
+		pending[ i ].label = [NSString stringWithFormat:@"q4m.dyn[%u]", i];
+	}
+	for ( uint32_t i = 0; i < Q4M_FRAME_SLOTS; i++ ) {
+		m->dynBuf[ i ] = pending[ i ];
 		m->dynPtr[ i ] = static_cast<uint8_t *>( m->dynBuf[ i ].contents );
 		m->dynCursor[ i ] = 0u;
 	}

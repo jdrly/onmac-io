@@ -1383,13 +1383,13 @@ class RetailChannelDecoder:
     sanitize: bool = True
     strict_retail_c2s: bool = True
 
-    def feed(self, packet: bytes) -> dict[str, Any]:
+    def feed(self, packet: bytes, *, raw: bool = False) -> dict[str, Any]:
+        if not raw and len(packet) >= 3 and packet.startswith(b"\xff\xff"):
+            return decode_oob(packet, sanitize=self.sanitize)
         if len(packet) < 6:
             self.dropped_packets += 1
             return {"kind": "channel", "direction": self.direction, "status": "too_short", "size": len(packet)}
         pkt_id_signed = struct.unpack_from("<h", packet, 0)[0]
-        if pkt_id_signed == CONNECTIONLESS_ID:
-            return decode_oob(packet, sanitize=self.sanitize)
         pkt_id = pkt_id_signed & 0xFFFF
         if self.expected_id is not None and pkt_id != (self.expected_id & 0xFFFF):
             self.dropped_packets += 1
@@ -1460,7 +1460,6 @@ class RetailChannelDecoder:
         else:
             payload = packet[cursor:]
 
-        self.incoming_sequence = sequence
         if len(payload) < 2:
             self.dropped_packets += 1
             return {"kind": "channel", "direction": self.direction, "status": "short_payload", "sequence": sequence}
@@ -1474,7 +1473,9 @@ class RetailChannelDecoder:
         message = decode_zero_run(payload[2:], message_size)
         reliable_ack = struct.unpack_from("<i", message, 0)[0]
         at = 4
-        reliables: list[dict[str, Any]] = []
+        reliables = []
+        reliable_last = self.reliable_last
+        user_info = self.user_info_cache
         while True:
             if at + 2 > len(message):
                 raise ProtocolError("truncated reliable header")
@@ -1487,21 +1488,32 @@ class RetailChannelDecoder:
             rel_seq = struct.unpack_from("<i", message, at)[0]
             rel_body = message[at + 4 : at + 4 + rel_size]
             at += 4 + rel_size
-            is_new = rel_seq == self.reliable_last + 1
+            is_new = rel_seq == reliable_last + 1
             if is_new:
-                self.reliable_last = rel_seq
+                reliable_last = rel_seq
+            if raw:
+                reliables.append((rel_seq, is_new, rel_body))
+                continue
+            cache = user_info
+            if self.direction == "s2c" and rel_body[0] == 2:
+                if not is_new:
+                    cache = user_info.copy()
+                elif user_info is self.user_info_cache:
+                    cache = user_info = self.user_info_cache.copy()
             decoded_rel = decode_reliable_body(
-                self.direction,
-                rel_body,
-                self.user_info_cache,
-                sanitize=self.sanitize,
-                strict_retail_c2s=self.strict_retail_c2s,
+                self.direction, rel_body, cache,
+                sanitize=self.sanitize, strict_retail_c2s=self.strict_retail_c2s,
             )
             decoded_rel["sequence"] = rel_seq
             decoded_rel["delivered"] = is_new
             reliables.append(decoded_rel)
 
-        unreliable = decode_unreliable_body(self.direction, message[at:])
+        unreliable = message[at:] if raw else decode_unreliable_body(self.direction, message[at:])
+        self.incoming_sequence = sequence
+        self.reliable_last = reliable_last
+        self.user_info_cache = user_info
+        if raw:
+            return {"sequence": sequence, "reliables": reliables, "unreliable_raw": unreliable}
         return {
             "kind": "channel",
             "direction": self.direction,
@@ -1517,7 +1529,7 @@ class RetailChannelDecoder:
         }
 
 
-class _DemoReader:
+class DemoReader:
     def __init__(self, data: bytes) -> None:
         self.data = data
         self.pos = 0
@@ -1544,6 +1556,12 @@ class _DemoReader:
         self.pos += 1
         return val
 
+    def read_bytes(self, count: int) -> bytes:
+        self.need(count)
+        out = self.data[self.pos : self.pos + count]
+        self.pos += count
+        return out
+
     def skip(self, count: int) -> None:
         self.need(count)
         self.pos += count
@@ -1552,11 +1570,9 @@ class _DemoReader:
         count = self.i32()
         if count < 0 or count > limit:
             raise ProtocolError(f"demo string length {count}")
-        self.need(count)
-        raw = self.data[self.pos : self.pos + count]
+        raw = self.read_bytes(count)
         if b"\x00" in raw:
             raise ProtocolError("demo string contains NUL")
-        self.pos += count
         return raw.decode("latin-1", errors="replace")
 
     def dict(self) -> dict[str, str]:
@@ -1576,7 +1592,7 @@ class _DemoReader:
 
 
 def parse_ndmo85(data: bytes, decode_packets: bool = True, sanitize: bool = True) -> dict[str, Any]:
-    r = _DemoReader(data)
+    r = DemoReader(data)
     if len(data) < 16 or r.i32() != NDMO_IDENT:
         raise ProtocolError("not a Quake 4 network demo")
     version = r.i32()
@@ -1873,12 +1889,16 @@ class Q4ProtoUDPProxy:
         capture_path: Optional[Path] = None,
         sanitize: bool = True,
         on_record: Optional[Callable[[dict[str, Any]], None]] = None,
+        *,
+        keep_records: bool = True,
+        strict_retail_c2s: bool = True,
     ) -> None:
+        self.keep_records = keep_records
         self.target = (socket.gethostbyname(target_host), target_port)
         self.capture_path = capture_path
         self.sanitize = sanitize
         self.on_record = on_record
-        self.decoder = Q4ProtoSessionDecoder(sanitize=sanitize)
+        self.decoder = Q4ProtoSessionDecoder(sanitize=sanitize, strict_retail_c2s=strict_retail_c2s)
         self.client_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.client_sock.bind((listen_host, listen_port))
         self.listen_addr = self.client_sock.getsockname()
@@ -1902,7 +1922,10 @@ class Q4ProtoUDPProxy:
             self._capture_fp.close()
             self._capture_fp = None
 
-    def _emit(self, direction: str, packet: bytes) -> None:
+    def _accept_client(self, addr: tuple[str, int], packet: bytes) -> bool:
+        return True
+
+    def _decode_record(self, direction: str, packet: bytes) -> dict[str, Any]:
         try:
             rec = self.decoder.decode(direction, packet)
         except ProtocolError as err:
@@ -1913,7 +1936,12 @@ class Q4ProtoUDPProxy:
                 "size": len(packet),
                 "error": str(err),
             }
-        self.records.append(rec)
+        return rec
+
+    def _emit(self, direction: str, packet: bytes) -> None:
+        rec = self._decode_record(direction, packet)
+        if self.keep_records:
+            self.records.append(rec)
         if self._capture_fp is not None:
             self._capture_fp.write(json.dumps(rec, sort_keys=True) + "\n")
             self._capture_fp.flush()
@@ -1938,19 +1966,22 @@ class Q4ProtoUDPProxy:
                 break
             for sock in ready:
                 data, addr = sock.recvfrom(65536)
-                last_activity = time.monotonic()
                 if sock is self.client_sock:
+                    if not self._accept_client(addr, data):
+                        continue
                     self.peer_client = addr
                     self._emit("c2s", data)
                     self.server_sock.sendto(data, self.target)
-                    processed += 1
                 else:
                     if addr != self.target:
                         continue
                     self._emit("s2c", data)
                     if self.peer_client is not None:
                         self.client_sock.sendto(data, self.peer_client)
-                    processed += 1
+                processed += 1
+                last_activity = time.monotonic()
+                if max_packets is not None and processed >= max_packets:
+                    return processed
         return processed
 
 
@@ -2013,6 +2044,7 @@ def _cmd_proxy(args: argparse.Namespace) -> int:
         capture_path=capture,
         sanitize=not args.unsafe_no_sanitize,
         on_record=printer,
+        keep_records=False,
     )
 
     def handle_sig(_signum: int, _frame: Any) -> None:

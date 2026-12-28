@@ -119,6 +119,7 @@ static uint16_t s_nextViewId = 1u;
 static uint32_t s_curViewFirstSeg = 0u;
 static uint8_t s_curViewDepthPersistent = 0u;
 static uint8_t s_curViewFlags = 0u;
+static uint32_t s_viewportCmd, s_scissorCmd, s_depthBiasCmd;
 static bool s_depthDirtySinceCapture = true;
 static bool s_colorDirtySinceCapture = true;
 static bool s_capturedRenderPartial = false;
@@ -354,6 +355,7 @@ static q4m_segment_t *Q4M_OpenSegment( const q4mTargetDesc_t &target, const char
 		seg->depth_persistent = ( target.depthHandle != 0u || !Q4M_MemorylessDepthEnabled() ) ? 1u : 0u;
 		seg->view_flags = 0u;
 	}
+	s_viewportCmd = s_scissorCmd = s_depthBiasCmd = Q4M_OFFSET_NONE;
 	std::memset( s_segTexUsed, 0, sizeof( s_segTexUsed ) );
 	if ( s_cmdList.seg_count > 1u ) {
 		s_cmdList.segment_splits++;
@@ -782,9 +784,20 @@ bool Q4M_CmdList_TryHoistDynamicUpload( unsigned int handle, const q4m_image_upl
 		return false;
 	}
 	if ( handle < Q4M_TEX_TRACK_MAX && s_segTexUsed[ handle ] != 0u ) {
-		seg = Q4M_OpenSegment( s_activeTarget, "upload" );
-		if ( seg == NULL ) {
+		const uint32_t state[] = { s_viewportCmd, s_scissorCmd, s_depthBiasCmd };
+		if ( !Q4M_OpenSegment( s_activeTarget, "upload" ) ) {
 			return false;
+		}
+		uint32_t *indices[] = { &s_viewportCmd, &s_scissorCmd, &s_depthBiasCmd };
+		for ( int i = 0; i < 3; ++i ) {
+			if ( state[i] != Q4M_OFFSET_NONE ) {
+				q4m_cmd_t *copy = Q4M_AppendCmd();
+				if ( !copy ) {
+					return false;
+				}
+				*copy = s_cmdList.cmds[ state[i] ];
+				*indices[i] = s_cmdList.cmd_count - 1u;
+			}
 		}
 	}
 	q4m_cmd_t *cmd = Q4M_AppendUploadCmd();
@@ -849,6 +862,7 @@ void Q4M_EmitViewport( int vpX, int vpYGL, int vpW, int vpH, int fbH, float minZ
 	if ( cmd == NULL ) {
 		return;
 	}
+	s_viewportCmd = s_cmdList.cmd_count - 1u;
 	cmd->op = static_cast<uint8_t>( Q4M_CMD_VIEWPORT );
 	cmd->u.viewport.x     = static_cast<float>( vpX );
 	cmd->u.viewport.y     = static_cast<float>( fbH - vpYGL - vpH );
@@ -873,6 +887,7 @@ void Q4M_EmitScissor( int xGL, int yGL, int w, int h, int fbW, int fbH ) {
 	if ( cmd == NULL ) {
 		return;
 	}
+	s_scissorCmd = s_cmdList.cmd_count - 1u;
 	cmd->op = static_cast<uint8_t>( Q4M_CMD_SCISSOR );
 	cmd->u.scissor.x = x0;
 	cmd->u.scissor.y = y0;
@@ -883,6 +898,10 @@ void Q4M_EmitScissor( int xGL, int yGL, int w, int h, int fbW, int fbH ) {
 void Q4M_EmitSurfScissor( const viewDef_t *viewDef, const drawSurf_t *drawSurf, int fbW, int fbH ) {
 	const idScreenRect &sr = ( r_useScissor.GetBool() && !drawSurf->scissorRect.IsEmpty() )
 		? drawSurf->scissorRect : viewDef->scissor;
+	Q4M_EmitRectScissor( viewDef, sr, fbW, fbH );
+}
+
+void Q4M_EmitRectScissor( const viewDef_t *viewDef, const idScreenRect &sr, int fbW, int fbH ) {
 	int xGL = viewDef->viewport.x1;
 	int yGL = viewDef->viewport.y1;
 	int w = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
@@ -901,6 +920,7 @@ void Q4M_EmitDepthBias( float depthBias, float slopeScale ) {
 	if ( cmd == NULL ) {
 		return;
 	}
+	s_depthBiasCmd = s_cmdList.cmd_count - 1u;
 	cmd->op = static_cast<uint8_t>( Q4M_CMD_DEPTH_BIAS );
 	cmd->u.depth_bias.depth_bias  = depthBias;
 	cmd->u.depth_bias.slope_scale = slopeScale;
@@ -3000,20 +3020,6 @@ static bool Q4M_PlayerVisIsSeeThrough( const renderEntity_t &ent ) {
 	return ( ent.outlineFlags & ( REF_OUTLINE_NODEPTH | REF_OUTLINE_THROUGH_WORLD ) ) != 0;
 }
 
-static void Q4M_EmitViewScissor( const viewDef_t *viewDef, int fbW, int fbH ) {
-	int xGL = viewDef->viewport.x1;
-	int yGL = viewDef->viewport.y1;
-	int w = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
-	int h = viewDef->viewport.y2 - viewDef->viewport.y1 + 1;
-	if ( !viewDef->scissor.IsEmpty() ) {
-		xGL = viewDef->viewport.x1 + viewDef->scissor.x1;
-		yGL = viewDef->viewport.y1 + viewDef->scissor.y1;
-		w = viewDef->scissor.x2 - viewDef->scissor.x1 + 1;
-		h = viewDef->scissor.y2 - viewDef->scissor.y1 + 1;
-	}
-	Q4M_EmitScissor( xGL, yGL, w, h, fbW, fbH );
-}
-
 static void Q4M_DrawPlayerVisOutlineDraw( const viewDef_t *viewDef, const drawSurf_t *surf,
                                           int vpW, int vpH, uint32_t effSamples, uint8_t indexFlags,
                                           const float color[ 4 ], float width, q4m_cull_t cull,
@@ -3088,7 +3094,7 @@ static void Q4M_DrawPlayerVisOutlineGroup( const viewDef_t *viewDef, int process
 		clearRect.y2 = vpH - 1;
 	}
 	Q4M_EmitStencilClearQuad( viewDef, clearRect, fbW, fbH, 128u, 0u );
-	Q4M_EmitViewScissor( viewDef, fbW, fbH );
+	Q4M_EmitRectScissor( viewDef, viewDef->scissor, fbW, fbH );
 
 	q4m_pso_key_t maskKey;
 	std::memset( &maskKey, 0, sizeof( maskKey ) );
@@ -3247,7 +3253,7 @@ static void Q4M_DrawPlayerVisibilityEffects( const viewDef_t *viewDef, int fbW, 
 	const uint32_t packedLe = q4m_dss_key_pack( dssLe );
 
 	if ( hasBrightSkin ) {
-		Q4M_EmitViewScissor( viewDef, fbW, fbH );
+		Q4M_EmitRectScissor( viewDef, viewDef->scissor, fbW, fbH );
 		q4m_pso_key_t key;
 		std::memset( &key, 0, sizeof( key ) );
 		key.vs          = Q4M_VS_PLAYER_BRIGHTSKIN;
@@ -3288,7 +3294,7 @@ static void Q4M_DrawPlayerVisibilityEffects( const viewDef_t *viewDef, int fbW, 
 			}
 			if ( s_cmdList.seg_count != segBefore ) {
 				Q4M_EmitViewport( vpX, vpYGL, vpW, vpH, fbH, 0.0f, 1.0f );
-				Q4M_EmitViewScissor( viewDef, fbW, fbH );
+				Q4M_EmitRectScissor( viewDef, viewDef->scissor, fbW, fbH );
 				Q4M_EmitDepthBias( 0.0f, 0.0f );
 				seg = Q4M_CurrentSegment();
 				effSamples = ( seg != NULL && seg->samples > 1u ) ? seg->samples : 1u;
@@ -3372,7 +3378,7 @@ static void Q4M_DrawPlayerVisibilityEffects( const viewDef_t *viewDef, int fbW, 
 	}
 
 	if ( hasRimlight ) {
-		Q4M_EmitViewScissor( viewDef, fbW, fbH );
+		Q4M_EmitRectScissor( viewDef, viewDef->scissor, fbW, fbH );
 		q4m_pso_key_t key;
 		std::memset( &key, 0, sizeof( key ) );
 		key.vs          = Q4M_VS_PLAYER_RIMLIGHT;
@@ -3527,18 +3533,15 @@ static void Q4M_Draw3DView( const viewDef_t *viewDef ) {
 	Q4M_Draw3DAmbientPass( viewDef, fbW, fbH, 0 );
 	Q4M_DrawPlayerVisibilityEffects( viewDef, fbW, fbH );
 	Q4M_Fog_DrawAllLights( viewDef );
-	if ( s_colorDirtySinceCapture || s_capturedRenderPartial ) {
-		backEnd.currentRenderCopied = false;
-	}
-	Q4M_Draw3DAmbientPass( viewDef, fbW, fbH, 1 );
-	if ( !r_skipPostProcess.GetBool() ) {
+	const int lastPass = r_skipPostProcess.GetBool() ? 1 : 2;
+	for ( int pass = 1; pass <= lastPass; ++pass ) {
 		if ( s_colorDirtySinceCapture || s_capturedRenderPartial ) {
 			backEnd.currentRenderCopied = false;
 		}
 		if ( s_depthDirtySinceCapture ) {
 			backEnd.currentDepthCopied = false;
 		}
-		Q4M_Draw3DAmbientPass( viewDef, fbW, fbH, 2 );
+		Q4M_Draw3DAmbientPass( viewDef, fbW, fbH, pass );
 	}
 
 	Q4M_DebugGL_BeginView( viewDef );

@@ -237,24 +237,16 @@ int main(int argc, char **argv)
 {
 	const char *path = NULL;
 	const char *diff_path = NULL;
-	int check_size = 0;
-	uint32_t want_w = 0, want_h = 0;
 	int check_rgb = 0;
-	int check_mean_rgb = 0;
 	int want_r = 0, want_g = 0, want_b = 0;
 	int rgb_tol = 1;
-	int use_region = 0;
-	uint32_t rx = 0, ry = 0, rw = 0, rh = 0;
 	int use_region_frac = 0;
 	double fx0 = 0.0, fy0 = 0.0, fx1 = 1.0, fy1 = 1.0;
 	int check_nonblank = 0;
 	double min_nonblack_frac = 0.05;
-	int check_min_mean = 0, check_max_mean = 0, check_min_std = 0, check_max_std = 0, check_min_unique = 0;
-	double min_mean = 0.0, max_mean = 255.0, min_std = 0.0, max_std = 255.0;
+	int check_min_mean = 0, check_max_mean = 0, check_min_std = 0, check_min_unique = 0;
+	double min_mean = 0.0, max_mean = 255.0, min_std = 0.0;
 	uint32_t min_unique = 0;
-	int check_checker = 0;
-	uint32_t min_checker_edges = 120;
-	double min_checker_contrast = 40.0;
 	double min_diff_frac = 0.02;
 	int have_min_diff = 0;
 	int check_max_mae = 0;
@@ -282,7 +274,6 @@ int main(int argc, char **argv)
 	double mean_luma, var_luma, std_luma, nonblack_frac;
 	uint8_t seen_color[4096];
 	uint32_t unique_colors = 0;
-	uint32_t best_checker = 0, best_step = 0;
 	double diff_frac = 0.0;
 	double mae = 0.0;
 	double psnr = 0.0;
@@ -293,39 +284,20 @@ int main(int argc, char **argv)
 	double grad_delta = 0.0;
 
 	for (i = 1; i < argc; ++i) {
-		if (strcmp(argv[i], "--expect-size") == 0 && i + 1 < argc) {
-			if (sscanf(argv[++i], "%ux%u", &want_w, &want_h) != 2) {
-				fprintf(stderr, "pngcheck: bad --expect-size\n");
-				return 2;
-			}
-			check_size = 1;
-		}
-		else if (strcmp(argv[i], "--expect-rgb") == 0 && i + 1 < argc) {
+		if (strcmp(argv[i], "--expect-rgb") == 0 && i + 1 < argc) {
 			if (sscanf(argv[++i], "%d,%d,%d", &want_r, &want_g, &want_b) != 3) {
 				fprintf(stderr, "pngcheck: bad --expect-rgb\n");
 				return 2;
 			}
 			check_rgb = 1;
 		}
-		else if (strcmp(argv[i], "--expect-mean-rgb") == 0 && i + 1 < argc) {
-			if (sscanf(argv[++i], "%d,%d,%d", &want_r, &want_g, &want_b) != 3) {
-				fprintf(stderr, "pngcheck: bad --expect-mean-rgb\n");
-				return 2;
-			}
-			check_mean_rgb = 1;
-		}
 		else if (strcmp(argv[i], "--tol") == 0 && i + 1 < argc) {
 			rgb_tol = atoi(argv[++i]);
 		}
-		else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {
-			if (sscanf(argv[++i], "%u,%u,%u,%u", &rx, &ry, &rw, &rh) != 4) {
-				fprintf(stderr, "pngcheck: bad --region\n");
-				return 2;
-			}
-			use_region = 1;
-		}
 		else if (strcmp(argv[i], "--region-frac") == 0 && i + 1 < argc) {
-			if (sscanf(argv[++i], "%lf,%lf,%lf,%lf", &fx0, &fy0, &fx1, &fy1) != 4) {
+			if (sscanf(argv[++i], "%lf,%lf,%lf,%lf", &fx0, &fy0, &fx1, &fy1) != 4 ||
+			    !isfinite(fx0) || !isfinite(fy0) || !isfinite(fx1) || !isfinite(fy1) ||
+			    fx0 >= 1.0 || fy0 >= 1.0 || fx1 <= 0.0 || fy1 <= 0.0) {
 				fprintf(stderr, "pngcheck: bad --region-frac\n");
 				return 2;
 			}
@@ -333,10 +305,6 @@ int main(int argc, char **argv)
 		}
 		else if (strcmp(argv[i], "--nonblank") == 0) {
 			check_nonblank = 1;
-		}
-		else if (strcmp(argv[i], "--min-nonblack-frac") == 0 && i + 1 < argc) {
-			check_nonblank = 1;
-			min_nonblack_frac = atof(argv[++i]);
 		}
 		else if (strcmp(argv[i], "--min-mean") == 0 && i + 1 < argc) {
 			check_min_mean = 1;
@@ -350,24 +318,9 @@ int main(int argc, char **argv)
 			check_min_std = 1;
 			min_std = atof(argv[++i]);
 		}
-		else if (strcmp(argv[i], "--max-stddev") == 0 && i + 1 < argc) {
-			check_max_std = 1;
-			max_std = atof(argv[++i]);
-		}
 		else if (strcmp(argv[i], "--min-unique") == 0 && i + 1 < argc) {
 			check_min_unique = 1;
 			min_unique = (uint32_t)strtoul(argv[++i], NULL, 10);
-		}
-		else if (strcmp(argv[i], "--checker") == 0) {
-			check_checker = 1;
-		}
-		else if (strcmp(argv[i], "--min-checker-edges") == 0 && i + 1 < argc) {
-			check_checker = 1;
-			min_checker_edges = (uint32_t)strtoul(argv[++i], NULL, 10);
-		}
-		else if (strcmp(argv[i], "--min-checker-contrast") == 0 && i + 1 < argc) {
-			check_checker = 1;
-			min_checker_contrast = atof(argv[++i]);
 		}
 		else if (strcmp(argv[i], "--diff-from") == 0 && i + 1 < argc) {
 			diff_path = argv[++i];
@@ -429,23 +382,11 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	if (check_size && (img.w != want_w || img.h != want_h)) {
-		fprintf(stderr, "pngcheck: PNG dimensions %ux%u != expected %ux%u\n", img.w, img.h, want_w, want_h);
-		free(img.rgb);
-		return 1;
-	}
-
 	x0 = 0;
 	y0 = 0;
 	x1 = img.w;
 	y1 = img.h;
-	if (use_region) {
-		x0 = rx < img.w ? rx : img.w;
-		y0 = ry < img.h ? ry : img.h;
-		x1 = (rx + rw <= img.w) ? (rx + rw) : img.w;
-		y1 = (ry + rh <= img.h) ? (ry + rh) : img.h;
-	}
-	else if (use_region_frac) {
+	if (use_region_frac) {
 		if (fx0 < 0.0) fx0 = 0.0;
 		if (fy0 < 0.0) fy0 = 0.0;
 		if (fx1 > 1.0) fx1 = 1.0;
@@ -515,19 +456,6 @@ int main(int argc, char **argv)
 		free(img.rgb);
 		return 1;
 	}
-
-	if (check_mean_rgb) {
-		double er = fabs(mean_r - (double)want_r);
-		double eg = fabs(mean_g - (double)want_g);
-		double eb = fabs(mean_b - (double)want_b);
-		if (er > (double)rgb_tol || eg > (double)rgb_tol || eb > (double)rgb_tol) {
-			fprintf(stderr, "pngcheck: mean RGB (%.1f,%.1f,%.1f) differs from (%d,%d,%d) tol=%d\n",
-			        mean_r, mean_g, mean_b, want_r, want_g, want_b, rgb_tol);
-			free(img.rgb);
-			return 1;
-		}
-	}
-
 	if (check_nonblank && nonblack_frac < min_nonblack_frac) {
 		fprintf(stderr, "pngcheck: PNG mostly blank/black (nonblack=%.4f < %.4f, mean=%.2f)\n",
 		        nonblack_frac, min_nonblack_frac, mean_luma);
@@ -550,64 +478,10 @@ int main(int argc, char **argv)
 		free(img.rgb);
 		return 1;
 	}
-	if (check_max_std && std_luma > max_std) {
-		fprintf(stderr, "pngcheck: luma stddev %.2f > %.2f\n", std_luma, max_std);
-		free(img.rgb);
-		return 1;
-	}
 	if (check_min_unique && unique_colors < min_unique) {
 		fprintf(stderr, "pngcheck: unique quantized colors %u < %u\n", unique_colors, min_unique);
 		free(img.rgb);
 		return 1;
-	}
-
-	if (check_checker) {
-		uint32_t step;
-		for (step = 1; step <= 4; ++step) {
-			uint32_t h_osc = 0, v_osc = 0;
-			uint32_t score;
-			if (x1 - x0 > 2 * step) {
-				for (y = y0; y < y1; ++y) {
-					for (x = x0; x + 2 * step < x1; ++x) {
-						double l0 = pixel_luma(img.rgb + ((size_t)y * img.w + x) * 3u);
-						double l1 = pixel_luma(img.rgb + ((size_t)y * img.w + x + step) * 3u);
-						double l2 = pixel_luma(img.rgb + ((size_t)y * img.w + x + 2 * step) * 3u);
-						double d0 = l1 - l0;
-						double d1 = l1 - l2;
-						if ((d0 >= min_checker_contrast && d1 >= min_checker_contrast) ||
-						    (d0 <= -min_checker_contrast && d1 <= -min_checker_contrast)) {
-							h_osc++;
-						}
-					}
-				}
-			}
-			if (y1 - y0 > 2 * step) {
-				for (y = y0; y + 2 * step < y1; ++y) {
-					for (x = x0; x < x1; ++x) {
-						double l0 = pixel_luma(img.rgb + ((size_t)y * img.w + x) * 3u);
-						double l1 = pixel_luma(img.rgb + ((size_t)(y + step) * img.w + x) * 3u);
-						double l2 = pixel_luma(img.rgb + ((size_t)(y + 2 * step) * img.w + x) * 3u);
-						double d0 = l1 - l0;
-						double d1 = l1 - l2;
-						if ((d0 >= min_checker_contrast && d1 >= min_checker_contrast) ||
-						    (d0 <= -min_checker_contrast && d1 <= -min_checker_contrast)) {
-							v_osc++;
-						}
-					}
-				}
-			}
-			score = h_osc < v_osc ? h_osc : v_osc;
-			if (score > best_checker) {
-				best_checker = score;
-				best_step = step;
-			}
-		}
-		if (best_checker < min_checker_edges) {
-			fprintf(stderr, "pngcheck: checker pattern missing (min(h,v)_osc=%u < %u, best_step=%u, contrast>=%.1f)\n",
-			        best_checker, min_checker_edges, best_step, min_checker_contrast);
-			free(img.rgb);
-			return 1;
-		}
 	}
 
 	if (diff_path) {
@@ -793,9 +667,6 @@ int main(int argc, char **argv)
 	       path, img.w, img.h, x0, y0, x1 - x0, y1 - y0, nonblack_frac, mean_luma, mean_r, mean_g, mean_b, std_luma, unique_colors);
 	if (check_rgb) {
 		printf(" rgb=(%d,%d,%d) max_err=%d", want_r, want_g, want_b, max_rgb_err);
-	}
-	if (check_checker) {
-		printf(" checker=%u(step=%u)", best_checker, best_step);
 	}
 	if (diff_path) {
 		printf(" diff=%.3f mae=%.4f psnr=%.2f corr=%.4f", diff_frac, mae, psnr, corr);

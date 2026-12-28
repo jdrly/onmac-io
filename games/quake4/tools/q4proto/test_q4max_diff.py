@@ -26,6 +26,7 @@ from tools.q4proto.q4max_diff import (
     IdRandom,
     SPAWNID_BITS,
     SanitizingRawCaptureProxy,
+    _AnalysisSession,
     analyze_ndmo85,
     analyze_q4pcap,
     build_entity_def_table,
@@ -349,10 +350,18 @@ class TestTagSyncedSnapshotDecoder(unittest.TestCase):
             relayed_tail_bits=8,
         )
         bases = {6: (100, 485), 7: (101, 485)}
-        res = decode_snapshot_tag_synced(snap, entity_bases=bases, server_demo=False, base_pvs=pvs)
+        res = decode_snapshot_tag_synced(snap, entity_bases=bases, server_demo=False, base_pvs=[0] * PVS_WORDS)
+        self.assertEqual(res["snapshot_pvs"], pvs)
         self.assertEqual([e["entity_num"] for e in res["entities"]], [6, 7])
         self.assertEqual(res["entities"][0]["state_bits"], true_state_bits)
         self.assertEqual(res["entities"][1]["state_bits"], 180)
+
+    def test_tagless_short_and_routed_server_snapshots(self) -> None:
+        for payload in (b"\0\0abc", bytes.fromhex("0a00 0800 0000 0300 09000000")):
+            session = _AnalysisSession("demo", "", True, None, None, 12)
+            session.process_snapshot(1, payload)
+            self.assertEqual(session.snapshots_tagless, 1, session.failure_samples)
+            self.assertEqual(session.snapshots_failed, 0)
 
     def test_corrupted_unreliable_tag_raises(self) -> None:
         snap, _ = _build_tagged_game_snapshot(
@@ -376,7 +385,8 @@ class TestTagSyncedSnapshotDecoder(unittest.TestCase):
             gamestate_bits=32,
             relayed_tail_bits=8,
         )
-        res = decode_snapshot_tag_synced(snap, entity_bases=bases, server_demo=False, base_pvs=pvs)
+        res = decode_snapshot_tag_synced(snap, entity_bases=bases, server_demo=False, base_pvs=[0] * PVS_WORDS)
+        self.assertEqual(res["snapshot_pvs"], pvs)
         self.assertEqual(res["entity_count"], 1100)
         self.assertEqual(res["entities"][0]["entity_num"], 0)
         self.assertEqual(res["entities"][-1]["entity_num"], 1099)
@@ -593,6 +603,23 @@ class TestDemoAnalysisAndDiff(unittest.TestCase):
 
 
 class TestSanitizingCaptureAndPaks(unittest.TestCase):
+    def test_raw_capture_preserves_only_server_channel_errors(self) -> None:
+        bad = struct.pack("<HIh", 1, 2, -1)
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = Path(tmp) / "errors.q4pcap"
+            proxy = SanitizingRawCaptureProxy("127.0.0.1", 0, "127.0.0.1", 1, capture)
+            try:
+                proxy._emit("s2c", bad)
+                proxy._emit("c2s", bad)
+                proxy._emit("s2c", b"\xff\xffconnect\0")
+            finally:
+                proxy.close()
+            server, client, oob = map(json.loads, capture.read_text().splitlines())
+            self.assertEqual(server["raw_hex"], bad.hex())
+            self.assertNotIn("raw_hex", client)
+            self.assertNotIn("raw_hex", oob)
+            self.assertEqual(analyze_q4pcap(capture)["metadata"]["packet_errors"], 1)
+
     def test_sanitizing_raw_capture_proxy_and_analyze_q4pcap(self) -> None:
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         server_sock.bind(("127.0.0.1", 0))

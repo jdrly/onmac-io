@@ -94,7 +94,7 @@ CLIENT_SLOTS = ClientSlots(os.cpu_count() or 1)
 
 
 def run_concurrently(tasks: list[Callable[[], None]]) -> None:
-    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+    with ThreadPoolExecutor(max_workers=min(len(tasks), CLIENT_SLOTS.total)) as pool:
         futures = [pool.submit(task) for task in tasks]
     errors = [error for error in (future.exception() for future in futures) if error is not None]
     for error in errors[1:]:
@@ -959,7 +959,14 @@ def scenario_4_pure_disk_gamepak_and_rejections(
     assert s4_summary["reliables"].get("c2s:DISCONNECT", 0) >= 1, f"expected c2s:DISCONNECT on disconnect: {s4_summary}"
     assert s4_summary["unreliables"].get("c2s:USERCMD", 0) >= 1, f"expected c2s:USERCMD on s4-base: {s4_summary}"
 
-    srv_nodll = MockServer285(
+    class WrongPortServer(MockServer285):
+        def _handle_oob(self, data: bytes, addr: tuple[str, int]) -> None:
+            if decode_oob(data)["command"].lower() == "connect":
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as peer:
+                    peer.sendto(build_oob("authrequired"), addr)
+            super()._handle_oob(data, addr)
+
+    srv_nodll = WrongPortServer(
         fs_game="",
         pure=True,
         expected_decl_checksum=expected_decl,
@@ -985,6 +992,7 @@ def scenario_4_pure_disk_gamepak_and_rejections(
             lambda _t: "MessageBox: Missing Mod Game Pak - " in read_console(save_nodll),
             timeout_secs=20.0,
         )
+        assert "requested authorization" not in log_nodll, "accepted authrequired from a different port"
         assert "requires OS-0 Windows game pak 0x12345678" in log_nodll, f"missing PURE_NODLL log:\n{log_nodll[-2000:]}"
         assert "0x12345678" in log_nodll.split("MessageBox: Missing Mod Game Pak - ", 1)[1], (
             f"PURE_NODLL MessageBox missing game pak checksum:\n{log_nodll[-2000:]}"
@@ -998,6 +1006,7 @@ def scenario_4_pure_disk_gamepak_and_rejections(
 
     srv_missing = MockServer285(
         fs_game="",
+        auth_delay_ms=500,
         pure=True,
         expected_decl_checksum=expected_decl,
         pure_paks=[(c01, "q4base/pak001.pk4"), (0x0BADF00D, "q4base/pak999.pk4")],
@@ -1012,7 +1021,10 @@ def scenario_4_pure_disk_gamepak_and_rejections(
             base_dir,
             save_missing,
             "e2e_s4_missing.cfg",
-            {"net_master0": "127.0.0.1:1", "net_retailMaster": "", "logFile": "2"},
+            {
+                "net_master0": "127.0.0.1:1", "net_retailMaster": "", "logFile": "2",
+                "net_LANServer": "1", "net_clientRetail285": "1", "fs_game": "q4mp",
+            },
         )
         _rc, log_missing = run_client_until(
             cmd_missing,
@@ -1022,6 +1034,9 @@ def scenario_4_pure_disk_gamepak_and_rejections(
             lambda _t: "MessageBox: Missing Required Files - " in read_console(save_missing),
             timeout_secs=20.0,
         )
+        assert log_missing.count("Reloading engine in retail285 mode") == 1, log_missing[-2000:]
+        assert "net_LANServer is set" in log_missing and "requested authorization" not in log_missing
+        assert "waiting for authorization (#str_107204)" not in log_missing
         assert "requires missing paks: q4base/pak999.pk4(0x0badf00d)" in log_missing, (
             f"missing PURE_MISSING log:\n{log_missing[-2000:]}"
         )
@@ -1424,7 +1439,7 @@ def scenario_7_runtime_tick_rates_90_and_240(
 
     sw_summary = summarize_q4pcap(cap_sw)
     assert sw_summary["errors"] == 0, f"s7-switch proxy errors: {sw_summary}"
-    assert '"si_fps" is:"240"' in log_sw, f"si_fps cvar did not accept 240:\n{log_sw[-2000:]}"
+    assert log_sw.count('"si_fps" is:"240"') >= 2, f"si_fps cvar did not accept 240:\n{log_sw[-2000:]}"
     assert '"si_fps" is:"30"' in log_sw, f"si_fps cvar did not clamp low value to 30:\n{log_sw[-2000:]}"
     assert "usercmd tick: 90 Hz (11 ms, si_fps=90, mode=integer-msec)" in log_sw, f"missing initial 90 Hz switch:\n{log_sw[-2000:]}"
     assert "usercmd tick: 250 Hz (4 ms, si_fps=240, mode=integer-msec)" in log_sw, f"missing SYNCEDCVARS 250 Hz switch:\n{log_sw[-2000:]}"
@@ -2765,6 +2780,35 @@ def scenario_12_retail285_auto_download(
             },
         )
 
+    @contextmanager
+    def running_server(server: MockServer285) -> Iterator[None]:
+        thread = start_mock_285_thread(server)
+        try:
+            yield
+        finally:
+            server.stop()
+            thread.join(timeout=2.0)
+            server.close()
+
+    def run_download_client(
+        save: Path, cfg: str, log_name: str, *, base: Path = base_dir,
+        extra: dict[str, str] | None = None, timeout: float = 30.0,
+    ) -> str:
+        cmd = build_client_cmd(client_bin, base, save, cfg, {
+            "net_master0": "127.0.0.1:1",
+            "net_retailMaster": "",
+            "net_clientDownload": "2",
+            "ui_retained": "1",
+            "com_nextGameModule": "game_mp",
+            **(extra or {}),
+        })
+        rc, log = run_client_until(
+            cmd, build_dir, make_client_env(deps_dir), tmp / log_name,
+            lambda _t: False, timeout_secs=timeout, expect_self_exit=True,
+        )
+        assert rc == 0, f"{cfg} exited {rc}:\n{log[-3000:]}"
+        return log
+
     def case_ok(http_hits: list[str], base_url: str) -> None:
         pure_list_6 = [(pak_checksums[dl_relpaths[0]], dl_relpaths[0]), (c01, "q4base/pak001.pk4")] + [
             (pak_checksums[rel], rel) for rel in dl_relpaths[1:]
@@ -2826,32 +2870,10 @@ def scenario_12_retail285_auto_download(
             assert not (save_ok / "q4base").exists() and not (save_ok / "q4max").exists(), (
                 "fresh save dir must not pre-create q4base/ or q4max/"
             )
-            cmd_ok = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_ok,
-                "s12_ok.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_autoJoin": "0",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                    "r_fullscreen": "1",
-                    "r_mode": "-2",
-                },
+            log_ok = run_download_client(
+                save_ok, "s12_ok.cfg", "s12-ok.log",
+                extra={"ui_autoJoin": "0", "r_fullscreen": "1", "r_mode": "-2"}, timeout=45.0,
             )
-            rc_ok, log_ok = run_client_until(
-                cmd_ok,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-ok.log",
-                lambda _t: False,
-                timeout_secs=45.0,
-                expect_self_exit=True,
-            )
-            assert rc_ok == 0, f"s12-ok exited {rc_ok}:\n{log_ok[-3000:]}"
             assert "Swept 1 stale staged download temp file" in log_ok, (
                 f"expected startup stale .q4dl-*.tmp sweep:\n{log_ok[:2000]}"
             )
@@ -2932,8 +2954,7 @@ def scenario_12_retail285_auto_download(
             download_table=dl_table_trunc,
             download_max_url_bytes=one_url_len + 12,
         )
-        t_trunc = start_mock_285_thread(srv_trunc)
-        try:
+        with running_server(srv_trunc):
             http_hits.clear()
             save_trunc = tmp / "s12-trunc-save"
             write_cfg(
@@ -2950,30 +2971,10 @@ def scenario_12_retail285_auto_download(
                     "quit",
                 ],
             )
-            cmd_trunc = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_trunc,
-                "s12_trunc.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_autoJoin": "0",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
+            log_t = run_download_client(
+                save_trunc, "s12_trunc.cfg", "s12-trunc.log",
+                extra={"ui_autoJoin": "0"}, timeout=45.0,
             )
-            rc_t, log_t = run_client_until(
-                cmd_trunc,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-trunc.log",
-                lambda _t: False,
-                timeout_secs=45.0,
-                expect_self_exit=True,
-            )
-            assert rc_t == 0, f"s12-trunc exited {rc_t}:\n{log_t[-3000:]}"
             assert "downloadInfo truncated" in log_t, f"expected truncation recovery log:\n{log_t[-3000:]}"
             assert "entered retail 2.85 game" in log_t, f"s12-trunc did not reach ENTERGAME:\n{log_t[-3000:]}"
             assert len(srv_trunc.download_requests) >= 3, (
@@ -2982,10 +2983,6 @@ def scenario_12_retail285_auto_download(
             assert sorted(http_hits) == sorted("/" + r for r in trunc_rels), (
                 f"unexpected HTTP hits after truncation recovery: {http_hits}"
             )
-        finally:
-            srv_trunc.stop()
-            t_trunc.join(timeout=2.0)
-            srv_trunc.close()
 
     def case_bad_hash(http_hits: list[str], base_url: str) -> None:
         srv_badhash = MockServer285(
@@ -3003,8 +3000,7 @@ def scenario_12_retail285_auto_download(
                 )
             },
         )
-        t_badhash = start_mock_285_thread(srv_badhash)
-        try:
+        with running_server(srv_badhash):
             save_bh = tmp / "s12-badhash-save"
             write_cfg(
                 save_bh,
@@ -3018,38 +3014,12 @@ def scenario_12_retail285_auto_download(
                     "quit",
                 ],
             )
-            cmd_bh = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_bh,
-                "s12_badhash.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_bh, log_bh = run_client_until(
-                cmd_bh,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-badhash.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_bh == 0, f"s12-badhash exited {rc_bh}:\n{log_bh[-2000:]}"
+            log_bh = run_download_client(save_bh, "s12_badhash.cfg", "s12-badhash.log")
             assert "checksum mismatch" in log_bh, f"expected checksum mismatch:\n{log_bh[-2000:]}"
             assert "MessageBox: Download Failed - " in log_bh, f"expected Download Failed MessageBox:\n{log_bh[-2000:]}"
             assert not (save_bh / "q4base" / "map_bad_hash.pk4").exists(), "bad checksum pak must not be committed"
             assert not list(save_bh.rglob("*.tmp")), "temp file must be deleted on checksum mismatch"
             assert '"fs_game" is:"baseoq4"' in log_bh, f"fs_game must restore after bad checksum:\n{log_bh[-2000:]}"
-        finally:
-            srv_badhash.stop()
-            t_badhash.join(timeout=2.0)
-            srv_badhash.close()
 
     def case_traversal(http_hits: list[str], base_url: str) -> None:
         trav_ck = pak_checksums[dl_relpaths[1]]
@@ -3064,8 +3034,7 @@ def scenario_12_retail285_auto_download(
                 trav_ck: ("../evil.pk4", f"{base_url}/q4base/map_autodl_1.pk4", len(pak_bytes[dl_relpaths[1]]))
             },
         )
-        t_trav = start_mock_285_thread(srv_trav)
-        try:
+        with running_server(srv_trav):
             http_hits.clear()
             save_tr = tmp / "s12-trav-save"
             write_cfg(
@@ -3080,29 +3049,7 @@ def scenario_12_retail285_auto_download(
                     "quit",
                 ],
             )
-            cmd_tr = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_tr,
-                "s12_trav.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_tr, log_tr = run_client_until(
-                cmd_tr,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-trav.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_tr == 0, f"s12-trav exited {rc_tr}:\n{log_tr[-2000:]}"
+            log_tr = run_download_client(save_tr, "s12_trav.cfg", "s12-trav.log")
             assert "unsafe or mismatched download path '../evil.pk4'" in log_tr, (
                 f"expected path-traversal rejection:\n{log_tr[-2000:]}"
             )
@@ -3110,65 +3057,6 @@ def scenario_12_retail285_auto_download(
             assert len(http_hits) == 0, f"client must not issue HTTP GET on unsafe path: {http_hits}"
             assert not (save_tr.parent / "evil.pk4").exists(), "traversal target must never exist"
             assert '"fs_game" is:"baseoq4"' in log_tr, f"fs_game must restore after traversal rejection:\n{log_tr[-2000:]}"
-        finally:
-            srv_trav.stop()
-            t_trav.join(timeout=2.0)
-            srv_trav.close()
-
-    def case_protected_baseoq4(http_hits: list[str], base_url: str) -> None:
-        srv_prot = MockServer285(
-            fs_game="q4max",
-            pure=True,
-            expected_decl_checksum=expected_decl,
-            pure_paks=[(c01, "q4base/pak001.pk4"), (0x0BAD7777, "baseoq4/pak9.pk4")],
-            game_paks_by_os={0: [gp_q4max]},
-            download_mode="list",
-            download_table={0x0BAD7777: ("baseoq4/pak9.pk4", f"{base_url}/q4base/map_autodl_1.pk4", 64)},
-        )
-        t_prot = start_mock_285_thread(srv_prot)
-        try:
-            save_pr = tmp / "s12-prot-save"
-            write_cfg(
-                save_pr,
-                "s12_prot.cfg",
-                [
-                    f"connect 127.0.0.1:{srv_prot.address[1]}",
-                    "waitMsec 2000",
-                    "wait 10",
-                    "quit",
-                ],
-            )
-            cmd_pr = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_pr,
-                "s12_prot.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_pr, log_pr = run_client_until(
-                cmd_pr,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-prot.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_pr == 0, f"s12-prot exited {rc_pr}:\n{log_pr[-2000:]}"
-            assert "refusing auto-download for unsafe or protected pak 'baseoq4/pak9.pk4'" in log_pr, (
-                f"expected protected baseoq4 refusal:\n{log_pr[-2000:]}"
-            )
-            assert len(srv_prot.download_requests) == 0, "must not send downloadRequest for baseoq4 pak"
-        finally:
-            srv_prot.stop()
-            t_prot.join(timeout=2.0)
-            srv_prot.close()
 
     def case_redirect(http_hits: list[str], base_url: str) -> None:
         srv_redir = MockServer285(
@@ -3182,8 +3070,7 @@ def scenario_12_retail285_auto_download(
                 redir_ck: ("q4base/map_autodl_1.pk4", f"{base_url}/q4base/map_redir.pk4", len(pak_bytes[dl_relpaths[1]]))
             },
         )
-        t_redir = start_mock_285_thread(srv_redir)
-        try:
+        with running_server(srv_redir):
             http_hits.clear()
             save_rd = tmp / "s12-redir-save"
             write_cfg(
@@ -3197,38 +3084,12 @@ def scenario_12_retail285_auto_download(
                     "quit",
                 ],
             )
-            cmd_rd = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_rd,
-                "s12_redir.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_rd, log_rd = run_client_until(
-                cmd_rd,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-redir.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_rd == 0, f"s12-redir exited {rc_rd}:\n{log_rd[-2000:]}"
+            log_rd = run_download_client(save_rd, "s12_redir.cfg", "s12-redir.log")
             assert "HTTP 302" in log_rd, f"expected HTTP 302 refusal:\n{log_rd[-2000:]}"
             assert "MessageBox: Download Failed - " in log_rd, f"expected Download Failed MessageBox:\n{log_rd[-2000:]}"
             assert http_hits == ["/q4base/map_redir.pk4"], f"must not follow redirect: {http_hits}"
             assert not (save_rd / "q4base" / "map_autodl_1.pk4").exists()
             assert not list(save_rd.rglob("*.tmp"))
-        finally:
-            srv_redir.stop()
-            t_redir.join(timeout=2.0)
-            srv_redir.close()
 
     def case_pak_no(http_hits: list[str], base_url: str) -> None:
         srv_pakno = MockServer285(
@@ -3240,45 +3101,18 @@ def scenario_12_retail285_auto_download(
             download_mode="list",
             download_table={},
         )
-        t_pakno = start_mock_285_thread(srv_pakno)
-        try:
+        with running_server(srv_pakno):
             save_pn = tmp / "s12-pakno-save"
             write_cfg(
                 save_pn,
                 "s12_pakno.cfg",
                 [f"connect 127.0.0.1:{srv_pakno.address[1]}", "waitMsec 2000", "wait 10", "fs_game", "quit"],
             )
-            cmd_pn = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_pn,
-                "s12_pakno.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_pn, log_pn = run_client_until(
-                cmd_pn,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-pakno.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_pn == 0, f"s12-pakno exited {rc_pn}:\n{log_pn[-2000:]}"
+            log_pn = run_download_client(save_pn, "s12_pakno.cfg", "s12-pakno.log")
             assert "MessageBox: Missing Required Files - " in log_pn and "does not offer" in log_pn, (
                 f"expected SERVER_PAK_NO MessageBox:\n{log_pn[-2000:]}"
             )
             assert '"fs_game" is:"baseoq4"' in log_pn
-        finally:
-            srv_pakno.stop()
-            t_pakno.join(timeout=2.0)
-            srv_pakno.close()
 
     def case_symlink_dir(http_hits: list[str], base_url: str) -> None:
         srv_sym = MockServer285(
@@ -3292,8 +3126,7 @@ def scenario_12_retail285_auto_download(
                 redir_ck: ("q4base/map_autodl_1.pk4", f"{base_url}/q4base/map_autodl_1.pk4", len(pak_bytes[dl_relpaths[1]]))
             },
         )
-        t_sym = start_mock_285_thread(srv_sym)
-        try:
+        with running_server(srv_sym):
             http_hits.clear()
             save_sym = tmp / "s12-sym-save"
             sym_escape = tmp / "s12-sym-escape"
@@ -3305,29 +3138,7 @@ def scenario_12_retail285_auto_download(
                 "s12_sym.cfg",
                 [f"connect 127.0.0.1:{srv_sym.address[1]}", "waitMsec 2000", "waitMsec 1000", "wait 10", "quit"],
             )
-            cmd_sym = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_sym,
-                "s12_sym.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_sym, log_sym = run_client_until(
-                cmd_sym,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-sym.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_sym == 0, f"s12-sym exited {rc_sym}:\n{log_sym[-2000:]}"
+            log_sym = run_download_client(save_sym, "s12_sym.cfg", "s12-sym.log")
             assert "refusing non-directory or symlink target" in log_sym, (
                 f"expected symlink refusal:\n{log_sym[-2000:]}"
             )
@@ -3335,10 +3146,6 @@ def scenario_12_retail285_auto_download(
             assert not list(sym_escape.glob("*.pk4")) and not list(sym_escape.glob("*.tmp")), (
                 f"no pk4 or tmp may be written through symlink: {list(sym_escape.iterdir())}"
             )
-        finally:
-            srv_sym.stop()
-            t_sym.join(timeout=2.0)
-            srv_sym.close()
 
     def case_unsolicited_game_pak(http_hits: list[str], base_url: str) -> None:
         srv_unsol = MockServer285(
@@ -3353,8 +3160,7 @@ def scenario_12_retail285_auto_download(
             },
             download_unsolicited_game_pak=("q4max/zz-q4max-game-082.pk4", f"{base_url}/q4base/map_autodl_1.pk4", 64),
         )
-        t_unsol = start_mock_285_thread(srv_unsol)
-        try:
+        with running_server(srv_unsol):
             http_hits.clear()
             save_un = tmp / "s12-unsol-save"
             write_cfg(
@@ -3362,35 +3168,9 @@ def scenario_12_retail285_auto_download(
                 "s12_unsol.cfg",
                 [f"connect 127.0.0.1:{srv_unsol.address[1]}", "waitMsec 2000", "wait 10", "quit"],
             )
-            cmd_un = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_un,
-                "s12_unsol.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_un, log_un = run_client_until(
-                cmd_un,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-unsol.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_un == 0, f"s12-unsol exited {rc_un}:\n{log_un[-2000:]}"
+            log_un = run_download_client(save_un, "s12_unsol.cfg", "s12-unsol.log")
             assert "unsolicited game-code pak" in log_un, f"expected unsolicited game-pak refusal:\n{log_un[-2000:]}"
             assert len(http_hits) == 0
-        finally:
-            srv_unsol.stop()
-            t_unsol.join(timeout=2.0)
-            srv_unsol.close()
 
     def case_symlink_root(http_hits: list[str], base_url: str) -> None:
         srv_symroot = MockServer285(
@@ -3404,8 +3184,7 @@ def scenario_12_retail285_auto_download(
                 redir_ck: ("q4base/map_autodl_1.pk4", f"{base_url}/q4base/map_autodl_1.pk4", len(pak_bytes[dl_relpaths[1]]))
             },
         )
-        t_symroot = start_mock_285_thread(srv_symroot)
-        try:
+        with running_server(srv_symroot):
             http_hits.clear()
             symroot_real = tmp / "s12-symroot-real"
             symroot_real.mkdir(parents=True, exist_ok=True)
@@ -3417,38 +3196,12 @@ def scenario_12_retail285_auto_download(
                 [f"connect 127.0.0.1:{srv_symroot.address[1]}", "waitMsec 2000", "waitMsec 1000", "wait 10", "quit"],
                 subdirs=("baseoq4",),
             )
-            cmd_symroot = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_symroot,
-                "s12_symroot.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
-            )
-            rc_sr, log_sr = run_client_until(
-                cmd_symroot,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-symroot.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_sr == 0, f"s12-symroot exited {rc_sr}:\n{log_sr[-2000:]}"
+            log_sr = run_download_client(save_symroot, "s12_symroot.cfg", "s12-symroot.log")
             assert "refusing non-directory or symlink target" in log_sr, (
                 f"expected symlink saveRoot refusal:\n{log_sr[-2000:]}"
             )
             assert len(http_hits) == 0, f"client must not HTTP GET into symlinked saveRoot: {http_hits}"
             assert not (symroot_real / "q4base").exists(), "must not create q4base inside symlinked saveRoot"
-        finally:
-            srv_symroot.stop()
-            t_symroot.join(timeout=2.0)
-            srv_symroot.close()
 
     def case_spoofed_endpoint(http_hits: list[str], base_url: str) -> None:
         srv_spoof = MockServer285(
@@ -3475,8 +3228,7 @@ def scenario_12_retail285_auto_download(
             },
             download_spoof_url=f"{base_url}/q4base/evil_spoof.pk4",
         )
-        t_spoof = start_mock_285_thread(srv_spoof)
-        try:
+        with running_server(srv_spoof):
             http_hits.clear()
             save_sp = tmp / "s12-spoof-save"
             write_cfg(
@@ -3494,32 +3246,10 @@ def scenario_12_retail285_auto_download(
                 subdirs=("baseoq4",),
             )
             assert not (save_sp / "q4base").exists()
-            cmd_sp = build_client_cmd(
-                client_bin,
-                base_dir,
-                save_sp,
-                "s12_spoof.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_autoJoin": "0",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                    "r_fullscreen": "1",
-                    "r_mode": "-2",
-                },
+            log_sp = run_download_client(
+                save_sp, "s12_spoof.cfg", "s12-spoof.log",
+                extra={"ui_autoJoin": "0", "r_fullscreen": "1", "r_mode": "-2"}, timeout=45.0,
             )
-            rc_sp, log_sp = run_client_until(
-                cmd_sp,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-spoof.log",
-                lambda _t: False,
-                timeout_secs=45.0,
-                expect_self_exit=True,
-            )
-            assert rc_sp == 0, f"s12-spoof exited {rc_sp}:\n{log_sp[-2000:]}"
             assert (
                 "got game control message 'downloadInfo' from bad source:" in log_sp
                 or "ignoring retail 2.85 downloadInfo from unexpected endpoint" in log_sp
@@ -3534,15 +3264,10 @@ def scenario_12_retail285_auto_download(
             assert sp_reloads == 3 and sp_reused == sp_reloads and sp_fs_skipped == sp_reloads, (
                 f"expected 3/3 preserved fullscreen reloads in s12-spoof, got {sp_reused}/{sp_fs_skipped}/{sp_reloads}"
             )
-        finally:
-            srv_spoof.stop()
-            t_spoof.join(timeout=2.0)
-            srv_spoof.close()
 
     def case_dlcache_collision(http_hits: list[str], base_url: str) -> None:
         srv_collide = make_collide_server(base_url)
-        t_collide = start_mock_285_thread(srv_collide)
-        try:
+        with running_server(srv_collide):
             http_hits.clear()
             save_col = tmp / "s12-collide-save"
             stale_dlcache_dir = save_col / "q4base" / "dlcache"
@@ -3573,30 +3298,10 @@ def scenario_12_retail285_auto_download(
                 ],
                 subdirs=("baseoq4",),
             )
-            cmd_col1 = build_client_cmd(
-                client_bin,
-                base_collide,
-                save_col,
-                "s12_collide_1.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_autoJoin": "0",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
+            log_c1 = run_download_client(
+                save_col, "s12_collide_1.cfg", "s12-collide-1.log",
+                base=base_collide, extra={"ui_autoJoin": "0"}, timeout=45.0,
             )
-            rc_c1, log_c1 = run_client_until(
-                cmd_col1,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-collide-1.log",
-                lambda _t: False,
-                timeout_secs=45.0,
-                expect_self_exit=True,
-            )
-            assert rc_c1 == 0, f"s12-collide-1 exited {rc_c1}:\n{log_c1[-3000:]}"
             assert not stale_dlcache_tmp.exists(), "stale dlcache .q4dl-*.tmp must be swept at startup"
             assert "collides with an existing local file; will cache in dlcache" in log_c1, (
                 f"expected colliding-pak dlcache notice:\n{log_c1[-3000:]}"
@@ -3654,30 +3359,10 @@ def scenario_12_retail285_auto_download(
                 ],
                 subdirs=("baseoq4",),
             )
-            cmd_col2 = build_client_cmd(
-                client_bin,
-                base_collide,
-                save_col,
-                "s12_collide_2.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_autoJoin": "0",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
+            log_c2 = run_download_client(
+                save_col, "s12_collide_2.cfg", "s12-collide-2.log",
+                base=base_collide, extra={"ui_autoJoin": "0"}, timeout=45.0,
             )
-            rc_c2, log_c2 = run_client_until(
-                cmd_col2,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-collide-2.log",
-                lambda _t: False,
-                timeout_secs=45.0,
-                expect_self_exit=True,
-            )
-            assert rc_c2 == 0, f"s12-collide-2 exited {rc_c2}:\n{log_c2[-3000:]}"
             assert "Staged dormant dlcache pk4" in log_c2 and dlcache_expected_name in log_c2, (
                 f"expected dormant dlcache staging on fresh client launch:\n{log_c2[-3000:]}"
             )
@@ -3827,15 +3512,10 @@ def scenario_12_retail285_auto_download(
                     pass
                 t_oq4.join(timeout=2.0)
 
-        finally:
-            srv_collide.stop()
-            t_collide.join(timeout=2.0)
-            srv_collide.close()
 
     def case_dlcache_symlink(http_hits: list[str], base_url: str) -> None:
         srv_collide = make_collide_server(base_url)
-        t_collide = start_mock_285_thread(srv_collide)
-        try:
+        with running_server(srv_collide):
             save_dl_sym = tmp / "s12-dlsym-save"
             dl_sym_escape = tmp / "s12-dlsym-escape"
             dl_sym_escape.mkdir(parents=True, exist_ok=True)
@@ -3847,38 +3527,15 @@ def scenario_12_retail285_auto_download(
                 [f"connect 127.0.0.1:{srv_collide.address[1]}", "waitMsec 2000", "waitMsec 1000", "wait 10", "quit"],
                 subdirs=("baseoq4",),
             )
-            cmd_dlsym = build_client_cmd(
-                client_bin,
-                base_collide,
-                save_dl_sym,
-                "s12_dlsym.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
+            log_dlsym = run_download_client(
+                save_dl_sym, "s12_dlsym.cfg", "s12-dlsym.log",
+                base=base_collide,
             )
-            rc_dlsym, log_dlsym = run_client_until(
-                cmd_dlsym,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / "s12-dlsym.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_dlsym == 0, f"s12-dlsym exited {rc_dlsym}:\n{log_dlsym[-2000:]}"
             assert "refusing non-directory or symlink target" in log_dlsym, (
                 f"expected dlcache symlink refusal:\n{log_dlsym[-2000:]}"
             )
             assert http_hits == [], f"must not HTTP GET into symlinked dlcache: {http_hits}"
             assert not list(dl_sym_escape.iterdir()), "nothing may be written through symlinked dlcache"
-        finally:
-            srv_collide.stop()
-            t_collide.join(timeout=2.0)
-            srv_collide.close()
 
     def case_protected_collision(prot_rel: str, prot_ck: int, http_hits: list[str], base_url: str) -> None:
         srv_prot_col = MockServer285(
@@ -3890,8 +3547,7 @@ def scenario_12_retail285_auto_download(
             download_mode="list",
             download_table={prot_ck: (prot_rel, f"{base_url}/q4base/xtrafe.pk4", len(srv_xtrafe_bytes))},
         )
-        t_prot_col = start_mock_285_thread(srv_prot_col)
-        try:
+        with running_server(srv_prot_col):
             http_hits.clear()
             tag = prot_rel.replace("/", "_").replace(".", "_")
             save_pc = tmp / f"s12-prot-{tag}-save"
@@ -3901,39 +3557,16 @@ def scenario_12_retail285_auto_download(
                 [f"connect 127.0.0.1:{srv_prot_col.address[1]}", "waitMsec 2000", "wait 10", "quit"],
                 subdirs=("baseoq4",),
             )
-            cmd_pc = build_client_cmd(
-                client_bin,
-                base_collide,
-                save_pc,
-                f"s12_{tag}.cfg",
-                {
-                    "net_master0": "127.0.0.1:1",
-                    "net_retailMaster": "",
-                    "net_clientDownload": "2",
-                    "ui_retained": "1",
-                    "com_nextGameModule": "game_mp",
-                },
+            log_pc = run_download_client(
+                save_pc, f"s12_{tag}.cfg", f"s12-prot-{tag}.log",
+                base=base_collide,
             )
-            rc_pc, log_pc = run_client_until(
-                cmd_pc,
-                build_dir,
-                make_client_env(deps_dir),
-                tmp / f"s12-prot-{tag}.log",
-                lambda _t: False,
-                timeout_secs=30.0,
-                expect_self_exit=True,
-            )
-            assert rc_pc == 0, f"s12-prot-{tag} exited {rc_pc}:\n{log_pc[-2000:]}"
             assert f"refusing auto-download for unsafe or protected pak '{prot_rel}'" in log_pc, (
                 f"expected protected refusal for {prot_rel}:\n{log_pc[-2000:]}"
             )
             assert len(srv_prot_col.download_requests) == 0, f"must not request protected {prot_rel}"
             assert http_hits == [], f"must not HTTP GET protected {prot_rel}"
             assert not (save_pc / "q4base" / "dlcache").exists(), f"must not create dlcache for protected {prot_rel}"
-        finally:
-            srv_prot_col.stop()
-            t_prot_col.join(timeout=2.0)
-            srv_prot_col.close()
 
     cases = [
         case_dlcache_collision,
@@ -3942,7 +3575,7 @@ def scenario_12_retail285_auto_download(
         case_spoofed_endpoint,
         case_bad_hash,
         case_traversal,
-        case_protected_baseoq4,
+        partial(case_protected_collision, "baseoq4/pak9.pk4", 0x0BAD7777),
         case_redirect,
         case_pak_no,
         case_symlink_dir,
