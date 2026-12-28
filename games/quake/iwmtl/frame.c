@@ -151,7 +151,11 @@ uint32_t IW_Buffer(iw_resource type, size_t size, const void *data)
 
 uint32_t IW_MapBuffer(iw_resource type, size_t size, void **contents)
 {
-    return static_buffer(type, size, NULL, (byte **)contents);
+    byte *mapped = NULL;
+    uint32_t handle = static_buffer(type, contents ? size : 0, NULL, &mapped);
+    if (handle)
+        *contents = mapped;
+    return handle;
 }
 
 static qboolean valid_layers(iw_resource type, int width, int height, int layers)

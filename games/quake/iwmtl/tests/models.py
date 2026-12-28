@@ -571,7 +571,8 @@ def check(shot, text, view, actors, look, before, calls, unseen, fog, grid, leas
 
 
 def check_bones(shot, text, view, actors, look, before, shown):
-    name, lines = text.split()[1], []
+    name, lines, look = text.split()[1], [], copy(look)
+    look.enhanced = True
     times = [states[index].get("drawn", states[index]["time"]) for index in before] + [shot["drawn"]]
     for actor in actors:
         model = choose(actor.name, look)
@@ -583,6 +584,8 @@ def check_bones(shot, text, view, actors, look, before, shown):
         spots = [mixed(poses[first][at][0], poses[second][at][0], blend) for at in range(len(joints))]
         spots = [tuple(actor.origin[axis] + actor.scale * (axes[0][axis] * x - axes[1][axis] * y + axes[2][axis] * z) for axis in range(3)) for x, y, z in spots]
         lines += [(spots[parent], spots[at]) for at, (_, parent, *_) in enumerate(joints) if parent >= 0 and joints[parent][1] >= 0]
+    if not lines:
+        sys.exit(f"{name}: no bones to look for")
     actual = read(base / name, shot)
     if not actual:
         bones = [point[:3] for size, points in shot["points"] if not size for point in points if point[3:] == [255, 0, 255, 255]]
@@ -885,7 +888,7 @@ step("r_showskel 1")
 show_bones("shown", True)
 step("r_enhancedmodels 0")
 look.enhanced = False
-show_bones("no_bones", True)
+show_bones("no_bones", False)
 step("r_enhancedmodels 1; r_showskel 0")
 look.enhanced = True
 show_bones("hidden", False)
