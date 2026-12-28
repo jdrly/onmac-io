@@ -1,6 +1,7 @@
 #!/bin/bash
 job_dir=${RUNNER_TEMP:?}/jobs
 job_limit=${CI_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+(( job_limit > 0 )) || job_limit=1
 job_names=()
 job_pids=()
 

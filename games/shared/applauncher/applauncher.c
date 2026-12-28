@@ -54,7 +54,7 @@ static void make_folders(const char *path)
 {
     char copy[PATH_MAX], *p;
 
-    if (strlen(path) >= sizeof(copy)) return;
+    if (!*path || strlen(path) >= sizeof(copy)) return;
     strcpy(copy, path);
     for (p = copy + 1; *p; p++)
         if (*p == '/')
@@ -502,6 +502,7 @@ int main(int argc, char **argv)
         strcpy(binary, window);
         setenv("APPLAUNCHER_EXECUTABLE", self, 1);
     }
+    else unsetenv("APPLAUNCHER_EXECUTABLE");
     if (!binary[0]) fail("launcher.conf names no binary (run)", conf);
 
     for (i = 1; i < argc; i++)

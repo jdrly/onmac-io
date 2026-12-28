@@ -86,7 +86,7 @@ TAG_PREFIX=""
 source "$ROOT/scripts/release/$GAME.zsh"
 TAG_PREFIX="${TAG_PREFIX:-v}"
 source "$SHARED/scripts/sparkle.zsh"
-for name in REPO APP_NAME BUNDLE_ID APP_VERSION FEED_URL NOTES; do
+for name in REPO APP_NAME BUNDLE_ID APP_VERSION MACOS_MIN FEED_URL NOTES; do
   [[ -n "${(P)name:-}" ]] || fail "scripts/release/$GAME.zsh does not say $name"
 done
 for name in release_build release_commit release_macho release_check; do
@@ -138,7 +138,7 @@ if [[ "$MODE" == build ]]; then
   exit 0
 fi
 
-[[ -d "$SRC" ]] || fail "no $SRC: scripts/release-native.zsh $GAME build"
+[[ -d "$SRC" ]] || fail "no $SRC: ../shared/scripts/release-native.zsh $GAME build"
 plist="$SRC/Contents/Info.plist"
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$plist")
 [[ "$VERSION" == "$APP_VERSION" ]] || fail "the built app is $VERSION and scripts/release/$GAME.zsh says $APP_VERSION: build again"

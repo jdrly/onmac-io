@@ -3,19 +3,28 @@ SPARKLE_URL=https://github.com/sparkle-project/Sparkle/releases/download/$SPARKL
 SPARKLE_SHA256=c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c
 
 sparkle_dir() {
-  local cache=$1 dir="$1/sparkle-$SPARKLE_VERSION" archive="${SPARKLE_ARCHIVE:-$1/Sparkle-$SPARKLE_VERSION.tar.xz}" sum
-  if [[ ! -d "$dir/Sparkle.framework" ]]; then
+  local cache=$1 dir="$1/sparkle-$SPARKLE_VERSION" archive="${SPARKLE_ARCHIVE:-$1/Sparkle-$SPARKLE_VERSION.tar.xz}" own="" fetched="" sum
+  if [[ ! -d "$dir/Sparkle.framework" || ! -f "$dir/LICENSE" ]]; then
     mkdir -p "$cache"
-    if [[ ! -f "$archive" ]]; then
-      print -u2 -r -- "downloading Sparkle $SPARKLE_VERSION"
-      curl -fsSL --retry 3 -o "$archive.part" "$SPARKLE_URL" || { print -u2 -r -- "Sparkle does not download from $SPARKLE_URL"; return 1; }
-      mv -f "$archive.part" "$archive"
-    fi
-    if command -v sha256sum >/dev/null 2>&1; then sum=$(sha256sum "$archive" | cut -d' ' -f1); else sum=$(shasum -a 256 "$archive" | cut -d' ' -f1); fi
-    [[ "$sum" == "$SPARKLE_SHA256" ]] || { print -u2 -r -- "Sparkle's archive is not the pinned one: $archive"; return 1; }
-    rm -rf "$dir.part"; mkdir -p "$dir.part"
-    tar -xJf "$archive" -C "$dir.part" || { rm -rf "$dir.part"; print -u2 -r -- "Sparkle's archive does not unpack"; return 1; }
-    rm -rf "$dir"; mv "$dir.part" "$dir"
+    own=$(mktemp -d "$cache/.sparkle.XXXXXX") || return 1
+    {
+      if [[ ! -f "$archive" ]]; then
+        [[ -z "${SPARKLE_ARCHIVE:-}" ]] || { print -u2 -r -- "SPARKLE_ARCHIVE is not a file: $archive"; return 1; }
+        print -u2 -r -- "downloading Sparkle $SPARKLE_VERSION"
+        fetched="$own/archive"
+        curl -fsSL --retry 3 -o "$fetched" "$SPARKLE_URL" || { print -u2 -r -- "Sparkle does not download from $SPARKLE_URL"; return 1; }
+      fi
+      if command -v sha256sum >/dev/null 2>&1; then sum=$(sha256sum "${fetched:-$archive}" | cut -d' ' -f1); else sum=$(shasum -a 256 "${fetched:-$archive}" | cut -d' ' -f1); fi
+      [[ "$sum" == "$SPARKLE_SHA256" ]] || { print -u2 -r -- "Sparkle's archive is not the pinned one: ${${fetched:+$SPARKLE_URL}:-$archive}"; return 1; }
+      mkdir "$own/unpacked"
+      tar -xJf "${fetched:-$archive}" -C "$own/unpacked" || { print -u2 -r -- "Sparkle's archive does not unpack"; return 1; }
+      [[ -z "$fetched" ]] || mv -f "$fetched" "$archive"
+      if [[ ! -d "$dir/Sparkle.framework" || ! -f "$dir/LICENSE" ]]; then
+        [[ ! -e "$dir" ]] || mv "$dir" "$own/broken" 2>/dev/null || true
+        mv "$own/unpacked" "$dir"
+        rm -rf "$dir/unpacked"
+      fi
+    } always { rm -rf "$own"; }
   fi
   [[ -d "$dir/Sparkle.framework" && -f "$dir/LICENSE" ]] || { print -u2 -r -- "$dir is not Sparkle's archive"; return 1; }
   print -r -- "$dir"

@@ -2,12 +2,12 @@
 set -uo pipefail
 app="${1:?usage: check-bundle.zsh <App.app> [release]}"
 mode="${2:-}"
-repo="${0:A:h:h:h}"
+repo="${0:A:h:h:h:h}"
 [[ -f "$app/Contents/Info.plist" ]] || { print -u2 "$app is not an app bundle"; exit 2; }
 found=0
 say() { print -r -- "$*"; found=1; }
 
-places=("$HOME/" "${repo:A}/")
+places=("$HOME/" "$repo/")
 [[ -z "${QL_WORK:-}" ]] || places+=("${QL_WORK:A}/")
 root=$(plutil -extract QOMTestRoot raw "$app/Contents/Info.plist" 2>/dev/null || true)
 plain=""

@@ -24,7 +24,7 @@ int main(int argc, char **argv)
     fclose(record);
     show(stdout, argv);
     fflush(stdout);
-    if (strcmp(strrchr(argv[0], '/'), "/window")) return 0;
+    if (strcmp(strrchr(argv[0], '/'), "/window")) return getenv("APPLAUNCHER_EXECUTABLE") ? 4 : 0;
     if (getenv("STAY")) return 0;
     assert(applauncher_is_window());
     if (getenv("STALE")) assert(!setenv("APPLAUNCHER_PROFILE", getenv("STALE"), 1));
@@ -43,7 +43,10 @@ int main(int argc, char **argv)
         strcpy(launcher, getenv("APPLAUNCHER_EXECUTABLE"));
         assert(!setenv("APPLAUNCHER_EXECUTABLE", "/missing/launcher", 1));
         assert(applauncher_play_profile(argv, pick) == -1 && errno == ENOENT);
-        assert(!getenv("APPLAUNCHER_PROFILE"));
+        assert(!getenv("APPLAUNCHER_PROFILE") && !getenv("APPLAUNCHER_PLAY"));
+        assert(!unsetenv("APPLAUNCHER_EXECUTABLE"));
+        errno = 0;
+        assert(applauncher_play(argv) == -1 && errno == ENOENT);
         assert(!setenv("APPLAUNCHER_EXECUTABLE", launcher, 1));
         pick = NULL;
     }
