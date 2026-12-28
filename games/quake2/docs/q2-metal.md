@@ -2,15 +2,13 @@
 
 Native Apple Silicon Metal renderer (`USE_METAL=1`) inside [Q2PRO](https://github.com/q2pro/q2pro) (pinned r3834 commit `601a8df8433b0c50dbbe37c0716c3793fff140a7`).
 
-The working `glmt` native Quake II track (`scripts/q2.zsh`, `patches/q2pro/`, `docs/games/q2.md`, `glmt/`, `work/q2/`) and the Quake Live Metal track (`renderermtl/`, `scripts/ql-metal.zsh`) remain completely untouched.
-
 ## Approved Architecture & Decisions
 
 1. **Renderer seam (`src/refresh/gl.h` -> `metal/q2m_gl.h`):** Q2PRO's own `GL_*` state and tesselator contract is preserved as plain C (`GLfloat`/`GLuint`/`GLint`/`GLsizei`/`GLenum`, `uint32_t` handles), with a 4-line `#if USE_METAL` include switch in `src/refresh/gl.h`. Zero OpenGL headers, zero `qgl*` functions, and zero `GL_<ENUM>` constants exist in `q2mtl/` or any `USE_METAL=1` code path.
 2. **File reuse tiers:**
    - **Tier A (byte-identical upstream `src/refresh/`):** `images.c`, `hq2x.c`, `world.c` (`images.h`, `jsmn.h`).
-   - **Tier B (upstream + `patches/q2pro-metal/0003-refresh-metal-hooks.patch`, 22 call sites wrapped in `#if USE_METAL ... #else ... #endif`):** `sky.c`, `draw.c`, `surf.c`, `models.c`.
-   - **Tier C (forked into `q2mtl/`, synced into `$Q2M_SRC/src/refresh/metal/` with `rsync --delete` + `.q2m-overlay-stamp`):** `q2m_state.c`, `q2m_tess.c`, `q2m_texture.c`, `q2m_main.c`, `q2m_mesh.c`. Each fork records its upstream file, pinned commit, and SHA-256 (verified by `scripts/check-q2m-forks.zsh`).
+   - **Tier B (upstream + `patches/q2pro-metal/0003-refresh-metal-hooks.patch`, 16 `USE_METAL` guards):** `sky.c`, `draw.c`, `surf.c`, `models.c`.
+   - **Tier C (forked into `q2mtl/`, synced into `$Q2M_SRC/src/refresh/metal/` with `rsync --delete`):** `q2m_state.c`, `q2m_tess.c`, `q2m_texture.c`, `q2m_main.c`, `q2m_mesh.c`. Each fork records its upstream file, pinned commit, and SHA-256 (verified by `scripts/check-q2m-forks.zsh`).
    - **Tier D (dropped, never compiled or included):** `qgl.c`, `shader.c`, `legacy.c`, `arbfp.h`, `qgl.h`, `debug.c`.
 3. **Record, then encode (`q2m_cmdlist.c`):** Draws (`q2m_cmd_t`, 64 bytes), uniforms (`glUniformBlock_t`, 384 bytes, `_Static_assert`-checked), and per-segment hoisted dynamic texture uploads (`q2m_tex_update`) record into a growing per-frame ring buffer (4 MB -> 32 MB, 4-byte vertex/index align, 256-byte uniform align), enabling one render encoder per pass segment (`FRAME`, `SCENE`, `SCENE_BLOOM`, `QUARTER_0`, `QUARTER_1`) and `MTLStorageModeMemoryless` depth/stencil on Apple Silicon.
 4. **Prebuilt MSL library (`q2pro.metallib`, zero runtime compilation):** All Q2PRO GLSL shaders are ported to MSL 3.1 (`q2mtl/shaders/q2m_common.h`, `q2m_world.metal`, `q2m_util.metal`) and compiled at build time via `xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror` + `xcrun -sdk macosx metallib`. `newLibraryWithSource` never appears anywhere in the codebase or binary.
@@ -71,28 +69,28 @@ CPU-only / non-constant bits in `GLS_SHADER_MASK`: `GLS_MESH_MD2` (16, selects `
 - **Core + Bloom/Post (`fog=0, bloom=1`):** 496 unique PSOs
 - **All tiers (`fog=1, bloom=1`):** 1,780 unique PSOs per sample count (3,560 checked across `samples ∈ {1, 4}` in `q2mshadercheck`)
 
-## Metal Device, Presenter & Lifecycle (Slice #3)
+## Metal Device, Presenter & Lifecycle
 
 - **Process-wide Metal core (`q2m_device.m`):** `MTLCreateSystemDefaultDevice()`, uncapped `[dev newCommandQueue]` (never `newCommandQueueWithMaxCommandBufferCount:`), prebuilt `q2pro.metallib` loader (`Q2M_METALLIB`, bundle `Contents/Resources/q2pro.metallib`, next to executable) with `q2m: metallib loaded ms=... cached=0|1` telemetry, and a process-wide PSO cache retained across `vid_restart`.
 - **`CAMetalLayer` & off-screen ring:** `layer.framebufferOnly = NO`, `layer.pixelFormat = MTLPixelFormatBGRA8Unorm`, `layer.maximumDrawableCount = 3`, `layer.presentsWithTransaction = NO`. Triple-buffered `frameColor[3]` (`MTLStorageModePrivate`, `RenderTarget | ShaderRead`), `Depth32Float_Stencil8` (`MTLStorageModeMemoryless` on `MTLGPUFamilyApple1`, `Private` fallback, `Q2M_MEMORYLESS_DEPTH=0` override), and 3-slot `dispatch_semaphore` so the game thread never blocks on presentation.
-- **Async DMA-blit presenter (`q2m_present.m`):** dedicated `QOS_CLASS_USER_INTERACTIVE` thread (`q2m present`) encoding only `MTLBlitCommandEncoder copyFromTexture:toTexture:drawable.texture` into `CAMetalDrawable` (never holding a drawable across a render pass; skips cleanly on dimension mismatch). Supports `Q2M_PRESENT=async|tear|mailbox|wait` (`gl_swapinterval >= 1` forces vsync), `Q2M_ONE_ON_ITS_WAY` composited pacing (`> 15 ms` x3 -> `C 1`, `< 10 ms` x12 -> `C 0`), `CVDisplayLink`, `Q2M_STATS=N`, and `Q2M_FLIP_TRACE=path` (`L`/`S`/`W`/`N`/`F`/`C` byte-compatible with `glmt/tools/flipread.py`). Matches `renderermtl/mtl_present.m`: `asyncLock` is held across the presenter's blit command buffer commit (sub-millisecond) and never across `nextDrawable`.
+- **Async DMA-blit presenter (`q2m_present.m`):** dedicated `QOS_CLASS_USER_INTERACTIVE` thread (`q2m present`) encoding only `MTLBlitCommandEncoder copyFromTexture:toTexture:drawable.texture` into `CAMetalDrawable` (never holding a drawable across a render pass; skips cleanly on dimension mismatch). Supports `Q2M_PRESENT=async|tear|mailbox|wait` (`gl_swapinterval >= 1` forces vsync), `Q2M_ONE_ON_ITS_WAY` composited pacing (`> 15 ms` x3 -> `C 1`, `< 10 ms` x12 -> `C 0`), `CVDisplayLink`, `Q2M_STATS=N`, and `Q2M_FLIP_TRACE=path` (`L`/`S`/`W`/`N`/`F`/`C` read by `../shared/applauncher/flipread.py`). `asyncLock` is held across the presenter's blit command buffer commit (sub-millisecond) and never across `nextDrawable`.
 - **Resources & readback (`q2m_resources.m`):** texture/buffer handle tables, per-slot shared frame ring (4 MB -> 32 MB), deferred release list keyed by frame serial, and `q2m_read_pixels` (waits last game CB, blits to shared staging buffer, converts BGRA->RGB(A) with 4-byte row alignment and bottom-up row order for `images.c`; `x, y` origin is top-left in Metal texture coordinates).
 - **`vid_restart` shutdown order:** (1) `q2m_present_stop()` (`pthread_join`), (2) stop/release `CVDisplayLink`, (3) commit open frame and `waitUntilCompleted` on last game & present CBs, (4) drain deferred-release list, (5) release session attachments/textures/buffers/ring, (6) retain process-wide `MTLDevice`, queue, metallib, and PSO cache, (7) `vid->shutdown()` (`SDL_Metal_DestroyView`, then `SDL_DestroyWindow`). Emits `q2m: shutdown complete threads=0 alloc=<currentAllocatedSize>`.
 
-## Pipelines, Samplers, Hoisted Uploads & 2D Rendering (Slice #4)
+## Pipelines, Samplers, Hoisted Uploads & 2D Rendering
 
-- **Pipeline, DSS & Sampler caches (`q2m_pipeline.m`):** process-wide open-addressing hash tables keyed by 8-byte packed `q2m_pso_key_t` (PSOs), specialized `MTLFunction` keys, and packed `q2m_sampler_t` (samplers, `max_aniso 1..16`), plus prebuilt DSS states (`{test, write} x {stencil off, shadow}` = 8 + depth/stencil/depth+stencil clear states). Core tier (165 PSOs) is created synchronously in `R_Init` (`q2m: pso core=165 ms=173.34` cold, `ms=0.01` cached across `vid_restart` on `macos-26` Apple Paravirtual GPU); runtime misses log `q2m: pso miss <key>` and increment `pso_after_frame1`.
+- **Pipeline, DSS & Sampler caches (`q2m_pipeline.m`):** process-wide open-addressing hash tables keyed by 8-byte packed `q2m_pso_key_t` (PSOs), specialized `MTLFunction` keys, and packed `q2m_sampler_t` (samplers, `max_aniso 1..16`), plus prebuilt DSS states (`{test, write} x {stencil off, shadow}` = 8 + depth/stencil/depth+stencil clear states). Core tier (166 PSOs) is created synchronously in `R_Init` and cached across `vid_restart`; runtime misses log `q2m: pso miss <key>` and increment `pso_after_frame1`.
 - **Segment encoder (`q2m_encode.m`):** validates each recorded frame via `q2m_cmd_validate_frame`, hoists every segment's `q2m_tex_update` blits into a single `MTLBlitCommandEncoder` before the segment's single `MTLRenderCommandEncoder`, lazily binds PSO/DSS/raster/textures/samplers and advances uniform/vertex ring offsets via `setVertexBufferOffset:` / `setFragmentBufferOffset:`, encodes mid-segment clears via `q2m_vs_fullscreen` + `q2m_fs_clear` / clear DSS, and applies top-left scissor (`R_SetClipRect`).
 - **Full resource manager (`q2m_resources.m`):** static textures (`MTLStorageModeShared | MTLHazardTrackingModeUntracked`, `ShaderRead`, CPU mipmaps via Q2PRO `IMG_MipMap`, `replaceRegion`), dynamic textures (`MTLStorageModePrivate | MTLHazardTrackingModeTracked`, updated via hoisted blits in-frame or immediate blit CB off-frame: lightmaps, scrap, `TEXNUM_RAW`), static buffers (`Shared | Untracked`), sampler-only swaps (`q2m_tex_set_sampler` never re-uploads textures), and `frameSerial + 1` deferred release so resources freed mid-recording outlive the pending command buffer.
 
-## 3D World Rendering & Fog Tier (Slice #5)
+## 3D World Rendering & Fog Tier
 
 - **World VBO & lightmap telemetry:** `q2m_set_world_info(world_vbo, lightmap_pages)` reports active static world VBO and allocated lightmap pages in both `q2m: stats` and `q2m: shutdown complete` across null and Metal backends; `q2m_tex_mark_lightmap` distinguishes lightmap pages from other dynamic textures (`TEXNUM_SCRAP`, `TEXNUM_RAW`) so `upload_after_use_other` strictly validates hoisted uploads on Metal as well as Linux null.
 - **Async fog-tier PSO pre-creation (`q2m_main.c`, `q2m_pipeline.m`):** `R_EndRegistration` dispatches fog-tier PSO pre-creation asynchronously (`newRenderPipelineStateWithDescriptor:completionHandler:`, tracked by `dispatch_group_t`) whenever `gl_fog > 0`. On any runtime PSO cache miss while async compiles are in flight, `q2m_pipeline_get_pso` drains the group (`q2m_pso_wait_async`) and re-checks the table before compiling synchronously, preventing duplicate compiles and false `pso_after_frame1` misses on both real fog maps and `q2m_test_fog`; `q2m_device_shutdown` also drains pending async PSO compiles cleanly.
 - **Cubemap sky staging (`q2m_texture.c`):** `GL_UploadSkyboxSide` resets its 6-face staging mask after committing `TEXNUM_CUBEMAP_DEFAULT` so subsequent skyboxes of matching dimensions upload once.
-- **3D world smoke & off-screen map checks:** `q2m_smoke` adds 5 `VA_3D` static-VBO scenes (lightmap modulate, 6-face cubemap direction, depth `LEQUAL` + depth write mask, back-face culling + CW/CCW winding, UV scroll = 16 scenes total); `scripts/q2-metal.zsh` adds `shot <map> [WxH]` and `fog-check [map] [WxH]`.
+- **3D world smoke & off-screen map checks:** `q2m_smoke` covers 5 `VA_3D` static-VBO scenes (lightmap modulate, 6-face cubemap direction, depth `LEQUAL` + depth write mask, back-face culling + CW/CCW winding, UV scroll); `scripts/q2-metal.zsh` adds `shot <map> [WxH]` and `fog-check [map] [WxH]`.
 
-## Entities, Meshes & Effects (Slice #6)
+## Entities, Meshes & Effects
 
 - **MD2/MD3 alias models (`q2m_mesh.c`, `q2m_encode.m`):** Always GPU-lerped from static untracked buffers (`Q2M_LAYOUT_MD2_STATIC` / `Q2M_LAYOUT_MD2_LERP` with frame-offset `Short4` streams). Because Q2PRO's `models.c` already expands MD2 `lightnormalindex` via `gl_static.latlngtab` into 2-byte `(lat, lng)` angles in `maliasvert_t.norm[2]` (covering both MD2 and MD3's full 65,536 normal space), `q2m_vs_md2` decodes them with `sin`/`cos` in `q2m_get_normal()` rather than binding a 256-entry `latlngtab` at vertex `buffer(5)` (which is used for MD5 joints). Supports shells (`RF_SHELL_*`, `POWERSUIT_SCALE`, `WEAPONSHELL_SCALE`), dot shading (`gl_dotshading`), translucent depth pre-fill (`wmask=0`, `fs=NONE`), `RF_DEPTHHACK` viewport depth range `[0, 0.25]`, and `RF_WEAPONMODEL` FOV + left-hand mirroring (`info_hand 1` / `cl_gun 3` -> `MTLWindingCounterClockwise`).
 - **Stencil shadows (`gl_shadows`) & telemetry:** Projected shadows use `Q2M_DSS_SHADOW` (`MTLCompareFunctionEqual` ref `0`, `MTLStencilOperationIncrementClamp`), depth bias `-2.0` / slope `-1.0`, and mid-pass stencil clearing in `GL_Setup3D`. `q2m_cmd_validate_frame` counts `shadow_draws` and both null and Metal backends report `shadow_draws=` in `q2m: stats` and `q2m: shutdown complete`.
@@ -105,9 +103,9 @@ CPU-only / non-constant bits in `GLS_SHADER_MASK`: `GLS_MESH_MD2` (16, selects `
   a separately tinted held weapon and an ordinary skin.
 - **MD5 skeletal skinning (synthetic-verified):** `q2m_encode.m` binds per-draw ring-backed joints (`buffer(5)`, validated per-draw against `njoints * 64` bytes in `q2m_cmdlist.c`), static `weights` (`buffer(6)` at `weight_ofs`), and static `jointnums` (`buffer(7)` at `jointnum_ofs`). Because the 1997 Quake II demo and retail `pak0.pak` contain no MD5 models, MD5 skinning is verified synthetically in `q2m_smoke`'s `entity_md5_skinning` scene (2 joints / 128 bytes with rotated joint axis).
 - **Effects, hardware flare occlusion & `gl_showtris`:** Sprites (`VA_EFFECT`), null models (`VA_NULLMODEL`), particles (`gl_partstyle`, `gl_partscale`), beams (all 3 styles, `gl_beamstyle`), and flares render through `q2m_tess.c` / `q2m_main.c`. `GL_OccludeFlares` uses a triple-buffered `visibilityResultBuffer` (`MTLVisibilityResultModeBoolean`, `Q2M_MAX_FLARE_QUERIES = 1024` × 8 bytes, attached to `MTLRenderPassDescriptor` only on segments with queries) with relaxed-atomic per-slot readback on command buffer completion (`q2m_query_result`). `GL_DrawOutlines` (`gl_showtris`) renders `MTLTriangleFillModeLines` at depth range `[0, 0]` and restores the prior depth range so `RF_DEPTHHACK` viewmodels are unaffected.
-- **Entity verification:** `q2m_smoke` adds 7 core-tier entity scenes (MD2 lerp + dot shading, MD5 2-joint skinning, stencil shadow overlap + `shadow_draws`, `RF_DEPTHHACK` depth range, mid-pass depth+stencil clear triangle, `gl_showtris` wireframe lines, hardware flare occlusion = 23 scenes total); `scripts/q2-metal.zsh` deduplicates its PNG/log verifier and adds `entity-check [map] [WxH]` (single paused-frame comparison of `cl_gun 1` vs `cl_gun 0`, `gl_shadows 1`, and `gl_showtris 1`).
+- **Entity verification:** `q2m_smoke` covers 7 core-tier entity scenes (MD2 lerp + dot shading, MD5 2-joint skinning, stencil shadow overlap + `shadow_draws`, `RF_DEPTHHACK` depth range, mid-pass depth+stencil clear triangle, `gl_showtris` wireframe lines, hardware flare occlusion); `scripts/q2-metal.zsh` adds `entity-check [map] [WxH]` (single paused-frame comparison of `cl_gun 1` vs `cl_gun 0`, `gl_shadows 1`, and `gl_showtris 1`).
 
-## Post-Processing, Tile Gamma, MSAA & Screenshots (Slice #7)
+## Post-Processing, Tile Gamma, MSAA & Screenshots
 
 - **Post-processing targets & bindings (`q2m_texture.c`, `q2m_resources.m`, `q2m_device.m`, `q2m_encode.m`):** `GL_InitFramebuffers` allocates `postSceneColor`, `postBloomColor`, and quarter-res `postQuarter[2]` via `q2m_post_targets` (plus memoryless `postMsaaScene`/`postMsaaBloom` when MSAA > 1 and `postDepthTex` when the 3D viewport differs from the window size) and binds `TEXNUM_PP_SCENE/BLOOM/BLUR_0/BLUR_1` via `q2m_tex_bind_post` so `q2m_encode.m` samples the Metal render targets directly. Both load-action clear (`MTLLoadActionClear` to `(0, 0, 0, 1)`) and mid-segment `q2m_clear_quad` (`fc_clear_bloom` -> `[[color(1)]] = (0, 0, 0, 1)`) clear the bloom attachment on `Q2M_TGT_SCENE_BLOOM`. Drawless leading `FRAME` segments emitted before `SCENE`/`SCENE_BLOOM` are skipped with their clear color carried forward so bloom/warp frames never waste an extra encoder or break memoryless MSAA.
 - **Async bloom/waterwarp tier pre-creation (`q2m_main.c`):** Toggling `gl_bloom` or `gl_waterwarp` (and initial `R_Init` when either is enabled) triggers async post-tier PSO pre-creation (`cfg.bloom = true`) so bloom and underwater waterwarp run with `pso_after_frame1=0`.
@@ -117,7 +115,7 @@ CPU-only / non-constant bits in `GLS_SHADER_MASK`: `GLS_MESH_MD2` (16, selects `
   - Fallback (`Q2M_INPLACE_GAMMA=0`, non-Apple1 GPU, or `gl_multisamples > 1`): `q2m_encode_fallback_gamma` lazily allocates `presentColor[slot]` and runs a single `q2m_fs_gamma_fallback` pass into `presentColor[slot]`; `slotPresentTex[slot]` routes both `q2m_present_frame` and `q2m_read_pixels` to the final gamma-corrected texture.
   - SDL sets `QVF_GAMMARAMP` from `vid_hwgamma` and `R_ModeChanged` calls `GL_UpdateGammaRamp()`, so `+set vid_gamma 0.7` takes effect from frame 1.
 - **MSAA (`gl_multisamples`, 2x/4x/8x clamped to device support):** `q2m_device_init` allocates memoryless MSAA color targets (`msaaColor`, `postMsaaScene`, `postMsaaBloom`) on Apple Silicon (controlled by `Q2M_MEMORYLESS_DEPTH=0` alongside depth/stencil) with lazy `msaaColorPrivate` fallback only if multiple active `FRAME` segments occur in one frame; `q2m_main.c` queries `q2m_device_samples()` so recorded PSO keys match hardware-clamped sample counts.
-- **Screenshots & feature verification:** `q2m_read_pixels` reads `slotPresentTex[slot]` so `screenshotpng`/`screenshottga`/`screenshot` capture gamma-corrected and MSAA-resolved frames cleanly at up to 4K (`3840x2160`). `q2m_smoke` adds 4 post/gamma/MSAA scenes (27 total), and `scripts/q2-metal.zsh feature-check [map]` verifies all 7 acceptance passes (neutral, tile gamma, fallback gamma `MAE <= 0.5/255`, bloom `2 + 2*k`, underwater waterwarp, MSAA 4x + gamma, 4K byte-identical screenshot readback).
+- **Screenshots & feature verification:** `q2m_read_pixels` reads `slotPresentTex[slot]` so `screenshotpng`/`screenshottga`/`screenshot` capture gamma-corrected and MSAA-resolved frames cleanly at up to 4K (`3840x2160`). `q2m_smoke` covers post, gamma and MSAA scenes, and `scripts/q2-metal.zsh feature-check [map]` verifies all 7 acceptance passes (neutral, tile gamma, fallback gamma `MAE <= 0.5/255`, bloom `2 + 2*k`, underwater waterwarp, MSAA 4x + gamma, 4K byte-identical screenshot readback).
 
 ## HTTP server browser and downloads
 
@@ -125,14 +123,14 @@ On macOS, `scripts/q2-metal.zsh build` uses the SDK headers and Apple's `/usr/li
 
 Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates the Meson build directory. Linux null builds always disable libcurl.
 
-## App Bundle, Signing & Linkage Audits, `MTLBinaryArchive` & 4K A/B (Slice #8)
+## App Bundle, Signing & Linkage Audits, `MTLBinaryArchive` & 4K A/B
 
 - **`Q2PROMetal.app` bundle (`scripts/q2-metal.zsh install`, `bundle-conf`, `home`):**
   - Staged into `work/q2-metal/Q2PROMetal.app` with `CFBundleIdentifier = cz.jandrly.quakeonmac.q2pro.metal`, `LSSupportsGameMode = true`, `LSApplicationCategoryType = public.app-category.action-games`, `NSHighResolutionCapable = true`, `LSMinimumSystemVersion = 15.0`.
-  - `Contents/MacOS/launch` is compiled read-only from `glmt/host/applauncher.c` (never modified, never linked into `q2pro`), paired with stripped arm64 `Contents/MacOS/q2pro`, `Contents/MacOS/baseq2/gamearm64.dylib`, prebuilt `Contents/Resources/q2pro.metallib`, `Contents/Resources/q2pro.menu`, and `Contents/Resources/VERSION`.
+  - `Contents/MacOS/launch` is compiled from `../shared/applauncher/applauncher.c` (never linked into `q2pro`), paired with stripped arm64 `Contents/MacOS/q2pro`, `Contents/MacOS/baseq2/gamearm64.dylib`, prebuilt `Contents/Resources/q2pro.metallib`, `Contents/Resources/q2pro.menu`, and `Contents/Resources/VERSION`.
   - `Contents/Resources/launcher.conf` sets `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1`, `Q2M_PRESENT=async`, `Q2M_ONE_ON_ITS_WAY=1`, `${APPLAUNCHER_FOLDER}`-relative default folders (or `${HOME}/Library/...` under `Q2M_BUNDLE=shared`), and `+set vid_modelist desktop +set vid_fullscreen 1 +set gl_swapinterval 0 +set r_maxfps ${Q2M_FPS:-240} +exec quakeonmac.cfg` with zero build-host paths anywhere in the bundle.
   - Data store `Q2M_STORE=work/q2-metal/data` with read-only fallback to `work/q2/data/current` (never writes into `work/q2/`); `Q2M_HOME=work/q2-metal/home`; logs in `work/logs/q2-metal*.log`.
-  - `quakeonmac.cfg` (`scripts/q2-metal.zsh home`) matches `scripts/q2.zsh` (`sensitivity 2.60`, `m_yaw`/`m_pitch 0.022`, `m_accel 0`, `m_filter 0`, `m_autosens 0`, `fov 110`, `+qzoom` alias, `menu_*` aliases; `m_raw 1` defaults in patch `0002`).
+  - `quakeonmac.cfg` (`scripts/q2-metal.zsh home`) sets the launcher defaults (`sensitivity 2.60`, `m_yaw`/`m_pitch 0.022`, `m_accel 0`, `m_filter 0`, `m_autosens 0`, `fov 110`, `+qzoom` alias, `menu_*` aliases; `m_raw 1` defaults in patch `0002`).
   - Ad-hoc codesign by default (`Q2M_SIGN_IDENTITY=-`) and optional Developer ID (`Q2M_SIGN_IDENTITY=...`, optional `Q2M_ENTITLEMENTS`), verified with `codesign --verify --deep --strict`, `lipo -archs` (`arm64` only), `otool -L` (only `/usr/lib/` and `/System/Library/`; zero OpenGL, `glmt`, Vulkan, MoltenVK, SDL2 dylib, or Homebrew deps), `nm -m`/`nm -u`, and `grep -a` zero build-host path leakage across every file in the bundle (built with `-ffile-prefix-map` and stripped).
 - **Optional `MTLBinaryArchive` cold-start PSO cache (`q2mtl/q2m_pipeline.m`):**
   - Stored under `~/Library/Caches/cz.jandrly.quakeonmac.q2pro.metal/` (`pso-s<samples>.binarchive` + `pso-s<samples>.meta`), keyed on device name, OS version, prebuilt `q2pro.metallib` SHA-256, `q2pro` executable SHA-256, and sample count.
@@ -141,14 +139,14 @@ Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates 
   - `play` and `debug` launch `Q2PROMetal.app` through Launch Services (`open -n -a ... --env ... --args ...`) so macOS Game Mode activates.
   - `ab` runs 5 interleaved 3840x2160 off-screen `timedemo q2demo1` rounds comparing `q2-metal` vs untouched `glmt` `work/q2/Q2PRO.app` (SHA-256 verified before and after) plus `Q2M_MEMORYLESS_DEPTH=0/1` and `Q2M_BINARY_ARCHIVE=0/1` cold/warm PSO probes, writing `summary.json` (also supports `--parse-dir` for offline verification).
 
-## First-start window & Steam depot (Slices #9–#11)
+## First-start window & Steam depot
 
 - **Steam App `2320` / Depot `2321` facts:** Quake II ships on Steam as a single cross-platform depot (App `2320`, Depot `2321`, build `20742936`, manifest `197921167251316881`, `3,957,274,288` B download / `5,627,104,463` B on disk) containing the 1997 original (`baseq2/pak0..pak2`, ~197 MB, `pak0.pak = 183,997,730` B), mission packs & CTF (`rogue`, `xatrix`, `ctf`, ~215 MB), and the 2023 remaster (`rerelease/`, ~3.5 GB). The launcher never asks for or touches Steam credentials: it copies `download_depot 2320 2321` to the clipboard, opens `steam://open/console`, watches macOS Steam's AppBundle and flat `steamapps/content/app_2320/depot_2321` paths, and imports as soon as `baseq2/pak0..pak2` pass PACK directory validation and stabilize for 1 s without waiting on or copying `rerelease/`.
 - **Source & command contract (`scripts/q2-metal.zsh`, pure zsh runtime):**
   - `source` emits the 52-key `key=value` launcher contract (`ready`, `source`, `data`, `data_kind`, `baseq2_ready`, `baseq2_paks`, `extras`, `in_use_*`, `depot*`, `steam*`, `folder*`, `free*`, `import_*`, `home_*`, `detected_config_*`, `imported_config_from`, `pref_*`, `bundle_*`, `busy`) with zero network, Wine, or interpreter calls (`pak_complete` reads `"PACK"` headers and directory entries via `zsh/system` `sysread`/`sysseek`).
-  - `use depot | steam | free | folder <dir> | none`, `import extras`, `check folder <dir>`, `remove-depot-download`: supports macOS Steam depot (APFS `cp -c` clone + atomic `mv -h` / `mv -T` symlink swap), read-only existing installs (`$STEAM_DIR/steamapps/common/Quake 2`, CrossOver bottles, checkout `work/q2/data/{steam,imported}` with `appmanifest_2320.acf` `StateFlags` validation), mixed-case folder/CD trees (`Install/Data/BASEQ2/PAK0.PAK` lower-cased), and id's pinned 1998 free demo (`Q2DEMO_SHA256`), guarded by a PID-checked `busy` lock. `remove-depot-download` verifies `source=depot`, `$Q2M_DEPOT_COPY`, and a canonical non-symlink `.../steamapps/content/app_2320/depot_2321` path before moving to `~/.Trash/depot_2321 <timestamp>` on Darwin (no-op on Linux).
+  - `use depot | steam | free | folder <dir> | none`, `import extras [dir]`, `check folder <dir>`, `remove-depot-download`: supports macOS Steam depot (APFS `cp -c` clone + atomic `mv -h` / `mv -T` symlink swap), read-only existing installs (`$STEAM_DIR/steamapps/common/Quake 2`, CrossOver bottles, checkout `work/q2/data/{steam,imported}` with `appmanifest_2320.acf` `StateFlags` validation), mixed-case folder/CD trees (`Install/Data/BASEQ2/PAK0.PAK` lower-cased), and id's pinned 1998 free demo (`Q2DEMO_SHA256`), guarded by a PID-checked `busy` lock. `remove-depot-download` verifies `source=depot`, `$Q2M_DEPOT_COPY`, and a canonical non-symlink `.../steamapps/content/app_2320/depot_2321` path before moving to `~/.Trash/depot_2321 <timestamp>` on Darwin (no-op on Linux).
   - Source changes and expansion imports claim `busy` with noclobber and reclaim dead PIDs under a file lock. After an interrupted swap, the next copy, expansion import or demo fetch restores the missing directory from its `.old` sibling before retrying.
-  - `prefs [get [key] | set k=v ...]`, `set-fps`, `set-hud`, `set-skip-launcher`, `set-debug-logging`: atomic preferences (`fps` in `240|125|0` default `240`; `metal_hud`, `skip_launcher`, `debug_logging` in `0|1` default `0`).
+  - `prefs [get [key] | set k=v ...]`: atomic preferences (`fps` in `240|125|0` default `240`; `metal_hud`, `skip_launcher`, `debug_logging` in `0|1` default `0`).
   - On an empty home, `source` reports `home_config_present=no`. The first `prepare_home` writes the usual `quakeonmac.cfg`, then seeds `baseq2/config.cfg` with Starter settings only if absent. Later starts preserve existing and imported configs. If `Q2M_ZOOM_KEY` includes a preset key such as Shift, zoom wins and the key appears once in `config.cfg`.
   - `import-config [dir]` imports `config.cfg` and `autoexec.cfg`. Both import and `apply-defaults [default|starter]` back up existing files in `$Q2M_WORK/backups/`. Applying a preset refreshes the generated `quakeonmac.cfg` for the new FOV and zoom sensitivity. A custom file without the script header stays intact.
   - **Default** (`apply-defaults default`) uses FOV 90, a white cross, stock movement bob, normal player skins and 100 ms audio mixahead.
@@ -159,13 +157,13 @@ Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates 
   - `collect-logs [dest]` & `daily-check <stamp> <prog>`: zips rotated logs, 7-day `DiagnosticReports` (`q2pro|FirstStart|launch`), `VERSION`, `launcher.conf`, `prefs.conf`, `source.conf`, `system.txt`, and graphics cvars into `Quake-II-Native-logs-YYYY-mm-dd-HHMM.zip` with redaction and fail-closed `collect_leak_check` (`left-out.txt`). `daily-check` runs `--check-updates` at `nice -n 19` with a 24 h stamp and 15 s timeout.
   - The final leak check catches bare home paths and checks hostnames before stripping redaction labels, including names containing `IP` or `HOST`.
 - **Swift 6 FirstStart window (`app/`):** 760 pt two-column SwiftUI window reusing `../shared/kit` (`Theme.q2`, `Backend`, `Controls`, `Rows`, `Theme`, `Tokens`, `Window`), compiled unconditionally with `-swift-version 6 -warnings-as-errors` and `-file-prefix-map`/`-debug-prefix-map`. Supports the Steam console guide (floating window + `DispatchSource` watcher), existing installs, folder picker, free demo download, expansion import, Trash-safe depot cleanup, config import, the Default / Starter switcher, FPS cap (`240`/`125`/`Uncapped`), Metal Performance HUD, Skip launcher fast-path (Option overrides), debug logging (`Q2M_STATS=250`, rotated `q2-flip-trace.log`, `+set developer 1`), Collect Logs, and Sparkle update checks (`--check-updates`).
-- **Bundle integration, Sparkle, icon, licences, release identity & audits (Slice #11):**
+- **Bundle integration, Sparkle, icon, licences, release identity & audits:**
   - `Q2M_BUNDLE=checkout|shared|app`: `checkout` (default) builds `work/q2-metal/Q2PROMetal.app` (`cz.jandrly.quakeonmac.q2pro.metal`); `shared` uses `${HOME}/Library/...` folders with zero host paths; `app` enables release mode (`Q2M_RELEASE=1`) at `$Q2M_WORK/dist/Quake II Native.app` with the release identity (`APP_NAME="Quake II Native"`, `BUNDLE_ID=cz.jandrly.quake2onmac`, `REPO=jdrly/onmac-io`, `TAG_PREFIX=quake2-v`, `FEED_URL=https://quake2.onmac.io/appcast.xml`, `CFBundleShortVersionString=1.0.0`, `LSArchitecturePriority=arm64`). `Q2M_FIRSTSTART=0` keeps the headless/windowless bundle layout intact.
-  - `install` builds `FirstStart` (Darwin), embeds `Contents/MacOS/FirstStart`, `Resources/{Fonts,Art/q2-*,scripts/{q2-metal,common,platform}.zsh,first-start.conf,Licenses/*,Assets.car,AppIcon.icns}`, and `Frameworks/Sparkle.framework` (2.10.0, `XPCServices` removed, `@executable_path/../Frameworks` rpath ensured). The icon comes from `release/quake2-native/AppIcon.icon` via `xcrun actool`, with `release/quake2/AppIcon.icon` as a workspace fallback.
+  - `install` builds `FirstStart` (Darwin), embeds `Contents/MacOS/FirstStart`, `Resources/{Fonts,Art/q2-*,scripts/{q2-metal,common,platform}.zsh,first-start.conf,Licenses/*,Assets.car,AppIcon.icns}`, and `Frameworks/Sparkle.framework` (2.10.0, `XPCServices` removed, `@executable_path/../Frameworks` rpath ensured). The icon comes from `release/AppIcon.icon` via `xcrun actool`.
   - The plist references only staged icon assets. `VERSION` reads the staged Sparkle framework’s short version, including local overrides, and falls back to the release pin.
-  - `launcher.conf` sets `env Q2M_FPS=240`, `window FirstStart` + `env APPLAUNCHER_WINDOW=1` when `FirstStart` is bundled, Sparkle feed directives (`QOM_UPDATE_AVAILABLE`, `window-if`, `daily`, `before ... daily-check`) only when `Q2M_FEED_URL` (https) + `Q2M_ED_PUBLIC_KEY` + window are present, `arg-unless Q2M_FPS_IN_ARGS +set/r_maxfps/${Q2M_FPS}`, `args-env Q2M_LAUNCH_ARGS`, and keeps `+exec quakeonmac.cfg` strictly last.
+  - `launcher.conf` sets `env Q2M_FPS=240`, `window FirstStart` + `env APPLAUNCHER_WINDOW=1` when `FirstStart` is bundled, Sparkle feed directives (`QOM_UPDATE_AVAILABLE`, `window-if`, `daily`, `before ... daily-check`) only when `Q2M_FEED_URL` (https) + `Q2M_ED_PUBLIC_KEY` + window are present, three `arg-unless Q2M_FPS_IN_ARGS` lines (`+set`, `r_maxfps`, `${Q2M_FPS}`), `args-env Q2M_LAUNCH_ARGS`, and keeps `+exec quakeonmac.cfg` strictly last.
   - `install` signs `q2pro`, `baseq2/gamearm64.dylib`, `launch`, Sparkle (`Autoupdate`, `Updater.app`, `Sparkle.framework`), `FirstStart`, and the app bundle, then verifies `codesign --verify --deep --strict` and `audit_bundle` (`arm64` only, `FirstStart` `otool -L` allowlist `/usr/lib/`, `/System/Library/`, `@rpath/Sparkle.framework/`, zero GL/Vulkan/glmt symbols, byte-identical bundled scripts, zero `XPCServices`, every `Frameworks/` Mach-O signed, zero build-host paths).
-  - `scripts/release/quake2-native.zsh` and `scripts/release/quake2-native.entitlements.plist` (empty `<dict/>`; Q2PRO needs no JIT entitlement) define the release identity and verification hooks for the standalone release.
+  - `scripts/release/quake2-native.zsh` defines the release identity and verification hooks. The release carries no entitlements.
 
 ## Czech and other non-US keyboards on macOS
 
@@ -286,7 +284,7 @@ The GPLv2-or-later game patch drives normal clients through player movement and 
 
 Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-check`. The check uses a separate off-screen home and follows a bot with the spectator camera. Linux checks movement and the server commands. Metal also checks the captures for bright-green player pixels.
 
-## 1.0 renderer hardening (Slice #16)
+## 1.0 renderer hardening
 
 - Metal and the null backend report the current frame’s `bloom_passes`, including zero. Bloom and waterwarp share a post tier. Enabling fog can extend it to include fog variants. Changing blur iterations or warp intensity no longer waits for async compilation.
 - SDL sets the gamma flag during video initialization. After `R_Init`, the client calls `vid->set_mode()` and SDL passes its flags to `R_ModeChanged` before the first frame.
@@ -311,18 +309,21 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `q2mtl/shaders/meson.build` | Darwin custom targets compiling `.metal` -> `.air` (`-std=metal3.1 -O2 -Werror`) -> `q2pro.metallib` |
 | `q2mtl/q2m_local.h` | Darwin Objective-C runtime struct `Q2mRuntime` (`-fobjc-arc -Wall -Wextra -Werror`) |
 | `q2mtl/q2m_device.m` | Process-wide device/queue/metallib loader, `CAMetalLayer`, `frameColor[3]` ring, memoryless depth, 3-slot semaphore, frame submit & `vid_restart` shutdown |
+| `q2mtl/q2m_pso_desc.h` | PSO descriptor and function-constant setup shared by the renderer and `q2mshadercheck` |
 | `q2mtl/q2m_pipeline.m` | Open-addressing PSO/function/sampler caches, 8+clear DSS cache, synchronous core-tier `q2m_pso_precreate`, `pso_after_frame1` tracking, optional `MTLBinaryArchive` disk cache (`Q2M_BINARY_ARCHIVE=0` off) |
 | `q2mtl/q2m_encode.m` | Segment encoder: hoisted `MTLBlitCommandEncoder` + single `MTLRenderCommandEncoder`, lazy offset/state binding, MD5 device buffers (`buffer(5..7)`), hardware `visibilityResultBuffer` occlusion, clear triangles, top-left scissor |
 | `q2mtl/q2m_present.m` | Async DMA-blit presenter (`q2m present`), `Q2M_PRESENT`, `one_on_its_way`, `CVDisplayLink`, `Q2M_STATS`, `Q2M_FLIP_TRACE` |
 | `q2mtl/q2m_resources.m` | Static untracked textures with CPU mips, dynamic `Private` textures, static buffers, per-slot frame ring, `frameSerial + 1` deferred release, bottom-up `q2m_read_pixels` |
-| `q2mtl/tools/q2mshadercheck.m`, `q2m_smoke.m`, `meson.build` | macOS offline verifiers: `q2mshadercheck` (8/8 functions, 3-tier PSOs at 1x/4x, 384 B UBO) and `q2m_smoke` (28 scenes: clear, 2D, 3D world, entities including bright-green player model shading vs normal textured mesh, post quad T-flip + waterwarp, bloom MRT + mid-segment clear, tile gamma + bypass + fallback parity, 4x MSAA resolve + bloom + gamma) |
+| `q2mtl/tools/q2mshadercheck.m`, `q2m_smoke.m`, `meson.build` | macOS offline verifiers: `q2mshadercheck` (8/8 functions, 3-tier PSOs at 1x/4x, 384 B UBO) and `q2m_smoke` (29 scenes: clear, 2D, 3D world, entities including bright-green player model shading vs normal textured mesh, post quad T-flip + waterwarp, bloom MRT + mid-segment clear, tile gamma + bypass + fallback parity, 4x MSAA resolve + bloom + gamma) |
+| `q2mtl/tools/q2m_validator.c`, `q2m_texture_test.c` | C tests for command validation, the blur table, mip levels and post texture reuse |
 | `patches/q2pro-metal/0001-metal-build-sdl-video.patch` | Meson `metal`/`q2m-null` options, `-Werror` static `q2mtl` target (Darwin `.m` + `Metal`/`QuartzCore`/`CoreVideo`/`Foundation`), Darwin `shaders`/`tools` subdirs, `gl.h` switch, `video.h`, `refresh.c`, `sdl.c` Metal view |
-| `patches/q2pro-metal/0002-sdl-raw-mouse-macos.patch` | Rebased `gcmouse.m` + `m_raw` default 1 (byte-identical to `patches/q2pro/0002`) |
+| `patches/q2pro-metal/0002-sdl-raw-mouse-macos.patch` | Raw mouse input through `gcmouse.m`, `m_raw` default 1 |
 | `patches/q2pro-metal/0003-refresh-metal-hooks.patch` | Tier B `#if USE_METAL` hooks in `sky.c`, `draw.c`, `surf.c`, `models.c` |
 | `patches/q2pro-metal/0004-macos-keyboard-hygiene.patch` | Physical keyboard input and AppKit shortcut handling |
 | `patches/q2pro-metal/0005-local-dm-bots.patch` | Local deathmatch bots and Start Server controls for 0–8 bots |
 | `patches/q2pro-metal/0006-r-maxfps-subms-pacing.patch` | Monotonic render deadlines in ASYNC_FULL |
 | `patches/q2pro-metal/0007-crosshair-pack-and-menu.patch` | Crosshair Setup and high-resolution reticle sizing |
+| `patches/q2pro-metal/0008-per-weapon-crosshairs-and-viewmodel.patch` | Per-weapon crosshairs and weapon model settings |
 | `patches/q2pro-metal/0009-custom-hud-layouts.patch` | Client HUD layouts and horizontal speed |
 | `patches/q2pro-metal/0010-weapon-ammo-bar.patch` | Weapon and ammo bar with local inventory updates |
 | `patches/q2pro-metal/0011-crosshair-menu-preview.patch` | Live crosshair previews and six new shapes |
@@ -333,12 +334,14 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `patches/q2pro-metal/0016-openal-bundled-hrtf.patch` | Load bundled OpenAL Soft, report HRTF state and expose Sound Setup controls |
 | `patches/q2pro-metal/0017-hitmarker-sound-and-game-events.patch` | Local damage events and saved hit marker modes |
 | `patches/q2pro-metal/0018-startserver-mod-picker.patch` | Native mod discovery, bot skill and hit marker userinfo |
-| `scripts/q2-metal.zsh` | `fetch`, `build`, `install`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import`, `check folder`, `remove-depot-download`, `prefs`, `set-*`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `fog-check`, `entity-check`, `bot-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
+| `patches/q2pro-metal/0019-input-guard-in-enable-zero.patch` | Keep input calls safe with `in_enable 0` |
+| `patches/q2pro-metal/0020-screenshot-readback-failure.patch` | Report a failed GPU readback without freeing a stack screenshot |
+| `scripts/q2-metal.zsh` | `verify`, `fetch`, `build`, `install`, `bundle`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import extras`, `check folder`, `remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `pacing-check`, `fog-check`, `entity-check`, `bot-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
 | `app/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
 | `app/{build,test-handover}.zsh` | Swift 6 FirstStart build + renderer and headless handover + e2e test suite |
-| `scripts/release/quake2-native.zsh`, `quake2-native.entitlements.plist` | Release identity (`Quake II Native`, `cz.jandrly.quake2onmac`, `jdrly/onmac-io`, tag `quake2-v1.0.0`, feed `https://quake2.onmac.io/appcast.xml`) and empty entitlements plist |
-| `scripts/test-q2-metal-source.zsh` | Patch apply, Tier B hygiene, 0002 parity, pin parity, pure-zsh runtime guard, Swift 6 / release-file checks, and isolation tests |
-| `scripts/test-q2-metal-bundle.zsh` | Sandboxed `Q2PROMetal.app` & `Quake II Native.app` bundle, `FirstStart`/feed/`applauncher` handover, release-identity validation, `quakeonmac.cfg` parity vs `scripts/q2.zsh`, `pak_complete`, `source`/`use`/`import extras`/`check folder`/`remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `Q2M_SRC` guard, `ab --parse-dir`, and `work/q2` SHA-256 isolation tests |
+| `scripts/release/quake2-native.zsh` | Release identity (`Quake II Native`, `cz.jandrly.quake2onmac`, `jdrly/onmac-io`, tag `quake2-v1.0.0`, feed `https://quake2.onmac.io/appcast.xml`) and bundle checks |
+| `scripts/test-q2-metal-source.zsh` | Patch apply, Tier B hygiene, C regression tests for the patches, pure-zsh runtime guard and release-file checks |
+| `scripts/test-q2-metal-bundle.zsh` | Sandboxed `Q2PROMetal.app` & `Quake II Native.app` bundle, `FirstStart`/feed/`applauncher` handover, release-identity validation, `quakeonmac.cfg`, `pak_complete`, `source`/`use`/`import extras`/`check folder`/`remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `Q2M_SRC` guard, `ab --parse-dir`, and `work/q2` SHA-256 isolation tests |
 | `scripts/check-q2m-forks.zsh` | Tier C upstream SHA-256 verification and `q2m_gl.h` vs upstream `gl.h` alignment |
 | `scripts/check-q2m-shaders.zsh` | Static MSL/uniform/FC/GLS audit, 3-tier manifest uniqueness checks, and `--keys` soak log verification |
 | `.github/workflows/q2-metal.yml` | `linux` (`ubuntu-latest`), `mac-engine` and `mac-launcher` (`nomac` arm64) CI behind `q2 gate` |
@@ -433,63 +436,15 @@ stay out of the engine build. The driver selects source and bundle, adding
 renderer for build changes and bots for bot-check edits. Release paths also
 select bundle.
 
-### Build measurements, 2026-12-12
-
-Both warm build medians were below 15 seconds. I timed the complete
-`scripts/q2-metal.zsh build` at `1749df8`, including fetch, SDL2, release
-compilation, linking, audit and installation. Each series starts with an empty
-`Q2M_CACHE_DIR` shared by six separate clean Git worktrees. I timed the script
-with zsh's `EPOCHREALTIME` after creating each worktree. A fresh
-`CCACHE_STATSLOG` and `ccache --show-log-stats` measured direct hits per
-cacheable call. All 12 builds linked q2pro and passed the engine and bundle
-audits. I also checked each Mac signature and the Sparkle licence.
-
-| Host | Cold once (s) | Five warm builds in order (s) | Median (range), s | Warm direct hits per run |
-|---|---:|---|---|---|
-| Linux x86-64, GCC 15.2, ccache 4.12.3 | 70.277 | 5.399, 5.398, 5.374, 5.391, 5.457 | 5.398 (5.374–5.457) | 244/244 |
-| M5 Max, Apple clang 21, ccache 4.14.4 | 59.824 | 6.223, 6.067, 6.154, 6.137, 6.136 | 6.137 (6.067–6.223) | 252/252 |
-
-I used four jobs on both hosts. Linux ran at nice 19 and idle I/O priority
-(12 logical CPUs, one-minute load 2.02). The M5 Max ran under the build lock
-with no game or Wine (18 logical CPUs, one-minute load 1.22). The cold
-observations include network time and establish the initial cache state.
-They are single samples. The warm series test the absolute targets.
-Two Linux compiler probes per warm build were uncacheable. Separate timestamped
-shell traces put Meson setup at 4.06 of 5.51 seconds on Linux and 2.39 of 6.07 seconds
-on the Mac. Mac installation took another 2.21 seconds including 0.78 for
-the icon and 0.60 for the bundle audit. Warm builds reused the static SDL2
-prefix and all cacheable Q2PRO compilations. Only the first Mac build
-compiled Swift.
-A repeated Linux build in place reported no Ninja work. A clean Linux build
-with `Q2M_CCACHE=0` passed both audits with no ccache command in build.ninja
-and no stats entries.
-
-I also timed `build --no-install` before adding the development Swift cache,
-with the same protocol and a separate empty cache per host. Linux took 78.268 s
-cold and 5.253, 5.727, 5.436, 5.318, 5.185 s warm (median 5.318 s).
-The Mac took 46.721 s cold and 4.051, 4.032, 4.112, 4.106, 4.011 s warm
-(median 4.051 s). Direct hits matched the table. An earlier Linux series
-hit a temporary-filesystem quota and was discarded in full.
-
-On the M5 Max a full checkout install took 14.810 s once. Five consecutive
-`install --fast` calls took 0.783, 0.780, 0.773, 0.798 and 0.799 s
-(median **0.783 s**, range 0.773–0.799 s). Each included stripping and
-signing the client and module, app signing, deep strict verification and
-the bundle audit. A separate trace counted 79 framework file probes in
-the audit. I verified the signature again after each run and compared the
-bundled script. FirstStart, Assets.car, Fonts, Art and Licenses kept their
-inodes and modification times. Editing Q2NativeMain.swift triggered a full
-Swift build and the resulting app passed its audit.
-
 ## Commands
 
 ```zsh
-# Source, patch, pin-parity, Tier B hygiene, and isolation checks
+# Source, patch, Tier B hygiene and C regression checks
 zsh scripts/test-q2-metal-source.zsh
 
 zsh scripts/test-q2-metal-validator.zsh
 
-# Sandboxed bundle, applauncher, quakeonmac.cfg parity, Q2M_SRC guard, and work/q2 isolation checks
+# Sandboxed bundle, applauncher, quakeonmac.cfg, Q2M_SRC guard and work/q2 isolation checks
 zsh scripts/test-q2-metal-bundle.zsh
 
 # Fetch pinned Q2PRO, apply patches/q2pro-metal, sync q2mtl/ overlay
@@ -529,7 +484,7 @@ zsh scripts/q2-metal.zsh ab --demo q2demo1 --size 3840x2160 --runs 5
 # macOS: verify prebuilt q2pro.metallib (8/8 entry points, 3-tier PSOs at 1x/4x MSAA, 384-byte UBO reflection)
 zsh scripts/q2-metal.zsh shadercheck
 
-# macOS: standalone Metal ABI smoke test (28 scenes: clear, 2D, 3D world, entities + brightskin, post, tile gamma, MSAA)
+# macOS: standalone Metal ABI smoke test (29 scenes: clear, 2D, 3D world, entities + brightskin, post, tile gamma, MSAA)
 zsh scripts/q2-metal.zsh smoke
 
 # Download pinned 1998 id Quake II demo into work/q2-metal/demo
@@ -559,73 +514,22 @@ zsh scripts/q2-metal.zsh soak
 zsh scripts/check-q2m-shaders.zsh --keys work/q2-metal/keys.log
 ```
 
-## Quake II Native 1.0.0 release rehearsal
+## Release rehearsal
 
-Run from a clean workspace commit. The export moves the README, GPL text and artwork
-credits to the root. The icon and release notes stay under `release/quake2-native/`.
-The public tree includes the C launcher, its handover header, the trace reader and
-their LGPL text. It omits the glmt renderer, legacy game scripts and workspace notes.
+On an idle Apple Silicon Mac, build the release bundle from a clean commit and check it.
+This needs no update key, Developer ID or notarization.
 
 ```zsh
 set -euo pipefail
 export Q2M_JOBS=4
-SCRATCH=$(mktemp -d)
-zsh scripts/export-public.zsh "$SCRATCH/pub-q2n" quake2-native
-```
-
-On an idle Apple silicon Mac under the shared build lock, use a fresh scratch folder,
-repeat the export and build from that tree. Use a local commit so VERSION can record
-the exact source. No remote, update key, Developer ID or notarization is needed.
-
-```zsh
-cd "$SCRATCH/pub-q2n"
-git init -q
-git add -f .
-git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -qm export
-app="$SCRATCH/dist/Quake II Native.app"
-Q2M_BUNDLE=app Q2M_APP="$app" Q2M_APP_VERSION=1.0.0 Q2M_SIGN_IDENTITY=- \
-  Q2M_BUNDLE_ID=cz.jandrly.quake2onmac Q2M_BUNDLE_NAME="Quake II Native" \
-  zsh scripts/q2-metal.zsh build
+app="$PWD/work/q2-metal/dist/Quake II Native.app"
+Q2M_BUNDLE=app Q2M_APP="$app" Q2M_SIGN_IDENTITY=- zsh scripts/q2-metal.zsh build
 source scripts/release/quake2-native.zsh
 wrong=$(release_check "$app")
 [[ -z "$wrong" ]] || { print -u2 -r -- "$wrong"; exit 1; }
 release_verify_signed "$app"
-BUNDLE_ID="$BUNDLE_ID" QL_WORK="$PWD/work" zsh app/scripts/check-bundle.zsh "$app" release
-zsh scripts/q2-metal.zsh audit
-zsh scripts/test-q2-metal-validator.zsh
-zsh scripts/test-q2-metal-source.zsh
-zsh scripts/test-q2-metal-bundle.zsh
-zsh scripts/check-q2m-forks.zsh
-zsh scripts/check-q2m-shaders.zsh
+BUNDLE_ID="$BUNDLE_ID" QL_WORK="$PWD/work" zsh ../shared/scripts/check-bundle.zsh "$app" release
 ```
-
-On 2026-12-12 both platforms exported 88 files. Linux passed 99 release checks,
-79 source checks and 167 bundle checks, plus the validator, fork and shader audits,
-null build, timedemo, soak, off-screen scenes and bot checks. The soak completed 21
-initializations and shutdowns with zero invalid commands.
-
-The exported tree built on an M5 Max running macOS 27.2.1. The ad hoc signed app
-passed the bundle and release checks, including deep strict signature verification,
-zero entitlements, Apple's libcurl, both compiled icon files and all seven licences.
-Swift 6 emitted no warnings. The audits found no host paths or forbidden dependencies.
-The exported source, bundle, fork and shader suites passed 73, 170, 150 and 73 checks
-respectively, and the validator passed. No interactive game, publication or notarization
-was part of this test.
-
-## Verification Status
-
-| Check | Status | Environment | Details |
-|---|---|---|---|
-| `test-q2-metal-source.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `38 checks` on Linux and `39` on macOS after build (patches, Tier B hygiene, 0002 parity, pin parity, pure-zsh runtime guard, Swift 6 & `quake2-native` release identity/entitlements checks, `gl_brightskin` C matcher/flag-exclusion unit test, Q1/Q2/Q3/Q4/QL/app/`release/quake2` isolation) |
-| `test-q2-metal-bundle.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `167 checks` on Linux and `173` on macOS (`Q2M_FIRSTSTART=0` exact `launcher.conf`, fake `FirstStart` staging, feed gating, `Q2M_BUNDLE=app` D2 identity, compiled `applauncher` window & handover, `scripts/release/quake2-native.zsh` validation, `pak_complete`, 51-key `source`, depot/`rerelease/` skip/extras/`remove-depot-download`, `folder`/`free`/`steam`, `busy`, `prefs`, `import-config`, `apply-defaults` incl. `gl_brightskin "1"`, redacted `collect-logs`, `daily-check`, Darwin BSD stat + APFS `cp -c` + `mv -h`, `work/q2` SHA-256 untouched) |
-| `check-q2m-forks.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `150 checks, 0 failures` (5 Tier C upstream SHA-256 pins, `q2m_gl.h` alignment, zero GL/Vulkan/glmt/`newLibraryWithSource`/capped-queue audit across all `q2mtl/*.[chm]` and `q2mtl/tools/*.m`) |
-| `check-q2m-shaders.zsh` | Passed | Linux (x86-64) & macOS (`M5 Max`) | `71 checks, 0 failures`; `core=166 fog=592 bloom=496 all=1780 (0 duplicates)` |
-| `q2-metal.zsh build && audit` (Linux null) | Passed | Linux (x86-64) | Static SDL2 `2.32.10` + Q2PRO `USE_METAL=1` (`-Wall -Wextra -Werror` on `q2mtl`, `-ffile-prefix-map`), staged `Q2PROMetal.app` + 6 licence texts; `audit: 0 GL headers, 0 GL symbols, 0 GL libraries`, 0 `newLibraryWithSource`, 0 build-host paths |
-| `timedemo q2demo1` + `soak` + `shot`/`fog`/`entity`/`feature-check` (Linux null) | Passed | Linux (x86-64) | `timedemo`: 631 frames (`draws>=34910`, `strict-core 9/9`, `invalid=0`); `soak` (incl. `gl_brightskin` toggle): `inits=21 shutdowns=21 invalid=0`, `all-tiers` 0 unknown keys (`>=37`); `shot` (`demo1`/`demo2`), `fog-check`, `entity-check`, `bot-check`, `feature-check` (`3840x2160_byte_identical=1`) all green |
-| Slice #10–#11 FirstStart + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`, `macOS 27.2.1 arm64`) | `app/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`27/27`, `MTL_DEBUG_LAYER=1`); `install` checkout + `shared` + `app` (`Quake II Native.app`) bundles all pass `codesign --verify --deep --strict`, `audit_bundle` (0 host paths, 0 GL/Vulkan/glmt/SDL2, `FirstStart` allowlist, 0 `XPCServices`, all `Frameworks/` Mach-Os signed, `Assets.car` + `AppIcon.icns`, all 8 licences), `release_check` + `release_verify_signed`; `FirstStart --check-updates` exits `2` (`no feed`); bundled `FirstStart` `--drive watch` + `play` with bundled `q2-metal.zsh` green; `Contents/MacOS/launch` -> `q2pro` off-screen demo smoke green (`pso core=166 ms=9.28 archive=hit`, `threads=0 invalid=0`); `shot demo1`, `feature-check demo1` (7/7), `restart-test 20` (`drift=0.00%`), `MTLBinaryArchive` (`off=641.86ms`, `cold=215.23ms`, `warm=18.70ms`, `corrupt`/`stale` recovered) |
-| Slice #12 bright-skin + full macOS bundle & Metal checks | Passed | Headless macOS (`Apple M5 Max`) | `q2mshadercheck` (`8/8` functions, `3560/3560` PSOs); `q2m_smoke` (`28/28` incl. `entity_brightskin`, `MTL_DEBUG_LAYER=1`, `pso_after_frame1=0`, `invalid=0`); `shot demo1` (`1280x720`), `entity-check demo1` (`1280x720`, `shadow_draws=28`), `feature-check demo1` (7/7, `p3_mae=0.0000/255`, `3840x2160_byte_identical=1`), `restart-test 20` (`drift=0.00%`); `app/build.zsh --render` (Swift 6, 0 warnings, `13/13` PNGs at `1520px`); `test-handover.zsh` (`27/27`); `install` + `audit_bundle` + `codesign --verify --deep --strict` valid on disk (0 host paths, 0 GL/Vulkan/glmt/SDL2) |
-| GitHub Actions (`ubuntu-latest` + `nomac`) | Automated | GitHub Actions | Workflow `.github/workflows/q2-metal.yml` runs the Linux null-backend and macOS arm64 native Metal suites |
-| Live interactive Mac display test, FirstStart UI & 4K A/B | Manual | Apple Silicon Mac | Opening `Q2PROMetal.app`, Steam console depot guide (`download_depot 2320 2321`), auto-import, Option-open, Skip-launcher, `CAMetalLayer` / `async` presenter / Game Mode / Direct scanout / 4K A/B (see runbook below) |
 
 ## Live Mac Verification Runbook (Interactive Display)
 
@@ -750,9 +654,8 @@ all seven blocks, including overlapping ones. Arrow keys move by 8 units.
 **Esc** cancels. **Enter** saves and applies the layout immediately.
 
 Saving replaces `$Q2M_HOME/baseq2/hud.layout`. Keep a copy of hand-written
-layouts before saving. The editor reads its first-line comment or the former
-launcher’s JSON comment. If neither is usable for Custom, it previews Classic
-and warns before overwriting. Speed changes alone keep the preset.
+layouts before saving. The editor reads its first-line comment. If that is not
+usable for Custom, it previews Classic and warns before overwriting. Speed changes alone keep the preset.
 Custom blocks use left, center or right and top, center or bottom anchors
 to adapt to different aspect ratios.
 

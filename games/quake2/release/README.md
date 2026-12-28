@@ -26,5 +26,5 @@ Play classic 1997 [Quake II](https://store.steampowered.com/app/2320/) natively 
 ## License & Source
 
 - Source code and issue tracker: [github.com/jdrly/onmac-io](https://github.com/jdrly/onmac-io).
-- Code is licensed under GPL-2.0-or-later ([LICENSE](LICENSE)); bundled third-party notices are in `Contents/Resources/Licenses`. Artwork is excluded from code licenses (see [ART.md](ART.md)).
+- Code is licensed under GPL-2.0-or-later ([LICENSE](../LICENSE)); bundled third-party notices are in `Contents/Resources/Licenses`. Artwork is excluded from code licenses (see [ART.md](ART.md)).
 - Unofficial fan project, not made, endorsed, or supported by id Software LLC or Bethesda Softworks LLC.
