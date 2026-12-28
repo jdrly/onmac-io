@@ -438,6 +438,7 @@ void MTL_PostProcessScreen(void)
 			if (!m->frameActive) {
 				return;
 			}
+			m->explicitClearColor = YES;
 		}
 
 		fbActive = (MTL_IsFramebufferEnabled3D() || MTL_FramebufferEnabled2D()) ? true : false;

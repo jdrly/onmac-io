@@ -9,10 +9,12 @@ set(q1mtl_headers
         ${Q1MTL_DIR}/q1mtl_gltypes.h
         ${Q1MTL_DIR}/q1mtl_shared.h
         ${Q1MTL_DIR}/mtl_shaders.h
+        ${Q1MTL_DIR}/mtl_common.h
         ${Q1MTL_DIR}/mtl_local.h
 )
 
 set(q1mtl_common_c_sources
+        ${Q1MTL_DIR}/mtl_common.c
         ${Q1MTL_DIR}/mtl_shaders.c
 )
 

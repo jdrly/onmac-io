@@ -45,6 +45,7 @@
 
 #include "q1mtl_shared.h"
 #include "mtl_shaders.h"
+#include "mtl_common.h"
 
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>

@@ -189,14 +189,19 @@ void MTL_SDL_GetDrawableSize(SDL_Window *window, int *w, int *h)
 {
 	int ww = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
 	int hh = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
+	int queried_w = 0, queried_h = 0;
 
 	if (window) {
 		if (!q1m_sdl_is_offscreen()) {
-			SDL_Metal_GetDrawableSize(window, &ww, &hh);
+			SDL_Metal_GetDrawableSize(window, &queried_w, &queried_h);
 		}
 		else {
-			SDL_GetWindowSize(window, &ww, &hh);
+			SDL_GetWindowSize(window, &queried_w, &queried_h);
 		}
+	}
+	if (queried_w > 0 && queried_h > 0) {
+		ww = queried_w;
+		hh = queried_h;
 	}
 	if (w) {
 		*w = ww;
@@ -211,6 +216,7 @@ void MTL_SDL_Resize(SDL_Window *window)
 	int w = 0, h = 0;
 
 	if (s_sdl_ctx && window) {
+		q1m_present_async_pause(g_q1m);
 		q1m_sdl_sync_sizes(s_sdl_ctx, window);
 		w = s_sdl_ctx->drawable_w;
 		h = s_sdl_ctx->drawable_h;

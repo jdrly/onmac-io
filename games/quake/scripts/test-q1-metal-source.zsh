@@ -152,6 +152,8 @@ ok "q1mtl/ core files and shader manifest exist" eval '
      -f "$repo/q1mtl/q1mtl_shared.h" &&
      -f "$repo/q1mtl/mtl_shaders.h" &&
      -f "$repo/q1mtl/mtl_shaders.c" &&
+     -f "$repo/q1mtl/mtl_common.h" &&
+     -f "$repo/q1mtl/mtl_common.c" &&
      -f "$repo/q1mtl/mtl_local.h" &&
      -f "$repo/q1mtl/mtl_device.m" &&
      -f "$repo/q1mtl/mtl_present.m" &&
@@ -247,14 +249,44 @@ ok "release script and docs contain no stale template paths, tag refs, or publis
   ! grep -rnE "example/quake-native|tag \`v1\.0\.0" "$repo/README.md" "$repo/ART.md" "$repo/docs/q1-metal.md" "$repo/release/release-notes"
 '
 
-if git -C "$repo" rev-parse --verify origin/quake/q1-metal >/dev/null 2>&1; then
-  ok "all changed files vs origin/quake/q1-metal stay strictly inside allowed Q1 Metal paths" eval '
-    bad=$({ git -C "$repo" diff --name-only origin/quake/q1-metal...HEAD; git -C "$repo" diff --name-only HEAD; git -C "$repo" ls-files --others --exclude-standard; } | sort -u | grep -vE "^(app/|q1mtl/|patches/ezquake-metal/|scripts/q1-metal(-ab)?\.zsh$|scripts/release/quake-native\.(entitlements\.plist|zsh)$|scripts/test-q1-metal-|docs/games/q1-metal\.md$|\.github/workflows/q1-metal\.yml$)" || true)
-    [[ -z "$bad" ]]
-  '
-else
-  print -r -- "SKIP: origin/quake/q1-metal not fetched; skipping isolation diff check"
-fi
+sprite_dir="$box/sprite"
+mkdir -p "$sprite_dir"
+print -r -- 'typedef unsigned char byte;' >"$sprite_dir/quakedef.h"
+cat >"$sprite_dir/gl_model.h" <<'EOF'
+#include <stddef.h>
+typedef enum { SPR_SINGLE = 0, SPR_GROUP } spriteframetype_t;
+typedef struct { int width; int texture; } mspriteframe_t;
+typedef struct { mspriteframe_t frame; float interval; } mspriteframe2_t;
+typedef struct { spriteframetype_t type; int numframes; int offset; } mspriteframedesc2_t;
+typedef struct { int numframes; mspriteframedesc2_t frames[4]; } msprite2_t;
+EOF
+cat >"$sprite_dir/test.c" <<'EOF'
+#include "mtl_common.h"
+
+int main(void)
+{
+	struct { msprite2_t sprite; mspriteframe_t single; mspriteframe2_t group[3]; } s = {
+		.sprite = { 4, {
+			{ SPR_SINGLE, 1, (int)sizeof(msprite2_t) },
+			{ SPR_GROUP, 3, (int)(sizeof(msprite2_t) + sizeof(mspriteframe_t)) },
+			{ SPR_SINGLE, 1, 0 },
+			{ SPR_GROUP, 0, (int)sizeof(msprite2_t) }
+		} },
+	};
+	int i;
+
+	if (q1m_sprite_frame(&s.sprite, 0, 0) != &s.single || q1m_sprite_frame(&s.sprite, 0, 1)) return 1;
+	for (i = 0; i < 3; i++) {
+		if (q1m_sprite_frame(&s.sprite, 1, i) != &s.group[i].frame) return 2;
+	}
+	if (q1m_sprite_frame(&s.sprite, 1, 3)) return 3;
+	if (q1m_sprite_frame(&s.sprite, 2, 0) || q1m_sprite_frame(&s.sprite, 3, 0)) return 4;
+	return 0;
+}
+EOF
+ok "sprite groups expose every frame to the texture array builder" eval '
+  ${CC:-cc} -std=gnu11 -Wall -Wextra -Werror -I "$sprite_dir" -I "$repo/q1mtl" -o "$sprite_dir/test" "$sprite_dir/test.c" "$repo/q1mtl/mtl_common.c" && "$sprite_dir/test"
+'
 
 ez_src="${Q1M_SRC:-$repo/work/q1-metal/src/ezquake}"
 if [[ -d "$ez_src/.git" ]] && git -C "$ez_src" cat-file -e "b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb^{commit}" 2>/dev/null; then

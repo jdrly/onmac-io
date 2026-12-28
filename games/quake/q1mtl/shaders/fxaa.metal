@@ -141,7 +141,7 @@ static inline float4 q1m_fxaa_pixel_shader(
 	float rangeMaxScaled = rangeMax * fxaaQualityEdgeThreshold;
 	float range = rangeMax - rangeMin;
 	float rangeMaxClamped = max(fxaaQualityEdgeThresholdMin, rangeMaxScaled);
-	if (range < rangeMaxClamped) {
+	if (range <= rangeMaxClamped) {
 		return rgbyM;
 	}
 

@@ -726,6 +726,17 @@ void q1m_device_end_blit_pass(Q1MRuntime *m)
 	m->activeBlitEncoder = nil;
 }
 
+static void q1m_device_commit_and_release_presenter(Q1MRuntime *m, id<MTLCommandBuffer> cb)
+{
+	pthread_mutex_lock(&m->asyncLock);
+	[cb commit];
+	if (m->asyncPartial) {
+		m->asyncPartial = NO;
+		pthread_cond_broadcast(&m->asyncCond);
+	}
+	pthread_mutex_unlock(&m->asyncLock);
+}
+
 BOOL q1m_device_submit_frame(Q1MRuntime *m)
 {
 	if (!m || !m->queue) {
@@ -758,11 +769,14 @@ BOOL q1m_device_submit_frame(Q1MRuntime *m)
 						dispatch_semaphore_signal(sem);
 					}];
 					m->slotGameCB[slot] = cb;
-					[cb commit];
+					q1m_device_commit_and_release_presenter(m, cb);
 				}
-				else if (m->frameSemHeld && m->frameSem) {
-					dispatch_semaphore_signal(m->frameSem);
-					m->frameSemHeld = NO;
+				else {
+					if (m->frameSemHeld && m->frameSem) {
+						dispatch_semaphore_signal(m->frameSem);
+						m->frameSemHeld = NO;
+					}
+					q1m_device_commit_and_release_presenter(m, nil);
 				}
 			}
 		}
@@ -834,14 +848,7 @@ BOOL q1m_device_submit_frame(Q1MRuntime *m)
 				[cb encodeSignalEvent:m->renderReady value:m->framesRendered + 1];
 			}
 			m->slotGameCB[slot] = cb;
-			pthread_mutex_lock(&m->asyncLock);
-			BOOL wasPartial = m->asyncPartial;
-			[cb commit];
-			m->asyncPartial = NO;
-			if (wasPartial) {
-				pthread_cond_broadcast(&m->asyncCond);
-			}
-			pthread_mutex_unlock(&m->asyncLock);
+			q1m_device_commit_and_release_presenter(m, cb);
 
 			if (m->frameBeginTime > 0.0) {
 				q1m_present_record_submit_time(m, CACurrentMediaTime() - m->frameBeginTime);
@@ -849,10 +856,11 @@ BOOL q1m_device_submit_frame(Q1MRuntime *m)
 			m->framesRendered++;
 			return YES;
 		}
-		else if (m->frameSemHeld) {
+		if (m->frameSemHeld) {
 			dispatch_semaphore_signal(m->frameSem);
 			m->frameSemHeld = NO;
 		}
+		q1m_device_commit_and_release_presenter(m, nil);
 	}
 	return NO;
 }
@@ -1061,6 +1069,7 @@ void q1m_device_shutdown(r_shutdown_mode_t mode)
 
 		if (mode == r_shutdown_reload) {
 			q1m_device_ensure_finished(m);
+			q1m_device_commit_and_release_presenter(m, nil);
 			q1m_device_wait_idle(m);
 			return;
 		}

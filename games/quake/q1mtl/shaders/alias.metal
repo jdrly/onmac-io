@@ -101,7 +101,7 @@ vertex AliasVaryings alias_vs(
 
 	if ((model.flags & Q1M_AMF_WEAPONMODEL) != 0) {
 		if (revDepth) {
-			out.position.z *= (1.0f / 0.3f);
+			out.position.z = out.position.z * 0.3f + out.position.w * 0.7f;
 		} else {
 			out.position.z *= 0.3f;
 		}

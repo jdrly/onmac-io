@@ -101,7 +101,6 @@ void MTL_DrawAlias3Model(entity_t *ent, qbool outline, qbool additive_pass)
 		md3Surface_t *surf;
 		int frame1 = 0, frame2 = 0, surfnum, vertsPerFrame = 0;
 
-		(void)additive_pass;
 		if (!ent || !ent->model) {
 			return;
 		}
@@ -133,13 +132,15 @@ void MTL_DrawAlias3Model(entity_t *ent, qbool outline, qbool additive_pass)
 		v1 = mod->vbo_start + vertsPerFrame * frame1;
 		v2 = mod->vbo_start + vertsPerFrame * frame2;
 		MD3_ForEachSurface(pHeader, surf, surfnum) {
-			int extra_fx = ((mod->modhint & MOD_VMODEL) && surfnum >= 1) ? RF_ADDITIVEBLEND : 0;
+			qbool additive = (mod->modhint == MOD_VMODEL && surfnum >= 1) ? true : false;
 			int surfVerts = 3 * surf->numTriangles;
 
-			q1m_alias_draw_model_frame(
-				ent, mod, v1, v2, surfVerts,
-				surfaceInfo[surfnum].texnum, outline, ent->effects, ent->renderfx | extra_fx, lerpfrac
-			);
+			if (additive == additive_pass) {
+				q1m_alias_draw_model_frame(
+					ent, mod, v1, v2, surfVerts, surfaceInfo[surfnum].texnum, outline,
+					ent->effects, ent->renderfx | (additive ? RF_ADDITIVEBLEND : 0), lerpfrac
+				);
+			}
 			v1 += surfVerts;
 			v2 += surfVerts;
 		}

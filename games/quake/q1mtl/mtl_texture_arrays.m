@@ -143,16 +143,12 @@ static void q1m_flag_textures_for_model(model_t *mod)
 				break;
 			}
 			for (j = 0; j < psprite->numframes; ++j) {
-				int offset = psprite->frames[j].offset;
-				int numframes = psprite->frames[j].numframes;
 				mspriteframe_t *frame;
 
-				if (offset < (int)sizeof(msprite2_t) || numframes < 1) {
-					continue;
-				}
-				frame = (mspriteframe_t *)((byte *)psprite + offset);
-				if (R_TextureReferenceIsValid(frame->gl_texturenum)) {
-					s_texture_flags[frame->gl_texturenum.index].flags |= (1 << TEXTURETYPES_SPRITES);
+				for (int k = 0; (frame = q1m_sprite_frame(psprite, j, k)) != NULL; ++k) {
+					if (R_TextureReferenceIsValid(frame->gl_texturenum)) {
+						s_texture_flags[frame->gl_texturenum.index].flags |= (1 << TEXTURETYPES_SPRITES);
+					}
 				}
 			}
 			break;
@@ -273,20 +269,16 @@ static void q1m_import_textures_for_model(model_t *mod)
 			return;
 		}
 		for (j = 0; j < psprite->numframes; ++j) {
-			int offset = psprite->frames[j].offset;
-			int numframes = psprite->frames[j].numframes;
 			mspriteframe_t *frame;
 
-			if (offset < (int)sizeof(msprite2_t) || numframes < 1) {
-				continue;
-			}
-			frame = (mspriteframe_t *)((byte *)psprite + offset);
-			if (R_TextureReferenceIsValid(frame->gl_texturenum)) {
-				texture_array_ref_t *array_ref = &s_texture_flags[frame->gl_texturenum.index].array_ref[TEXTURETYPES_SPRITES];
-				frame->gl_arraynum = array_ref->ref;
-				frame->gl_arrayindex = array_ref->index;
-				frame->gl_scalingS = array_ref->scale_s;
-				frame->gl_scalingT = array_ref->scale_t;
+			for (int k = 0; (frame = q1m_sprite_frame(psprite, j, k)) != NULL; ++k) {
+				if (R_TextureReferenceIsValid(frame->gl_texturenum)) {
+					texture_array_ref_t *array_ref = &s_texture_flags[frame->gl_texturenum.index].array_ref[TEXTURETYPES_SPRITES];
+					frame->gl_arraynum = array_ref->ref;
+					frame->gl_arrayindex = array_ref->index;
+					frame->gl_scalingS = array_ref->scale_s;
+					frame->gl_scalingT = array_ref->scale_t;
+				}
 			}
 		}
 	}

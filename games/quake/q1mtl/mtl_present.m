@@ -172,14 +172,17 @@ static void q1m_display_clock_stop(void)
 	os_unfair_lock_lock(&s_display_clock.lock);
 	link = s_display_clock.link;
 	s_display_clock.link = NULL;
-	s_display_clock.vsync = 0.0;
-	s_display_clock.period = 0.0;
 	os_unfair_lock_unlock(&s_display_clock.lock);
 
 	if (link) {
 		CVDisplayLinkStop(link);
 		CVDisplayLinkRelease(link);
 	}
+
+	os_unfair_lock_lock(&s_display_clock.lock);
+	s_display_clock.vsync = 0.0;
+	s_display_clock.period = 0.0;
+	os_unfair_lock_unlock(&s_display_clock.lock);
 }
 
 static bool q1m_display_vsync(double *vsync, double *period)

@@ -42,6 +42,7 @@
 #include "glm_texture_arrays.h"
 #include "tr_types.h"
 #include "q1mtl_shared.h"
+#include "mtl_common.h"
 
 extern void Atlas_SolidTextureCoordinates(texture_ref *ref, float *s, float *t);
 extern void R_InitialiseStates(void);
@@ -74,7 +75,7 @@ _Static_assert(sizeof(vbo_model_vert_t) == sizeof(Q1M_AliasModelVert), "vbo_mode
 _Static_assert(sizeof(r_sprite3d_vert_t) == sizeof(Q1M_SpriteVert), "r_sprite3d_vert_t / Q1M_SpriteVert size mismatch");
 
 #define Q1M_NULL_SLOTS               3u
-#define Q1M_NULL_MAX_PSOS            2048u
+#define Q1M_NULL_MAX_PSOS            8192u
 #define Q1M_NULL_DRAWCALL_INC        8
 #define Q1M_NULL_MAX_ALIAS_CALLS     512
 #define Q1M_NULL_SPRITE_VBO_MIN_BYTES (64u * 1024u)
@@ -1200,9 +1201,14 @@ void MTL_SDL_GetDrawableSize(SDL_Window *window, int *w, int *h)
 {
 	int ww = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
 	int hh = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
+	int queried_w = 0, queried_h = 0;
 
 	if (window) {
-		SDL_GetWindowSize(window, &ww, &hh);
+		SDL_GetWindowSize(window, &queried_w, &queried_h);
+	}
+	if (queried_w > 0 && queried_h > 0) {
+		ww = queried_w;
+		hh = queried_h;
 	}
 	if (w) {
 		*w = ww;
@@ -2285,9 +2291,8 @@ static void q1m_null_flag_model_textures(model_t *mod)
 			return;
 		}
 		for (j = 0; j < psprite->numframes; ++j) {
-			int offset = psprite->frames[j].offset;
-			if (offset >= (int)sizeof(msprite2_t) && psprite->frames[j].numframes >= 1) {
-				mspriteframe_t *frame = (mspriteframe_t *)((byte *)psprite + offset);
+			mspriteframe_t *frame;
+			for (i = 0; (frame = q1m_sprite_frame(psprite, j, i)) != NULL; ++i) {
 				if (R_TextureReferenceIsValid(frame->gl_texturenum)) {
 					s_texture_flags[frame->gl_texturenum.index].flags |= (1 << TEXTURETYPES_SPRITES);
 				}
@@ -2316,9 +2321,8 @@ static void q1m_null_import_model_textures(model_t *mod)
 			return;
 		}
 		for (j = 0; j < psprite->numframes; ++j) {
-			int offset = psprite->frames[j].offset;
-			if (offset >= (int)sizeof(msprite2_t) && psprite->frames[j].numframes >= 1) {
-				mspriteframe_t *frame = (mspriteframe_t *)((byte *)psprite + offset);
+			mspriteframe_t *frame;
+			for (i = 0; (frame = q1m_sprite_frame(psprite, j, i)) != NULL; ++i) {
 				if (R_TextureReferenceIsValid(frame->gl_texturenum)) {
 					texture_array_ref_t *ar = &s_texture_flags[frame->gl_texturenum.index].array_ref[TEXTURETYPES_SPRITES];
 					frame->gl_arraynum = ar->ref;
