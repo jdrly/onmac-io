@@ -458,7 +458,6 @@ void MTL_HudDrawImages(texture_ref texture, int start, int end)
 
 		g_q1m_counters.hud_draws++;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 	}
 }
@@ -596,7 +595,6 @@ void MTL_HudDrawLines(texture_ref texture, int start, int end)
 
 		g_q1m_counters.hud_draws++;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 	}
 }
@@ -661,7 +659,6 @@ void MTL_HudDrawPolygons(texture_ref texture, int start, int end)
 			[enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:(NSUInteger)nverts];
 			g_q1m_counters.hud_draws++;
 			g_q1m_counters.draws++;
-			m->drawCalls++;
 			m->statsDraws++;
 		}
 	}
@@ -789,7 +786,6 @@ void MTL_HudDrawCircles(texture_ref texture, int start, int end)
 			}
 			g_q1m_counters.hud_draws++;
 			g_q1m_counters.draws++;
-			m->drawCalls++;
 			m->statsDraws++;
 		}
 	}

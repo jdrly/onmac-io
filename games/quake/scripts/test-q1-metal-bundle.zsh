@@ -38,7 +38,7 @@ mkdir -p "$iw/licenses"
 for n in $notices; do print -r -- "$n" >"$iw/licenses/$n"; done
 print -r -- "ironwail v0.8.2 (test), iwmtl test" >"$iw/VERSION"
 q() { "$here/q1-metal.zsh" "$@" 2>&1; }
-value() { q source | sed -n "s/^$1=//p"; }
+no_host_paths() { ! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$@"; }
 
 checks=0 failures=0
 ok() {
@@ -235,7 +235,7 @@ env QOM_GAME_DIR=\${Q1M_DIR:-$q1m}
 env QOM_LOGS=$QL_WORK/logs"
 conf_is "checkout launcher-qw.conf" "$qconf" "$(sed 's/|Quake has no game data yet[.]$/|The game folder has no id1\/pak0.pak yet. Run scripts\/q1-metal.zsh use free./' "$box/qw.lines")"
 conf_is "checkout launcher-sp.conf" "$app/Contents/Resources/launcher-sp.conf" "$(<"$box/sp.lines")"
-ok "checkout compiled launch binary has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$app/Contents/MacOS/launch"'
+ok "checkout compiled launch binary has zero build-host paths" no_host_paths "$app/Contents/MacOS/launch"
 ok "glmt bundle ID collision is refused" eval '! Q1M_BUNDLE_ID=cz.jandrly.quakeonmac.ezquake Q1M_APP="$box/collide.app" q bundle-conf'
 ok "glmt pack bundle ID collision is refused" eval '! Q1M_BUNDLE_ID=cz.jandrly.quakeonmac.ezquake.pack Q1M_APP="$box/collide2.app" q bundle-conf'
 ok "glmt standalone app bundle ID collision is refused" eval '! Q1M_BUNDLE_ID=cz.jandrly.quakeonmac Q1M_APP="$box/collide3.app" q bundle-conf'
@@ -381,7 +381,7 @@ if [[ "$(uname -s)" == Darwin && -f "$repo/release/AppIcon.icon/icon.json" ]]; t
   ok "shared bundle uses Liquid Glass AppIcon (Assets.car + AppIcon.icns + CFBundleIconName)" eval '
     [[ "$(pl CFBundleIconFile "$splist")" == "AppIcon" && "$(pl CFBundleIconName "$splist")" == "AppIcon" && -f "$ship/Contents/Resources/Assets.car" && -f "$ship/Contents/Resources/AppIcon.icns" ]]'
 fi
-ok "shared bundle has zero build-host paths in configs and launch binary" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "${sconf:h}"/launcher*.conf "$splist" "$ship"/Contents/{MacOS/launch,Helpers/q1-sp}'
+ok "shared bundle has zero build-host paths in configs and launch binary" no_host_paths "${sconf:h}"/launcher*.conf "$splist" "$ship"/Contents/{MacOS/launch,Helpers/q1-sp}
 conf_is "shared launcher.conf resolves to Application Support/Quakes on Mac/games/quake-metal" "$sconf" "profile qw
 profile sp
 $shared_env"
@@ -457,7 +457,7 @@ ok "bundle-window stages FirstStart, exact Q1 art pair only, q1-metal.zsh (no q1
      -f "$bw/Contents/Resources/scripts/q1-nquake.list" &&
      -x "$bw/Contents/Helpers/q1-sp" &&
      ! -e "$bw/Contents/Resources/scripts/q1.zsh" ]]'
-ok "bundled q1-sp has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$bw/Contents/Helpers/q1-sp"'
+ok "bundled q1-sp has zero build-host paths" no_host_paths "$bw/Contents/Helpers/q1-sp"
 if [[ "$(uname -s)" == Darwin ]]; then
   is "bundled q1-sp is arm64 for macOS 15.0" "$(lipo -archs "$bw/Contents/Helpers/q1-sp") $(otool -l "$bw/Contents/Helpers/q1-sp" | awk '$1 == "minos" { print $2 }')" "arm64 15.0"
 fi
@@ -528,7 +528,7 @@ mkdir -p "$box/pack player/game/id1"
 env -i PATH="$PATH" HOME="$HOME" APPLAUNCHER_NO_ALERT=1 APPLAUNCHER_PLAY=1 QOM_GAME_DIR="$box/pack player" \
   QOM_LOGS="$box/pack logs" Q1M_SP_FLAVOR=classic Q1M_SP_GAME=id1 "$pk/Contents/MacOS/launch" >/dev/null 2>&1
 ok "pack launch goes straight to ezQuake" line "$(cat "$box/pack logs/q1-metal.log" 2>/dev/null)" "kv:-basedir=$box/pack player/game"
-ok "pack bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$pk/Contents/Resources/launcher.conf" "$pk/Contents/Info.plist" "$pk/Contents/MacOS/launch"'
+ok "pack bundle has zero build-host paths" no_host_paths "$pk/Contents/Resources/launcher.conf" "$pk/Contents/Info.plist" "$pk/Contents/MacOS/launch"
 
 fix="$box/nquake fixture"
 "$here/test-q1-fixture.zsh" "$fix" >/dev/null
@@ -544,7 +544,7 @@ conf_is "launcher.conf opens FirstStart and has no gate lines" "$wres/launcher.c
 profile sp
 $shared_env
 $window_lines"
-ok "shared bundle with FirstStart has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$wres"/launcher*.conf "$wres/first-start.conf" "$win/Contents/Info.plist" "$win/Contents/MacOS/launch"'
+ok "shared bundle with FirstStart has zero build-host paths" no_host_paths "$wres"/launcher*.conf "$wres/first-start.conf" "$win/Contents/Info.plist" "$win/Contents/MacOS/launch"
 install_standin "$win"
 
 first_home="$box/first home"
@@ -627,7 +627,7 @@ conf_is "app launcher-qw.conf runs the daily check first" "$ac/Resources/launche
 $before_line"
 conf_is "app launcher-sp.conf runs the daily check first" "$ac/Resources/launcher-sp.conf" "$(<"$box/sp.lines")
 $before_line"
-ok "app bundle has zero build-host paths" eval '! LC_ALL=C grep -a -F -e "$box" -e "$repo" -e "$HOME" -e "/Users/" -e "/home/runner" "$ac"/Resources/launcher*.conf "$ac/Resources/first-start.conf" "$ac/Info.plist" "$ac/MacOS/launch"'
+ok "app bundle has zero build-host paths" no_host_paths "$ac"/Resources/launcher*.conf "$ac/Resources/first-start.conf" "$ac/Info.plist" "$ac/MacOS/launch"
 ok "app rejects invalid Q1M_APP_VERSION" eval '! appq Q1M_APP="$box/bad/Bad.app" Q1M_APP_VERSION=notaversion'
 ok "app rejects feed without public key" eval '! appq Q1M_APP="$box/bad/Bad.app" Q1M_FEED_URL=https://example.invalid/appcast.xml'
 ok "app rejects non-https feed URL" eval '! appq Q1M_APP="$box/bad/Bad.app" Q1M_FEED_URL=http://example.invalid/appcast.xml Q1M_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA=='
@@ -1092,6 +1092,7 @@ ok "zero git/perl/python/shasum invocations during source/check/use/pref/config/
 if [[ "$(uname -s)" == Darwin ]]; then
   stale_app="$box/stale/QuakeNative.app"
   stale_bin="$box/stale-bin"
+  stale_play() { stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1); code=$?; }
   mkdir -p "$stale_bin"
   Q1M_APP="$stale_app" q bundle-conf >/dev/null
   install_standin "$stale_app"
@@ -1101,25 +1102,25 @@ if [[ "$(uname -s)" == Darwin ]]; then
   printf 'MTLB\0\0\0\0' >"$stale_bin/q1mtl.metallib"
   touch -t 202501010000 "$stale_bin/ezquake" "$stale_bin/q1mtl.metallib"
   touch -t 202501020000 "$stale_app/Contents/MacOS/ezquake" "$stale_app/Contents/Resources/q1mtl.metallib"
-  ok "play accepts fresh bundle when Q1M_BIN is not newer" env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play
+  ok "play accepts fresh bundle when Q1M_BIN is not newer" eval 'stale_play; (( code == 0 ))'
   touch -t 202501030000 "$stale_bin/ezquake"
-  stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1 || true)
-  ok "play refuses stale bundle after newer ezquake build" eval '! env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play && has "$stale_out" "run scripts/q1-metal.zsh install"'
+  stale_play
+  ok "play refuses stale bundle after newer ezquake build" eval '(( code )) && has "$stale_out" "run scripts/q1-metal.zsh install"'
   touch -t 202501010000 "$stale_bin/ezquake"
   for f in MacOS/ironwail Resources/iwmtl.metallib; do
     print x >"$iw/${f:t}"
     print x >"$stale_app/Contents/$f"
     touch -t 202501010000 "$iw/${f:t}"
-    ok "play accepts ${f:t} that is not newer" env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play
+    ok "play accepts ${f:t} that is not newer" eval 'stale_play; (( code == 0 ))'
     touch "$iw/${f:t}"
     touch -t 202501020000 "$stale_app/Contents/$f"
-    stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1 || true)
+    stale_play
     ok "play refuses stale bundle after newer ${f:t} build" has "$stale_out" "is older than $iw/${f:t}: run scripts/q1-metal.zsh install"
     touch -t 202501010000 "$iw/${f:t}"
   done
   touch -t 202501030000 "$stale_bin/q1mtl.metallib"
-  stale_out=$(env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play 2>&1 || true)
-  ok "play refuses stale bundle after newer q1mtl.metallib build" eval '! env Q1M_APP="$stale_app" Q1M_BIN="$stale_bin" Q1M_TEST_OPEN=true "$here/q1-metal.zsh" play && has "$stale_out" "run scripts/q1-metal.zsh install"'
+  stale_play
+  ok "play refuses stale bundle after newer q1mtl.metallib build" eval '(( code )) && has "$stale_out" "run scripts/q1-metal.zsh install"'
 fi
 
 if [[ "$(uname -s)" != Darwin ]]; then
@@ -1247,16 +1248,14 @@ ok "quake-native.zsh rejects unknown option and extra arguments" eval '
   ! zsh "$rel_script" --bogus &&
   ! zsh "$rel_script" --dry-run extra'
 for bad_repo in "bad" "a/b/c" "../evil" "jdrly/.." "https://github.com/jdrly/onmac-io" "bad repo/name"; do
-  out=$(Q1M_RELEASE_REPO="$bad_repo" zsh "$rel_script" --dry-run 2>&1 || true)
+  out=$(Q1M_RELEASE_REPO="$bad_repo" zsh "$rel_script" --dry-run 2>&1); code=$?
   ok "quake-native.zsh rejects invalid Q1M_RELEASE_REPO ($bad_repo)" eval '
-    ! Q1M_RELEASE_REPO="$bad_repo" zsh "$rel_script" --dry-run &&
-    has "$out" "invalid owner/repository"'
+    (( code )) && has "$out" "invalid owner/repository"'
 done
 if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
-  out=$(env -u Q1M_RELEASE_REPO zsh "$rel_script" --dry-run 2>&1 || true)
+  out=$(env -u Q1M_RELEASE_REPO zsh "$rel_script" --dry-run 2>&1); code=$?
   ok "quake-native.zsh passes repo, entitlements, and release notes checks before Darwin gate" eval '
-    ! env -u Q1M_RELEASE_REPO zsh "$rel_script" --dry-run &&
-    has "$out" "requires an Apple Silicon Mac"'
+    (( code )) && has "$out" "requires an Apple Silicon Mac"'
   says="requires an Apple Silicon Mac"
 else
   says="Developer ID Application"
@@ -1315,20 +1314,17 @@ rel_box="$box/rel-sandbox/games/quake"
 mkdir -p "$rel_box/scripts/release" "$rel_box/release/release-notes"
 cp "$rel_script" "$rel_box/scripts/release/quake-native.zsh"
 cp "$here/release/quake-native.entitlements.plist" "$rel_box/scripts/release/quake-native.entitlements.plist"
-out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1); code=$?
 ok "quake-native.zsh fails when release-notes/$version.md is missing" eval '
-  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
-  has "$out" "missing or empty release notes"'
+  (( code )) && has "$out" "missing or empty release notes"'
 : >"$rel_box/release/release-notes/$version.md"
-out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1); code=$?
 ok "quake-native.zsh fails when release-notes/$version.md is empty" eval '
-  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
-  has "$out" "missing or empty release notes"'
+  (( code )) && has "$out" "missing or empty release notes"'
 print -r -- "## Quake Native" >"$rel_box/release/release-notes/$version.md"
-out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1); code=$?
 ok "quake-native.zsh fails when release-notes/$version.md first line omits version" eval '
-  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
-  has "$out" "first line does not mention $version"'
+  (( code )) && has "$out" "first line does not mention $version"'
 cp "$repo/release/release-notes/$version.md" "$rel_box/release/release-notes/$version.md"
 cat >"$rel_box/scripts/release/quake-native.entitlements.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1337,10 +1333,9 @@ cat >"$rel_box/scripts/release/quake-native.entitlements.plist" <<'PLIST'
 <dict><key>com.apple.security.cs.allow-jit</key><true/></dict>
 </plist>
 PLIST
-out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1 || true)
+out=$(zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run 2>&1); code=$?
 ok "quake-native.zsh fails when entitlements plist is non-empty" eval '
-  ! zsh "$rel_box/scripts/release/quake-native.zsh" --dry-run &&
-  has "$out" "empty plist dict"'
+  (( code )) && has "$out" "empty plist dict"'
 fi
 
 print -r -- "$checks checks, $failures failures"

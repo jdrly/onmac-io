@@ -180,11 +180,6 @@ size_t q1m_buffer_slot_size(r_buffer_id buf_id)
 	return s_buffers[buf_id].slotSize;
 }
 
-r_buffer_id q1m_buffer_bound_element_array(void)
-{
-	return s_boundIndex;
-}
-
 uint64_t q1m_buffers_ring_slot_bytes(void)
 {
 	uint64_t total = 0;

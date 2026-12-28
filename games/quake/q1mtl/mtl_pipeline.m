@@ -4,41 +4,33 @@
  */
 
 #include "mtl_local.h"
+#include "mtl_vertex.h"
 #include <CoreFoundation/CoreFoundation.h>
 
 typedef struct {
-	uint64_t      hash;
-	q1m_pso_key_t key;
-	CFTypeRef     val;
-	uint8_t       used;
-} q1m_pso_slot_t;
+	uint64_t  hash;
+	CFTypeRef val;
+	union {
+		q1m_pso_key_t     pso;
+		q1m_dss_key_t     dss;
+		q1m_sampler_key_t sampler;
+	} key;
+} q1m_cache_slot_t;
 
 typedef struct {
-	uint64_t      hash;
-	q1m_dss_key_t key;
-	CFTypeRef     val;
-	uint8_t       used;
-} q1m_dss_slot_t;
-
-typedef struct {
-	uint64_t          hash;
-	q1m_sampler_key_t key;
-	CFTypeRef         val;
-	uint8_t           used;
-} q1m_sampler_slot_t;
+	size_t            keySize;
+	uint32_t          initialCap;
+	uint32_t          cap;
+	uint32_t          count;
+	q1m_cache_slot_t *slots;
+} q1m_cache_t;
 
 static os_unfair_lock               s_cacheLock = OS_UNFAIR_LOCK_INIT;
 static id<MTLDevice>                s_cacheDevice = nil;
 static id<MTLLibrary>               s_cacheLibrary = nil;
-static q1m_pso_slot_t              *s_psoSlots = NULL;
-static uint32_t                     s_psoCap = 0;
-static uint32_t                     s_psoCount = 0;
-static q1m_dss_slot_t              *s_dssSlots = NULL;
-static uint32_t                     s_dssCap = 0;
-static uint32_t                     s_dssCount = 0;
-static q1m_sampler_slot_t          *s_samplerSlots = NULL;
-static uint32_t                     s_samplerCap = 0;
-static uint32_t                     s_samplerCount = 0;
+static q1m_cache_t                  s_psoCache = { .keySize = sizeof(q1m_pso_key_t), .initialCap = 2048u };
+static q1m_cache_t                  s_dssCache = { .keySize = sizeof(q1m_dss_key_t), .initialCap = 64u };
+static q1m_cache_t                  s_samplerCache = { .keySize = sizeof(q1m_sampler_key_t), .initialCap = 256u };
 static id<MTLComputePipelineState>  s_lightingCPS = nil;
 
 static uint64_t q1m_hash_bytes(const void *data, size_t len)
@@ -54,46 +46,26 @@ static uint64_t q1m_hash_bytes(const void *data, size_t len)
 	return h;
 }
 
-static void q1m_clear_caches_locked(void)
+static void q1m_cache_clear_locked(q1m_cache_t *cache)
 {
 	uint32_t i;
 
-	if (s_psoSlots) {
-		for (i = 0; i < s_psoCap; ++i) {
-			if (s_psoSlots[i].used && s_psoSlots[i].val) {
-				CFRelease(s_psoSlots[i].val);
-			}
+	for (i = 0; i < cache->cap; ++i) {
+		if (cache->slots[i].val) {
+			CFRelease(cache->slots[i].val);
 		}
-		free(s_psoSlots);
-		s_psoSlots = NULL;
 	}
-	s_psoCap = 0;
-	s_psoCount = 0;
+	free(cache->slots);
+	cache->slots = NULL;
+	cache->cap = 0;
+	cache->count = 0;
+}
 
-	if (s_dssSlots) {
-		for (i = 0; i < s_dssCap; ++i) {
-			if (s_dssSlots[i].used && s_dssSlots[i].val) {
-				CFRelease(s_dssSlots[i].val);
-			}
-		}
-		free(s_dssSlots);
-		s_dssSlots = NULL;
-	}
-	s_dssCap = 0;
-	s_dssCount = 0;
-
-	if (s_samplerSlots) {
-		for (i = 0; i < s_samplerCap; ++i) {
-			if (s_samplerSlots[i].used && s_samplerSlots[i].val) {
-				CFRelease(s_samplerSlots[i].val);
-			}
-		}
-		free(s_samplerSlots);
-		s_samplerSlots = NULL;
-	}
-	s_samplerCap = 0;
-	s_samplerCount = 0;
-
+static void q1m_clear_caches_locked(void)
+{
+	q1m_cache_clear_locked(&s_psoCache);
+	q1m_cache_clear_locked(&s_dssCache);
+	q1m_cache_clear_locked(&s_samplerCache);
 	s_lightingCPS = nil;
 }
 
@@ -106,211 +78,69 @@ static void q1m_ensure_caches_locked(id<MTLDevice> dev, id<MTLLibrary> lib)
 	}
 }
 
-static CFTypeRef q1m_pso_lookup_locked(const q1m_pso_key_t *key, uint64_t h)
+static q1m_cache_slot_t *q1m_cache_slot_locked(const q1m_cache_t *cache, const void *key, uint64_t h)
 {
-	uint32_t mask, idx;
+	uint32_t mask = cache->cap - 1u;
+	uint32_t idx = (uint32_t)h & mask;
 
-	if (!s_psoSlots || s_psoCap == 0) {
-		return NULL;
-	}
-	mask = s_psoCap - 1u;
-	idx = (uint32_t)h & mask;
-	while (s_psoSlots[idx].used) {
-		if (s_psoSlots[idx].hash == h && memcmp(&s_psoSlots[idx].key, key, sizeof(*key)) == 0) {
-			return s_psoSlots[idx].val;
-		}
+	while (cache->slots[idx].val &&
+	       (cache->slots[idx].hash != h || memcmp(&cache->slots[idx].key, key, cache->keySize) != 0)) {
 		idx = (idx + 1u) & mask;
 	}
-	return NULL;
+	return &cache->slots[idx];
 }
 
-static void q1m_pso_insert_locked(const q1m_pso_key_t *key, uint64_t h, id<MTLRenderPipelineState> obj)
+static bool q1m_cache_grow_locked(q1m_cache_t *cache)
 {
-	uint32_t mask, idx;
+	q1m_cache_t grown = *cache;
+	uint32_t i;
 
-	if (!s_psoSlots || (s_psoCount + 1u) * 10u > s_psoCap * 6u) {
-		uint32_t newCap = s_psoCap ? (s_psoCap * 2u) : 2048u;
-		q1m_pso_slot_t *newSlots = (q1m_pso_slot_t *)calloc(newCap, sizeof(*newSlots));
-		uint32_t i;
+	grown.cap = cache->cap ? cache->cap * 2u : cache->initialCap;
+	grown.slots = (q1m_cache_slot_t *)calloc(grown.cap, sizeof(*grown.slots));
+	if (!grown.slots) {
+		return false;
+	}
+	for (i = 0; i < cache->cap; ++i) {
+		if (cache->slots[i].val) {
+			*q1m_cache_slot_locked(&grown, &cache->slots[i].key, cache->slots[i].hash) = cache->slots[i];
+		}
+	}
+	free(cache->slots);
+	*cache = grown;
+	return true;
+}
 
-		if (!newSlots) {
-			if (!s_psoSlots || s_psoCount + 1u >= s_psoCap) {
-				return;
-			}
+static id q1m_cache_get(Q1MRuntime *m, const q1m_cache_t *cache, const void *key, uint64_t h)
+{
+	id obj = nil;
+
+	os_unfair_lock_lock(&s_cacheLock);
+	q1m_ensure_caches_locked(m->device, m->library);
+	if (cache->cap) {
+		obj = (__bridge id)q1m_cache_slot_locked(cache, key, h)->val;
+	}
+	os_unfair_lock_unlock(&s_cacheLock);
+	return obj;
+}
+
+static void q1m_cache_put(Q1MRuntime *m, q1m_cache_t *cache, const void *key, uint64_t h, id obj)
+{
+	os_unfair_lock_lock(&s_cacheLock);
+	q1m_ensure_caches_locked(m->device, m->library);
+	if ((cache->count + 1u) * 10u <= cache->cap * 6u || q1m_cache_grow_locked(cache) || cache->count + 1u < cache->cap) {
+		q1m_cache_slot_t *slot = q1m_cache_slot_locked(cache, key, h);
+
+		if (slot->val) {
+			CFRelease(slot->val);
 		}
 		else {
-			mask = newCap - 1u;
-			for (i = 0; i < s_psoCap; ++i) {
-				if (!s_psoSlots[i].used) {
-					continue;
-				}
-				idx = (uint32_t)s_psoSlots[i].hash & mask;
-				while (newSlots[idx].used) {
-					idx = (idx + 1u) & mask;
-				}
-				newSlots[idx] = s_psoSlots[i];
-			}
-			free(s_psoSlots);
-			s_psoSlots = newSlots;
-			s_psoCap = newCap;
+			cache->count++;
 		}
+		slot->hash = h;
+		memcpy(&slot->key, key, cache->keySize);
+		slot->val = (__bridge_retained CFTypeRef)obj;
 	}
-
-	mask = s_psoCap - 1u;
-	idx = (uint32_t)h & mask;
-	while (s_psoSlots[idx].used) {
-		if (s_psoSlots[idx].hash == h && memcmp(&s_psoSlots[idx].key, key, sizeof(*key)) == 0) {
-			if (s_psoSlots[idx].val) {
-				CFRelease(s_psoSlots[idx].val);
-			}
-			s_psoSlots[idx].val = (__bridge_retained CFTypeRef)obj;
-			return;
-		}
-		idx = (idx + 1u) & mask;
-	}
-	s_psoSlots[idx].hash = h;
-	s_psoSlots[idx].key = *key;
-	s_psoSlots[idx].val = (__bridge_retained CFTypeRef)obj;
-	s_psoSlots[idx].used = 1u;
-	s_psoCount++;
-}
-
-static CFTypeRef q1m_dss_lookup_locked(const q1m_dss_key_t *key, uint64_t h)
-{
-	uint32_t mask, idx;
-
-	if (!s_dssSlots || s_dssCap == 0) {
-		return NULL;
-	}
-	mask = s_dssCap - 1u;
-	idx = (uint32_t)h & mask;
-	while (s_dssSlots[idx].used) {
-		if (s_dssSlots[idx].hash == h && memcmp(&s_dssSlots[idx].key, key, sizeof(*key)) == 0) {
-			return s_dssSlots[idx].val;
-		}
-		idx = (idx + 1u) & mask;
-	}
-	return NULL;
-}
-
-static void q1m_dss_insert_locked(const q1m_dss_key_t *key, uint64_t h, id<MTLDepthStencilState> obj)
-{
-	uint32_t mask, idx;
-
-	if (!s_dssSlots || (s_dssCount + 1u) * 10u > s_dssCap * 6u) {
-		uint32_t newCap = s_dssCap ? (s_dssCap * 2u) : 64u;
-		q1m_dss_slot_t *newSlots = (q1m_dss_slot_t *)calloc(newCap, sizeof(*newSlots));
-		uint32_t i;
-
-		if (!newSlots) {
-			if (!s_dssSlots || s_dssCount + 1u >= s_dssCap) {
-				return;
-			}
-		}
-		else {
-			mask = newCap - 1u;
-			for (i = 0; i < s_dssCap; ++i) {
-				if (!s_dssSlots[i].used) {
-					continue;
-				}
-				idx = (uint32_t)s_dssSlots[i].hash & mask;
-				while (newSlots[idx].used) {
-					idx = (idx + 1u) & mask;
-				}
-				newSlots[idx] = s_dssSlots[i];
-			}
-			free(s_dssSlots);
-			s_dssSlots = newSlots;
-			s_dssCap = newCap;
-		}
-	}
-
-	mask = s_dssCap - 1u;
-	idx = (uint32_t)h & mask;
-	while (s_dssSlots[idx].used) {
-		if (s_dssSlots[idx].hash == h && memcmp(&s_dssSlots[idx].key, key, sizeof(*key)) == 0) {
-			if (s_dssSlots[idx].val) {
-				CFRelease(s_dssSlots[idx].val);
-			}
-			s_dssSlots[idx].val = (__bridge_retained CFTypeRef)obj;
-			return;
-		}
-		idx = (idx + 1u) & mask;
-	}
-	s_dssSlots[idx].hash = h;
-	s_dssSlots[idx].key = *key;
-	s_dssSlots[idx].val = (__bridge_retained CFTypeRef)obj;
-	s_dssSlots[idx].used = 1u;
-	s_dssCount++;
-}
-
-static CFTypeRef q1m_sampler_lookup_locked(const q1m_sampler_key_t *key, uint64_t h)
-{
-	uint32_t mask, idx;
-
-	if (!s_samplerSlots || s_samplerCap == 0) {
-		return NULL;
-	}
-	mask = s_samplerCap - 1u;
-	idx = (uint32_t)h & mask;
-	while (s_samplerSlots[idx].used) {
-		if (s_samplerSlots[idx].hash == h && memcmp(&s_samplerSlots[idx].key, key, sizeof(*key)) == 0) {
-			return s_samplerSlots[idx].val;
-		}
-		idx = (idx + 1u) & mask;
-	}
-	return NULL;
-}
-
-static void q1m_sampler_insert_locked(const q1m_sampler_key_t *key, uint64_t h, id<MTLSamplerState> obj)
-{
-	uint32_t mask, idx;
-
-	if (!s_samplerSlots || (s_samplerCount + 1u) * 10u > s_samplerCap * 6u) {
-		uint32_t newCap = s_samplerCap ? (s_samplerCap * 2u) : 256u;
-		q1m_sampler_slot_t *newSlots = (q1m_sampler_slot_t *)calloc(newCap, sizeof(*newSlots));
-		uint32_t i;
-
-		if (!newSlots) {
-			if (!s_samplerSlots || s_samplerCount + 1u >= s_samplerCap) {
-				return;
-			}
-		}
-		else {
-			mask = newCap - 1u;
-			for (i = 0; i < s_samplerCap; ++i) {
-				if (!s_samplerSlots[i].used) {
-					continue;
-				}
-				idx = (uint32_t)s_samplerSlots[i].hash & mask;
-				while (newSlots[idx].used) {
-					idx = (idx + 1u) & mask;
-				}
-				newSlots[idx] = s_samplerSlots[i];
-			}
-			free(s_samplerSlots);
-			s_samplerSlots = newSlots;
-			s_samplerCap = newCap;
-		}
-	}
-
-	mask = s_samplerCap - 1u;
-	idx = (uint32_t)h & mask;
-	while (s_samplerSlots[idx].used) {
-		if (s_samplerSlots[idx].hash == h && memcmp(&s_samplerSlots[idx].key, key, sizeof(*key)) == 0) {
-			if (s_samplerSlots[idx].val) {
-				CFRelease(s_samplerSlots[idx].val);
-			}
-			s_samplerSlots[idx].val = (__bridge_retained CFTypeRef)obj;
-			return;
-		}
-		idx = (idx + 1u) & mask;
-	}
-	s_samplerSlots[idx].hash = h;
-	s_samplerSlots[idx].key = *key;
-	s_samplerSlots[idx].val = (__bridge_retained CFTypeRef)obj;
-	s_samplerSlots[idx].used = 1u;
-	s_samplerCount++;
+	os_unfair_lock_unlock(&s_cacheLock);
 }
 
 static void q1m_map_blend_func(r_blendfunc_t bf, MTLBlendFactor *outSrc, MTLBlendFactor *outDst)
@@ -369,145 +199,21 @@ static void q1m_map_blend_func(r_blendfunc_t bf, MTLBlendFactor *outSrc, MTLBlen
 
 static MTLVertexDescriptor *q1m_vertex_descriptor_for_program(q1m_pso_program_t prog)
 {
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-
 	switch (prog) {
 		case Q1M_PROG_HUD_IMAGE:
-			vd.attributes[0].format = MTLVertexFormatFloat2;
-			vd.attributes[0].offset = offsetof(Q1M_HudImageVert, pos);
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[1].format = MTLVertexFormatFloat2;
-			vd.attributes[1].offset = offsetof(Q1M_HudImageVert, tex);
-			vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[2].format = MTLVertexFormatUChar4Normalized;
-			vd.attributes[2].offset = offsetof(Q1M_HudImageVert, colour);
-			vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[3].format = MTLVertexFormatInt;
-			vd.attributes[3].offset = offsetof(Q1M_HudImageVert, flags);
-			vd.attributes[3].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_HudImageVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
+			return Q1M_VERTEX_DESCRIPTOR(q1m_hud_image_attributes, Q1M_HudImageVert);
 		case Q1M_PROG_HUD_CIRCLE:
-		case Q1M_PROG_SIMPLE:
-			vd.attributes[0].format = MTLVertexFormatFloat2;
-			vd.attributes[0].offset = 0;
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_HudCircleVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
-		case Q1M_PROG_SIMPLE3D:
-			vd.attributes[0].format = MTLVertexFormatFloat3;
-			vd.attributes[0].offset = offsetof(Q1M_WorldVert, position);
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_WorldVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
+			return Q1M_VERTEX_DESCRIPTOR(q1m_hud_circle_attributes, Q1M_HudCircleVert);
 		case Q1M_PROG_SPRITE:
-			vd.attributes[0].format = MTLVertexFormatFloat3;
-			vd.attributes[0].offset = offsetof(Q1M_SpriteVert, position);
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[1].format = MTLVertexFormatFloat3;
-			vd.attributes[1].offset = offsetof(Q1M_SpriteVert, tex);
-			vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[2].format = MTLVertexFormatUChar4Normalized;
-			vd.attributes[2].offset = offsetof(Q1M_SpriteVert, color);
-			vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_SpriteVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
+			return Q1M_VERTEX_DESCRIPTOR(q1m_sprite_attributes, Q1M_SpriteVert);
 		case Q1M_PROG_WORLD:
-			vd.attributes[0].format = MTLVertexFormatFloat3;
-			vd.attributes[0].offset = offsetof(Q1M_WorldVert, position);
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[1].format = MTLVertexFormatFloat3;
-			vd.attributes[1].offset = offsetof(Q1M_WorldVert, material_coords);
-			vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[2].format = MTLVertexFormatFloat3;
-			vd.attributes[2].offset = offsetof(Q1M_WorldVert, lightmap_coords);
-			vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[3].format = MTLVertexFormatFloat2;
-			vd.attributes[3].offset = offsetof(Q1M_WorldVert, detail_coords);
-			vd.attributes[3].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[4].format = MTLVertexFormatFloat3;
-			vd.attributes[4].offset = offsetof(Q1M_WorldVert, flatcolor);
-			vd.attributes[4].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[5].format = MTLVertexFormatInt;
-			vd.attributes[5].offset = offsetof(Q1M_WorldVert, surface_num);
-			vd.attributes[5].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[6].format = MTLVertexFormatInt;
-			vd.attributes[6].offset = offsetof(Q1M_WorldVert, flags);
-			vd.attributes[6].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_WorldVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
+			return Q1M_VERTEX_DESCRIPTOR(q1m_world_attributes, Q1M_WorldVert);
 		case Q1M_PROG_ALIAS:
-			vd.attributes[0].format = MTLVertexFormatFloat3;
-			vd.attributes[0].offset = offsetof(Q1M_AliasModelVert, position);
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[1].format = MTLVertexFormatFloat2;
-			vd.attributes[1].offset = offsetof(Q1M_AliasModelVert, texture_coords);
-			vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[2].format = MTLVertexFormatFloat3;
-			vd.attributes[2].offset = offsetof(Q1M_AliasModelVert, normal);
-			vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[3].format = MTLVertexFormatFloat3;
-			vd.attributes[3].offset = offsetof(Q1M_AliasModelVert, direction);
-			vd.attributes[3].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[4].format = MTLVertexFormatUInt;
-			vd.attributes[4].offset = offsetof(Q1M_AliasModelVert, flags);
-			vd.attributes[4].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_AliasModelVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
+			return Q1M_VERTEX_DESCRIPTOR(q1m_alias_attributes, Q1M_AliasModelVert);
 		case Q1M_PROG_OUTLINE:
 		case Q1M_PROG_POST:
-			vd.attributes[0].format = MTLVertexFormatFloat2;
-			vd.attributes[0].offset = offsetof(Q1M_PostVert, pos);
-			vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.attributes[1].format = MTLVertexFormatFloat2;
-			vd.attributes[1].offset = offsetof(Q1M_PostVert, tex);
-			vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-			vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_PostVert);
-			vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-			vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-			return vd;
-
+			return Q1M_VERTEX_DESCRIPTOR(q1m_post_attributes, Q1M_PostVert);
 		case Q1M_PROG_GAMMA_INPLACE:
-		case Q1M_PROG_FXAA:
 		default:
 			return nil;
 	}
@@ -523,14 +229,6 @@ static void q1m_program_entry_names(const q1m_pso_key_t *key, NSString **outVS, 
 		case Q1M_PROG_HUD_CIRCLE:
 			*outVS = @"hud_circle_vs";
 			*outFS = @"hud_circle_fs";
-			break;
-		case Q1M_PROG_SIMPLE:
-			*outVS = @"simple_vs";
-			*outFS = @"simple_fs";
-			break;
-		case Q1M_PROG_SIMPLE3D:
-			*outVS = @"simple3d_vs";
-			*outFS = @"simple3d_fs";
 			break;
 		case Q1M_PROG_SPRITE:
 			*outVS = @"sprite_vs";
@@ -556,10 +254,6 @@ static void q1m_program_entry_names(const q1m_pso_key_t *key, NSString **outVS, 
 			*outVS = @"fullscreen_vs";
 			*outFS = @"gamma_inplace_fs";
 			break;
-		case Q1M_PROG_FXAA:
-			*outVS = @"fullscreen_vs";
-			*outFS = @"fxaa_fs";
-			break;
 		default:
 			*outVS = nil;
 			*outFS = nil;
@@ -579,11 +273,6 @@ static MTLFunctionConstantValues *q1m_function_constants_for_key(const q1m_pso_k
 			[fcv setConstantValue:&b type:MTLDataTypeBool atIndex:Q1M_FC_HUD_MIXED_SAMPLING];
 			b = key->fcPremultHack != 0;
 			[fcv setConstantValue:&b type:MTLDataTypeBool atIndex:Q1M_FC_HUD_PREMULT_ALPHA_HACK];
-			break;
-
-		case Q1M_PROG_SIMPLE3D:
-			v = (int)key->fcFogMode;
-			[fcv setConstantValue:&v type:MTLDataTypeInt atIndex:Q1M_FC_FOG_MODE];
 			break;
 
 		case Q1M_PROG_SPRITE:
@@ -639,7 +328,6 @@ static MTLFunctionConstantValues *q1m_function_constants_for_key(const q1m_pso_k
 
 		case Q1M_PROG_POST:
 		case Q1M_PROG_GAMMA_INPLACE:
-		case Q1M_PROG_FXAA:
 			b = key->fcPostPalette != 0;
 			[fcv setConstantValue:&b type:MTLDataTypeBool atIndex:Q1M_FC_POST_PALETTE];
 			b = key->fcPostOverlay != 0;
@@ -659,7 +347,7 @@ static MTLFunctionConstantValues *q1m_function_constants_for_key(const q1m_pso_k
 id<MTLRenderPipelineState> q1m_pipeline_get_pso(Q1MRuntime *m, const q1m_pso_key_t *key)
 {
 	uint64_t h;
-	id<MTLRenderPipelineState> cached = nil;
+	id<MTLRenderPipelineState> cached;
 
 	if (!m || !m->device || !m->library || !key) {
 		return nil;
@@ -667,16 +355,7 @@ id<MTLRenderPipelineState> q1m_pipeline_get_pso(Q1MRuntime *m, const q1m_pso_key
 
 	h = q1m_hash_bytes(key, sizeof(*key));
 
-	os_unfair_lock_lock(&s_cacheLock);
-	q1m_ensure_caches_locked(m->device, m->library);
-	{
-		CFTypeRef ref = q1m_pso_lookup_locked(key, h);
-		if (ref) {
-			cached = (__bridge id<MTLRenderPipelineState>)ref;
-		}
-	}
-	os_unfair_lock_unlock(&s_cacheLock);
-
+	cached = q1m_cache_get(m, &s_psoCache, key, h);
 	if (cached) {
 		return cached;
 	}
@@ -765,10 +444,7 @@ id<MTLRenderPipelineState> q1m_pipeline_get_pso(Q1MRuntime *m, const q1m_pso_key
 			fflush(stderr);
 		}
 
-		os_unfair_lock_lock(&s_cacheLock);
-		q1m_ensure_caches_locked(m->device, m->library);
-		q1m_pso_insert_locked(key, h, pso);
-		os_unfair_lock_unlock(&s_cacheLock);
+		q1m_cache_put(m, &s_psoCache, key, h, pso);
 		return pso;
 	}
 }
@@ -818,7 +494,7 @@ id<MTLComputePipelineState> q1m_pipeline_get_lighting_cps(Q1MRuntime *m)
 id<MTLDepthStencilState> q1m_pipeline_get_dss(Q1MRuntime *m, const q1m_dss_key_t *key)
 {
 	uint64_t h;
-	id<MTLDepthStencilState> cached = nil;
+	id<MTLDepthStencilState> cached;
 
 	if (!m || !m->device || !key) {
 		return nil;
@@ -826,16 +502,7 @@ id<MTLDepthStencilState> q1m_pipeline_get_dss(Q1MRuntime *m, const q1m_dss_key_t
 
 	h = q1m_hash_bytes(key, sizeof(*key));
 
-	os_unfair_lock_lock(&s_cacheLock);
-	q1m_ensure_caches_locked(m->device, m->library);
-	{
-		CFTypeRef ref = q1m_dss_lookup_locked(key, h);
-		if (ref) {
-			cached = (__bridge id<MTLDepthStencilState>)ref;
-		}
-	}
-	os_unfair_lock_unlock(&s_cacheLock);
-
+	cached = q1m_cache_get(m, &s_dssCache, key, h);
 	if (cached) {
 		return cached;
 	}
@@ -881,10 +548,7 @@ id<MTLDepthStencilState> q1m_pipeline_get_dss(Q1MRuntime *m, const q1m_dss_key_t
 			return nil;
 		}
 
-		os_unfair_lock_lock(&s_cacheLock);
-		q1m_ensure_caches_locked(m->device, m->library);
-		q1m_dss_insert_locked(key, h, dss);
-		os_unfair_lock_unlock(&s_cacheLock);
+		q1m_cache_put(m, &s_dssCache, key, h, dss);
 		return dss;
 	}
 }
@@ -892,7 +556,7 @@ id<MTLDepthStencilState> q1m_pipeline_get_dss(Q1MRuntime *m, const q1m_dss_key_t
 id<MTLSamplerState> q1m_pipeline_get_sampler(Q1MRuntime *m, const q1m_sampler_key_t *key)
 {
 	uint64_t h;
-	id<MTLSamplerState> cached = nil;
+	id<MTLSamplerState> cached;
 
 	if (!m || !m->device || !key) {
 		return nil;
@@ -900,16 +564,7 @@ id<MTLSamplerState> q1m_pipeline_get_sampler(Q1MRuntime *m, const q1m_sampler_ke
 
 	h = q1m_hash_bytes(key, sizeof(*key));
 
-	os_unfair_lock_lock(&s_cacheLock);
-	q1m_ensure_caches_locked(m->device, m->library);
-	{
-		CFTypeRef ref = q1m_sampler_lookup_locked(key, h);
-		if (ref) {
-			cached = (__bridge id<MTLSamplerState>)ref;
-		}
-	}
-	os_unfair_lock_unlock(&s_cacheLock);
-
+	cached = q1m_cache_get(m, &s_samplerCache, key, h);
 	if (cached) {
 		return cached;
 	}
@@ -933,10 +588,7 @@ id<MTLSamplerState> q1m_pipeline_get_sampler(Q1MRuntime *m, const q1m_sampler_ke
 			return nil;
 		}
 
-		os_unfair_lock_lock(&s_cacheLock);
-		q1m_ensure_caches_locked(m->device, m->library);
-		q1m_sampler_insert_locked(key, h, samp);
-		os_unfair_lock_unlock(&s_cacheLock);
+		q1m_cache_put(m, &s_samplerCache, key, h, samp);
 		return samp;
 	}
 }
@@ -946,7 +598,7 @@ uint32_t q1m_pipeline_cached_pso_count(void)
 	uint32_t count;
 
 	os_unfair_lock_lock(&s_cacheLock);
-	count = s_psoCount + (s_lightingCPS ? 1u : 0u);
+	count = s_psoCache.count + (s_lightingCPS ? 1u : 0u);
 	os_unfair_lock_unlock(&s_cacheLock);
 	return count;
 }
@@ -969,11 +621,6 @@ static void q1m_precreate_2d_set_for(Q1MRuntime *m, MTLPixelFormat colorFmt, MTL
 		r_state_hud_images_glm,
 		r_state_default_2d,
 		r_state_line
-	};
-	static const r_state_id kSimpleStates[] = {
-		r_state_default_2d,
-		r_state_brighten_screen,
-		r_state_poly_blend
 	};
 	size_t i;
 
@@ -1003,18 +650,6 @@ static void q1m_precreate_2d_set_for(Q1MRuntime *m, MTLPixelFormat colorFmt, MTL
 		q1m_pso_key_t key;
 		memset(&key, 0, sizeof(key));
 		key.program = (uint8_t)Q1M_PROG_HUD_CIRCLE;
-		key.colorFormat = (uint32_t)colorFmt;
-		key.depthFormat = (uint32_t)depthFmt;
-		key.sampleCount = (uint8_t)samples;
-		q1m_state_fill_pso_key(st, &key);
-		(void)q1m_pipeline_get_pso(m, &key);
-	}
-
-	for (i = 0; i < sizeof(kSimpleStates) / sizeof(kSimpleStates[0]); i++) {
-		const rendering_state_t *st = q1m_state_get(kSimpleStates[i]);
-		q1m_pso_key_t key;
-		memset(&key, 0, sizeof(key));
-		key.program = (uint8_t)Q1M_PROG_SIMPLE;
 		key.colorFormat = (uint32_t)colorFmt;
 		key.depthFormat = (uint32_t)depthFmt;
 		key.sampleCount = (uint8_t)samples;
@@ -1210,18 +845,6 @@ static void q1m_precreate_3d_set_for(Q1MRuntime *m, MTLPixelFormat colorFmt, MTL
 			k.fcFlatWalls = 1u;
 			q1m_precreate_world_variant(m, &k);
 		}
-	}
-
-	for (uint8_t fog = 0; fog <= Q1M_FOG_LINEAR; fog++) {
-		q1m_pso_key_t k;
-		memset(&k, 0, sizeof(k));
-		k.program = (uint8_t)Q1M_PROG_SIMPLE3D;
-		k.colorFormat = (uint32_t)colorFmt;
-		k.depthFormat = (uint32_t)depthFmt;
-		k.sampleCount = (uint8_t)samples;
-		k.fcFogMode = fog;
-		q1m_state_fill_pso_key(q1m_state_get(r_state_opaque_surfaces_glm), &k);
-		(void)q1m_pipeline_get_pso(m, &k);
 	}
 
 	for (uint8_t mip = 0; mip <= (uint8_t)MTLSamplerMipFilterLinear; mip++) {

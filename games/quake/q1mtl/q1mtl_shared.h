@@ -50,16 +50,12 @@ typedef struct q1m_uchar4_s        { uint8_t r, g, b, a; } q1m_uchar4;
 #define Q1M_AMF_SHELLMODEL_GREEN  4
 #define Q1M_AMF_CAUSTICS          8
 #define Q1M_AMF_TEXTURE_MATERIAL  16
-#define Q1M_AMF_TEXTURE_LUMA      32
 #define Q1M_AMF_WEAPONMODEL       64
 #define Q1M_AMF_PLAYERMODEL       128
 #define Q1M_AMF_TEAMMATE          256
-#define Q1M_AMF_BEHINDWALL        512
 #define Q1M_AMF_VWEPMODEL         1024
-#define Q1M_AMF_SHELLFLAGS        (Q1M_AMF_SHELLMODEL_RED | Q1M_AMF_SHELLMODEL_BLUE | Q1M_AMF_SHELLMODEL_GREEN)
 
 #define Q1M_AM_VERTEX_NOLERP      1
-#define Q1M_AM_VERTEX_NORMALFIXED 2
 
 #define Q1M_EZQ_SURFACE_TYPE      7
 #define Q1M_TEXTURE_TURB_WATER    1
@@ -330,10 +326,6 @@ typedef struct Q1M_HudCircleUniforms {
 	q1m_float4 color;
 } Q1M_HudCircleUniforms;
 
-typedef struct Q1M_SimpleUniforms {
-	q1m_float4 color;
-} Q1M_SimpleUniforms;
-
 typedef struct Q1M_OutlineUniforms {
 	q1m_packed_float3 outline_color;
 	float             outline_scale;
@@ -432,7 +424,6 @@ Q1M_STATIC_ASSERT(Q1M_OFFSETOF(Q1M_AliasUniforms, outline_use_player_color) == 2
 Q1M_STATIC_ASSERT(Q1M_OFFSETOF(Q1M_AliasUniforms, outline_color_enemy) == 32, "AliasUniforms.outline_color_enemy offset");
 Q1M_STATIC_ASSERT(sizeof(Q1M_HudCircleUniforms) == 80, "Q1M_HudCircleUniforms size mismatch");
 Q1M_STATIC_ASSERT(Q1M_OFFSETOF(Q1M_HudCircleUniforms, color) == 64, "HudCircleUniforms.color offset");
-Q1M_STATIC_ASSERT(sizeof(Q1M_SimpleUniforms) == 16, "Q1M_SimpleUniforms size mismatch");
 Q1M_STATIC_ASSERT(sizeof(Q1M_OutlineUniforms) == 32, "Q1M_OutlineUniforms size mismatch");
 Q1M_STATIC_ASSERT(Q1M_OFFSETOF(Q1M_OutlineUniforms, outline_scale) == 12, "OutlineUniforms.outline_scale offset");
 Q1M_STATIC_ASSERT(Q1M_OFFSETOF(Q1M_OutlineUniforms, outline_depth_threshold) == 16, "OutlineUniforms.outline_depth_threshold offset");

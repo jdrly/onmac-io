@@ -44,7 +44,6 @@
 #endif
 
 #include "q1mtl_shared.h"
-#include "mtl_shaders.h"
 #include "mtl_common.h"
 
 #include <dispatch/dispatch.h>
@@ -84,15 +83,12 @@ typedef enum {
 typedef enum {
 	Q1M_PROG_HUD_IMAGE = 0,
 	Q1M_PROG_HUD_CIRCLE,
-	Q1M_PROG_SIMPLE,
-	Q1M_PROG_SIMPLE3D,
 	Q1M_PROG_SPRITE,
 	Q1M_PROG_WORLD,
 	Q1M_PROG_ALIAS,
 	Q1M_PROG_OUTLINE,
 	Q1M_PROG_POST,
 	Q1M_PROG_GAMMA_INPLACE,
-	Q1M_PROG_FXAA,
 	Q1M_PROG_COUNT
 } q1m_pso_program_t;
 
@@ -164,9 +160,6 @@ typedef struct {
 	uint64_t lightmap_dirty_uploads;
 	uint64_t lightmap_compute_dispatches;
 	uint64_t passes;
-	uint64_t render_encoders;
-	uint64_t present_inplace;
-	uint64_t present_post;
 	uint64_t clears;
 	uint64_t textures_created;
 	uint64_t texture_uploads;
@@ -199,11 +192,8 @@ typedef struct {
 
 	MTLPixelFormat              colorFormat;
 	MTLPixelFormat              depthFormat;
-	uint32_t                    sampleCount;
 	uint32_t                    renderWidth;
 	uint32_t                    renderHeight;
-	uint32_t                    windowWidth;
-	uint32_t                    windowHeight;
 
 	id<MTLTexture>              color[Q1M_FRAME_SLOTS];
 	id<MTLTexture>              presentColor[Q1M_FRAME_SLOTS];
@@ -242,7 +232,6 @@ typedef struct {
 	uint32_t                    fbHudHeight;
 	BOOL                        fbSmooth;
 	BOOL                        worldNormalsActive;
-	BOOL                        worldNormalsMSMemoryless;
 	uint32_t                    worldNormalsWidth;
 	uint32_t                    worldNormalsHeight;
 	uint32_t                    worldNormalsSamples;
@@ -291,7 +280,6 @@ typedef struct {
 	BOOL                        fbHudColorDrawn;
 	BOOL                        frameHasWork;
 	BOOL                        encDepthMemoryless;
-	BOOL                        encColorMSMemoryless;
 	BOOL                        encHasDepth;
 	BOOL                        pendingClearColor;
 	BOOL                        pendingClearDepth;
@@ -301,7 +289,6 @@ typedef struct {
 	double                      clearDepth;
 	uint32_t                    clearStencil;
 
-	uint32_t                    frameRenderEncoders;
 	uint64_t                    totalRenderEncoders;
 	uint64_t                    statsRenderEncoders;
 	uint64_t                    presentInplaceTotal;
@@ -315,7 +302,6 @@ typedef struct {
 	uint64_t                    psoCvarRebuilds;
 
 	uint64_t                    framesRendered;
-	uint64_t                    drawCalls;
 
 	q1m_present_mode_t          presentMode;
 	BOOL                        oneOnItsWay;
@@ -403,7 +389,6 @@ void         MTL_SDL_GetDrawableSize(SDL_Window *window, int *w, int *h);
 void         MTL_SDL_Resize(SDL_Window *window);
 qbool        q1m_sdl_is_offscreen(void);
 void        *q1m_sdl_get_layer(void);
-void         q1m_sdl_get_window_points(int *w, int *h);
 float        q1m_sdl_get_backing_scale(void);
 
 void                        q1m_device_init(void);
@@ -448,7 +433,6 @@ void          q1m_buffers_begin_slot(Q1MRuntime *m, uint32_t slot);
 id<MTLBuffer> q1m_buffer_mtl(r_buffer_id buf_id);
 size_t        q1m_buffer_slot_offset(r_buffer_id buf_id);
 size_t        q1m_buffer_slot_size(r_buffer_id buf_id);
-r_buffer_id   q1m_buffer_bound_element_array(void);
 uint64_t      q1m_buffers_ring_slot_bytes(void);
 void         *q1m_alloc_transient_vtx(Q1MRuntime *m, size_t bytes,
                                       id<MTLBuffer> __autoreleasing *outBuf,
@@ -541,12 +525,9 @@ void                     q1m_state_init(Q1MRuntime *m);
 void                     q1m_state_shutdown(Q1MRuntime *m);
 void                     q1m_state_reset_encoder_cache(Q1MRuntime *m);
 const rendering_state_t *q1m_state_get(r_state_id state_id);
-const rendering_state_t *q1m_state_current(void);
-r_state_id               q1m_state_current_id(void);
 void                     q1m_state_fill_pso_key(const rendering_state_t *st, q1m_pso_key_t *key);
 void                     q1m_state_fill_dss_key(const rendering_state_t *st, q1m_dss_key_t *key);
 void                     q1m_state_apply_to_encoder(Q1MRuntime *m, id<MTLRenderCommandEncoder> enc, const rendering_state_t *st);
-float                    q1m_state_current_line_width(void);
 void                     q1m_state_get_viewport(int out[4]);
 
 void                       q1m_pipeline_init(Q1MRuntime *m);

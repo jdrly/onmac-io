@@ -31,7 +31,7 @@ typedef struct {
 typedef enum { NULL_WEAPON, NULL_VEILS, NULL_RESOLVE } null_step;
 
 typedef struct {
-    unsigned passes, blended, scene;
+    unsigned passes, blended;
     iw_pipeline drawn;
     vrect_t view, rect;
     iw_lens lens;

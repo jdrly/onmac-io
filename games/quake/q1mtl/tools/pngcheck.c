@@ -246,14 +246,12 @@ int main(int argc, char **argv)
 	int check_mean_rgb = 0;
 	int want_r = 0, want_g = 0, want_b = 0;
 	int rgb_tol = 1;
-	int use_region = 0;
-	uint32_t rx = 0, ry = 0, rw = 0, rh = 0;
 	int use_region_frac = 0;
 	double fx0 = 0.0, fy0 = 0.0, fx1 = 1.0, fy1 = 1.0;
 	int check_nonblank = 0;
-	double min_nonblack_frac = 0.05;
-	int check_min_mean = 0, check_max_mean = 0, check_min_std = 0, check_max_std = 0, check_min_unique = 0;
-	double min_mean = 0.0, max_mean = 255.0, min_std = 0.0, max_std = 255.0;
+	const double min_nonblack_frac = 0.05;
+	int check_min_mean = 0, check_min_std = 0, check_max_std = 0, check_min_unique = 0;
+	double min_mean = 0.0, min_std = 0.0, max_std = 255.0;
 	uint32_t min_unique = 0;
 	int check_checker = 0;
 	uint32_t min_checker_edges = 120;
@@ -309,13 +307,6 @@ int main(int argc, char **argv)
 		else if (strcmp(argv[i], "--tol") == 0 && i + 1 < argc) {
 			rgb_tol = atoi(argv[++i]);
 		}
-		else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {
-			if (sscanf(argv[++i], "%u,%u,%u,%u", &rx, &ry, &rw, &rh) != 4) {
-				fprintf(stderr, "pngcheck: bad --region\n");
-				return 2;
-			}
-			use_region = 1;
-		}
 		else if (strcmp(argv[i], "--region-frac") == 0 && i + 1 < argc) {
 			if (sscanf(argv[++i], "%lf,%lf,%lf,%lf", &fx0, &fy0, &fx1, &fy1) != 4) {
 				fprintf(stderr, "pngcheck: bad --region-frac\n");
@@ -326,17 +317,9 @@ int main(int argc, char **argv)
 		else if (strcmp(argv[i], "--nonblank") == 0) {
 			check_nonblank = 1;
 		}
-		else if (strcmp(argv[i], "--min-nonblack-frac") == 0 && i + 1 < argc) {
-			check_nonblank = 1;
-			min_nonblack_frac = atof(argv[++i]);
-		}
 		else if (strcmp(argv[i], "--min-mean") == 0 && i + 1 < argc) {
 			check_min_mean = 1;
 			min_mean = atof(argv[++i]);
-		}
-		else if (strcmp(argv[i], "--max-mean") == 0 && i + 1 < argc) {
-			check_max_mean = 1;
-			max_mean = atof(argv[++i]);
 		}
 		else if (strcmp(argv[i], "--min-stddev") == 0 && i + 1 < argc) {
 			check_min_std = 1;
@@ -408,13 +391,7 @@ int main(int argc, char **argv)
 	y0 = 0;
 	x1 = img.w;
 	y1 = img.h;
-	if (use_region) {
-		x0 = rx < img.w ? rx : img.w;
-		y0 = ry < img.h ? ry : img.h;
-		x1 = (rx + rw <= img.w) ? (rx + rw) : img.w;
-		y1 = (ry + rh <= img.h) ? (ry + rh) : img.h;
-	}
-	else if (use_region_frac) {
+	if (use_region_frac) {
 		if (fx0 < 0.0) fx0 = 0.0;
 		if (fy0 < 0.0) fy0 = 0.0;
 		if (fx1 > 1.0) fx1 = 1.0;
@@ -506,11 +483,6 @@ int main(int argc, char **argv)
 
 	if (check_min_mean && mean_luma < min_mean) {
 		fprintf(stderr, "pngcheck: mean luma %.2f < %.2f\n", mean_luma, min_mean);
-		free(img.rgb);
-		return 1;
-	}
-	if (check_max_mean && mean_luma > max_mean) {
-		fprintf(stderr, "pngcheck: mean luma %.2f > %.2f\n", mean_luma, max_mean);
 		free(img.rgb);
 		return 1;
 	}

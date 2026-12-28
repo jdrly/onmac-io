@@ -246,19 +246,7 @@ void MTL_Prepare3DSprites(void)
 
 static uint8_t q1m_sprite_fog_mode(const rendering_state_t *st)
 {
-	if (!st || st->fog.mode != r_fogmode_enabled || !r_refdef2.fog_render) {
-		return (uint8_t)Q1M_FOG_NONE;
-	}
-	switch (r_refdef2.fog_calculation) {
-		case fogcalc_exp:
-			return (uint8_t)Q1M_FOG_EXP;
-		case fogcalc_exp2:
-			return (uint8_t)Q1M_FOG_EXP2;
-		case fogcalc_linear:
-			return (uint8_t)Q1M_FOG_LINEAR;
-		default:
-			return (uint8_t)Q1M_FOG_NONE;
-	}
+	return (st && st->fog.mode == r_fogmode_enabled) ? q1m_fog_mode() : (uint8_t)Q1M_FOG_NONE;
 }
 
 static void q1m_sprite_bind_tex(Q1MRuntime *m, id<MTLRenderCommandEncoder> enc, texture_ref tex)
@@ -297,7 +285,6 @@ static void q1m_sprite_draw_quad_run(Q1MRuntime *m, id<MTLRenderCommandEncoder> 
 		              baseInstance:0];
 		g_q1m_counters.sprite_draws++;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 
 		remaining -= chunk;
@@ -348,7 +335,6 @@ static void q1m_sprite_draw_fan_run(Q1MRuntime *m, id<MTLRenderCommandEncoder> e
 				         indexBufferOffset:idxOff];
 				g_q1m_counters.sprite_draws++;
 				g_q1m_counters.draws++;
-				m->drawCalls++;
 				m->statsDraws++;
 			}
 		}
@@ -391,7 +377,6 @@ static void q1m_sprite_draw_range(Q1MRuntime *m, id<MTLRenderCommandEncoder> enc
 				        vertexCount:(NSUInteger)totalVerts];
 				g_q1m_counters.sprite_draws++;
 				g_q1m_counters.draws++;
-				m->drawCalls++;
 				m->statsDraws++;
 			}
 			k = next;
@@ -423,7 +408,6 @@ static void q1m_sprite_draw_range(Q1MRuntime *m, id<MTLRenderCommandEncoder> enc
 		        vertexCount:(NSUInteger)n];
 		g_q1m_counters.sprite_draws++;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 	}
 }

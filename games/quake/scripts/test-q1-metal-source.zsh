@@ -1,7 +1,6 @@
 #!/bin/zsh
 set -uo pipefail
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 box="${1:-${TMPDIR:-/tmp}/q1-metal-source-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -10,6 +9,7 @@ box="${box:A}"
 export HOME="$box/home"
 mkdir -p "$HOME"
 export QL_WORK="$box/work"
+source "${repo:h}/shared/scripts/common.zsh"
 
 pass=0 failed=0
 ok() {
@@ -104,14 +104,6 @@ ok "q1-metal.zsh uses Quake Native bundle name/ID, q1native launcher, and uncond
   ! grep -q "Q1M_RELEASE.*put_icon" "$repo/scripts/q1-metal.zsh"
 '
 
-sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
-  else
-    shasum -a 256 "$1" | awk '{print $1}'
-  fi
-}
-
 ok "app/ Swift 6 launcher files exist, use shared shell + Q1 art, and stay isolated from Q3/QL/glmt/preview" eval '
   [[ -f "$repo/app/Q1Theme.swift" &&
      -f "$repo/app/Q1NativeUpdates.swift" &&
@@ -119,9 +111,7 @@ ok "app/ Swift 6 launcher files exist, use shared shell + Q1 art, and stay isola
      -f "$repo/app/Q1NativeOnboardingViews.swift" &&
      -f "$repo/app/Q1NativeMain.swift" &&
      -f "$repo/app/Resources/Art/q1-background.jpg" &&
-     -f "$repo/app/Resources/Art/q1-logo.png" &&
-     -x "$repo/app/build.zsh" &&
-     -x "$repo/app/test-handover.zsh" ]] &&
+     -f "$repo/app/Resources/Art/q1-logo.png" ]] &&
   [[ "$(sha256_of "$repo/app/Resources/Art/q1-background.jpg")" == "2a46b4f1ecf591c97200e069b617304459126e04b5f3a88ed04c2346c1bb674e" ]] &&
   [[ "$(sha256_of "$repo/app/Resources/Art/q1-logo.png")" == "50383c8d897649b3f88650d3865db008f4dd430c8e88780e90468daf21dc657f" ]] &&
   ! grep -rnE "Q3Native|Q3Theme|Q3M_|Q3N_|QLM_|/Users/jd|LAUNCHER_PREVIEW" "$repo/app" &&
@@ -155,6 +145,7 @@ ok "q1mtl/ core files and shader manifest exist" eval '
      -f "$repo/q1mtl/mtl_common.h" &&
      -f "$repo/q1mtl/mtl_common.c" &&
      -f "$repo/q1mtl/mtl_local.h" &&
+     -f "$repo/q1mtl/mtl_vertex.h" &&
      -f "$repo/q1mtl/mtl_device.m" &&
      -f "$repo/q1mtl/mtl_present.m" &&
      -f "$repo/q1mtl/mtl_sdl.m" &&
@@ -251,7 +242,11 @@ ok "release script and docs contain no stale template paths, tag refs, or publis
 
 sprite_dir="$box/sprite"
 mkdir -p "$sprite_dir"
-print -r -- 'typedef unsigned char byte;' >"$sprite_dir/quakedef.h"
+cat >"$sprite_dir/quakedef.h" <<'EOF'
+typedef unsigned char byte;
+enum { fogcalc_none, fogcalc_exp, fogcalc_exp2, fogcalc_linear };
+extern struct { int fog_render, fog_calculation; } r_refdef2;
+EOF
 cat >"$sprite_dir/gl_model.h" <<'EOF'
 #include <stddef.h>
 typedef enum { SPR_SINGLE = 0, SPR_GROUP } spriteframetype_t;
@@ -262,6 +257,9 @@ typedef struct { int numframes; mspriteframedesc2_t frames[4]; } msprite2_t;
 EOF
 cat >"$sprite_dir/test.c" <<'EOF'
 #include "mtl_common.h"
+#include "q1mtl_shared.h"
+
+__typeof__(r_refdef2) r_refdef2;
 
 int main(void)
 {
@@ -281,10 +279,18 @@ int main(void)
 	}
 	if (q1m_sprite_frame(&s.sprite, 1, 3)) return 3;
 	if (q1m_sprite_frame(&s.sprite, 2, 0) || q1m_sprite_frame(&s.sprite, 3, 0)) return 4;
+	for (i = fogcalc_none; i <= fogcalc_linear; i++) {
+		static const int want[] = { Q1M_FOG_NONE, Q1M_FOG_EXP, Q1M_FOG_EXP2, Q1M_FOG_LINEAR };
+		r_refdef2.fog_calculation = i;
+		r_refdef2.fog_render = 1;
+		if (q1m_fog_mode() != want[i]) return 5;
+		r_refdef2.fog_render = 0;
+		if (q1m_fog_mode() != Q1M_FOG_NONE) return 6;
+	}
 	return 0;
 }
 EOF
-ok "sprite groups expose every frame to the texture array builder" eval '
+ok "sprite groups expose every frame and fog modes match the shaders" eval '
   ${CC:-cc} -std=gnu11 -Wall -Wextra -Werror -I "$sprite_dir" -I "$repo/q1mtl" -o "$sprite_dir/test" "$sprite_dir/test.c" "$repo/q1mtl/mtl_common.c" && "$sprite_dir/test"
 '
 

@@ -50,14 +50,14 @@ extern float overall_alpha;
 extern float cachedMatrix[16];
 extern cvar_t r_smoothtext, r_smoothcrosshair, r_smoothimages, r_smoothalphahack;
 extern cvar_t gl_alphafont;
-extern cvar_t gl_lumatextures, gl_textureless, gl_fb_bmodels, r_fastturb;
+extern cvar_t gl_textureless, r_fastturb;
 extern cvar_t gl_smoothmodels, r_lerpmuzzlehack, gl_spec_xray;
 extern cvar_t vid_framebuffer, vid_framebuffer_hdr, vid_framebuffer_hdr_tonemap;
 extern cvar_t vid_framebuffer_smooth, vid_framebuffer_sshotmode;
 extern cvar_t vid_framebuffer_multisample, vid_framebuffer_fxaa, vid_software_palette;
 extern cvar_t gl_outline, gl_hwblend;
 extern float  vid_gamma;
-extern texture_ref skybox_cubeMap, solidskytexture, alphaskytexture;
+extern texture_ref skybox_cubeMap, solidskytexture;
 extern texture_ref particletexture;
 extern int particletexture_array_index;
 extern float particletexture_array_xpos_tr;
@@ -92,8 +92,6 @@ typedef struct {
 	bufferusage_t usage;
 	size_t        slot_size;
 	size_t        alloc_size;
-	uint64_t      last_write_frame[Q1M_NULL_SLOTS];
-	qbool         slot_updated[Q1M_NULL_SLOTS];
 } q1m_null_buffer_t;
 
 typedef struct {
@@ -158,7 +156,6 @@ const texture_ref null_texture_reference = { 0 };
 texture_ref particletexture_array = { 0 };
 
 static rendering_state_t s_states[r_state_count];
-static r_state_id s_current_state = r_state_null;
 static q1m_null_buffer_t s_buffers[r_buffer_count];
 static qbool s_vaos[vao_count];
 static r_vao_id s_bound_vao = vao_none;
@@ -189,7 +186,6 @@ static uint32_t s_fb_std_height = 0;
 static uint32_t s_fb_std_samples = 1u;
 static qbool s_fb_std_hdr = false;
 static qbool s_fb_hud_valid = false;
-static qbool s_fb_smooth = true;
 static qbool s_fb_world_normals_alloc = false;
 static qbool s_fb_world_normals_active = false;
 static qbool s_fb_present_color_alloc = false;
@@ -204,13 +200,17 @@ static qbool s_encoder_open = false;
 static uint64_t s_stats_present_inplace = 0;
 static uint64_t s_stats_present_post = 0;
 static uint64_t s_stats_render_encoders = 0;
-static int s_last_cfg_fb = 0;
-static int s_last_cfg_hdr = 0;
-static int s_last_cfg_samples = 1;
-static int s_last_cfg_fxaa = 0;
-static int s_last_cfg_tonemap = 0;
-static int s_last_cfg_outline2 = 0;
-static int s_last_cfg_swpal = 0;
+typedef struct {
+	int fb;
+	int hdr;
+	int samples;
+	int fxaa;
+	int tonemap;
+	int outline2;
+	int swpal;
+} q1m_null_fb_cfg_t;
+
+static q1m_null_fb_cfg_t s_last_cfg;
 static qbool s_active = false;
 static qbool s_context_sentinel = true;
 static q1m_null_stats_t s_stats;
@@ -258,18 +258,14 @@ typedef enum {
 typedef struct {
 	uint32_t count;
 	uint32_t first_index;
-	uint32_t base_instance;
 	float    mv_matrix[16];
 	int      flags;
 	int      sampler_base;
 	int      sampler_count;
-	int      first_texture;
 	qbool    is_alpha_tested;
 	float    alpha;
 	qbool    polygon_offset;
-	qbool    worldmodel;
 	model_t *model;
-	int      non_dynamic_sampler;
 	uint64_t sky_surfs;
 	uint64_t turb_surfs;
 } q1m_null_world_req_t;
@@ -282,7 +278,6 @@ typedef struct {
 	int                      material_samplers;
 	int                      sampler_mappings;
 	int                      batch_count;
-	int                      polygon_offset_split;
 	q1m_null_world_type_t    type;
 } q1m_null_world_drawcall_t;
 
@@ -489,6 +484,23 @@ static void q1m_null_fb_ensure_hud(void)
 	}
 }
 
+static void q1m_null_fb_ensure_3d(void)
+{
+	int w = VID_ScaledWidth3D();
+	int h = VID_ScaledHeight3D();
+
+	if (w <= 0) {
+		w = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
+	}
+	if (h <= 0) {
+		h = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
+	}
+	q1m_null_fb_ensure_std((uint32_t)w, (uint32_t)h);
+	if (vid_framebuffer.integer == USE_FRAMEBUFFER_3DONLY) {
+		q1m_null_fb_ensure_hud();
+	}
+}
+
 static void q1m_null_fb_ensure_present_color(void)
 {
 	if (!s_fb_present_color_alloc) {
@@ -518,7 +530,6 @@ static void q1m_null_fill_world_pso_key(r_state_id state_id, qbool alphablended,
 	qbool skydome = !skybox && !r_fastsky.integer && R_TextureReferenceIsValid(solidskytexture);
 	qbool skywind = skybox && Skywind_Active();
 	uint8_t sky_mode = Q1M_SKY_NONE;
-	uint8_t fog_mode = Q1M_FOG_NONE;
 	uint8_t feat = 0;
 
 	if (skybox) {
@@ -526,14 +537,6 @@ static void q1m_null_fill_world_pso_key(r_state_id state_id, qbool alphablended,
 	}
 	else if (skydome) {
 		sky_mode = Q1M_SKY_DOME;
-	}
-	if (r_refdef2.fog_render) {
-		switch (r_refdef2.fog_calculation) {
-			case fogcalc_exp: fog_mode = Q1M_FOG_EXP; break;
-			case fogcalc_exp2: fog_mode = Q1M_FOG_EXP2; break;
-			case fogcalc_linear: fog_mode = Q1M_FOG_LINEAR; break;
-			default: fog_mode = Q1M_FOG_NONE; break;
-		}
 	}
 	if (detail_textures) {
 		feat |= 1u;
@@ -555,22 +558,9 @@ static void q1m_null_fill_world_pso_key(r_state_id state_id, qbool alphablended,
 	key->state_id = (uint8_t)state_id;
 	key->alpha_test = (alphablended || alphatested) ? 1u : 0u;
 	key->sky_mode = sky_mode;
-	key->fog_mode = fog_mode;
+	key->fog_mode = q1m_fog_mode();
 	key->feature_bits = feat;
 	key->target_bits = q1m_null_active_target_bits();
-}
-
-static uint8_t q1m_null_fog_mode(void)
-{
-	if (!r_refdef2.fog_render) {
-		return Q1M_FOG_NONE;
-	}
-	switch (r_refdef2.fog_calculation) {
-		case fogcalc_exp: return Q1M_FOG_EXP;
-		case fogcalc_exp2: return Q1M_FOG_EXP2;
-		case fogcalc_linear: return Q1M_FOG_LINEAR;
-		default: return Q1M_FOG_NONE;
-	}
 }
 
 static void q1m_null_fill_alias_pso_key(r_state_id state_id, int mode, q1m_null_pso_key_t *key)
@@ -588,7 +578,7 @@ static void q1m_null_fill_alias_pso_key(r_state_id state_id, int mode, q1m_null_
 	key->prog = 4;
 	key->state_id = (uint8_t)state_id;
 	key->sky_mode = (uint8_t)mode;
-	key->fog_mode = q1m_null_fog_mode();
+	key->fog_mode = q1m_fog_mode();
 	key->feature_bits = feat;
 	key->target_bits = (uint8_t)(q1m_null_active_target_bits() & ~8u);
 }
@@ -599,7 +589,7 @@ static void q1m_null_fill_sprite_pso_key(r_state_id state_id, qbool alpha_test, 
 	key->prog = 5;
 	key->state_id = (uint8_t)state_id;
 	key->alpha_test = alpha_test ? 1u : 0u;
-	key->fog_mode = q1m_null_fog_mode();
+	key->fog_mode = q1m_fog_mode();
 	key->target_bits = (uint8_t)(q1m_null_active_target_bits() & ~8u);
 }
 
@@ -611,13 +601,7 @@ static void q1m_null_precreate_3d(void)
 		r_state_alpha_surfaces_glm,
 		r_state_alpha_surfaces_offset_glm
 	};
-	static const r_state_id kAliasNormalStates[] = {
-		r_state_aliasmodel_opaque_batch,
-		r_state_aliasmodel_translucent_batch,
-		r_state_aliasmodel_translucent_batch_zpass,
-		r_state_aliasmodel_additive_batch
-	};
-	static const r_state_id kAliasShellStates[] = {
+	static const r_state_id kAliasStates[] = {
 		r_state_aliasmodel_opaque_batch,
 		r_state_aliasmodel_translucent_batch,
 		r_state_aliasmodel_translucent_batch_zpass,
@@ -634,7 +618,7 @@ static void q1m_null_precreate_3d(void)
 		r_state_coronas
 	};
 	static const uint8_t kFeatCombos[] = {
-		0u, 1u, 2u, 3u, 8u,
+		1u, 2u, 3u, 8u,
 		(uint8_t)(4u | (Q1M_DRAWFLAT_NORMAL << 4)),
 		(uint8_t)(4u | (Q1M_DRAWFLAT_TINTED << 4)),
 		(uint8_t)(4u | (Q1M_DRAWFLAT_BRIGHT << 4))
@@ -703,13 +687,13 @@ static void q1m_null_precreate_3d(void)
 		}
 	}
 
-	for (i = 0; i < sizeof(kAliasNormalStates) / sizeof(kAliasNormalStates[0]); i++) {
+	for (i = 0; i < sizeof(kAliasStates) / sizeof(kAliasStates[0]); i++) {
 		for (fog = 0; fog <= Q1M_FOG_LINEAR; fog++) {
 			for (feat = 0; feat < 8u; feat++) {
 				q1m_null_pso_key_t k;
 				memset(&k, 0, sizeof(k));
 				k.prog = 4;
-				k.state_id = (uint8_t)kAliasNormalStates[i];
+				k.state_id = (uint8_t)kAliasStates[i];
 				k.sky_mode = (uint8_t)Q1M_ALIAS_MODE_NORMAL;
 				k.fog_mode = fog;
 				k.feature_bits = feat;
@@ -718,13 +702,13 @@ static void q1m_null_precreate_3d(void)
 			}
 		}
 	}
-	for (i = 0; i < sizeof(kAliasShellStates) / sizeof(kAliasShellStates[0]); i++) {
+	for (i = 0; i < sizeof(kAliasStates) / sizeof(kAliasStates[0]); i++) {
 		for (fog = 0; fog <= Q1M_FOG_LINEAR; fog++) {
 			for (feat = 0; feat <= 2u; feat += 2u) {
 				q1m_null_pso_key_t k;
 				memset(&k, 0, sizeof(k));
 				k.prog = 4;
-				k.state_id = (uint8_t)kAliasShellStates[i];
+				k.state_id = (uint8_t)kAliasStates[i];
 				k.sky_mode = (uint8_t)Q1M_ALIAS_MODE_SHELLS;
 				k.fog_mode = fog;
 				k.feature_bits = feat;
@@ -830,11 +814,6 @@ static void q1m_null_precreate_2d(void)
 		r_state_default_2d,
 		r_state_line
 	};
-	static const r_state_id kSimpleStates[] = {
-		r_state_default_2d,
-		r_state_brighten_screen,
-		r_state_poly_blend
-	};
 	uint8_t tbits = q1m_null_2d_target_bits();
 	size_t i;
 
@@ -862,45 +841,36 @@ static void q1m_null_precreate_2d(void)
 		k.target_bits = tbits;
 		q1m_null_pso_touch_key(&k);
 	}
-	for (i = 0; i < sizeof(kSimpleStates) / sizeof(kSimpleStates[0]); i++) {
-		q1m_null_pso_key_t k;
-		memset(&k, 0, sizeof(k));
-		k.prog = 10;
-		k.state_id = (uint8_t)kSimpleStates[i];
-		k.target_bits = tbits;
-		q1m_null_pso_touch_key(&k);
-	}
 	s_allowed_pso_phase = false;
 }
 
-static void q1m_null_fb_record_cfg(void)
+static void q1m_null_precreate_all(void)
 {
-	s_last_cfg_fb = vid_framebuffer.integer;
-	s_last_cfg_hdr = vid_framebuffer_hdr.integer ? 1 : 0;
-	s_last_cfg_samples = (int)q1m_null_resolve_samples(vid_framebuffer_multisample.integer);
-	s_last_cfg_fxaa = q1m_null_fxaa_preset();
-	s_last_cfg_tonemap = vid_framebuffer_hdr_tonemap.integer ? 1 : 0;
-	s_last_cfg_outline2 = q1m_null_world_normals_wanted() ? 1 : 0;
-	s_last_cfg_swpal = vid_software_palette.integer ? 1 : 0;
+	q1m_null_precreate_2d();
+	q1m_null_precreate_3d();
+	q1m_null_precreate_post();
+}
+
+static q1m_null_fb_cfg_t q1m_null_fb_current_cfg(void)
+{
+	return (q1m_null_fb_cfg_t){
+		.fb = vid_framebuffer.integer,
+		.hdr = vid_framebuffer_hdr.integer ? 1 : 0,
+		.samples = (int)q1m_null_resolve_samples(vid_framebuffer_multisample.integer),
+		.fxaa = q1m_null_fxaa_preset(),
+		.tonemap = vid_framebuffer_hdr_tonemap.integer ? 1 : 0,
+		.outline2 = q1m_null_world_normals_wanted() ? 1 : 0,
+		.swpal = vid_software_palette.integer ? 1 : 0
+	};
 }
 
 static void q1m_null_fb_sync_config(void)
 {
-	int fb = vid_framebuffer.integer;
-	int hdr = vid_framebuffer_hdr.integer ? 1 : 0;
-	int samples = (int)q1m_null_resolve_samples(vid_framebuffer_multisample.integer);
-	int fxaa = q1m_null_fxaa_preset();
-	int tonemap = vid_framebuffer_hdr_tonemap.integer ? 1 : 0;
-	int outline2 = q1m_null_world_normals_wanted() ? 1 : 0;
-	int swpal = vid_software_palette.integer ? 1 : 0;
+	q1m_null_fb_cfg_t cfg = q1m_null_fb_current_cfg();
 
-	if (fb != s_last_cfg_fb || hdr != s_last_cfg_hdr || samples != s_last_cfg_samples ||
-	    fxaa != s_last_cfg_fxaa || tonemap != s_last_cfg_tonemap ||
-	    outline2 != s_last_cfg_outline2 || swpal != s_last_cfg_swpal) {
-		q1m_null_fb_record_cfg();
-		q1m_null_precreate_2d();
-		q1m_null_precreate_3d();
-		q1m_null_precreate_post();
+	if (memcmp(&cfg, &s_last_cfg, sizeof(cfg)) != 0) {
+		s_last_cfg = cfg;
+		q1m_null_precreate_all();
 		s_stats.pso_cvar_rebuilds++;
 	}
 }
@@ -1305,9 +1275,7 @@ static void MTL_Buf_StartFrame(void)
 	q1m_null_fb_sync_config();
 	if (s_pending_cvar_recompile) {
 		s_pending_cvar_recompile = false;
-		q1m_null_precreate_2d();
-		q1m_null_precreate_3d();
-		q1m_null_precreate_post();
+		q1m_null_precreate_all();
 		s_stats.pso_cvar_rebuilds++;
 	}
 	if (!s_frame_active) {
@@ -1354,6 +1322,7 @@ static qbool MTL_Buf_Create(r_buffer_id buf_id, buffertype_t type, const char *n
 	size_t slot_size;
 
 	(void)name;
+	(void)data;
 	if (buf_id <= r_buffer_none || buf_id >= r_buffer_count || size <= 0) {
 		return false;
 	}
@@ -1369,10 +1338,6 @@ static qbool MTL_Buf_Create(r_buffer_id buf_id, buffertype_t type, const char *n
 	s_buffers[buf_id].usage = usage;
 	s_buffers[buf_id].slot_size = slot_size;
 	s_buffers[buf_id].alloc_size = is_ring ? (slot_size * Q1M_NULL_SLOTS) : slot_size;
-	if (data) {
-		s_buffers[buf_id].slot_updated[s_frame_slot] = true;
-		s_buffers[buf_id].last_write_frame[s_frame_slot] = s_stats.frames + 1;
-	}
 	s_stats.buffers_created++;
 	(void)q1m_null_ring_slot_bytes();
 	return true;
@@ -1414,24 +1379,6 @@ static void MTL_Buf_UnBind(buffertype_t type)
 	(void)type;
 }
 
-static void MTL_Buf_Update(r_buffer_id buf_id, int size, void *data)
-{
-	if (buf_id <= r_buffer_none || buf_id >= r_buffer_count || !s_buffers[buf_id].valid || !data || size < 0) {
-		s_stats.ring_violations++;
-		return;
-	}
-	if ((size_t)size > s_buffers[buf_id].slot_size) {
-		s_stats.ring_violations++;
-		return;
-	}
-	if (s_buffers[buf_id].is_ring && s_slot_in_flight[s_frame_slot] != 0) {
-		s_stats.ring_violations++;
-	}
-	s_buffers[buf_id].slot_updated[s_frame_slot] = true;
-	s_buffers[buf_id].last_write_frame[s_frame_slot] = s_stats.frames + 1;
-	s_stats.buffer_updates++;
-}
-
 static void MTL_Buf_UpdateSection(r_buffer_id buf_id, ptrdiff_t offset, int size, const void *data)
 {
 	if (buf_id <= r_buffer_none || buf_id >= r_buffer_count || !s_buffers[buf_id].valid || !data || offset < 0 || size < 0) {
@@ -1445,9 +1392,12 @@ static void MTL_Buf_UpdateSection(r_buffer_id buf_id, ptrdiff_t offset, int size
 	if (s_buffers[buf_id].is_ring && s_slot_in_flight[s_frame_slot] != 0) {
 		s_stats.ring_violations++;
 	}
-	s_buffers[buf_id].slot_updated[s_frame_slot] = true;
-	s_buffers[buf_id].last_write_frame[s_frame_slot] = s_stats.frames + 1;
 	s_stats.buffer_updates++;
+}
+
+static void MTL_Buf_Update(r_buffer_id buf_id, int size, void *data)
+{
+	MTL_Buf_UpdateSection(buf_id, 0, size, data);
 }
 
 static void MTL_Buf_Resize(r_buffer_id buf_id, int size, void *data)
@@ -1594,7 +1544,7 @@ rendering_state_t *R_Init3DSpriteRenderingState(r_state_id state_id, const char 
 
 void R_ApplyRenderingState(r_state_id state_id)
 {
-	s_current_state = state_id;
+	(void)state_id;
 	s_stats.state_applies++;
 }
 
@@ -1921,14 +1871,12 @@ qbool MTL_FramebufferEnabled2D(void)
 
 void MTL_FramebufferSetFiltering(qbool linear)
 {
-	s_fb_smooth = linear ? true : false;
+	(void)linear;
 }
 
 void MTL_ProgramsPrecreate(void)
 {
-	q1m_null_precreate_2d();
-	q1m_null_precreate_3d();
-	q1m_null_precreate_post();
+	q1m_null_precreate_all();
 	s_stats.programs_precreated++;
 }
 
@@ -1965,19 +1913,8 @@ void MTL_HudPrepareImages(void)
 	if (!R_VertexArrayCreated(vao_hud_images)) {
 		R_GenVertexArray(vao_hud_images);
 		if (!R_BufferReferenceIsValid(r_buffer_hud_image_index_data)) {
-			uint32_t i;
-			int len = (int)(MAX_MULTI_IMAGE_BATCH * 5u * sizeof(uint32_t));
-			uint32_t *idx = (uint32_t *)Q_malloc((size_t)len);
-			for (i = 0; i < MAX_MULTI_IMAGE_BATCH; i++) {
-				idx[i * 5u + 0u] = i * 4u + 0u;
-				idx[i * 5u + 1u] = i * 4u + 1u;
-				idx[i * 5u + 2u] = i * 4u + 2u;
-				idx[i * 5u + 3u] = i * 4u + 3u;
-				idx[i * 5u + 4u] = 0xFFFFFFFFu;
-			}
 			buffers.Create(r_buffer_hud_image_index_data, buffertype_index, "image-indexes",
-				len, idx, bufferusage_reuse_many_frames);
-			Q_free(idx);
+				(int)(MAX_MULTI_IMAGE_BATCH * 5u * sizeof(uint32_t)), NULL, bufferusage_reuse_many_frames);
 		}
 	}
 	if (imageData.imageCount > 0) {
@@ -2013,19 +1950,24 @@ void MTL_HudPrepareCircles(void)
 	}
 }
 
-void MTL_HudDrawImages(texture_ref texture, int start, int end)
+static void q1m_null_hud_setup(r_state_id state_id, texture_ref texture)
 {
 	int smooth = s_hud_program_flags & Q1M_HUD_SMOOTHEVERYTHING;
 	uint8_t mixed = (smooth != 0 && smooth != Q1M_HUD_SMOOTHEVERYTHING) ? 1u : 0u;
 	uint8_t premult = (s_hud_program_flags & Q1M_HUD_ALPHAHACK) ? 1u : 0u;
 
+	R_ApplyRenderingState(state_id);
+	renderer.TextureUnitBind(0, texture);
+	q1m_null_pso_touch(1, state_id, mixed, premult);
+}
+
+void MTL_HudDrawImages(texture_ref texture, int start, int end)
+{
 	if (start < 0 || end < start || end >= MAX_MULTI_IMAGE_BATCH) {
 		s_stats.draw_violations++;
 		return;
 	}
-	R_ApplyRenderingState(r_state_hud_images_glm);
-	renderer.TextureUnitBind(0, texture);
-	q1m_null_pso_touch(1, r_state_hud_images_glm, mixed, premult);
+	q1m_null_hud_setup(r_state_hud_images_glm, texture);
 
 	if (!buffers.IsValid(r_buffer_hud_image_vertex_data) ||
 	    !buffers.IsValid(r_buffer_hud_image_index_data) ||
@@ -2041,17 +1983,11 @@ void MTL_HudDrawImages(texture_ref texture, int start, int end)
 
 void MTL_HudDrawLines(texture_ref texture, int start, int end)
 {
-	int smooth = s_hud_program_flags & Q1M_HUD_SMOOTHEVERYTHING;
-	uint8_t mixed = (smooth != 0 && smooth != Q1M_HUD_SMOOTHEVERYTHING) ? 1u : 0u;
-	uint8_t premult = (s_hud_program_flags & Q1M_HUD_ALPHAHACK) ? 1u : 0u;
-
 	if (start < 0 || end < start) {
 		s_stats.draw_violations++;
 		return;
 	}
-	R_ApplyRenderingState(r_state_hud_images_glm);
-	renderer.TextureUnitBind(0, texture);
-	q1m_null_pso_touch(1, r_state_hud_images_glm, mixed, premult);
+	q1m_null_hud_setup(r_state_hud_images_glm, texture);
 
 	if (!buffers.IsValid(r_buffer_frame_constants) || !R_TextureReferenceIsValid(texture)) {
 		s_stats.draw_violations++;
@@ -2061,9 +1997,6 @@ void MTL_HudDrawLines(texture_ref texture, int start, int end)
 
 void MTL_HudDrawPolygons(texture_ref texture, int start, int end)
 {
-	int smooth = s_hud_program_flags & Q1M_HUD_SMOOTHEVERYTHING;
-	uint8_t mixed = (smooth != 0 && smooth != Q1M_HUD_SMOOTHEVERYTHING) ? 1u : 0u;
-	uint8_t premult = (s_hud_program_flags & Q1M_HUD_ALPHAHACK) ? 1u : 0u;
 	uint64_t verts = 0;
 	int i;
 
@@ -2071,9 +2004,7 @@ void MTL_HudDrawPolygons(texture_ref texture, int start, int end)
 		s_stats.draw_violations++;
 		return;
 	}
-	R_ApplyRenderingState(r_state_hud_polygons_glm);
-	renderer.TextureUnitBind(0, texture);
-	q1m_null_pso_touch(1, r_state_hud_polygons_glm, mixed, premult);
+	q1m_null_hud_setup(r_state_hud_polygons_glm, texture);
 
 	for (i = start; i <= end; i++) {
 		verts += (uint64_t)polygonData.polygonVerts[i];
@@ -2108,31 +2039,27 @@ void MTL_HudDrawComplete(void)
 {
 }
 
+void MTL_LightmapShutdown(void);
+
 void MTL_Shutdown(r_shutdown_mode_t mode)
 {
 	if (mode == r_shutdown_restart) {
 		s_stats.restarts++;
 	}
-	if (mode != r_shutdown_reload) {
-		Q_free(s_world_drawcalls);
-		s_world_drawcalls = NULL;
-		s_world_max_drawcalls = 0;
-		s_world_cur_drawcall = 0;
-		s_world_index_count = 0;
-		Q_free(s_surface_todo_data);
-		s_surface_todo_data = NULL;
-		s_surface_todo_length = 0;
-		s_max_surface_number = 0;
-		R_TextureReferenceInvalidate(s_lightmap_array);
-		R_TextureReferenceInvalidate(s_lightmap_source_array);
-		R_TextureReferenceInvalidate(s_lightmap_data_array);
-		s_lightmap_depth = 0;
-		s_sprite_quad_ib_created = false;
-		MTL_InitialiseAliasModelBatches();
-		memset(s_texture_flags, 0, sizeof(s_texture_flags));
-		q1m_null_end_encoder();
+	if (mode == r_shutdown_reload) {
+		return;
 	}
-	if (s_active && mode != r_shutdown_reload) {
+	Q_free(s_world_drawcalls);
+	s_world_drawcalls = NULL;
+	s_world_max_drawcalls = 0;
+	s_world_cur_drawcall = 0;
+	s_world_index_count = 0;
+	MTL_LightmapShutdown();
+	s_sprite_quad_ib_created = false;
+	MTL_InitialiseAliasModelBatches();
+	memset(s_texture_flags, 0, sizeof(s_texture_flags));
+	q1m_null_end_encoder();
+	if (s_active) {
 		q1m_null_log_stats(true);
 		q1m_null_trace_close();
 		q1m_log_summary(mode == r_shutdown_restart ? "restart" : "full");
@@ -2141,18 +2068,14 @@ void MTL_Shutdown(r_shutdown_mode_t mode)
 			s_active = false;
 		}
 	}
-	if (mode != r_shutdown_reload) {
-		q1m_null_fb_teardown();
-	}
+	q1m_null_fb_teardown();
 }
 
 void MTL_CvarForceRecompile(cvar_t *cvar)
 {
 	(void)cvar;
 	if (!s_frame_active) {
-		q1m_null_precreate_2d();
-		q1m_null_precreate_3d();
-		q1m_null_precreate_post();
+		q1m_null_precreate_all();
 		s_stats.pso_cvar_rebuilds++;
 	}
 	else {
@@ -2348,9 +2271,6 @@ static void q1m_null_import_model_textures(model_t *mod)
 			tx->gl_texture_index = ar->index;
 			tx->gl_texture_scaleS = ar->scale_s;
 			tx->gl_texture_scaleT = ar->scale_t;
-			if (R_TextureReferenceIsValid(tx->fb_texturenum)) {
-				s_texture_flags[tx->fb_texturenum.index].flags |= (1 << type);
-			}
 		}
 
 		for (i = 0; i < mod->numtextures; ++i) {
@@ -2518,10 +2438,8 @@ void MTL_PrepareModelRendering(qbool vid_restart)
 		if (R_BufferReferenceIsValid(r_buffer_brushmodel_vertex_data) && R_BufferReferenceIsValid(r_buffer_brushmodel_index_data)) {
 			R_GenVertexArray(vao_brushmodel);
 			if (cl.worldmodel && cl.worldmodel->numsurfaces > 0) {
-				Q1M_ModelSurface *surfs = (Q1M_ModelSurface *)Q_malloc((size_t)cl.worldmodel->numsurfaces * sizeof(Q1M_ModelSurface));
 				buffers.Create(r_buffer_brushmodel_surface_data, buffertype_storage, "brushmodel-surfs",
-					(int)((size_t)cl.worldmodel->numsurfaces * sizeof(Q1M_ModelSurface)), surfs, bufferusage_constant_data);
-				Q_free(surfs);
+					(int)((size_t)cl.worldmodel->numsurfaces * sizeof(Q1M_ModelSurface)), NULL, bufferusage_constant_data);
 			}
 		}
 	}
@@ -2585,12 +2503,9 @@ static q1m_null_world_req_t *q1m_null_next_world_req(model_t *model, float alpha
 	req->sampler_count = min(num_textures, Q1M_MAX_SAMPLER_MAPPINGS - dc->sampler_mappings);
 	req->flags = (caustics && r_refdef2.drawCaustics) ? Q1M_EZQ_SURFACE_UNDERWATER : 0;
 	req->polygon_offset = poly_offset;
-	req->worldmodel = model ? model->isworldmodel : false;
 	req->model = model;
-	req->first_texture = first_texture;
 	req->is_alpha_tested = is_alpha_tested;
 	req->first_index = s_world_index_count;
-	req->base_instance = (uint32_t)dc->batch_count;
 	dc->sampler_mappings += req->sampler_count;
 	dc->batch_count++;
 	return req;
@@ -2703,7 +2618,6 @@ void MTL_DrawAliasFrame(entity_t *ent, model_t *model, int pose1, int pose2, tex
 		s_stats.draw_violations++;
 		return;
 	}
-	memset(&s_alias_models[s_alias_frame_calls], 0, sizeof(s_alias_models[0]));
 	s_alias_frame_calls++;
 	if ((uint64_t)s_alias_frame_calls > s_stats.alias_max_calls) {
 		s_stats.alias_max_calls = (uint64_t)s_alias_frame_calls;
@@ -2887,8 +2801,7 @@ void MTL_DrawImage(float x, float y, float width, float height, float tex_s, flo
 void MTL_DrawRectangle(float x, float y, float width, float height, byte *color)
 {
 	texture_ref solid_texture;
-	float s, t, alpha;
-	glm_image_t *img;
+	float s, t;
 
 	if (!color || imageData.imageCount >= MAX_MULTI_IMAGE_BATCH) {
 		return;
@@ -2897,14 +2810,7 @@ void MTL_DrawRectangle(float x, float y, float width, float height, byte *color)
 	if (!R_LogCustomImageTypeWithTexture(imagetype_image, imageData.imageCount, solid_texture)) {
 		return;
 	}
-	img = &imageData.images[imageData.imageCount * 4];
-	alpha = ((float)color[3] * overall_alpha) / 255.0f;
-	img[0].colour[0] = img[1].colour[0] = img[2].colour[0] = img[3].colour[0] = (byte)((float)color[0] * alpha);
-	img[0].colour[1] = img[1].colour[1] = img[2].colour[1] = img[3].colour[1] = (byte)((float)color[1] * alpha);
-	img[0].colour[2] = img[1].colour[2] = img[2].colour[2] = img[3].colour[2] = (byte)((float)color[2] * alpha);
-	img[0].colour[3] = img[1].colour[3] = img[2].colour[3] = img[3].colour[3] = (byte)((float)color[3] * overall_alpha);
-	q1m_null_set_coords(img, x, y, x + width, y + height, s, 0.0f, t, 0.0f, Q1M_IMAGEPROG_FLAGS_TEXTURE);
-	imageData.imageCount++;
+	MTL_DrawImage(x, y, width, height, s, t, 0.0f, 0.0f, color, Q1M_IMAGEPROG_FLAGS_TEXTURE);
 }
 
 void MTL_AdjustImages(int first, int last, float x_offset)
@@ -3066,10 +2972,7 @@ void MTL_LightmapShutdown(void)
 	s_surface_todo_data = NULL;
 	s_surface_todo_length = 0;
 	s_max_surface_number = 0;
-	R_TextureReferenceInvalidate(s_lightmap_array);
-	R_TextureReferenceInvalidate(s_lightmap_source_array);
-	R_TextureReferenceInvalidate(s_lightmap_data_array);
-	s_lightmap_depth = 0;
+	MTL_InvalidateLightmapTextures();
 }
 
 void MTL_SetupGL(void)
@@ -3239,18 +3142,7 @@ void MTL_ScreenDrawStart(void)
 {
 	q1m_null_end_encoder();
 	if (vid_framebuffer.integer != 0) {
-		int w = VID_ScaledWidth3D();
-		int h = VID_ScaledHeight3D();
-		if (w <= 0) {
-			w = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
-		}
-		if (h <= 0) {
-			h = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
-		}
-		q1m_null_fb_ensure_std((uint32_t)w, (uint32_t)h);
-		if (vid_framebuffer.integer == USE_FRAMEBUFFER_3DONLY) {
-			q1m_null_fb_ensure_hud();
-		}
+		q1m_null_fb_ensure_3d();
 		s_null_target = s_fb_std_valid ? 1 : 0;
 	}
 	else {
@@ -3421,14 +3313,8 @@ static void q1m_null_draw_alias_postscene_batches(void)
 static void q1m_null_ensure_post_quad(void)
 {
 	if (!R_BufferReferenceIsValid(r_buffer_postprocess_vertex_data)) {
-		Q1M_PostVert verts[4];
-		memset(verts, 0, sizeof(verts));
-		verts[0].pos.x = -1.0f; verts[0].pos.y = -1.0f; verts[0].tex.x = 0.0f; verts[0].tex.y = 1.0f;
-		verts[1].pos.x = -1.0f; verts[1].pos.y =  1.0f; verts[1].tex.x = 0.0f; verts[1].tex.y = 0.0f;
-		verts[2].pos.x =  1.0f; verts[2].pos.y = -1.0f; verts[2].tex.x = 1.0f; verts[2].tex.y = 1.0f;
-		verts[3].pos.x =  1.0f; verts[3].pos.y =  1.0f; verts[3].tex.x = 1.0f; verts[3].tex.y = 0.0f;
 		buffers.Create(r_buffer_postprocess_vertex_data, buffertype_vertex, "post-process-screen",
-			(int)sizeof(verts), verts, bufferusage_reuse_many_frames);
+			(int)(4u * sizeof(Q1M_PostVert)), NULL, bufferusage_reuse_many_frames);
 	}
 	if (R_BufferReferenceIsValid(r_buffer_postprocess_vertex_data) && !R_VertexArrayCreated(vao_postprocess)) {
 		R_GenVertexArray(vao_postprocess);
@@ -3848,20 +3734,8 @@ void MTL_Prepare3DSprites(void)
 		R_GenVertexArray(vao_3dsprites);
 	}
 	if (!s_sprite_quad_ib_created || !R_BufferReferenceIsValid(r_buffer_sprite_index_data)) {
-		uint32_t total = (uint32_t)INDEXES_MAX_QUADS * 5u;
-		uint32_t *idx = (uint32_t *)Q_malloc((size_t)total * sizeof(uint32_t));
-		uint32_t pos = 0, vpos = 0, i, j;
-		for (i = 0; i < (uint32_t)INDEXES_MAX_QUADS; ++i) {
-			if (i > 0) {
-				idx[pos++] = 0xFFFFFFFFu;
-			}
-			for (j = 0; j < 4u; ++j) {
-				idx[pos++] = vpos++;
-			}
-		}
 		buffers.Create(r_buffer_sprite_index_data, buffertype_index, "3dsprite-quad-indexes",
-			(int)(pos * sizeof(uint32_t)), idx, bufferusage_reuse_many_frames);
-		Q_free(idx);
+			(int)(((uint32_t)INDEXES_MAX_QUADS * 5u - 1u) * sizeof(uint32_t)), NULL, bufferusage_reuse_many_frames);
 		s_sprite_quad_ib_created = R_BufferReferenceIsValid(r_buffer_sprite_index_data);
 	}
 	if (!R_BufferReferenceIsValid(r_buffer_sprite_vertex_data)) {
@@ -3871,7 +3745,7 @@ void MTL_Prepare3DSprites(void)
 	else if (needed_bytes > buffers.Size(r_buffer_sprite_vertex_data)) {
 		buffers.EnsureSize(r_buffer_sprite_vertex_data, (int)needed_bytes);
 	}
-	if (needed_bytes > 0 && R_BufferReferenceIsValid(r_buffer_sprite_vertex_data)) {
+	if (R_BufferReferenceIsValid(r_buffer_sprite_vertex_data)) {
 		buffers.Update(r_buffer_sprite_vertex_data, (int)needed_bytes, verts);
 	}
 }
@@ -3890,9 +3764,6 @@ void MTL_Draw3DSprites(void)
 
 		if (!batch->count) {
 			continue;
-		}
-		if (!R_TextureReferenceIsValid(batch->texture) && R_TextureReferenceIsValid(particletexture_array)) {
-			batch->texture = particletexture_array;
 		}
 		R_ApplyRenderingState(batch->rendering_state);
 		q1m_null_fill_sprite_pso_key(batch->rendering_state, alpha_test, &pkey);
@@ -3916,11 +3787,32 @@ void MTL_Draw3DSpritesInline(void)
 {
 }
 
+static void q1m_null_post_pass(uint8_t feature_bits)
+{
+	int fxaa = q1m_null_fxaa_preset();
+	q1m_null_pso_key_t k;
+
+	q1m_null_ensure_post_quad();
+	q1m_null_ensure_encoder();
+	memset(&k, 0, sizeof(k));
+	k.prog = 9;
+	k.feature_bits = feature_bits;
+	k.post_fxaa = (uint8_t)fxaa;
+	q1m_null_pso_touch_key(&k);
+	q1m_null_end_encoder();
+	s_stats.present_post++;
+	s_stats_present_post++;
+	s_stats.draws++;
+	s_frame_drawn = true;
+	if (fxaa > 0) {
+		s_last_fxaa_preset = fxaa;
+	}
+}
+
 void MTL_RenderFramebuffers(void)
 {
 	qbool flip3d = MTL_IsFramebufferEnabled3D();
 	qbool flip2d = MTL_FramebufferEnabled2D();
-	int fxaa = q1m_null_fxaa_preset();
 	qbool use_overlay = (flip2d && flip3d) ? true : false;
 	qbool use_tonemap = (flip3d && vid_framebuffer_hdr.integer && vid_framebuffer_hdr_tonemap.integer) ? true : false;
 	qbool use_palette = (vid_software_palette.integer != 0 ||
@@ -3931,23 +3823,9 @@ void MTL_RenderFramebuffers(void)
 	if (flip3d || flip2d) {
 		q1m_null_end_encoder();
 		s_null_target = 0;
-		q1m_null_ensure_post_quad();
-		q1m_null_ensure_encoder();
-		memset(&k, 0, sizeof(k));
-		k.prog = 9;
-		k.feature_bits = (uint8_t)((use_palette ? 1u : 0u) | (use_overlay ? 2u : 0u) | (use_tonemap ? 4u : 0u));
-		k.post_fxaa = (uint8_t)(fxaa > 0 ? fxaa : 0);
-		q1m_null_pso_touch_key(&k);
-		q1m_null_end_encoder();
-		s_stats.present_post++;
-		s_stats_present_post++;
-		s_stats.draws++;
-		s_frame_drawn = true;
+		q1m_null_post_pass((uint8_t)((use_palette ? 1u : 0u) | (use_overlay ? 2u : 0u) | (use_tonemap ? 4u : 0u)));
 		if (use_tonemap) {
 			s_tonemap_used = true;
-		}
-		if (fxaa > 0) {
-			s_last_fxaa_preset = fxaa;
 		}
 		return;
 	}
@@ -3970,21 +3848,7 @@ void MTL_RenderFramebuffers(void)
 	}
 	q1m_null_end_encoder();
 	q1m_null_fb_ensure_present_color();
-	q1m_null_ensure_post_quad();
-	q1m_null_ensure_encoder();
-	memset(&k, 0, sizeof(k));
-	k.prog = 9;
-	k.feature_bits = use_palette ? 1u : 0u;
-	k.post_fxaa = (uint8_t)(fxaa > 0 ? fxaa : 0);
-	q1m_null_pso_touch_key(&k);
-	q1m_null_end_encoder();
-	s_stats.present_post++;
-	s_stats_present_post++;
-	s_stats.draws++;
-	s_frame_drawn = true;
-	if (fxaa > 0) {
-		s_last_fxaa_preset = fxaa;
-	}
+	q1m_null_post_pass(use_palette ? 1u : 0u);
 }
 
 qbool MTL_FramebufferCreate(framebuffer_id fb_id, int width, int height)
@@ -4009,72 +3873,6 @@ void MTL_ProgramsShutdown(qbool restarting)
 {
 	(void)restarting;
 }
-
-#ifdef WITH_RENDERING_TRACE
-void R_TraceEnterRegion(const char *regionName, qbool trace_only)
-{
-	(void)regionName;
-	(void)trace_only;
-}
-
-void R_TraceLeaveRegion(qbool trace_only)
-{
-	(void)trace_only;
-}
-
-void R_TracePrintState(FILE *output, int indent)
-{
-	(void)output;
-	(void)indent;
-}
-
-void R_TraceDebugState(void)
-{
-}
-
-void R_TraceResetRegion(qbool start)
-{
-	(void)start;
-}
-
-void R_TraceLogAPICallDirect(const char *message, ...)
-{
-	(void)message;
-}
-
-void R_TraceAPI(const char *formatString, ...)
-{
-	(void)formatString;
-}
-
-qbool R_TraceLoggingEnabled(void)
-{
-	return false;
-}
-
-void R_TraceTextureLabelGet(unsigned int name, int bufSize, int *length, char *label)
-{
-	(void)name;
-	if (length) {
-		*length = 0;
-	}
-	if (label && bufSize > 0) {
-		label[0] = '\0';
-	}
-}
-
-void Dev_VidFrameStart(void)
-{
-}
-
-void Dev_VidFrameTrace(void)
-{
-}
-
-void Dev_VidTextureDump(void)
-{
-}
-#endif
 
 #define RENDERER_METHOD(returntype, name, ...) \
 { \
@@ -4134,27 +3932,13 @@ void MTL_Initialise(void)
 	s_fused_polyblend = false;
 	s_fb_world_normals_active = false;
 	s_null_target = 0;
-	s_fb_smooth = vid_framebuffer_smooth.integer ? true : false;
 	memset(s_slot_in_flight, 0, sizeof(s_slot_in_flight));
 	glConfig.tripleBufferIndex = 0;
 	if (vid_framebuffer.integer != 0) {
-		int w = VID_ScaledWidth3D();
-		int h = VID_ScaledHeight3D();
-		if (w <= 0) {
-			w = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
-		}
-		if (h <= 0) {
-			h = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
-		}
-		q1m_null_fb_ensure_std((uint32_t)w, (uint32_t)h);
-		if (vid_framebuffer.integer == USE_FRAMEBUFFER_3DONLY) {
-			q1m_null_fb_ensure_hud();
-		}
+		q1m_null_fb_ensure_3d();
 	}
-	q1m_null_fb_record_cfg();
-	q1m_null_precreate_2d();
-	q1m_null_precreate_3d();
-	q1m_null_precreate_post();
+	s_last_cfg = q1m_null_fb_current_cfg();
+	q1m_null_precreate_all();
 
 	{
 		const char *max_env = getenv("Q1M_MAX_FRAMES");

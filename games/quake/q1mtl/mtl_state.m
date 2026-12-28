@@ -10,7 +10,6 @@ extern cvar_t gl_brush_polygonoffset_factor;
 extern void R_InitialiseStates(void);
 
 static rendering_state_t s_states[r_state_count];
-static r_state_id        s_currentStateId = r_state_null;
 static rendering_state_t s_currentState;
 static qbool             s_vaos[vao_count];
 static r_buffer_id       s_vaoElementBuf[vao_count];
@@ -20,7 +19,6 @@ static int               s_viewport[4] = { 0, 0, 640, 480 };
 static int               s_fullscreenViewport[4] = { 0, 0, 640, 480 };
 static qbool             s_scissorEnabled = false;
 static int               s_scissor[4] = { 0, 0, 640, 480 };
-static float             s_lineWidth = 1.0f;
 static float             s_customColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 static r_polygonoffset_t s_polyOffset = r_polygonoffset_disabled;
 
@@ -61,9 +59,7 @@ void q1m_state_init(Q1MRuntime *m)
 	int h = (m && m->renderHeight > 0) ? (int)m->renderHeight : (glConfig.vidHeight > 0 ? glConfig.vidHeight : 480);
 
 	memset(s_states, 0, sizeof(s_states));
-	s_currentStateId = r_state_default_opengl;
 	s_scissorEnabled = false;
-	s_lineWidth = 1.0f;
 	s_customColor[0] = s_customColor[1] = s_customColor[2] = s_customColor[3] = 1.0f;
 	s_polyOffset = r_polygonoffset_disabled;
 
@@ -80,7 +76,6 @@ void q1m_state_shutdown(Q1MRuntime *m)
 {
 	q1m_state_reset_encoder_cache(m);
 	s_scissorEnabled = false;
-	s_currentStateId = r_state_null;
 }
 
 const rendering_state_t *q1m_state_get(r_state_id state_id)
@@ -89,21 +84,6 @@ const rendering_state_t *q1m_state_get(r_state_id state_id)
 		return &s_states[r_state_default_2d];
 	}
 	return &s_states[state_id];
-}
-
-const rendering_state_t *q1m_state_current(void)
-{
-	return &s_currentState;
-}
-
-r_state_id q1m_state_current_id(void)
-{
-	return s_currentStateId;
-}
-
-float q1m_state_current_line_width(void)
-{
-	return s_lineWidth > 0.0f ? s_lineWidth : 1.0f;
 }
 
 void q1m_state_get_viewport(int out[4])
@@ -357,9 +337,7 @@ rendering_state_t *R_Init3DSpriteRenderingState(r_state_id state_id, const char 
 void R_ApplyRenderingState(r_state_id state_id)
 {
 	if (state_id > r_state_null && state_id < r_state_count && s_states[state_id].initialized) {
-		s_currentStateId = state_id;
 		s_currentState = s_states[state_id];
-		s_lineWidth = s_currentState.line.width > 0.0f ? s_currentState.line.width : 1.0f;
 		s_polyOffset = s_currentState.polygonOffset.option;
 		if (s_currentState.vao_id != vao_none) {
 			R_BindVertexArray(s_currentState.vao_id);
@@ -400,9 +378,7 @@ void R_CustomColor4ubv(const byte *color)
 
 void R_CustomLineWidth(float width)
 {
-	if (width > 0.0f) {
-		s_lineWidth = width;
-	}
+	(void)width;
 }
 
 void R_EnableScissorTest(int x, int y, int width, int height)

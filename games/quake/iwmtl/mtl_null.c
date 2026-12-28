@@ -537,25 +537,24 @@ void GPU_EndPass(void)
     passing = false;
 }
 
-static void draw_view(iw_pipeline which, unsigned scene, const vrect_t *rect, const iw_lens *lens)
+static void draw_view(iw_pipeline which, const vrect_t *rect, const iw_lens *lens)
 {
     expect(!viewing && rect->x >= 0 && rect->y >= 0 && rect->x + rect->width <= objects[attached].width &&
         rect->y + rect->height <= objects[attached].height);
     bind(which, IW_DEPTH_IGNORE);
     null_last.lens = *lens;
     null_last.rect = *rect;
-    null_last.scene = scene;
     null_last.drawn = which;
     null_last.blended += lens->blend[3] != 0;
 }
 
-void GPU_DrawBlend(const vrect_t *rect, const iw_lens *lens) { draw_view(IW_VIEW_BLEND, 0, rect, lens); }
+void GPU_DrawBlend(const vrect_t *rect, const iw_lens *lens) { draw_view(IW_VIEW_BLEND, rect, lens); }
 
 void GPU_BeginComposite(unsigned color, unsigned scene, const vrect_t *rect, const iw_lens *lens)
 {
     attach(color, IW_FLAT);
     expect(scene != color && objects[scene].type == IW_COLOR && objects[scene].busy & OPEN);
-    draw_view(lens->warp ? IW_VIEW_WARP : IW_VIEW_SCALE, scene, rect, lens);
+    draw_view(lens->warp ? IW_VIEW_WARP : IW_VIEW_SCALE, rect, lens);
 }
 
 qboolean GPU_CreatePalette(unsigned index)
