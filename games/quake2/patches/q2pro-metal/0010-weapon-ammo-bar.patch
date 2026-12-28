@@ -196,7 +196,7 @@ diff --git a/src/game/g_bot.c b/src/game/g_bot.c
 index fe461757..8ecfcb30 100644
 --- a/src/game/g_bot.c
 +++ b/src/game/g_bot.c
-@@ -63,4 +63,9 @@ void Bot_Clear(void)
+@@ -61,4 +61,9 @@ void Bot_Clear(void)
  }
 
 +bool Bot_IsHost(edict_t *ent)

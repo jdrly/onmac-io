@@ -197,8 +197,8 @@ diff --git a/src/game/g_bot.c b/src/game/g_bot.c
 index 8ecfcb3..78daf2b 100644
 --- a/src/game/g_bot.c
 +++ b/src/game/g_bot.c
-@@ -41,3 +41,3 @@ void Bot_Init(void)
-     gi.cvar_forceset("bot_count", va("%d", count));
+@@ -39,3 +39,3 @@ void Bot_Init(void)
+     gi.cvar_forceset("bot_count", va("%d", bounded(bot_count->string, MAX_BOTS)));
 -    bot_skill = gi.cvar("bot_skill", "1", 0);
 +    bot_skill = gi.cvar("bot_skill", "1", CVAR_ARCHIVE);
      host = NULL;

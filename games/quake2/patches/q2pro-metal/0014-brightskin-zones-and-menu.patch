@@ -94,7 +94,7 @@ index 4cc3b231..0fa16397 100644
          VectorSet(b->entities[i].origin, 82, 0, 0);
          VectorCopy(b->entities[i].origin, b->entities[i].oldorigin);
      }
-@@ -352,18 +359,113 @@ static menuSound_t OpenBrowser(menuCommon_t *item)
+@@ -352,18 +359,112 @@ static menuSound_t OpenBrowser(menuCommon_t *item)
      return QMS_IN;
  }
 
@@ -156,7 +156,6 @@ index 4cc3b231..0fa16397 100644
 +
 +static void ColorsSize(menuFrameWork_t *menu)
 +{
-+    Menu_Size(menu);
 +    menu->y1 = 16;
 +    menu->y2 -= 16;
 +    for (int i = 0; i < CONTROLS; i++) {
@@ -210,7 +209,7 @@ index 4cc3b231..0fa16397 100644
      Labels();
      return true;
  }
-@@ -377,13 +479,18 @@ static void Pop(menuFrameWork_t *menu)
+@@ -377,13 +478,18 @@ static void Pop(menuFrameWork_t *menu)
  static void Free(menuFrameWork_t *menu)
  {
      Z_Free(menu->items);
@@ -230,7 +229,7 @@ index 4cc3b231..0fa16397 100644
      static char *names[] = { "skins_player", "skins_team", "skins_enemy" };
      static char *titles[] = { "PLAYER SKINS", "TEAM SKINS", "ENEMY SKINS" };
 
-@@ -404,10 +511,29 @@ void M_Menu_PlayerConfig(void)
+@@ -404,10 +510,29 @@ void M_Menu_PlayerConfig(void)
      setup.hand.generic.type = MTYPE_SPINCONTROL;
      setup.hand.generic.name = "Handedness";
      setup.hand.itemnames = handedness;
