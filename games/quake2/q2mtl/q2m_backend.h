@@ -59,14 +59,12 @@ typedef struct {
     uint8_t wrap;
     uint8_t max_aniso;
     uint8_t max_level;
-    int8_t  lod_bias_q4;
-    uint8_t pad;
 } q2m_sampler_t;
 
 #define Q2M_SAMPLER_LINEAR_CLAMP_NOMIP \
-    ((q2m_sampler_t){ Q2M_FILTER_LINEAR, Q2M_FILTER_LINEAR, Q2M_MIP_NONE, Q2M_WRAP_CLAMP, 1, 0, 0, 0 })
+    ((q2m_sampler_t){ Q2M_FILTER_LINEAR, Q2M_FILTER_LINEAR, Q2M_MIP_NONE, Q2M_WRAP_CLAMP, 1, 0 })
 #define Q2M_SAMPLER_NEAREST_CLAMP_NOMIP \
-    ((q2m_sampler_t){ Q2M_FILTER_NEAREST, Q2M_FILTER_NEAREST, Q2M_MIP_NONE, Q2M_WRAP_CLAMP, 1, 0, 0, 0 })
+    ((q2m_sampler_t){ Q2M_FILTER_NEAREST, Q2M_FILTER_NEAREST, Q2M_MIP_NONE, Q2M_WRAP_CLAMP, 1, 0 })
 
 typedef void (*q2m_log_fn_t)(bool is_error, const char *msg);
 void q2m_set_log_fn(q2m_log_fn_t fn);

@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 src="${1:-${Q2M_SRC:-$repo/work/q2-metal/src/q2pro}}"
 [[ -f "$src/src/refresh/gl.h" ]] || {
   print -u2 -r -- "[check-q2m-forks] upstream gl.h not found at $src/src/refresh/gl.h (run scripts/q2-metal.zsh fetch or pass path)"
@@ -27,15 +26,16 @@ def check(desc, cond, detail=""):
         print(f"FAIL: {desc}" + (f": {detail}" if detail else ""))
 
 def git_show(relpath):
-    return subprocess.check_output(
-        ["git", "-C", src, "show", f"{pinned_commit}:{relpath}"],
-        stderr=subprocess.STDOUT,
-    )
+    try:
+        return subprocess.check_output(["git", "-C", src, "show", f"{pinned_commit}:{relpath}"], stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as e:
+        check(f"{relpath} is readable at the pinned commit", False, e.stderr.decode().strip())
+        return b""
 
 try:
     head = subprocess.check_output(["git", "-C", src, "rev-parse", "HEAD"], text=True).strip()
     check("Q2PRO source is at pinned commit", head == pinned_commit, f"got {head}")
-except Exception as e:
+except subprocess.CalledProcessError as e:
     check("Q2PRO source is a git repo", False, str(e))
 
 forks = [
@@ -72,7 +72,7 @@ def strip_comments(text):
 def strip_strings(text):
     return re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
 
-for path in sorted(glob.glob(os.path.join(repo, "q2mtl/*.[chm]")) + glob.glob(os.path.join(repo, "q2mtl/tools/*.m"))):
+for path in sorted(glob.glob(os.path.join(repo, "q2mtl/*.[chm]")) + glob.glob(os.path.join(repo, "q2mtl/tools/*.[cm]"))):
     base = os.path.relpath(path, os.path.join(repo, "q2mtl"))
     raw_text = open(path).read()
     body = strip_comments(raw_text)
@@ -91,14 +91,6 @@ for path in sorted(glob.glob(os.path.join(repo, "q2mtl/*.[chm]")) + glob.glob(os
 
 up_glh = strip_comments(git_show("src/refresh/gl.h").decode("utf-8"))
 q2m_glh = strip_comments(open(os.path.join(repo, "q2mtl/q2m_gl.h")).read())
-
-def extract_defines(text, prefix):
-    out = {}
-    for m in re.finditer(rf'^\s*#\s*define\s+({prefix}[A-Z0-9_]+)[ \t]+(.+?)(?:\n|$)', text, re.M):
-        val = re.sub(r'\\\n', ' ', m.group(2))
-        val = re.sub(r'\s+', ' ', val).strip()
-        out[m.group(1)] = val
-    return out
 
 up_gls = {}
 for m in re.finditer(r'^\s*#\s*define\s+(GLS_[A-Z0-9_]+)[ \t]+((?:0ULL|BIT_ULL\(\d+\)))\s*$', up_glh, re.M):

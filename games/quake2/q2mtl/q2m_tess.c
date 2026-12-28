@@ -38,7 +38,6 @@ void GL_Flush2D(void)
     GL_BindTexture(TMU_TEXTURE, tess.texnum[TMU_TEXTURE]);
     GL_BindArrays(VA_2D);
     GL_StateBits(bits);
-    GL_ArrayBits(GLA_VERTEX | GLA_TC | GLA_COLOR);
     GL_DrawIndexed(SHOWTRIS_PIC);
 
     c.batchesDrawn2D++;
@@ -77,7 +76,6 @@ void GL_DrawParticles(void)
     do {
         GL_BindTexture(TMU_TEXTURE, TEXNUM_PARTICLE);
         GL_StateBits(bits);
-        GL_ArrayBits(GLA_VERTEX | GLA_TC | GLA_COLOR);
 
         count = min(total, TESS_MAX_VERTICES / 3);
         total -= count;
@@ -133,20 +131,16 @@ static void GL_FlushBeamSegments(void)
         return;
 
     glStateBits_t state = GLS_BLEND_BLEND | GLS_DEPTHMASK_FALSE | glr.fog_bits;
-    glArrayBits_t array = GLA_VERTEX | GLA_COLOR;
     uint32_t texnum = TEXNUM_BEAM;
 
     if (gl_beamstyle->integer)
         texnum = TEXNUM_WHITE;
-    else
-        array |= GLA_TC;
 
     if (glr.framebuffer_bound && gl_bloom->integer)
         state |= GLS_BLOOM_GENERATE | GLS_BLOOM_SHELL;
 
     GL_BindTexture(TMU_TEXTURE, texnum);
     GL_StateBits(state);
-    GL_ArrayBits(array);
     GL_DrawIndexed(SHOWTRIS_FX);
 
     tess.numverts = tess.numindices = 0;
@@ -351,7 +345,6 @@ static void GL_FlushFlares(void)
 
     GL_BindTexture(TMU_TEXTURE, tess.texnum[TMU_TEXTURE]);
     GL_StateBits(GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_FALSE | GLS_BLEND_ADD | tess.flags);
-    GL_ArrayBits(GLA_VERTEX | GLA_TC | GLA_COLOR);
     GL_DrawIndexed(SHOWTRIS_FX);
 
     tess.numverts = tess.numindices = 0;
@@ -453,7 +446,6 @@ void GL_DrawFlares(void)
                 outer.u8[1] = 255;
             if (ent->flags & RF_SHELL_BLUE)
                 outer.u8[2] = 255;
-            tess.flags |= GLS_SHADE_SMOOTH;
         }
 
         WN32(dst_vert +  5, inner.u32);
@@ -473,66 +465,34 @@ void GL_DrawFlares(void)
     GL_FlushFlares();
 }
 
-#define ATTR_FLOAT(a, b, c) { a, false, b * sizeof(GLfloat), c * sizeof(GLfloat) }
-#define ATTR_UBYTE(a, b, c) { a, true,  b * sizeof(GLfloat), c * sizeof(GLfloat) }
-
-static const glVaDesc_t arraydescs[VA_TOTAL][VERT_ATTR_COUNT] = {
-    [VA_SPRITE] = {
-        [VERT_ATTR_POS] = ATTR_FLOAT(3, 5, 0),
-        [VERT_ATTR_TC]  = ATTR_FLOAT(2, 5, 3),
-    },
-    [VA_EFFECT] = {
-        [VERT_ATTR_POS]   = ATTR_FLOAT(3, 6, 0),
-        [VERT_ATTR_TC]    = ATTR_FLOAT(2, 6, 3),
-        [VERT_ATTR_COLOR] = ATTR_UBYTE(4, 6, 5),
-    },
-    [VA_NULLMODEL] = {
-        [VERT_ATTR_POS]   = ATTR_FLOAT(3, 4, 0),
-        [VERT_ATTR_COLOR] = ATTR_UBYTE(4, 4, 3),
-    },
-    [VA_OCCLUDE] = {
-        [VERT_ATTR_POS] = ATTR_FLOAT(3, 3, 0),
-    },
-    [VA_POSTPROCESS] = {
-        [VERT_ATTR_POS] = ATTR_FLOAT(2, 4, 0),
-        [VERT_ATTR_TC]  = ATTR_FLOAT(2, 4, 2),
-    },
-    [VA_MESH_SHADE] = {
-        [VERT_ATTR_POS]   = ATTR_FLOAT(3, VERTEX_SIZE, 0),
-        [VERT_ATTR_COLOR] = ATTR_FLOAT(4, VERTEX_SIZE, 4),
-    },
-    [VA_MESH_FLAT] = {
-        [VERT_ATTR_POS] = ATTR_FLOAT(3, 4, 0),
-    },
-    [VA_2D] = {
-        [VERT_ATTR_POS]   = ATTR_FLOAT(2, 5, 0),
-        [VERT_ATTR_TC]    = ATTR_FLOAT(2, 5, 2),
-        [VERT_ATTR_COLOR] = ATTR_UBYTE(4, 5, 4),
-    },
-    [VA_3D] = {
-        [VERT_ATTR_POS]   = ATTR_FLOAT(3, VERTEX_SIZE, 0),
-        [VERT_ATTR_TC]    = ATTR_FLOAT(2, VERTEX_SIZE, 4),
-        [VERT_ATTR_LMTC]  = ATTR_FLOAT(2, VERTEX_SIZE, 6),
-        [VERT_ATTR_COLOR] = ATTR_UBYTE(4, VERTEX_SIZE, 3),
-    },
+static const uint8_t va_floats[VA_TOTAL] = {
+    [VA_SPRITE]      = 5,
+    [VA_EFFECT]      = 6,
+    [VA_NULLMODEL]   = 4,
+    [VA_OCCLUDE]     = 3,
+    [VA_POSTPROCESS] = 4,
+    [VA_2D]          = 5,
+    [VA_3D]          = VERTEX_SIZE,
 };
+
+static void bind_world_vbo(glVertexArray_t va)
+{
+    if (va == VA_3D && !gl_static.world.vertices && gl_static.world.buffer) {
+        uint32_t vcount = (uint32_t)(gl_static.world.buffer_size / (VERTEX_SIZE * sizeof(GLfloat)));
+        q2m_cmd_bind_stream_static(0, gl_static.world.buffer, 0, vcount);
+    }
+}
 
 void GL_BindArrays(glVertexArray_t va)
 {
     if (gls.currentva == va) {
-        if (va == VA_3D && !gl_static.world.vertices && gl_static.world.buffer) {
-            uint32_t vcount = (uint32_t)(gl_static.world.buffer_size / (VERTEX_SIZE * sizeof(GLfloat)));
-            q2m_cmd_bind_stream_static(0, gl_static.world.buffer, 0, vcount);
-        }
+        bind_world_vbo(va);
         return;
     }
 
     if (va != VA_NONE) {
         q2m_cmd_set_layout((q2m_layout_t)va, Q2M_VS_GENERIC);
-        if (va == VA_3D && !gl_static.world.vertices && gl_static.world.buffer) {
-            uint32_t vcount = (uint32_t)(gl_static.world.buffer_size / (VERTEX_SIZE * sizeof(GLfloat)));
-            q2m_cmd_bind_stream_static(0, gl_static.world.buffer, 0, vcount);
-        }
+        bind_world_vbo(va);
     }
 
     gls.currentva = va;
@@ -548,8 +508,7 @@ void GL_LockArrays(GLsizei count)
     if (gls.currentva == VA_3D && !gl_static.world.vertices)
         return;
 
-    const glVaDesc_t *desc = &arraydescs[gls.currentva][VERT_ATTR_POS];
-    q2m_cmd_bind_stream_ring(0, tess.vertices, (size_t)count * desc->stride, (uint32_t)count);
+    q2m_cmd_bind_stream_ring(0, tess.vertices, (size_t)count * va_floats[gls.currentva] * sizeof(GLfloat), (uint32_t)count);
 }
 
 void GL_UnlockArrays(void)
@@ -560,7 +519,6 @@ void GL_DrawIndexed(showtris_t showtris)
 {
     Q_assert(gls.currentva != VA_NONE);
 
-    GL_LoadUniforms();
     GL_LockArrays(tess.numverts);
 
     q2m_draw_indexed_ring(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U32, tess.indices, (uint32_t)tess.numindices);
@@ -572,27 +530,15 @@ void GL_DrawIndexed(showtris_t showtris)
     GL_UnlockArrays();
 }
 
-void GL_InitArrays(void)
-{
-}
-
-void GL_ShutdownArrays(void)
-{
-}
-
 void GL_Flush3D(void)
 {
     glStateBits_t state = tess.flags;
-    glArrayBits_t array = GLA_VERTEX | GLA_TC;
 
     if (!tess.numindices)
         return;
 
-    if (q_unlikely(state & GLS_SKY_MASK)) {
-        array = GLA_VERTEX;
-    } else if (q_likely(tess.texnum[TMU_LIGHTMAP])) {
+    if (!(state & GLS_SKY_MASK) && q_likely(tess.texnum[TMU_LIGHTMAP])) {
         state |= GLS_LIGHTMAP_ENABLE;
-        array |= GLA_LMTC;
 
         if (q_unlikely(gl_lightmap->integer))
             state &= ~GLS_INTENSITY_ENABLE;
@@ -603,16 +549,12 @@ void GL_Flush3D(void)
     if (glr.framebuffer_bound && gl_bloom->integer)
         state |= GLS_BLOOM_GENERATE;
 
-    if (!(state & GLS_TEXTURE_REPLACE))
-        array |= GLA_COLOR;
-
     if (state & GLS_SKY_MASK)
         state |= glr.fog_bits_sky;
     else
         state |= glr.fog_bits;
 
     GL_StateBits(state);
-    GL_ArrayBits(array);
 
     if (state & GLS_DEFAULT_SKY) {
         GL_BindCubemap(tess.texnum[TMU_TEXTURE]);

@@ -44,14 +44,14 @@ static int s_trace_closed = 0;
 static char s_trace_last_path[1024];
 static os_unfair_lock s_trace_lock = OS_UNFAIR_LOCK_INIT;
 
-void q2m_trace_open(void)
+static void q2m_trace_open(void)
 {
     os_unfair_lock_lock(&s_trace_lock);
     s_trace_closed = 0;
     os_unfair_lock_unlock(&s_trace_lock);
 }
 
-void q2m_trace_line(const char *format, ...)
+static void __attribute__((format(printf, 1, 2))) q2m_trace_line(const char *format, ...)
 {
     va_list args;
 
@@ -82,7 +82,7 @@ void q2m_trace_line(const char *format, ...)
     os_unfair_lock_unlock(&s_trace_lock);
 }
 
-void q2m_trace_flush(void)
+static void q2m_trace_flush(void)
 {
     os_unfair_lock_lock(&s_trace_lock);
     if (s_trace_file)
@@ -105,10 +105,8 @@ void q2m_trace_close(void)
 
 static struct {
     os_unfair_lock   lock;
-    double           vsync;
-    double           period;
     CVDisplayLinkRef link;
-} s_display_clock = { OS_UNFAIR_LOCK_INIT, 0.0, 0.0, NULL };
+} s_display_clock = { OS_UNFAIR_LOCK_INIT, NULL };
 
 static CVReturn q2m_display_link_fired(CVDisplayLinkRef link, const CVTimeStamp *now,
                                        const CVTimeStamp *output, CVOptionFlags flagsIn,
@@ -130,12 +128,6 @@ static CVReturn q2m_display_link_fired(CVDisplayLinkRef link, const CVTimeStamp 
     outSec = (double)output->hostTime * (double)timebase.numer / (double)timebase.denom * 1e-9;
 
     q2m_trace_line("L %.6f %.6f %.6f\n", nowSec, outSec, period);
-
-    os_unfair_lock_lock(&s_display_clock.lock);
-    s_display_clock.vsync = outSec;
-    if (period > 0.001 && period < 0.1)
-        s_display_clock.period = period;
-    os_unfair_lock_unlock(&s_display_clock.lock);
     return kCVReturnSuccess;
 }
 
@@ -170,23 +162,12 @@ static void q2m_display_clock_stop(void)
     os_unfair_lock_lock(&s_display_clock.lock);
     link = s_display_clock.link;
     s_display_clock.link = NULL;
-    s_display_clock.vsync = 0.0;
-    s_display_clock.period = 0.0;
     os_unfair_lock_unlock(&s_display_clock.lock);
 
     if (link) {
         CVDisplayLinkStop(link);
         CVDisplayLinkRelease(link);
     }
-}
-
-static bool q2m_display_vsync(double *vsync, double *period)
-{
-    os_unfair_lock_lock(&s_display_clock.lock);
-    *vsync = s_display_clock.vsync;
-    *period = s_display_clock.period;
-    os_unfair_lock_unlock(&s_display_clock.lock);
-    return *vsync > 0.0 && *period > 0.0;
 }
 
 static double q2m_display_refresh(void)
@@ -230,36 +211,10 @@ static double q2m_present_lead(Q2mRuntime *m, double margin)
     return m->refresh + (margin > 0.0 ? margin : Q2M_MARGIN_START);
 }
 
-static void q2m_count_flip_locked(Q2mRuntime *m, char kind, double presented, double flipped,
-                                  double target, uintptr_t drawableId, double returned)
+static void q2m_trace_flip(char kind, double presented, double flipped, uintptr_t drawableId)
 {
-    double vsync = 0.0, period = 0.0;
-    double reported = CACurrentMediaTime();
-
-    q2m_trace_line("F %c %.6f %.6f %.6f %.6f %lx %.6f\n",
-                   kind, presented, flipped, reported, target,
-                   (unsigned long)drawableId, returned);
-
-    if (m->flipCount < Q2M_FLIP_SAMPLES) {
-        m->flipDelay[m->flipCount] = (float)(flipped - presented);
-        m->flipReport[m->flipCount] = (float)(reported - flipped);
-        m->flipCount++;
-    }
-    if (q2m_display_vsync(&vsync, &period)) {
-        double phase = fmod(flipped - vsync, period) / period;
-        int bin;
-        if (phase < 0.0)
-            phase += 1.0;
-        bin = (int)(phase * 10.0);
-        if (bin < 0)
-            bin = 0;
-        else if (bin > 9)
-            bin = 9;
-        m->flipPhase[bin]++;
-        m->phaseCos += cos(2.0 * M_PI * phase);
-        m->phaseSin += sin(2.0 * M_PI * phase);
-        m->phaseCount++;
-    }
+    q2m_trace_line("F %c %.6f %.6f %.6f 0.000000 %lx 0.000000\n",
+                   kind, presented, flipped, CACurrentMediaTime(), (unsigned long)drawableId);
 }
 
 void q2m_present_record_gpu_time(Q2mRuntime *m, double gpuSec)
@@ -268,22 +223,18 @@ void q2m_present_record_gpu_time(Q2mRuntime *m, double gpuSec)
         return;
     os_unfair_lock_lock(&m->statsLock);
     m->gpuSum += gpuSec;
-    if (gpuSec > m->gpuWorst)
-        m->gpuWorst = gpuSec;
     m->gpuCount++;
     if (m->gpuSampleCount < Q2M_FLIP_SAMPLES)
         m->gpuSamples[m->gpuSampleCount++] = (float)(gpuSec * 1000.0);
     os_unfair_lock_unlock(&m->statsLock);
 }
 
-void q2m_present_record_present_gpu_time(Q2mRuntime *m, double gpuSec)
+static void q2m_present_record_present_gpu_time(Q2mRuntime *m, double gpuSec)
 {
     if (!m || gpuSec <= 0.0)
         return;
     os_unfair_lock_lock(&m->statsLock);
     m->presentGpuSum += gpuSec;
-    if (gpuSec > m->presentGpuWorst)
-        m->presentGpuWorst = gpuSec;
     m->presentGpuCount++;
     os_unfair_lock_unlock(&m->statsLock);
 }
@@ -307,9 +258,7 @@ void q2m_present_notify_offscreen_complete(Q2mRuntime *m, double swapped, uintpt
     double now = CACurrentMediaTime();
     if (now <= swapped)
         now = swapped + 1e-6;
-    os_unfair_lock_lock(&m->statsLock);
-    q2m_count_flip_locked(m, 't', swapped, now, 0.0, texId, 0.0);
-    os_unfair_lock_unlock(&m->statsLock);
+    q2m_trace_flip('t', swapped, now, texId);
 }
 
 static int q2m_compare_floats(const void *a, const void *b)
@@ -358,7 +307,7 @@ void q2m_present_log_stats_if_due(Q2mRuntime *m, BOOL force)
     shown = m->shown;
     dropped = m->dropped;
     composited = m->asyncComposited;
-    m->shown = m->dropped = m->late = 0;
+    m->shown = m->dropped = 0;
     gpuN = m->gpuSampleCount;
     if (gpuN > 0)
         memcpy(gpuMs, m->gpuSamples, gpuN * sizeof(float));
@@ -374,17 +323,13 @@ void q2m_present_log_stats_if_due(Q2mRuntime *m, BOOL force)
     presentGpuCount = m->presentGpuCount;
     submitSum = m->submitSum;
     submitCount = m->submitCount;
-    m->gpuSum = m->gpuWorst = 0.0;
+    m->gpuSum = 0.0;
     m->gpuCount = m->gpuSampleCount = 0;
-    m->presentGpuSum = m->presentGpuWorst = 0.0;
+    m->presentGpuSum = 0.0;
     m->presentGpuCount = 0;
     m->frameSampleCount = 0;
     m->submitSum = 0.0;
     m->submitCount = m->submitSampleCount = 0;
-    m->flipCount = 0;
-    m->phaseCount = 0;
-    m->phaseCos = m->phaseSin = 0.0;
-    memset(m->flipPhase, 0, sizeof(m->flipPhase));
     os_unfair_lock_unlock(&m->statsLock);
 
     double gpuAvgMs = gpuCount ? (gpuSum / (double)gpuCount * 1000.0) : 0.0;
@@ -428,7 +373,7 @@ void q2m_present_log_stats_if_due(Q2mRuntime *m, BOOL force)
              (unsigned long long)m->totalUploadAfterUseLm,
              (unsigned long long)m->totalUploadAfterUseOther,
              m->ringHighWater,
-             m->psoCount, m->psoAfterFrame1, (unsigned long long)m->invalidCount,
+             q2m_pipeline_cached_pso_count(), m->psoAfterFrame1, (unsigned long long)m->invalidCount,
              (unsigned long long)allocBytes,
              (unsigned long long)m->tileGammaFrames, (unsigned long long)m->tileGammaBypass,
              (unsigned long long)m->gammaFallbackFrames, m->lastBloomPasses,
@@ -468,7 +413,7 @@ void q2m_stats_line(char *buf, size_t size)
              (unsigned long long)m->totalUploadAfterUseLm,
              (unsigned long long)m->totalUploadAfterUseOther,
              m->ringHighWater,
-             m->psoCount,
+             q2m_pipeline_cached_pso_count(),
              m->psoAfterFrame1,
              (unsigned long long)m->invalidCount,
              (unsigned long long)allocBytes,
@@ -592,7 +537,7 @@ static void *q2m_async_presenter_main(void *arg)
                 if (flipped.presentedTime > 0.0) {
                     double took = flipped.presentedTime - swapped;
                     live->lastVblank = flipped.presentedTime;
-                    q2m_count_flip_locked(live, 't', swapped, flipped.presentedTime, 0.0, texId, 0.0);
+                    q2m_trace_flip('t', swapped, flipped.presentedTime, texId);
                     if (took > 0.015) {
                         live->asyncFastFlips = 0;
                         if (++live->asyncSlowFlips >= 3 && !live->asyncComposited) {
@@ -769,11 +714,10 @@ static bool q2m_present_direct(Q2mRuntime *m, uint32_t slot, int interval, doubl
             live->inFlight--;
         if (flipped.presentedTime > 0.0) {
             live->lastVblank = flipped.presentedTime;
-            q2m_count_flip_locked(live, sync ? 's' : 't', now, flipped.presentedTime, 0.0, texId, 0.0);
+            q2m_trace_flip(sync ? 's' : 't', now, flipped.presentedTime, texId);
             if (aimed) {
                 double margin = live->margin > 0.0 ? live->margin : Q2M_MARGIN_START;
                 if (flipped.presentedTime - target > refresh * 0.5) {
-                    live->late++;
                     margin += 0.0005;
                 } else {
                     margin -= 0.00001;

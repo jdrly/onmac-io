@@ -34,7 +34,6 @@ static NSString *s_sharedLibPath = nil;
         inplaceGammaEnabled = YES;
         gammaIdentity = YES;
         for (int i = 0; i < 256; i++) {
-            gammaLut[i] = (uint8_t)i;
             gammaLutFloat[i] = (float)i / 255.0f;
         }
         atomic_init(&completedSerial, 0);
@@ -57,7 +56,6 @@ static NSString *s_sharedLibPath = nil;
         frameRingSize[i] = 0;
         visBuf[i] = nil;
     }
-    openCB = nil;
     lastUploadCB = nil;
     lastPresentCB = nil;
     asyncPresentTex = nil;
@@ -96,7 +94,6 @@ static NSString *s_sharedLibPath = nil;
 }
 
 - (void)dealloc {
-    [self releaseSessionObjects];
     pthread_cond_destroy(&asyncCond);
     pthread_mutex_destroy(&asyncLock);
 }
@@ -134,6 +131,16 @@ static void q2m_add_candidate(NSMutableArray<NSString *> *paths, NSString *path)
         [paths addObject:std];
 }
 
+static void q2m_add_bin_dir_candidates(NSMutableArray<NSString *> *paths, NSString *binPath)
+{
+    NSString *binDir = [binPath stringByDeletingLastPathComponent];
+    NSString *parentDir = [binDir stringByDeletingLastPathComponent];
+    q2m_add_candidate(paths, [parentDir stringByAppendingPathComponent:@"Resources/q2pro.metallib"]);
+    q2m_add_candidate(paths, [binDir stringByAppendingPathComponent:@"q2pro.metallib"]);
+    q2m_add_candidate(paths, [parentDir stringByAppendingPathComponent:@"shaders/q2pro.metallib"]);
+    q2m_add_candidate(paths, [binDir stringByAppendingPathComponent:@"src/refresh/metal/shaders/q2pro.metallib"]);
+}
+
 static NSArray<NSString *> *q2m_candidate_metallib_paths(void)
 {
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
@@ -148,24 +155,12 @@ static NSArray<NSString *> *q2m_candidate_metallib_paths(void)
         NSString *resPath = [bundle pathForResource:@"q2pro" ofType:@"metallib"];
         if (resPath)
             q2m_add_candidate(paths, resPath);
-        if (bundle.executablePath) {
-            NSString *exeDir = [bundle.executablePath stringByDeletingLastPathComponent];
-            NSString *parentDir = [exeDir stringByDeletingLastPathComponent];
-            q2m_add_candidate(paths, [parentDir stringByAppendingPathComponent:@"Resources/q2pro.metallib"]);
-            q2m_add_candidate(paths, [exeDir stringByAppendingPathComponent:@"q2pro.metallib"]);
-            q2m_add_candidate(paths, [parentDir stringByAppendingPathComponent:@"shaders/q2pro.metallib"]);
-            q2m_add_candidate(paths, [exeDir stringByAppendingPathComponent:@"src/refresh/metal/shaders/q2pro.metallib"]);
-        }
+        if (bundle.executablePath)
+            q2m_add_bin_dir_candidates(paths, bundle.executablePath);
     }
 
-    if (dladdr((const void *)&q2m_candidate_metallib_paths, &info) && info.dli_fname && info.dli_fname[0]) {
-        NSString *binDir = [[NSString stringWithUTF8String:info.dli_fname] stringByDeletingLastPathComponent];
-        NSString *parentDir = [binDir stringByDeletingLastPathComponent];
-        q2m_add_candidate(paths, [parentDir stringByAppendingPathComponent:@"Resources/q2pro.metallib"]);
-        q2m_add_candidate(paths, [binDir stringByAppendingPathComponent:@"q2pro.metallib"]);
-        q2m_add_candidate(paths, [parentDir stringByAppendingPathComponent:@"shaders/q2pro.metallib"]);
-        q2m_add_candidate(paths, [binDir stringByAppendingPathComponent:@"src/refresh/metal/shaders/q2pro.metallib"]);
-    }
+    if (dladdr((const void *)&q2m_candidate_metallib_paths, &info) && info.dli_fname && info.dli_fname[0])
+        q2m_add_bin_dir_candidates(paths, [NSString stringWithUTF8String:info.dli_fname]);
 
     return paths;
 }
@@ -213,17 +208,6 @@ static id<MTLLibrary> q2m_load_metallib(id<MTLDevice> dev,
         NSURL *url = [NSURL fileURLWithPath:path];
         NSError *err = nil;
         id<MTLLibrary> lib = [dev newLibraryWithURL:url error:&err];
-        if (!lib) {
-            NSData *raw = [NSData dataWithContentsOfURL:url];
-            if (raw && raw.length >= 4 && memcmp(raw.bytes, "MTLB", 4) == 0) {
-                dispatch_data_t ddata = dispatch_data_create(
-                    raw.bytes, raw.length, dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0),
-                    DISPATCH_DATA_DESTRUCTOR_DEFAULT);
-                err = nil;
-                lib = [dev newLibraryWithData:ddata error:&err];
-            }
-        }
-
         if (lib) {
             BOOL changed = NO;
             os_unfair_lock_lock(&s_sharedLock);
@@ -293,8 +277,8 @@ static id<MTLTexture> q2m_make_tex(id<MTLDevice> dev, MTLPixelFormat fmt, uint32
     return [dev newTextureWithDescriptor:desc];
 }
 
-static id<MTLTexture> q2m_make_depth(id<MTLDevice> dev, MTLPixelFormat fmt, uint32_t w, uint32_t h,
-                                     NSUInteger samples, BOOL *outMemoryless)
+static id<MTLTexture> q2m_make_transient(id<MTLDevice> dev, MTLPixelFormat fmt, uint32_t w, uint32_t h,
+                                         NSUInteger samples, BOOL *outMemoryless)
 {
     const char *env = getenv("Q2M_MEMORYLESS_DEPTH");
     BOOL wantMemoryless = (!env || !*env || strcmp(env, "0") != 0) ? YES : NO;
@@ -312,25 +296,6 @@ static id<MTLTexture> q2m_make_depth(id<MTLDevice> dev, MTLPixelFormat fmt, uint
 
     if (outMemoryless)
         *outMemoryless = NO;
-    return q2m_make_tex(dev, fmt, w, h, samples,
-                        MTLTextureUsageRenderTarget,
-                        MTLStorageModePrivate);
-}
-
-static id<MTLTexture> q2m_make_msaa_color(id<MTLDevice> dev, MTLPixelFormat fmt, uint32_t w, uint32_t h,
-                                          NSUInteger samples)
-{
-    const char *env = getenv("Q2M_MEMORYLESS_DEPTH");
-    BOOL wantMemoryless = (!env || !*env || strcmp(env, "0") != 0) ? YES : NO;
-
-    if (wantMemoryless && [dev supportsFamily:MTLGPUFamilyApple1]) {
-        id<MTLTexture> tex = q2m_make_tex(dev, fmt, w, h, samples,
-                                          MTLTextureUsageRenderTarget,
-                                          MTLStorageModeMemoryless);
-        if (tex)
-            return tex;
-    }
-
     return q2m_make_tex(dev, fmt, w, h, samples,
                         MTLTextureUsageRenderTarget,
                         MTLStorageModePrivate);
@@ -435,8 +400,8 @@ static BOOL q2m_alloc_attachments(Q2mRuntime *m)
         m->frameColor[i].label = [NSString stringWithFormat:@"q2m.frameColor[%u]", i];
     }
 
-    m->depthTex = q2m_make_depth(m->device, m->depthFormat, m->width, m->height,
-                                 m->msaaSamples, &m->depthMemoryless);
+    m->depthTex = q2m_make_transient(m->device, m->depthFormat, m->width, m->height,
+                                     m->msaaSamples, &m->depthMemoryless);
     if (!m->depthTex) {
         q2m_logf(true, "q2m: failed allocating depthTex (%ux%u, %lux)\n",
                  m->width, m->height, (unsigned long)m->msaaSamples);
@@ -445,8 +410,8 @@ static BOOL q2m_alloc_attachments(Q2mRuntime *m)
     m->depthTex.label = m->depthMemoryless ? @"q2m.depth.memoryless" : @"q2m.depth";
 
     if (m->msaaSamples > 1) {
-        m->msaaColor = q2m_make_msaa_color(m->device, m->colorFormat, m->width, m->height,
-                                           m->msaaSamples);
+        m->msaaColor = q2m_make_transient(m->device, m->colorFormat, m->width, m->height,
+                                          m->msaaSamples, NULL);
         if (!m->msaaColor) {
             q2m_logf(true, "q2m: failed allocating msaaColor (%ux%u, %lux)\n",
                      m->width, m->height, (unsigned long)m->msaaSamples);
@@ -523,7 +488,7 @@ static bool q2m_layer_needs_sync(uint32_t target_w, uint32_t target_h,
     return size_mismatch || scale_mismatch;
 }
 
-void q2m_update_layer_geometry(Q2mRuntime *m)
+static void q2m_update_layer_geometry(Q2mRuntime *m)
 {
     if (!m || !m->layer)
         return;
@@ -566,17 +531,10 @@ static void q2m_sync_layer_geometry(Q2mRuntime *m)
     q2m_present_resume(m);
 }
 
-void q2m_wait_idle(Q2mRuntime *m)
+static void q2m_wait_idle(Q2mRuntime *m)
 {
     if (!m)
         return;
-
-    if (m->openCB) {
-        id<MTLCommandBuffer> open = m->openCB;
-        m->openCB = nil;
-        [open commit];
-        [open waitUntilCompleted];
-    }
 
     if (m->lastUploadCB) {
         id<MTLCommandBuffer> ucb = m->lastUploadCB;
@@ -631,7 +589,6 @@ bool q2m_device_init(void *ca_metal_layer, int width, int height, int samples)
         m->queue = queue;
         m->library = lib;
         m->metallibPath = libPath;
-        m->metallibLoadMs = libLoadMs;
         m->metallibCached = libCached;
         m->colorFormat = MTLPixelFormatBGRA8Unorm;
         m->depthFormat = MTLPixelFormatDepth32Float_Stencil8;
@@ -794,10 +751,9 @@ void q2m_device_shutdown(void)
             invalidCount = m->invalidCount;
             worldVbo = m->worldVbo ? 1 : 0;
             lightmapPages = m->lightmapPages;
-            psoCount = m->psoCount;
+            psoCount = q2m_pipeline_cached_pso_count();
             psoAfterFrame1 = m->psoAfterFrame1;
 
-            q2m_resources_shutdown(m);
             q2m_retire_attachments(m);
             q2m_drain_deferred(m, UINT64_MAX);
             [m releaseSessionObjects];
@@ -905,17 +861,8 @@ uint64_t q2m_frame_submit(const q2m_frame_t *frame)
         return 0;
 
     @autoreleasepool {
-        if (!m->frameSemHeld && m->frameSem) {
-            dispatch_semaphore_wait(m->frameSem, DISPATCH_TIME_FOREVER);
-            m->frameSemHeld = YES;
-            m->frameBeginTime = CACurrentMediaTime();
-            m->frameSlot = (uint32_t)(m->frameSerial % Q2M_FRAME_SLOTS);
-            id<MTLCommandBuffer> prevCB = m->slotGameCB[m->frameSlot];
-            m->slotGameCB[m->frameSlot] = nil;
-            m->slotSerial[m->frameSlot] = 0;
-            if (prevCB && prevCB.status < MTLCommandBufferStatusCompleted)
-                [prevCB waitUntilCompleted];
-        }
+        if (!m->frameSemHeld)
+            q2m_frame_begin();
 
         uint32_t slot = m->frameSlot;
         id<MTLTexture> colorTarget = m->frameColor[slot];
@@ -1026,7 +973,6 @@ uint64_t q2m_frame_submit(const q2m_frame_t *frame)
 
         m->slotGameCB[slot] = cb;
         m->slotSerial[slot] = serial;
-        m->slotSubmitTime[slot] = submitTime;
         m->lastSubmittedSlot = slot;
         m->hasSubmittedFrame = YES;
         m->frameSemHeld = NO;
@@ -1102,7 +1048,6 @@ void q2m_set_gamma_lut(const uint8_t lut[256])
         return;
     BOOL ident = YES;
     for (int i = 0; i < 256; i++) {
-        m->gammaLut[i] = lut[i];
         m->gammaLutFloat[i] = (float)lut[i] / 255.0f;
         if (lut[i] != (uint8_t)i)
             ident = NO;
@@ -1119,6 +1064,75 @@ void q2m_set_world_info(bool world_vbo, int lightmap_pages)
     m->lightmapPages = lightmap_pages > 0 ? lightmap_pages : 0;
 }
 
+static void q2m_retire_post_targets(Q2mRuntime *m)
+{
+    q2m_defer_release(m, m->postSceneColor);
+    q2m_defer_release(m, m->postBloomColor);
+    q2m_defer_release(m, m->postQuarter[0]);
+    q2m_defer_release(m, m->postQuarter[1]);
+    q2m_defer_release(m, m->postMsaaScene);
+    q2m_defer_release(m, m->postMsaaBloom);
+    q2m_defer_release(m, m->postDepthTex);
+    m->postSceneColor = nil;
+    m->postBloomColor = nil;
+    m->postQuarter[0] = nil;
+    m->postQuarter[1] = nil;
+    m->postMsaaScene = nil;
+    m->postMsaaBloom = nil;
+    m->postDepthTex = nil;
+}
+
+static BOOL q2m_alloc_post_targets(Q2mRuntime *m, uint32_t w, uint32_t h, bool bloom)
+{
+    MTLTextureUsage rtRead = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    m->postSceneColor = q2m_make_tex(m->device, m->colorFormat, w, h,
+                                     1, rtRead, MTLStorageModePrivate);
+    if (!m->postSceneColor)
+        return NO;
+    m->postSceneColor.label = @"q2m.postScene";
+
+    if (m->msaaSamples > 1) {
+        m->postMsaaScene = q2m_make_transient(m->device, m->colorFormat, w, h, m->msaaSamples, NULL);
+        if (!m->postMsaaScene)
+            return NO;
+        m->postMsaaScene.label = @"q2m.postMsaaScene";
+    }
+
+    if (w != m->width || h != m->height) {
+        m->postDepthTex = q2m_make_transient(m->device, m->depthFormat, w, h, m->msaaSamples, NULL);
+        if (!m->postDepthTex)
+            return NO;
+        m->postDepthTex.label = @"q2m.postDepth";
+    }
+
+    if (!bloom)
+        return YES;
+
+    m->postBloomColor = q2m_make_tex(m->device, m->colorFormat, w, h,
+                                     1, rtRead, MTLStorageModePrivate);
+    if (!m->postBloomColor)
+        return NO;
+    m->postBloomColor.label = @"q2m.postBloom";
+
+    if (m->msaaSamples > 1) {
+        m->postMsaaBloom = q2m_make_transient(m->device, m->colorFormat, w, h, m->msaaSamples, NULL);
+        if (!m->postMsaaBloom)
+            return NO;
+        m->postMsaaBloom.label = @"q2m.postMsaaBloom";
+    }
+
+    uint32_t qw = w / 4u > 1u ? w / 4u : 1u;
+    uint32_t qh = h / 4u > 1u ? h / 4u : 1u;
+    for (int i = 0; i < 2; i++) {
+        m->postQuarter[i] = q2m_make_tex(m->device, m->colorFormat, qw, qh,
+                                         1, rtRead, MTLStorageModePrivate);
+        if (!m->postQuarter[i])
+            return NO;
+        m->postQuarter[i].label = [NSString stringWithFormat:@"q2m.postQuarter[%d]", i];
+    }
+    return YES;
+}
+
 bool q2m_post_targets(int w, int h, bool bloom)
 {
     Q2mRuntime *m = g_q2m;
@@ -1126,101 +1140,14 @@ bool q2m_post_targets(int w, int h, bool bloom)
         return false;
 
     @autoreleasepool {
-        if (m->postSceneColor) {
-            q2m_defer_release(m, m->postSceneColor);
-            m->postSceneColor = nil;
+        bool ok = true;
+        q2m_retire_post_targets(m);
+        if (w > 0 && h > 0 && !q2m_alloc_post_targets(m, (uint32_t)w, (uint32_t)h, bloom)) {
+            q2m_retire_post_targets(m);
+            ok = false;
         }
-        if (m->postBloomColor) {
-            q2m_defer_release(m, m->postBloomColor);
-            m->postBloomColor = nil;
-        }
-        for (int i = 0; i < 2; i++) {
-            if (m->postQuarter[i]) {
-                q2m_defer_release(m, m->postQuarter[i]);
-                m->postQuarter[i] = nil;
-            }
-        }
-        if (m->postMsaaScene) {
-            q2m_defer_release(m, m->postMsaaScene);
-            m->postMsaaScene = nil;
-        }
-        if (m->postMsaaBloom) {
-            q2m_defer_release(m, m->postMsaaBloom);
-            m->postMsaaBloom = nil;
-        }
-        if (m->postDepthTex) {
-            q2m_defer_release(m, m->postDepthTex);
-            m->postDepthTex = nil;
-        }
-
-        if (w <= 0 || h <= 0) {
-            q2m_resources_refresh_post_bindings(m);
-            return true;
-        }
-
-        MTLTextureUsage rtRead = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-        m->postSceneColor = q2m_make_tex(m->device, m->colorFormat, (uint32_t)w, (uint32_t)h,
-                                         1, rtRead, MTLStorageModePrivate);
-        if (!m->postSceneColor) {
-            q2m_resources_refresh_post_bindings(m);
-            return false;
-        }
-        m->postSceneColor.label = @"q2m.postScene";
-
-        if (m->msaaSamples > 1) {
-            m->postMsaaScene = q2m_make_msaa_color(m->device, m->colorFormat, (uint32_t)w, (uint32_t)h,
-                                                   m->msaaSamples);
-            if (!m->postMsaaScene) {
-                q2m_resources_refresh_post_bindings(m);
-                return false;
-            }
-            m->postMsaaScene.label = @"q2m.postMsaaScene";
-        }
-
-        if ((uint32_t)w != m->width || (uint32_t)h != m->height) {
-            m->postDepthTex = q2m_make_depth(m->device, m->depthFormat, (uint32_t)w, (uint32_t)h,
-                                             m->msaaSamples, NULL);
-            if (!m->postDepthTex) {
-                q2m_resources_refresh_post_bindings(m);
-                return false;
-            }
-            m->postDepthTex.label = @"q2m.postDepth";
-        }
-
-        if (bloom) {
-            m->postBloomColor = q2m_make_tex(m->device, m->colorFormat, (uint32_t)w, (uint32_t)h,
-                                             1, rtRead, MTLStorageModePrivate);
-            if (!m->postBloomColor) {
-                q2m_resources_refresh_post_bindings(m);
-                return false;
-            }
-            m->postBloomColor.label = @"q2m.postBloom";
-
-            if (m->msaaSamples > 1) {
-                m->postMsaaBloom = q2m_make_msaa_color(m->device, m->colorFormat, (uint32_t)w, (uint32_t)h,
-                                                       m->msaaSamples);
-                if (!m->postMsaaBloom) {
-                    q2m_resources_refresh_post_bindings(m);
-                    return false;
-                }
-                m->postMsaaBloom.label = @"q2m.postMsaaBloom";
-            }
-
-            uint32_t qw = (uint32_t)(w / 4 > 1 ? w / 4 : 1);
-            uint32_t qh = (uint32_t)(h / 4 > 1 ? h / 4 : 1);
-            for (int i = 0; i < 2; i++) {
-                m->postQuarter[i] = q2m_make_tex(m->device, m->colorFormat, qw, qh,
-                                                 1, rtRead, MTLStorageModePrivate);
-                if (!m->postQuarter[i]) {
-                    q2m_resources_refresh_post_bindings(m);
-                    return false;
-                }
-                m->postQuarter[i].label = [NSString stringWithFormat:@"q2m.postQuarter[%d]", i];
-            }
-        }
-
         q2m_resources_refresh_post_bindings(m);
-        return true;
+        return ok;
     }
 }
 

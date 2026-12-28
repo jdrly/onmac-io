@@ -35,11 +35,6 @@ const char *q2m_fs_entry_name(q2m_fs_t fs)
     return NULL;
 }
 
-static uint64_t gls_bit(unsigned shift)
-{
-    return 1ULL << shift;
-}
-
 uint32_t q2m_fc_from_gls(uint64_t state_bits)
 {
     static const struct {
@@ -69,11 +64,10 @@ uint32_t q2m_fc_from_gls(uint64_t state_bits)
         { 33, Q2M_FC_BLUR_BOX      },
     };
 
-    uint64_t masked = state_bits & ~gls_bit(21);
     uint32_t fc = 0;
 
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
-        if (masked & gls_bit(map[i].gls_shift))
+        if (state_bits & (1ULL << map[i].gls_shift))
             fc |= Q2M_FC_BIT(map[i].fc_index);
     }
 
@@ -107,11 +101,6 @@ q2m_pso_key_t q2m_pso_key_unpack(uint64_t packed)
     key.target  = (uint32_t)((packed >> 40) & 0xfu);
     key.samples = (uint32_t)((packed >> 44) & 0x1fu);
     return key;
-}
-
-bool q2m_pso_key_equal(q2m_pso_key_t a, q2m_pso_key_t b)
-{
-    return q2m_pso_key_pack(a) == q2m_pso_key_pack(b);
 }
 
 int q2m_pso_key_format(q2m_pso_key_t key, char *buf, size_t size)

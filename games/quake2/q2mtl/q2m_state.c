@@ -16,7 +16,6 @@
 #include "gl.h"
 
 #define MAX_SIGMA   25
-#define MAX_RADIUS  50
 
 glState_t gls;
 
@@ -33,19 +32,6 @@ static void sync_textures(void)
                          gls.texnumcube);
 }
 
-void GL_ForceTexture(glTmu_t tmu, uint32_t texnum)
-{
-    if (tmu >= MAX_TMUS)
-        return;
-
-    if (gls.texnums[tmu] == texnum)
-        return;
-
-    gls.texnums[tmu] = texnum;
-    sync_textures();
-    c.texSwitches++;
-}
-
 void GL_BindTexture(glTmu_t tmu, uint32_t texnum)
 {
     if (tmu >= MAX_TMUS)
@@ -55,16 +41,6 @@ void GL_BindTexture(glTmu_t tmu, uint32_t texnum)
         return;
 
     gls.texnums[tmu] = texnum;
-    sync_textures();
-    c.texSwitches++;
-}
-
-void GL_ForceCubemap(uint32_t texnum)
-{
-    if (gls.texnumcube == texnum)
-        return;
-
-    gls.texnumcube = texnum;
     sync_textures();
     c.texSwitches++;
 }
@@ -88,10 +64,6 @@ void GL_DeleteBuffers(GLsizei n, const uint32_t *buffers)
         if (!buffers[i])
             continue;
         q2m_buffer_free(buffers[i]);
-        for (int j = 0; j < GLB_COUNT; j++) {
-            if (gls.currentbuffer[j] == buffers[i])
-                gls.currentbuffer[j] = 0;
-        }
     }
 }
 
@@ -429,43 +401,7 @@ void GL_UpdateBlur(void)
 
     if (gl_static.bloom_sigma != sigma || g_blur_table.count <= 0) {
         gl_static.bloom_sigma = sigma;
-
-        int radius = (int)(sigma * 2.0f + 0.5f);
-        if (radius > MAX_RADIUS)
-            radius = MAX_RADIUS;
-
-        if (radius < 1) {
-            g_blur_table.count = 1;
-            g_blur_table.offsets[0] = 0.0f;
-            g_blur_table.weights[0] = 1.0f;
-        } else {
-            float weights[MAX_RADIUS + 1];
-            float sum = 0.0f;
-            float inv_sigma2 = 1.0f / (sigma * sigma);
-            for (int i = 0; i <= radius; i++) {
-                float w = expf(-(float)(i * i) * inv_sigma2);
-                weights[i] = w;
-                sum += (i == 0) ? w : (2.0f * w);
-            }
-            for (int i = 0; i <= radius; i++)
-                weights[i] /= sum;
-
-            int count = 0;
-            g_blur_table.offsets[count] = 0.0f;
-            g_blur_table.weights[count] = weights[0];
-            count++;
-
-            for (int i = 1; i <= radius && count < Q2M_MAX_BLUR_TAPS; i += 2) {
-                float w1 = weights[i];
-                float w2 = (i + 1 <= radius) ? weights[i + 1] : 0.0f;
-                float w = w1 + w2;
-                float off = (w > 0.0f) ? ((float)i * w1 + (float)(i + 1) * w2) / w : (float)i;
-                g_blur_table.offsets[count] = off;
-                g_blur_table.weights[count] = w;
-                count++;
-            }
-            g_blur_table.count = count;
-        }
+        q2m_blur_table_build(&g_blur_table, sigma);
     }
 
     if (q2m_cmd_in_frame())
@@ -491,7 +427,6 @@ void GL_ClearState(void)
     q2m_cmd_set_depth_bias(false);
     q2m_cmd_set_stencil_shadow(false);
     q2m_cmd_set_color_mask(true);
-    q2m_clear_quad(true, true, gl_static.stencil_used, gl_static.clearcolor);
 }
 
 void GL_InitState(void)

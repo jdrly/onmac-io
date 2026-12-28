@@ -16,6 +16,7 @@ the Free Software Foundation; either version 2 of the License, or
 #include <string.h>
 
 #include "q2m_cmd.h"
+#include "q2m_pso_desc.h"
 
 #define Q2M_EXPECTED_BLUR_SIZE    412u
 #define Q2M_EXPECTED_CLEAR_SIZE   16u
@@ -60,16 +61,6 @@ static int find_expected_fn(const char *name)
     return -1;
 }
 
-static MTLFunctionConstantValues *make_fc_values(uint32_t fc_mask)
-{
-    MTLFunctionConstantValues *fcs = [MTLFunctionConstantValues new];
-    for (NSUInteger i = 0; i < Q2M_FC_COUNT; i++) {
-        bool val = (fc_mask & Q2M_FC_BIT(i)) != 0;
-        [fcs setConstantValue:&val type:MTLDataTypeBool atIndex:i];
-    }
-    return fcs;
-}
-
 static id<MTLFunction> get_specialized_fn(check_ctx_t *ctx, int stage, int kind,
                                           const char *name, bool uses_fc, uint32_t fc_mask)
 {
@@ -83,7 +74,7 @@ static id<MTLFunction> get_specialized_fn(check_ctx_t *ctx, int stage, int kind,
     NSError *error = nil;
     id<MTLFunction> fn = nil;
     if (uses_fc) {
-        MTLFunctionConstantValues *fcs = make_fc_values(eff_fc);
+        MTLFunctionConstantValues *fcs = q2m_make_fc_values(eff_fc);
         fn = [ctx->library newFunctionWithName:@(name) constantValues:fcs error:&error];
     } else {
         fn = [ctx->library newFunctionWithName:@(name)];
@@ -97,144 +88,6 @@ static id<MTLFunction> get_specialized_fn(check_ctx_t *ctx, int stage, int kind,
 
     ctx->fn_cache[ns_key] = fn;
     return fn;
-}
-
-static void set_attr(MTLVertexDescriptor *vd, NSUInteger idx, MTLVertexFormat fmt,
-                     NSUInteger off, NSUInteger buf)
-{
-    vd.attributes[idx].format = fmt;
-    vd.attributes[idx].offset = off;
-    vd.attributes[idx].bufferIndex = buf;
-}
-
-static void set_layout(MTLVertexDescriptor *vd, NSUInteger buf, NSUInteger stride)
-{
-    vd.layouts[buf].stride = stride;
-    vd.layouts[buf].stepFunction = MTLVertexStepFunctionPerVertex;
-    vd.layouts[buf].stepRate = 1;
-}
-
-static MTLVertexDescriptor *make_vertex_desc(q2m_layout_t layout)
-{
-    if (layout == Q2M_LAYOUT_NONE || layout == Q2M_LAYOUT_VA_NONE)
-        return nil;
-
-    MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-
-    switch (layout) {
-    case Q2M_LAYOUT_VA_2D:
-        set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 8, 0);
-        set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 16, 0);
-        set_layout(vd, 0, 20);
-        break;
-    case Q2M_LAYOUT_VA_3D:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 16, 0);
-        set_attr(vd, 2, MTLVertexFormatFloat2, 24, 0);
-        set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 12, 0);
-        set_layout(vd, 0, 32);
-        break;
-    case Q2M_LAYOUT_VA_SPRITE:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 12, 0);
-        set_layout(vd, 0, 20);
-        break;
-    case Q2M_LAYOUT_VA_EFFECT:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 12, 0);
-        set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 20, 0);
-        set_layout(vd, 0, 24);
-        break;
-    case Q2M_LAYOUT_VA_NULLMODEL:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 12, 0);
-        set_layout(vd, 0, 16);
-        break;
-    case Q2M_LAYOUT_VA_OCCLUDE:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 0, 0);
-        set_layout(vd, 0, 12);
-        break;
-    case Q2M_LAYOUT_VA_POSTPROCESS:
-        set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 8, 0);
-        set_layout(vd, 0, 16);
-        break;
-    case Q2M_LAYOUT_VA_MESH_SHADE:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 3, MTLVertexFormatFloat4, 16, 0);
-        set_layout(vd, 0, 32);
-        break;
-    case Q2M_LAYOUT_VA_MESH_FLAT:
-        set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 0, 0);
-        set_layout(vd, 0, 16);
-        break;
-    case Q2M_LAYOUT_MD2_STATIC:
-        set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatShort4, 0, 1);
-        set_layout(vd, 0, 8);
-        set_layout(vd, 1, 8);
-        break;
-    case Q2M_LAYOUT_MD2_LERP:
-        set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatShort4, 0, 1);
-        set_attr(vd, 2, MTLVertexFormatShort4, 0, 2);
-        set_layout(vd, 0, 8);
-        set_layout(vd, 1, 8);
-        set_layout(vd, 2, 8);
-        break;
-    case Q2M_LAYOUT_MD5:
-        set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        set_attr(vd, 1, MTLVertexFormatFloat3, 0, 1);
-        set_attr(vd, 2, MTLVertexFormatUShort2, 12, 1);
-        set_layout(vd, 0, 8);
-        set_layout(vd, 1, 16);
-        break;
-    default:
-        return nil;
-    }
-
-    return vd;
-}
-
-static void configure_attachment(MTLRenderPipelineColorAttachmentDescriptor *att,
-                                 q2m_blend_t blend, MTLColorWriteMask wmask)
-{
-    att.pixelFormat = MTLPixelFormatBGRA8Unorm;
-    att.writeMask = wmask;
-
-    switch (blend) {
-    case Q2M_BLEND_NONE:
-        att.blendingEnabled = NO;
-        break;
-    case Q2M_BLEND_BLEND:
-        att.blendingEnabled = YES;
-        att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-        att.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-        break;
-    case Q2M_BLEND_ADD:
-        att.blendingEnabled = YES;
-        att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationRGBBlendFactor = MTLBlendFactorOne;
-        att.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-        break;
-    case Q2M_BLEND_MODULATE:
-        att.blendingEnabled = YES;
-        att.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-        att.destinationRGBBlendFactor = MTLBlendFactorOne;
-        att.sourceAlphaBlendFactor = MTLBlendFactorDestinationColor;
-        att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-        break;
-    }
 }
 
 static bool check_reflection(check_ctx_t *ctx, q2m_pso_key_t key,
@@ -389,7 +242,7 @@ static void check_one_key(q2m_pso_key_t key, void *raw_ctx)
             return;
         }
 
-        bool vs_fc = (key.vs != Q2M_VS_FULLSCREEN);
+        bool vs_fc = q2m_vs_uses_fc((q2m_vs_t)key.vs);
         id<MTLFunction> vs = get_specialized_fn(ctx, 0, (int)key.vs, vs_name, vs_fc, key.fc);
         if (!vs) {
             ctx->pso_fail++;
@@ -398,7 +251,7 @@ static void check_one_key(q2m_pso_key_t key, void *raw_ctx)
 
         id<MTLFunction> fs = nil;
         if (fs_name) {
-            bool fs_fc = (key.fs == Q2M_FS_MAIN || key.fs == Q2M_FS_CLEAR);
+            bool fs_fc = q2m_fs_uses_fc((q2m_fs_t)key.fs);
             fs = get_specialized_fn(ctx, 1, (int)key.fs, fs_name, fs_fc, key.fc);
             if (!fs) {
                 ctx->pso_fail++;
@@ -406,24 +259,8 @@ static void check_one_key(q2m_pso_key_t key, void *raw_ctx)
             }
         }
 
-        MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
-        desc.vertexFunction = vs;
-        desc.fragmentFunction = fs;
-        desc.vertexDescriptor = make_vertex_desc((q2m_layout_t)key.layout);
-        desc.rasterSampleCount = key.samples ? key.samples : 1;
-
-        MTLColorWriteMask wmask = (key.wmask == 0) ? MTLColorWriteMaskNone : MTLColorWriteMaskAll;
-        configure_attachment(desc.colorAttachments[0], (q2m_blend_t)key.blend, wmask);
-
-        if (key.target == Q2M_TGT_SCENE_BLOOM) {
-            MTLColorWriteMask bmask = (key.fc & Q2M_FC_BIT(Q2M_FC_BLOOM_GEN)) ? wmask : MTLColorWriteMaskNone;
-            configure_attachment(desc.colorAttachments[1], (q2m_blend_t)key.blend, bmask);
-        }
-
-        if (key.target != Q2M_TGT_QUARTER_0 && key.target != Q2M_TGT_QUARTER_1 && key.target != Q2M_TGT_PRESENT) {
-            desc.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float_Stencil8;
-            desc.stencilAttachmentPixelFormat = MTLPixelFormatDepth32Float_Stencil8;
-        }
+        MTLRenderPipelineDescriptor *desc = q2m_build_pso_descriptor(key, vs, fs, MTLPixelFormatBGRA8Unorm,
+                                                                      MTLPixelFormatDepth32Float_Stencil8);
 
         NSError *error = nil;
         MTLRenderPipelineReflection *refl = nil;
@@ -470,7 +307,7 @@ static int verify_library_functions(check_ctx_t *ctx)
         errors++;
     }
 
-    MTLFunctionConstantValues *zero_fcs = make_fc_values(0u);
+    MTLFunctionConstantValues *zero_fcs = q2m_make_fc_values(0u);
     NSMutableSet<NSString *> *expected_set = [NSMutableSet setWithCapacity:Q2M_EXPECTED_FN_COUNT];
 
     for (int i = 0; i < Q2M_EXPECTED_FN_COUNT; i++) {
@@ -585,12 +422,11 @@ int main(int argc, char **argv)
                 covered++;
             } else {
                 fprintf(stderr, "FAIL: function '%s' was never exercised\n", k_expected_fns[i].name);
-                ctx.pso_fail++;
             }
         }
 
         int total_pso = ctx.pso_ok + ctx.pso_fail;
-        if (ctx.pso_fail > 0) {
+        if (ctx.pso_fail > 0 || covered < Q2M_EXPECTED_FN_COUNT) {
             fprintf(stderr, "q2mshadercheck: FAILED functions %d/%d pso %d/%d (failed=%d) on %s\n",
                     covered, Q2M_EXPECTED_FN_COUNT, ctx.pso_ok, total_pso, ctx.pso_fail,
                     device.name.UTF8String);

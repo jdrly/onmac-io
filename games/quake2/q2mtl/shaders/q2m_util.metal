@@ -7,8 +7,13 @@ the Free Software Foundation; either version 2 of the License, or
 (at your option) any later version.
 */
 
-#define Q2M_UTIL_SHADER 1
-#include "q2m_common.h"
+#include <metal_stdlib>
+using namespace metal;
+
+struct Q2MFullscreenOut {
+    float4 position [[position]];
+    float2 uv       [[user(loc0)]];
+};
 
 vertex Q2MFullscreenOut q2m_vs_fullscreen(uint vid [[vertex_id]])
 {

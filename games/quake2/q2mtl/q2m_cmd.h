@@ -55,7 +55,6 @@ typedef enum {
     Q2M_DSS_NO_TEST_NO_WRITE,
     Q2M_DSS_SHADOW,
     Q2M_DSS_SHADOW_NO_WRITE,
-    Q2M_DSS_CLEAR,
 } q2m_dss_t;
 
 enum {
@@ -74,7 +73,6 @@ enum {
     Q2M_CLEAR_COLOR   = 1u << 0,
     Q2M_CLEAR_DEPTH   = 1u << 1,
     Q2M_CLEAR_STENCIL = 1u << 2,
-    Q2M_CLEAR_BLOOM   = 1u << 3,
 };
 
 #define Q2M_RASTER_PACK(cull, ccw, lines, bias, drange) \
@@ -145,9 +143,6 @@ typedef struct {
     uint32_t     first_upload;
     uint32_t     num_uploads;
     bool         clear_color;
-    bool         clear_depth;
-    bool         clear_stencil;
-    bool         clear_bloom;
     bool         has_occlusion_queries;
     float        clear_rgba[4];
     uint32_t     blur_ring_off;
@@ -233,9 +228,18 @@ typedef struct {
     uint32_t warp_draws;
 } q2m_validate_result_t;
 
+static inline bool q2m_segment_has_draws(const q2m_cmd_t *cmds, const q2m_segment_t *seg)
+{
+    for (uint32_t i = 0; i < seg->num_cmds; i++) {
+        uint8_t op = cmds[seg->first_cmd + i].op;
+        if (op == Q2M_CMD_DRAW_INDEXED || op == Q2M_CMD_DRAW_ARRAYS || op == Q2M_CMD_CLEAR_QUAD)
+            return true;
+    }
+    return false;
+}
+
 void q2m_cmd_init(uint8_t samples);
 void q2m_cmd_shutdown(void);
-void q2m_cmd_set_samples(uint8_t samples);
 void q2m_cmd_frame_begin(void);
 const q2m_frame_t *q2m_cmd_frame_end(void);
 bool q2m_cmd_in_frame(void);
@@ -254,6 +258,7 @@ void q2m_cmd_set_stencil_shadow(bool enable);
 void q2m_cmd_set_color_mask(bool enable);
 void q2m_cmd_set_textures(uint32_t tex0, uint32_t tex1, uint32_t tex2, uint32_t cube);
 void q2m_cmd_set_uniforms(const void *data, size_t size);
+void q2m_blur_table_build(q2m_blur_table_t *out, float sigma);
 void q2m_cmd_set_blur(const q2m_blur_table_t *table);
 void q2m_cmd_set_layout(q2m_layout_t layout, q2m_vs_t vs);
 void q2m_cmd_bind_stream_ring(int slot, const void *data, size_t bytes, uint32_t vert_count);

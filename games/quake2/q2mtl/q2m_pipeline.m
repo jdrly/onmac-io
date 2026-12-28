@@ -8,6 +8,7 @@ the Free Software Foundation; either version 2 of the License, or
 */
 
 #include "q2m_local.h"
+#include "q2m_pso_desc.h"
 
 #include <CommonCrypto/CommonDigest.h>
 #include <float.h>
@@ -42,7 +43,6 @@ static NSMutableArray<id<MTLSamplerState>> *s_smpObjs = nil;
 
 static id<MTLDepthStencilState> s_dssStates[8];
 static id<MTLDepthStencilState> s_dssClearDS = nil;
-static id<MTLDepthStencilState> s_dssClearD = nil;
 static id<MTLDepthStencilState> s_dssClearS = nil;
 static BOOL s_dssReady = NO;
 static dispatch_group_t s_psoAsyncGroup = nil;
@@ -146,155 +146,6 @@ static BOOL q2m_ht_insert(Q2mHashTable *ht, uint64_t key, uint32_t idx, uint32_t
     return YES;
 }
 
-static MTLFunctionConstantValues *q2m_make_fc_values(uint32_t fcMask)
-{
-    MTLFunctionConstantValues *fcs = [MTLFunctionConstantValues new];
-    for (NSUInteger i = 0; i < Q2M_FC_COUNT; i++) {
-        bool val = (fcMask & Q2M_FC_BIT(i)) != 0;
-        [fcs setConstantValue:&val type:MTLDataTypeBool atIndex:i];
-    }
-    return fcs;
-}
-
-static void q2m_set_attr(MTLVertexDescriptor *vd, NSUInteger idx, MTLVertexFormat fmt,
-                         NSUInteger off, NSUInteger buf)
-{
-    vd.attributes[idx].format = fmt;
-    vd.attributes[idx].offset = off;
-    vd.attributes[idx].bufferIndex = buf;
-}
-
-static void q2m_set_layout(MTLVertexDescriptor *vd, NSUInteger buf, NSUInteger stride)
-{
-    vd.layouts[buf].stride = stride;
-    vd.layouts[buf].stepFunction = MTLVertexStepFunctionPerVertex;
-    vd.layouts[buf].stepRate = 1;
-}
-
-static MTLVertexDescriptor *q2m_make_vertex_desc(q2m_layout_t layout)
-{
-    if (layout == Q2M_LAYOUT_NONE || layout == Q2M_LAYOUT_VA_NONE)
-        return nil;
-
-    MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-
-    switch (layout) {
-    case Q2M_LAYOUT_VA_2D:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 8, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 16, 0);
-        q2m_set_layout(vd, 0, 20);
-        break;
-    case Q2M_LAYOUT_VA_3D:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 16, 0);
-        q2m_set_attr(vd, 2, MTLVertexFormatFloat2, 24, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 12, 0);
-        q2m_set_layout(vd, 0, 32);
-        break;
-    case Q2M_LAYOUT_VA_SPRITE:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 12, 0);
-        q2m_set_layout(vd, 0, 20);
-        break;
-    case Q2M_LAYOUT_VA_EFFECT:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 12, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 20, 0);
-        q2m_set_layout(vd, 0, 24);
-        break;
-    case Q2M_LAYOUT_VA_NULLMODEL:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 12, 0);
-        q2m_set_layout(vd, 0, 16);
-        break;
-    case Q2M_LAYOUT_VA_OCCLUDE:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 0, 0);
-        q2m_set_layout(vd, 0, 12);
-        break;
-    case Q2M_LAYOUT_VA_POSTPROCESS:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 8, 0);
-        q2m_set_layout(vd, 0, 16);
-        break;
-    case Q2M_LAYOUT_VA_MESH_SHADE:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatFloat4, 16, 0);
-        q2m_set_layout(vd, 0, 32);
-        break;
-    case Q2M_LAYOUT_VA_MESH_FLAT:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat3, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 3, MTLVertexFormatUChar4Normalized, 0, 0);
-        q2m_set_layout(vd, 0, 16);
-        break;
-    case Q2M_LAYOUT_MD2_STATIC:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatShort4, 0, 1);
-        q2m_set_layout(vd, 0, 8);
-        q2m_set_layout(vd, 1, 8);
-        break;
-    case Q2M_LAYOUT_MD2_LERP:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatShort4, 0, 1);
-        q2m_set_attr(vd, 2, MTLVertexFormatShort4, 0, 2);
-        q2m_set_layout(vd, 0, 8);
-        q2m_set_layout(vd, 1, 8);
-        q2m_set_layout(vd, 2, 8);
-        break;
-    case Q2M_LAYOUT_MD5:
-        q2m_set_attr(vd, 0, MTLVertexFormatFloat2, 0, 0);
-        q2m_set_attr(vd, 1, MTLVertexFormatFloat3, 0, 1);
-        q2m_set_attr(vd, 2, MTLVertexFormatUShort2, 12, 1);
-        q2m_set_layout(vd, 0, 8);
-        q2m_set_layout(vd, 1, 16);
-        break;
-    default:
-        return nil;
-    }
-
-    return vd;
-}
-
-static void q2m_configure_color_attachment(MTLRenderPipelineColorAttachmentDescriptor *att,
-                                           MTLPixelFormat fmt, q2m_blend_t blend,
-                                           MTLColorWriteMask wmask)
-{
-    att.pixelFormat = fmt;
-    att.writeMask = wmask;
-
-    switch (blend) {
-    case Q2M_BLEND_NONE:
-        att.blendingEnabled = NO;
-        break;
-    case Q2M_BLEND_BLEND:
-        att.blendingEnabled = YES;
-        att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-        att.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-        break;
-    case Q2M_BLEND_ADD:
-        att.blendingEnabled = YES;
-        att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationRGBBlendFactor = MTLBlendFactorOne;
-        att.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-        att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-        break;
-    case Q2M_BLEND_MODULATE:
-        att.blendingEnabled = YES;
-        att.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-        att.destinationRGBBlendFactor = MTLBlendFactorOne;
-        att.sourceAlphaBlendFactor = MTLBlendFactorDestinationColor;
-        att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-        break;
-    }
-}
-
 static void q2m_build_dss_cache_locked(id<MTLDevice> dev)
 {
     if (!dev || s_dssReady)
@@ -338,11 +189,6 @@ static void q2m_build_dss_cache_locked(id<MTLDevice> dev)
     dsDesc.frontFaceStencil = clearSt;
     dsDesc.backFaceStencil = clearSt;
     s_dssClearDS = [dev newDepthStencilStateWithDescriptor:dsDesc];
-
-    MTLDepthStencilDescriptor *dDesc = [MTLDepthStencilDescriptor new];
-    dDesc.depthCompareFunction = MTLCompareFunctionAlways;
-    dDesc.depthWriteEnabled = YES;
-    s_dssClearD = [dev newDepthStencilStateWithDescriptor:dDesc];
 
     MTLDepthStencilDescriptor *sDesc = [MTLDepthStencilDescriptor new];
     sDesc.depthCompareFunction = MTLCompareFunctionAlways;
@@ -424,7 +270,7 @@ static id<MTLBinaryArchive> q2m_binarchive_prepare(Q2mRuntime *m, uint8_t sample
 {
     if (outWasLoaded)
         *outWasLoaded = NO;
-    if (!m || !m->device || !m->library || !q2m_binarchive_env_enabled())
+    if (!m || !m->device || !m->library)
         return nil;
 
     os_unfair_lock_lock(&s_pipeLock);
@@ -568,24 +414,18 @@ static BOOL q2m_binarchive_save(void)
 void q2m_pipeline_reset_for_library(id<MTLDevice> dev, id<MTLLibrary> lib)
 {
     os_unfair_lock_lock(&s_pipeLock);
-    if (s_pipeDev != dev) {
+    BOOL devChanged = s_pipeDev != dev;
+    if (devChanged) {
         s_pipeDev = dev;
-        s_pipeLib = lib;
-        q2m_ht_clear(&s_psoTable);
-        q2m_ht_clear(&s_failedPsos);
-        [s_psoObjs removeAllObjects];
-        q2m_ht_clear(&s_fnTable);
-        [s_fnObjs removeAllObjects];
         q2m_ht_clear(&s_smpTable);
         [s_smpObjs removeAllObjects];
         for (uint32_t i = 0; i < 8u; i++)
             s_dssStates[i] = nil;
         s_dssClearDS = nil;
-        s_dssClearD = nil;
         s_dssClearS = nil;
         s_dssReady = NO;
-        q2m_binarchive_reset_locked();
-    } else if (s_pipeLib != lib) {
+    }
+    if (devChanged || s_pipeLib != lib) {
         s_pipeLib = lib;
         q2m_ht_clear(&s_psoTable);
         q2m_ht_clear(&s_failedPsos);
@@ -614,7 +454,6 @@ void q2m_pipeline_init(Q2mRuntime *m)
     if (!s_psoAsyncGroup)
         s_psoAsyncGroup = dispatch_group_create();
     q2m_build_dss_cache_locked(m->device);
-    m->psoCount = s_psoTable.count;
     os_unfair_lock_unlock(&s_pipeLock);
 }
 
@@ -624,6 +463,16 @@ uint32_t q2m_pipeline_cached_pso_count(void)
     uint32_t n = s_psoTable.count;
     os_unfair_lock_unlock(&s_pipeLock);
     return n;
+}
+
+static id q2m_intern_locked(Q2mHashTable *ht, NSMutableArray *objs, uint64_t key, id obj, uint32_t initCap)
+{
+    uint32_t idx = 0;
+    if (q2m_ht_find(ht, key, &idx) && idx < objs.count)
+        return objs[idx];
+    if (q2m_ht_insert(ht, key, (uint32_t)objs.count, initCap))
+        [objs addObject:obj];
+    return obj;
 }
 
 static id<MTLFunction> q2m_get_specialized_fn(id<MTLLibrary> lib, int stage, int kind,
@@ -660,17 +509,8 @@ static id<MTLFunction> q2m_get_specialized_fn(id<MTLLibrary> lib, int stage, int
     }
 
     os_unfair_lock_lock(&s_pipeLock);
-    if (s_pipeLib == lib) {
-        if (q2m_ht_find(&s_fnTable, fnKey, &idx) && idx < s_fnObjs.count) {
-            fn = s_fnObjs[idx];
-        } else {
-            if (!s_fnObjs)
-                s_fnObjs = [NSMutableArray arrayWithCapacity:128];
-            uint32_t newIdx = (uint32_t)s_fnObjs.count;
-            if (q2m_ht_insert(&s_fnTable, fnKey, newIdx, 256u))
-                [s_fnObjs addObject:fn];
-        }
-    }
+    if (s_pipeLib == lib)
+        fn = q2m_intern_locked(&s_fnTable, s_fnObjs, fnKey, fn, 256u);
     os_unfair_lock_unlock(&s_pipeLock);
     return fn;
 }
@@ -682,47 +522,30 @@ static MTLRenderPipelineDescriptor *q2m_make_pso_descriptor(Q2mRuntime *m, q2m_p
     if (!vsName)
         return nil;
 
-    BOOL vsFc = (key.vs != Q2M_VS_FULLSCREEN) ? YES : NO;
+    BOOL vsFc = q2m_vs_uses_fc((q2m_vs_t)key.vs);
     id<MTLFunction> vs = q2m_get_specialized_fn(m->library, 0, (int)key.vs, vsName, vsFc, key.fc);
     if (!vs)
         return nil;
 
     id<MTLFunction> fs = nil;
     if (fsName) {
-        BOOL fsFc = (key.fs == Q2M_FS_MAIN || key.fs == Q2M_FS_CLEAR) ? YES : NO;
+        BOOL fsFc = q2m_fs_uses_fc((q2m_fs_t)key.fs);
         fs = q2m_get_specialized_fn(m->library, 1, (int)key.fs, fsName, fsFc, key.fc);
         if (!fs)
             return nil;
     }
 
-    MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
-    desc.vertexFunction = vs;
-    desc.fragmentFunction = fs;
-    desc.vertexDescriptor = q2m_make_vertex_desc((q2m_layout_t)key.layout);
-    desc.rasterSampleCount = key.samples ? (NSUInteger)key.samples : 1u;
-
-    MTLColorWriteMask wmask = (key.wmask == 0) ? MTLColorWriteMaskNone : MTLColorWriteMaskAll;
-    q2m_configure_color_attachment(desc.colorAttachments[0], m->colorFormat, (q2m_blend_t)key.blend, wmask);
-
-    if (key.target == Q2M_TGT_SCENE_BLOOM) {
-        MTLColorWriteMask bmask = (key.fc & Q2M_FC_BIT(Q2M_FC_BLOOM_GEN)) ? wmask : MTLColorWriteMaskNone;
-        q2m_configure_color_attachment(desc.colorAttachments[1], m->colorFormat, (q2m_blend_t)key.blend, bmask);
-    }
-
-    if (key.target != Q2M_TGT_QUARTER_0 && key.target != Q2M_TGT_QUARTER_1 && key.target != Q2M_TGT_PRESENT) {
-        desc.depthAttachmentPixelFormat = m->depthFormat;
-        desc.stencilAttachmentPixelFormat = m->depthFormat;
-    }
-
-    return desc;
+    return q2m_build_pso_descriptor(key, vs, fs, m->colorFormat, m->depthFormat);
 }
 
-static void q2m_cache_failed_pso(id<MTLDevice> dev, id<MTLLibrary> lib, uint64_t packed)
+static void q2m_fail_pso(Q2mRuntime *m, id<MTLDevice> dev, id<MTLLibrary> lib, uint64_t packed)
 {
     os_unfair_lock_lock(&s_pipeLock);
     if (s_pipeDev == dev && s_pipeLib == lib)
         q2m_ht_insert(&s_failedPsos, packed, 0, 16u);
     os_unfair_lock_unlock(&s_pipeLock);
+    if (m)
+        atomic_store(&m->hadError, true);
 }
 
 static BOOL q2m_lookup_pso_locked(Q2mRuntime *m, uint64_t packed, id<MTLRenderPipelineState> *out)
@@ -747,7 +570,6 @@ static id<MTLRenderPipelineState> q2m_pipeline_create_pso_internal(Q2mRuntime *m
         return nil;
 
     uint64_t packed = q2m_pso_key_pack(key);
-    uint32_t idx = 0;
     id<MTLRenderPipelineState> cached;
 
     os_unfair_lock_lock(&s_pipeLock);
@@ -755,14 +577,15 @@ static id<MTLRenderPipelineState> q2m_pipeline_create_pso_internal(Q2mRuntime *m
         os_unfair_lock_unlock(&s_pipeLock);
         return cached;
     }
-    if (!archive && q2m_binarchive_env_enabled() && s_binArchive && s_binArchiveLoaded &&
+    if (!archive && s_binArchive && s_binArchiveLoaded &&
         s_binArchiveDev == m->device && s_binArchiveLib == m->library &&
         s_binArchiveSamples == (key.samples ? key.samples : 1u)) {
         archive = s_binArchive;
     }
+    BOOL asyncPending = isRuntimeDraw && atomic_load_explicit(&s_psoAsyncPending, memory_order_acquire) > 0;
     os_unfair_lock_unlock(&s_pipeLock);
 
-    if (isRuntimeDraw && atomic_load_explicit(&s_psoAsyncPending, memory_order_acquire) > 0) {
+    if (asyncPending) {
         q2m_pso_wait_async();
         os_unfair_lock_lock(&s_pipeLock);
         if (q2m_lookup_pso_locked(m, packed, &cached)) {
@@ -774,7 +597,7 @@ static id<MTLRenderPipelineState> q2m_pipeline_create_pso_internal(Q2mRuntime *m
 
     MTLRenderPipelineDescriptor *desc = q2m_make_pso_descriptor(m, key);
     if (!desc) {
-        q2m_cache_failed_pso(m->device, m->library, packed);
+        q2m_fail_pso(m, m->device, m->library, packed);
         return nil;
     }
 
@@ -798,30 +621,20 @@ static id<MTLRenderPipelineState> q2m_pipeline_create_pso_internal(Q2mRuntime *m
         pso = [m->device newRenderPipelineStateWithDescriptor:desc error:&err];
     }
     if (!pso) {
-        q2m_cache_failed_pso(m->device, m->library, packed);
+        q2m_fail_pso(m, m->device, m->library, packed);
         char keyStr[160];
         q2m_pso_key_format(key, keyStr, sizeof(keyStr));
         q2m_logf(true, "q2m: failed creating PSO [%s]: %s\n",
                  keyStr, err ? err.localizedDescription.UTF8String : "nil");
-        atomic_store(&m->hadError, true);
         return nil;
     }
 
     BOOL inserted = NO;
     os_unfair_lock_lock(&s_pipeLock);
     if (s_pipeDev == m->device && s_pipeLib == m->library) {
-        if (q2m_ht_find(&s_psoTable, packed, &idx) && idx < s_psoObjs.count) {
-            pso = s_psoObjs[idx];
-        } else {
-            if (!s_psoObjs)
-                s_psoObjs = [NSMutableArray arrayWithCapacity:256];
-            uint32_t newIdx = (uint32_t)s_psoObjs.count;
-            if (q2m_ht_insert(&s_psoTable, packed, newIdx, 512u)) {
-                [s_psoObjs addObject:pso];
-                inserted = YES;
-            }
-        }
-        m->psoCount = s_psoTable.count;
+        NSUInteger before = s_psoObjs.count;
+        pso = q2m_intern_locked(&s_psoTable, s_psoObjs, packed, pso, 512u);
+        inserted = s_psoObjs.count > before;
     }
     os_unfair_lock_unlock(&s_pipeLock);
 
@@ -868,9 +681,6 @@ id<MTLDepthStencilState> q2m_pipeline_get_dss(Q2mRuntime *m, q2m_dss_t dss)
     case Q2M_DSS_SHADOW_NO_WRITE:
         res = s_dssStates[6];
         break;
-    case Q2M_DSS_CLEAR:
-        res = s_dssClearDS;
-        break;
     }
     os_unfair_lock_unlock(&s_pipeLock);
     return res;
@@ -889,7 +699,7 @@ id<MTLDepthStencilState> q2m_pipeline_get_clear_dss(Q2mRuntime *m, BOOL clearDep
     if (clearDepth && clearStencil)
         res = s_dssClearDS;
     else if (clearDepth)
-        res = s_dssClearD;
+        res = s_dssStates[1];
     else if (clearStencil)
         res = s_dssClearS;
     os_unfair_lock_unlock(&s_pipeLock);
@@ -956,17 +766,8 @@ id<MTLSamplerState> q2m_pipeline_get_sampler(Q2mRuntime *m, q2m_sampler_t sample
     }
 
     os_unfair_lock_lock(&s_pipeLock);
-    if (s_pipeDev == m->device) {
-        if (q2m_ht_find(&s_smpTable, key, &idx) && idx < s_smpObjs.count) {
-            smp = s_smpObjs[idx];
-        } else {
-            if (!s_smpObjs)
-                s_smpObjs = [NSMutableArray arrayWithCapacity:32];
-            uint32_t newIdx = (uint32_t)s_smpObjs.count;
-            if (q2m_ht_insert(&s_smpTable, key, newIdx, 64u))
-                [s_smpObjs addObject:smp];
-        }
-    }
+    if (s_pipeDev == m->device)
+        smp = q2m_intern_locked(&s_smpTable, s_smpObjs, key, smp, 64u);
     os_unfair_lock_unlock(&s_pipeLock);
     return smp;
 }
@@ -1005,7 +806,7 @@ static void q2m_precreate_cb(q2m_pso_key_t key, void *rawCtx)
 
     MTLRenderPipelineDescriptor *desc = q2m_make_pso_descriptor(m, key);
     if (!desc) {
-        q2m_cache_failed_pso(m->device, m->library, packed);
+        q2m_fail_pso(m, m->device, m->library, packed);
         ctx->failed++;
         return;
     }
@@ -1021,23 +822,15 @@ static void q2m_precreate_cb(q2m_pso_key_t key, void *rawCtx)
     ctx->created++;
     [dev newRenderPipelineStateWithDescriptor:desc completionHandler:^(id<MTLRenderPipelineState> pso, NSError *err) {
         if (!pso) {
-            q2m_cache_failed_pso(dev, lib, packed);
+            q2m_fail_pso(weakM, dev, lib, packed);
             char keyStr[160];
             q2m_pso_key_format(key, keyStr, sizeof(keyStr));
             q2m_logf(true, "q2m: async PSO failed [%s]: %s\n",
                      keyStr, err ? err.localizedDescription.UTF8String : "nil");
         } else {
             os_unfair_lock_lock(&s_pipeLock);
-            if (s_pipeDev == dev && s_pipeLib == lib && !q2m_ht_find(&s_psoTable, packed, NULL)) {
-                if (!s_psoObjs)
-                    s_psoObjs = [NSMutableArray arrayWithCapacity:256];
-                uint32_t newIdx = (uint32_t)s_psoObjs.count;
-                if (q2m_ht_insert(&s_psoTable, packed, newIdx, 512u))
-                    [s_psoObjs addObject:pso];
-            }
-            Q2mRuntime *live = weakM;
-            if (live)
-                live->psoCount = s_psoTable.count;
+            if (s_pipeDev == dev && s_pipeLib == lib)
+                q2m_intern_locked(&s_psoTable, s_psoObjs, packed, pso, 512u);
             os_unfair_lock_unlock(&s_pipeLock);
         }
         if (grp) {
@@ -1054,9 +847,6 @@ void q2m_pso_wait_async(void)
     os_unfair_lock_unlock(&s_pipeLock);
     if (grp)
         dispatch_group_wait(grp, DISPATCH_TIME_FOREVER);
-    Q2mRuntime *m = g_q2m;
-    if (m)
-        m->psoCount = q2m_pipeline_cached_pso_count();
 }
 
 void q2m_pso_precreate(const q2m_variant_cfg_t *cfg, bool async)
@@ -1096,7 +886,6 @@ void q2m_pso_precreate(const q2m_variant_cfg_t *cfg, bool async)
         if (isCore && !async && archive && !archiveWasLoaded && ctx.failed == 0)
             archiveSaved = q2m_binarchive_save();
         double elapsedMs = (CACurrentMediaTime() - t0) * 1000.0;
-        m->psoCount = q2m_pipeline_cached_pso_count();
 
         if (isCore) {
             const char *archState = !archiveEnabled ? "off"
@@ -1104,7 +893,7 @@ void q2m_pso_precreate(const q2m_variant_cfg_t *cfg, bool async)
                                     : archiveWasLoaded ? "hit"
                                     : archiveSaved ? "saved" : "miss";
             q2m_logf(false, "q2m: pso core=%zu ms=%.2f created=%zu cached=%zu failed=%zu samples=%u archive=%s\n",
-                     ctx.total, elapsedMs, ctx.created, ctx.total - ctx.created, ctx.failed,
+                     ctx.total, elapsedMs, ctx.created, ctx.total - ctx.created - ctx.failed, ctx.failed,
                      (unsigned)normCfg.samples, archState);
         } else {
             const char *tier = (normCfg.fog && normCfg.bloom) ? "all"

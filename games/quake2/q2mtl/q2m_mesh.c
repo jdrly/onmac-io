@@ -96,6 +96,11 @@ static unsigned bright_rgb(const char *s, unsigned fallback)
     return strtoul(s, NULL, 16);
 }
 
+static bool ir_highlight(uint64_t flags, int rdflags)
+{
+    return (flags & RF_IR_VISIBLE) && (rdflags & RDF_IRGOGGLES);
+}
+
 static bool should_use_brightskin(const model_t *model, const entity_t *ent)
 {
     if (!gl_brightskin || (gl_brightskin->integer != 1 && gl_brightskin->integer != 2))
@@ -105,6 +110,8 @@ static bool should_use_brightskin(const model_t *model, const entity_t *ent)
     if (drawshadow == SHADOW_ONLY)
         return false;
     if (ent->flags & (RF_WEAPONMODEL | RF_VIEWERMODEL | RF_SHELL_MASK | RF_TRANSLUCENT | RF_TRACKER | RF_LOCAL_PLAYER))
+        return false;
+    if (ir_highlight(ent->flags, glr.fd.rdflags))
         return false;
 
     float *zones = gls.u_block.mesh.pad_0;
@@ -240,16 +247,6 @@ static void setup_frame_scale(const model_t *model)
         LerpVector2(oldframe->translate, newframe->translate,
                     backlerp, frontlerp, translate);
     }
-}
-
-static bool ir_highlight(uint64_t flags, int rdflags)
-{
-    return (flags & RF_IR_VISIBLE) && (rdflags & RDF_IRGOGGLES);
-}
-
-static bool brightskin_for_view(bool eligible, uint64_t flags, int rdflags)
-{
-    return eligible && !ir_highlight(flags, rdflags);
 }
 
 static void setup_color(void)
@@ -454,10 +451,8 @@ static void draw_shadow(const uint16_t *indices, int num_indices)
 
     GL_LoadMatrix(m_shadow_view);
 
-    if (gl_config.stencilbits) {
-        q2m_cmd_set_stencil_shadow(true);
-        gl_static.stencil_used = true;
-    }
+    q2m_cmd_set_stencil_shadow(true);
+    gl_static.stencil_used = true;
 
     GL_BindTexture(TMU_TEXTURE, TEXNUM_WHITE);
     GL_StateBits(GLS_BLEND_BLEND | (meshbits & ~GLS_MESH_SHADE) | glr.fog_bits);
@@ -469,8 +464,7 @@ static void draw_shadow(const uint16_t *indices, int num_indices)
     q2m_draw_indexed_static(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U16, idx_buffer, (uint32_t)(uintptr_t)indices, (uint32_t)num_indices);
     q2m_cmd_set_depth_bias(false);
 
-    if (gl_config.stencilbits)
-        q2m_cmd_set_stencil_shadow(false);
+    q2m_cmd_set_stencil_shadow(false);
 
     if (glr.fog_bits) {
         GL_RotationMatrix(gls.u_block.m_model);
@@ -512,12 +506,8 @@ static void bind_alias_arrays(const maliasmesh_t *mesh)
     q2m_cmd_set_layout(lerped ? Q2M_LAYOUT_MD2_LERP : Q2M_LAYOUT_MD2_STATIC, Q2M_VS_MD2);
     q2m_cmd_bind_stream_static(0, vtx_buffer, (uint32_t)(uintptr_t)mesh->tcoords, (uint32_t)mesh->numverts);
     q2m_cmd_bind_stream_static(1, vtx_buffer, (uint32_t)new_ofs, (uint32_t)mesh->numverts);
-    if (lerped) {
+    if (lerped)
         q2m_cmd_bind_stream_static(2, vtx_buffer, (uint32_t)old_ofs, (uint32_t)mesh->numverts);
-        GL_ArrayBits(GLA_MESH_LERP);
-    } else {
-        GL_ArrayBits(GLA_MESH_STATIC);
-    }
 }
 
 static void draw_alias_mesh(const uint16_t *indices, int num_indices,
@@ -539,7 +529,6 @@ static void draw_alias_mesh(const uint16_t *indices, int num_indices,
 
     if ((glr.ent->flags & (RF_FULLBRIGHT | RF_TRANSLUCENT)) == RF_TRANSLUCENT) {
         GL_StateBits((meshbits & ~GLS_MESH_SHADE) | glr.fog_bits);
-        GL_BindTexture(TMU_TEXTURE, TEXNUM_WHITE);
         q2m_cmd_set_color_mask(false);
         q2m_draw_indexed_static(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U16, idx_buffer, (uint32_t)(uintptr_t)indices, (uint32_t)num_indices);
         q2m_cmd_set_color_mask(true);
@@ -612,8 +601,6 @@ static void bind_skel_arrays(const md5_mesh_t *mesh)
     q2m_cmd_bind_stream_static(0, vtx_buffer, (uint32_t)(uintptr_t)mesh->tcoords, (uint32_t)mesh->num_verts);
     q2m_cmd_bind_stream_static(1, vtx_buffer, (uint32_t)(uintptr_t)mesh->vertices, (uint32_t)mesh->num_verts);
     q2m_cmd_bind_md5_joints(md5_joints_ring_off, md5_joints_bytes, mesh->num_weights);
-
-    GL_ArrayBits(GLA_MESH_LERP);
 }
 
 static void draw_alias_skeleton(const md5_model_t *model)
@@ -626,10 +613,7 @@ static void draw_alias_skeleton(const md5_model_t *model)
     else
         lerp_alias_skeleton(model);
 
-    int njoints = min(model->num_joints, MD5_MAX_JOINTS);
-    if (njoints <= 0)
-        return;
-    for (int i = 0; i < njoints; i++) {
+    for (int i = 0; i < model->num_joints; i++) {
         const md5_joint_t *in = &skel[i];
         glJoint_t *out = &joints[i];
         VectorCopy(in->pos, out->pos);
@@ -642,7 +626,7 @@ static void draw_alias_skeleton(const md5_model_t *model)
         out->axis[2][3] = 0;
     }
 
-    md5_joints_bytes = (uint32_t)((size_t)njoints * sizeof(joints[0]));
+    md5_joints_bytes = (uint32_t)((size_t)model->num_joints * sizeof(joints[0]));
     md5_joints_ring_off = q2m_cmd_copy_to_ring(joints, md5_joints_bytes, 16u);
 
     meshbits &= ~GLS_MESH_MD2;
@@ -732,7 +716,7 @@ void GL_DrawAliasModel(const model_t *model)
     if (!drawshadow)
         setup_color();
     setup_celshading();
-    brightskin = brightskin_for_view(should_use_brightskin(model, ent), ent->flags, glr.fd.rdflags);
+    brightskin = should_use_brightskin(model, ent);
     gls.u_block.mesh.pad_0[3] = brightskin ? gl_brightskin->integer : 0;
     if (brightskin)
         Vector4Set(color, 1, 1, 1, 1);
@@ -765,7 +749,6 @@ void GL_DrawAliasModel(const model_t *model)
     VectorCopy(newscale, gls.u_block.mesh.newscale);
     VectorCopy(translate, gls.u_block.mesh.translate);
     VectorCopy(shadedir, gls.u_block.mesh.shadedir);
-    Vector4Copy(color, gls.u_block.mesh.color);
     gls.u_block.mesh.shellscale = shellscale;
     gls.u_block.mesh.backlerp = backlerp;
     gls.u_block.mesh.frontlerp = frontlerp;

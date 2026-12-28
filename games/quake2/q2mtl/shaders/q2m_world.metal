@@ -267,7 +267,7 @@ fragment Q2MFragOut q2m_fs_main(
     }
 
     bool bright = fc_mesh_shade && q2m_has_color && u.mesh.pad_0.w != 0.0f;
-    if (bright && q2m_has_color) {
+    if (bright) {
         float z = in.v_color.g;
         float4 zones = u.mesh.pad_0;
         uint rgb = uint(z > 17.0f ? zones.x : z < -2.0f ? zones.z : zones.y);

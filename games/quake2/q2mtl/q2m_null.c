@@ -7,7 +7,7 @@ the Free Software Foundation; either version 2 of the License, or
 (at your option) any later version.
 */
 
-#include "gl.h"
+#include "q2m_cmd.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,10 +36,8 @@ typedef struct {
     int         width;
     int         height;
     int         samples;
-    int         swap_interval;
     bool        inplace_gamma_enabled;
     bool        gamma_identity;
-    uint8_t     gamma_lut[256];
     int         post_w;
     int         post_h;
     bool        post_bloom;
@@ -49,11 +47,9 @@ typedef struct {
 
     null_tex_t *textures;
     uint32_t    cap_textures;
-    uint32_t    next_tex;
 
     null_buf_t *buffers;
     uint32_t    cap_buffers;
-    uint32_t    next_buf;
 
     uint64_t    frame_serial;
     uint64_t    frames;
@@ -80,7 +76,6 @@ typedef struct {
     int         lightmap_pages;
 
     int         stats_every;
-    uint64_t    precreated_psos;
 
     uint64_t   *seen_keys;
     uint32_t    num_seen_keys;
@@ -159,11 +154,6 @@ bool q2m_device_init(void *ca_metal_layer, int width, int height, int samples)
     const char *ig_env = getenv("Q2M_INPLACE_GAMMA");
     g_null.inplace_gamma_enabled = (!ig_env || !*ig_env || strcmp(ig_env, "0") != 0);
     g_null.gamma_identity = true;
-    for (int i = 0; i < 256; i++)
-        g_null.gamma_lut[i] = (uint8_t)i;
-
-    g_null.next_tex = 1;
-    g_null.next_buf = 1;
 
     const char *stats_env = getenv("Q2M_STATS");
     if (stats_env && *stats_env)
@@ -252,11 +242,9 @@ uint64_t q2m_frame_submit(const q2m_frame_t *frame)
     g_null.frames++;
     g_null.last_bloom_passes = 0;
 
-    if (gl_static.world.buffer != 0)
-        g_null.world_vbo = 1;
-    if (lm.nummaps > g_null.lightmap_pages)
-        g_null.lightmap_pages = lm.nummaps;
-
+    uint64_t frame_enc = 0;
+    uint64_t frame_render_enc = 0;
+    bool frame_touched = false;
     if (frame) {
         if (frame->ring_high_water > g_null.ring_hw)
             g_null.ring_hw = frame->ring_high_water;
@@ -288,15 +276,11 @@ uint64_t q2m_frame_submit(const q2m_frame_t *frame)
         if (vr.invalid > 0)
             g_null.had_error = true;
 
-        uint64_t frame_enc = 0;
-        uint64_t frame_render_enc = 0;
-        bool frame_touched = false;
         for (uint32_t s = 0; s < frame->num_segments; s++) {
             const q2m_segment_t *seg = &frame->segments[s];
             if (seg->num_uploads > 0)
                 frame_enc++;
             bool has_later_frame = false;
-            bool has_draws = false;
             if (seg->target == Q2M_TGT_FRAME) {
                 for (uint32_t ns = s + 1u; ns < frame->num_segments; ns++) {
                     if (frame->segments[ns].target == Q2M_TGT_FRAME) {
@@ -304,52 +288,30 @@ uint64_t q2m_frame_submit(const q2m_frame_t *frame)
                         break;
                     }
                 }
-                for (uint32_t ci = 0; ci < seg->num_cmds; ci++) {
-                    uint8_t op = frame->cmds[seg->first_cmd + ci].op;
-                    if (op == Q2M_CMD_DRAW_INDEXED || op == Q2M_CMD_DRAW_ARRAYS || op == Q2M_CMD_CLEAR_QUAD) {
-                        has_draws = true;
-                        break;
-                    }
-                }
-                if (!has_draws && has_later_frame)
+                if (has_later_frame && !q2m_segment_has_draws(frame->cmds, seg))
                     continue;
                 frame_touched = true;
             }
             frame_enc++;
             frame_render_enc++;
         }
-        if (!frame_touched) {
-            frame_enc++;
-            frame_render_enc++;
-        }
-        bool use_fallback = !g_null.gamma_identity && (!g_null.inplace_gamma_enabled || g_null.samples > 1);
-        if (use_fallback) {
-            frame_enc++;
-            frame_render_enc++;
-            g_null.gamma_fallback_frames++;
-        } else if (g_null.gamma_identity) {
-            g_null.tile_gamma_bypass++;
-        } else {
-            g_null.tile_gamma_frames++;
-        }
-        g_null.total_encoders += frame_enc;
-        g_null.last_encoders = frame_enc;
-        g_null.last_render_encoders = frame_render_enc;
-    } else {
-        uint64_t frame_enc = 1;
-        bool use_fallback = !g_null.gamma_identity && (!g_null.inplace_gamma_enabled || g_null.samples > 1);
-        if (use_fallback) {
-            frame_enc++;
-            g_null.gamma_fallback_frames++;
-        } else if (g_null.gamma_identity) {
-            g_null.tile_gamma_bypass++;
-        } else {
-            g_null.tile_gamma_frames++;
-        }
-        g_null.total_encoders += frame_enc;
-        g_null.last_encoders = frame_enc;
-        g_null.last_render_encoders = frame_enc;
     }
+    if (!frame_touched) {
+        frame_enc++;
+        frame_render_enc++;
+    }
+    if (g_null.gamma_identity) {
+        g_null.tile_gamma_bypass++;
+    } else if (!g_null.inplace_gamma_enabled || g_null.samples > 1) {
+        frame_enc++;
+        frame_render_enc++;
+        g_null.gamma_fallback_frames++;
+    } else {
+        g_null.tile_gamma_frames++;
+    }
+    g_null.total_encoders += frame_enc;
+    g_null.last_encoders = frame_enc;
+    g_null.last_render_encoders = frame_render_enc;
 
     if (g_null.stats_every > 0 && (g_null.frames % (uint64_t)g_null.stats_every) == 0) {
         char buf[512];
@@ -367,7 +329,7 @@ bool q2m_frame_done(uint64_t serial)
 
 void q2m_set_swap_interval(int interval)
 {
-    g_null.swap_interval = interval;
+    (void)interval;
 }
 
 void q2m_set_gamma_lut(const uint8_t lut[256])
@@ -377,7 +339,6 @@ void q2m_set_gamma_lut(const uint8_t lut[256])
 
     bool ident = true;
     for (int i = 0; i < 256; i++) {
-        g_null.gamma_lut[i] = lut[i];
         if (lut[i] != (uint8_t)i)
             ident = false;
     }
@@ -536,6 +497,12 @@ void q2m_tex_free(uint32_t id)
 {
     if (id == 0 || id >= g_null.cap_textures)
         return;
+    for (int i = 0; i < 4; i++) {
+        if (g_null.post_tex_bound[i] && g_null.post_tex_ids[i] == id) {
+            g_null.post_tex_bound[i] = false;
+            g_null.post_tex_ids[i] = 0;
+        }
+    }
     memset(&g_null.textures[id], 0, sizeof(null_tex_t));
 }
 
@@ -684,7 +651,6 @@ void q2m_tex_bind_post(uint32_t id, q2m_post_tex_t slot, q2m_sampler_t sampler)
 void q2m_pso_precreate(const q2m_variant_cfg_t *cfg, bool async)
 {
     size_t n = q2m_variants_enumerate(cfg, NULL, NULL);
-    g_null.precreated_psos = n;
     unsigned samples = (unsigned)(cfg && cfg->samples ? cfg->samples : 1);
     if (!cfg || (!cfg->fog && !cfg->bloom)) {
         q2m_logf(false, "q2m: pso core=%zu samples=%u\n", n, samples);
