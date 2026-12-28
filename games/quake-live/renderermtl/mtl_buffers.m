@@ -190,6 +190,7 @@ void mtl_buffers_shutdown( MtlRuntime *m ) {
 		}
 	}
 
+	mtl_present_log_stats_if_due( m, YES );
 	m->vboBuf = nil;
 	m->vboBytes = 0;
 	m->dummyVtxBuf = nil;

@@ -2491,7 +2491,7 @@ collect_player_names() {
 
 collect_filter() {
   local mode=$1 drop_chat=${2:-0}
-  QLN_R_HOME="${HOME%/}" QLN_R_FULLNAME="$full_name" QLN_R_WORK="$work" \
+  QLN_R_HOME="${${HOME:-}%/}" QLN_R_FULLNAME="$full_name" QLN_R_WORK="$work" \
   LC_ALL=C awk -v mode="$mode" -v dropchat="$drop_chat" '
     function load_names(file, names,    n, rc, name) {
       file = ENVIRON["QLN_R_WORK"] "/" file
@@ -2500,30 +2500,35 @@ collect_filter() {
       close(file)
       return n + 0
     }
-    function mask_tokens(s,    out, word) {
-      if (s !~ /HOST|NAME|PLAYER|USER|STEAMID|REDACTED|EMAIL|MAC-ADDRESS|IP/) return s
-      while (match(s, /MAC-ADDRESS|[A-Za-z0-9_]+/)) {
-        word = substr(s, RSTART, RLENGTH)
-        out = out substr(s, 1, RSTART - 1) (word ~ /^(HOST|NAME|PLAYER|USER|STEAMID|REDACTED|EMAIL|MAC-ADDRESS|IP)$/ ? " " : word)
-        s = substr(s, RSTART + RLENGTH)
+    function in_marker(s, p, n,    i, start, end, token, word) {
+      word = substr(s, p, n)
+      if (word !~ /^[A-Z-]+$/) return 0
+      for (i = 1; i <= nt; i++) {
+        token = markers[i]
+        start = p - index(token, word) + 1
+        if (start > p || start < 1 || substr(s, start, length(token)) != token) continue
+        end = start + length(token)
+        if ((start == 1 || substr(s, start - 1, 1) !~ /[A-Za-z0-9]/) && substr(s, end, 1) !~ /[A-Za-z0-9]/) return 1
       }
-      return out s
+      return 0
     }
-    function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, last) {
+    function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, offset, replace) {
       if (w == "") return s
-      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; last = ""
+      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; offset = 0
       while ((p = index(ls, lw)) > 0) {
-        before = p > 1 ? substr(ls, p - 1, 1) : last
-        after = substr(ls, p + n, 1)
-        if (!whole || (whole == 1 && before !~ /[a-z0-9_]/ && after !~ /[a-z0-9_]/) ||
-            (whole == 2 && (after == "" || after ~ /[\/\\ \t"\047<>:,;)}\]]/)))
-          res = res substr(s, 1, p - 1) r
+        p += offset
+        before = p > 1 ? substr(s, p - 1, 1) : ""
+        after = substr(s, p + n, 1)
+        replace = !whole || (whole == 1 && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/) ||
+            (whole == 2 && (after == "" || after ~ /[\/\\ \t"\047<>:,;)}\]]/))
+        if (replace && (whole == 2 || !in_marker(s, p, n)))
+          res = res substr(s, offset + 1, p - offset - 1) r
         else
-          res = res substr(s, 1, p - 1 + n)
-        last = substr(ls, p + n - 1, 1)
-        s = substr(s, p + n); ls = substr(ls, p + n)
+          res = res substr(s, offset + 1, p - offset - 1 + n)
+        ls = substr(ls, p - offset + n)
+        offset = p + n - 1
       }
-      return res s
+      return res substr(s, offset + 1)
     }
     function is_chat(s,    ls) {
       if (s ~ /\031[ \t]*:[ \t]/) return 1
@@ -2611,6 +2616,7 @@ collect_filter() {
       nh = load_names("hosts", hosts)
       np = load_names("players", players)
       hesc = home; gsub(/\//, "\\/", hesc)
+      nt = split("HOST NAME PLAYER USER STEAMID REDACTED EMAIL MAC-ADDRESS IP", markers, " ")
       checking = (mode == "check")
     }
     {
@@ -2639,8 +2645,6 @@ collect_filter() {
       if (checking) {
         if (s != $0) exit 1
         if (s ~ /eyJ[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]/) exit 1
-        s = mask_tokens(s)
-        original = s
       }
       for (i = 1; i <= nu; i++) {
         if (length(users[i]) >= 2 && !(tolower(users[i]) in common)) s = rep(s, users[i], "USER", 1)
@@ -2649,7 +2653,7 @@ collect_filter() {
       for (i = 1; i <= np; i++) s = rep(s, players[i], "PLAYER", length(players[i]) < 4)
       for (i = 1; i <= nh; i++) s = rep(s, hosts[i], "HOST", length(hosts[i]) < 4)
       if (checking) {
-        if (s != original) exit 1
+        if (s != $0) exit 1
       } else print s
     }'
 }

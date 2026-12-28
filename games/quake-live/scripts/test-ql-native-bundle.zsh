@@ -1187,6 +1187,17 @@ ok "log filter rejects secrets, chat, identity, network and bare home leaks with
   mkdir -p "$work"
   : >"$work/users"
   : >"$work/hosts"
+  print -rl -- Fragger99 fl Reda host >"$work/players"
+  print -rl -- mybox MAIL >"$work/hosts"
+  clean=$(collect_filter redact <<<"password=mysecret Fragger99 user_mybox/log a@example.org")
+  [[ "$clean" == "password=REDACTED PLAYER user_HOST/log EMAIL" ]]
+  collect_filter check <<<"$clean"
+  if collect_filter check <<<"user_mybox/log"; then exit 1; fi
+  ( unset HOME; collect_filter check <<<"$clean" )
+  print -r -- pass >>"$work/players"
+  clean=$(collect_filter redact <<<"password=mysecret")
+  [[ "$clean" == *"=REDACTED" ]]
+  collect_filter check <<<"$clean"
   print -rl -- Fragger99 fl >"$work/players"
   for key in password rconpassword g_password passwd pwd token ticket session secret CrashReporterKey DeviceIdentifierForVendor BootSessionUUID SleepWakeUUID; do
     if collect_filter check <<<"$key=private"; then exit 1; fi

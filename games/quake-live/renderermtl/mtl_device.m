@@ -605,9 +605,9 @@ void vk_shutdown( refShutdownCode_t code ) {
 		uint64_t presentPassInplace = m->presentPassInplace;
 
 		@autoreleasepool {
-			mtl_present_log_stats_if_due( m, YES );
-			mtl_present_shutdown( m );
+			mtl_present_async_pause( m );
 			mtl_buffers_shutdown( m );
+			mtl_present_shutdown( m );
 			mtl_trace_close();
 
 			mtl_destroy_attachments( m );
