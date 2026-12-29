@@ -392,13 +392,14 @@ def test_content():
     refused("an installed generation is not a source", player.sp("import", "folder", player.data()), "inside the import folder")
     deep = player.data()
     start = os.getcwd()
+    levels = (os.pathconf(deep, "PC_PATH_MAX") - len(os.fsencode(deep))) // 4
     os.chdir(deep)
-    for _ in range(1000):
+    for _ in range(levels):
         os.mkdir("d")
         os.chdir("d")
     shutil.copytree(good, ".", dirs_exist_ok=True)
     os.chdir(start)
-    refused("a source too deep to place is refused", player.sp("import", "folder", str(deep) + "/d" * 1000), "inside the import folder")
+    refused("a source too deep to place is refused", player.sp("import", "folder", str(deep) + "/d" * levels), "inside the import folder")
     shutil.rmtree(deep / "d")
     trap = Player("trapped player")
     trap.store.mkdir()
