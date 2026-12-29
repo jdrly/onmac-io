@@ -48,7 +48,11 @@ pids=()
 for i in 1 2 3 4; do sparkle_dir "$cache" >"$box/out$i" 2>/dev/null & pids+=($!); done
 for pid in $pids; do ok 'builds sharing a cache all succeed' wait "$pid"; done
 for i in 1 2 3 4; do ok 'each gets the cached directory' eval '[[ "$(<"$box/out$i")" == "$dir" ]]'; done
-ok 'the cache holds only the lock, the archive and its directory' eval '[[ "$(print -l "$cache"/*(DN:t))" == $'\''.sparkle.lock\nSparkle-'\''$SPARKLE_VERSION.tar.xz$'\''\n'\''sparkle-$SPARKLE_VERSION && ! -e "$dir/unpacked" ]]'
+expected=$(print -l .sparkle.lock "Sparkle-$SPARKLE_VERSION.tar.xz" "sparkle-$SPARKLE_VERSION")
+listing=$(print -l "$cache"/*(DN:t) | LC_ALL=C sort)
+[[ "$listing" == "$expected" ]] || print -u2 -r -- "the cache holds:"$'\n'"$listing"
+ok 'the cache holds only the lock, the archive and its directory' [ "$listing" = "$expected" ]
+ok 'the cached directory holds no nested copy' [ ! -e "$dir/unpacked" ]
 touch "$box/offline"
 rm "$dir/LICENSE"
 touch "$dir/stale"
