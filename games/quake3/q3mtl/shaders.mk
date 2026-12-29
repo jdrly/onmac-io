@@ -3,10 +3,10 @@ XCRUN_METALLIB ?= xcrun -sdk macosx metallib
 MTL_STD        ?= -std=metal3.1
 MTL_FLAGS      ?= -O2 -Werror $(MTL_STD) -I$(Q3MTL_SHADER_SRC_DIR)
 
-ifndef echo_cmd
+ifeq ($(origin echo_cmd),undefined)
   echo_cmd = @echo
 endif
-ifndef Q
+ifeq ($(origin Q),undefined)
   Q = @
 endif
 

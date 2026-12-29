@@ -11,90 +11,6 @@ ENTITLEMENTS=scripts/release/quake3-native.entitlements.plist
 ENTITLEMENTS_MACHO=(Contents/MacOS/quake3e.aarch64)
 ENTITLEMENTS_APP=0
 
-PUBLIC_FILES=release
-PUBLIC_OWN=(q3 q3-native quake3 quake3-native)
-PUBLIC_ART=(app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png docs/design-assets/q3-steam-library-hero.jpg docs/design-assets/q3-steam-logo.png)
-PUBLIC_GLMT=0
-PUBLIC_PATHS=(
-  ../../.gitignore
-  ../../.github/workflows/q3-native.yml
-  q3mtl
-  patches/quake3e
-  tests/q3vm/vmtest.c
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  ../shared/applauncher/LICENSE
-  scripts/q3-native.zsh
-  scripts/q3-native-fixture.py
-  ../shared/scripts/common.zsh
-  ../shared/scripts/platform.zsh
-  scripts/check-q3mtl-shim.zsh
-  scripts/check-q3mtl-shaders.zsh
-  scripts/test-q3-native-source.zsh
-  scripts/test-q3-native-bundle.zsh
-  scripts/test-q3-vm.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quake3-native.zsh
-  scripts/release/quake3-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  ../shared/kit
-  app
-  ../shared/scripts/check-bundle.zsh
-  ../shared/scripts/check-appcast.swift
-  ../shared/scripts/testcopy.zsh
-  release
-)
-PUBLIC_NEED=(
-  ../../.github/workflows/q3-native.yml
-  q3mtl/README.md
-  q3mtl/mtl_vk.h
-  q3mtl/shaders.mk
-  patches/quake3e/README.md
-  patches/quake3e/0001-vm-aarch64-map-jit.patch
-  patches/quake3e/0002-q3mtl-build.patch
-  patches/quake3e/0003-sdl3-platform.patch
-  patches/quake3e/0004-macos-platform.patch
-  patches/quake3e/0005-q3mac-defaults.patch
-  patches/quake3e/0006-sv-master-writable.patch
-  tests/q3vm/vmtest.c
-  ../shared/applauncher/LICENSE
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  ../shared/kit/LICENSE
-  ../shared/kit/launcher-sources.list
-  ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf
-  ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt
-  scripts/q3-native.zsh
-  scripts/q3-native-fixture.py
-  ../shared/scripts/common.zsh
-  ../shared/scripts/platform.zsh
-  scripts/check-q3mtl-shim.zsh
-  scripts/check-q3mtl-shaders.zsh
-  scripts/test-q3-native-source.zsh
-  scripts/test-q3-native-bundle.zsh
-  scripts/test-q3-vm.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quake3-native.zsh
-  scripts/release/quake3-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  app/build.zsh
-  app/test-handover.zsh
-  app/Resources/Art/q3-background.jpg
-  app/Resources/Art/q3-logo.png
-  release/release-notes/$APP_VERSION.md
-  release/README.md
-  release/ART.md
-  release/LICENSE
-  release/AppIcon.icon/icon.json
-  release/AppIcon.icon/Assets/medallion.svg
-  release/AppIcon.icon/Assets/crescent.svg
-  release/AppIcon.icon/Assets/spikes.svg
-  release/images/quake3.jpg
-  release/images/window.png
-)
-
 NOTES=release/release-notes/$APP_VERSION.md
 LICENSES=(
   Quake3e-GPL-2.0.txt
@@ -120,11 +36,7 @@ release_build() {
 release_commit() { sed -n 's/^commit //p' "$1/Contents/Resources/VERSION"; }
 
 release_macho() {
-  local app=$1 f
-  for f in "$app/Contents/MacOS/quake3e.aarch64" \
-           "$app/Contents/MacOS/FirstStart"; do
-    print -r -- "${f#$app/}"
-  done
+  print -rl -- Contents/MacOS/quake3e.aarch64 Contents/MacOS/FirstStart
 }
 
 release_check() {

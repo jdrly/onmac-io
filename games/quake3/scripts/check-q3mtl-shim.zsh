@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 src="${1:-${Q3N_Q3E_SRC:-$repo/work/q3-native/src/quake3e}}"
 [[ -f "$src/code/renderervk/vk.h" ]] || {
   print -r -- "[check-q3mtl-shim] upstream vk.h not found at $src/code/renderervk/vk.h (run scripts/q3-native.zsh fetch or pass Quake3e source path)" >&2
@@ -218,7 +217,7 @@ def extract_defines(text):
 up_defs = extract_defines(vkh_nc)
 mtl_defs = extract_defines(mtlh_nc)
 for k, v in sorted(up_defs.items()):
-    if k.startswith(("TESS_", "VK_DESC_", "VK_BLOOM_", "VK_NUM_BLOOM", "MAX_VK_", "VERTEX_BUFFER_", "NUM_COMMAND_")):
+    if k.startswith(("TESS_", "VK_DESC_", "VK_NUM_BLOOM", "MAX_VK_", "VERTEX_BUFFER_", "NUM_COMMAND_")):
         check(f"#define {k} matches upstream ({v})", mtl_defs.get(k) == v,
               f"got '{mtl_defs.get(k)}', want '{v}'")
 

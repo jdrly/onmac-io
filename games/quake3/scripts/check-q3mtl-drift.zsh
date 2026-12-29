@@ -2,16 +2,13 @@
 set -euo pipefail
 
 repo="${Q3MTL_DRIFT_REPO:-${0:A:h:h}}"
-shared="${repo:h}/shared"
 (( $# == 0 )) || { print -u2 -r -- "usage: check-q3mtl-drift.zsh"; exit 2; }
 
 python3 -B - "$repo" <<'PY'
 import difflib, os, sys
 
 repo = sys.argv[1]
-ref_dir = os.path.join(repo, "renderermtl")
-if not os.path.isdir(ref_dir):
-    ref_dir = os.path.join(os.path.dirname(repo), "quake-live", "renderermtl")
+ref_dir = os.path.join(os.path.dirname(repo), "quake-live", "renderermtl")
 q3_dir = os.path.join(repo, "q3mtl")
 delta_md = os.path.join(q3_dir, "DELTA.md")
 
@@ -52,6 +49,7 @@ for rel in exact_shared:
     ref_p = os.path.join(ref_dir, rel)
     q3_p = os.path.join(q3_dir, rel)
     check(f"q3mtl/{rel} exists", os.path.isfile(q3_p))
+    check(f"reference renderermtl/{rel} exists", os.path.isfile(ref_p), ref_p)
     check(f"q3mtl/DELTA.md documents {rel}", rel in delta_text)
     if not os.path.isfile(ref_p) or not os.path.isfile(q3_p):
         continue
@@ -64,6 +62,7 @@ rel_chk = "tools/mtlshadercheck.m"
 ref_chk = os.path.join(ref_dir, rel_chk)
 q3_chk = os.path.join(q3_dir, rel_chk)
 check(f"q3mtl/{rel_chk} exists", os.path.isfile(q3_chk))
+check(f"reference renderermtl/{rel_chk} exists", os.path.isfile(ref_chk), ref_chk)
 check(f"q3mtl/DELTA.md documents {rel_chk}", rel_chk in delta_text)
 
 if os.path.isfile(ref_chk) and os.path.isfile(q3_chk):

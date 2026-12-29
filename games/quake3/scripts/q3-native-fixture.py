@@ -295,9 +295,7 @@ def make_bigchars_tga() -> bytes:
     for code in range(32, 127):
         ch = chr(code)
         key = ch.upper() if "a" <= ch <= "z" else ch
-        rows = GLYPH_5X7.get(key)
-        if rows is None:
-            continue
+        rows = GLYPH_5X7[key]
         cell_x = (code % 16) * 16
         cell_y = (code // 16) * 16
         ox = cell_x + 3
@@ -349,12 +347,12 @@ def make_procedural_md3(
         (-half, half, half),
     )
     tris = (
-        (0, 2, 1), (0, 3, 2),
-        (4, 5, 6), (4, 6, 7),
-        (0, 1, 5), (0, 5, 4),
-        (1, 2, 6), (1, 6, 5),
-        (2, 3, 7), (2, 7, 6),
-        (3, 0, 4), (3, 4, 7),
+        (0, 1, 2), (0, 2, 3),
+        (4, 6, 5), (4, 7, 6),
+        (0, 5, 1), (0, 4, 5),
+        (1, 6, 2), (1, 5, 6),
+        (2, 7, 3), (2, 6, 7),
+        (3, 4, 0), (3, 7, 4),
     )
     sts = (
         (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0),
@@ -767,11 +765,10 @@ def build_q3m_box_bsp() -> bytes:
         shader_num: int,
         fog_num: int,
         lightmap_num: int,
-        color: Tuple[int, int, int, int] = (255, 255, 255, 255),
     ) -> None:
         first_vert = len(drawverts)
         for pos, st, lm in zip(verts_xyz, uvs, lm_uvs):
-            drawverts.append((pos, st, lm, normal, color))
+            drawverts.append((pos, st, lm, normal, (255, 255, 255, 255)))
         ca = vec_sub(verts_xyz[2], verts_xyz[0])
         ba = vec_sub(verts_xyz[1], verts_xyz[0])
         if vec_dot(vec_cross(ca, ba), normal) >= 0.0:
@@ -1162,14 +1159,16 @@ def build_procedural_assets() -> Dict[str, bytes]:
 
 
 def validate_qvm_header(data: bytes, label: str) -> None:
-    if len(data) < 32:
+    if len(data) < 36:
         raise ValueError(f"{label}: truncated QVM ({len(data)} bytes)")
-    magic, ins_count, code_ofs, code_len, data_ofs, data_len, lit_len, bss_len = struct.unpack("<8i", data[:32])
+    magic, ins_count, code_ofs, code_len, data_ofs, data_len, lit_len, bss_len, jtrg_len = struct.unpack(
+        "<9i", data[:36]
+    )
     if magic != VM_MAGIC_VER2:
         raise ValueError(f"{label}: invalid QVM magic 0x{magic & 0xffffffff:08x} (expected VM_MAGIC_VER2)")
-    if ins_count <= 0 or code_ofs < 32 or code_len <= 0 or data_ofs < code_ofs + code_len:
+    if ins_count <= 0 or code_ofs < 36 or code_len <= 0 or data_ofs < code_ofs + code_len:
         raise ValueError(f"{label}: malformed QVM section layout")
-    if data_ofs + data_len + lit_len > len(data) or bss_len < 0:
+    if min(data_len, lit_len, bss_len, jtrg_len) < 0 or data_ofs + data_len + lit_len + jtrg_len > len(data):
         raise ValueError(f"{label}: QVM sections exceed file size")
 
 
@@ -1239,7 +1238,6 @@ def generate_fixture(
         }
 
     manifest_path = output_dir / "provenance.json"
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"generated {z_q3m_path} ({len(pk3_entries)} entries)")
     if vmtest_qvm is not None:
@@ -1277,8 +1275,9 @@ def audit_fixture(
         for sub_name in (game_dir, "vmtest"):
             home_game_dir = output_dir / home_name / sub_name
             if home_game_dir.is_dir():
-                for extra_pk3 in sorted(home_game_dir.glob("*.pk3")):
-                    errors.append(f"unexpected pk3 in homepath {home_game_dir}: {extra_pk3.name}")
+                for extra in sorted(home_game_dir.iterdir()):
+                    if extra.suffix.lower() == ".pk3":
+                        errors.append(f"unexpected pk3 in homepath {home_game_dir}: {extra.name}")
 
     procedural_ok = 0
     compiled_ok = 0

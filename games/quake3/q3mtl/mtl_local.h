@@ -37,7 +37,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 
 extern cvar_t *q3m_swapInterval;
 
@@ -49,7 +48,6 @@ extern cvar_t *q3m_swapInterval;
 #define MTL_BLUR_PIPELINES         (VK_NUM_BLOOM_PASSES * 2u)
 #define MTL_FLARE_MASK_WORDS       ((MAX_FLARES + 63u) / 64u)
 #define MTL_FLIP_SAMPLES           512u
-#define MTL_STORAGE_BYTES          (MAX_FLARES * 256u)
 #define MTL_DUMMY_VTX_BYTES        (SHADER_MAX_VERTEXES * 2u * sizeof(vec4_t))
 #define MTL_VERTEX_BUFFER_BASE     8u
 
@@ -250,7 +248,6 @@ typedef struct {
 	BOOL                        encHasVisBuf;
 	BOOL                        captureRendered;
 	BOOL                        pendingClearColor;
-	BOOL                        pendingClearColorExplicit;
 	BOOL                        pendingClearDepth;
 	BOOL                        pendingClearStencil;
 	MTLClearColor               clearColor;
@@ -400,10 +397,7 @@ typedef struct {
 
 extern MtlRuntime *g_mtl;
 
-void           mtl_create_attachments( MtlRuntime *m );
-void           mtl_destroy_attachments( MtlRuntime *m );
 id<MTLTexture> mtl_ensure_present_color( MtlRuntime *m, uint32_t slot );
-void           mtl_update_layer_geometry( MtlRuntime *m );
 
 void     mtl_post_build_pipelines( MtlRuntime *m );
 void     mtl_post_release_pipelines( MtlRuntime *m );
@@ -424,14 +418,11 @@ void                mtl_image_init( MtlRuntime *m );
 void                mtl_image_shutdown( MtlRuntime *m );
 void                mtl_image_begin_slot( MtlRuntime *m, uint32_t slot );
 void                mtl_image_retire_object( MtlRuntime *m, id obj );
-id<MTLTexture>      mtl_image_desc_texture( MtlRuntime *m, VkDescriptorSet desc );
-id<MTLSamplerState> mtl_image_desc_sampler( MtlRuntime *m, VkDescriptorSet desc );
 void                mtl_image_mark_desc_bound( MtlRuntime *m, VkDescriptorSet desc );
 
 void     mtl_buffers_init( MtlRuntime *m );
 void     mtl_buffers_shutdown( MtlRuntime *m );
 void     mtl_buffers_request_grow( MtlRuntime *m, uint64_t requiredBytes );
-void     mtl_buffers_grow_if_needed( MtlRuntime *m );
 id<MTLRenderCommandEncoder> mtl_ensure_render_pass( MtlRuntime *m );
 void     mtl_end_render_pass_ex( MtlRuntime *m, BOOL storeDepth, BOOL storeStencil, BOOL storeMsaa );
 

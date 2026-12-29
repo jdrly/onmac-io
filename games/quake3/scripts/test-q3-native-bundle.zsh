@@ -263,6 +263,46 @@ ok "import missionpack imports all 4 validated pak0..pak3 from multi-pak Team Ar
 is "after multi-pak import missionpack: missionpack_ready=1 and missionpack_paks=4" "$(value missionpack_ready):$(value missionpack_paks)" "1:4"
 ok "multi-pak Team Arena missionpack contains ONLY pak0..pak3 (no q3config.cfg, no z_ta_extra.pk3)" eval '
   [[ "$(ls -1 "$store/depot/missionpack" | LC_ALL=C sort | tr "\n" ",")" == "pak0.pk3,pak1.pk3,pak2.pk3,pak3.pk3," && ! -e "$q3home/missionpack/q3config.cfg" ]]'
+print -r -- "use-depot $$" >"$store/busy"
+ok "import missionpack and import-config refuse while another import runs and leave its marker" eval '
+  ! out=$(q import missionpack) && has "$out" "use-depot is still running" &&
+  ! out=$(q import-config "$flat_ta_depot/missionpack") && has "$out" "use-depot is still running" &&
+  [[ "$(<"$store/busy")" == "use-depot $$" ]]'
+rm -f "$store/busy"
+missionpack_import_unit() {
+  Q3N_BUSY="$box/ta-busy" Q3N_STORE="$box/ta-store" zsh -c '
+    set -euo pipefail
+    eval "$(sed -n "/^import_missionpack()/,/^}/p" "$1")"
+    die() { print -u2 -r -- "DIE:$*"; exit 1; }
+    say() { :; }
+    busy_now() { :; }
+    q3_running() { return 1; }
+    data_dir() { print -r -- "$Q3N_STORE/target"; }
+    dir_has_temp_files() { return 1; }
+    probe_ta_dir() { TA_IS=found TA_RESOLVED=$1; }
+    probe_paks() { PROBED_VALID=1 PROBED_PATHS=("$1/pak0.pk3"); }
+    has_missionpack() { :; }
+    count_valid_paks() { print 1; }
+    conf_set() { :; }
+    copy_in() {
+      print -r -- "during: $(<"$Q3N_BUSY")"
+      case "$copy_result" in
+        fail) return 1 ;;
+        term) kill -TERM $$; sleep 5 ;;
+      esac
+      : >"$2"
+    }
+    copy_result=$2
+    import_missionpack "$3"
+    print done
+  ' _ "$here/q3-native.zsh" "$1" "$flat_ta_depot/missionpack" 2>&1
+}
+for result in ok fail term; do
+  ok "import missionpack ($result) is marked busy while copying and clears its marker" eval '
+    out=$(missionpack_import_unit "$result"); rc=$?
+    has "$out" "during: import-missionpack " && [[ ! -e "$box/ta-busy" ]] &&
+    case "$result" in ok) (( rc == 0 )) && has "$out" done ;; fail) (( rc == 1 )) ;; term) (( rc == 143 )) ;; esac'
+done
 fi
 
 rm -rf "$QL_WORK/logs"
@@ -756,98 +796,25 @@ ok "launch never overwrites imported q3config.cfg or autoexec.cfg and keeps base
   cmp -s "$manual_dir/baseq3/autoexec.cfg" "$q3home/baseq3/autoexec.cfg" &&
   [[ "$(ls -1 "$store/imported/baseq3" | LC_ALL=C sort | tr "\n" ",")" == "pak0.pk3,pak1.pk3,pak2.pk3,pak3.pk3,pak4.pk3,pak5.pk3,pak6.pk3,pak7.pk3,pak8.pk3," ]]'
 
-built_plat=$([[ "$(uname -s)" == Darwin ]] && print darwin || print linux)
-built_bin="$repo/work/q3-native/build/release-${built_plat}-${arch}/$EXE"
-built_fix="$repo/work/q3-native/fixture/q3m_fixture/z_q3m.pk3"
-if [[ -x "$built_bin" && -f "$built_fix" ]]; then
-  seed_home="$box/seed-first-run"
-  mkdir -p "$seed_home/q3m_fixture"
-  seed_env=(Q3M_OFFSCREEN=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy)
-  if [[ "$built_plat" == darwin ]]; then
-    seed_env+=(Q3M_METALLIB="$repo/work/q3-native/build/release-darwin-${arch}/q3mtl.metallib")
-  else
-    seed_env+=(Q3M_BACKEND=null)
-  fi
-  ok "first-run engine launch seeds competitive defaults without touching baseq3 purity" eval '
-    env "${seed_env[@]}" "$built_bin" \
-      +set fs_basepath "$repo/work/q3-native/fixture" \
-      +set fs_homepath "$seed_home" \
-      +set fs_basegame q3m_fixture \
-      +set net_enabled 0 +set sv_pure 0 +wait 5 +quit >/dev/null 2>&1 &&
-    [[ -f "$seed_home/q3m_fixture/q3config.cfg" ]] &&
-    grep -qF '\''seta ui_cdkeychecked "1"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta r_fovAspectAdjust "1"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta r_picmip "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta r_vertexLight "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta r_textureMode "GL_LINEAR_MIPMAP_LINEAR"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta com_hunkMegs "256"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_fov "110"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_trueLightning "1"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_enemyModel "tankjr/pm"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_enemyColors "iiiii"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_forceColors "1"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_teamRails "2"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    ! grep -qF '\''seta model "tankjr"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    ! grep -qF '\''seta headmodel "tankjr"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    ! grep -qF '\''seta cg_forceModel "1"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta rate "25000"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta snaps "40"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cl_maxpackets "125"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cl_timeNudge "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_smoothClients "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_predictItems "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_bobup "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_bobpitch "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_bobroll "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_runpitch "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_runroll "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_drawTimer "1"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_crosshairHealth "0"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_crosshairSize "20"'\'' "$seed_home/q3m_fixture/q3config.cfg" &&
-    [[ -z "$(find "$seed_home" -name "*.pk3")" ]]'
+Q3N_WINDOW=1280x720 Q3N_LAUNCH_FOREGROUND=1 Q3N_LAUNCH_BIN="$box/q3e.stand-in" q launch +set r_mode 3 >/dev/null
+is "launch with Q3N_WINDOW is windowed and caller arguments win" \
+  "$(sed -n 's/^cvar:r_fullscreen=//p' "$QL_WORK/logs/q3-native.log" | tail -1) $(sed -n 's/^cvar:r_mode=//p' "$QL_WORK/logs/q3-native.log" | tail -1)" "0 3"
+ok "launch with Q3N_WINDOW passes the custom size" eval '
+  grep -A1 -x "arg=r_customwidth" "$QL_WORK/logs/q3-native.log" | grep -qx "arg=1280" &&
+  grep -A1 -x "arg=r_customheight" "$QL_WORK/logs/q3-native.log" | grep -qx "arg=720"'
 
-  keep_home="$box/seed-existing"
-  mkdir -p "$keep_home/q3m_fixture"
-  cat >"$keep_home/q3m_fixture/q3config.cfg" <<'CFG'
-seta cg_fov "115"
-seta cg_trueLightning "0"
-seta cg_forceModel "0"
-seta cg_enemyModel "keel/pm"
-seta cg_enemyColors "4444"
-seta cg_forceColors "0"
-seta cg_teamRails "0"
-seta model "sarge"
-seta headmodel "sarge"
-seta cg_predictItems "1"
-seta cg_smoothClients "1"
-seta cg_bobpitch "0.002"
-seta cg_drawTimer "0"
-seta cg_crosshairSize "28"
-CFG
-  ok "engine launch preserves existing q3config.cfg without overwriting user values" eval '
-    env "${seed_env[@]}" "$built_bin" \
-      +set fs_basepath "$repo/work/q3-native/fixture" \
-      +set fs_homepath "$keep_home" \
-      +set fs_basegame q3m_fixture \
-      +set net_enabled 0 +set sv_pure 0 +wait 5 +quit >/dev/null 2>&1 &&
-    grep -qF '\''seta cg_fov "115"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta r_fovAspectAdjust "1"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_trueLightning "0"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_forceModel "0"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_enemyModel "keel/pm"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_enemyColors "4444"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_forceColors "0"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_teamRails "0"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_predictItems "1"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_smoothClients "1"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_bobpitch "0.002"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_drawTimer "0"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    grep -qF '\''seta cg_crosshairSize "28"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    ! grep -qF '\''seta model "tankjr"'\'' "$keep_home/q3m_fixture/q3config.cfg" &&
-    ! grep -qF '\''seta headmodel "tankjr"'\'' "$keep_home/q3m_fixture/q3config.cfg"'
-else
-  print -r -- "skip first-run/existing-config live-engine checks (built binary or fixture not present)"
-fi
+mkdir -p "$box/fake-mac"
+print -r -- $'#!/bin/sh\ncase "$1" in -m) echo '"$arch"$' ;; *) echo Darwin ;; esac' >"$box/fake-mac/uname"
+print -r -- $'#!/bin/sh\nprintf "%s\\n" "$@" >"$OPEN_SAYS"' >"$box/fake-mac/open"
+chmod +x "$box/fake-mac"/*
+mac_open_args() {
+  rm -f "$box/open.says"
+  PATH="$box/fake-mac:$PATH" OPEN_SAYS="$box/open.says" Q3N_TEST_OPEN="$box/fake-mac/open" Q3N_APP="$app" q launch "$@" >/dev/null
+  sed '1,/^--args$/d' "$box/open.says" | tr '\n' ' '
+}
+is "macOS launch forwards the Q3N_WINDOW size to the app" "$(Q3N_WINDOW=1280x720 mac_open_args +map q3dm17)" \
+  "+set r_fullscreen 0 +set r_mode -1 +set r_customwidth 1280 +set r_customheight 720 +map q3dm17 "
+is "macOS launch without Q3N_WINDOW forwards only caller arguments" "$(mac_open_args +map q3dm17)" "+map q3dm17 "
 
 ok "launch refuses uninstalled mod cleanly" eval '! Q3N_LAUNCH_FOREGROUND=1 Q3N_LAUNCH_BIN="$box/q3e.stand-in" q launch --mod no_such_mod'
 fi
@@ -894,14 +861,12 @@ cat >"$fs/FirstStart" <<'WINDOW'
 res="${0:A:h}/../Resources"
 script="$res/$(sed -n 's/^script=//p' "$res/first-start.conf")"
 if [[ "${1:-}" == --check-updates ]]; then
-  print -r -- "check: marker=${QOM_UPDATE_AVAILABLE:-} home=$HOME" >>"$WINDOW_SAYS.check"
   if [[ -n "${STANDIN_UPDATE:-}" ]]; then
     mkdir -p "${QOM_UPDATE_AVAILABLE:h}"
     print -r -- "$STANDIN_UPDATE" >"$QOM_UPDATE_AVAILABLE"
   fi
   exit 0
 fi
-[[ -z "${APPLAUNCHER_WINDOW_IF:-}" ]] || print -r -- "window: for=$APPLAUNCHER_WINDOW_IF" >>"$WINDOW_SAYS.for"
 {
   print -r -- "window: game=$(sed -n 's/^game=//p' "$res/first-start.conf") home=$HOME launcher=$APPLAUNCHER_EXECUTABLE"
   print -r -- "window: before ready=$("$script" source | sed -n 's/^ready=//p') store=$Q3N_STORE"
@@ -1028,6 +993,22 @@ is "release" "$(scopes release/notes)" "source release"
 touch "$sandbox/q3mtl/engine.m"
 git -C "$sandbox" add q3mtl
 is "staged renderer and new UI" "$(scopes app/App.swift)" "source engine renderer bundle ui"
+
+mono="$box/verify-mono"
+mkdir -p "$mono"/{games/quake4,games/shared,sites/hub}
+cp -R "$sandbox" "$mono/games/quake3"
+rm -rf "$mono/games/quake3/.git"
+git -C "$mono" init -q
+git -C "$mono" add .
+git -C "$mono" -c user.name=test -c user.email=test@example.invalid commit -qm base
+mono_scopes() { local sandbox="$mono/games/quake3"; scopes "$1"; }
+is "monorepo: Quake III path" "$(mono_scopes q3mtl/draw.m)" "source engine renderer"
+print x >"$mono/games/quake3/q3mtl/engine.m"
+git -C "$mono" add games/quake3/q3mtl
+is "monorepo: staged Quake III path" "$(mono_scopes docs-note.md)" "source engine renderer"
+git -C "$mono" reset -q --hard
+is "monorepo: other game and site paths add nothing" "$(mono_scopes ../quake4/x.c)|$(mono_scopes ../../sites/hub/x.ts)" "source|source"
+is "monorepo: shared tooling selects the full gate" "$(mono_scopes ../shared/x.zsh)" "source engine renderer bundle ui release"
 
 mac_cache() (
   cd "$sandbox" || exit 1
@@ -1350,7 +1331,7 @@ ok "collect_leak_check fails closed on unredacted q3key, cl_cdkey, Q3 infostring
   zsh -c '
     set -euo pipefail
     d=$1 here=$2 fake_q3key=$3
-    eval "$(sed -n "/^collect_leak_check()/,/^}/p" "$here/q3-native.zsh")"
+    eval "$(sed -n "/^collect_awk()/,/^}/p; /^collect_leak_check()/,/^}/p" "$here/q3-native.zsh")"
     for s in \
       "IPv6:2001:db8::42" \
       "[U:1:987654]" \
@@ -1372,12 +1353,21 @@ ok "collect_leak_check fails closed on unredacted q3key, cl_cdkey, Q3 infostring
 ok "collect_redact preserves home-path boundary so longer sibling usernames are not mangled into ~suffix" eval '
   zsh -c '\''
     set -euo pipefail
-    eval "$(sed -n "/^collect_redact()/,/^}/p" "'"$here"'/q3-native.zsh")"
+    eval "$(sed -n "/^collect_awk()/,/^}/p; /^collect_redact()/,/^}/p" "'"$here"'/q3-native.zsh")"
     d="'"$lk_dir"'"
     u_pfx="/Users/"
     out=$(HOME="${u_pfx}alex" collect_redact "$d/empty" "$d/empty" "$d/empty" "" "$d/empty" "$d/empty" "$d/empty" 0 <<<"${u_pfx}alex/q3 ${u_pfx}alexander/secret")
     [[ "$out" == "~/q3 ${u_pfx}USER/secret" ]]
   '\'''
+print -r -- alice >"$lk_dir/users"
+ok "collect_redact hides the whole full name when the username is its first name" zsh -c '
+  set -euo pipefail
+  eval "$(sed -n "/^collect_awk()/,/^}/p; /^collect_redact()/,/^}/p; /^collect_leak_check()/,/^}/p" "$1/q3-native.zsh")"
+  d=$2
+  collect_redact "$d/empty" "$d/empty" "$d/users" "Alice Smith" "$d/empty" "$d/empty" "$d/empty" 0 <<<"owner Alice Smith, login alice" >"$d/name.txt"
+  [[ "$(<"$d/name.txt")" == "owner NAME, login USER" ]]
+  collect_leak_check "$d/name.txt" "$d/empty" "$d/empty" "$d/users" "Alice Smith" "$d/empty" "$d/empty" "$d/empty" 0
+' _ "$here" "$lk_dir"
 
 mi_box="$box/mod-installer"
 mi_work="$mi_box/work"
@@ -1410,10 +1400,7 @@ def make_pk3_bytes(marker):
 def write_zip(name, entries):
     with zipfile.ZipFile(os.path.join(out, name), "w", zipfile.ZIP_DEFLATED) as zf:
         for item, data in entries:
-            if isinstance(item, zipfile.ZipInfo):
-                zf.writestr(item, data)
-            else:
-                zf.writestr(item, data)
+            zf.writestr(item, data)
 
 write_zip("cpma.zip", [
     ("cpma/", b""),

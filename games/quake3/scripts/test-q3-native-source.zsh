@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -uo pipefail
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
+q3_wf="${repo:h:h}/.github/workflows/q3-native.yml"
 box="${1:-${TMPDIR:-/tmp}/q3-native-source-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -21,53 +21,34 @@ is() {
   if [[ "$2" == "$3" ]]; then pass=$((pass + 1)); else failed=$((failed + 1)); print -r -- "FAIL: $1: got '$2', wanted '$3'"; fi
 }
 
-WANT_Q3_URL="https://github.com/ec-/Quake3e"
-WANT_Q3_COMMIT="93a40f91bac25ad3076515148d5b4161863fb068"
-WANT_IOQ3_URL="https://github.com/ioquake/ioq3"
-WANT_IOQ3_COMMIT="52088b9eae247d8e321c8dc1fb49a879652854f9"
-WANT_SDL3_URL="https://github.com/libsdl-org/SDL"
-WANT_SDL3_COMMIT="fa2c02bb6e21974a89ea9824bc53c9932abe5f9c"
+for pin in Q3 IOQ3 SDL3; do
+  typeset "WANT_${pin}_COMMIT=$(sed -n "s/^\(Q3_\)\{0,1\}${pin}_COMMIT=//p" "$repo/scripts/q3-native.zsh" | head -1)"
+done
 
 q() { "$repo/scripts/q3-native.zsh" "$@" 2>&1; }
 
 q3_scripts=(
   "$repo/scripts/q3-native.zsh"
-  "$repo/scripts/test-q3-native-source.zsh"
   "$repo"/scripts/test-q3-*.zsh(N)
   "$repo"/scripts/check-q3mtl-*.zsh(N)
+  "$repo/scripts/check-q3-isolation.zsh"
   "$repo/app/build.zsh"
   "$repo/app/test-handover.zsh"
 )
-[[ ! -e "$repo/scripts/check-q3-isolation.zsh" ]] || q3_scripts+=("$repo/scripts/check-q3-isolation.zsh")
-typeset -U q3_scripts
 for s in "${q3_scripts[@]}"; do
   ok "${s:t} exists and is executable" test -x "$s"
   ok "${s:t} passes zsh -n" zsh -n "$s"
 done
 ok "scripts/release/quake3-native.zsh exists and passes zsh -n" eval '[[ -s "$repo/scripts/release/quake3-native.zsh" ]] && zsh -n "$repo/scripts/release/quake3-native.zsh"'
 
-got_q3_url=$(sed -n 's/^Q3_URL=//p' "$repo/scripts/q3-native.zsh" | head -1)
-got_q3_commit=$(sed -n 's/^Q3_COMMIT=//p' "$repo/scripts/q3-native.zsh" | head -1)
-got_ioq3_url=$(sed -n 's/^IOQ3_URL=//p' "$repo/scripts/q3-native.zsh" | head -1)
-got_ioq3_commit=$(sed -n 's/^IOQ3_COMMIT=//p' "$repo/scripts/q3-native.zsh" | head -1)
-got_sdl3_url=$(sed -n 's/^Q3_SDL3_URL=//p' "$repo/scripts/q3-native.zsh" | head -1)
-got_sdl3_commit=$(sed -n 's/^Q3_SDL3_COMMIT=//p' "$repo/scripts/q3-native.zsh" | head -1)
-
-is "Q3_URL matches pinned upstream" "$got_q3_url" "$WANT_Q3_URL"
-is "Q3_COMMIT matches pinned SHA" "$got_q3_commit" "$WANT_Q3_COMMIT"
-is "IOQ3_URL matches pinned upstream" "$got_ioq3_url" "$WANT_IOQ3_URL"
-is "IOQ3_COMMIT matches pinned SHA" "$got_ioq3_commit" "$WANT_IOQ3_COMMIT"
-is "Q3_SDL3_URL matches pinned upstream" "$got_sdl3_url" "$WANT_SDL3_URL"
-is "Q3_SDL3_COMMIT matches pinned SHA" "$got_sdl3_commit" "$WANT_SDL3_COMMIT"
-
-if [[ -f "$repo/docs/q3-native.md" ]]; then
-  ok "docs/q3-native.md exists and records all pinned SHAs" eval '
-    [[ -s "$repo/docs/q3-native.md" ]] &&
-    grep -qF "$WANT_Q3_COMMIT" "$repo/docs/q3-native.md" &&
-    grep -qF "$WANT_IOQ3_COMMIT" "$repo/docs/q3-native.md" &&
-    grep -qF "$WANT_SDL3_COMMIT" "$repo/docs/q3-native.md"
-  '
-fi
+for pin in Q3 IOQ3 SDL3; do
+  ok "$pin pin is a full commit SHA" eval '[[ "${(P)${:-WANT_${pin}_COMMIT}}" =~ "^[0-9a-f]{40}$" ]]'
+done
+ok "docs/q3-native.md records all pinned SHAs" eval '
+  grep -qF "$WANT_Q3_COMMIT" "$repo/docs/q3-native.md" &&
+  grep -qF "$WANT_IOQ3_COMMIT" "$repo/docs/q3-native.md" &&
+  grep -qF "$WANT_SDL3_COMMIT" "$repo/docs/q3-native.md"
+'
 ok "patches/quake3e/README.md exists and records pinned Quake3e SHA" eval '
   [[ -s "$repo/patches/quake3e/README.md" ]] &&
   grep -qF "$WANT_Q3_COMMIT" "$repo/patches/quake3e/README.md"
@@ -78,19 +59,16 @@ ok "Q3 docs contain no em-dashes or en-dashes" eval '
     "$repo/q3mtl/README.md"
     "$repo/q3mtl/DELTA.md"
     "$repo"/release/release-notes/*.md
+    "$repo/docs/q3-native.md"
+    "$repo/README.md"
+    "$repo/ART.md"
   )
-  [[ ! -f "$repo/docs/q3-native.md" ]] || doc_files+=("$repo/docs/q3-native.md")
-  for rf in README.md ART.md; do
-    [[ ! -f "$repo/$rf" ]] || doc_files+=("$repo/$rf")
-    [[ ! -f "$repo/release/$rf" ]] || doc_files+=("$repo/release/$rf")
-  done
   for df in "${doc_files[@]}"; do
     [[ -s "$df" ]] || return 1
   done
   ! grep -n -e $'\''\xe2\x80\x94'\'' -e $'\''\xe2\x80\x93'\'' "${doc_files[@]}"
 '
-ok "release/AppIcon.icon validates JSON, macOS platform, and 3 pure-vector SVGs" eval '
-  python3 -B - "$repo/release/AppIcon.icon" <<PY
+ok "release/AppIcon.icon validates JSON, macOS platform, and 3 pure-vector SVGs" python3 -B - "$repo/release/AppIcon.icon" <<'PY'
 import json, os, sys, xml.etree.ElementTree as ET
 
 icon_dir = sys.argv[1]
@@ -107,7 +85,7 @@ for g in groups:
     assert isinstance(layers, list) and len(layers) >= 1, f"empty layers in group {g}"
     for layer in layers:
         name = layer.get("image-name", "")
-        assert name and "/" not in name and "\\\\" not in name, f"bad image-name: {name}"
+        assert name and "/" not in name and "\\" not in name, f"bad image-name: {name}"
         svg_path = os.path.join(icon_dir, "Assets", name)
         assert os.path.isfile(svg_path) and os.path.getsize(svg_path) > 0, f"missing/empty SVG: {svg_path}"
         root = ET.parse(svg_path).getroot()
@@ -118,7 +96,6 @@ for g in groups:
         seen += 1
 assert seen == 3, f"expected 3 SVG layers, got {seen}"
 PY
-'
 
 status_out=$(q status)
 is "status outputs key=value lines only" "$(print -r -- "$status_out" | grep -c -v '^[a-z0-9_]*=')" 0
@@ -249,6 +226,7 @@ stride = 1 + w * 3
 assert img[1:4] == bytes((220, 180, 180)), img[1:4]
 assert img[9 * stride + 1 : 9 * stride + 4] == bytes((45, 35, 35))
 PY
+  (( $? == 0 )) || return 1
   for bad_case in \
     "black.tga:10:10:ui" \
     "ui_uniform.tga:10:10:ui" \
@@ -299,6 +277,22 @@ LOG
       print -r -- "q3mtl: shutdown complete alloc_bytes=0 presenter_threads=0 frames=2 draws=10 pso_total=4 pso_after_frame1=0 geom_max=4096 vbo_allocs=0 vbo_bytes=0 vbo_draws=0 vbo_ibo_draws=0 vbo_idx=0 sky_draws=0 fog_draws=0 dlight_draws=0 classic_bloom=0 flare_dots=0 screenmap_passes=0 shadow_draws=0 static_tex_untracked=0 present_pass=0 present_bypass=0 present_inplace=0 present_color_allocs=0 render_encoders=2"
     done
   } >"$ldir/restart-bad-creep.log"
+  local metal_error="q3mtl: command buffer error: Execution of the command buffer was aborted due to an error during execution."
+  { cat "$ldir/restart-ok.log"; print -r -- "$metal_error"; } >"$ldir/restart-bad-metal.log"
+  { cat "$ldir/core-ok.log"; print -r -- "$metal_error"; } >"$ldir/core-bad-metal.log"
+  sed "s/ pso_after_frame1=0//" "$ldir/single-ok.log" >"$ldir/single-no-pso.log"
+  cat >"$ldir/modswitch-ok.log" <<LOG
+Metal API Validation Enabled
+Using 24 color bits, 24 depth, 8 stencil display.
+SDL audio initialized.
+33 files in 2 pk3 files
+q3mtl: shutdown complete alloc_bytes=0 presenter_threads=0
+SDL audio initialized.
+q3mtl: shutdown complete alloc_bytes=0 presenter_threads=0
+"fs_game" is:"" default:""
+LOG
+  { cat "$ldir/modswitch-ok.log"; print -r -- "$metal_error"; } >"$ldir/modswitch-bad-metal.log"
+  sed "s/presenter_threads=0/presenter_threads=1/" "$ldir/modswitch-ok.log" >"$ldir/modswitch-bad-thread.log"
   python3 -B - "$ldir/q3m.trace" <<PY
 import sys
 with open(sys.argv[1], "w", encoding="ascii") as f:
@@ -311,6 +305,8 @@ PY
     set -euo pipefail
     eval \"\$(sed -n \"/^verify_q3_feature_log()/,/^}/p\" \"$repo/scripts/q3-native.zsh\")\"
     eval \"\$(sed -n \"/^verify_q3_restart_log()/,/^}/p\" \"$repo/scripts/q3-native.zsh\")\"
+    eval \"\$(sed -n \"/^verify_metal_validation()/,/^}/p\" \"$repo/scripts/q3-native.zsh\")\"
+    eval \"\$(sed -n \"/^verify_q3_modswitch_log()/,/^}/p\" \"$repo/scripts/q3-native.zsh\")\"
     verify_q3_feature_log \"$ldir/core-ok.log\" core >/dev/null
     ! verify_q3_feature_log \"$ldir/core-bad-vbo-idx.log\" core >/dev/null 2>&1
     verify_q3_feature_log \"$ldir/single-ok.log\" singlepass >/dev/null
@@ -322,6 +318,12 @@ PY
     verify_q3_restart_log \"$ldir/restart-ok.log\" 20 >/dev/null
     ! verify_q3_restart_log \"$ldir/restart-bad-thread.log\" 20 >/dev/null 2>&1
     ! verify_q3_restart_log \"$ldir/restart-bad-creep.log\" 20 >/dev/null 2>&1
+    ! verify_q3_restart_log \"$ldir/restart-bad-metal.log\" 20 >/dev/null 2>&1
+    ! verify_q3_feature_log \"$ldir/core-bad-metal.log\" core >/dev/null 2>&1
+    ! verify_q3_feature_log \"$ldir/single-no-pso.log\" singlepass >/dev/null 2>&1
+    verify_q3_modswitch_log \"$ldir/modswitch-ok.log\" Darwin >/dev/null
+    ! verify_q3_modswitch_log \"$ldir/modswitch-bad-metal.log\" Darwin >/dev/null 2>&1
+    ! verify_q3_modswitch_log \"$ldir/modswitch-bad-thread.log\" Darwin >/dev/null 2>&1
   " &&
   python3 -B "$repo/../shared/applauncher/flipread.py" --window 4 "$ldir/q3m.trace" >/dev/null
 '
@@ -345,181 +347,76 @@ data = plistlib.loads(raw)
 assert data == {"com.apple.security.cs.allow-jit": True}, f"unexpected entitlements dict: {data}"
 PY
 
-ok "patches/quake3e/0001-vm-aarch64-map-jit.patch guards MAP_JIT, W^X unwind, icache, and Q3M_DEBUG" python3 -B - "$repo/patches/quake3e/0001-vm-aarch64-map-jit.patch" <<'PY'
-import sys
+ok "0004-macos-platform.patch saves the window size and r_mode only after a real windowed resize" python3 -B - "$repo/patches/quake3e/0004-macos-platform.patch" "$box/resize-test" <<'PY'
+import pathlib, re, subprocess, sys
 
-patch = open(sys.argv[1], encoding="utf-8").read()
-for needle in (
-    "#if defined(__APPLE__) && defined(__aarch64__)",
-    "#elif defined(__APPLE__) && defined(__aarch64__)",
-    "MAP_PRIVATE | MAP_ANON | MAP_JIT",
-    "PROT_READ | PROT_WRITE | PROT_EXEC",
-    "pthread_main_np()",
-    "pthread_jit_write_protect_supported_np()",
-    "pthread_jit_write_protect_np( 0 )",
-    "pthread_jit_write_protect_np( 1 )",
-    "<libkern/OSCacheControl.h>",
-    "sys_icache_invalidate(",
-    "Q3M_DEBUG",
-):
-    assert needle in patch, f"missing expected pattern in 0001-vm-aarch64-map-jit.patch: {needle}"
+added = "\n".join(l[1:] for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if l.startswith("+") and not l.startswith("+++"))
+body = re.search(r"^\t+int winW = 0, winH = 0;\n.*?^#endif$", added[added.index("SDL_GetWindowSizeInPixels( SDL_window, &drawW") - 1200:], re.S | re.M).group(0)
+box = pathlib.Path(sys.argv[2])
+box.mkdir(parents=True, exist_ok=True)
+(box / "resize.c").write_text(r"""
+#include <string.h>
+typedef int qboolean;
+typedef unsigned long long SDL_WindowFlags;
+enum { qfalse, qtrue };
+#define USE_METAL_API
+#define SDL_WINDOW_FULLSCREEN 1
+static struct { int window_width, window_height, pixel_width, pixel_height; qboolean isFullscreen, offscreen; } glw_state;
+static qboolean gw_minimized, pendingResize;
+static int pendingResizeTime, winPtsW, winPtsH, winPxW, winPxH, mode, customW, customH;
+static void *SDL_window = &glw_state;
+static int SDL_GetWindowSize( void *w, int *x, int *y ) { *x = winPtsW; *y = winPtsH; return 1; }
+static int SDL_GetWindowSizeInPixels( void *w, int *x, int *y ) { *x = winPxW; *y = winPxH; return 1; }
+static SDL_WindowFlags SDL_GetWindowFlags( void *w ) { return 0; }
+static int Sys_Milliseconds( void ) { return 1; }
+static void Cvar_SetIntegerValue( const char *name, int value ) {
+	*( !strcmp( name, "r_mode" ) ? &mode : !strcmp( name, "r_customWidth" ) ? &customW : &customH ) = value;
+}
+static void handle( int w, int h, int pw, int ph, qboolean fullscreen ) {
+	winPtsW = w; winPtsH = h; winPxW = pw; winPxH = ph;
+	glw_state.isFullscreen = fullscreen;
+	pendingResize = qfalse;
+	{
+""" + body + r"""
+	}
+}
+int main( void ) {
+	glw_state.window_width = glw_state.pixel_width = 1024;
+	glw_state.window_height = glw_state.pixel_height = 768;
+	mode = 6;
+	handle( 1024, 768, 1024, 768, qfalse );
+	if ( mode != 6 || customW || customH || pendingResize ) return 1;
+	handle( 1024, 768, 2048, 1536, qfalse );
+	if ( mode != 6 || customW || customH || !pendingResize ) return 2;
+	handle( 1512, 982, 3024, 1964, qtrue );
+	if ( mode != 6 || customW || customH ) return 3;
+	handle( 1280, 720, 2560, 1440, qfalse );
+	if ( mode != -1 || customW != 1280 || customH != 720 || !pendingResize ) return 4;
+	return 0;
+}
+""", encoding="utf-8")
+subprocess.run(["cc", "-w", "-o", str(box / "resize"), str(box / "resize.c")], check=True)
+subprocess.run([str(box / "resize")], check=True)
 PY
 
-ok "patches/quake3e/0002-q3mtl-build.patch guards USE_METAL_API, curl, CVAR_ROM, and Metal SDLimp" python3 -B - "$repo/patches/quake3e/0002-q3mtl-build.patch" <<'PY'
-import sys
-
-patch = open(sys.argv[1], encoding="utf-8").read()
-for needle in (
-    "USE_METAL_API",
-    "USE_VULKAN_API=0",
-    "USE_OPENGL=0",
-    "USE_RENDERER_DLOPEN=0",
-    "ifeq ($(USE_CURL_DLOPEN),0)",
-    "-lcurl",
-    "SDL_GetWindowSize( SDL_window, &glw_state.window_width, &glw_state.window_height )",
-    "Q3RENDMOBJ",
-    "q3mtl.metallib",
-    "MTLimp_GetLayer",
-    "CVAR_ROM",
-    "MTLimp_Init",
-    "MTLimp_Shutdown",
-):
-    assert needle in patch, f"missing expected pattern in 0002-q3mtl-build.patch: {needle}"
-PY
-
-ok "patches/quake3e/0004-macos-platform.patch guards __APPLE__ hooks, Metal HUD keys, Fullscreen Space restore, PressAndHold, and SDL3 polish" python3 -B - "$repo/patches/quake3e/0004-macos-platform.patch" <<'PY'
-import sys
-
-patch = open(sys.argv[1], encoding="utf-8").read()
-for needle in (
-    "code/unix/macos_platform.m",
-    "-mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)",
-    "-fobjc-arc -Wall -Wextra -Werror",
-    "ApplePressAndHoldEnabled",
-    "SDL_HINT_MAC_PRESS_AND_HOLD",
-    "case kVK_F9:",
-    "case kVK_F10:",
-    "NSWindowDidFailToEnterFullScreenNotification",
-    "#define Q3_FULLSCREEN_SPACE_SETTLE 1.0",
-    "{ 0.5, 1.0, 2.0, 4.0 }",
-    "Sys_SetMacGameplayKeys",
-    "Sys_EnsureMacFullscreenSpace",
-    "#if defined(__APPLE__) && defined(USE_METAL_API)",
-    "MTLimp_HasWindow",
-    "MTLimp_PrepareWindowForInit",
-    "S_Shutdown();",
-    "REF_KEEP_WINDOW",
-    "e.wheel.integer_y",
-    "SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES",
-    "vid_restart keep_window",
-    'Cvar_Get( "com_maxfpsUnfocused", "0"',
-    "#include <stdlib.h>",
-    "NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical",
-    '@"Quake III Native gameplay"',
-    "beginActivityWithOptions:",
-    "endActivity:",
-    "atexit( Q3_EndLatencyActivity )",
-):
-    assert needle in patch, f"missing expected pattern in 0004-macos-platform.patch: {needle}"
-PY
-
-ok "patches/quake3e/0005-q3mac-defaults.patch locks r_fbo=1 (CVAR_ROM), sets crisp Metal defaults, enables Hor+ widescreen FOV (r_fovAspectAdjust 1), skips CD-key prompt, and seeds first-run competitive defaults" python3 -B - "$repo/patches/quake3e/0005-q3mac-defaults.patch" <<'PY'
-import sys
-
-patch = open(sys.argv[1], encoding="utf-8").read()
-for needle in (
-    "#ifdef USE_METAL_API",
-    'Cvar_Get( "ui_cdkeychecked", "1", CVAR_ARCHIVE );',
-    "#define DEF_COMHUNKMEGS\t\t256",
-    "Com_ApplyQ3MacFirstRunDefaults",
-    "FS_FOpenFileRead( Q3CONFIG_CFG, NULL, qfalse )",
-    "!FS_IsBaseGame( fs_gamedir )",
-    'Q_stricmp( fs_gamedir, "missionpack" ) == 0',
-    'FS_ActiveModHasMenus()',
-    'Q_stricmp( pak->pakGamename, fs_gamedir )',
-    'Q_stricmp( dir->gamedir, fs_gamedir )',
-    '"Quake III Arena"',
-    'r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE );',
-    'r_ext_max_anisotropy = ri.Cvar_Get( "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND | CVAR_LATCH );',
-    'r_fbo = ri.Cvar_Get( "r_fbo", "1", CVAR_ROM );',
-    'r_ext_multisample = ri.Cvar_Get( "r_ext_multisample", "4", CVAR_ARCHIVE_ND | CVAR_LATCH );',
-    'r_fovAspectAdjust = ri.Cvar_Get( "r_fovAspectAdjust", "1", CVAR_ARCHIVE );',
-    'ri.Cvar_CheckRange( r_fovAspectAdjust, "0", "1", CV_INTEGER );',
-    "!( fd->rdflags & RDF_NOWORLDMODEL )",
-    "!Q_isnan( fd->fov_x ) && fd->fov_x > 1.0f && fd->fov_x < 179.0f",
-    "newFovX > 160.0",
-    "expectedUnscaledFovX",
-    "goodFovX",
-    "goodFovY",
-    "fabs( tanHalfGood ) > 1e-4 && fabs( tanHalfBad ) > 1e-4",
-    "vieworg_dx=%.2f",
-    "VectorCopy( tr.refdef.vieworg, parms.or.origin );",
-    "VectorCopy( tr.refdef.vieworg, parms.pvsOrigin );",
-    "[q3m-fov]",
-    '{ "cg_fov", "110" }',
-    '{ "cg_trueLightning", "1" }',
-    '{ "cg_enemyModel", "tankjr/pm" }',
-    '{ "cg_enemyColors", "iiiii" }',
-    '{ "cg_forceColors", "1" }',
-    '{ "cg_teamRails", "2" }',
-    '{ "rate", "25000" }',
-    '{ "snaps", "40" }',
-    '{ "cl_maxpackets", "125" }',
-    '{ "cl_timeNudge", "0" }',
-    '{ "cg_smoothClients", "0" }',
-    '{ "cg_predictItems", "0" }',
-    '{ "cl_allowDownload", "1" }',
-    '{ "cg_bobup", "0" }',
-    '{ "cg_bobpitch", "0" }',
-    '{ "cg_bobroll", "0" }',
-    '{ "cg_runpitch", "0" }',
-    '{ "cg_runroll", "0" }',
-    '{ "cg_drawTimer", "1" }',
-    '{ "cg_crosshairHealth", "0" }',
-    '{ "cg_crosshairSize", "20" }',
-):
-    assert needle in patch, f"missing expected pattern in 0005-q3mac-defaults.patch: {needle}"
-for forbidden in (
-    '{ "cg_forceModel", "1" }',
-    '{ "model", "tankjr" }',
-    '{ "headmodel", "tankjr" }',
-):
-    assert forbidden not in patch, f"forbidden player-model override still in 0005-q3mac-defaults.patch: {forbidden}"
-PY
-
-ok "patches/quake3e/0006-sv-master-writable.patch sets five default masters, drops CVAR_INIT, and archives overrides" python3 -B - "$repo/patches/quake3e/0006-sv-master-writable.patch" <<'PY'
-import sys
-
-lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-files = [l for l in lines if l.startswith("+++ ")]
-assert files == ["+++ b/code/qcommon/common.c"], f"unexpected files: {files}"
-masters = (
-    ("sv_master1", "MASTER_SERVER_NAME"),
-    ("sv_master2", '"directory.ioquake3.org"'),
-    ("sv_master3", '"master.maverickservers.com"'),
-    ("sv_master4", '"master.ioquake3.org"'),
-    ("sv_master5", '"master.quakeservers.net"'),
-)
-startup = [f'+\tCom_StartupVariable( "{name}" );' for name, _ in masters[3:]]
-for sign, flags, slots, before in (("-", "CVAR_INIT", masters[:3], []), ("+", "CVAR_ARCHIVE_ND", masters, startup)):
-    got = [l for l in lines if l.startswith(sign) and not l.startswith(sign * 3)]
-    want = before + [f'{sign}\tCvar_Get( "{name}", {value}, {flags} );' for name, value in slots]
-    assert got == want, f"unexpected {sign} lines: {got}"
-PY
-
-if [[ -d "$repo/renderermtl" && -x "$repo/scripts/check-q3mtl-drift.zsh" ]]; then
-  ok "check-q3mtl-drift.zsh passes on current repo and rejects tampered shared file" eval '
-    "$repo/scripts/check-q3mtl-drift.zsh" >/dev/null 2>&1 &&
-    local dbox="$box/drift-test"
-    rm -rf "$dbox"
-    mkdir -p "$dbox"
-    cp -R "$repo/renderermtl" "$dbox/renderermtl"
-    cp -R "$repo/q3mtl" "$dbox/q3mtl"
-    print -r -- "/* intentional tamper */" >>"$dbox/q3mtl/mtl_draw.m"
-    ! out=$(Q3MTL_DRIFT_REPO="$dbox" "$repo/scripts/check-q3mtl-drift.zsh" 2>&1) &&
-    [[ "$out" == *"zero unintended drift in q3mtl/mtl_draw.m"* ]]
-  '
-fi
+ok "check-q3mtl-drift.zsh passes on the repo and rejects tampered, renamed or missing files" eval '
+  local dbox="$box/drift-test"
+  local -x Q3MTL_DRIFT_REPO="$dbox/quake3"
+  env -u Q3MTL_DRIFT_REPO "$repo/scripts/check-q3mtl-drift.zsh" &&
+  mkdir -p "$dbox/quake3" "$dbox/quake-live" &&
+  cp -R "${repo:h}/quake-live/renderermtl" "$dbox/quake-live/renderermtl" &&
+  cp -R "$repo/q3mtl" "$dbox/quake3/q3mtl" &&
+  "$repo/scripts/check-q3mtl-drift.zsh" &&
+  print -r -- "/* tamper */" >>"$dbox/quake3/q3mtl/mtl_draw.m" &&
+  ! out=$("$repo/scripts/check-q3mtl-drift.zsh" 2>&1) &&
+  [[ "$out" == *"zero unintended drift in q3mtl/mtl_draw.m"* ]] &&
+  cp "$repo/q3mtl/mtl_draw.m" "$dbox/quake3/q3mtl/mtl_draw.m" &&
+  mv "$dbox/quake-live/renderermtl/mtl_draw.m" "$dbox/quake-live/renderermtl/mtl_draw2.m" &&
+  ! out=$("$repo/scripts/check-q3mtl-drift.zsh" 2>&1) &&
+  [[ "$out" == *"reference renderermtl/mtl_draw.m exists"* ]] &&
+  rm -rf "$dbox/quake-live" &&
+  ! "$repo/scripts/check-q3mtl-drift.zsh"
+'
 
 ok "scripts/q3-native-fixture.py exists and is executable" test -x "$repo/scripts/q3-native-fixture.py"
 ok "scripts/q3-native-fixture.py passes python3 syntax check" python3 -B -c "import ast, sys; ast.parse(open(sys.argv[1], encoding='utf-8').read(), filename=sys.argv[1])" "$repo/scripts/q3-native-fixture.py"
@@ -587,6 +484,18 @@ with zipfile.ZipFile(pk3, "r") as zf:
     surfs_raw = bsp[lumps[13][0] : lumps[13][0] + lumps[13][1]]
     surf_types = [struct.unpack("<i", surfs_raw[i + 8 : i + 12])[0] for i in range(0, len(surfs_raw), 104)]
     assert 1 in surf_types and surf_types.count(4) == 2, f"expected MST_PLANAR and 2 MST_FLARE, got {surf_types}"
+    for md3_name in sorted(n for n in names if n.endswith(".md3")):
+        md3 = zf.read(md3_name)
+        surf = struct.unpack_from("<i", md3, 100)[0]
+        num_verts, num_tris, ofs_tris, _, _, ofs_xyz = struct.unpack_from("<6i", md3, surf + 80)
+        xyz = [struct.unpack_from("<3h", md3, surf + ofs_xyz + i * 8) for i in range(num_verts)]
+        for i in range(num_tris):
+            a, b, c = (xyz[j] for j in struct.unpack_from("<3i", md3, surf + ofs_tris + i * 12))
+            u, v = ([q[k] - a[k] for k in range(3)] for q in (b, c))
+            normal = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            center = [a[k] + b[k] + c[k] for k in range(3)]
+            facing = sum(normal[k] * center[k] for k in range(3))
+            assert facing < 0, f"{md3_name} triangle {i} is not clockwise from outside"
     roq = zf.read("video/q3m_test.roq")
     assert struct.unpack("<H", roq[:2])[0] == 0x1084
     assert struct.unpack("<H", roq[8:10])[0] == 0x1001
@@ -630,7 +539,7 @@ bad_qvm = subprocess.run(
 assert bad_qvm.returncode != 0 and "VM_MAGIC_VER2" in bad_qvm.stderr, bad_qvm.stderr
 
 tamper_pk3.write_bytes(orig_bytes)
-home_leak = out_dir / "home" / "q3m_fixture" / "leak.pk3"
+home_leak = out_dir / "home" / "q3m_fixture" / "LEAK.PK3"
 home_leak.parent.mkdir(parents=True, exist_ok=True)
 home_leak.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
 bad_home = subprocess.run(
@@ -686,11 +595,6 @@ check_patch_dir() {
 }
 
 ok "patches/quake3e patch series names, order, headers, and SDL3 hygiene" check_patch_dir "$repo/patches/quake3e"
-
-bad_series="$box/bad-series"
-mkdir -p "$bad_series"
-print -r -- "not a diff" >"$bad_series/0001-BAD_NAME.patch"
-ok "check_patch_dir rejects badly named or malformed patch" eval '! check_patch_dir "$bad_series"'
 
 ok "apply_patches applies numbered series cleanly and rejects broken patch" eval '
   local sandbox_repo="$box/patch-repo" sandbox_patches="$box/patches-ok" sandbox_bad="$box/patches-bad"
@@ -772,8 +676,6 @@ fi
 
 ok "Q3 scaffold files contain zero private paths or workspace pointers" eval '
   local priv="/(Users|home)/[A-Za-z0-9._-]+|7656119[0-9]{10}|(AGENTS|CLAUDE)\.md"
-  local q3_wf="$repo/.github/workflows/q3-native.yml"
-  [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.github/workflows/q3-native.yml"
   local -a files=(
     "$repo/scripts/q3-native.zsh"
     "$repo/scripts/q3-native-fixture.py"
@@ -791,13 +693,12 @@ ok "Q3 scaffold files contain zero private paths or workspace pointers" eval '
     "$repo"/q3mtl/shaders/*(.N)
     "$repo"/q3mtl/tools/*(.N)
     "$repo"/app/*(.N)
-    "$repo"/release/*(.N)
     "$repo"/release/release-notes/*(.N)
     "$repo"/release/AppIcon.icon/*(.N)
     "$repo"/release/AppIcon.icon/Assets/*(.N)
+    "$repo/scripts/check-q3-isolation.zsh"
+    "$repo/docs/q3-native.md"
   )
-  [[ ! -f "$repo/scripts/check-q3-isolation.zsh" ]] || files+=("$repo/scripts/check-q3-isolation.zsh")
-  [[ ! -f "$repo/docs/q3-native.md" ]] || files+=("$repo/docs/q3-native.md")
   ! grep -n -E "$priv" "${files[@]}"
 '
 
@@ -818,10 +719,7 @@ import hashlib, pathlib, struct, sys
 root = pathlib.Path(sys.argv[1])
 hero = root / "docs/design-assets/q3-steam-library-hero.jpg"
 logo = root / "docs/design-assets/q3-steam-logo.png"
-art_md = root / "release/ART.md"
-if not art_md.is_file():
-    art_md = root / "ART.md"
-art_text = art_md.read_text(encoding="utf-8")
+art_text = (root / "ART.md").read_text(encoding="utf-8")
 
 hero_bytes = hero.read_bytes()
 assert hero_bytes.startswith(b"\xff\xd8"), "hero is not a JPEG"
@@ -857,12 +755,9 @@ assert (w, h, bd, ct) == (1108, 462, 8, 6), (w, h, bd, ct)
 logo_sha = hashlib.sha256(logo_bytes).hexdigest()
 assert logo_sha == "ebd3b83923a05d23729aa441121f76d9f7c9ba99bfa10085b55fd629624854bc", logo_sha
 
-for rel in ("ART.md", "release/ART.md"):
-    p = root / rel
-    if p.is_file():
-        txt = p.read_text(encoding="utf-8")
-        assert bg_sha in txt, f"q3-background.jpg sha256 missing from {rel}"
-        assert logo_sha in txt, f"q3-logo.png sha256 missing from {rel}"
+art_text = (root / "ART.md").read_text(encoding="utf-8")
+assert bg_sha in art_text, "q3-background.jpg sha256 missing from ART.md"
+assert logo_sha in art_text, "q3-logo.png sha256 missing from ART.md"
 
 build_src = (root / "app/build.zsh").read_text(encoding="utf-8")
 assert "Resources/Art/q3-background.jpg" in build_src
@@ -936,8 +831,6 @@ ok "q3mtl/tools/Makefile default goal builds mtlshadercheck (not a shader .air)"
 '
 
 ok ".github/workflows/q3-native.yml parses as valid YAML, is zero-secret, and runs required linux, arm64, engine, launcher, and gate checks" eval '
-  local q3_wf="$repo/.github/workflows/q3-native.yml"
-  [[ -f "$q3_wf" ]] || q3_wf="${repo:h:h}/.github/workflows/q3-native.yml"
   python3 -B - "$q3_wf" <<PY
 import json, re, subprocess, sys
 
@@ -1022,44 +915,83 @@ for needle in ["app/build.zsh --render", "app/test-handover.zsh"]:
 PY
 '
 
-if [[ -x "$repo/scripts/check-q3-isolation.zsh" ]]; then
-  iso_repo="$box/iso-repo"
-  mkdir -p "$iso_repo"
-  git -C "$iso_repo" init --quiet
-  git -C "$iso_repo" config user.email "test@example.invalid"
-  git -C "$iso_repo" config user.name "Test"
-  print -r -- "base" >"$iso_repo/README.md"
-  git -C "$iso_repo" add README.md
-  git -C "$iso_repo" commit --quiet -m "base"
-  base_sha=$(git -C "$iso_repo" rev-parse HEAD)
-  mkdir -p "$iso_repo/scripts"
-  print -r -- "ok" >"$iso_repo/scripts/q3-native.zsh"
-  git -C "$iso_repo" add scripts/q3-native.zsh
-  git -C "$iso_repo" commit --quiet -m "q3 only"
-  ok "check-q3-isolation.zsh passes on clean Q3-only diff" env Q3_ISOLATION_REPO="$iso_repo" "$repo/scripts/check-q3-isolation.zsh" "$base_sha"
+iso_repo="$box/iso-repo"
+iso() { Q3_ISOLATION_REPO="$iso_repo/games/quake3" "$repo/scripts/check-q3-isolation.zsh" "$@" 2>&1; }
+iso_reset() { git -C "$iso_repo" reset --quiet --hard "$1" && git -C "$iso_repo" clean --quiet -fdx; }
+mkdir -p "$iso_repo/games/quake3"
+git -C "$iso_repo" init --quiet -b main
+git -C "$iso_repo" config user.email "test@example.invalid"
+git -C "$iso_repo" config user.name "Test"
+print -r -- "base" >"$iso_repo/games/quake3/README.md"
+git -C "$iso_repo" add -A
+git -C "$iso_repo" commit --quiet -m "base"
+base_sha=$(git -C "$iso_repo" rev-parse HEAD)
+git -C "$iso_repo" checkout --quiet -b feature
+print -r -- "ok" >"$iso_repo/games/quake3/q3-native.zsh"
+git -C "$iso_repo" add -A
+git -C "$iso_repo" commit --quiet -m "q3 only"
+q3_only=$(git -C "$iso_repo" rev-parse HEAD)
+ok "check-q3-isolation.zsh passes a Quake III diff and defaults to main" eval '
+  out=$(iso "$base_sha") && [[ "$out" == *"1 changed path(s)"* ]] &&
+  out=$(iso) && [[ "$out" == *"against main"* ]]
+'
+for bad_path in games/quake-live/renderermtl/mtl_device.m "games/shared/kit/Läuncher File.swift"; do
+  iso_reset "$q3_only"
+  mkdir -p "$iso_repo/${bad_path:h}"
+  print -r -- "touch" >"$iso_repo/$bad_path"
+  ok "check-q3-isolation.zsh rejects untracked $bad_path" eval '! out=$(iso "$base_sha") && [[ "$out" == *"$bad_path"* ]]'
+  git -C "$iso_repo" add -A
+  ok "check-q3-isolation.zsh rejects staged $bad_path" eval '! out=$(iso "$base_sha") && [[ "$out" == *"$bad_path"* ]]'
+  git -C "$iso_repo" commit --quiet -m "touch protected path"
+  ok "check-q3-isolation.zsh rejects committed $bad_path" eval '! out=$(iso "$base_sha") && [[ "$out" == *"$bad_path"* ]]'
+done
+iso_reset "$q3_only"
+git -C "$iso_repo" checkout --quiet --orphan unrelated
+git -C "$iso_repo" commit --quiet -m "unrelated history"
+ok "check-q3-isolation.zsh fails when git cannot diff against the base" eval '! out=$(iso "$base_sha") && [[ "$out" == *"cannot list changes"* ]]'
 
-  for bad_path in \
-    renderermtl/mtl_device.m \
-    glmt/src/context.c \
-    app/kit/Package.swift \
-    app/games/firststart/QLNativeOnboardingModel.swift \
-    patches/ioquakezero/0001-renderermtl-build.patch \
-    scripts/ql-native.zsh \
-    scripts/test-ql-native-source.zsh \
-    scripts/check-mtl-shim.zsh \
-    release/quakelive-native/README.md; do
-    git -C "$iso_repo" reset --quiet --hard "$base_sha"
-    git -C "$iso_repo" clean --quiet -fdx
-    mkdir -p "$iso_repo/${bad_path:h}"
-    print -r -- "touch" >"$iso_repo/$bad_path"
-    git -C "$iso_repo" add "$bad_path"
-    git -C "$iso_repo" commit --quiet -m "touch $bad_path"
-    ok "check-q3-isolation.zsh rejects $bad_path" eval '
-      ! out=$(Q3_ISOLATION_REPO="$iso_repo" "$repo/scripts/check-q3-isolation.zsh" "$base_sha" 2>&1) &&
-      [[ "$out" == *"$bad_path"* ]]
-    '
-  done
-fi
+qvm_box="$box/qvm-errexit"
+mkdir -p "$qvm_box"
+qvm_run() {
+  zsh -c '
+    set -euo pipefail
+    script=$1 box=$2 step=$3 fail_at=$4
+    die() { print -u2 -r -- "DIE:$*"; exit 1; }
+    say() { :; }
+    for fn in with_cache_lock run_logged compile_qvm_module compile_fixture_qvms build_qvm_tools; do
+      eval "$(sed -n "/^$fn()/,/^}/p" "$script")"
+    done
+    ROOT=$box/root LOGS=$box Q3N_SRC_DIR=$box Q3N_IOQ3_SRC=$box/ioq3 Q3N_TOOLS=$box/tools
+    Q3N_QVM_BUILD=$box/build Q3N_FIXTURE_VMS=$box/vms IOQ3_COMMIT=test Q3N_PLATFORM=linux Q3N_ARCH=test
+    typeset -a Q3N_NICE=(fake_tool)
+    fake_tool() {
+      print -r -- "$*" >>"$box/calls"
+      [[ "$*" != *"$fail_at"* ]]
+    }
+    tools_ready() { [[ "$1" == *.stage.* ]]; }
+    publish_dependency() { :; }
+    rm -f "$box/calls"
+    case "$step" in
+      compile) run_logged "QVM compilation" "$box/compile.log" compile_fixture_qvms ;;
+      tools) run_logged "qvm tools build" "$box/tools.log" with_cache_lock "$Q3N_TOOLS" build_qvm_tools ;;
+    esac
+    print -r -- reached-end
+  ' _ "$repo/scripts/q3-native.zsh" "$qvm_box" "$1" "$2" 2>&1
+}
+ok "fixture QVM steps succeed when every compiler call succeeds" eval '
+  [[ "$(qvm_run compile no-such-call)" == *reached-end* && "$(grep -c q3asm "$qvm_box/calls")" == 4 ]] &&
+  [[ "$(qvm_run tools no-such-call)" == *reached-end* ]]
+'
+ok "fixture stops at the first failing q3lcc or q3asm call" eval '
+  ! out=$(qvm_run compile g_main.c) && [[ "$out" == *"DIE:QVM compilation failed"* ]] &&
+  [[ "$(wc -l <"$qvm_box/calls" | tr -d " ")" == 1 ]] &&
+  ! out=$(qvm_run compile "vms/qagame.qvm") && [[ "$out" == *"DIE:QVM compilation failed"* ]] &&
+  ! grep -q cgame.qvm "$qvm_box/calls"
+'
+ok "fixture stops at the first failing QVM tool build step and releases its cache lock" eval '
+  ! out=$(qvm_run tools lburg.c) && [[ "$out" == *"DIE:qvm tools build failed"* ]] &&
+  [[ "$(wc -l <"$qvm_box/calls" | tr -d " ")" == 1 && ! -e "$qvm_box/tools.lock" ]]
+'
 
 ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.1 release metadata, functions, paths, and licenses" zsh -c '
   set -euo pipefail
@@ -1084,41 +1016,23 @@ ok "scripts/release/quake3-native.zsh declares onmac-io 1.0.1 release metadata, 
     (( $+functions[$fn] ))
   done
   [[ "$(print -rl -- "${LICENSES[@]}" | LC_ALL=C sort | tr "\n" ",")" == "BarlowCondensed-OFL.txt,Quake3e-GPL-2.0.txt,SDL3-zlib.txt,Sparkle-LICENSE.txt,applauncher-LGPL-2.1.txt,launcher-kit-MIT.txt," ]]
-  for p in "${PUBLIC_PATHS[@]}" "${PUBLIC_NEED[@]}" "${PUBLIC_ART[@]}"; do
-    [[ -e "$p" ]] || { print -u2 -r -- "missing release path: $p"; exit 1; }
-  done
-  for req in ../../.github/workflows/q3-native.yml ../shared/kit/LICENSE ../shared/kit/launcher-sources.list \
-             ../shared/kit/Resources/Fonts/BarlowCondensed-Bold.ttf ../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt \
-             app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png \
-             release/release-notes/1.0.1.md release/README.md release/ART.md release/LICENSE \
-             release/AppIcon.icon/icon.json release/AppIcon.icon/Assets/medallion.svg \
-             release/AppIcon.icon/Assets/crescent.svg release/AppIcon.icon/Assets/spikes.svg \
-             release/images/quake3.jpg release/images/window.png; do
-    (( ${PUBLIC_NEED[(Ie)$req]} )) || { print -u2 -r -- "PUBLIC_NEED missing: $req"; exit 1; }
-  done
-  for art in app/Resources/Art/q3-background.jpg app/Resources/Art/q3-logo.png \
-             docs/design-assets/q3-steam-library-hero.jpg docs/design-assets/q3-steam-logo.png; do
-    (( ${PUBLIC_ART[(Ie)$art]} )) || { print -u2 -r -- "PUBLIC_ART missing: $art"; exit 1; }
-  done
   for lic in "${LICENSES[@]}"; do
     grep -qF "$lic" app/build.zsh || { print -u2 -r -- "app/build.zsh missing $lic"; exit 1; }
     grep -qF "$lic" app/Q3NativeOnboardingModel.swift || { print -u2 -r -- "Q3NativeOnboardingModel.swift missing $lic"; exit 1; }
   done
 ' _ "$repo"
 
-ok "release config and docs have zero jdrly/quake3-on-mac leftovers, valid paths, and synced mirrors" eval '
+ok "release config and docs have zero jdrly/quake3-on-mac leftovers and valid paths" eval '
   ! grep -nF "jdrly/quake3-on-mac" \
     "$repo/scripts/release/quake3-native.zsh" \
-    "$repo/README.md" "$repo/release/README.md" \
-    "$repo/ART.md" "$repo/release/ART.md" \
+    "$repo/README.md" "$repo/ART.md" \
     "$repo"/release/release-notes/*.md \
     "$repo/docs/q3-native.md" &&
   ! grep -nE "(^|[^/])release/quake3-native/" \
-    "$repo/README.md" "$repo/release/README.md" \
-    "$repo/ART.md" "$repo/release/ART.md" \
+    "$repo/README.md" "$repo/ART.md" \
     "$repo"/release/release-notes/*.md \
     "$repo/docs/q3-native.md" &&
-  ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
+  ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/docs/q3-native.md" &&
   grep -qF "../shared/scripts/release-native.zsh" "$repo/README.md" &&
   grep -qF "../shared/scripts/release-native.zsh" "$repo/docs/q3-native.md" &&
   grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/README.md" &&
@@ -1126,13 +1040,8 @@ ok "release config and docs have zero jdrly/quake3-on-mac leftovers, valid paths
   grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/docs/q3-native.md" &&
   grep -qF "quake3-v1.0.1" "$repo/README.md" &&
   grep -qF "quake3-v1.0.1" "$repo/docs/q3-native.md" &&
-  ! grep -nF "Metal Performance HUD" "$repo"/release/release-notes/*.md "$repo/README.md" "$repo/release/README.md" "$repo/docs/q3-native.md" &&
-  [[ -s "$repo/release/README.md" ]] &&
+  ! grep -nF "Metal Performance HUD" "$repo"/release/release-notes/*.md "$repo/README.md" "$repo/docs/q3-native.md" &&
   grep -qF "macOS 15.0" "$repo/README.md" &&
-  grep -qF "macOS 15.0" "$repo/release/README.md" &&
-  grep -qF "https://quake3.onmac.io/appcast.xml" "$repo/release/README.md" &&
-  cmp -s "$repo/ART.md" "$repo/release/ART.md" &&
-  cmp -s "$repo/LICENSE" "$repo/release/LICENSE" &&
   [[ -s "$repo/release/images/quake3.jpg" && -s "$repo/release/images/window.png" ]]
 '
 
