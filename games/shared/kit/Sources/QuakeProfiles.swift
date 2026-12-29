@@ -1,4 +1,5 @@
 import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
 
 extension LauncherPalette {
@@ -255,6 +256,7 @@ extension LauncherProfile {
 
   static let allProfiles: [LauncherProfile] = [.q1, .q2, .q3, .ql, .q4]
 }
+#endif
 
 struct LauncherWatchTiming: Equatable, Sendable {
   var stability: TimeInterval = 1.0
@@ -276,6 +278,7 @@ struct LauncherWatchTiming: Equatable, Sendable {
   }
 }
 
+#if canImport(SwiftUI)
 struct LauncherPackStability {
   private var lastStamp: [(Int64, TimeInterval)] = []
   private var lastPacks: [LauncherPackState] = []
@@ -319,3 +322,4 @@ enum LauncherPackState: Sendable {
     }
   }
 }
+#endif

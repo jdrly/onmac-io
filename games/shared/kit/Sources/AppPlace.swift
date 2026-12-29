@@ -1,4 +1,9 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import Foundation
+import Glibc
+#endif
 
 enum AppPlace: Equatable {
   case fine
@@ -22,9 +27,15 @@ enum AppPlace: Equatable {
   }
 
   static func onReadOnlyVolume(_ path: String) -> Bool {
+    #if os(Linux)
+    var volume = statvfs()
+    guard statvfs(path, &volume) == 0 else { return false }
+    return volume.f_flag & UInt(ST_RDONLY) != 0
+    #else
     var volume = statfs()
     guard statfs(path, &volume) == 0 else { return false }
     return volume.f_flags & UInt32(MNT_RDONLY) != 0
+    #endif
   }
 
   func message(appName: String) -> String? {
@@ -39,6 +50,7 @@ enum AppPlace: Equatable {
     }
   }
 
+  #if canImport(AppKit)
   @MainActor static func checkAtStart(appName: String, isTestMode: Bool = false) -> Bool {
     guard !isTestMode else { return true }
     guard let message = verdict(for: Bundle.main.bundlePath).message(appName: appName) else { return true }
@@ -50,4 +62,5 @@ enum AppPlace: Equatable {
     alert.runModal()
     return false
   }
+  #endif
 }

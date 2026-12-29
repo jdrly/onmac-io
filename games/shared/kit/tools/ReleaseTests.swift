@@ -1,4 +1,18 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import Foundation
+import FoundationNetworking
+
+extension LauncherProfile {
+  static let q1 = LauncherProfile(
+    key: "q1", gameID: "quake-metal", displayName: "Quake", releasePrefix: "quake1-v", repository: "jdrly/onmac-io"
+  )
+  static let q2 = LauncherProfile(
+    key: "q2", gameID: "quake2-native", displayName: "Quake II", releasePrefix: "quake2-v", repository: "jdrly/onmac-io"
+  )
+}
+#endif
 
 @main
 enum ReleaseTests {
@@ -32,6 +46,7 @@ enum ReleaseTests {
     )!)
   }
 
+  #if canImport(AppKit)
   @MainActor
   static func render(to folder: URL) throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
@@ -46,6 +61,7 @@ enum ReleaseTests {
       precondition(FileManager.default.fileExists(atPath: file.path))
     }
   }
+  #endif
 
   static func checkWatchTiming() {
     let override = ["FIRSTSTART_STABILITY_SECS": "0.25", "FIRSTSTART_POLL_SECS": "0.1"]
@@ -85,6 +101,9 @@ enum ReleaseTests {
     precondition(Backend.reason(in: "[q1] working\n@error \n") == nil && Backend.error(in: "@error \n") == nil)
     precondition(Backend.reason(in: "one\n[q1] two\n") == "two")
 
+    print("PASS wrapped notes and blank errors")
+
+    #if canImport(AppKit)
     func place(_ y: CGFloat, options: Int = 20) -> (y: CGFloat, height: CGFloat) {
       LauncherSettingsMenuPanel.placement(
         options: options, trigger: CGRect(x: 0, y: y, width: 200, height: 32), height: 540
@@ -108,16 +127,19 @@ enum ReleaseTests {
     let folders = LauncherLicenseLoader.defaultDirectories().map(\.standardizedFileURL.path)
     precondition(folders.first == Kit.resources.appendingPathComponent("Licenses").standardizedFileURL.path)
     precondition(Set(folders).count == folders.count)
-    print("PASS wrapped notes, blank errors, menu placement, pack rows and license folder order")
+    print("PASS menu placement, pack rows and license folder order")
+    #endif
   }
 
   @MainActor
   static func main() async throws {
     checkWatchTiming()
     checkKit()
+    #if canImport(AppKit)
     if CommandLine.arguments.count > 2 {
       try render(to: URL(fileURLWithPath: CommandLine.arguments[2]))
     }
+    #endif
     let directory = URL(fileURLWithPath: CommandLine.arguments[1])
     let client = LauncherReleaseClient(directory: directory) { request in
       if request.url?.absoluteString == endpoint { return reply(request, first, headers: next) }

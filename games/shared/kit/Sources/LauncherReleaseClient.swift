@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 actor LauncherReleaseClient {
   static let shared = LauncherReleaseClient()
@@ -25,8 +28,17 @@ actor LauncherReleaseClient {
   private let directory: URL
   private let fetch: Fetch
 
+  private static var cacheRoot: URL {
+    #if os(Linux)
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".cache")
+    #else
+    URL.cachesDirectory
+    #endif
+  }
+
   init(
-    directory: URL = URL.cachesDirectory.appending(path: "onmac/releases"),
+    directory: URL = LauncherReleaseClient.cacheRoot.appending(path: "onmac/releases"),
     fetch: @escaping Fetch = { try await URLSession.shared.data(for: $0) }
   ) {
     self.directory = directory

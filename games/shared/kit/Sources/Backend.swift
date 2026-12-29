@@ -141,6 +141,13 @@ enum BackendRunner {
       exited.enter()
       process.terminationHandler = { _ in exited.leave() }
       do {
+        #if os(Linux)
+        var term = sigset_t(), previous = sigset_t()
+        sigemptyset(&term)
+        sigaddset(&term, SIGTERM)
+        pthread_sigmask(SIG_UNBLOCK, &term, &previous)
+        defer { pthread_sigmask(SIG_SETMASK, &previous, nil) }
+        #endif
         try process.run()
       } catch {
         exited.leave()
@@ -191,12 +198,20 @@ enum BackendRunner {
       }
     }
 
+    private static func readChunk(_ handle: FileHandle) -> Data {
+      #if canImport(ObjectiveC)
+      autoreleasepool { handle.availableData }
+      #else
+      handle.availableData
+      #endif
+    }
+
     private static func readStdout(_ handle: FileHandle, onLine: @escaping @Sendable (String) -> Void) async {
       await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           let reader = LineReader(emit: onLine)
           while true {
-            let data = autoreleasepool { handle.availableData }
+            let data = readChunk(handle)
             if data.isEmpty { break }
             reader.feed(data)
           }
@@ -211,7 +226,7 @@ enum BackendRunner {
         DispatchQueue.global(qos: .userInitiated).async {
           var tail = Data()
           while true {
-            let data = autoreleasepool { handle.availableData }
+            let data = readChunk(handle)
             if data.isEmpty { break }
             tail.append(data)
             if tail.count > 16_384 { tail.removeFirst(tail.count - 16_384) }

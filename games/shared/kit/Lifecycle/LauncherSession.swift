@@ -1,4 +1,7 @@
+import Foundation
+#if canImport(AppKit)
 import AppKit
+#endif
 
 @MainActor
 final class LauncherSession {
@@ -13,12 +16,14 @@ final class LauncherSession {
     if code != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
   }
 
+  #if canImport(AppKit)
   func focus() -> Bool {
     let pid = applauncher_playing(&session)
     guard pid > 0, let app = NSRunningApplication(processIdentifier: pid) else { return false }
     NSApp?.yieldActivation(to: app)
     return app.activate(from: .current)
   }
+  #endif
 
   func end() throws {
     let code = applauncher_end(&session)

@@ -43,15 +43,15 @@ enum BackendRunnerTests {
       arguments: ["-c", #"""
         printf '%s\n' "$FIRST"
         printf '%0262144d' 0 >&2
-        for ((i=0;i<4096;i++)); do printf '%s\n' "$i"; done
-        printf 'last'
+        for ((i=0;i<4096;i++)); do printf '@kv index %s\n' "$i"; done
+        printf '@done'
         printf 'diagnostic' >&2
         """#],
-      environment: ["FIRST": "start"], timeout: .seconds(10)
+      environment: ["FIRST": "@protocol 1"], timeout: .seconds(10)
     ) { line in lines.withLock { $0.append(line) } }
-    let expected = ["start"] + (0..<4096).map(String.init) + ["last"]
+    let expected = ["@protocol 1"] + (0..<4096).map { "@kv index \($0)" } + ["@done"]
     check(output.outcome == .exited(0), "successful exit")
-    check(lines.withLock { $0 == expected }, "ordered stdout and unterminated last line")
+    check(lines.withLock { $0 == expected }, "@protocol 1, ordered @kv frames and unterminated @done")
     check(output.stderrTail.utf8.count == 16_384 && output.stderrTail.hasSuffix("diagnostic"),
           "separate bounded stderr beyond pipe capacity")
 
@@ -74,15 +74,20 @@ enum BackendRunnerTests {
           "timeout covers inherited stderr after the leader exits")
 
     let (stream, continuation) = AsyncStream<String>.makeStream()
+    #if os(Linux)
+    let shell = bash
+    #else
+    let shell = URL(fileURLWithPath: "/bin/zsh")
+    #endif
     let command = Task {
       defer { continuation.finish() }
       return try await BackendRunner.run(
-        executableURL: URL(fileURLWithPath: "/bin/zsh"),
+        executableURL: shell,
         arguments: ["-c", #"""
           trap 'wait "$child"; printf stopped; printf cleanup >&2; exit 130' TERM
           sleep 10 &
           child=$!
-          print "$$ $child"
+          printf '%s %s\n' "$$" "$child"
           wait "$child"
           """#], timeout: .seconds(6)
       ) { continuation.yield($0) }
