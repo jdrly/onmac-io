@@ -1,0 +1,47 @@
+name: lint
+
+on:
+  pull_request:
+    paths: &lint
+      - .github/**
+      - .depot/workflows/**
+      - scripts/*guardrails*.py
+      - '**/*.sh'
+      - '**/*.bash'
+  push:
+    branches: [main]
+    paths: *lint
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check runner policy, timeouts and action pins
+        run: |
+          if ! /usr/bin/python3 -c 'import yaml'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y python3-yaml
+          fi
+          /usr/bin/python3 scripts/test_ci_guardrails.py
+          /usr/bin/python3 scripts/ci-guardrails-check.py
+      - name: Lint workflows
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c -
+          tar xzf actionlint.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint"
+      - name: Lint shell scripts
+        run: git ls-files -z '*.sh' '*.bash' | xargs -0 shellcheck --severity=warning --

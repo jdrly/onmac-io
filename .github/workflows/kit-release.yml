@@ -1,8 +1,6 @@
 name: Launcher Kit Release
 
 on:
-  push:
-    tags: ['kit-v*']
   workflow_dispatch:
     inputs:
       dry_run:
@@ -11,14 +9,18 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: kit-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: nomac
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Pack and render a standalone Swift 6 consumer
@@ -31,12 +33,32 @@ jobs:
             tag=kit-v0.0.0-dev
           fi
           zsh games/shared/kit/scripts/pack-kit.zsh "$tag" "$RUNNER_TEMP/kit"
-      - name: Publish the verified kit and checksum
+      - name: Save the verified kit
         if: startsWith(github.ref, 'refs/tags/kit-v') && !inputs.dry_run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kit
+          path: ${{ runner.temp }}/kit/
+          if-no-files-found: error
+
+  publish:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/kit-v') && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kit
+      - name: Publish the verified kit and checksum
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          archive="$RUNNER_TEMP/kit/onmac-kit-${GITHUB_REF_NAME#kit-v}.tar.xz"
+          archive="onmac-kit-${GITHUB_REF_NAME#kit-v}.tar.xz"
+          sha256sum -c "$archive.sha256"
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false \
             --title "Launcher Kit ${GITHUB_REF_NAME#kit-v}" \
             --notes "Standalone Swift 6 launcher sources (MIT) and Barlow Condensed (SIL OFL 1.1)." \
