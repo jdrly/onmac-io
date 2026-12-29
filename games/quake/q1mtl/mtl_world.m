@@ -123,7 +123,6 @@ void q1m_world_fill_pso_key(Q1MRuntime *m, qbool alphablended, qbool alphatested
 	qbool suppress_luma = (r_drawflat.integer == 1 && r_drawflat_mode.integer == 0);
 	int sky_mode = Q1M_SKY_NONE;
 	int drawflat_mode = Q1M_DRAWFLAT_NONE;
-	int fog_mode = Q1M_FOG_NONE;
 
 	if (skybox) {
 		sky_mode = skywind ? Q1M_SKY_BOX_WIND : Q1M_SKY_BOX;
@@ -144,23 +143,6 @@ void q1m_world_fill_pso_key(Q1MRuntime *m, qbool alphablended, qbool alphatested
 		}
 	}
 
-	if (r_refdef2.fog_render) {
-		switch (r_refdef2.fog_calculation) {
-			case fogcalc_exp:
-				fog_mode = Q1M_FOG_EXP;
-				break;
-			case fogcalc_exp2:
-				fog_mode = Q1M_FOG_EXP2;
-				break;
-			case fogcalc_linear:
-				fog_mode = Q1M_FOG_LINEAR;
-				break;
-			default:
-				fog_mode = Q1M_FOG_NONE;
-				break;
-		}
-	}
-
 	memset(key, 0, sizeof(*key));
 	key->program = (uint8_t)Q1M_PROG_WORLD;
 	q1m_fb_fill_pso_target(m, key);
@@ -171,7 +153,7 @@ void q1m_world_fill_pso_key(Q1MRuntime *m, qbool alphablended, qbool alphatested
 	key->fcDrawflatMode = (uint8_t)drawflat_mode;
 	key->fcAlphaTest = (alphablended || alphatested) ? 1u : 0u;
 	key->fcSkyMode = (uint8_t)sky_mode;
-	key->fcFogMode = (uint8_t)fog_mode;
+	key->fcFogMode = q1m_fog_mode();
 	key->fcReversedDepth = glConfig.reversed_depth ? 1u : 0u;
 	key->fcFlatFloors = (r_drawflat.integer == 1 || r_drawflat.integer == 2) ? 1u : 0u;
 	key->fcFlatWalls = (r_drawflat.integer == 1 || r_drawflat.integer == 3) ? 1u : 0u;
@@ -865,7 +847,6 @@ static void q1m_execute_world_calls(Q1MRuntime *m, id<MTLRenderCommandEncoder> e
 
 		g_q1m_counters.world_draws++;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 	}
 }

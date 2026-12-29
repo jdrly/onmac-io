@@ -180,11 +180,6 @@ size_t q1m_buffer_slot_size(r_buffer_id buf_id)
 	return s_buffers[buf_id].slotSize;
 }
 
-r_buffer_id q1m_buffer_bound_element_array(void)
-{
-	return s_boundIndex;
-}
-
 uint64_t q1m_buffers_ring_slot_bytes(void)
 {
 	uint64_t total = 0;
@@ -225,23 +220,20 @@ void *q1m_alloc_transient_vtx(Q1MRuntime *m, size_t bytes,
 
 	if (!m->transientVtxBuf[slot] || (size_t)alignedOff + alignedSize > (size_t)m->transientVtxSize[slot]) {
 		uint32_t newSize = m->transientVtxSize[slot] ? m->transientVtxSize[slot] : Q1M_TRANSIENT_VTX_DEFAULT;
-		while ((size_t)newSize < alignedSize && newSize < Q1M_TRANSIENT_VTX_MAX) {
+		while ((size_t)newSize < (size_t)alignedOff + alignedSize && newSize < Q1M_TRANSIENT_VTX_MAX) {
 			newSize <<= 1;
-		}
-		if ((size_t)newSize < alignedSize) {
-			newSize = (uint32_t)alignedSize;
 		}
 		if (newSize > Q1M_TRANSIENT_VTX_MAX) {
 			newSize = Q1M_TRANSIENT_VTX_MAX;
-		}
-		if (m->transientVtxBuf[slot]) {
-			q1m_device_retire_object(m, m->transientVtxBuf[slot]);
 		}
 		id<MTLBuffer> buf = [m->device newBufferWithLength:(NSUInteger)newSize
 		                                           options:(MTLResourceStorageModeShared |
 		                                                    MTLResourceHazardTrackingModeUntracked)];
 		if (!buf) {
 			return NULL;
+		}
+		if (m->transientVtxBuf[slot]) {
+			q1m_device_retire_object(m, m->transientVtxBuf[slot]);
 		}
 		buf.label = [NSString stringWithFormat:@"q1m.transientVtx[%u]", slot];
 		m->transientVtxBuf[slot] = buf;
@@ -344,6 +336,7 @@ static qbool MTL_Buf_Create(r_buffer_id buf_id, buffertype_t type, const char *n
 
 		newBuf = [m->device newBufferWithLength:allocSize options:opts];
 		if (!newBuf) {
+			memset(&s_buffers[buf_id], 0, sizeof(s_buffers[buf_id]));
 			return false;
 		}
 		newBuf.label = [NSString stringWithFormat:@"q1m.buf.%s", (name && name[0]) ? name : "unnamed"];
@@ -442,6 +435,22 @@ static void MTL_Buf_UnBind(buffertype_t type)
 	}
 }
 
+static void MTL_Buf_Resize(r_buffer_id buf_id, int size, void *data)
+{
+	buffertype_t type;
+	bufferusage_t usage;
+	char name[64];
+
+	if (buf_id <= r_buffer_none || buf_id >= r_buffer_count || !s_buffers[buf_id].valid || size <= 0) {
+		return;
+	}
+	type = s_buffers[buf_id].type;
+	usage = s_buffers[buf_id].usage;
+	strlcpy(name, s_buffers[buf_id].name, sizeof(name));
+	(void)MTL_Buf_Create(buf_id, type, name, size, data, usage);
+	g_q1m_counters.buffer_updates++;
+}
+
 static void MTL_Buf_Update(r_buffer_id buf_id, int size, void *data)
 {
 	@autoreleasepool {
@@ -449,10 +458,7 @@ static void MTL_Buf_Update(r_buffer_id buf_id, int size, void *data)
 			return;
 		}
 		if ((size_t)size > s_buffers[buf_id].slotSize) {
-			if (!MTL_Buf_Create(buf_id, s_buffers[buf_id].type, s_buffers[buf_id].name, size, data, s_buffers[buf_id].usage)) {
-				return;
-			}
-			g_q1m_counters.buffer_updates++;
+			MTL_Buf_Resize(buf_id, size, data);
 			return;
 		}
 
@@ -495,22 +501,6 @@ static void MTL_Buf_UpdateSection(r_buffer_id buf_id, ptrdiff_t offset, int size
 		}
 		g_q1m_counters.buffer_updates++;
 	}
-}
-
-static void MTL_Buf_Resize(r_buffer_id buf_id, int size, void *data)
-{
-	buffertype_t type;
-	bufferusage_t usage;
-	char name[64];
-
-	if (buf_id <= r_buffer_none || buf_id >= r_buffer_count || !s_buffers[buf_id].valid || size <= 0) {
-		return;
-	}
-	type = s_buffers[buf_id].type;
-	usage = s_buffers[buf_id].usage;
-	strlcpy(name, s_buffers[buf_id].name, sizeof(name));
-	(void)MTL_Buf_Create(buf_id, type, name, size, data, usage);
-	g_q1m_counters.buffer_updates++;
 }
 
 static void MTL_Buf_EnsureSize(r_buffer_id buf_id, int size)

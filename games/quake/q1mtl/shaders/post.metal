@@ -3,7 +3,6 @@
  * License: GPL-2.0-or-later
  */
 
-#define Q1M_FXAA_INCLUDE_ONLY 1
 #include "fxaa.metal"
 
 Q1M_FC_DECL(bool, post_palette, Q1M_FC_POST_PALETTE);

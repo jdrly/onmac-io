@@ -137,7 +137,7 @@ static void q1m_tex_blit_2d_bpp(Q1MRuntime *m, id<MTLTexture> tex, NSUInteger sl
 			dst = q1m_tex_alloc_staging(m, totalBytes, &stageBuf, &stageOff);
 		}
 		if (!dst) {
-			if (cb && untracked) {
+			if (untracked) {
 				q1m_device_ensure_finished(m);
 			}
 			stageBuf = [m->device newBufferWithLength:totalBytes options:MTLResourceStorageModeShared];
@@ -663,9 +663,7 @@ void q1m_texture_copy_2d_to_array_slice(Q1MRuntime *m, texture_ref arrayRef, int
 			ratioY = 1u;
 		}
 
-		if (m->activeCB) {
-			q1m_device_ensure_finished(m);
-		}
+		q1m_device_ensure_finished(m);
 
 		if (srcTex.pixelFormat == dstTex.pixelFormat) {
 			id<MTLCommandBuffer> cb = [m->queue commandBuffer];
@@ -848,7 +846,7 @@ void MTL_TextureMipmapGenerate(texture_ref texture)
 			q1m_device_end_render_pass(m, YES, YES);
 		}
 		else {
-			if (cb && untracked) {
+			if (untracked) {
 				q1m_device_ensure_finished(m);
 			}
 			cb = [m->queue commandBuffer];

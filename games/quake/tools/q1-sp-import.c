@@ -221,8 +221,10 @@ static bool inside(const char *path, const char *top)
     for (size_t length = strlen(at); !stat(at, &st); last = st, length += 3) {
         if (st.st_dev == wanted.st_dev && st.st_ino == wanted.st_ino)
             return true;
-        if ((st.st_dev == last.st_dev && st.st_ino == last.st_ino) || length + 4 > sizeof at)
+        if (st.st_dev == last.st_dev && st.st_ino == last.st_ino)
             return false;
+        if (length + 4 > sizeof at)
+            return true;
         memcpy(at + length, "/..", 4);
     }
     return true;

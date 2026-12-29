@@ -8,12 +8,13 @@ set(Q1MTL_PREFIX_MAP "-ffile-prefix-map=${PROJECT_SOURCE_DIR}/=")
 set(q1mtl_headers
         ${Q1MTL_DIR}/q1mtl_gltypes.h
         ${Q1MTL_DIR}/q1mtl_shared.h
-        ${Q1MTL_DIR}/mtl_shaders.h
+        ${Q1MTL_DIR}/mtl_common.h
+        ${Q1MTL_DIR}/mtl_vertex.h
         ${Q1MTL_DIR}/mtl_local.h
 )
 
 set(q1mtl_common_c_sources
-        ${Q1MTL_DIR}/mtl_shaders.c
+        ${Q1MTL_DIR}/mtl_common.c
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
@@ -70,9 +71,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
             alias
             sprite
             hud
-            simple
             outline
-            fxaa
             post
             lighting
     )

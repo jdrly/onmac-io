@@ -1,6 +1,6 @@
-# nQuake's files that scripts/q1.zsh fetches: nQuake/distfiles at dfb2ac9299f72cbe399bf637dc3f7adc24295edb,
+# nQuake's files that scripts/q1-metal.zsh fetches: nQuake/distfiles at dfb2ac9299f72cbe399bf637dc3f7adc24295edb,
 # its gpl/ and non-gpl/ without the two Windows programs, and id's shareware pak0.pak with its licence.
-# sha256, bytes, path. Made from that commit's blobs (docs/games/q1.md says how); the fetch takes
+# sha256, bytes, path. Made from that commit's blobs; the fetch takes
 # nothing whose checksum is not the one here.
 70402dc11b4b91b2e2b4821592ff9cb31ff2f4c6f3dedae15efde5395c7ee170 14882 gpl/LICENSE
 aed4e3e27bd79a67587573381a5aaf7105af0fa648ae21978149717aae299957 135 gpl/ezquake/Online Manual.url

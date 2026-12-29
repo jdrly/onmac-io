@@ -136,7 +136,6 @@ static void q1m_fb_retire_world_normals(Q1MRuntime *m)
 		m->mainStoredDepth = nil;
 	}
 	m->worldNormalsActive = NO;
-	m->worldNormalsMSMemoryless = NO;
 	m->worldNormalsWidth = 0;
 	m->worldNormalsHeight = 0;
 	m->worldNormalsSamples = 1u;
@@ -349,7 +348,6 @@ static BOOL q1m_fb_ensure_world_normals(Q1MRuntime *m)
 		m->worldNormalsWidth = w;
 		m->worldNormalsHeight = h;
 		m->worldNormalsSamples = samples;
-		m->worldNormalsMSMemoryless = msMemless;
 	}
 	return YES;
 }
@@ -699,7 +697,6 @@ void q1m_fb_draw_world_outlines(Q1MRuntime *m)
 
 		g_q1m_counters.world_outline_draws++;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 
 		R_Viewport(savedVp[0], savedVp[1], savedVp[2], savedVp[3]);

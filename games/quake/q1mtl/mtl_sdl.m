@@ -10,8 +10,6 @@ typedef struct {
 	SDL_MetalView  view;
 	void          *raw_layer;
 	qbool          offscreen;
-	int            window_w;
-	int            window_h;
 	int            drawable_w;
 	int            drawable_h;
 	float          backing_scale;
@@ -36,24 +34,6 @@ qbool q1m_sdl_is_offscreen(void)
 void *q1m_sdl_get_layer(void)
 {
 	return (s_sdl_ctx && !s_sdl_ctx->offscreen) ? s_sdl_ctx->raw_layer : NULL;
-}
-
-void q1m_sdl_get_window_points(int *w, int *h)
-{
-	int ww = s_sdl_ctx ? s_sdl_ctx->window_w : glConfig.vidWidth;
-	int hh = s_sdl_ctx ? s_sdl_ctx->window_h : glConfig.vidHeight;
-
-	if (s_sdl_ctx && s_sdl_ctx->window) {
-		SDL_GetWindowSize(s_sdl_ctx->window, &ww, &hh);
-		s_sdl_ctx->window_w = ww;
-		s_sdl_ctx->window_h = hh;
-	}
-	if (w) {
-		*w = ww > 0 ? ww : 640;
-	}
-	if (h) {
-		*h = hh > 0 ? hh : 480;
-	}
 }
 
 float q1m_sdl_get_backing_scale(void)
@@ -81,8 +61,6 @@ static void q1m_sdl_sync_sizes(q1m_sdl_context_t *ctx, SDL_Window *window)
 		draw_h = win_h;
 	}
 
-	ctx->window_w = win_w;
-	ctx->window_h = win_h;
 	ctx->drawable_w = draw_w;
 	ctx->drawable_h = draw_h;
 
@@ -189,14 +167,19 @@ void MTL_SDL_GetDrawableSize(SDL_Window *window, int *w, int *h)
 {
 	int ww = glConfig.vidWidth > 0 ? glConfig.vidWidth : 640;
 	int hh = glConfig.vidHeight > 0 ? glConfig.vidHeight : 480;
+	int queried_w = 0, queried_h = 0;
 
 	if (window) {
 		if (!q1m_sdl_is_offscreen()) {
-			SDL_Metal_GetDrawableSize(window, &ww, &hh);
+			SDL_Metal_GetDrawableSize(window, &queried_w, &queried_h);
 		}
 		else {
-			SDL_GetWindowSize(window, &ww, &hh);
+			SDL_GetWindowSize(window, &queried_w, &queried_h);
 		}
+	}
+	if (queried_w > 0 && queried_h > 0) {
+		ww = queried_w;
+		hh = queried_h;
 	}
 	if (w) {
 		*w = ww;
@@ -211,6 +194,7 @@ void MTL_SDL_Resize(SDL_Window *window)
 	int w = 0, h = 0;
 
 	if (s_sdl_ctx && window) {
+		q1m_present_async_pause(g_q1m);
 		q1m_sdl_sync_sizes(s_sdl_ctx, window);
 		w = s_sdl_ctx->drawable_w;
 		h = s_sdl_ctx->drawable_h;

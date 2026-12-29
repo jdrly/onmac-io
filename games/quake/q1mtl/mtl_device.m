@@ -27,7 +27,6 @@ static float          s_clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		pthread_cond_init(&asyncCond, NULL);
 		statsLock = OS_UNFAIR_LOCK_INIT;
 		displaySync = -1;
-		sampleCount = 1u;
 		clearColor = MTLClearColorMake(
 			(double)s_clearColor[0],
 			(double)s_clearColor[1],
@@ -220,14 +219,9 @@ static id<MTLLibrary> q1m_load_prebuilt_library(id<MTLDevice> dev,
 
 void q1m_device_update_layer_geometry(Q1MRuntime *m)
 {
-	int winW = 0, winH = 0;
-
 	if (!m || !m->layer) {
 		return;
 	}
-	q1m_sdl_get_window_points(&winW, &winH);
-	m->windowWidth = (uint32_t)(winW > 0 ? winW : (int)m->renderWidth);
-	m->windowHeight = (uint32_t)(winH > 0 ? winH : (int)m->renderHeight);
 
 	uint32_t w = m->renderWidth > 0 ? m->renderWidth : 1u;
 	uint32_t h = m->renderHeight > 0 ? m->renderHeight : 1u;
@@ -524,11 +518,9 @@ void q1m_device_begin_frame(Q1MRuntime *m)
 		m->activeEncoder = nil;
 		m->activeBlitEncoder = nil;
 		m->encDepthMemoryless = NO;
-		m->encColorMSMemoryless = NO;
 		m->encHasDepth = NO;
 		m->colorDrawn = NO;
 		m->frameHasWork = NO;
-		m->frameRenderEncoders = 0;
 		m->hasBlitWork = NO;
 		m->cbDirty = NO;
 		m->explicitClearColor = NO;
@@ -672,12 +664,9 @@ id<MTLRenderCommandEncoder> q1m_device_ensure_render_pass(Q1MRuntime *m)
 		if (m->activeEncoder) {
 			m->cbDirty = YES;
 			m->encDepthMemoryless = depthMemless;
-			m->encColorMSMemoryless = colorMSMemless;
 			m->encHasDepth = hasDepth;
-			m->frameRenderEncoders++;
 			m->totalRenderEncoders++;
 			m->statsRenderEncoders++;
-			g_q1m_counters.render_encoders++;
 			q1m_state_reset_encoder_cache(m);
 		}
 	}
@@ -696,7 +685,6 @@ void q1m_device_end_render_pass(Q1MRuntime *m, BOOL storeDepth, BOOL storeStenci
 	[m->activeEncoder endEncoding];
 	m->activeEncoder = nil;
 	m->encDepthMemoryless = NO;
-	m->encColorMSMemoryless = NO;
 	m->encHasDepth = NO;
 	q1m_state_reset_encoder_cache(m);
 }
@@ -724,6 +712,17 @@ void q1m_device_end_blit_pass(Q1MRuntime *m)
 	}
 	[m->activeBlitEncoder endEncoding];
 	m->activeBlitEncoder = nil;
+}
+
+static void q1m_device_commit_and_release_presenter(Q1MRuntime *m, id<MTLCommandBuffer> cb)
+{
+	pthread_mutex_lock(&m->asyncLock);
+	[cb commit];
+	if (m->asyncPartial) {
+		m->asyncPartial = NO;
+		pthread_cond_broadcast(&m->asyncCond);
+	}
+	pthread_mutex_unlock(&m->asyncLock);
 }
 
 BOOL q1m_device_submit_frame(Q1MRuntime *m)
@@ -758,11 +757,14 @@ BOOL q1m_device_submit_frame(Q1MRuntime *m)
 						dispatch_semaphore_signal(sem);
 					}];
 					m->slotGameCB[slot] = cb;
-					[cb commit];
+					q1m_device_commit_and_release_presenter(m, cb);
 				}
-				else if (m->frameSemHeld && m->frameSem) {
-					dispatch_semaphore_signal(m->frameSem);
-					m->frameSemHeld = NO;
+				else {
+					if (m->frameSemHeld && m->frameSem) {
+						dispatch_semaphore_signal(m->frameSem);
+						m->frameSemHeld = NO;
+					}
+					q1m_device_commit_and_release_presenter(m, nil);
 				}
 			}
 		}
@@ -834,14 +836,7 @@ BOOL q1m_device_submit_frame(Q1MRuntime *m)
 				[cb encodeSignalEvent:m->renderReady value:m->framesRendered + 1];
 			}
 			m->slotGameCB[slot] = cb;
-			pthread_mutex_lock(&m->asyncLock);
-			BOOL wasPartial = m->asyncPartial;
-			[cb commit];
-			m->asyncPartial = NO;
-			if (wasPartial) {
-				pthread_cond_broadcast(&m->asyncCond);
-			}
-			pthread_mutex_unlock(&m->asyncLock);
+			q1m_device_commit_and_release_presenter(m, cb);
 
 			if (m->frameBeginTime > 0.0) {
 				q1m_present_record_submit_time(m, CACurrentMediaTime() - m->frameBeginTime);
@@ -849,10 +844,11 @@ BOOL q1m_device_submit_frame(Q1MRuntime *m)
 			m->framesRendered++;
 			return YES;
 		}
-		else if (m->frameSemHeld) {
+		if (m->frameSemHeld) {
 			dispatch_semaphore_signal(m->frameSem);
 			m->frameSemHeld = NO;
 		}
+		q1m_device_commit_and_release_presenter(m, nil);
 	}
 	return NO;
 }
@@ -1015,10 +1011,6 @@ void q1m_device_init(void)
 
 		uint32_t w = (uint32_t)(glConfig.vidWidth > 0 ? glConfig.vidWidth : 640);
 		uint32_t h = (uint32_t)(glConfig.vidHeight > 0 ? glConfig.vidHeight : 480);
-		int winW = 0, winH = 0;
-		q1m_sdl_get_window_points(&winW, &winH);
-		m->windowWidth = (uint32_t)(winW > 0 ? winW : (int)w);
-		m->windowHeight = (uint32_t)(winH > 0 ? winH : (int)h);
 
 		q1m_device_create_attachments(m, w, h);
 		q1m_device_update_layer_geometry(m);
@@ -1061,6 +1053,7 @@ void q1m_device_shutdown(r_shutdown_mode_t mode)
 
 		if (mode == r_shutdown_reload) {
 			q1m_device_ensure_finished(m);
+			q1m_device_commit_and_release_presenter(m, nil);
 			q1m_device_wait_idle(m);
 			return;
 		}

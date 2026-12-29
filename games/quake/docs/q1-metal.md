@@ -1,19 +1,12 @@
 # Quake 1 on Native Metal (`q1mtl`)
 
-Native Apple Silicon Metal renderer (`q1mtl/`, `RENDERER_OPTION_METAL`) inside pinned [`QW-Group/ezquake-source`](https://github.com/QW-Group/ezquake-source) 3.6.9 (`b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb`, submodules `src/qwprot` `dd5165c1b702efeaee391b94f491cd1220018691` and `vcpkg` `65e691fcff8fbffe91a3cb7277074bd187b54779`) on branch `quake/q1-metal`.
+Native Apple Silicon Metal renderer (`q1mtl/`, `RENDERER_OPTION_METAL`) inside pinned [`QW-Group/ezquake-source`](https://github.com/QW-Group/ezquake-source) 3.6.9 (`b2d448f2c5ac4be4ec40c03dcc9a018c1f837deb`, submodules `src/qwprot` `dd5165c1b702efeaee391b94f491cd1220018691` and `vcpkg` `65e691fcff8fbffe91a3cb7277074bd187b54779`).
 
-## Isolation Rules
-
-The following existing tracks are never modified by `q1-metal`:
-- `glmt/`, `patches/ezquake/`, `scripts/q1.zsh`, `docs/games/q1.md`, `work/q1/` (Quake 1 on `glmt`, retained as the A/B reference)
-- `renderermtl/`, `scripts/ql-*`, `patches/ioquakezero*` (Quake Live tracks)
-- All Quake 2 files
-
-`scripts/q1-metal.zsh fetch` applies `patches/ezquake/0003-vcpkg-without-speex.patch`, `0004-osx-raw-mouse.patch`, and `0005-zoom-cvars.patch` read-only by reference (never `0001` or `0002`), followed by `patches/ezquake-metal/0010–0015`, and syncs `q1mtl/` into `work/q1-metal/src/ezquake/src/q1mtl/`.
+`scripts/q1-metal.zsh fetch` applies `patches/ezquake/0003-vcpkg-without-speex.patch`, `0004-osx-raw-mouse.patch`, and `0005-zoom-cvars.patch`, then `patches/ezquake-metal/0010` to `0015`, and syncs `q1mtl/` into `work/q1-metal/src/ezquake/src/q1mtl/`. The A/B and parity harnesses only read the `glmt` build under `work/q1/`.
 
 ## Architecture
 
-1. **Fourth renderer (`RENDERER_OPTION_METAL`):** mirrors ezQuake's modern renderer (`glm_*` data model: texture arrays, static VBO/IBO, UBO/storage buffers — not legacy `glBegin` immediate mode) behind ezQuake's own `renderer_api_t` (77 methods), `api_buffers_t` (19 functions), `hud_api_t` (7 functions), and `R_*` state functions.
+1. **Fourth renderer (`RENDERER_OPTION_METAL`):** mirrors ezQuake's modern renderer (`glm_*` data model: texture arrays, static VBO/IBO, UBO/storage buffers, not legacy `glBegin` immediate mode) behind ezQuake's own `renderer_api_t` (77 methods), `api_buffers_t` (19 functions), `hud_api_t` (7 functions), and `R_*` state functions.
 2. **Zero OpenGL, zero `glmt`, zero Vulkan, zero MoltenVK, zero Rosetta:**
    - CMake `option(RENDERER_METAL "Native Metal renderer (q1mtl)" OFF)` forces `RENDERER_MODERN_OPENGL=OFF` and `RENDERER_CLASSIC_OPENGL=OFF`, omits `common_opengl`, `modern_opengl`, `classic_opengl`, and GLSL shader targets, skips `find_package(OpenGL)` and `OpenGL::GL`, drops `GL_SILENCE_DEPRECATION`, defines `RENDERER_OPTION_METAL`, and includes `src/q1mtl/CMakeLists.q1mtl.cmake`.
    - SDL2 `2.32.10` (pinned tarball sha256 `5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165`) is built statically with `-DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_METAL=ON`.
@@ -28,13 +21,13 @@ The following existing tracks are never modified by `q1-metal`:
    - `0015-restart-and-archive-paths.patch` makes repeated registration of the same cvar object harmless, caps oversized textures, keeps full PK3 paths and retains the frame between multiview passes.
 4. **Prebuilt MSL shader library (`q1mtl/shaders/`, `q1mtl/q1mtl_shared.h`, `q1mtl/mtl_shaders.{h,c}`):**
    - Single C/MSL shared header `q1mtl/q1mtl_shared.h` defines `Q1M_FrameConstants` (std140-safe `packed_float3`+scalar / `float[3]`+scalar layout), `Q1M_WorldDrawInfo`, `Q1M_SamplerMapping`, `Q1M_WorldVert`, `Q1M_AliasModelVert`, `Q1M_AliasModel`, `Q1M_ModelSurface`, `Q1M_SpriteVert`, HUD/post vertex structs, per-draw push uniform structs, binding enums, and 22 `[[function_constant(n)]]` IDs, guarded by `static_assert` on `sizeof` and `offsetof` on both C and MSL sides.
-   - 9 `.metal` files (`world.metal`, `alias.metal`, `sprite.metal`, `hud.metal`, `simple.metal`, `outline.metal`, `fxaa.metal`, `post.metal`, `lighting.metal`) + `q1_common.h` define 23 named entry points mapping all 11 upstream modern `r_program_id`s plus the Apple Silicon `[[color(0)]]` in-tile programmable-blending `gamma_inplace_fs` shader and standalone `fxaa_fs`.
+   - 8 `.metal` files (`world.metal`, `alias.metal`, `sprite.metal`, `hud.metal`, `outline.metal`, `fxaa.metal`, `post.metal`, `lighting.metal`) and `q1_common.h` define the 18 entry points listed in `mtl_shaders.c`. `fxaa.metal` is included by `post.metal` and has no entry point of its own. `gamma_inplace_fs` blends in the tile through `[[color(0)]]`.
    - Compiled exclusively at build time on Darwin via `xcrun -sdk macosx metal -std=metal3.1 -O2 -Werror` -> `.air` -> `xcrun -sdk macosx metallib` -> `q1mtl.metallib` (copied into `Contents/Resources/q1mtl.metallib`), with zero runtime shader compilation (`newLibraryWithSource` forbidden).
    - Checked offline by `scripts/test-q1-metal-shaders.zsh` (Linux and macOS); on Darwin (headless Darwin run or manual `workflow_dispatch` on `nomac`), `xcrun metal`/`metallib` builds `q1mtl.metallib` and standalone `q1mtl/tools/q1mtlshadercheck.m` checks 100% manifest coverage, PSO & compute compilation across `BGRA8Unorm` / `RGBA16Float` / MSAA 1x & 4x / `Depth32Float_Stencil8` / MRT normals / function-constant matrix, and `MTLBufferBinding` reflection offset parity against C `offsetof()` (macOS MSL compilation and `q1mtlshadercheck` are not compiled or run locally on Linux; verified via manual `workflow_dispatch` or headless Darwin run).
 5. **Backends (`q1mtl/`):**
-   - Linux: `q1mtl/mtl_null.c` (`-Wall -Wextra -Werror`) — recording null backend implementing the complete renderer/buffer/HUD/3D world/alias/sprite3d/texture-array/lightmap/compute/framebuffer/post-processing/state/trace surface, 3-slot ring/offset simulation, `Q1M_RECORD` JSON draw/ring/PSO/3D/framebuffer/encoder invariants (`draws > 0`, `console_draws > 0`, `menu_draws > 0`, `world_draws > 0`, `sky_draws > 0`, `turb_draws > 0`, `alpha_draws > 0`, `bmodel_draws > 0`, `alias_draws > 0`, `alias_outline_draws > 0`, `alias_shell_draws > 0`, `alias_max_calls <= 512`, `sprite_draws > 0`, `lightmap_slices == 4`, `lightmap_dirty_uploads > 0`, `lightmap_compute_dispatches > 0`, `present_inplace` / `present_post` / `enc_per_frame` / `world_outline_draws` / `active_fb_textures`, `ring_violations=0`, `draw_violations=0`, `pso_after_frame1=0`), `Q1M_STATS`, `Q1M_FLIP_TRACE`, clear-color screenshot readback (respecting `vid_framebuffer_sshotmode`), and per-restart active resource baseline tracking.
-   - macOS: `q1mtl/mtl_device.m` (forked from `renderermtl/mtl_device.m` at `68ba090`), `q1mtl/mtl_present.m` (forked from `renderermtl/mtl_present.m` at `68ba090`), `q1mtl/mtl_sdl.m`, `q1mtl/mtl_misc.m`, `q1mtl/mtl_buffers.m`, `q1mtl/mtl_texture.m`, `q1mtl/mtl_texture_arrays.m`, `q1mtl/mtl_lightmaps.m`, `q1mtl/mtl_state.m`, `q1mtl/mtl_pipeline.m`, `q1mtl/mtl_world.m`, `q1mtl/mtl_aliasmodel.m`, `q1mtl/mtl_md3.m`, `q1mtl/mtl_sprite3d.m`, `q1mtl/mtl_draw.m`, `q1mtl/mtl_framebuffer.m`, `q1mtl/mtl_post.m`, `q1mtl/mtl_main.m` (`-fobjc-arc -Wall -Wextra -Werror`, linking `Metal`, `QuartzCore`, `CoreVideo`, `CoreGraphics`; `.m` files are not compiled or run locally on Linux and are verified via manual `workflow_dispatch` or headless Darwin run):
-     - Device & presentation: uncapped `[dev newCommandQueue]`, prebuilt `q1mtl.metallib` loader cached across `vid_restart` (zero `newLibraryWithSource:`), 3-slot `dispatch_semaphore` + off-screen `BGRA8Unorm` color ring + `MTLStorageModeMemoryless` `Depth32Float_Stencil8` (Private fallback when not `MTLGPUFamilyApple1` or `Q1M_MEMORYLESS_DEPTH=0`), `CAMetalLayer` (`framebufferOnly = NO`, `maximumDrawableCount = 3`), dedicated `QOS_CLASS_USER_INTERACTIVE` DMA blit-only async presenter (`Q1M_PRESENT=async|tear|mailbox|wait`, `Q1M_ONE_ON_ITS_WAY`, `CVDisplayLink` cleanly stopped/released on shutdown, skipped-frame guard so map loads never flash clear color), `Q1M_STATS`, `Q1M_FLIP_TRACE` byte-compatible with `glmt/tools/flipread.py`, GPU blit screenshot readback (BGRA8 -> RGB bottom-up), and leak-free `vid_restart` / `vid_reload` lifecycle.
+   - Linux: `q1mtl/mtl_null.c` (`-Wall -Wextra -Werror`), a recording null backend implementing the complete renderer/buffer/HUD/3D world/alias/sprite3d/texture-array/lightmap/compute/framebuffer/post-processing/state/trace surface, 3-slot ring/offset simulation, `Q1M_RECORD` JSON draw/ring/PSO/3D/framebuffer/encoder invariants (`draws > 0`, `console_draws > 0`, `menu_draws > 0`, `world_draws > 0`, `sky_draws > 0`, `turb_draws > 0`, `alpha_draws > 0`, `bmodel_draws > 0`, `alias_draws > 0`, `alias_outline_draws > 0`, `alias_shell_draws > 0`, `alias_max_calls <= 512`, `sprite_draws > 0`, `lightmap_slices == 4`, `lightmap_dirty_uploads > 0`, `lightmap_compute_dispatches > 0`, `present_inplace` / `present_post` / `enc_per_frame` / `world_outline_draws` / `active_fb_textures`, `ring_violations=0`, `draw_violations=0`, `pso_after_frame1=0`), `Q1M_STATS`, `Q1M_FLIP_TRACE`, clear-color screenshot readback (respecting `vid_framebuffer_sshotmode`), and per-restart active resource baseline tracking.
+   - macOS: `q1mtl/mtl_device.m` (forked from Quake Live's `renderermtl/mtl_device.m` at `68ba090`), `q1mtl/mtl_present.m` (forked from `renderermtl/mtl_present.m` at `68ba090`), `q1mtl/mtl_sdl.m`, `q1mtl/mtl_misc.m`, `q1mtl/mtl_buffers.m`, `q1mtl/mtl_texture.m`, `q1mtl/mtl_texture_arrays.m`, `q1mtl/mtl_lightmaps.m`, `q1mtl/mtl_state.m`, `q1mtl/mtl_pipeline.m`, `q1mtl/mtl_world.m`, `q1mtl/mtl_aliasmodel.m`, `q1mtl/mtl_md3.m`, `q1mtl/mtl_sprite3d.m`, `q1mtl/mtl_draw.m`, `q1mtl/mtl_framebuffer.m`, `q1mtl/mtl_post.m`, `q1mtl/mtl_main.m` (`-fobjc-arc -Wall -Wextra -Werror`, linking `Metal`, `QuartzCore`, `CoreVideo`, `CoreGraphics`; `.m` files are not compiled or run locally on Linux and are verified via manual `workflow_dispatch` or headless Darwin run):
+     - Device & presentation: uncapped `[dev newCommandQueue]`, prebuilt `q1mtl.metallib` loader cached across `vid_restart` (zero `newLibraryWithSource:`), 3-slot `dispatch_semaphore` + off-screen `BGRA8Unorm` color ring + `MTLStorageModeMemoryless` `Depth32Float_Stencil8` (Private fallback when not `MTLGPUFamilyApple1` or `Q1M_MEMORYLESS_DEPTH=0`), `CAMetalLayer` (`framebufferOnly = NO`, `maximumDrawableCount = 3`), dedicated `QOS_CLASS_USER_INTERACTIVE` DMA blit-only async presenter (`Q1M_PRESENT=async|tear|mailbox|wait`, `Q1M_ONE_ON_ITS_WAY`, `CVDisplayLink` cleanly stopped/released on shutdown, skipped-frame guard so map loads never flash clear color), `Q1M_STATS`, `Q1M_FLIP_TRACE` byte-compatible with `../shared/applauncher/flipread.py`, GPU blit screenshot readback (BGRA8 -> RGB bottom-up), and leak-free `vid_restart` / `vid_reload` lifecycle.
      - Buffers (`mtl_buffers.m`): all 19 `api_buffers_t` functions; 3-slot shared `MTLHazardTrackingModeUntracked` rings for `once_per_frame`/`reuse_per_frame` buffers (`BufferOffset` returns the active slot's byte offset matching ezQuake's GL semantics) and `MTLStorageModePrivate` + `MTLHazardTrackingModeUntracked` static GPU buffers via staging blit for `reuse_many_frames`/`constant_data`.
      - Textures & samplers (`mtl_texture.m`): opaque `texture_ref` table supporting 2D, 2D-array, and cubemaps; untracked `MTLStorageModePrivate` static textures via staging blit, tracked dynamic/font/atlas textures (`cachepics:atlas`, `pic:charset`, `font:`, lightmaps), `TextureGet` readback for runtime atlas packing, `TextureReplaceSubImageRGBA`, `TextureMipmapGenerate`, `TextureSetFiltering`, `TextureSetAnisotropy`, `TextureLoadCubemapFace`, and cached `MTLSamplerState`.
      - State & PSO/DSS caches (`mtl_state.m`, `mtl_pipeline.m`): all 15 `R_*` state/viewport/scissor/clear/line-width/VAO functions mapping ezQuake's 100 `r_state_id` descriptors to PSO blend/colorMask, DSS, cull/fill/polygon-offset, and GL bottom-up -> Metal top-down viewport/scissor conversion; process-wide `os_unfair_lock`-protected PSO/DSS/sampler caches backed solely by prebuilt `q1mtl.metallib` + `MTLFunctionConstantValues`; eager `MTL_ProgramsPrecreate()` at startup/`vid_restart`/`vid_reload` and between-frame `CvarForceRecompile`; strict `pso_after_frame1=0`.
@@ -57,7 +50,7 @@ The following existing tracks are never modified by `q1-metal`:
 # Source, patch, and isolation invariant checks (offline, Linux or macOS)
 zsh scripts/test-q1-metal-source.zsh
 
-# Static MSL manifest, function-constant, upstream program coverage, and C11 layout audit
+# Static MSL manifest, function-constant, and C11 layout audit
 zsh scripts/test-q1-metal-shaders.zsh
 
 # Headless bundle packaging, FirstStart reuse, and data discovery sandbox tests (Linux or macOS)
@@ -149,7 +142,7 @@ Q1M_BUNDLE=shared scripts/q1-metal.zsh install --fast
 ```
 
 The default is `full`. Auto combines gates for both sides of renames in
-`git diff --no-renames --name-only origin/quake/q1-metal...HEAD`.
+`git diff --no-renames --name-only origin/main...HEAD -- . ../shared`.
 Uncommitted edits are outside this comparison. Unknown paths select full.
 
 - Every scope runs source invariants and the scope sandbox. This is the entire docs gate.
@@ -175,72 +168,6 @@ The launcher keeps the game to start as `game` in `prefs.conf`: `qw` (default) o
 `<classic|rerelease>/<campaign or mod>`. Play and the skipped launcher both use it.
 The skipped launcher shows the window when that game is not imported.
 
-### Clean build timings
-
-Each pair starts a new ccache namespace with mirrors and dependency installs
-already warm. Cold measures compilation from misses. Warm uses the same namespace
-in a different empty work directory. Both include source checkout, patches,
-configure, compile, link, staging and all build audits. Use a fresh run name.
-On Mac check for games and Wine first. Hold the shared build lock for the series
-and set a private `Q1M_BUILD_LOCK` in the scratch directory.
-
-```zsh
-set -e
-mkdir -p work
-run=bench3
-throttle=(nice -n 19)
-[[ $OSTYPE != darwin* ]] || throttle=()
-for i in {1..5}; do
-  export CCACHE_NAMESPACE="$run-$i"
-  for side in cold warm; do
-    export QL_WORK="$PWD/work/$run-$i-$side" CCACHE_STATSLOG="$PWD/work/$run-$i-$side.stats"
-    /usr/bin/time -p "${throttle[@]}" scripts/q1-metal.zsh build
-    "${throttle[@]}" ccache --show-log-stats
-  done
-done
-```
-
-Release builds on 2026-12-12, seconds in run order. Direct hits use all
-cacheable calls as denominator. Every cold run missed on every call.
-
-| Host and cache state | Five runs | Median | Range | Direct hits each |
-|---|---|---|---|---|
-| Linux, cold | 45.25, 45.69, 45.74, 46.02, 45.88 | 45.74 | 45.25–46.02 | 0/233 |
-| Linux, warm | 5.39, 5.38, 5.38, 5.40, 5.41 | 5.39 | 5.38–5.41 | 201/233 (86.3%) |
-| M5 Max, cold | 7.52, 7.46, 7.59, 7.61, 7.76 | 7.59 | 7.46–7.76 | 0/254 |
-| M5 Max, warm | 4.04, 4.04, 4.08, 4.07, 4.20 | 4.07 | 4.04–4.20 | 222/254 (87.4%) |
-
-Linux used GCC 15.2 and ccache 4.12.3 with four jobs at nice 19 on a
-Ryzen 5 PRO 3600 (12 threads). Darwin arm64 used Apple clang 21 and ccache
-4.14.4 with 18 jobs on macOS 27.2.1. All 20 builds passed the audits.
-The Mac exercised 23 shader functions and 68 pipelines per build.
-Separate zsh/zprof runs put the largest remaining cost in `build_ezquake`
-(CMake and Ninja), 3.93 seconds on Linux and 1.94 seconds on Mac. Mac checkout and audits took another
-1.31 and 0.80 seconds. Repeating the build in place left Ninja with no work.
-
-For Mac restaging, after the last warm build, repeat the following pair five
-times with the same idle checks and lock. The pause keeps VERSION timestamps
-distinct and falls outside the timings.
-
-```zsh
-export Q1M_BUNDLE=shared
-/usr/bin/time -p scripts/q1-metal.zsh install
-sleep 1
-/usr/bin/time -p scripts/q1-metal.zsh install --fast
-codesign --verify --deep --strict "$QL_WORK/q1-metal/shared/QuakeNative.app"
-```
-
-- Full installs took 10.17, 10.13, 10.11, 10.03 and 10.03 seconds, median 10.11 (10.03–10.17).
-- Fast installs took 0.89, 0.86, 0.88, 0.87 and 0.89 seconds, median 0.88 (0.86–0.89).
-
-All ten signed bundles passed linkage, path and signature checks inside the
-timed command. I also matched the executable UUID and metallib against the
-build, checked FirstStart stayed identical and VERSION changed on each fast
-install, and verified signatures again. Appending a newline to Q1Theme.swift
-in the scratch checkout forced a full rebuild on the next `install --fast`.
-Separate profiles attributed 8.04 seconds of full installation to building
-FirstStart and 0.51 seconds of fast installation to the bundle audit.
-
 ## Audits Run Automatically During `build`
 
 - **Linkage:** `ldd` (Linux: zero `libGL`, `libEGL`, `libGLES`, `libvulkan`, `libglmt`) or `otool -L` (macOS: links `Metal.framework` and `QuartzCore.framework`; zero `OpenGL.framework`, `libGL`, `MoltenVK`, `libvulkan`, `libglmt`).
@@ -248,180 +175,24 @@ FirstStart and 0.51 seconds of fast installation to the bundle audit.
 - **Depfiles and compile commands:** `ninja -t deps` verifies zero `OpenGL.framework`, `/GL/`, `SDL_opengl`, `vulkan`, `MoltenVK`, or `glmt` headers; `ninja -t commands` verifies zero `gl_*.c`, `glc_*.c`, `glm_*.c`, or `vid_common_gl.c` files compiled.
 - **Shaders (macOS):** `q1mtl.metallib` is built with `-std=metal3.1 -O2 -Werror`, `q1mtlshadercheck` checks 100% of manifest entry points, PSO/compute compilation across formats and function constants, and buffer reflection offset parity, and `nm -m` confirms zero `newLibraryWithSource` references (verified via manual `workflow_dispatch` or headless Darwin run; not compiled or run locally on Linux).
 
-## Benchmark Methodology & Apple M5 Max Results
+## Benchmark and parity method
 
-All numbers below were measured headless off-screen on an Apple M5 Max (macOS arm64, 18 CPUs, idle host verified via `pgrep -il` before and during each run) at `bcedc2c`, comparing `QuakeMetal.app` (`q1mtl`) against an untouched `glmt` `ezQuake.app` built from `scripts/q1.zsh` in the same isolated `/tmp` verification tree (`work/q1/ezQuake.app` SHA-256 verified unchanged across every run).
+- **A/B:** `scripts/q1-metal-ab.zsh` alternates which arm goes first in each round. The same read-only `MTLCommandBuffer` probe runs in both arms. GPU busy time per frame is the merged union of all command buffer intervals divided by the frame count, so overlapping buffers are not counted twice.
+- **Drained runs:** `--max-inflight 1` makes both arms wait for each command buffer, so the timedemo clock includes the last frame's GPU work. Read its fps as serialized throughput.
+- **Paced runs:** `--fps 250 --max-inflight 0` keeps natural pipelining. The GPU clocks down at this load, so compare the arms with each other and not with drained runs.
+- **Parity:** `parity q1mtl` turns off lighting effects, particles, outlines, shells, caustics, post-processing and the HUD on both renderers. It compares static world geometry, lightmaps, alpha-tested surfaces, brush submodels, models and sprites. `shot`, `shot q1mtl` and `feature-check` cover the rest.
+- **Lightning:** On macOS `timedemo` adds `q1lg`, which sends three `TE_LIGHTNING2` beams every 30 ms, gunshot particles and a flickering blue entity with `r_dynamic 2`.
 
-### 1. 4K Interleaved Rotating-Order A/B (`scripts/q1-metal-ab.zsh`)
-
-Workload: synthetic `q1mtl` MVD (`597` timedemo frames at 77 Hz demo time; BSP29 room with dynamic lights, alpha-tested grate, rotating `EF_BLUE` MDL, 3D sprite, and periodic explosions) at `3840x2160`, interleaved in rotating order (`q1mtl`/`glmt` on odd rounds, `glmt`/`q1mtl` on even rounds). Both arms were instrumented identically with a read-only `MTLCommandBuffer` completion probe that records every committed command buffer (zero label filtering), computes non-overlapping GPU busy time as the merged union of `[GPUStartTime, GPUEndTime]` intervals (`gpu_union_ms`), verifies `gpu_union_ms <= run_wall_ms`, and computes `GPU busy/f = gpu_union_ms / frames` plus frame-count-indexed `GPU p99` (unbiased by differing startup upload CB counts).
-
-#### A. Drained Uncapped Timedemo (`--max-inflight 1`, 5 runs/arm, 3840x2160)
-
-Both arms wait for each command buffer to complete before returning from `commit`. This eliminates GPU queue overlap (`gpu_union_ms == gpu_sum_ms`), ensures the timedemo clock stops only after the last frame's GPU work finishes, and prevents `glmt`'s unthrottled offscreen path from piling up hundreds of unreturned arenas in flight.
-
-| Metric (5 runs/arm, 3840x2160, `max_inflight=1`) | `q1mtl` (median, range) | `glmt` (median, range) | Comparison (`q1mtl` vs `glmt`) |
-|---|---|---|---|
-| Serialized timedemo FPS (`597` frames, CPU+GPU+wait) | `2739.9` (`2218.5..2756.8`) | `1641.6` (`1415.1..1883.9`) | `1.67x` serialized throughput |
-| Frame p99 | `0.44 ms` (`0.37..0.54`) | `1.08 ms` (`0.91..1.65`) | `2.45x` lower |
-| GPU busy/frame (`gpu_union_ms / 597`, all CBs) | `0.22 ms` (`0.21..0.28`) | `0.30 ms` (`0.25..0.40`) | `1.37x` lower median (slight range overlap) |
-| GPU p99 (frame-count indexed) | `0.79 ms` (`0.72..1.20`) | `1.07 ms` (`0.78..1.32`) | Ranges overlap (no clear difference) |
-| Metal `currentAllocatedSize` (startup peak / steady) | `303.9 / 175.9 MB` | `203.3 / 203.3 MB` | `13%` lower steady (`303.9 MB` startup peak) |
-| `pso_after_frame1` / `flipread.py` held % / Errors | `0` / `0.0%` / `0` | n/a / n/a / `0` | `VERDICT: PASS` |
-
-Arithmetic check on run 1 (the harness checks whole-process `gpu_union_ms`, startup uploads included, against total process wall time): `q1mtl` `gpu_union_ms = gpu_sum_ms = 165.35 ms <= 1864.8 ms` process wall (also below the `217.9 ms` timedemo span); `glmt` `gpu_union_ms = gpu_sum_ms = 231.65 ms <= 1220.4 ms` process wall (also below the `363.7 ms` timedemo span). Serialized timedemo FPS reflects `CPU + GPU + per-CB wait` in series rather than live pipelined FPS.
-
-#### B. Paced 250 fps Playdemo (`--fps 250 --max-inflight 0`, 3 runs/arm, 3840x2160)
-
-Both arms run with natural unthrottled pipelining at `cl_maxfps 250` (`4.00 ms` frame budget, `cl_independentPhysics 1`, `cl_physfps 77`, ~2,244 rendered frames over ~10 s). Because GPU utilization is ~19-24%, macOS downclocks the GPU into low-power P-states (so per-frame GPU milliseconds are higher than under full-load timedemo, while both arms see the same P-state regime). In paced mode, `q1mtl` divides `gpu_union_ms` by its shutdown frame count while `glmt` falls back to `cb_total` (which can only overstate `glmt`'s denominator if non-frame CBs occur, never inflating `q1mtl`'s lead). The ranges below do not overlap on either GPU metric, carrying the `GPU avg & p99 <= glmt` acceptance gate.
-
-| Metric (3 runs/arm, 3840x2160, `cl_maxfps 250`) | `q1mtl` (median, range) | `glmt` (median, range) | Ratio (`q1mtl` vs `glmt`) |
-|---|---|---|---|
-| Steady FPS / Frame p99 | `250.0` / `4.02 ms` (`4.02..4.02`) | `250.0` / `4.04 ms` (`4.04..4.04`) | Parity (`250.0 fps`) |
-| GPU busy/frame (`gpu_union_ms / frames`, all CBs) | `0.94 ms` (`0.89..0.95`) | `1.05 ms` (`1.01..1.05`) | `1.11x` lower GPU busy |
-| GPU p99 (frame-count indexed) | `5.04 ms` (`4.60..5.17`) | `5.38 ms` (`5.29..5.43`) | `1.07x` lower GPU p99 |
-| Metal `currentAllocatedSize` (startup peak / steady) | `303.9 / 175.9 MB` | `299.6 / 299.6 MB` | `41%` lower steady |
-| `pso_after_frame1` / `flipread.py` held % / Errors | `0` / `0.0%` / `0` | n/a / n/a / `0` | `VERDICT: PASS` |
-
-Arithmetic check on run 1: `q1mtl` `gpu_union_ms = 1989.1 ms` (`19.3%` of `10314.3 ms` wall, `1.8%` CB overlap); `glmt` `gpu_union_ms = 2356.1 ms` (`24.2%` of `9720.9 ms` wall, `3.2%` CB overlap).
-
-### 2. Hot-Path Fixes Landed in `q1mtl/`
-
-1. `q1m_device_ensure_finished()` previously committed empty `.cont` command buffers whenever untracked texture uploads ran while `activeCB` had no encoded work. Guarding flushes with `m->cbDirty` eliminates empty command-buffer commits during frame execution.
-2. Per-draw `q1m_pipeline_get_{pso,dss,sampler}` allocated heap `NSData` keys and hashed into `NSMutableDictionary` on every draw/state call; replaced with flat open-addressed C hash tables (`CFTypeRef` under ARC, zero heap allocations on hit).
-3. `MTL_InitialiseAliasModelBatches()` zeroed >512 KB per frame, `q1m_enter_batched_world_region()` zeroed all allocated world drawcall slots, `q1m_device_begin_frame()` formatted an `NSString` command-buffer label every frame, and `q1m_tex_blit_2d_bpp()` opened a separate `MTLBlitCommandEncoder` per lightmap/texture upload; all replaced with minimal counter/slot resets, static labels (`_Static_assert(Q1M_FRAME_SLOTS == 3)`), and a shared frame `activeBlitEncoder`.
-
-### 3. Pixel Parity, High-FPS Caps, and 20x `vid_restart` (`MTL_DEBUG_LAYER=1`)
-
-- **Pixel parity (`scripts/q1-metal.zsh parity q1mtl`, 1280x720):** `MAE = 0.1349 / 255`, `PSNR = 40.96 dB` (gate `>= 30 dB`), `Pearson r = 0.9993` (gate `>= 0.90`), `nonblack = 1.000`, `unique = 1462`, `0` Metal validation errors.
-  - Disabled cvars in `parity_cfg` so both Classic GL1 (`glmt`) and Modern (`q1mtl`) render a deterministic static 3D scene: `vid_software_palette 0`, `vid_framebuffer 0`, `vid_hwgammacontrol 0`, `gl_gamma 1`, `gl_contrast 1`, `gl_outline 0`, `gl_powerupshells 0`, `gl_caustics 0`, `r_fastsky 1`, `r_fastturb 1`, `r_dynamic 0`, `r_lightflicker 0`, `r_explosiontype 0`, `r_drawparticles 0`, `r_drawhud 0`, `show_fps 0`, `showpause 0`, `scr_showram 0`, `scr_showturtle 0`, `crosshair 0`, `r_drawviewmodel 0`, `con_notifytime 0`.
-  - This parity check therefore validates static BSP29 world geometry, lightmaps, alpha-tested grates (`{fence1`), brush submodels, MDL entities, and 3D sprites against `glmt`; HUD/console, dynamic lights (`r_dynamic 1`/`2`), shells, outlines, caustics, particles, and post-processing are verified separately by `shot`, `shot q1mtl`, and `feature-check`.
-- **4K timedemo & `cl_maxfps 250/500/0` cap + `cl_independentPhysics`/`cl_physfps` config checks (`MTL_DEBUG_LAYER=1`, 3840x2160):** uncapped `597 frames 0.1s 5737.7 fps` (unserialized off-screen), `cl_maxfps 250 -> 250.0 fps`, `cl_maxfps 500 -> 500.0 fps`, `cl_maxfps 0 -> 3601.0 fps`, `cl_independentPhysics 1` and `cl_physfps 77` confirmed active in config, `pso_after_frame1 = 0`, `enc_per_frame = 1.00`, `flipread.py` `held = 0.0%`, `0` Metal validation errors.
-- **20x `vid_restart` (`MTL_DEBUG_LAYER=1`):** `metallib` cached on all 20 restarts, `0` presenter threads leaked, steady `alloc_bytes` `min = 10,633,216` / `max = 10,633,216` (`drift = 0.00%`, gate `<= 5%`), `0` Metal validation errors.
-
-### 4. Lightning and drawable acquisition (#279)
-
-The 4K 60 Hz session on `b132397` had HUD and debug logging on. In second
-485686 the trace has 308 swaps, 297 drawable requests and 281 positive flip
-reports. Eleven swaps arrived during acquisition, with five waits over 5 ms
-and a maximum of 12.068 ms. In second 485665 all three counts were 308.
-Median time from the preceding swap to the request was 5 µs in both seconds.
-The N duration ends before trace I/O. There was no C transition in the
-retained trace. The old compositing throttle therefore cannot explain these
-stalls. A shown frame counts a submitted present. Only F records carry a
-positive presented time, and neither count measures physical monitor refresh.
-
-In the 45 full windows at 308.0 fps, median GPU time was 1.03 ms below 30
-draws/frame (13 windows) and 1.02 ms above 50 (five windows). The shutdown
-`passes` count adds buffer start, screen start and scene callbacks. The actual
-encoder count was 47,055 for 47,054 frames. No extra render pass needed removal.
-The unified log attributes the 14:19:07 task-policy warning to CoreFoundation.
-Neither launcher nor renderer calls `task_policy_set`, and the linked client
-has no such import. The framework caller remains unknown.
-
-The async presenter now waits on a render event for its selected frame on a
-separate blit queue. Slot reuse waits for that slot's blit outside the mailbox
-mutex. Without event support it keeps the ordered render queue. Presentation
-callbacks wake the compositing condition before logging. Detection uses the
-window's display period (slow above 2.2 periods, fast below 1.4). The layer
-lifetime holds a latency-critical activity. These changes cannot force
-WindowServer to return a drawable.
-
-`scripts/q1-metal.zsh timedemo` on macOS adds `q1lg` to the synthetic checks.
-The MVD sends three TE_LIGHTNING2 beams every 30 ms, gunshot particles and a
-flickering blue entity for 25 of each 100 packets. It uses the fixture MDL as
-bolt2, default model lightning and `r_dynamic 2`. A separate probe found that
-the active radius changes with flicker, so even a stationary view can require
-real work. Reuse requires identical visible surfaces, styles, scale, light
-positions, radii, colors and cutoffs. The original sprite code already batches
-quads and fans. This run exercises model lightning, without custom particle
-shaft textures. The real trace lacks per-model IDs.
-
-#### M5 Max, 3840×2160, headless
-
-**Less draw and compute work. GPU time and fullscreen presentation remain
-inconclusive.** Five release runs per arm and mode against `b132397`, AB/BA
-alternating by round (18 cores, load 3.61). Both builds used the same generated
-PAK and temporary test adapter. With dummy SDL video, replace the raw layer
-in device init with a retained `[CAMetalLayer layer]` and clear `forceOff` to
-exercise the real async thread without a window. Run `timedemo q1lg` at
-`cl_maxfps 0` then `playdemo q1lg` at 308 with `cl_independentPhysics 1`,
-`cl_physfps 0`, software palette on, gamma 1.5, contrast 1.3, sound off,
-`Q1M_FLIP_TRACE` and `Q1M_STATS=100`. Validation ran separately.
-
-Medians (min–max). Timing values in ms are means of complete 100-frame
-windows after discarding the first, including means of window p99s.
-Work counts use the entire run. Shown/dropped totals can exclude pending
-frames at exit. Each uncapped run completed 597 timed frames, 600 swaps.
-
-| Metric | 308 base | 308 change | Uncapped base | Uncapped change |
-|---|---:|---:|---:|---:|
-| Draws/frame | 60.20 | 25.24 | 57.96 | 23.19 |
-| Alias draws/frame | 37.21 | 2.24 | 37.00 | 2.23 |
-| Pass callbacks/frame | 3.00 | 3.00 | 3.00 | 3.00 |
-| Lighting dispatches/frame | 1.00 | .477 (.475–.479) | .998 | .268 (.252–.365) |
-| GPU mean | .770 (.715–.987) | .749 (.695–.776) | .374 (.246–.514) | .226 (.218–.352) |
-| GPU p99 | 4.01 (2.84–5.76) | 3.43 (2.84–4.21) | .71 (.33–2.25) | .41 (.30–.65) |
-| Submit mean | .151 (.150–.151) | .150 | .040 | .038 (.036–.040) |
-| Frame p99 | 3.270 (3.268–3.272) | 3.270 (3.265–3.272) | 1.85 (.48–2.32) | 1.86 (.53–5.21) |
-| Game fps | 308 | 308 | 5621 (4101–6193) | 6743 (3628–7240) |
-| Shown | 1079 | 1079 | 20 (18–24) | 18 (17–27) |
-| Dropped | 1687 | 1686 | 549 (525–573) | 519 (515–539) |
-| Drawable wait mean | 7.015 (6.972–7.030) | 7.027 (6.986–7.041) | 7.57 (7.51–7.63) | 7.48 (7.42–7.69) |
-
-For a separate pixel check, both scratch builds used the client's race-mode
-beam roll (zero instead of a fresh random angle per segment), no particles
-or flicker and a paused view at two seconds. The 4K images matched exactly
-(MAE 0, correlation 1). Random roll also changed images between base runs.
-The performance runs kept normal roll and effects.
-
-The uncapped draws fell by exactly 20,860 over 600 frames while retaining
-22,198 alias instances, 5,388 world and 1,195 sprite draws. All runs had
-one encoder/frame, no late PSOs, no command buffer errors and no surviving
-presenter threads. Pacing alone reproduces the large GPU timing gap with
-the same scene. GPU clocks were not sampled. Command buffer elapsed times
-can overlap, so adding them would overstate GPU utilization.
-
-**No direct scanout in this test.** Both paced arms waited over 5 ms on
-1,058–1,077 of 1,079 acquisitions and produced zero positive F records.
-The detached layer recycled at about 120/s. A separate one-second CPU
-sample with trace disabled found 434 samples inside `nextDrawable`, all of
-those in `usleep` inside QuartzCore. Neither GPU nor drawable timing
-shows a reliable improvement. Uncapped frame p99 was more variable with the separate
-queue. For live acceptance, repeat the same fullscreen LG fight at 308 with
-HUD and logging on. Compare S, N and positive F records in one-second bins
-and check the HUD during sustained fire. A steady swap rate alone is insufficient.
-An extra 20-restart probe creating a fresh detached layer per restart retained
-drawable-sized allocations on both builds, with zero surviving threads.
-Use the normal offscreen restart gate for renderer allocation drift and
-repeat the windowed restart check below for actual layer lifetime.
-
-## Slice Status
-
-| Slice | Issue | Status | Notes |
-|---|---|---|---|
-| #1 Scaffold `RENDERER_OPTION_METAL`, seam patches, `mtl_null`, audits, CI | #47 | Merged | Patches `0010`–`0013`, `q1mtl/` scaffold (`mtl_null.c` + `mtl_main.m`), `scripts/q1-metal.zsh`, `scripts/test-q1-metal-source.zsh`, `.github/workflows/q1-metal.yml` (`linux` + `macos-26`). |
-| #2 MSL shader library, `q1mtl.metallib`, `q1mtlshadercheck` | #48 | Merged | Complete `q1mtl_shared.h` with C/MSL `static_assert`s, 9 `.metal` files (23 entry points + `lighting_cs` + `gamma_inplace_fs` + FXAA 3.11), `mtl_shaders.{h,c}` manifest, build-time `q1mtl.metallib`, `q1mtlshadercheck.m`, `scripts/test-q1-metal-shaders.zsh`. |
-| #3 Device, SDL Metal view, Retina, attachments, async DMA blit presenter, stats/flip-trace, readback, 20x `vid_restart` | #49 | Merged | `mtl_local.h`, `mtl_device.m`, `mtl_present.m`, `mtl_sdl.m`, `mtl_misc.m`; `q1-metal.zsh play|debug|shot|restart-test`; Linux + `macos-26` CI clear-color PNG, `Q1M_STATS`, `flipread.py`, and 20x `vid_restart` gates. |
-| #4 Buffers, textures/samplers, state->PSO/DSS cache, 2D HUD/console/menu/charset/atlas, synthetic 2D fixture & `pngcheck` | #50 | Merged | `mtl_buffers.m`, `mtl_texture.m`, `mtl_state.m`, `mtl_pipeline.m`, `mtl_draw.m`, `tools/mkq1fixture.c`, `tools/pngcheck.c`; Linux `mtl_null` 2D draw/ring invariants + `macos-26` CI console/menu/clear PNG, `pso_after_frame1=0`, `ring_slot_bytes <= 4 MB/slot`, Metal validation (`MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` with Paravirtual fallback). |
-| #5 3D world rendering (brush models, texture arrays, lightmaps, luma/detail/caustics/turb/sky/fog/drawflat/alpha) + BSP29/MVD fixture | #51 | Merged | `mtl_texture_arrays.m`, `mtl_lightmaps.m`, `mtl_world.m`, `world.metal` `lightmap_only` + unindexed drawflat guard, OpenGL->Metal Z remap in `MTL_SetupGL`, 3D PSO precreation (`pso_after_frame1=0` across all fog & drawflat modes), `mkq1fixture` BSP29/MDL/SPR/MVD + skybox/caustic/detail TGAs, `Q1M_SYNTHETIC=1 scripts/q1-metal.zsh shot q1mtl` (Linux `mtl_null` 3D assertions + `macos-26` CI 8-mode isolated PNG region-probe suite). |
-| #6 Entities (MDL/MD3 alias models, shells, outlines, viewmodel), 3D sprites/particles/coronas, and `r_dynamic 2` compute HW lighting | #52 | Merged | `mtl_aliasmodel.m`, `mtl_md3.m`, `mtl_sprite3d.m`, `mtl_lightmaps.m` `lighting_cs` compute pass (matches upstream GLM by lighting world surfaces only), `mtl_buffers.m` alias provoking-vertex rotation for `EZQ_ALIASMODEL_FLATSHADING`, `mtl_pipeline.m` alias/sprite/compute precreation (`pso_after_frame1=0`), `mtl_null.c` alias/sprite/compute invariants (`alias_max_calls <= 512`), `mkq1fixture` outward normals + `EF_BLUE` dlight/shell + frequent explosions, `pngcheck --max-mae`, manual `workflow_dispatch` CI workflow, and headless Darwin arm64 entity/outline/shell/sprite/particle/`r_dynamic 2` vs `r_dynamic 1` (`MAE <= 1/255`) probes. |
-| #7 Framebuffers, post-processing (scale, 3D-only HUD, MSAA, HDR/tonemap, FXAA, world outlines), in-tile Apple Silicon gamma/contrast/polyblend, and screenshots | #53 | Merged | `mtl_framebuffer.m`, `mtl_post.m`, `mtl_misc.m` `vid_framebuffer_sshotmode` + `RGBA16Float` readback, Apple Silicon `gamma_inplace_fs` (`[[color(0)]]`, 1 render encoder per frame, fallback to `post_fs` via `Q1M_INPLACE_GAMMA=0` / `Q1M_FORCE_PRESENT_PASS=1`), memoryless 4x MSAA + `MTLStoreActionMultisampleResolve`, lazy stored world-normals MRT + stored depth for `gl_outline & 2`, `present_inplace` / `enc_per_frame` in `Q1M_STATS`, `scripts/q1-metal.zsh feature-check` (10-pass matrix + PNG/JPG/TGA decode checks), and `workflow_dispatch` CI integration. |
-| #8 `QuakeMetal.app` bundle, compiled Game Mode launcher, FirstStart reuse, shared/pack/app modes, codesign & zero-leakage audits | #54 | Merged | `scripts/q1-metal.zsh` (`install`, `bundle-conf`, `bundle-window`, `source`, `use`, `check`, `stop`; `Q1M_BUNDLE=checkout|shared|pack|app`; distinct bundle ID `cz.jandrly.quakeonmac.ezquake.metal`; compiled read-only `glmt/host/applauncher.c` for Game Mode; `LSSupportsGameMode = true`; FirstStart reuse via `game=quake` with arm64-thinned `Sparkle.framework`; separate `work/q1-metal/game` seeded read-only from `work/q1/nquake`; shared `Application Support/Quakes on Mac/games/quake-metal`; `strip`, `codesign --verify --deep --strict`, `lipo -archs`, `otool -L`, `nm -m`, and zero build-host path audits across all binaries + `Info.plist`/`VERSION`, plus `launcher.conf`/`first-start.conf` in `shared`/`pack`/`app` modes), `scripts/test-q1-metal-bundle.zsh`, and `.github/workflows/q1-metal.yml` integration. |
-| #9 4K & high-FPS performance tuning, A/B & pixel parity harness against `glmt`, timedemo CI, and live runbook | #55 | Merged | `scripts/q1-metal.zsh timedemo` & `parity`, `scripts/q1-metal-ab.zsh` (interleaved rotating-order 4K A/B + read-only `MTLCommandBuffer` probe + `flipread.py`), `scripts/test-q1-metal-ab.zsh`, `pngcheck` PSNR/Pearson correlation, `mkq1fixture` `svc_disconnect` end-of-demo packet, `q1mtl/` hot-path optimizations (flat open-addressed PSO/DSS/sampler hash tables, shared frame blit encoder for lightmap/texture uploads, elimination of per-frame 512 KB alias & multi-drawcall world memsets and per-frame `NSString` label formatting), `.github/workflows/q1-metal.yml` `timedemo` + A/B tests, and live play runbook / 30-minute soak plan. |
-| #10 Steam depot 2310/2311 pipeline, `Quake Native` bundle/icon, launcher prefs, Pro Defaults/config import, redacted `collect-logs`, and handover wiring | #216 | Merged | `scripts/q1-metal.zsh`: renamed default bundle to `Quake Native` (`QuakeNative.app`, `app` dist `Quake Native.app`, `cz.jandrly.quakenative`, `pack` `cz.jandrly.quakenative.pack`, blocking all `cz.jandrly.quakeonmac*` collisions) and enabled Liquid Glass `release/quake/AppIcon.icon` (`Assets.car` + `AppIcon.icns`) in all Darwin bundle modes; Steam depot `2310/2311` resolution (`Steam.AppBundle` + flat + `Q1M_DEPOT_DIR`), case-insensitive `Id1/`/`rerelease/id1/`/root lookup, strict Quake `PACK` header + `maps/e2m1.bsp` + temp-file validation (`depot_state`, `depot_paks`, `depot_dir`, `depot_message`, `steam_app`), atomic `use depot [dir]` with `need_base`, byte progress, and `gpl_maps.pk3` handling; `prefs.conf` (`fps`, `metal_hud`, `skip_launcher`, `debug_logging`) + `pref`/`prefs`; `pro-defaults` (`qw/quakemetal-pro.cfg` with verified ezQuake 3.6.6 `smackdown` ruleset, physics/netcode, bright green enemy model `r_skincolormode "5"` + `r_enemyskincolor "0 255 0"`, visibility/view/mouse/anisotropy cvars + idempotent `autoexec.cfg` hook preserving personal binds/settings); `ezquake/configs` discovery, `import-config` (preserving original `.bak`), and `open-config`; redacted `collect-logs` zip (`/Users/<user>`, `PLAYER`, QW chat & infosecret/credential/token/IP stripping + leak check); `FirstStart` handover (`window FirstStart`, `env APPLAUNCHER_WINDOW=1`, `args-env Q1M_LAUNCH_ARGS`, `Q1M_FPS_IN_ARGS`, `MTL_HUD_ENABLED`, `Q1M_DEBUG`/`Q1M_STATS`, `daily-check`). Verified headless on Linux (source 25/0, shaders 159/0, bundle 183/0, ab 23/0) and macOS arm64 (source 24/0, shaders 159/0, bundle 187/0 incl. `actool` `AppIcon`, ab 23/0, plus live Darwin `collect-logs`). |
-| #11 Quake Native 760pt Swift 6 launcher app (`app/games/q1native/`) with Steam depot `2310/2311` guide and bundle wiring | #217 | Complete | Dedicated 760pt two-column Swift 6 launcher (`Q1Theme.swift`, `Q1NativeUpdates.swift`, `Q1NativeOnboardingModel.swift`, `Q1NativeOnboardingViews.swift`, `Q1NativeMain.swift`, `build.zsh`, `test-handover.zsh`) reusing `app/kit/Sources/*.swift` and `glmt/host/applauncher_handover.h` read-only: 760x176 Q1 Steam hero + wordmark header, guided `download_depot 2310 2311` floating window (`Q1NativeWindowLevel`) + live `DispatchSourceFileSystemObject` & 0.5s `Q1NativeDepotWatcher` over both macOS Steam depot paths with case-insensitive `Id1` lookup, Quake `PACK` header + `maps/e2m1.bsp` + temp-file + 1.0s stability validation, `GAME FILES` (`Steam (macOS)`, conditional `Steam install`, `Existing Quake folder`, `nQuake Free (Shareware)`), `CONFIG` (`Open Folder`, `Pro Defaults`, `Import…`, detected config), `LAUNCH OPTIONS` (`154`/`231`/`308`/`Uncapped` FPS cap with 77 Hz independent physics hint, `Metal Performance HUD`, `Skip launcher on startup` + Option override `Q1NativeFastPath`, `Debug logging` passing `-condebug` in `Q1M_LAUNCH_ARGS` + `Q1M_STATS=1000` + `Q1M_FLIP_TRACE`, `Collect Logs…`), Sparkle footer/menu, `--render`, `--test-handover`, and `scripts/q1-metal.zsh` (`build_firststart`/`firststart_dir`/`put_firststart`) wiring with `game=quake-metal`. |
-| #12 Server discovery, local KTX bots, competitive defaults and launcher cap | #259 | Complete | Live browser and bot checks on Linux and Apple Silicon, plus off-screen Metal captures on DM6 and Aerowalk. |
-| #13 Release preparation | #260 | Complete | Clean restart logs, fresh Steam depot checks, multiview, launcher retries and a standalone release script. |
+The async presenter waits on a render event for its selected frame on a separate blit queue. Slot reuse waits for that slot's blit outside the mailbox mutex. Without event support it keeps the ordered render queue. This cannot force WindowServer to return a drawable.
 
 ## Online and local play
 
-New downloads load the competitive preset on first start. A local nQuake seed gets the preset in its copied `qw/autoexec.cfg`. For an existing installation, quit the game, choose **Pro Defaults** or run `scripts/q1-metal.zsh pro-defaults`, then relaunch. The command replaces `qw/quakemetal-pro.cfg`, backs up an existing autoexec before adding its hook, and preserves personal binds, sensitivity and identity. The hook reapplies the preset after your saved config on every start. Put overrides after the hook in `qw/autoexec.cfg`, or remove the hook to keep future in-game edits. The launcher applies `+cl_maxfps` after the saved config and autoexec. Uncapped sets it to 0 even with nQuake’s 308 fps setting.
+New downloads load the competitive preset on first start. A local nQuake seed gets the preset in its copied `qw/autoexec.cfg`. For an existing installation, quit the game, choose **Pro Defaults** or run `scripts/q1-metal.zsh pro-defaults`, then relaunch. The command replaces `qw/quakemetal-pro.cfg`, backs up an existing autoexec before adding its hook, and preserves personal binds, sensitivity and identity. The hook reapplies the preset after your saved config on every start. Put overrides after the hook in `qw/autoexec.cfg`, or remove the hook to keep future in-game edits. The launcher applies `+cl_maxfps` after the saved config and autoexec. Uncapped sets it to 0 even with nQuake's 308 fps setting.
 
-- **Online** — Open the server browser or run `sb_sourcesupdate` for a full refresh. The preset marks the Europe and North America HTTPS lists and the three UDP masters. On macOS, oversized IPv4 socket addresses and out-of-range microsecond timeouts caused failed requests. The browser already pings over UDP. It needs no raw socket privileges. On an M5 Max the refreshed cache held 638 servers, with 619 ping replies. Counts vary with connectivity.
-- **Local** — In Multiplayer → Create → Bot Match, select a map and skill, then Start Bot Match. The console command `botmatch` uses the same settings. It starts with DM6, Duel and one skill-5 bot. Press F5 with the standard bindings or enter `ready`. Other modes expose up to eight bots subject to server slots and mode limits. On a local KTX server with waypoints, use `removebot`, `botskill 9`, then `addbot` to replace an opponent. `addbot 12` gives the new opponent skill 12.
-- **Lighting** — The blue patch near the Aerowalk pickup comes from `lits/aerowalk.lit` in `nquake.pk3`. Switching flashblend and powerup shells independently left it in place. The preset uses `gl_loadlitfiles 0`, which also disables other map color lighting. Set it to 1 and reload the map to restore those colors.
-- **Live check** — After `build`, run `scripts/test-q1-metal-play.zsh` with internet access. It uses a temporary home and free nQuake install, checks the uncapped launch and lighting settings, requires a populated cache and UDP replies, and exercises the bot match and replacement commands off screen.
+- **Online**: Open the server browser or run `sb_sourcesupdate` for a full refresh. The preset marks the Europe and North America HTTPS lists and the three UDP masters. On macOS, oversized IPv4 socket addresses and out-of-range microsecond timeouts caused failed requests. The browser already pings over UDP. It needs no raw socket privileges. On an M5 Max the refreshed cache held 638 servers, with 619 ping replies. Counts vary with connectivity.
+- **Local**: In Multiplayer → Create → Bot Match, select a map and skill, then Start Bot Match. The console command `botmatch` uses the same settings. It starts with DM6, Duel and one skill-5 bot. Press F5 with the standard bindings or enter `ready`. Other modes expose up to eight bots subject to server slots and mode limits. On a local KTX server with waypoints, use `removebot`, `botskill 9`, then `addbot` to replace an opponent. `addbot 12` gives the new opponent skill 12.
+- **Lighting**: The blue patch near the Aerowalk pickup comes from `lits/aerowalk.lit` in `nquake.pk3`. Switching flashblend and powerup shells independently left it in place. The preset uses `gl_loadlitfiles 0`, which also disables other map color lighting. Set it to 1 and reload the map to restore those colors.
+- **Live check**: After `build`, run `scripts/test-q1-metal-play.zsh` with internet access. It uses a temporary home and free nQuake install, checks the uncapped launch and lighting settings, requires a populated cache and UDP replies, and exercises the bot match and replacement commands off screen.
 
 ## Live Play Runbook & 30-Minute Soak Plan
 
@@ -457,7 +228,7 @@ Run `scripts/q1-metal.zsh pref fps 231` to save a choice, or `Q1M_FPS=154 script
 After quitting a live session started with `Q1M_FLIP_TRACE="$PWD/work/logs/q1m-live-flip.trace"`, run:
 
 ```zsh
-python3 glmt/tools/flipread.py --window 60 "$PWD/work/logs/q1m-live-flip.trace"
+python3 ../shared/applauncher/flipread.py --window 60 "$PWD/work/logs/q1m-live-flip.trace"
 ```
 
 Expected healthy behavior:

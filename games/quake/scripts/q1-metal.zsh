@@ -16,17 +16,16 @@ if [[ -n "${Q1M_PROBE_DIR:-}" ]]; then
   QOM_LOGS="$Q1M_PROBE_DIR/logs" Q1M_OFFSCREEN_DIR="$Q1M_PROBE_DIR/offscreen" Q1M_BUILD_LOCK="$Q1M_PROBE_DIR/lock"
 fi
 [[ -z "${QOM_LOGS:-}" ]] || export QL_LOGS="$QOM_LOGS"
-_SCRIPT_DIR="${${(%):-%x}:A:h}"
-ROOT="${_SCRIPT_DIR:h}"
+Q1M_HERE="${${(%):-%x}:A:h}"
+ROOT="${Q1M_HERE:h}"
 SHARED="${ROOT:h}/shared"
-if [[ -f "$_SCRIPT_DIR/common.zsh" ]]; then
-  source "$_SCRIPT_DIR/common.zsh"
+if [[ -f "$Q1M_HERE/common.zsh" ]]; then
+  source "$Q1M_HERE/common.zsh"
 else
   source "$SHARED/scripts/common.zsh"
 fi
 
 QOM_NAME="Quakes on Mac"
-Q1M_HERE="${0:A:h}"
 Q1M_WORK="${Q1M_WORK:-$WORK/q1-metal}"
 Q1M_WORK="${Q1M_WORK:A}"
 Q1M_RELEASE=0
@@ -107,8 +106,8 @@ SDL2_URL=https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSI
 SDL2_SHA256=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
 
 NQUAKE_COMMIT=dfb2ac9299f72cbe399bf637dc3f7adc24295edb
-NQUAKE_URL="${Q1M_NQUAKE_URL:-${Q1_NQUAKE_URL:-https://raw.githubusercontent.com/nQuake/distfiles/$NQUAKE_COMMIT}}"
-NQUAKE_LIST="${Q1M_NQUAKE_LIST:-${Q1_NQUAKE_LIST:-$Q1M_HERE/q1-nquake.list}}"
+NQUAKE_URL="${Q1M_NQUAKE_URL:-https://raw.githubusercontent.com/nQuake/distfiles/$NQUAKE_COMMIT}"
+NQUAKE_LIST="${Q1M_NQUAKE_LIST:-$Q1M_HERE/q1-nquake.list}"
 NQ_DIST="$DOWNLOADS/nquake-files"
 PAK0_SHA256=35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af
 STEAM_QUAKE_APPID=2310
@@ -250,17 +249,13 @@ checkout_pin() {
 }
 
 overlay_hash() {
-  (cd "$ROOT/q1mtl" && find . -type f ! -name '.q1m-overlay-stamp' | LC_ALL=C sort | xargs cat) | {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi
-  } | cut -d' ' -f1
+  (cd "$ROOT/q1mtl" && find . -type f ! -name '.q1m-overlay-stamp' | LC_ALL=C sort | xargs cat) | "${SHA256[@]}" | cut -d' ' -f1
 }
 
 patches_hash() {
   local -a plist=($RO_EZQUAKE_PATCHES "$ROOT"/patches/ezquake-metal/*.patch(N))
   (( $#plist >= 4 )) || die "missing patches in patches/ezquake-metal/"
-  cat "${plist[@]}" | {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi
-  } | cut -d' ' -f1
+  cat "${plist[@]}" | "${SHA256[@]}" | cut -d' ' -f1
 }
 
 sync_overlay() {
@@ -512,9 +507,11 @@ $bad"
     grep -q '^#define SDL_VIDEO_METAL 1$' "$sdl_cfg" || die "SDL2 was built without SDL_VIDEO_METAL on Darwin"
   fi
 
+  local gl='gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt'
+  local calls="$gl|SDL_GL_|SDL_Vulkan_"
   local -a objs=("$Q1M_BUILD"/CMakeFiles/ezquake.dir/src/**/*.o(N))
   (( $#objs > 0 )) || die "no ezQuake/q1mtl object files found in $Q1M_BUILD"
-  bad=$(nm "${objs[@]}" | grep -E '(^| )_?(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|SDL_GL_|SDL_Vulkan_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE '(^| )_?glConfig$' || true)
+  bad=$(nm "${objs[@]}" | grep -E "(^| )_?($calls)|newLibraryWithSource" | grep -vE '(^| )_?glConfig$' || true)
   [[ -z "$bad" ]] || die "ezQuake/q1mtl object files contain forbidden symbols:
 $bad"
 
@@ -527,11 +524,11 @@ $bad"
     [[ -z "$bad" ]] || die "${bin:t} links forbidden OpenGL/Vulkan/MoltenVK/glmt libraries:
 $bad"
 
-    bad=$(nm -u "$bin" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|SDL_GL_|SDL_Vulkan_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' || true)
+    bad=$(nm -u "$bin" | grep -E "(^| )_($calls)|newLibraryWithSource" || true)
     [[ -z "$bad" ]] || die "${bin:t} has forbidden undefined symbols in nm -u:
 $bad"
 
-    bad=$(nm -m "$bin" | grep -E '(^| )_(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE ' _glConfig($| )' || true)
+    bad=$(nm -m "$bin" | grep -E "(^| )_($gl)|newLibraryWithSource" | grep -vE ' _glConfig($| )' || true)
     [[ -z "$bad" ]] || die "${bin:t} has forbidden symbols in nm -m:
 $bad"
 
@@ -550,11 +547,11 @@ $bad"
     [[ -z "$bad" ]] || die "${bin:t} links forbidden OpenGL/Vulkan/glmt libraries:
 $bad"
 
-    bad=$(nm -u "$bin" | grep -E '(^| )_?(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|SDL_GL_|SDL_Vulkan_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' || true)
+    bad=$(nm -u "$bin" | grep -E "(^| )_?($calls)|newLibraryWithSource" || true)
     [[ -z "$bad" ]] || die "${bin:t} has forbidden undefined symbols in nm -u:
 $bad"
 
-    bad=$(nm "$bin" | grep -E '(^| )_?(gl[A-Z]|GL_[A-Z]|GLM_|GLC_|CGL|NSOpenGL|vk[A-Z]|VK_|glmt)|newLibraryWithSource' | grep -vE '(^| )_?glConfig$' || true)
+    bad=$(nm "$bin" | grep -E "(^| )_?($gl)|newLibraryWithSource" | grep -vE '(^| )_?glConfig$' || true)
     [[ -z "$bad" ]] || die "${bin:t} has forbidden symbols in nm:
 $bad"
   fi
@@ -716,7 +713,7 @@ kv_set() {
 conf_get() { kv_get "$Q1M_SOURCE_CONF" "$1"; }
 conf_set() { kv_set "$Q1M_SOURCE_CONF" "$1" "$2"; }
 
-pak_valid() {
+pak_directory() {
   local f=$1 fsize bytes
   local -a b
   local -i dir_off dir_sz
@@ -729,24 +726,21 @@ pak_valid() {
   (( $#b == 8 )) || return 1
   dir_off=$(( b[1] + b[2]*256 + b[3]*65536 + b[4]*16777216 ))
   dir_sz=$(( b[5] + b[6]*256 + b[7]*65536 + b[8]*16777216 ))
-  (( dir_off >= 12 && dir_sz > 0 && dir_sz % 64 == 0 && dir_off + dir_sz <= fsize ))
+  (( dir_off >= 12 && dir_sz > 0 && dir_sz % 64 == 0 && dir_off + dir_sz <= fsize )) || return 1
+  print -r -- "$dir_off $dir_sz"
 }
 
+pak_valid() { pak_directory "$1" >/dev/null; }
+
 pak_has() {
-  local f=$1 entry=$2 bytes
-  local -a b
-  local -i dir_off dir_sz
-  pak_valid "$f" || return 1
-  bytes=$(LC_ALL=C od -An -t u1 -j 4 -N 8 "$f" 2>/dev/null) || return 1
-  b=(${=bytes})
-  dir_off=$(( b[1] + b[2]*256 + b[3]*65536 + b[4]*16777216 ))
-  dir_sz=$(( b[5] + b[6]*256 + b[7]*65536 + b[8]*16777216 ))
+  local f=$1 entry=$2 directory
+  directory=$(pak_directory "$f") || return 1
+  local -i dir_off=${directory% *} dir_sz=${directory#* }
   (( dir_sz < 1048576 )) || return 1
   [[ -n "$(LC_ALL=C tail -c +$((dir_off + 1)) "$f" | LC_ALL=C head -c "$dir_sz" | LC_ALL=C tr -c '[:print:]' '\n' | grep -x -F "$entry" || true)" ]]
 }
 
 find_pak1() {
-  setopt local_options extended_glob
   if [[ -f "$1" && "${(L)1:t}" == pak1.pak ]]; then
     print -r -- "$1"
     return 0
@@ -757,7 +751,6 @@ find_pak1() {
 }
 
 dir_has_temp_files() {
-  setopt local_options extended_glob
   local d=$1 f
   [[ -d "$d" ]] || return 1
   for f in "$d"/*.(#i)(tmp|download|downloading|part)(N.); do
@@ -767,7 +760,6 @@ dir_has_temp_files() {
 }
 
 depot_has_temp_files() {
-  setopt local_options extended_glob
   local d=$1 sub
   dir_has_temp_files "$d" && return 0
   for sub in "$d"/(#i)id1(N/) "$d"/(#i)rerelease(N/) "$d"/(#i)rerelease/(#i)id1(N/); do
@@ -777,7 +769,6 @@ depot_has_temp_files() {
 }
 
 find_q1_pak_dir() {
-  setopt local_options extended_glob
   local d=${1%/} sub f
   [[ -d "$d" ]] || return 0
   for sub in "$d"/(#i)id1(N/) "$d"/(#i)rerelease/(#i)id1(N/); do
@@ -793,7 +784,6 @@ find_q1_pak_dir() {
 }
 
 probe_q1_depot_dir() {
-  setopt local_options extended_glob
   local d=$1 pdir="" f0="" f1=""
   local -a f0s=() f1s=() invalid=() missing=()
   local -i valid=0 present=0 bytes=0 mtime=0 sz=0 mt=0
@@ -825,7 +815,7 @@ probe_q1_depot_dir() {
       present=$((present + 1))
       sz=$(file_size "$f1"); bytes=$((bytes + sz))
       mt=$(file_mtime "$f1"); (( mt <= mtime )) || mtime=$mt
-      if pak_valid "$f1" && pak_has "$f1" maps/e2m1.bsp; then
+      if pak_has "$f1" maps/e2m1.bsp; then
         valid=$((valid + 1))
         DEPOT_PAK1="$f1"
       else
@@ -938,59 +928,44 @@ pref_get() {
   fi
 }
 
+show_prefs() {
+  local key
+  for key in fps metal_hud skip_launcher debug_logging game; do
+    print -r -- "${1:-}$key=$(pref_get $key)"
+  done
+}
+
 cmd_pref() {
   local arg k v
   local -a keys=() vals=()
   local -i i
-  if (( $# == 0 )); then
-    print -r -- "fps=$(pref_get fps)"
-    print -r -- "metal_hud=$(pref_get metal_hud)"
-    print -r -- "skip_launcher=$(pref_get skip_launcher)"
-    print -r -- "debug_logging=$(pref_get debug_logging)"
-    print -r -- "game=$(pref_get game)"
+  if (( $# == 0 )) || [[ "$*" == get ]]; then
+    show_prefs
     return 0
   fi
   case "$1" in
     get)
-      shift
-      if (( $# == 0 )); then
-        print -r -- "fps=$(pref_get fps)"
-        print -r -- "metal_hud=$(pref_get metal_hud)"
-        print -r -- "skip_launcher=$(pref_get skip_launcher)"
-        print -r -- "debug_logging=$(pref_get debug_logging)"
-        print -r -- "game=$(pref_get game)"
-      elif (( $# == 1 )); then
-        pref_get "$1"
-      else
-        die "usage: q1-metal.zsh pref [get [key] | set key=val ... | <key> [value]]"
-      fi
+      (( $# == 2 )) || die "usage: q1-metal.zsh pref [get [key] | set key=val ... | <key> [value]]"
+      pref_get "$2"
       return 0 ;;
     set)
       shift
-      (( $# >= 1 )) || die "usage: q1-metal.zsh pref set key=val ..."
-      if (( $# == 2 )) && [[ "$1" != *=* ]]; then
-        keys=("$1"); vals=("$2")
-      else
-        for arg in "$@"; do
-          [[ "$arg" == *=* ]] || die "usage: q1-metal.zsh pref set key=val ..."
-          keys+=("${arg%%=*}")
-          vals+=("${arg#*=}")
-        done
-      fi ;;
+      (( $# )) || die "usage: q1-metal.zsh pref set key=val ..." ;;
     *)
       if (( $# == 1 )) && [[ "$1" != *=* ]]; then
         pref_get "$1"
         return 0
-      elif (( $# == 2 )) && [[ "$1" != *=* ]]; then
-        keys=("$1"); vals=("$2")
-      else
-        for arg in "$@"; do
-          [[ "$arg" == *=* ]] || die "usage: q1-metal.zsh pref <key> <value>"
-          keys+=("${arg%%=*}")
-          vals+=("${arg#*=}")
-        done
       fi ;;
   esac
+  if (( $# == 2 )) && [[ "$1" != *=* ]]; then
+    keys=("$1"); vals=("$2")
+  else
+    for arg in "$@"; do
+      [[ "$arg" == *=* ]] || die "usage: q1-metal.zsh pref set key=val ... | pref <key> <value>"
+      keys+=("${arg%%=*}")
+      vals+=("${arg#*=}")
+    done
+  fi
   for (( i = 1; i <= $#keys; i++ )); do
     k=$keys[i]; v=$vals[i]
     pref_default "$k" >/dev/null || die "unknown preference key: $k (expected fps, metal_hud, skip_launcher, debug_logging, or game)"
@@ -1002,7 +977,6 @@ cmd_pref() {
 }
 
 discover_config_in_dir() {
-  setopt local_options extended_glob
   local cand=$1 label=$2 skip=$3 resolved f mt best_mt=-1
   local -a cfgs=()
   [[ -n "$cand" && -d "$cand" ]] || return 0
@@ -1049,7 +1023,6 @@ discover_config() {
 }
 
 resolve_config_dir() {
-  setopt local_options extended_glob
   local raw=${1:-} resolved cand
   local -a cfgs=()
   [[ -n "$raw" && -d "$raw" ]] || die "config directory does not exist: ${raw:-<empty>}"
@@ -1195,7 +1168,6 @@ DEFAULTS
 }
 
 cmd_import_config() {
-  setopt local_options extended_glob
   local src_dir="" dst="$Q1M_GAME/ezquake/configs" f
   local -a cfgs=()
   q1m_running && die "ezQuake (metal) runs: quit it before changing its config"
@@ -1274,7 +1246,7 @@ steam_quake_probe() {
   STEAM_IS=absent
   STEAM_FOUND_DIR=""
   STEAM_FOUND_MANIFEST=""
-  local manifest="$STEAM_DIR/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf" mstate b s g m
+  local manifest="$STEAM_DIR/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf" mstate s g m
   if [[ -n "$(find_pak1 "$STEAM_QUAKE_DIR" 2>/dev/null)" ]]; then
     mstate=$(steam_manifest_state "$manifest")
     STEAM_FOUND_DIR="$STEAM_QUAKE_DIR"
@@ -1286,46 +1258,24 @@ steam_quake_probe() {
     fi
     return 0
   fi
-  for b in ${(f)"$(extra_bottles)"}; do
-    [[ -n "$b" ]] || continue
-    s="$b/drive_c/Program Files (x86)/Steam"
+  local native="${Q1M_STEAM_NATIVE:-${HOME:+$HOME/Library/Application Support/Steam}}"
+  local -a bottles=(${(f)"$(extra_bottles)"})
+  local -a stores=("${(@)^bottles}/drive_c/Program Files (x86)/Steam" $native)
+  for s in "${stores[@]}"; do
     g="$s/steamapps/common/Quake"
     m="$s/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf"
-    if [[ -n "$(find_pak1 "$g" 2>/dev/null)" ]]; then
-      mstate=$(steam_manifest_state "$m")
-      if [[ "$mstate" == ready || "$mstate" == none ]]; then
-        STEAM_IS=found
-        STEAM_FOUND_DIR="$g"
-        STEAM_FOUND_MANIFEST="$m"
-        return 0
-      fi
-    fi
+    [[ -n "$(find_pak1 "$g" 2>/dev/null)" ]] || continue
+    mstate=$(steam_manifest_state "$m")
+    [[ "$mstate" == ready || "$mstate" == none ]] || continue
+    STEAM_IS=found
+    STEAM_FOUND_DIR="$g"
+    STEAM_FOUND_MANIFEST="$m"
+    return 0
   done
-  local native_steam="${Q1M_STEAM_NATIVE:-${HOME:+$HOME/Library/Application Support/Steam}}"
-  if [[ -n "$native_steam" && -d "$native_steam/steamapps" ]]; then
-    g="$native_steam/steamapps/common/Quake"
-    m="$native_steam/steamapps/appmanifest_$STEAM_QUAKE_APPID.acf"
-    if [[ -n "$(find_pak1 "$g" 2>/dev/null)" ]]; then
-      mstate=$(steam_manifest_state "$m")
-      if [[ "$mstate" == ready || "$mstate" == none ]]; then
-        STEAM_IS=found
-        STEAM_FOUND_DIR="$g"
-        STEAM_FOUND_MANIFEST="$m"
-        return 0
-      fi
-    fi
-  fi
-  if ! engine_ok; then STEAM_IS=no-engine
-  elif ! glmt_installed; then STEAM_IS=no-glmt
-  elif [[ ! -f "$BOTTLE/system.reg" ]]; then STEAM_IS=no-bottle
-  elif [[ ! -f "$STEAM_DIR/steam.exe" ]]; then STEAM_IS=no-steam
-  elif [[ -f "$manifest" ]]; then
-    STEAM_IS=installing
-    STEAM_FOUND_DIR="$STEAM_QUAKE_DIR"
-    STEAM_FOUND_MANIFEST="$manifest"
-  else
-    STEAM_IS=absent
-  fi
+  [[ -f "$manifest" ]] || return 0
+  STEAM_IS=installing
+  STEAM_FOUND_DIR="$STEAM_QUAKE_DIR"
+  STEAM_FOUND_MANIFEST="$manifest"
 }
 
 busy_step() {
@@ -1337,7 +1287,6 @@ busy_step() {
 }
 note_of() { cat "$Q1M_STATE/$1" 2>/dev/null || true; }
 set_note() { mkdir -p "$Q1M_STATE"; if [[ -n "$2" ]]; then print -r -- "$2" >"$Q1M_STATE/$1"; else rm -f "$Q1M_STATE/$1"; fi; }
-size_of() { [[ -f "$1" ]] && wc -c <"$1" | tr -d ' ' || print 0; }
 
 nq_paths() { awk '!/^#/ && NF >= 3 { sub(/^[^ ]+ [^ ]+ /, ""); print }' "$NQUAKE_LIST"; }
 nq_total() { awk '!/^#/ && NF >= 3 { n += $2 } END { printf "%.0f\n", n }' "$NQUAKE_LIST"; }
@@ -1364,7 +1313,7 @@ fetch_nquake() {
   [[ -r "$NQUAKE_LIST" ]] || die "no list of nQuake's files: $NQUAKE_LIST"
   count=$(nq_paths | wc -l | tr -d ' ')
   (( count > 0 )) || die "the list of nQuake's files is empty: $NQUAKE_LIST"
-  [[ -n "${Q1M_NQUAKE_LIST:-}${Q1_NQUAKE_LIST:-}" ]] || grep -q "^$PAK0_SHA256 [0-9]* qsw106/ID1/PAK0.PAK\$" "$NQUAKE_LIST" ||
+  [[ -n "${Q1M_NQUAKE_LIST:-}" ]] || grep -q "^$PAK0_SHA256 [0-9]* qsw106/ID1/PAK0.PAK\$" "$NQUAKE_LIST" ||
     die "$NQUAKE_LIST does not list id's shareware pak0.pak ($PAK0_SHA256)"
   command -v curl >/dev/null || die "curl is needed to fetch nQuake's files"
   [[ "$base" != /* ]] || base="file://$(url_path "$base")"
@@ -1410,6 +1359,12 @@ scr_zoomfov \"$QL_ZOOMFOV\"
 scr_zoomsensitivity \"$QL_ZOOMSENSITIVITY\""
 }
 
+park_gpl_maps() {
+  [[ -f "$1/gpl_maps.pk3" ]] || return 0
+  mkdir -p "$1/without-pak1"
+  mv -f "$1/gpl_maps.pk3" "$1/without-pak1/"
+}
+
 install_nquake_data() {
   local dist="$NQ_DIST" tmp="${Q1M_GAME:h}/.${Q1M_GAME:t}.new" f
   if [[ -f "$Q1M_GAME/id1/pak0.pak" && "$(cat "$Q1M_GAME/.q1-data" 2>/dev/null)" == "$NQUAKE_COMMIT" ]]; then
@@ -1447,10 +1402,7 @@ EOF
     [[ ! -d "$Q1M_GAME/ezquake/configs" ]] || cp -R "$Q1M_GAME/ezquake/configs/." "$tmp/ezquake/configs/"
     if [[ -f "$Q1M_GAME/id1/pak1.pak" ]]; then
       copy_file "$Q1M_GAME/id1/pak1.pak" "$tmp/id1/pak1.pak"
-      if [[ -f "$tmp/id1/gpl_maps.pk3" ]]; then
-        mkdir -p "$tmp/id1/without-pak1"
-        mv "$tmp/id1/gpl_maps.pk3" "$tmp/id1/without-pak1/"
-      fi
+      park_gpl_maps "$tmp/id1"
     fi
     mv "$Q1M_GAME" "${Q1M_GAME}.before.$(date +%Y%m%d-%H%M%S)"
   fi
@@ -1488,10 +1440,7 @@ need_base() {
 
 full_in() {
   copy_file "$Q1M_PAK1_KEPT" "$Q1M_GAME/id1/pak1.pak"
-  if [[ -f "$Q1M_GAME/id1/gpl_maps.pk3" ]]; then
-    mkdir -p "$Q1M_GAME/id1/without-pak1"
-    mv "$Q1M_GAME/id1/gpl_maps.pk3" "$Q1M_GAME/id1/without-pak1/"
-  fi
+  park_gpl_maps "$Q1M_GAME/id1"
 }
 
 full_out() {
@@ -1538,7 +1487,6 @@ check_folder() {
 }
 
 source_status() {
-  setopt local_options extended_glob
   local chosen="$(cat "$Q1M_SOURCE_FILE" 2>/dev/null || true)" busy="$(busy_step)"
   [[ -n "$chosen" ]] || chosen="$(conf_get source)"
   local kind=unknown data= ready=0 folder="$(note_of folder)" fstate=none free=absent pak
@@ -1603,8 +1551,8 @@ source_status() {
     fi
     print -r -- "folder=$folder"
     if [[ "$fstate" == importing ]]; then
-      print -r -- "import_bytes=$(size_of "$Q1M_PAK1_KEPT.new")"
-      print -r -- "import_total=$(size_of "$pak")"
+      print -r -- "import_bytes=$(file_size "$Q1M_PAK1_KEPT.new")"
+      print -r -- "import_total=$(file_size "$pak")"
     fi
   fi
   if [[ "$busy" == use-depot ]]; then
@@ -1632,12 +1580,13 @@ source_status() {
   print -r -- "detected_config_count=$DETECTED_CONFIG_COUNT"
   print -r -- "imported_config_from=$(kv_get "$Q1M_CONFIG_CONF" config_source)"
   print -r -- "pro_defaults_applied=$(kv_get "$Q1M_CONFIG_CONF" pro_defaults)"
-  print -r -- "pref_fps=$(pref_get fps)"
-  print -r -- "pref_metal_hud=$(pref_get metal_hud)"
-  print -r -- "pref_skip_launcher=$(pref_get skip_launcher)"
-  print -r -- "pref_debug_logging=$(pref_get debug_logging)"
-  print -r -- "pref_game=$(pref_get game)"
+  show_prefs pref_
   print -r -- "busy=$busy"
+}
+
+drop_depot_stage() {
+  rm -f "$Q1M_GAME/id1/pak0.pak.new" "$Q1M_GAME/id1/pak1.pak.new" "$Q1M_PAK1_KEPT.new" "$Q1M_STATE/busy"
+  conf_set import_total ""
 }
 
 use_depot_dir() {
@@ -1663,39 +1612,32 @@ use_depot_dir() {
   sz0=$(file_size "$DEPOT_PAK0")
   sz1=$(file_size "$DEPOT_PAK1")
   total=$((sz0 + sz1))
-  trap 'rm -f "$Q1M_GAME/id1/pak0.pak.new" "$Q1M_GAME/id1/pak1.pak.new" "$Q1M_PAK1_KEPT.new" "$Q1M_STATE/busy"; conf_set import_total ""; exit 143' INT TERM HUP
+  trap 'drop_depot_stage; exit 143' INT TERM HUP
   print -r -- "use-depot $$" >"$Q1M_STATE/busy"
   conf_set import_total "$total"
   conf_set depot_error ""
   print -r -- "progress=0/$total"
   if ! copy_file "$DEPOT_PAK0" "$Q1M_GAME/id1/pak0.pak.new" || ! pak_valid "$Q1M_GAME/id1/pak0.pak.new"; then
-    rm -f "$Q1M_GAME/id1/pak0.pak.new" "$Q1M_STATE/busy"
-    conf_set import_total ""
+    drop_depot_stage
     conf_set depot_error "Failed to copy pak0.pak from Steam depot."
     die "failed to copy valid pak0.pak from $DEPOT_PAK0"
   fi
   print -r -- "progress=$sz0/$total"
   if ! copy_file "$DEPOT_PAK1" "$Q1M_GAME/id1/pak1.pak.new" || ! pak_valid "$Q1M_GAME/id1/pak1.pak.new"; then
-    rm -f "$Q1M_GAME/id1/pak0.pak.new" "$Q1M_GAME/id1/pak1.pak.new" "$Q1M_STATE/busy"
-    conf_set import_total ""
+    drop_depot_stage
     conf_set depot_error "Failed to copy pak1.pak from Steam depot."
     die "failed to copy valid pak1.pak from $DEPOT_PAK1"
   fi
   copy_file "$Q1M_GAME/id1/pak1.pak.new" "$Q1M_PAK1_KEPT.new" || {
-    rm -f "$Q1M_GAME/id1/pak0.pak.new" "$Q1M_GAME/id1/pak1.pak.new" "$Q1M_PAK1_KEPT.new" "$Q1M_STATE/busy"
-    conf_set import_total ""
+    drop_depot_stage
     die "failed to stage kept pak1.pak"
   }
   mv -f "$Q1M_GAME/id1/pak0.pak.new" "$Q1M_GAME/id1/pak0.pak"
   mv -f "$Q1M_GAME/id1/pak1.pak.new" "$Q1M_GAME/id1/pak1.pak"
   mv -f "$Q1M_PAK1_KEPT.new" "$Q1M_PAK1_KEPT"
-  if [[ -f "$Q1M_GAME/id1/gpl_maps.pk3" ]]; then
-    mkdir -p "$Q1M_GAME/id1/without-pak1"
-    mv -f "$Q1M_GAME/id1/gpl_maps.pk3" "$Q1M_GAME/id1/without-pak1/"
-  fi
+  park_gpl_maps "$Q1M_GAME/id1"
   print -r -- "progress=$total/$total"
-  rm -f "$Q1M_STATE/busy"
-  conf_set import_total ""
+  drop_depot_stage
   conf_set source_path "$target_dir"
   conf_set source_label "Steam (macOS)"
   choose_source depot
@@ -1912,7 +1854,7 @@ firststart_fresh() {
   [[ -x "$built/FirstStart" && "$(cat "$built/flavor" 2>/dev/null)" == "${Q1N_SWIFT6:-0} $sparkle" ]] || return 1
   for input in "$ROOT"/app/*.(swift|zsh)(N) "$ROOT"/app/Resources/**/*(N.) "$SHARED"/kit/**/*(N.) \
     "$SHARED"/applauncher/{applauncher_handover.h,LICENSE}(N) "$SHARED/scripts/sparkle.zsh" \
-    "$Q1M_SRC/LICENSE"(N) "$Q1M_WORK/sdl2/src/LICENSE.txt"(N) "$sparkle/LICENSE"; do
+    "$Q1M_SRC/LICENSE"(N) "$Q1M_SDL/LICENSE.txt"(N) "$sparkle/LICENSE"; do
     [[ "$built/flavor" -nt "$input" ]] || return 1
   done
 }
@@ -1930,13 +1872,8 @@ firststart_dir() {
 put_firststart() {
   local app="${1:-$Q1M_APP}" from f
   local bin="$app/Contents/MacOS" res="$app/Contents/Resources"
-  from=$(firststart_dir) || {
-    if [[ -d "$app" ]]; then
-      rm -rf "$bin/FirstStart" "$app/Contents/Frameworks" "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
-    fi
-    return 1
-  }
   rm -rf "$bin/FirstStart" "$app/Contents/Frameworks" "$res/Fonts" "$res/Art" "$res/scripts" "$res/first-start.conf"
+  from=$(firststart_dir) || return 1
   mkdir -p "$bin" "$res/Fonts" "$res/Art" "$res/scripts"
   cp -f "$from/FirstStart" "$bin/FirstStart" || die "FirstStart does not copy from $from"
   for f in "$from"/Resources/Fonts/*(N.); do cp -f "$f" "$res/Fonts/"; done
@@ -1978,16 +1915,13 @@ put_sparkle() {
     SPARKLE_LICENSE="$Q1M_SPARKLE/LICENSE"
   elif dir=$(firststart_dir) && [[ -d "$dir/Frameworks/Sparkle.framework" ]]; then
     from="$dir/Frameworks/Sparkle.framework"
-    SPARKLE_LICENSE=("$SHARED"/.cache/sparkle-*/LICENSE(N[1]))
-  elif [[ -f "$SHARED/scripts/sparkle.zsh" ]]; then
-    source "$SHARED/scripts/sparkle.zsh"
-    local cache="$Q1M_WORK/cache"
-    [[ ! -d "$ROOT/app" ]] || cache="$SHARED/.cache"
-    dir=$(sparkle_dir "$cache") || die "Sparkle is not available"
+    SPARKLE_LICENSE="$dir/Resources/Licenses/Sparkle-LICENSE.txt"
+  else
+    dir=$(sparkle_dir "$SHARED/.cache") || die "Sparkle is not available"
     from="$dir/Sparkle.framework"
     SPARKLE_LICENSE="$dir/LICENSE"
   fi
-  [[ -d "$from" ]] || die "Sparkle.framework not found (Q1M_SPARKLE, FirstStart build, or scripts/release/sparkle.zsh)"
+  [[ -d "$from" ]] || die "Sparkle.framework not found (Q1M_SPARKLE, FirstStart build, or ../shared/scripts/sparkle.zsh)"
   mkdir -p "$app/Contents/Frameworks"
   ditto "$from" "$fw" || die "Sparkle.framework does not copy"
   rm -rf "$fw/XPCServices" "$fw/Versions/B/XPCServices"
@@ -1999,7 +1933,6 @@ put_sparkle() {
   done
   [[ -n "$(otool -l "$win" | grep '@executable_path/../Frameworks' || true)" ]] ||
     install_name_tool -add_rpath @executable_path/../Frameworks "$win" || die "FirstStart failed to accept Frameworks rpath"
-  check_sign_prereqs
   for f in "$fw/Versions/B/Autoupdate" "$fw/Versions/B/Updater.app" "$fw"; do
     sign_item "$f" >/dev/null 2>&1 || die "$f does not sign"
   done
@@ -2019,9 +1952,7 @@ put_licenses() {
   [[ ! -f "$Q1M_SRC/LICENSE" ]] || cp -f "$Q1M_SRC/LICENSE" "$to/ezQuake-GPL-2.0.txt"
   [[ ! -f "$SHARED/applauncher/LICENSE" ]] || cp -f "$SHARED/applauncher/LICENSE" "$to/applauncher-LGPL-2.1.txt"
   [[ ! -f "$Q1M_SDL/LICENSE.txt" ]] || cp -f "$Q1M_SDL/LICENSE.txt" "$to/SDL2-zlib.txt"
-  local installed="$Q1M_BUILD/q1m-vcpkg"
-  [[ -d "$installed" ]] || installed="$Q1M_BUILD/vcpkg_installed"
-  for f in "$installed"/*/share/*/copyright(N); do
+  for f in "$Q1M_BUILD"/q1m-vcpkg/*/share/*/copyright(N); do
     port="${f:h:t}"
     [[ "$port" == vcpkg-* ]] || cp -f "$f" "$to/$port-copyright.txt"
   done
@@ -2158,13 +2089,9 @@ write_bundle() {
 
   local minimum=15.0
 
-  if [[ "$UNAME_S" == Darwin ]]; then
-    if [[ "$(put_icon "$app")" == yes ]]; then
-      icon=AppIcon
-      iconname="  <key>CFBundleIconName</key><string>AppIcon</string>"$'\n'
-    elif [[ -f "$Q1M_SRC/dist/macOS/ezquake.icns" ]]; then
-      cp -f "$Q1M_SRC/dist/macOS/ezquake.icns" "$app/Contents/Resources/ezquake.icns"
-    fi
+  if [[ "$UNAME_S" == Darwin && "$(put_icon "$app")" == yes ]]; then
+    icon=AppIcon
+    iconname="  <key>CFBundleIconName</key><string>AppIcon</string>"$'\n'
   elif [[ -f "$Q1M_SRC/dist/macOS/ezquake.icns" ]]; then
     cp -f "$Q1M_SRC/dist/macOS/ezquake.icns" "$app/Contents/Resources/ezquake.icns"
   fi
@@ -2446,7 +2373,6 @@ cmd_install() {
   stage_engine "$tmp" "$Q1M_BIN/$Q1M_EXE_NAME" "$Q1M_BIN/q1mtl.metallib"
   (( Q1M_PACK )) || stage_engine "$tmp" "$Q1M_IW_BUILD/ironwail" "$Q1M_IW_BUILD/iwmtl.metallib"
   if [[ ! -f "$tmp/Contents/Resources/ezquake.icns" && ! -f "$tmp/Contents/Resources/AppIcon.icns" ]]; then
-    rm -rf "$tmp"
     die "ezquake.icns missing at $Q1M_SRC/dist/macOS/ezquake.icns"
   fi
 
@@ -2478,12 +2404,12 @@ cmd_install() {
   } >"$tmp/Contents/Resources/VERSION"
 
   if (( Q1M_RELEASE )); then
-    [[ -f "$tmp/Contents/MacOS/FirstStart" ]] || { rm -rf "$tmp"; die "standalone app requires FirstStart (Q1M_FIRSTSTART)"; }
-    [[ -z "${Q1M_FEED_URL:-}" || -d "$tmp/Contents/Frameworks/Sparkle.framework" ]] || { rm -rf "$tmp"; die "Q1M_FEED_URL set without Sparkle.framework"; }
+    [[ -f "$tmp/Contents/MacOS/FirstStart" ]] || die "standalone app requires FirstStart (Q1M_FIRSTSTART)"
+    [[ -z "${Q1M_FEED_URL:-}" || -d "$tmp/Contents/Frameworks/Sparkle.framework" ]] || die "Q1M_FEED_URL set without Sparkle.framework"
   fi
 
-  sign_item "$tmp" >"$LOGS/q1-metal-codesign.log" 2>&1 || { cat "$LOGS/q1-metal-codesign.log" >&2; rm -rf "$tmp"; die "codesign failed on $tmp"; }
-  audit_bundle "$tmp" "${Q1M_BUNDLE:-checkout}" || { rm -rf "$tmp"; exit 1; }
+  sign_item "$tmp" >"$LOGS/q1-metal-codesign.log" 2>&1 || { cat "$LOGS/q1-metal-codesign.log" >&2; die "codesign failed on $tmp"; }
+  audit_bundle "$tmp" "${Q1M_BUNDLE:-checkout}"
 
   rm -rf "$Q1M_APP"
   mv "$tmp" "$Q1M_APP"
@@ -2771,6 +2697,48 @@ else:
 PY
 }
 
+waits() {
+  repeat $1; do print -r -- wait; done
+}
+
+short_run_dir() {
+  run_dir="$Q1M_OFFSCREEN_DIR/$1"
+  rm -rf "$run_dir"
+  if (( ${#run_dir} + 44 >= 126 )); then
+    STAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/q1m-$1.XXXXXX")
+    run_dir="$STAGE_DIR"
+  fi
+}
+
+check_backend_log() {
+  local log_file="$1"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    verify_no_metal_validation_errors "$log_file"
+    grep -q 'q1mtl: init complete backend=metal' "$log_file" || die "Metal backend did not initialize: $log_file"
+  else
+    grep -q 'q1mtl: init complete backend=null' "$log_file" || die "null backend did not initialize: $log_file"
+  fi
+}
+
+check_shot_log() {
+  local log_file="$1"
+  check_backend_log "$log_file"
+  if [[ "$UNAME_S" == Darwin ]]; then
+    grep -q 'q1mtl: shutdown complete mode=full backend=metal.*presenter_threads=0' "$log_file" || die "Metal backend shutdown check failed: $log_file"
+  else
+    grep -q 'q1mtl: shutdown complete mode=full backend=null' "$log_file" || die "null backend did not shut down cleanly: $log_file"
+  fi
+  grep -qE 'q1mtl: stats frames=[0-9]+ fps=[0-9.]+' "$log_file" || die "Q1M_STATS did not log cleanly: $log_file"
+}
+
+finish_shot() {
+  local trace_file="$1" log_file="$2" message="$3"
+  [[ -s "$trace_file" ]] || die "Q1M_FLIP_TRACE was not written at $trace_file"
+  python3 "$SHARED/applauncher/flipread.py" --window 4 "$trace_file" || die "../shared/applauncher/flipread.py failed on $trace_file"
+  say "$message"
+  grep -E 'q1mtl: (init|stats|shutdown)' "$log_file" | tail -8 || true
+}
+
 cmd_shot_3d() {
   local demo="$1"
   need_built
@@ -2778,7 +2746,8 @@ cmd_shot_3d() {
   no_game
   local size="${Q1M_SHOT_SIZE:-640x480}"
   local w="${size%x*}" h="${size#*x}"
-  local run_dir="$Q1M_OFFSCREEN_DIR/shot3d-$demo"
+  local run_dir
+  short_run_dir "shot3d-$demo"
   local fixture_dir="$run_dir/fixture"
   local home_dir="$run_dir/home"
   local shot_dir="$run_dir/screenshots"
@@ -2787,7 +2756,6 @@ cmd_shot_3d() {
   local shot_log="$LOGS/q1-metal-shot3d.log"
   local basedir=""
 
-  rm -rf "$run_dir"
   mkdir -p "$shot_dir"
 
   if [[ "${Q1M_SYNTHETIC:-0}" != "1" || -n "${Q1M_NQUAKE:-}" ]]; then
@@ -2797,7 +2765,6 @@ cmd_shot_3d() {
   basedir="$fixture_dir"
 
   local cfg_path="$basedir/id1/q1m_shot3d.cfg"
-  local i
   {
     print -r -- "r_dynamic 1"
     print -r -- "r_lightflicker 0"
@@ -2817,107 +2784,97 @@ cmd_shot_3d() {
     print -r -- "fov 90"
     print -r -- "cl_confirmquit 0"
     print -r -- "playdemo $demo"
-    for (( i = 1; i <= 6; i++ )); do print -r -- "wait"; done
+    waits 6
     print -r -- "r_dynamic 0"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_plain_a.png"
-    for (( i = 1; i <= 3; i++ )); do print -r -- "wait"; done
+    waits 3
     print -r -- "screenshot q1m_3d_plain_a2.png"
-    for (( i = 1; i <= 10; i++ )); do print -r -- "wait"; done
+    waits 10
     print -r -- "screenshot q1m_3d_plain_b.png"
     print -r -- "cl_demospeed 0"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_base.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_drawparticles 0"
-    for (( i = 1; i <= 3; i++ )); do print -r -- "wait"; done
+    waits 3
     print -r -- "screenshot q1m_3d_nopart.png"
     print -r -- "r_drawentities 0"
-    for (( i = 1; i <= 3; i++ )); do print -r -- "wait"; done
+    waits 3
     print -r -- "screenshot q1m_3d_noents.png"
     print -r -- "r_drawentities 1"
     print -r -- "gl_outline 1"
     print -r -- "gl_outline_scale_model 4"
     print -r -- "gl_outline_color_model \"255 0 255\""
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_outline.png"
     print -r -- "gl_outline 0"
     print -r -- "gl_powerupshells 1"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_shell.png"
     print -r -- "gl_powerupshells 0"
     print -r -- "gl_smoothmodels 0"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "gl_smoothmodels 1"
     print -r -- "r_dynamic 1"
-    for (( i = 1; i <= 6; i++ )); do print -r -- "wait"; done
+    waits 6
     print -r -- "screenshot q1m_3d_rdyn1.png"
     print -r -- "r_dynamic 2"
-    for (( i = 1; i <= 6; i++ )); do print -r -- "wait"; done
+    waits 6
     print -r -- "screenshot q1m_3d_rdyn2.png"
     print -r -- "r_dynamic 0"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "r_fastsky 1"
     print -r -- "r_skycolor \"20 200 220\""
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_fastsky.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_fastsky 0"
     print -r -- "r_skyname q1mtlsky"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_skybox.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_skyname \"\""
     print -r -- "r_fastturb 1"
     print -r -- "r_watercolor \"32 140 240\""
     print -r -- "r_lavacolor \"240 64 20\""
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_fastturb.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_fastturb 0"
     print -r -- "r_drawflat 1"
     print -r -- "r_drawflat_mode 0"
     print -r -- "r_wallcolor \"200 180 80\""
     print -r -- "r_floorcolor \"80 180 200\""
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_drawflat.png"
-    print -r -- "wait"
+    waits 1
     print -r -- "r_drawflat_mode 1"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_drawflat_mode 2"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_drawflat_mode 0"
     print -r -- "r_drawflat 0"
     print -r -- "gl_caustics 1"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_caustics.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "gl_caustics 0"
     print -r -- "r_fx_fog 1"
     print -r -- "r_fx_fog_model 1"
     print -r -- "r_fx_fog_density 0.25"
     print -r -- "r_fx_fog_color_air \"180 210 235\""
     print -r -- "r_fx_fog_sky 0.6"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_fog.png"
-    print -r -- "wait"
+    waits 1
     print -r -- "r_fx_fog_model 0"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_fx_fog 0"
     print -r -- "r_lightmap 1"
-    for (( i = 1; i <= 4; i++ )); do print -r -- "wait"; done
+    waits 4
     print -r -- "screenshot q1m_3d_lightmap.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "r_lightmap 0"
     print -r -- "vid_gfxinfo"
     print -r -- "quit"
@@ -2945,15 +2902,7 @@ cmd_shot_3d() {
     fi
   done
 
-  if [[ "$UNAME_S" == Darwin ]]; then
-    verify_no_metal_validation_errors "$shot_log"
-    grep -q 'q1mtl: init complete backend=metal' "$shot_log" || die "Metal backend did not initialize: $shot_log"
-    grep -q 'q1mtl: shutdown complete mode=full backend=metal.*presenter_threads=0' "$shot_log" || die "Metal backend shutdown check failed: $shot_log"
-  else
-    grep -q 'q1mtl: init complete backend=null' "$shot_log" || die "null backend did not initialize: $shot_log"
-    grep -q 'q1mtl: shutdown complete mode=full backend=null' "$shot_log" || die "null backend did not shut down cleanly: $shot_log"
-  fi
-  grep -qE 'q1mtl: stats frames=[0-9]+ fps=[0-9.]+' "$shot_log" || die "Q1M_STATS did not log cleanly: $shot_log"
+  check_shot_log "$shot_log"
 
   local p_plain_a="$shot_dir/q1m_3d_plain_a.png"
   local p_plain_a2="$shot_dir/q1m_3d_plain_a2.png"
@@ -2977,63 +2926,64 @@ cmd_shot_3d() {
     [[ -s "$png" ]] || { tail -60 "$shot_log" >&2 || true; die "3D PNG was not written at $png: $shot_log"; }
   done
 
+  probe() { "$Q1M_BIN/pngcheck" "$1" --expect-size "${w}x${h}" "${@:2}"; }
   if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_base" --expect-size "${w}x${h}" --nonblank --min-mean 30 --min-stddev 15 --min-unique 16 ||
+    probe "$p_base" --nonblank --min-mean 30 --min-stddev 15 --min-unique 16 ||
       die "3D plain world full-frame check failed: $p_base"
-    "$Q1M_BIN/pngcheck" "$p_base" --expect-size "${w}x${h}" --region-frac 0.25,0.04,0.75,0.26 --nonblank --min-stddev 3 ||
+    probe "$p_base" --region-frac 0.25,0.04,0.75,0.26 --nonblank --min-stddev 3 ||
       die "3D plain skydome region probe failed: $p_base"
-    "$Q1M_BIN/pngcheck" "$p_fastsky" --expect-size "${w}x${h}" --region-frac 0.25,0.04,0.75,0.26 \
+    probe "$p_fastsky" --region-frac 0.25,0.04,0.75,0.26 \
       --expect-mean-rgb 20,200,220 --tol 6 --max-stddev 2 --diff-from "$p_nopart" --min-diff-frac 0.30 ||
       die "3D r_fastsky region probe failed: $p_fastsky"
-    "$Q1M_BIN/pngcheck" "$p_skybox" --expect-size "${w}x${h}" --region-frac 0.25,0.04,0.75,0.26 \
+    probe "$p_skybox" --region-frac 0.25,0.04,0.75,0.26 \
       --nonblank --min-mean 80 --diff-from "$p_nopart" --min-diff-frac 0.30 ||
       die "3D skybox cubemap vs skydome probe failed: $p_skybox"
-    "$Q1M_BIN/pngcheck" "$p_skybox" --expect-size "${w}x${h}" --region-frac 0.25,0.04,0.75,0.26 \
+    probe "$p_skybox" --region-frac 0.25,0.04,0.75,0.26 \
       --diff-from "$p_fastsky" --min-diff-frac 0.30 ||
       die "3D skybox cubemap vs fastsky probe failed: $p_skybox"
-    "$Q1M_BIN/pngcheck" "$p_plain_b" --expect-size "${w}x${h}" --region-frac 0.48,0.55,0.64,0.66 \
+    probe "$p_plain_b" --region-frac 0.48,0.55,0.64,0.66 \
       --diff-from "$p_plain_a" --min-diff-frac 0.05 ||
       die "3D animated turb 2-frame delta probe failed: $p_plain_b vs $p_plain_a"
-    "$Q1M_BIN/pngcheck" "$p_fastturb" --expect-size "${w}x${h}" --region-frac 0.48,0.55,0.64,0.66 \
+    probe "$p_fastturb" --region-frac 0.48,0.55,0.64,0.66 \
       --expect-mean-rgb 32,140,240 --tol 8 --max-stddev 2 --diff-from "$p_nopart" --min-diff-frac 0.20 ||
       die "3D r_fastturb region probe failed: $p_fastturb"
-    "$Q1M_BIN/pngcheck" "$p_drawflat" --expect-size "${w}x${h}" --region-frac 0.22,0.34,0.40,0.62 \
+    probe "$p_drawflat" --region-frac 0.22,0.34,0.40,0.62 \
       --nonblank --diff-from "$p_nopart" --min-diff-frac 0.25 ||
       die "3D r_drawflat wall region probe failed: $p_drawflat"
-    "$Q1M_BIN/pngcheck" "$p_drawflat" --expect-size "${w}x${h}" --region-frac 0.20,0.74,0.45,0.92 \
+    probe "$p_drawflat" --region-frac 0.20,0.74,0.45,0.92 \
       --nonblank --diff-from "$p_nopart" --min-diff-frac 0.25 ||
       die "3D r_drawflat floor region probe failed: $p_drawflat"
-    "$Q1M_BIN/pngcheck" "$p_caustics" --expect-size "${w}x${h}" --region-frac 0.45,0.34,0.66,0.50 \
+    probe "$p_caustics" --region-frac 0.45,0.34,0.66,0.50 \
       --nonblank --diff-from "$p_nopart" --min-diff-frac 0.30 ||
       die "3D gl_caustics underwater region probe failed: $p_caustics"
-    "$Q1M_BIN/pngcheck" "$p_fog" --expect-size "${w}x${h}" --region-frac 0.20,0.34,0.78,0.66 \
+    probe "$p_fog" --region-frac 0.20,0.34,0.78,0.66 \
       --nonblank --min-mean 110 --diff-from "$p_nopart" --min-diff-frac 0.30 ||
       die "3D fog region probe failed: $p_fog"
-    "$Q1M_BIN/pngcheck" "$p_lightmap" --expect-size "${w}x${h}" --region-frac 0.20,0.34,0.78,0.66 \
+    probe "$p_lightmap" --region-frac 0.20,0.34,0.78,0.66 \
       --nonblank --min-mean 30 --min-stddev 8 --diff-from "$p_nopart" --min-diff-frac 0.20 ||
       die "3D r_lightmap region probe failed: $p_lightmap"
-    "$Q1M_BIN/pngcheck" "$p_plain_a2" --expect-size "${w}x${h}" --region-frac 0.30,0.42,0.49,0.63 \
+    probe "$p_plain_a2" --region-frac 0.30,0.42,0.49,0.63 \
       --diff-from "$p_plain_a" --min-diff-frac 0.03 ||
       die "3D rotating MDL lerp 2-frame delta probe failed: $p_plain_a2 vs $p_plain_a"
-    "$Q1M_BIN/pngcheck" "$p_outline" --expect-size "${w}x${h}" --region-frac 0.26,0.38,0.52,0.66 \
+    probe "$p_outline" --region-frac 0.26,0.38,0.52,0.66 \
       --diff-from "$p_nopart" --min-diff-frac 0.03 ||
       die "3D gl_outline 1 model outline probe failed: $p_outline vs $p_nopart"
-    "$Q1M_BIN/pngcheck" "$p_shell" --expect-size "${w}x${h}" --region-frac 0.30,0.42,0.49,0.63 \
+    probe "$p_shell" --region-frac 0.30,0.42,0.49,0.63 \
       --diff-from "$p_nopart" --min-diff-frac 0.05 ||
       die "3D gl_powerupshells 1 powerup shell tint probe failed: $p_shell vs $p_nopart"
-    "$Q1M_BIN/pngcheck" "$p_nopart" --expect-size "${w}x${h}" --region-frac 0.58,0.41,0.64,0.48 \
+    probe "$p_nopart" --region-frac 0.58,0.41,0.64,0.48 \
       --diff-from "$p_noents" --min-diff-frac 0.05 ||
       die "3D sprite entity visibility probe failed: $p_nopart vs $p_noents"
-    "$Q1M_BIN/pngcheck" "$p_base" --expect-size "${w}x${h}" --region-frac 0.15,0.25,0.50,0.65 \
+    probe "$p_base" --region-frac 0.15,0.25,0.50,0.65 \
       --diff-from "$p_nopart" --min-diff-frac 0.005 ||
       die "3D explosion particles visibility probe failed: $p_base vs $p_nopart"
-    "$Q1M_BIN/pngcheck" "$p_rdyn1" --expect-size "${w}x${h}" --region-frac 0.15,0.34,0.85,0.92 \
+    probe "$p_rdyn1" --region-frac 0.15,0.34,0.85,0.92 \
       --diff-from "$p_nopart" --min-diff-frac 0.03 ||
       die "3D r_dynamic 1 dlight visibility probe failed: $p_rdyn1 vs $p_nopart"
-    "$Q1M_BIN/pngcheck" "$p_rdyn2" --expect-size "${w}x${h}" --region-frac 0.15,0.34,0.85,0.92 \
+    probe "$p_rdyn2" --region-frac 0.15,0.34,0.85,0.92 \
       --diff-from "$p_nopart" --min-diff-frac 0.03 ||
       die "3D r_dynamic 2 dlight visibility probe failed: $p_rdyn2 vs $p_nopart"
-    "$Q1M_BIN/pngcheck" "$p_rdyn2" --expect-size "${w}x${h}" \
+    probe "$p_rdyn2" \
       --diff-from "$p_rdyn1" --max-mae 1.0 ||
       die "3D r_dynamic 2 vs r_dynamic 1 MAE <= 1/255 check failed: $p_rdyn2 vs $p_rdyn1"
     verify_shot3d_metrics "$shot_log" darwin
@@ -3041,10 +2991,8 @@ cmd_shot_3d() {
     verify_shot3d_metrics "$shot_log" linux "$record_file"
   fi
 
-  [[ -s "$trace_file" ]] || die "Q1M_FLIP_TRACE was not written at $trace_file"
-  python3 "$SHARED/applauncher/flipread.py" --window 4 "$trace_file" || die "../shared/applauncher/flipread.py failed on $trace_file"
-  say "off-screen 3D shot ($demo) + metrics + flipread passed ($shot_dir, $shot_log)"
-  grep -E 'q1mtl: (init|stats|shutdown)' "$shot_log" | tail -8 || true
+  finish_shot "$trace_file" "$shot_log" \
+    "off-screen 3D shot ($demo) + metrics + flipread passed ($shot_dir, $shot_log)"
 }
 
 cmd_shot() {
@@ -3078,32 +3026,22 @@ cmd_shot() {
     print -r -- "r_drawhud 0"
     print -r -- "gl_clear 1"
     print -r -- "gl_clearColor \"$clear_rgb\""
-    local i
-    for (( i = 1; i <= 8; i++ )); do
-      print -r -- "wait"
-    done
+    waits 8
     print -r -- "screenshot q1m_clear.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "gl_clearColor \"0 0 0\""
     print -r -- "r_drawhud 1"
     print -r -- "echo \"Q1MTL 2D CONSOLE CHECKER PATTERN 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ\""
     print -r -- "echo \"Q1MTL METAL BUFFER RING ATLAS CHARSET VERIFICATION LINE TWO\""
     print -r -- "echo \"Q1MTL MIXED SAMPLING NEAREST FONT ALPHA TEST LINE THREE\""
     print -r -- "echo \"Q1MTL CONSOLE GLYPH CHECKER ROW FOUR 9876543210\""
-    for (( i = 1; i <= 8; i++ )); do
-      print -r -- "wait"
-    done
+    waits 8
     print -r -- "screenshot q1m_console.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "togglemenu"
-    for (( i = 1; i <= 8; i++ )); do
-      print -r -- "wait"
-    done
+    waits 8
     print -r -- "screenshot q1m_menu.png"
-    print -r -- "wait"
-    print -r -- "wait"
+    waits 2
     print -r -- "vid_gfxinfo"
     print -r -- "quit"
   } >"$fixture_dir/id1/q1m_shot.cfg"
@@ -3119,15 +3057,7 @@ cmd_shot() {
       +set sshot_dir "$shot_dir" \
       +set sshot_format png
 
-  if [[ "$UNAME_S" == Darwin ]]; then
-    verify_no_metal_validation_errors "$shot_log"
-    grep -q 'q1mtl: init complete backend=metal' "$shot_log" || die "Metal backend did not initialize: $shot_log"
-    grep -q 'q1mtl: shutdown complete mode=full backend=metal.*presenter_threads=0' "$shot_log" || die "Metal backend shutdown check failed: $shot_log"
-  else
-    grep -q 'q1mtl: init complete backend=null' "$shot_log" || die "null backend did not initialize: $shot_log"
-    grep -q 'q1mtl: shutdown complete mode=full backend=null' "$shot_log" || die "null backend did not shut down cleanly: $shot_log"
-  fi
-  grep -qE 'q1mtl: stats frames=[0-9]+ fps=[0-9.]+' "$shot_log" || die "Q1M_STATS did not log cleanly: $shot_log"
+  check_shot_log "$shot_log"
 
   [[ -s "$clear_png" ]] || { tail -60 "$shot_log" >&2 || true; die "off-screen clear PNG was not written at $clear_png: $shot_log"; }
   "$Q1M_BIN/pngcheck" "$clear_png" --expect-size "${w}x${h}" --expect-rgb "$clear_csv" --tol 1 || die "clear-color PNG verification failed: $clear_png"
@@ -3159,10 +3089,8 @@ cmd_shot() {
     verify_shot_metrics "$shot_log" linux "$record_file"
   fi
 
-  [[ -s "$trace_file" ]] || die "Q1M_FLIP_TRACE was not written at $trace_file"
-  python3 "$SHARED/applauncher/flipread.py" --window 4 "$trace_file" || die "../shared/applauncher/flipread.py failed on $trace_file"
-  say "off-screen 2D shot + metrics + Q1M_STATS + flipread passed ($shot_dir, $shot_log)"
-  grep -E 'q1mtl: (init|stats|shutdown)' "$shot_log" | tail -8 || true
+  finish_shot "$trace_file" "$shot_log" \
+    "off-screen 2D shot + metrics + Q1M_STATS + flipread passed ($shot_dir, $shot_log)"
 }
 
 cmd_restart_test() {
@@ -3403,8 +3331,8 @@ if fmt == "tga":
         pix = bytes(out)
     if nonblank:
         step = max(1, (w * h) // 4096) * stride
-        samples = [pix[i] for i in range(0, len(pix), step)]
-        mean_v = sum(samples) / max(len(samples), 1)
+        samples = [pix[i:i + 3] for i in range(0, len(pix), step)]
+        mean_v = sum(max(pixel) for pixel in samples) / max(len(samples), 1)
         uniq = len(set(samples))
         if mean_v < 15.0 or uniq < 6:
             sys.exit(f"TGA appears blank/flat (mean={mean_v:.1f}, uniq={uniq}): {path}")
@@ -3568,17 +3496,13 @@ cmd_feature_check() {
   local w="${size%x*}" h="${size#*x}"
   local scaled_up_w=$(( w * 2 )) scaled_up_h=$(( h * 2 ))
   local scaled_dn_w=$(( w / 2 )) scaled_dn_h=$(( h / 2 ))
-  local run_dir="$Q1M_OFFSCREEN_DIR/fc"
-  if (( ${#run_dir} + 44 >= 126 )); then
-    STAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/q1m-fc.XXXXXX")
-    run_dir="$STAGE_DIR"
-  fi
+  local run_dir
+  short_run_dir fc
   local fixture_dir="$run_dir/fixture"
   local summary_log="$LOGS/q1-metal-feature-check.log"
   local nonblank_flag=0
   [[ "$UNAME_S" == Darwin ]] && nonblank_flag=1
 
-  rm -rf "$run_dir"
   mkdir -p "$run_dir" "$LOGS"
   : >"$summary_log"
   prepare_minimal_fixture "$fixture_dir"
@@ -3598,52 +3522,21 @@ cmd_feature_check() {
     cp -R "$fixture_dir" "$pass_dir/fixture"
     print -r -- "$cfg_body" >"$cfg_path"
 
-    local -a pass_env=(
-      Q1M_STATS="${Q1M_STATS:-5}"
-      Q1M_MAX_FRAMES="${Q1M_MAX_FRAMES:-200}"
-      Q1M_RECORD="$record_file"
-      Q1M_EXEC_ON_FRAME1="exec $cfg_name"
-    )
-    if [[ -n "$extra_env_str" ]]; then
-      local kv
-      for kv in ${=extra_env_str}; do
-        pass_env+=("$kv")
-      done
-    fi
-
-    env "${pass_env[@]}" \
-      Q1M_OFFSCREEN=1 \
-      SDL_VIDEODRIVER=dummy \
-      SDL_AUDIODRIVER=dummy \
-      HOME="$home_dir" \
-      Q1M_METALLIB="$Q1M_BIN/q1mtl.metallib" \
-      python3 -c '
-import os, subprocess, sys
-timeout_s = int(sys.argv[1])
-log_path = sys.argv[2]
-cmd = sys.argv[3:]
-with open(log_path, "wb") as lf:
-    try:
-        rc = subprocess.run(cmd, stdout=lf, stderr=subprocess.STDOUT, timeout=timeout_s).returncode
-    except subprocess.TimeoutExpired:
-        lf.write(f"\nq1mtl: TIMEOUT after {timeout_s}s\n".encode())
-        sys.exit(124)
-sys.exit(rc)
-' 90 "$pass_log" \
-      "$Q1M_BIN/$Q1M_EXE_NAME" \
-        -basedir "$pass_dir/fixture" \
-        +set vid_fullscreen 0 \
-        +set vid_win_width "$w" \
-        +set vid_win_height "$h" \
-        +set vid_hwgammacontrol 0 \
-        +set cfg_save_onquit 0 \
-        +set cl_mediaroot 2 \
-        +set sshot_dir "$shot_dir" \
-        +set sshot_format png \
-        +set cl_onload console \
-        +set cl_confirmquit 0 \
-        -condebug "$console" \
-        "$@" || { tail -60 "$pass_log" >&2 || true; die "feature-check pass '$name' failed: $pass_log"; }
+    export Q1M_STATS="${Q1M_STATS:-5}" Q1M_MAX_FRAMES="${Q1M_MAX_FRAMES:-200}" Q1M_RECORD="$record_file" \
+      Q1M_EXEC_ON_FRAME1="exec $cfg_name" Q1M_METALLIB="$Q1M_BIN/q1mtl.metallib" ${=extra_env_str}
+    run_offscreen 90 "$pass_dir/fixture" "$home_dir" "$pass_log" \
+      +set vid_fullscreen 0 \
+      +set vid_win_width "$w" \
+      +set vid_win_height "$h" \
+      +set vid_hwgammacontrol 0 \
+      +set cfg_save_onquit 0 \
+      +set cl_mediaroot 2 \
+      +set sshot_dir "$shot_dir" \
+      +set sshot_format png \
+      +set cl_onload console \
+      +set cl_confirmquit 0 \
+      -condebug "$console" \
+      "$@"
 
     [[ -s "$console" ]] || die "feature-check pass '$name' wrote no console log: $console"
     if grep -q 'Host_Error:' "$console"; then
@@ -3651,13 +3544,7 @@ sys.exit(rc)
       die "feature-check pass '$name' hit Host_Error: $console"
     fi
 
-    if [[ "$UNAME_S" == Darwin ]]; then
-      verify_no_metal_validation_errors "$pass_log"
-      grep -q 'q1mtl: init complete backend=metal' "$pass_log" || die "[$name] Metal backend did not initialize: $pass_log"
-    else
-      grep -q 'q1mtl: init complete backend=null' "$pass_log" || die "[$name] null backend did not initialize: $pass_log"
-    fi
-
+    check_backend_log "$pass_log"
     verify_feature_pass_metrics "$name" "$pass_log" "$Q1M_PLATFORM" "$record_file" "$expect_spec" ||
       { tail -60 "$pass_log" >&2 || true; die "feature-check metrics failed for '$name': $pass_log"; }
   }
@@ -3871,6 +3758,9 @@ quit" \
     cat "$run_dir/$name/$name.log"
   done >"$summary_log"
 
+  probe() {
+    [[ "$UNAME_S" != Darwin ]] || "$Q1M_BIN/pngcheck" "$1" --expect-size "${w}x${h}" "${@:2}"
+  }
   local p_base="$run_dir/direct_base/shots/base.png"
   verify_image_format "$p_base" png "$w" "$h" "$nonblank_flag"
   verify_image_format "$run_dir/direct_base/shots/direct.png" png "$w" "$h" "$nonblank_flag"
@@ -3879,24 +3769,18 @@ quit" \
 
   local p_brighten="$run_dir/direct_brighten/shots/brighten.png"
   verify_image_format "$p_brighten" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_brighten" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.30 ||
-      die "direct_brighten did not brighten output vs base: $p_brighten"
-  fi
+  probe "$p_brighten" --diff-from "$p_base" --min-diff-frac 0.30 ||
+    die "direct_brighten did not brighten output vs base: $p_brighten"
 
   local p_gamma_in="$run_dir/gamma_inplace/shots/gamma_inplace.png"
   verify_image_format "$p_gamma_in" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_gamma_in" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.30 ||
-      die "gamma_inplace did not transform output vs base: $p_gamma_in"
-  fi
+  probe "$p_gamma_in" --diff-from "$p_base" --min-diff-frac 0.30 ||
+    die "gamma_inplace did not transform output vs base: $p_gamma_in"
 
   local p_gamma_fb="$run_dir/gamma_fallback/shots/gamma_fallback.png"
   verify_image_format "$p_gamma_fb" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_gamma_fb" --expect-size "${w}x${h}" --diff-from "$p_gamma_in" --max-mae 1.0 ||
-      die "gamma_fallback vs gamma_inplace MAE <= 1/255 check failed: $p_gamma_fb vs $p_gamma_in"
-  fi
+  probe "$p_gamma_fb" --diff-from "$p_gamma_in" --max-mae 1.0 ||
+    die "gamma_fallback vs gamma_inplace MAE <= 1/255 check failed: $p_gamma_fb vs $p_gamma_in"
 
   verify_image_format "$run_dir/fb_scale/shots/fb_sshot_scaled.png" png "$scaled_up_w" "$scaled_up_h" "$nonblank_flag"
   verify_image_format "$run_dir/fb_scale/shots/fb_sshot_win.png" png "$w" "$h" "$nonblank_flag"
@@ -3910,51 +3794,39 @@ quit" \
   verify_image_format "$p_3do_s1" png "$w" "$h" "$nonblank_flag"
   verify_image_format "$p_3do_s0" png "$w" "$h" "$nonblank_flag"
   verify_image_format "$p_3do_hud" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_3do_s1" --expect-size "${w}x${h}" --diff-from "$p_3do_s0" --min-diff-frac 0.05 ||
-      die "fb_3donly smooth=1 vs smooth=0 filtering probe failed: $p_3do_s1 vs $p_3do_s0"
-    "$Q1M_BIN/pngcheck" "$p_3do_hud" --expect-size "${w}x${h}" --diff-from "$p_3do_s1" --min-diff-frac 0.15 ||
-      die "fb_3donly native HUD overlay did not composite over 3D: $p_3do_hud"
-    "$Q1M_BIN/pngcheck" "$p_3do_hud" --expect-size "${w}x${h}" --region-frac 0.02,0.02,0.95,0.48 \
-      --nonblank --min-stddev 15 --checker --min-checker-edges 60 --min-checker-contrast 30 ||
-      die "fb_3donly native HUD crispness checker probe failed: $p_3do_hud"
-  fi
+  probe "$p_3do_s1" --diff-from "$p_3do_s0" --min-diff-frac 0.05 ||
+    die "fb_3donly smooth=1 vs smooth=0 filtering probe failed: $p_3do_s1 vs $p_3do_s0"
+  probe "$p_3do_hud" --diff-from "$p_3do_s1" --min-diff-frac 0.15 ||
+    die "fb_3donly native HUD overlay did not composite over 3D: $p_3do_hud"
+  probe "$p_3do_hud" --region-frac 0.02,0.02,0.95,0.48 \
+    --nonblank --min-stddev 15 --checker --min-checker-edges 60 --min-checker-contrast 30 ||
+    die "fb_3donly native HUD crispness checker probe failed: $p_3do_hud"
 
   local p_msaa="$run_dir/fb_msaa4/shots/fb_msaa4.png"
   verify_image_format "$p_msaa" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_msaa" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.005 ||
-      die "fb_msaa4 did not differ from 1x base (MSAA resolve probe): $p_msaa"
-  fi
+  probe "$p_msaa" --diff-from "$p_base" --min-diff-frac 0.005 ||
+    die "fb_msaa4 did not differ from 1x base (MSAA resolve probe): $p_msaa"
 
   verify_image_format "$run_dir/multiview/shots/multiview.png" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$run_dir/multiview/shots/multiview.png" --diff-from "$p_msaa" --min-diff-frac 0.1 ||
-      die "multiview did not change the single-view image"
-  fi
+  probe "$run_dir/multiview/shots/multiview.png" --diff-from "$p_msaa" --min-diff-frac 0.1 ||
+    die "multiview did not change the single-view image"
 
   local p_hdr_raw="$run_dir/fb_hdr/shots/fb_hdr_raw.png"
   local p_hdr_tm="$run_dir/fb_hdr/shots/fb_hdr_tonemap.png"
   verify_image_format "$p_hdr_raw" png "$w" "$h" "$nonblank_flag"
   verify_image_format "$p_hdr_tm" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_hdr_tm" --expect-size "${w}x${h}" --diff-from "$p_hdr_raw" --min-diff-frac 0.30 ||
-      die "fb_hdr tonemap=1 did not differ from tonemap=0: $p_hdr_tm vs $p_hdr_raw"
-  fi
+  probe "$p_hdr_tm" --diff-from "$p_hdr_raw" --min-diff-frac 0.30 ||
+    die "fb_hdr tonemap=1 did not differ from tonemap=0: $p_hdr_tm vs $p_hdr_raw"
 
   local p_fxaa="$run_dir/fb_fxaa2/shots/fb_fxaa2.png"
   verify_image_format "$p_fxaa" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_fxaa" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.01 ||
-      die "fb_fxaa2 did not filter edges vs base: $p_fxaa"
-  fi
+  probe "$p_fxaa" --diff-from "$p_base" --min-diff-frac 0.01 ||
+    die "fb_fxaa2 did not filter edges vs base: $p_fxaa"
 
   local p_wout="$run_dir/world_outline/shots/world_outline.png"
   verify_image_format "$p_wout" png "$w" "$h" "$nonblank_flag"
-  if [[ "$UNAME_S" == Darwin ]]; then
-    "$Q1M_BIN/pngcheck" "$p_wout" --expect-size "${w}x${h}" --diff-from "$p_base" --min-diff-frac 0.02 ||
-      die "world_outline (gl_outline 2) did not draw world geometry edges vs base: $p_wout"
-  fi
+  probe "$p_wout" --diff-from "$p_base" --min-diff-frac 0.02 ||
+    die "world_outline (gl_outline 2) did not draw world geometry edges vs base: $p_wout"
 
   say "feature-check passed: all 11 passes verified ($run_dir, $summary_log)"
 }
@@ -4108,12 +3980,7 @@ cmd_timedemo() {
       +set cl_confirmquit 0 \
       -condebug "$td_con"
 
-  if [[ "$UNAME_S" == Darwin ]]; then
-    verify_no_metal_validation_errors "$td_log"
-    grep -q 'q1mtl: init complete backend=metal' "$td_log" || die "Metal backend did not initialize: $td_log"
-  else
-    grep -q 'q1mtl: init complete backend=null' "$td_log" || die "null backend did not initialize: $td_log"
-  fi
+  check_backend_log "$td_log"
   verify_timedemo_run "uncapped" "$td_log" "$td_con" "$Q1M_PLATFORM" "$record_file" "timedemo" 0 ||
     { tail -40 "$td_log" >&2 || true; tail -30 "$td_con" >&2 || true; die "timedemo verification failed: $td_log"; }
 
@@ -4353,7 +4220,6 @@ daily_check() {
 }
 
 collect_player_names() {
-  setopt local_options extended_glob
   local -a cfgs=(
     "$Q1M_GAME"/ezquake/configs/*.(#i)cfg(N.)
     "$Q1M_GAME"/qw/*.(#i)cfg(N.)
@@ -4393,386 +4259,271 @@ collect_player_names() {
     }' "${cfgs[@]}" 2>/dev/null | sort -rn | cut -f2- | uniq
 }
 
+COLLECT_AWK='
+function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, last) {
+  if (w == "") return s
+  ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; last = ""
+  while ((p = index(ls, lw)) > 0) {
+    before = p > 1 ? substr(ls, p - 1, 1) : last
+    after = substr(ls, p + n, 1)
+    if (!whole || (before !~ /[a-z0-9_]/ && after !~ /[a-z0-9_]/))
+      res = res substr(s, 1, p - 1) r
+    else
+      res = res substr(s, 1, p - 1 + n)
+    last = substr(ls, p + n - 1, 1)
+    s = substr(s, p + n); ls = substr(ls, p + n)
+  }
+  return res s
+}
+function rep_path(s, w, r, sep,    ls, lw, res, p, n, after) {
+  if (w == "") return s
+  ls = tolower(s); lw = tolower(w); n = length(lw); res = ""
+  while ((p = index(ls, lw)) > 0) {
+    after = substr(ls, p + n, 1)
+    if (after == "" || after == sep || after ~ /[ \t"\047<>:,;)}\]]/)
+      res = res substr(s, 1, p - 1) r
+    else
+      res = res substr(s, 1, p - 1 + n)
+    s = substr(s, p + n); ls = substr(ls, p + n)
+  }
+  return res s
+}
+function is_player_chat(s,    ls, i, lw, n) {
+  ls = tolower(s)
+  sub(/^[ \t]+/, "", ls)
+  for (i = 1; i <= npl; i++) {
+    lw = tolower(plit[i]); n = length(lw)
+    if (substr(ls, 1, n) == lw && substr(ls, n + 1, 1) == ":" && substr(ls, n + 2, 1) ~ /[ \t]/) return 1
+  }
+  for (i = 1; i <= nps; i++) {
+    lw = tolower(psh[i]); n = length(lw)
+    if (substr(ls, 1, n) == lw && substr(ls, n + 1, 1) == ":" && substr(ls, n + 2, 1) ~ /[ \t]/) return 1
+  }
+  return 0
+}
+function is_chat(s,    ls) {
+  if (s ~ /\031[ \t]*:[ \t]/ || s ~ /\003/) return 1
+  if (s ~ /\^7(\^[0-9A-Za-z])?[ \t]*:[ \t]/) return 1
+  if (s ~ /^[ \t]*(\^[0-9A-Za-z])?\([^)]+\)([ \t]*(\([^)]+\)|\[[^]]+\]))?[ \t]*(\^[0-9A-Za-z])?:[ \t]/) return 1
+  ls = tolower(s)
+  if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team|mm1|mm2)[ \t]+/) return 1
+  if (ls ~ /^player: / || is_player_chat(s)) return 1
+  return 0
+}
+function secrets(s,    ls, res, p, q, matched) {
+  ls = tolower(s); res = ""
+  while (match(ls, secret_key)) {
+    p = RSTART + RLENGTH - 1
+    q = substr(s, p, 1)
+    res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
+    if (match(ls, /^(bearer|basic)[ \t]+/)) {
+      res = res substr(s, 1, RLENGTH)
+      s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
+    }
+    matched = 0
+    if (q == "\"") matched = match(ls, /^[^"]*/)
+    else if (q == "\047") matched = match(ls, /^[^\047]*/)
+    else matched = match(ls, secret_value)
+    if (matched) {
+      res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
+    }
+  }
+  return res s
+}
+function bearer_tokens(s,    ls, res, p) {
+  ls = tolower(s); res = ""
+  while (match(ls, /(^|[ \t:])bearer[ \t]+/)) {
+    p = RSTART + RLENGTH - 1
+    res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
+    if (match(s, /^[^ \t"\047,;]+/)) {
+      res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
+    }
+  }
+  return res s
+}
+function qsecrets(s,    ls, res, p) {
+  ls = tolower(s); res = ""
+  while (match(ls, console_key)) {
+    p = RSTART + RLENGTH - 1
+    res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
+    if (substr(s, 1, 1) == "\"") {
+      if (match(s, /^"[^"]*"/)) {
+        res = res "\"REDACTED\""; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
+      }
+    } else if (match(s, /^[^ \t;"]+/)) {
+      res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
+    }
+  }
+  return res s
+}
+function infosecrets(s,    ls, res, p) {
+  ls = tolower(s); res = ""
+  while (match(ls, info_key)) {
+    p = RSTART + RLENGTH - 1
+    res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
+    if (match(s, /^[^\\"\r\n]+/)) {
+      res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
+    }
+  }
+  return res s
+}
+function valid_ipv4(m,    a, n, i) {
+  n = split(m, a, ".")
+  if (n != 4) return 0
+  for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
+  return 1
+}
+function ipv4(s,    out, pre, m, rest) {
+  out = ""
+  while (match(s, /[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?/)) {
+    pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
+    if (!valid_ipv4(m) || m == "127.0.0.1" || tolower(" " pre) ~ /[^a-z](version|ver|v)[:= ]*$/ || pre ~ /[0-9.]$/ || rest ~ /^[0-9.]/)
+      out = out pre m
+    else
+      out = out pre "IP"
+    s = rest
+  }
+  return out s
+}
+function ipv6(s,    out, pre, m, rest, nc, t) {
+  out = ""
+  while (match(s, /[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/)) {
+    pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
+    if (pre ~ /[A-Za-z0-9_.]$/ && match(m, /^[0-9A-Fa-f]*:/) && substr(m, RLENGTH + 1, 1) != ":") {
+      pre = pre substr(m, 1, RLENGTH)
+      m = substr(m, RLENGTH + 1)
+    }
+    t = m; nc = gsub(/:/, ":", t)
+    if ((index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/)
+      out = out pre "IP"
+    else
+      out = out pre m
+    s = rest
+  }
+  return out s
+}
+BEGIN {
+  keys = "password|g_password|rcon_password|rconpassword|team_password|spectator_password|token|cl_cdkey|cdkey|cl_guid|user_key"
+  console_key = "(^|[ \t;])(seta?[ \t]+)?(" keys ")[ \t]+"
+  info_key = "\\\\(" keys ")\\\\"
+  secret_key = "(" keys "|passwd|pwd|ticket|session|secret|authorization|api_key|apikey|crashreporterkey|deviceidentifierforvendor|bootsessionuuid|sleepwakeuuid)[\"\047]?[ \t]*[:=][ \t]*[\"\047]?"
+  secret_value = "^[^\"\047&,; \t}]+"
+  u_pfx = "/Users/"; h_pfx = "/home/"
+  u_rep = "/Users/<user>"
+  ue_pfx = "\\\\/Users\\\\/"; he_pfx = "\\\\/home\\\\/"
+  ue_rep = "\\/Users\\/<user>"
+  home = ENVIRON["Q1M_R_HOME"]
+  fullname = ENVIRON["Q1M_R_FULLNAME"]
+  split("admin user users mac test game guest root home apple steam shared quake ezquake metal native", w, " ")
+  for (i in w) common[w[i]] = 1
+  nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
+  nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
+  ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
+  npl = 0; while ((getline l < plong) > 0) if (l != "") plit[++npl] = l
+  nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
+}
+'
+
+collect_awk() {
+  local program="$1" chat="$2" file="$3" home="${HOME:-}"
+  [[ "$home" == "/" ]] || home="${home%/}"
+  shift 3
+  Q1M_R_HOME="$home" Q1M_R_FULLNAME="$4" \
+    LC_ALL=C awk -v hlong="$1" -v hshort="$2" -v ufile="$3" -v plong="$5" -v pshort="$6" -v chat="$chat" \
+      "$COLLECT_AWK$program" "$file"
+}
+
 collect_redact() {
-  local hosts_long=$1 hosts_short=$2 users_file=$3 full_name=$4 players_long=$5 players_short=$6 drop_chat=${7:-0}
-  local hpath="${HOME:-}"
-  [[ "$hpath" == "/" ]] || hpath="${hpath%/}"
-  Q1M_R_HOME="$hpath" Q1M_R_FULLNAME="$full_name" \
-  LC_ALL=C awk -v hlong="$hosts_long" -v hshort="$hosts_short" -v ufile="$users_file" \
-      -v plong="$players_long" -v pshort="$players_short" -v dropchat="$drop_chat" '
-    function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, last) {
-      if (w == "") return s
-      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; last = ""
-      while ((p = index(ls, lw)) > 0) {
-        before = p > 1 ? substr(ls, p - 1, 1) : last
-        after = substr(ls, p + n, 1)
-        if (!whole || (before !~ /[a-z0-9_]/ && after !~ /[a-z0-9_]/))
-          res = res substr(s, 1, p - 1) r
-        else
-          res = res substr(s, 1, p - 1 + n)
-        last = substr(ls, p + n - 1, 1)
-        s = substr(s, p + n); ls = substr(ls, p + n)
-      }
-      return res s
-    }
-    function rep_path(s, w, r, sep,    ls, lw, res, p, n, after) {
-      if (w == "") return s
-      ls = tolower(s); lw = tolower(w); n = length(lw); res = ""
-      while ((p = index(ls, lw)) > 0) {
-        after = substr(ls, p + n, 1)
-        if (after == "" || after == sep || after ~ /[ \t"\047<>:,;)}\]]/)
-          res = res substr(s, 1, p - 1) r
-        else
-          res = res substr(s, 1, p - 1 + n)
-        s = substr(s, p + n); ls = substr(ls, p + n)
-      }
-      return res s
-    }
-    function is_player_chat(s,    ls, i, lw, n) {
-      ls = tolower(s)
-      sub(/^[ \t]+/, "", ls)
-      for (i = 1; i <= npl; i++) {
-        lw = tolower(plit[i]); n = length(lw)
-        if (substr(ls, 1, n) == lw && substr(ls, n + 1, 1) == ":" && substr(ls, n + 2, 1) ~ /[ \t]/) return 1
-      }
-      for (i = 1; i <= nps; i++) {
-        lw = tolower(psh[i]); n = length(lw)
-        if (substr(ls, 1, n) == lw && substr(ls, n + 1, 1) == ":" && substr(ls, n + 2, 1) ~ /[ \t]/) return 1
-      }
-      return 0
-    }
-    function is_chat(s,    ls) {
-      if (s ~ /\031[ \t]*:[ \t]/ || s ~ /\003/) return 1
-      if (s ~ /\^7(\^[0-9A-Za-z])?[ \t]*:[ \t]/) return 1
-      if (s ~ /^[ \t]*(\^[0-9A-Za-z])?\([^)]+\)([ \t]*(\([^)]+\)|\[[^]]+\]))?[ \t]*(\^[0-9A-Za-z])?:[ \t]/) return 1
-      ls = tolower(s)
-      if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team|mm1|mm2)[ \t]+/) return 1
-      if (ls ~ /^player: / || is_player_chat(s)) return 1
-      return 0
-    }
-    function secrets(s,    ls, res, p, q, matched) {
-      ls = tolower(s); res = ""
-      while (match(ls, secret_key)) {
-        p = RSTART + RLENGTH - 1
-        q = substr(s, p, 1)
-        res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (match(ls, /^(bearer|basic)[ \t]+/)) {
-          res = res substr(s, 1, RLENGTH)
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-        matched = 0
-        if (q == "\"") matched = match(ls, /^[^"]*/)
-        else if (q == "\047") matched = match(ls, /^[^\047]*/)
-        else matched = match(ls, secret_value)
-        if (matched) {
-          res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return res s
-    }
-    function bearer_tokens(s,    ls, res, p) {
-      ls = tolower(s); res = ""
-      while (match(ls, /(^|[ \t:])bearer[ \t]+/)) {
-        p = RSTART + RLENGTH - 1
-        res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (match(s, /^[^ \t"\047,;]+/)) {
-          res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return res s
-    }
-    function qsecrets(s,    ls, res, p) {
-      ls = tolower(s); res = ""
-      while (match(ls, /(^|[ \t;])(seta?[ \t]+)?(rcon_password|rconpassword|g_password|team_password|spectator_password|password|token|cl_cdkey|cdkey|cl_guid|user_key)[ \t]+/)) {
-        p = RSTART + RLENGTH - 1
-        res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (substr(s, 1, 1) == "\"") {
-          if (match(s, /^"[^"]*"/)) {
-            res = res "\"REDACTED\""; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-          }
-        } else if (match(s, /^[^ \t;"]+/)) {
-          res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return res s
-    }
-    function infosecrets(s,    ls, res, p) {
-      ls = tolower(s); res = ""
-      while (match(ls, /\\(password|g_password|rcon_password|rconpassword|team_password|spectator_password|token|cl_cdkey|cdkey|cl_guid|user_key)\\/)) {
-        p = RSTART + RLENGTH - 1
-        res = res substr(s, 1, p); s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (match(s, /^[^\\"\r\n]+/)) {
-          res = res "REDACTED"; s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return res s
-    }
-    function valid_ipv4(m,    a, n, i) {
-      n = split(m, a, ".")
-      if (n != 4) return 0
-      for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
-      return 1
-    }
-    function ipv4(s,    out, pre, m, rest) {
-      out = ""
-      while (match(s, /[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (!valid_ipv4(m) || m == "127.0.0.1" || tolower(" " pre) ~ /[^a-z](version|ver|v)[:= ]*$/ || pre ~ /[0-9.]$/ || rest ~ /^[0-9.]/)
-          out = out pre m
-        else
-          out = out pre "IP"
-        s = rest
-      }
-      return out s
-    }
-    function ipv6(s,    out, pre, m, rest, nc, t) {
-      out = ""
-      while (match(s, /[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (pre ~ /[A-Za-z0-9_.]$/ && match(m, /^[0-9A-Fa-f]*:/) && substr(m, RLENGTH + 1, 1) != ":") {
-          pre = pre substr(m, 1, RLENGTH)
-          m = substr(m, RLENGTH + 1)
-        }
-        t = m; nc = gsub(/:/, ":", t)
-        if ((index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/)
-          out = out pre "IP"
-        else
-          out = out pre m
-        s = rest
-      }
-      return out s
-    }
-    BEGIN {
-      secret_key = "(password|rcon_password|rconpassword|g_password|team_password|spectator_password|passwd|pwd|token|ticket|session|secret|" \
-        "authorization|api_key|apikey|cl_cdkey|cdkey|cl_guid|user_key|crashreporterkey|deviceidentifierforvendor|bootsessionuuid|sleepwakeuuid)[\"\047]?[ \t]*[:=][ \t]*[\"\047]?"
-      secret_value = "^[^\"\047&,; \t}]+"
-      u_pfx = "/Users/"; h_pfx = "/home/"
-      u_rep = "/Users/<user>"
-      ue_pfx = "\\\\/Users\\\\/"; he_pfx = "\\\\/home\\\\/"
-      ue_rep = "\\/Users\\/<user>"
-      home = ENVIRON["Q1M_R_HOME"]
-      fullname = ENVIRON["Q1M_R_FULLNAME"]
-      split("admin user users mac test game guest root home apple steam shared quake ezquake metal native", w, " ")
-      for (i in w) common[w[i]] = 1
-      nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
-      nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
-      ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
-      npl = 0; while ((getline l < plong) > 0) if (l != "") plit[++npl] = l
-      nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
-    }
-    {
-      line = tolower($0)
-      if (line ~ /serial number|hardware uuid|provisioning udid/) next
-      if (dropchat && is_chat($0)) next
-      s = $0
-      if (home != "" && home != "/") {
-        s = rep_path(s, home, u_rep, "/")
-        hesc = home; gsub(/\//, "\\/", hesc)
-        if (hesc != home) s = rep_path(s, hesc, ue_rep, "\\")
-      }
-      gsub(u_pfx "[^/ \"\047<>:]+", u_rep, s)
-      gsub(h_pfx "[^/ \"\047<>:]+", u_rep, s)
-      gsub(ue_pfx "[^\\\\/ \"\047<>:]+", ue_rep, s)
-      gsub(he_pfx "[^\\\\/ \"\047<>:]+", ue_rep, s)
-      for (i = 1; i <= nu; i++) {
-        if (length(users[i]) >= 2 && !(tolower(users[i]) in common)) s = rep(s, users[i], "<user>", 1)
-      }
-      if (length(fullname) >= 3) s = rep(s, fullname, "<name>", 1)
-      for (i = 1; i <= npl; i++) s = rep(s, plit[i], "PLAYER", 0)
-      for (i = 1; i <= nps; i++) s = rep(s, psh[i], "PLAYER", 1)
-      for (i = 1; i <= nl; i++) s = rep(s, lit[i], "<host>", 0)
-      for (i = 1; i <= ns; i++) s = rep(s, sh[i], "<host>", 1)
-      gsub(/7656119[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/, "STEAMID", s)
-      gsub(/\[U:1:[0-9]+\]/, "[U:1:STEAMID]", s)
-      gsub(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?/, "REDACTED", s)
-      s = secrets(s)
-      s = bearer_tokens(s)
-      s = qsecrets(s)
-      s = infosecrets(s)
-      gsub(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+/, "EMAIL", s)
-      gsub(/[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]/, "MAC-ADDRESS", s)
-      s = ipv4(s)
-      s = ipv6(s)
-      print s
-    }'
+  local chat="$1"
+  shift
+  collect_awk '
+{
+  line = tolower($0)
+  if (line ~ /serial number|hardware uuid|provisioning udid/) next
+  if (chat && is_chat($0)) next
+  s = $0
+  if (home != "" && home != "/") {
+    s = rep_path(s, home, u_rep, "/")
+    hesc = home; gsub(/\//, "\\/", hesc)
+    if (hesc != home) s = rep_path(s, hesc, ue_rep, "\\")
+  }
+  gsub(u_pfx "[^/ \"\047<>:]+", u_rep, s)
+  gsub(h_pfx "[^/ \"\047<>:]+", u_rep, s)
+  gsub(ue_pfx "[^\\\\/ \"\047<>:]+", ue_rep, s)
+  gsub(he_pfx "[^\\\\/ \"\047<>:]+", ue_rep, s)
+  for (i = 1; i <= nu; i++) {
+    if (length(users[i]) >= 2 && !(tolower(users[i]) in common)) s = rep(s, users[i], "<user>", 1)
+  }
+  if (length(fullname) >= 3) s = rep(s, fullname, "<name>", 1)
+  for (i = 1; i <= npl; i++) s = rep(s, plit[i], "PLAYER", 0)
+  for (i = 1; i <= nps; i++) s = rep(s, psh[i], "PLAYER", 1)
+  for (i = 1; i <= nl; i++) s = rep(s, lit[i], "<host>", 0)
+  for (i = 1; i <= ns; i++) s = rep(s, sh[i], "<host>", 1)
+  gsub(/7656119[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/, "STEAMID", s)
+  gsub(/\[U:1:[0-9]+\]/, "[U:1:STEAMID]", s)
+  gsub(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?/, "REDACTED", s)
+  s = secrets(s)
+  s = bearer_tokens(s)
+  s = qsecrets(s)
+  s = infosecrets(s)
+  gsub(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+/, "EMAIL", s)
+  gsub(/[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]/, "MAC-ADDRESS", s)
+  s = ipv4(s)
+  s = ipv6(s)
+  print s
+}' "$chat" - "$@"
 }
 
 collect_leak_check() {
-  local file=$1 hosts_long=$2 hosts_short=$3 users_file=$4 full_name=$5 players_long=$6 players_short=$7 check_chat=${8:-0}
-  local hpath="${HOME:-}"
-  [[ "$hpath" == "/" ]] || hpath="${hpath%/}"
-  Q1M_R_HOME="$hpath" Q1M_R_FULLNAME="$full_name" \
-  LC_ALL=C awk -v hlong="$hosts_long" -v hshort="$hosts_short" -v ufile="$users_file" \
-      -v plong="$players_long" -v pshort="$players_short" -v chkchat="$check_chat" '
-    function is_player_chat(s,    ls, i, lw, n) {
-      ls = tolower(s)
-      sub(/^[ \t]+/, "", ls)
-      for (i = 1; i <= npl; i++) {
-        lw = tolower(plit[i]); n = length(lw)
-        if (substr(ls, 1, n) == lw && substr(ls, n + 1, 1) == ":" && substr(ls, n + 2, 1) ~ /[ \t]/) return 1
-      }
-      for (i = 1; i <= nps; i++) {
-        lw = tolower(psh[i]); n = length(lw)
-        if (substr(ls, 1, n) == lw && substr(ls, n + 1, 1) == ":" && substr(ls, n + 2, 1) ~ /[ \t]/) return 1
-      }
-      return 0
-    }
-    function is_chat(s,    ls) {
-      if (s ~ /\031[ \t]*:[ \t]/ || s ~ /\003/) return 1
-      if (s ~ /\^7(\^[0-9A-Za-z])?[ \t]*:[ \t]/) return 1
-      if (s ~ /^[ \t]*(\^[0-9A-Za-z])?\([^)]+\)([ \t]*(\([^)]+\)|\[[^]]+\]))?[ \t]*(\^[0-9A-Za-z])?:[ \t]/) return 1
-      ls = tolower(s)
-      if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team|mm1|mm2)[ \t]+/) return 1
-      if (ls ~ /^player: / || is_player_chat(s)) return 1
-      return 0
-    }
-    function has_word(s, w,    ls, lw, p, n, before, after, last) {
-      if (w == "") return 0
-      ls = tolower(s); lw = tolower(w); n = length(lw); last = ""
-      while ((p = index(ls, lw)) > 0) {
-        before = p > 1 ? substr(ls, p - 1, 1) : last
-        after = substr(ls, p + n, 1)
-        if (before !~ /[a-z0-9_]/ && after !~ /[a-z0-9_]/) return 1
-        last = substr(ls, p + n - 1, 1)
-        ls = substr(ls, p + n)
-      }
-      return 0
-    }
-    function valid_ipv4(m,    a, n, i) {
-      n = split(m, a, ".")
-      if (n != 4) return 0
-      for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
-      return 1
-    }
-    function has_ipv4(s,    pre, m, rest) {
-      while (match(s, /[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (valid_ipv4(m) && m != "127.0.0.1" && tolower(" " pre) !~ /[^a-z](version|ver|v)[:= ]*$/ && pre !~ /[0-9.]$/ && rest !~ /^[0-9.]/) return 1
-        s = rest
-      }
-      return 0
-    }
-    function has_ipv6(s,    pre, m, rest, nc, t) {
-      while (match(s, /[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (pre ~ /[A-Za-z0-9_.]$/ && match(m, /^[0-9A-Fa-f]*:/) && substr(m, RLENGTH + 1, 1) != ":") {
-          pre = pre substr(m, 1, RLENGTH)
-          m = substr(m, RLENGTH + 1)
-        }
-        t = m; nc = gsub(/:/, ":", t)
-        if ((index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/) return 1
-        s = rest
-      }
-      return 0
-    }
-    function has_unredacted_secret(s,    ls, p, q, v, matched) {
-      ls = tolower(s)
-      while (match(ls, /(password|rcon_password|rconpassword|g_password|team_password|spectator_password|token|authorization|api_key|apikey|cl_cdkey|cdkey|cl_guid|user_key)["\047]?[ \t]*[:=][ \t]*["\047]?/)) {
-        p = RSTART + RLENGTH - 1
-        q = substr(s, p, 1)
-        s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (match(ls, /^(bearer|basic)[ \t]+/)) {
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-        if (q == "\"" || q == "\047") {
-          matched = (q == "\"") ? match(s, /^[^"]*/) : match(s, /^[^\047]*/)
-          if (matched) {
-            v = substr(s, 1, RLENGTH)
-            if (v != "" && v != "REDACTED") return 1
-            s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-          }
-        } else if (match(s, /^[^"\047&,; \t}]+/)) {
-          v = substr(s, 1, RLENGTH)
-          if (v != "REDACTED") return 1
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return 0
-    }
-    function has_unredacted_qsecret(s,    ls, p, v) {
-      ls = tolower(s)
-      while (match(ls, /(^|[ \t;])(seta?[ \t]+)?(rcon_password|rconpassword|g_password|team_password|spectator_password|password|token|cl_cdkey|cdkey|cl_guid|user_key)[ \t]+/)) {
-        p = RSTART + RLENGTH - 1
-        s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (substr(s, 1, 1) == "\"") {
-          if (match(s, /^"[^"]*"/)) {
-            v = substr(s, 2, RLENGTH - 2)
-            if (v != "" && v != "REDACTED") return 1
-            s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-          }
-        } else if (match(s, /^[^ \t;"]+/)) {
-          v = substr(s, 1, RLENGTH)
-          if (v != "REDACTED") return 1
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return 0
-    }
-    function has_unredacted_infosecret(s,    ls, p, v) {
-      ls = tolower(s)
-      while (match(ls, /\\(password|g_password|rcon_password|rconpassword|team_password|spectator_password|token|cl_cdkey|cdkey|cl_guid|user_key)\\/)) {
-        p = RSTART + RLENGTH - 1
-        s = substr(s, p + 1); ls = substr(ls, p + 1)
-        if (match(s, /^[^\\"\r\n]+/)) {
-          v = substr(s, 1, RLENGTH)
-          if (v != "REDACTED") return 1
-          s = substr(s, RLENGTH + 1); ls = substr(ls, RLENGTH + 1)
-        }
-      }
-      return 0
-    }
-    BEGIN {
-      home = ENVIRON["Q1M_R_HOME"]
-      fullname = ENVIRON["Q1M_R_FULLNAME"]
-      split("admin user users mac test game guest root home apple steam shared quake ezquake metal native", w, " ")
-      for (i in w) common[w[i]] = 1
-      nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
-      nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
-      ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
-      npl = 0; while ((getline l < plong) > 0) if (l != "") plit[++npl] = l
-      nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
-      leaked = 0
-    }
-    {
-      s = $0
-      if (home != "" && home != "/" && home != "/Users/<user>") {
-        if (index(s, home) > 0) { leaked = 1; exit 1 }
-        hesc = home; gsub(/\//, "\\/", hesc)
-        if (hesc != home && index(s, hesc) > 0) { leaked = 1; exit 1 }
-      }
-      s2 = s
-      gsub(/\/Users\/<user>/, "", s2)
-      if (s2 ~ /\/Users\/[^ \t"\047:]/ || s2 ~ /\/home\/[^ \t"\047:]/) { leaked = 1; exit 1 }
-      clean = s
-      gsub(/<host>|<name>|<user>|PLAYER|STEAMID|REDACTED|EMAIL|MAC-ADDRESS|IP/, "", clean)
-      lclean = tolower(clean)
-      for (i = 1; i <= nu; i++) {
-        if (length(users[i]) >= 2 && !(tolower(users[i]) in common) && has_word(clean, users[i])) { leaked = 1; exit 1 }
-      }
-      for (i = 1; i <= nl; i++) if (index(lclean, tolower(lit[i])) > 0) { leaked = 1; exit 1 }
-      for (i = 1; i <= ns; i++) if (has_word(clean, sh[i])) { leaked = 1; exit 1 }
-      for (i = 1; i <= npl; i++) if (index(lclean, tolower(plit[i])) > 0) { leaked = 1; exit 1 }
-      for (i = 1; i <= nps; i++) if (has_word(clean, psh[i])) { leaked = 1; exit 1 }
-      if (length(fullname) >= 3 && has_word(clean, fullname)) { leaked = 1; exit 1 }
-      if (s ~ /7656119[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/) { leaked = 1; exit 1 }
-      if (s ~ /\[U:1:[0-9]+\]/) { leaked = 1; exit 1 }
-      if (s ~ /eyJ[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]/) { leaked = 1; exit 1 }
-      if (s ~ /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+/) { leaked = 1; exit 1 }
-      if (s ~ /[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]/) { leaked = 1; exit 1 }
-      if (has_unredacted_secret(s)) { leaked = 1; exit 1 }
-      if (has_unredacted_qsecret(s)) { leaked = 1; exit 1 }
-      if (has_unredacted_infosecret(s)) { leaked = 1; exit 1 }
-      if (tolower(s) ~ /(^|[ \t:])bearer[ \t]+/ && s !~ /[Bb][Ee][Aa][Rr][Ee][Rr][ \t]+REDACTED([ \t"\047,;]|$)/) { leaked = 1; exit 1 }
-      if (has_ipv4(s)) { leaked = 1; exit 1 }
-      if (has_ipv6(s)) { leaked = 1; exit 1 }
-      if (chkchat && is_chat(s)) { leaked = 1; exit 1 }
-    }
-    END { exit leaked }' "$file"
+  local file="$1" chat="$2"
+  shift 2
+  collect_awk '
+function has_word(s, w) { return rep(s, w, "", 1) != s }
+function leak() { leaked = 1; exit 1 }
+{
+  s = $0
+  if (home != "" && home != "/" && home != "/Users/<user>") {
+    if (index(s, home) > 0) leak()
+    hesc = home; gsub(/\//, "\\/", hesc)
+    if (hesc != home && index(s, hesc) > 0) leak()
+  }
+  s2 = s
+  gsub(/\/Users\/<user>/, "", s2)
+  if (s2 ~ /\/Users\/[^ \t"\047:]/ || s2 ~ /\/home\/[^ \t"\047:]/) leak()
+  gsub(/\\\/Users\\\/<user>/, "", s2)
+  if (s2 ~ (ue_pfx "[^\\\\ \t\"\047:]") || s2 ~ (he_pfx "[^\\\\ \t\"\047:]")) leak()
+  clean = s
+  gsub(/<host>|<name>|<user>|PLAYER|STEAMID|REDACTED|EMAIL|MAC-ADDRESS|IP/, "", clean)
+  lclean = tolower(clean)
+  for (i = 1; i <= nu; i++) {
+    if (length(users[i]) >= 2 && !(tolower(users[i]) in common) && has_word(clean, users[i])) leak()
+  }
+  for (i = 1; i <= nl; i++) if (index(lclean, tolower(lit[i])) > 0) leak()
+  for (i = 1; i <= ns; i++) if (has_word(clean, sh[i])) leak()
+  for (i = 1; i <= npl; i++) if (index(lclean, tolower(plit[i])) > 0) leak()
+  for (i = 1; i <= nps; i++) if (has_word(clean, psh[i])) leak()
+  if (length(fullname) >= 3 && has_word(clean, fullname)) leak()
+  if (s ~ /7656119[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/) leak()
+  if (s ~ /\[U:1:[0-9]+\]/) leak()
+  if (s ~ /eyJ[A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-][A-Za-z0-9_-]/) leak()
+  if (s ~ /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+/) leak()
+  if (s ~ /[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]/) leak()
+  if (secrets(s) != s) leak()
+  if (qsecrets(s) != s) leak()
+  if (infosecrets(s) != s) leak()
+  bare = tolower(s)
+  gsub(/bearer[ \t]+redacted/, "", bare)
+  if (bare ~ /(^|[ \t:])bearer[ \t]+[^ \t]/) leak()
+  if (ipv4(s) != s) leak()
+  if (ipv6(s) != s) leak()
+  if (chat && is_chat(s)) leak()
+}
+END { exit leaked }' "$chat" "$file" "$@"
 }
 
 collect_add_log() {
-  local src=$1 dest_file=$2 max_bytes=$3 hdr_lines=$4 hosts_long=$5 hosts_short=$6 users_file=$7 full_name=$8 players_long=$9 players_short=${10} drop_chat=${11:-0}
-  local sz
+  local src=$1 dest_file=$2 hdr_lines=$3 drop_chat=$4 max_bytes=5000000 sz
+  shift 4
   [[ -f "$src" ]] || return 0
   mkdir -p "${dest_file:h}"
   sz=$(file_size "$src")
@@ -4785,9 +4536,9 @@ collect_add_log() {
         print -r -- "[Quake Native: only the last $((max_bytes / 1000000)) MB of ${src:t}]"
       fi
       tail -c "$max_bytes" "$src" | LC_ALL=C awk 'NR > 1'
-    } | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$drop_chat" >"$dest_file"
+    } | collect_redact "$drop_chat" "$@" >"$dest_file"
   else
-    collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$drop_chat" <"$src" >"$dest_file"
+    collect_redact "$drop_chat" "$@" <"$src" >"$dest_file"
   fi
 }
 
@@ -4820,6 +4571,7 @@ cmd_collect_logs() {
     [[ -z "$id_user" ]] || print -r -- "$id_user"
   } | sort -u >"$users_file"
 
+  local -a private=("$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short")
   collect_player_names >"$work/players"
   LC_ALL=C awk 'length($0) >= 4' "$work/players" >"$players_long"
   LC_ALL=C awk 'length($0) < 4' "$work/players" >"$players_short"
@@ -4844,10 +4596,10 @@ cmd_collect_logs() {
 
   local f
   for f in "$LOGS/q1-metal-sp.log" "$LOGS/q1-metal.log" "$LOGS/q1-metal.log.1" "$LOGS/q1-metal.log.2" "$LOGS/q1-metal.log.3" "$LOGS/q1-metal.log.4"; do
-    collect_add_log "$f" "$out/logs/${f:t}" 5000000 20 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 1
+    collect_add_log "$f" "$out/logs/${f:t}" 20 1 "${private[@]}"
   done
   for f in "$LOGS/flip-trace.log" "$LOGS/flip-trace.log.1" "$LOGS/flip-trace.log.2" "$LOGS/flip-trace.log.3" "$LOGS/flip-trace.log.4"; do
-    collect_add_log "$f" "$out/logs/${f:t}" 5000000 5 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0
+    collect_add_log "$f" "$out/logs/${f:t}" 5 0 "${private[@]}"
   done
 
   local qcon=""
@@ -4857,17 +4609,17 @@ cmd_collect_logs() {
       break
     fi
   done
-  [[ -z "$qcon" ]] || collect_add_log "$qcon" "$out/logs/qconsole.log" 5000000 0 "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 1
+  [[ -z "$qcon" ]] || collect_add_log "$qcon" "$out/logs/qconsole.log" 0 1 "${private[@]}"
 
   if [[ -f "$Q1M_PREFS_CONF" ]]; then
-    collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0 <"$Q1M_PREFS_CONF" >"$out/prefs.conf"
+    collect_redact 0 "${private[@]}" <"$Q1M_PREFS_CONF" >"$out/prefs.conf"
   else
-    cmd_pref get | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0 >"$out/prefs.conf"
+    cmd_pref get | collect_redact 0 "${private[@]}" >"$out/prefs.conf"
   fi
   if [[ -f "$Q1M_SOURCE_CONF" ]]; then
-    collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0 <"$Q1M_SOURCE_CONF" >"$out/source.conf"
+    collect_redact 0 "${private[@]}" <"$Q1M_SOURCE_CONF" >"$out/source.conf"
   elif [[ -f "$Q1M_SOURCE_FILE" ]]; then
-    print -r -- "source=$(cat "$Q1M_SOURCE_FILE" 2>/dev/null || true)" | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0 >"$out/source.conf"
+    print -r -- "source=$(cat "$Q1M_SOURCE_FILE" 2>/dev/null || true)" | collect_redact 0 "${private[@]}" >"$out/source.conf"
   fi
 
   local ver_file=""
@@ -4876,7 +4628,7 @@ cmd_collect_logs() {
   elif [[ -f "$Q1M_BIN/VERSION" ]]; then
     ver_file="$Q1M_BIN/VERSION"
   fi
-  [[ -z "$ver_file" ]] || collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0 <"$ver_file" >"$out/VERSION"
+  [[ -z "$ver_file" ]] || collect_redact 0 "${private[@]}" <"$ver_file" >"$out/VERSION"
 
   local plist="$Q1M_APP/Contents/Info.plist"
   local chosen="$(cat "$Q1M_SOURCE_FILE" 2>/dev/null || true)"
@@ -4936,7 +4688,7 @@ cmd_collect_logs() {
           else print "Display limit now: not known (not in the form the app passes)"
         }'
     fi
-  } 2>&1 | collect_redact "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" 0 >"$out/system-info.txt"
+  } 2>&1 | collect_redact 0 "${private[@]}" >"$out/system-info.txt"
 
   : >"$work/leaks"
   local rel chk_chat
@@ -4947,7 +4699,7 @@ cmd_collect_logs() {
     case "$rel" in
       logs/q1-metal-sp.log|logs/q1-metal.log|logs/q1-metal.log.[1-4]|logs/qconsole.log) chk_chat=1 ;;
     esac
-    if ! collect_leak_check "$f" "$hosts_long" "$hosts_short" "$users_file" "$full_name" "$players_long" "$players_short" "$chk_chat"; then
+    if ! collect_leak_check "$f" "$chk_chat" "${private[@]}"; then
       rm -f "$f"
       print -r -- "$rel" >>"$work/leaks"
     fi
@@ -4986,7 +4738,7 @@ cmd_collect_logs() {
 }
 
 cmd_verify() {
-  local dry=0 item changed
+  local dry=0 item changed prefix
   local -a scopes=()
   while (( $# )); do
     case "$1" in
@@ -5002,11 +4754,13 @@ cmd_verify() {
   done
   (( $#scopes )) || scopes=(full)
   if (( ${scopes[(I)auto]} )); then
-    changed=$(git -C "$ROOT" diff --no-renames --name-only origin/quake/q1-metal...HEAD)
+    prefix=$(git -C "$ROOT" rev-parse --show-prefix)
+    changed=$(git -C "$ROOT" diff --no-renames --name-only origin/main...HEAD -- . ../shared)
     scopes=(${scopes:#auto})
-    for item in "${(@f)changed}"; do
+    for item in ${(f)changed}; do
+      item=${item#$prefix}
       case "$item" in
-        app/*|app/kit/*) scopes+=(launcher) ;;
+        app/*) scopes+=(launcher) ;;
         q1mtl/*|patches/ezquake-metal/*|scripts/test-q1-metal-shaders.zsh) scopes+=(renderer) ;;
         scripts/q1-metal.zsh) scopes+=(renderer scripts) ;;
         scripts/test-q1-metal-(bundle|ab|verify|source).zsh|scripts/q1-metal-ab.zsh|scripts/q1-nquake.list|release/*) scopes+=(scripts) ;;

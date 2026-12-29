@@ -119,6 +119,12 @@ if not arms or runs <= 0:
 def median(vals):
     return statistics.median(vals) if vals else None
 
+def span(vals):
+    return [min(vals), max(vals)] if vals else None
+
+def col(records, key):
+    return [r[key] for r in records if r.get(key) is not None]
+
 def fmt_med_range(vals, unit="", prec=2):
     if not vals:
         return "n/a"
@@ -133,11 +139,11 @@ def parse_probe(path):
         return {}
     txt = open(path, errors="replace").read()
     m = re.search(
-        r"probe cb_total=(\d+) cb_errors=(\d+)(?: max_inflight=(-?\d+))? gpu_samples=(\d+) "
+        r"probe cb_total=(\d+) cb_errors=(\d+)(?: max_inflight=-?\d+)? gpu_samples=(\d+) "
         r"(?:gpu_union_ms=([0-9.]+) gpu_sum_ms=([0-9.]+) )?"
         r"gpu_avg=([0-9.]+)ms gpu_p50=([0-9.]+)ms gpu_p99=([0-9.]+)ms gpu_max=([0-9.]+)ms "
         r"(?:gpu_top_ms=([0-9.,]+)\s+)?"
-        r"alloc_peak_mb=([0-9.]+) alloc_peak_bytes=(\d+) alloc_end_mb=([0-9.]+) alloc_end_bytes=(\d+)",
+        r"alloc_peak_mb=([0-9.]+) alloc_peak_bytes=\d+ alloc_end_mb=([0-9.]+) alloc_end_bytes=\d+",
         txt,
     )
     if not m:
@@ -145,19 +151,18 @@ def parse_probe(path):
     out = {
         "cb_total": int(m.group(1)),
         "cb_errors": int(m.group(2)),
-        "max_inflight": int(m.group(3)) if m.group(3) is not None else None,
-        "gpu_samples": int(m.group(4)),
-        "gpu_union_ms": float(m.group(5)) if m.group(5) is not None else None,
-        "gpu_sum_ms": float(m.group(6)) if m.group(6) is not None else None,
-        "gpu_cb_avg_ms": float(m.group(7)),
-        "gpu_p50_ms": float(m.group(8)),
-        "gpu_cb_p99_ms": float(m.group(9)),
-        "gpu_max_ms": float(m.group(10)),
-        "alloc_peak_mb": float(m.group(12)),
-        "alloc_end_mb": float(m.group(14)),
+        "gpu_samples": int(m.group(3)),
+        "gpu_union_ms": float(m.group(4)) if m.group(4) is not None else None,
+        "gpu_sum_ms": float(m.group(5)) if m.group(5) is not None else None,
+        "gpu_cb_avg_ms": float(m.group(6)),
+        "gpu_p50_ms": float(m.group(7)),
+        "gpu_cb_p99_ms": float(m.group(8)),
+        "gpu_max_ms": float(m.group(9)),
+        "alloc_peak_mb": float(m.group(11)),
+        "alloc_end_mb": float(m.group(12)),
     }
-    if m.group(11):
-        out["gpu_top_ms"] = [float(x) for x in m.group(11).split(",") if x]
+    if m.group(10):
+        out["gpu_top_ms"] = [float(x) for x in m.group(10).split(",") if x]
     return out
 
 def parse_flipread(trace_path):
@@ -179,16 +184,13 @@ def parse_flipread(trace_path):
     if proc.returncode != 0:
         return {"flip_swaps": swaps}
     out = {"flip_swaps": swaps}
-    m = re.search(r"(\d+)\s+swaps,\s+(\d+)\s+unsynced flips", proc.stdout)
+    m = re.search(r"(\d+)\s+swaps,\s+\d+\s+unsynced flips", proc.stdout)
     if m:
         out["flip_swaps"] = int(m.group(1))
-        out["flip_unsynced"] = int(m.group(2))
-    m = re.search(r"held:\s+(\d+)\s+of\s+(\d+)\s+flips\s+\(([0-9.]+)%\);\s+over 15 ms:\s+(\d+)", proc.stdout)
+    m = re.search(r"held:\s+\d+\s+of\s+\d+\s+flips\s+\(([0-9.]+)%\);\s+over 15 ms:\s+(\d+)", proc.stdout)
     if m:
-        out["flip_held"] = int(m.group(1))
-        out["flip_total"] = int(m.group(2))
-        out["flip_held_pct"] = float(m.group(3))
-        out["flip_over15ms"] = int(m.group(4))
+        out["flip_held_pct"] = float(m.group(1))
+        out["flip_over15ms"] = int(m.group(2))
     return out
 
 def parse_run(arm, run_idx):
@@ -208,6 +210,8 @@ def parse_run(arm, run_idx):
     rc = int(open(rc_path).read().strip()) if os.path.isfile(rc_path) else 0
     run_wall_ms = float(open(wall_path).read().strip()) if os.path.isfile(wall_path) else None
 
+    probe = parse_probe(probe_path)
+    flip = parse_flipread(trace_path)
     fps_cap = int(meta.get("fps_cap", 0))
     td = re.findall(r"(\d+)\s+frames\s+([0-9.]+)\s+seconds\s+([0-9.]+)\s+fps", con + "\n" + txt)
     if td:
@@ -230,9 +234,7 @@ def parse_run(arm, run_idx):
             if gm:
                 vals = [float(x) for x in gm]
                 fps = statistics.median(vals[1:-1]) if len(vals) >= 3 else statistics.median(vals)
-        if frames is None:
-            p_tmp = parse_probe(probe_path)
-            frames = p_tmp.get("cb_total")
+            frames = flip.get("flip_swaps")
         if not frames or frames <= 0 or fps is None:
             return {"error": f"missing paced playdemo metrics in run {run_idx} ({arm})", "rc": rc}
     else:
@@ -255,7 +257,6 @@ def parse_run(arm, run_idx):
     if bad_val:
         errors.append(f"validation={len(bad_val)}")
 
-    probe = parse_probe(probe_path)
     if meta.get("probe") is True:
         if not probe or probe.get("gpu_samples", 0) <= 0:
             errors.append("missing_probe")
@@ -279,8 +280,6 @@ def parse_run(arm, run_idx):
     if gpu_union_ms is not None and run_wall_ms is not None and run_wall_ms > 0.0:
         if gpu_union_ms > run_wall_ms * 1.05 + 5.0:
             errors.append(f"gpu_union_exceeds_wall({gpu_union_ms:.1f}ms>{run_wall_ms:.1f}ms)")
-
-    flip = parse_flipread(trace_path)
 
     rec = {
         "run": run_idx,
@@ -346,32 +345,22 @@ def parse_run(arm, run_idx):
 
         stat_lines = re.findall(r"q1mtl: stats [^\n]+", txt)
         steady = stat_lines[:-1] if len(stat_lines) >= 3 else stat_lines
-        f50s, f99s, savgs, sp99s, gavgs, gp99s, gmaxs, allocs = [], [], [], [], [], [], [], []
+        metrics = {}
         for line in steady:
-            m = re.search(r"gpu_avg=([0-9.]+)ms", line)
-            if m: gavgs.append(float(m.group(1)))
-            m = re.search(r"gpu_p99=([0-9.]+)ms", line)
-            if m: gp99s.append(float(m.group(1)))
-            m = re.search(r"gpu_worst=([0-9.]+)ms", line)
-            if m: gmaxs.append(float(m.group(1)))
-            m = re.search(r"frame_p50=([0-9.]+)ms", line)
-            if m: f50s.append(float(m.group(1)))
-            m = re.search(r"frame_p99=([0-9.]+)ms", line)
-            if m: f99s.append(float(m.group(1)))
-            m = re.search(r"submit_avg=([0-9.]+)ms", line)
-            if m: savgs.append(float(m.group(1)))
-            m = re.search(r"submit_p99=([0-9.]+)ms", line)
-            if m: sp99s.append(float(m.group(1)))
-            m = re.search(r"alloc=([0-9.]+)MB", line)
-            if m: allocs.append(float(m.group(1)))
-        if f50s: rec["frame_p50_ms"] = statistics.median(f50s)
-        if f99s: rec["frame_p99_ms"] = statistics.median(f99s)
-        if savgs: rec["submit_avg_ms"] = statistics.median(savgs)
-        if sp99s: rec["submit_p99_ms"] = statistics.median(sp99s)
-        if rec["gpu_avg_ms"] is None and gavgs: rec["gpu_avg_ms"] = statistics.median(gavgs)
-        if rec["gpu_p99_ms"] is None and gp99s: rec["gpu_p99_ms"] = statistics.median(gp99s)
-        if rec["gpu_max_ms"] is None and gmaxs: rec["gpu_max_ms"] = max(gmaxs)
-        if rec["alloc_peak_mb"] is None and allocs: rec["alloc_peak_mb"] = max(allocs)
+            for key, value in re.findall(r"(\w+)=([0-9.]+)(?:ms|MB)", line):
+                metrics.setdefault(key, []).append(float(value))
+        for field, key, pick in (
+            ("frame_p50_ms", "frame_p50", median),
+            ("frame_p99_ms", "frame_p99", median),
+            ("submit_avg_ms", "submit_avg", median),
+            ("submit_p99_ms", "submit_p99", median),
+            ("gpu_avg_ms", "gpu_avg", median),
+            ("gpu_p99_ms", "gpu_p99", median),
+            ("gpu_max_ms", "gpu_worst", max),
+            ("alloc_peak_mb", "alloc", max),
+        ):
+            if rec[field] is None and key in metrics:
+                rec[field] = pick(metrics[key])
     else:
         fms = re.findall(
             r"glmt:\s+frame ms:\s+median\s+([0-9.]+),\s+99%\s+([0-9.]+),\s+worst\s+([0-9.]+),.*?backend's worst:\s+submit\s+([0-9.]+)",
@@ -394,39 +383,37 @@ for arm in arms:
     if err_runs:
         any_errors = True
     valid = [r for r in recs if "error" not in r]
-    def col(key):
-        return [r[key] for r in valid if r.get(key) is not None]
     agg = {
         "runs": len(valid),
         "error_count": sum(1 if "error" in r else len(r.get("errors", [])) for r in recs),
-        "frames_median": median(col("frames")),
-        "fps_median": median(col("fps")),
-        "fps_range": [min(col("fps")), max(col("fps"))] if col("fps") else None,
-        "frame_p50_ms_median": median(col("frame_p50_ms")),
-        "frame_p99_ms_median": median(col("frame_p99_ms")),
-        "frame_p99_ms_range": [min(col("frame_p99_ms")), max(col("frame_p99_ms"))] if col("frame_p99_ms") else None,
-        "submit_avg_ms_median": median(col("submit_avg_ms")),
-        "submit_p99_ms_median": median(col("submit_p99_ms")),
-        "submit_worst_ms_median": median(col("submit_worst_ms")),
-        "gpu_union_ms_median": median(col("gpu_union_ms")),
-        "gpu_sum_ms_median": median(col("gpu_sum_ms")),
-        "run_wall_ms_median": median(col("run_wall_ms")),
-        "gpu_avg_ms_median": median(col("gpu_avg_ms")),
-        "gpu_avg_ms_range": [min(col("gpu_avg_ms")), max(col("gpu_avg_ms"))] if col("gpu_avg_ms") else None,
-        "gpu_p50_ms_median": median(col("gpu_p50_ms")),
-        "gpu_p99_ms_median": median(col("gpu_p99_ms")),
-        "gpu_p99_ms_range": [min(col("gpu_p99_ms")), max(col("gpu_p99_ms"))] if col("gpu_p99_ms") else None,
-        "gpu_max_ms_max": max(col("gpu_max_ms")) if col("gpu_max_ms") else None,
-        "alloc_peak_mb_median": median(col("alloc_peak_mb")),
-        "alloc_end_mb_median": median(col("alloc_end_mb")),
-        "pso_after_frame1_max": max(col("pso_after_frame1")) if col("pso_after_frame1") else None,
-        "present_inplace_median": median(col("present_inplace")),
-        "present_post_median": median(col("present_post")),
-        "enc_per_frame_median": median(col("enc_per_frame")),
-        "flip_held_pct_median": median(col("flip_held_pct")),
-        "flip_over15ms_max": max(col("flip_over15ms")) if col("flip_over15ms") else None,
-        "metallib_load_ms_median": median(col("metallib_load_ms")),
-        "depth_storage": col("depth_storage")[0] if col("depth_storage") else None,
+        "frames_median": median(col(valid, "frames")),
+        "fps_median": median(col(valid, "fps")),
+        "fps_range": span(col(valid, "fps")),
+        "frame_p50_ms_median": median(col(valid, "frame_p50_ms")),
+        "frame_p99_ms_median": median(col(valid, "frame_p99_ms")),
+        "frame_p99_ms_range": span(col(valid, "frame_p99_ms")),
+        "submit_avg_ms_median": median(col(valid, "submit_avg_ms")),
+        "submit_p99_ms_median": median(col(valid, "submit_p99_ms")),
+        "submit_worst_ms_median": median(col(valid, "submit_worst_ms")),
+        "gpu_union_ms_median": median(col(valid, "gpu_union_ms")),
+        "gpu_sum_ms_median": median(col(valid, "gpu_sum_ms")),
+        "run_wall_ms_median": median(col(valid, "run_wall_ms")),
+        "gpu_avg_ms_median": median(col(valid, "gpu_avg_ms")),
+        "gpu_avg_ms_range": span(col(valid, "gpu_avg_ms")),
+        "gpu_p50_ms_median": median(col(valid, "gpu_p50_ms")),
+        "gpu_p99_ms_median": median(col(valid, "gpu_p99_ms")),
+        "gpu_p99_ms_range": span(col(valid, "gpu_p99_ms")),
+        "gpu_max_ms_max": max(col(valid, "gpu_max_ms")) if col(valid, "gpu_max_ms") else None,
+        "alloc_peak_mb_median": median(col(valid, "alloc_peak_mb")),
+        "alloc_end_mb_median": median(col(valid, "alloc_end_mb")),
+        "pso_after_frame1_max": max(col(valid, "pso_after_frame1")) if col(valid, "pso_after_frame1") else None,
+        "present_inplace_median": median(col(valid, "present_inplace")),
+        "present_post_median": median(col(valid, "present_post")),
+        "enc_per_frame_median": median(col(valid, "enc_per_frame")),
+        "flip_held_pct_median": median(col(valid, "flip_held_pct")),
+        "flip_over15ms_max": max(col(valid, "flip_over15ms")) if col(valid, "flip_over15ms") else None,
+        "metallib_load_ms_median": median(col(valid, "metallib_load_ms")),
+        "depth_storage": col(valid, "depth_storage")[0] if col(valid, "depth_storage") else None,
         "per_run": recs,
     }
     summary["arms"][arm] = agg
@@ -442,11 +429,10 @@ print("-" * 128)
 for arm in arms:
     a = summary["arms"][arm]
     valid = [r for r in a["per_run"] if "error" not in r]
-    def col(k): return [r[k] for r in valid if r.get(k) is not None]
-    fps_s = fmt_med_range(col("fps"), "", 1)
-    fp99_s = fmt_med_range(col("frame_p99_ms"), "ms", 2)
-    gavg_s = fmt_med_range(col("gpu_avg_ms"), "ms", 2)
-    gp99_s = fmt_med_range(col("gpu_p99_ms"), "ms", 2)
+    fps_s = fmt_med_range(col(valid, "fps"), "", 1)
+    fp99_s = fmt_med_range(col(valid, "frame_p99_ms"), "ms", 2)
+    gavg_s = fmt_med_range(col(valid, "gpu_avg_ms"), "ms", 2)
+    gp99_s = fmt_med_range(col(valid, "gpu_p99_ms"), "ms", 2)
     if a["alloc_peak_mb_median"] is not None and a["alloc_end_mb_median"] is not None:
         mem_s = f"{a['alloc_peak_mb_median']:.1f} / {a['alloc_end_mb_median']:.1f} MB"
     elif a["alloc_peak_mb_median"] is not None:
@@ -526,7 +512,7 @@ build_metal_probe() {
 #import <stdlib.h>
 #import <string.h>
 
-#define Q1AB_MAX_SAMPLES 65536u
+#define Q1AB_MAX_SAMPLES 1048576u
 #define Q1AB_TOP_N       256u
 
 typedef struct {
@@ -538,7 +524,6 @@ static os_unfair_lock       s_lock = OS_UNFAIR_LOCK_INIT;
 static float                s_gpuMs[Q1AB_MAX_SAMPLES];
 static q1ab_interval_t      s_intervals[Q1AB_MAX_SAMPLES];
 static uint32_t             s_gpuCount = 0;
-static uint32_t             s_intervalCount = 0;
 static double               s_gpuSum = 0.0;
 static uint32_t             s_cbTotal = 0;
 static uint32_t             s_cbErrors = 0;
@@ -564,44 +549,37 @@ static int q1ab_cmp_interval(const void *a, const void *b) {
 }
 
 static void q1ab_commit(id self, SEL _cmd) {
-    BOOL probing = (getenv("Q1AB_PROBE_OUT") != NULL);
     id<MTLCommandBuffer> cb = (id<MTLCommandBuffer>)self;
-    BOOL useSem = (probing && s_maxInflight > 1 && s_inflightSem != nil);
+    BOOL useSem = (s_inflightSem != nil);
 
-    if (probing) {
-        if (useSem) {
-            dispatch_semaphore_wait(s_inflightSem, DISPATCH_TIME_FOREVER);
-        }
-        [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
-            double t0 = done.GPUStartTime;
-            double t1 = done.GPUEndTime;
-            double gpuMs = (t0 > 0.0 && t1 > t0) ? (t1 - t0) * 1000.0 : 0.0;
-            uint64_t alloc = done.device ? (uint64_t)done.device.currentAllocatedSize : 0;
-            BOOL err = (done.status == MTLCommandBufferStatusError);
-            os_unfair_lock_lock(&s_lock);
-            s_cbTotal++;
-            if (err) s_cbErrors++;
-            if (alloc > s_allocPeak) s_allocPeak = alloc;
-            s_allocEnd = alloc;
-            if (gpuMs > 0.0) {
-                s_gpuSum += gpuMs;
-                if (s_gpuCount < Q1AB_MAX_SAMPLES) {
-                    s_gpuMs[s_gpuCount++] = (float)gpuMs;
-                }
-                if (s_intervalCount < Q1AB_MAX_SAMPLES) {
-                    s_intervals[s_intervalCount].start = t0;
-                    s_intervals[s_intervalCount].end = t1;
-                    s_intervalCount++;
-                }
-            }
-            os_unfair_lock_unlock(&s_lock);
-            if (useSem) {
-                dispatch_semaphore_signal(s_inflightSem);
-            }
-        }];
+    if (useSem) {
+        dispatch_semaphore_wait(s_inflightSem, DISPATCH_TIME_FOREVER);
     }
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+        double t0 = done.GPUStartTime;
+        double t1 = done.GPUEndTime;
+        double gpuMs = (t0 > 0.0 && t1 > t0) ? (t1 - t0) * 1000.0 : 0.0;
+        uint64_t alloc = done.device ? (uint64_t)done.device.currentAllocatedSize : 0;
+        BOOL err = (done.status == MTLCommandBufferStatusError);
+        os_unfair_lock_lock(&s_lock);
+        s_cbTotal++;
+        if (err) s_cbErrors++;
+        if (alloc > s_allocPeak) s_allocPeak = alloc;
+        s_allocEnd = alloc;
+        if (gpuMs > 0.0 && s_gpuCount < Q1AB_MAX_SAMPLES) {
+            s_gpuSum += gpuMs;
+            s_gpuMs[s_gpuCount] = (float)gpuMs;
+            s_intervals[s_gpuCount].start = t0;
+            s_intervals[s_gpuCount].end = t1;
+            s_gpuCount++;
+        }
+        os_unfair_lock_unlock(&s_lock);
+        if (useSem) {
+            dispatch_semaphore_signal(s_inflightSem);
+        }
+    }];
     ((void (*)(id, SEL))s_origCommit)(self, _cmd);
-    if (probing && s_maxInflight == 1) {
+    if (s_maxInflight == 1) {
         [cb waitUntilCompleted];
     }
 }
@@ -644,7 +622,7 @@ static void q1ab_probe_fini(void) {
     const char *path = getenv("Q1AB_PROBE_OUT");
     if (!path || !*path) return;
     os_unfair_lock_lock(&s_lock);
-    uint32_t total = s_cbTotal, errs = s_cbErrors, n = s_gpuCount, ni = s_intervalCount;
+    uint32_t total = s_cbTotal, errs = s_cbErrors, n = s_gpuCount;
     double sumMs = s_gpuSum;
     double avg = n ? (sumMs / (double)n) : 0.0;
     double p50 = 0.0, p99 = 0.0, mx = 0.0;
@@ -662,12 +640,12 @@ static void q1ab_probe_fini(void) {
             top[i] = s_gpuMs[n - 1u - i];
         }
     }
-    if (ni > 0) {
-        qsort(s_intervals, ni, sizeof(q1ab_interval_t), q1ab_cmp_interval);
+    if (n > 0) {
+        qsort(s_intervals, n, sizeof(q1ab_interval_t), q1ab_cmp_interval);
         double curS = s_intervals[0].start;
         double curE = s_intervals[0].end;
         double unionSec = 0.0;
-        for (uint32_t i = 1; i < ni; i++) {
+        for (uint32_t i = 1; i < n; i++) {
             if (s_intervals[i].start <= curE) {
                 if (s_intervals[i].end > curE) curE = s_intervals[i].end;
             } else {
@@ -715,7 +693,7 @@ RUNS=5
 MAX_INFLIGHT=1
 FPS_CAP=0
 TIMEOUT_SECS="${Q1AB_TIMEOUT:-180}"
-MTL_APP="${Q1M_APP:-$WORK/q1-metal/QuakeNative.app}"
+MTL_APP="${Q1M_APP:-}"
 GLMT_APP="${Q1M_GLMT_APP:-$WORK/q1/ezQuake.app}"
 DATA=""
 OUT_DIR=""
@@ -761,20 +739,21 @@ fi
 W="${SIZE%x*}"
 H="${SIZE#*x}"
 
-MTL_BIN=$(resolve_exe "$MTL_APP" "ezquake")
-if [[ -z "$MTL_BIN" && -x "$WORK/q1-metal/bin/ezquake" ]]; then
-  MTL_BIN="$WORK/q1-metal/bin/ezquake"
+if [[ -n "$MTL_APP" ]]; then
+  MTL_BIN=$(resolve_exe "$MTL_APP" ezquake)
+else
+  MTL_APP="$WORK/q1-metal/QuakeNative.app"
+  MTL_BIN=$(resolve_exe "$MTL_APP" ezquake)
+  [[ -n "$MTL_BIN" ]] || MTL_BIN=$(resolve_exe "$WORK/q1-metal/bin/ezquake" ezquake)
 fi
-[[ -n "$MTL_BIN" && -x "$MTL_BIN" ]] || die "q1mtl binary not found at $MTL_APP (run scripts/q1-metal.zsh build / install)"
+[[ -n "$MTL_BIN" ]] || die "q1mtl binary not found at $MTL_APP (run scripts/q1-metal.zsh build / install)"
 
 MTL_LIB=""
-if [[ -f "${MTL_BIN:h}/../Resources/q1mtl.metallib" ]]; then
-  MTL_LIB="${MTL_BIN:h}/../Resources/q1mtl.metallib"
-elif [[ -f "$WORK/q1-metal/bin/q1mtl.metallib" ]]; then
-  MTL_LIB="$WORK/q1-metal/bin/q1mtl.metallib"
-fi
+for lib in "${MTL_BIN:h:h}/Resources/q1mtl.metallib" "${MTL_BIN:h}/q1mtl.metallib"; do
+  [[ ! -f "$lib" ]] || { MTL_LIB="$lib"; break; }
+done
 if (( USE_PROBE )); then
-  [[ -n "$MTL_LIB" && -f "$MTL_LIB" ]] || die "q1mtl.metallib not found for $MTL_BIN"
+  [[ -n "$MTL_LIB" ]] || die "q1mtl.metallib not found for $MTL_BIN"
 fi
 
 GLMT_BIN=$(resolve_exe "$GLMT_APP" "ezQuake")
@@ -804,6 +783,8 @@ fi
 
 local -a ARMS=(q1mtl glmt)
 DEMO_NAME="${DEMO:-q1mtl}"
+PHYS_FPS=0 PLAY_CMD=timedemo
+(( FPS_CAP == 0 )) || PHYS_FPS=77 PLAY_CMD=playdemo
 
 for arm in $ARMS; do
   local arm_dir="$OUT_DIR/base_$arm"
@@ -821,12 +802,11 @@ for arm in $ARMS; do
     cp -f "$DEMO" "$arm_dir/qw/demos/${DEMO:t}"
     DEMO_NAME="${DEMO:t}"
   fi
-  if (( FPS_CAP > 0 )); then
-    cat >"$arm_dir/id1/q1m_ab.cfg" <<CFG
+  cat >"$arm_dir/id1/q1m_ab.cfg" <<CFG
 cl_confirmquit 0
 cl_maxfps $FPS_CAP
 cl_independentPhysics 1
-cl_physfps 77
+cl_physfps $PHYS_FPS
 r_swapInterval 0
 vid_software_palette 0
 vid_framebuffer 0
@@ -836,26 +816,8 @@ tp_triggers 1
 tp_forceTriggers 1
 demo_benchmarkdumps 0
 alias f_demoend "quit"
-playdemo $DEMO_NAME
+$PLAY_CMD $DEMO_NAME
 CFG
-  else
-    cat >"$arm_dir/id1/q1m_ab.cfg" <<CFG
-cl_confirmquit 0
-cl_maxfps 0
-cl_independentPhysics 1
-cl_physfps 0
-r_swapInterval 0
-vid_software_palette 0
-vid_framebuffer 0
-vid_hwgammacontrol 0
-gl_outline 0
-tp_triggers 1
-tp_forceTriggers 1
-demo_benchmarkdumps 0
-alias f_demoend "quit"
-timedemo $DEMO_NAME
-CFG
-  fi
 done
 
 UPTIME_STR=$(uptime | sed 's/^[[:space:]]*//')
@@ -967,6 +929,14 @@ def other_game_running(child_pid):
         pass
     return None
 
+def stop(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
 t0 = time.monotonic()
 with open(log_path, "wb") as lf:
     proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT)
@@ -978,23 +948,13 @@ with open(log_path, "wb") as lf:
             break
         elapsed = time.monotonic() - t0
         if elapsed >= timeout_s:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+            stop(proc)
             lf.write(f"\n[q1-metal-ab] timeout after {timeout_s:.0f}s\n".encode())
             rc = 124
             break
         hit = other_game_running(proc.pid)
         if hit:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+            stop(proc)
             lf.write(f"\n[q1-metal-ab] aborted: game/Wine started mid-run ({hit})\n".encode())
             rc = 125
             break

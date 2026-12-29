@@ -2,7 +2,6 @@
 set -uo pipefail
 here="${0:A:h}"
 repo="${here:h}"
-shared="${repo:h}/shared"
 
 box="${1:-${TMPDIR:-/tmp}/q1-metal-ab-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
@@ -74,11 +73,11 @@ write_png(os.path.join(box, "far.png"), w, h, far)
 write_png(os.path.join(box, "black.png"), w, h, bytearray(w * h * 3))
 PY
 
-out_same=$("$pngcheck_bin" "$box/base.png" --diff-from "$box/same.png" --min-psnr 30 --min-corr 0.99 2>&1)
-ok "pngcheck identical PNGs pass --min-psnr 30 --min-corr 0.99" eval '[[ "$out_same" == *"mae=0.0000"* && "$out_same" == *"corr=1.0000"* ]]'
+out_same=$("$pngcheck_bin" "$box/base.png" --diff-from "$box/same.png" --min-psnr 30 --min-corr 0.99 2>&1); code_same=$?
+ok "pngcheck identical PNGs pass --min-psnr 30 --min-corr 0.99" eval '[[ $code_same == 0 && "$out_same" == *"mae=0.0000"* && "$out_same" == *"corr=1.0000"* ]]'
 
-out_near=$("$pngcheck_bin" "$box/base.png" --diff-from "$box/near.png" --min-psnr 30 --min-corr 0.99 --max-mae 3.0 2>&1)
-ok "pngcheck near-identical PNGs pass PSNR>=30 dB, corr>=0.99, MAE<=3" eval '[[ "$out_near" == *"psnr="* && "$out_near" == *"corr="* ]]'
+out_near=$("$pngcheck_bin" "$box/base.png" --diff-from "$box/near.png" --min-psnr 30 --min-corr 0.99 --max-mae 3.0 2>&1); code_near=$?
+ok "pngcheck near-identical PNGs pass PSNR>=30 dB, corr>=0.99, MAE<=3" eval '[[ $code_near == 0 && "$out_near" == *"psnr="* && "$out_near" == *"corr="* ]]'
 
 ok "pngcheck inverted PNG fails --min-psnr 30" eval '! "$pngcheck_bin" "$box/base.png" --diff-from "$box/far.png" --min-psnr 30'
 ok "pngcheck inverted PNG fails --min-corr 0.50" eval '! "$pngcheck_bin" "$box/base.png" --diff-from "$box/far.png" --min-corr 0.50'
@@ -97,7 +96,8 @@ cp -f "$pngcheck_bin" "$QL_WORK/q1-metal/bin/pngcheck"
 cp -f "$mkfix_bin" "$QL_WORK/q1-metal/bin/mkq1fixture"
 
 mkdir -p "$box/standin/glmt" "$box/standin/mtl"
-cat >"$box/standin/mtl/ezquake" <<SH
+standin() {
+  cat >"$1" <<SH
 #!/bin/sh
 sdir=""
 prev=""
@@ -106,22 +106,14 @@ for a in "\$@"; do
   prev="\$a"
 done
 mkdir -p "\$sdir"
-cp "$box/base.png" "\$sdir/q1m_parity.png"
-echo "q1mtl: init complete backend=null size=64x48"
+cp "$box/$2" "\$sdir/q1m_parity.png"
+${3:-}
 SH
-cat >"$box/standin/glmt/ezQuake" <<SH
-#!/bin/sh
-sdir=""
-prev=""
-for a in "\$@"; do
-  if [ "\$prev" = "sshot_dir" ]; then sdir="\$a"; fi
-  prev="\$a"
-done
-mkdir -p "\$sdir"
-cp "$box/near.png" "\$sdir/q1m_parity.png"
-echo "glmt standin" > "\$GLMT_LOG"
-SH
-chmod +x "$box/standin/mtl/ezquake" "$box/standin/glmt/ezQuake"
+  chmod +x "$1"
+}
+standin "$box/standin/mtl/ezquake" base.png 'echo "q1mtl: init complete backend=null size=64x48"'
+standin "$box/standin/glmt/ezQuake" near.png 'echo "glmt standin" > "$GLMT_LOG"'
+standin "$box/standin/glmt/ezQuake_bad" far.png
 print -r -- "dummy libglmt" >"$box/standin/glmt/libglmt.dylib"
 
 ok "q1-metal.zsh parity runs stand-in q1mtl vs glmt and passes PSNR>=30 dB" env \
@@ -131,19 +123,6 @@ ok "q1-metal.zsh parity runs stand-in q1mtl vs glmt and passes PSNR>=30 dB" env 
   Q1M_GLMT_BIN="$box/standin/glmt/ezQuake" \
   Q1M_BUILD_LOCK="$box/parity.lock" \
   "$here/q1-metal.zsh" parity q1mtl
-
-cat >"$box/standin/glmt/ezQuake_bad" <<SH
-#!/bin/sh
-sdir=""
-prev=""
-for a in "\$@"; do
-  if [ "\$prev" = "sshot_dir" ]; then sdir="\$a"; fi
-  prev="\$a"
-done
-mkdir -p "\$sdir"
-cp "$box/far.png" "\$sdir/q1m_parity.png"
-SH
-chmod +x "$box/standin/glmt/ezQuake_bad"
 
 ok "q1-metal.zsh parity rejects mismatched stand-in render" eval '! env Q1M_PNGCHECK="$pngcheck_bin" Q1M_PARITY_SIZE=64x48 Q1M_PARITY_MTL_BIN="$box/standin/mtl/ezquake" Q1M_GLMT_BIN="$box/standin/glmt/ezQuake_bad" Q1M_BUILD_LOCK="$box/parity2.lock" "$here/q1-metal.zsh" parity q1mtl'
 
@@ -206,12 +185,18 @@ ok "q1-metal-ab.zsh enforces --timeout on a hanging binary" eval '
   [[ "$(cat "$box/ab_timeout/run_1_q1mtl.rc")" == "124" ]]
 '
 
+cp "$box/ab-standin/mtl_td" "$QL_WORK/q1-metal/bin/ezquake"
+missing_out=$(env PATH="$box/mock-idle-bin:$PATH" Q1AB_ALLOW_NON_DARWIN=1 Q1M_BUILD_LOCK="$box/ab-missing.lock" \
+  "$here/q1-metal-ab.zsh" --runs 1 --no-probe --no-gate --mtl-app "$box/no-such.app" --glmt-app "$box/ab-standin/glmt_td" --out "$box/ab_missing" 2>&1)
+code=$?
+ok "q1-metal-ab.zsh refuses a missing --mtl-app instead of using the built binary" eval '[[ $code != 0 && "$missing_out" == *"q1mtl binary not found at $box/no-such.app"* ]]'
+
 python3 - "$box" <<'PY'
 import json, os, sys
 
 box = sys.argv[1]
 
-def write_ab_case(dirname, mtl_gpu_avg, mtl_gpu_p99, glmt_gpu_avg, glmt_gpu_p99, pso1=0, cb_err=0, bad_wall=False):
+def write_ab_case(dirname, mtl_gpu_avg, mtl_gpu_p99, glmt_gpu_avg, glmt_gpu_p99, pso1=0, cb_err=0, bad_wall=False, paced=False):
     d = os.path.join(box, dirname)
     os.makedirs(d, exist_ok=True)
     json.dump({
@@ -219,7 +204,7 @@ def write_ab_case(dirname, mtl_gpu_avg, mtl_gpu_p99, glmt_gpu_avg, glmt_gpu_p99,
         "size": "3840x2160",
         "runs": 3,
         "max_inflight": 1,
-        "fps_cap": 0,
+        "fps_cap": 77 if paced else 0,
         "uptime": "12:00 up 1 day, load averages: 1.00 1.00 1.00",
         "ncpu": "16",
         "mtl_bin": "/tmp/QuakeMetal.app/Contents/MacOS/ezquake",
@@ -234,6 +219,7 @@ def write_ab_case(dirname, mtl_gpu_avg, mtl_gpu_p99, glmt_gpu_avg, glmt_gpu_p99,
         trace_lines.append(f"S {t:.6f}\n")
         trace_lines.append(f"F t {t:.6f} {t + 0.001:.6f} {t + 0.0011:.6f} 0.000000 1 0.000000\n")
     trace_txt = "".join(trace_lines)
+    timedemo = "" if paced else "597 frames   {} seconds {} fps\n"
 
     for r in range(1, 4):
         mtl_union = mtl_gpu_avg * 597.0
@@ -244,7 +230,7 @@ def write_ab_case(dirname, mtl_gpu_avg, mtl_gpu_p99, glmt_gpu_avg, glmt_gpu_p99,
         open(os.path.join(d, f"run_{r}_q1mtl.rc"), "w").write("0\n")
         open(os.path.join(d, f"run_{r}_q1mtl.wall"), "w").write(f"{100.0 if bad_wall else mtl_union + 300.0:.3f}\n")
         open(os.path.join(d, f"run_{r}_q1mtl_con.log"), "w").write(
-            f"597 frames   0.8 seconds 746.2 fps\n"
+            timedemo.format(0.8, 746.2)
         )
         open(os.path.join(d, f"run_{r}_q1mtl.log"), "w").write(
             "q1mtl: init complete backend=metal device=\"Apple M5 Max\" mode=offscreen size=3840x2160 "
@@ -272,10 +258,11 @@ def write_ab_case(dirname, mtl_gpu_avg, mtl_gpu_p99, glmt_gpu_avg, glmt_gpu_p99,
         open(os.path.join(d, f"run_{r}_glmt.rc"), "w").write("0\n")
         open(os.path.join(d, f"run_{r}_glmt.wall"), "w").write(f"{glmt_union + 300.0:.3f}\n")
         open(os.path.join(d, f"run_{r}_glmt_con.log"), "w").write(
-            "597 frames   1.2 seconds 497.5 fps\n"
+            timedemo.format(1.2, 497.5)
         )
         open(os.path.join(d, f"run_{r}_glmt.log"), "w").write("glmt run ok\n")
         open(os.path.join(d, f"run_{r}_glmt_driver.log"), "w").write(
+            "glmt: 77.0 fps, per frame: draws 100\n"
             "glmt: frame ms: median 1.95, 99% 2.60, worst 3.10, backend's worst: submit 0.85\n"
         )
         open(os.path.join(d, f"run_{r}_glmt_probe.txt"), "w").write(
@@ -292,6 +279,7 @@ write_ab_case("ab_fail_gpu", 1.80, 2.50, 1.50, 2.10, pso1=0)
 write_ab_case("ab_fail_pso", 0.90, 1.25, 1.50, 2.10, pso1=2)
 write_ab_case("ab_fail_cberr", 0.90, 1.25, 1.50, 2.10, pso1=0, cb_err=1)
 write_ab_case("ab_fail_wall", 0.90, 1.25, 1.50, 2.10, pso1=0, bad_wall=True)
+write_ab_case("ab_paced", 0.90, 1.25, 1.50, 2.10, paced=True)
 PY
 
 ab_out=$("$here/q1-metal-ab.zsh" --parse-dir "$box/ab_pass" 2>&1)
@@ -315,6 +303,14 @@ ok "q1-metal-ab.zsh --parse-dir --no-gate returns 0 while recording gate.passed=
 ok "q1-metal-ab.zsh --parse-dir fails gate on pso_after_frame1 > 0" eval '! "$here/q1-metal-ab.zsh" --parse-dir "$box/ab_fail_pso"'
 ok "q1-metal-ab.zsh --parse-dir fails gate on Metal command buffer error" eval '! "$here/q1-metal-ab.zsh" --parse-dir "$box/ab_fail_cberr"'
 ok "q1-metal-ab.zsh --parse-dir fails gate if GPU union time exceeds run wall time" eval '! "$here/q1-metal-ab.zsh" --parse-dir "$box/ab_fail_wall"'
+
+"$here/q1-metal-ab.zsh" --no-gate --parse-dir "$box/ab_paced" >/dev/null 2>&1
+ok "q1-metal-ab.zsh counts paced glmt frames from swaps, not command buffers" python3 -c '
+import json, sys
+a = json.load(open(sys.argv[1]))["arms"]["glmt"]
+assert a["runs"] == 3 and a["frames_median"] == 120, a
+assert abs(a["gpu_avg_ms_median"] - 1.5 * 597 / 120) < 1e-3, a
+' "$box/ab_paced/summary.json"
 
 print -r -- "$checks checks, $failures failures"
 [[ -n "${1:-}" ]] || rm -rf "$box"

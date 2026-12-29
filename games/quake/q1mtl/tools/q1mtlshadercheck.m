@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "mtl_shaders.h"
+#include "mtl_vertex.h"
 #include "q1mtl_shared.h"
 
 typedef struct {
@@ -47,133 +48,131 @@ typedef struct {
 	int            refl_fail;
 } check_ctx_t;
 
+#define FIELD(type, field)    { #field, offsetof(type, field) }
+#define STRUCT(type, fields)  { #type, sizeof(type), fields, sizeof(fields) / sizeof(fields[0]), false }
+
 static const field_expect_t kFrameConstantsFields[] = {
-	{ "modelViewMatrix",     offsetof(Q1M_FrameConstants, modelViewMatrix) },
-	{ "projectionMatrix",    offsetof(Q1M_FrameConstants, projectionMatrix) },
-	{ "lightPositions",      offsetof(Q1M_FrameConstants, lightPositions) },
-	{ "lightColors",         offsetof(Q1M_FrameConstants, lightColors) },
-	{ "cameraPosition",      offsetof(Q1M_FrameConstants, cameraPosition) },
-	{ "lightsActive",        offsetof(Q1M_FrameConstants, lightsActive) },
-	{ "r_wallcolor",         offsetof(Q1M_FrameConstants, r_wallcolor) },
-	{ "r_floorcolor",        offsetof(Q1M_FrameConstants, r_floorcolor) },
-	{ "r_telecolor",         offsetof(Q1M_FrameConstants, r_telecolor) },
-	{ "r_lavacolor",         offsetof(Q1M_FrameConstants, r_lavacolor) },
-	{ "r_slimecolor",        offsetof(Q1M_FrameConstants, r_slimecolor) },
-	{ "r_watercolor",        offsetof(Q1M_FrameConstants, r_watercolor) },
-	{ "r_skycolor",          offsetof(Q1M_FrameConstants, r_skycolor) },
-	{ "v_blend",             offsetof(Q1M_FrameConstants, v_blend) },
-	{ "time",                offsetof(Q1M_FrameConstants, time) },
-	{ "gamma",               offsetof(Q1M_FrameConstants, gamma) },
-	{ "contrast",            offsetof(Q1M_FrameConstants, contrast) },
-	{ "r_alphatestfont",     offsetof(Q1M_FrameConstants, r_alphatestfont) },
-	{ "skySpeedscale",       offsetof(Q1M_FrameConstants, skySpeedscale) },
-	{ "skySpeedscale2",      offsetof(Q1M_FrameConstants, skySpeedscale2) },
-	{ "skyWind",             offsetof(Q1M_FrameConstants, skyWind) },
-	{ "r_drawflat",          offsetof(Q1M_FrameConstants, r_drawflat) },
-	{ "r_fastturb",          offsetof(Q1M_FrameConstants, r_fastturb) },
-	{ "r_fastsky",           offsetof(Q1M_FrameConstants, r_fastsky) },
-	{ "r_textureless",       offsetof(Q1M_FrameConstants, r_textureless) },
-	{ "r_lerpmodels",        offsetof(Q1M_FrameConstants, r_lerpmodels) },
-	{ "shell_base_level1",   offsetof(Q1M_FrameConstants, shell_base_level1) },
-	{ "shell_base_level2",   offsetof(Q1M_FrameConstants, shell_base_level2) },
-	{ "shell_effect_level1", offsetof(Q1M_FrameConstants, shell_effect_level1) },
-	{ "shell_effect_level2", offsetof(Q1M_FrameConstants, shell_effect_level2) },
-	{ "shell_alpha",         offsetof(Q1M_FrameConstants, shell_alpha) },
-	{ "lightScale",          offsetof(Q1M_FrameConstants, lightScale) },
-	{ "r_width",             offsetof(Q1M_FrameConstants, r_width) },
-	{ "r_height",            offsetof(Q1M_FrameConstants, r_height) },
-	{ "r_zFar",              offsetof(Q1M_FrameConstants, r_zFar) },
-	{ "r_zNear",             offsetof(Q1M_FrameConstants, r_zNear) },
-	{ "fogColor",            offsetof(Q1M_FrameConstants, fogColor) },
-	{ "fogDensity",          offsetof(Q1M_FrameConstants, fogDensity) },
-	{ "skyFogMix",           offsetof(Q1M_FrameConstants, skyFogMix) },
-	{ "fogMinZ",             offsetof(Q1M_FrameConstants, fogMinZ) },
-	{ "fogMaxZ",             offsetof(Q1M_FrameConstants, fogMaxZ) },
-	{ "camAngles",           offsetof(Q1M_FrameConstants, camAngles) },
-	{ "r_inv_width",         offsetof(Q1M_FrameConstants, r_inv_width) },
-	{ "r_inv_height",        offsetof(Q1M_FrameConstants, r_inv_height) }
+	FIELD(Q1M_FrameConstants, modelViewMatrix),
+	FIELD(Q1M_FrameConstants, projectionMatrix),
+	FIELD(Q1M_FrameConstants, lightPositions),
+	FIELD(Q1M_FrameConstants, lightColors),
+	FIELD(Q1M_FrameConstants, cameraPosition),
+	FIELD(Q1M_FrameConstants, lightsActive),
+	FIELD(Q1M_FrameConstants, r_wallcolor),
+	FIELD(Q1M_FrameConstants, r_floorcolor),
+	FIELD(Q1M_FrameConstants, r_telecolor),
+	FIELD(Q1M_FrameConstants, r_lavacolor),
+	FIELD(Q1M_FrameConstants, r_slimecolor),
+	FIELD(Q1M_FrameConstants, r_watercolor),
+	FIELD(Q1M_FrameConstants, r_skycolor),
+	FIELD(Q1M_FrameConstants, v_blend),
+	FIELD(Q1M_FrameConstants, time),
+	FIELD(Q1M_FrameConstants, gamma),
+	FIELD(Q1M_FrameConstants, contrast),
+	FIELD(Q1M_FrameConstants, r_alphatestfont),
+	FIELD(Q1M_FrameConstants, skySpeedscale),
+	FIELD(Q1M_FrameConstants, skySpeedscale2),
+	FIELD(Q1M_FrameConstants, skyWind),
+	FIELD(Q1M_FrameConstants, r_drawflat),
+	FIELD(Q1M_FrameConstants, r_fastturb),
+	FIELD(Q1M_FrameConstants, r_fastsky),
+	FIELD(Q1M_FrameConstants, r_textureless),
+	FIELD(Q1M_FrameConstants, r_lerpmodels),
+	FIELD(Q1M_FrameConstants, shell_base_level1),
+	FIELD(Q1M_FrameConstants, shell_base_level2),
+	FIELD(Q1M_FrameConstants, shell_effect_level1),
+	FIELD(Q1M_FrameConstants, shell_effect_level2),
+	FIELD(Q1M_FrameConstants, shell_alpha),
+	FIELD(Q1M_FrameConstants, lightScale),
+	FIELD(Q1M_FrameConstants, r_width),
+	FIELD(Q1M_FrameConstants, r_height),
+	FIELD(Q1M_FrameConstants, r_zFar),
+	FIELD(Q1M_FrameConstants, r_zNear),
+	FIELD(Q1M_FrameConstants, fogColor),
+	FIELD(Q1M_FrameConstants, fogDensity),
+	FIELD(Q1M_FrameConstants, skyFogMix),
+	FIELD(Q1M_FrameConstants, fogMinZ),
+	FIELD(Q1M_FrameConstants, fogMaxZ),
+	FIELD(Q1M_FrameConstants, camAngles),
+	FIELD(Q1M_FrameConstants, r_inv_width),
+	FIELD(Q1M_FrameConstants, r_inv_height)
 };
 
 static const field_expect_t kWorldDrawInfoFields[] = {
-	{ "mvMatrix",    offsetof(Q1M_WorldDrawInfo, mvMatrix) },
-	{ "alpha",       offsetof(Q1M_WorldDrawInfo, alpha) },
-	{ "samplerBase", offsetof(Q1M_WorldDrawInfo, samplerBase) },
-	{ "drawFlags",   offsetof(Q1M_WorldDrawInfo, drawFlags) },
-	{ "sampler",     offsetof(Q1M_WorldDrawInfo, sampler) }
+	FIELD(Q1M_WorldDrawInfo, mvMatrix),
+	FIELD(Q1M_WorldDrawInfo, alpha),
+	FIELD(Q1M_WorldDrawInfo, samplerBase),
+	FIELD(Q1M_WorldDrawInfo, drawFlags),
+	FIELD(Q1M_WorldDrawInfo, sampler)
 };
 
 static const field_expect_t kSamplerMappingFields[] = {
-	{ "sampler", offsetof(Q1M_SamplerMapping, sampler) },
-	{ "layer",   offsetof(Q1M_SamplerMapping, layer) },
-	{ "flags",   offsetof(Q1M_SamplerMapping, flags) }
+	FIELD(Q1M_SamplerMapping, sampler),
+	FIELD(Q1M_SamplerMapping, layer),
+	FIELD(Q1M_SamplerMapping, flags)
 };
 
 static const field_expect_t kAliasModelFields[] = {
-	{ "modelView",              offsetof(Q1M_AliasModel, modelView) },
-	{ "color",                  offsetof(Q1M_AliasModel, color) },
-	{ "topcolor",               offsetof(Q1M_AliasModel, topcolor) },
-	{ "bottomcolor",            offsetof(Q1M_AliasModel, bottomcolor) },
-	{ "flags",                  offsetof(Q1M_AliasModel, flags) },
-	{ "yaw_angle_rad",          offsetof(Q1M_AliasModel, yaw_angle_rad) },
-	{ "shadelight",             offsetof(Q1M_AliasModel, shadelight) },
-	{ "ambientlight",           offsetof(Q1M_AliasModel, ambientlight) },
-	{ "materialTextureMapping", offsetof(Q1M_AliasModel, materialTextureMapping) },
-	{ "lerpFraction",           offsetof(Q1M_AliasModel, lerpFraction) },
-	{ "minLumaMix",             offsetof(Q1M_AliasModel, minLumaMix) },
-	{ "outlineNormalScale",     offsetof(Q1M_AliasModel, outlineNormalScale) }
+	FIELD(Q1M_AliasModel, modelView),
+	FIELD(Q1M_AliasModel, color),
+	FIELD(Q1M_AliasModel, topcolor),
+	FIELD(Q1M_AliasModel, bottomcolor),
+	FIELD(Q1M_AliasModel, flags),
+	FIELD(Q1M_AliasModel, yaw_angle_rad),
+	FIELD(Q1M_AliasModel, shadelight),
+	FIELD(Q1M_AliasModel, ambientlight),
+	FIELD(Q1M_AliasModel, materialTextureMapping),
+	FIELD(Q1M_AliasModel, lerpFraction),
+	FIELD(Q1M_AliasModel, minLumaMix),
+	FIELD(Q1M_AliasModel, outlineNormalScale)
 };
 
 static const field_expect_t kModelSurfaceFields[] = {
-	{ "normal", offsetof(Q1M_ModelSurface, normal) },
-	{ "vecs0",  offsetof(Q1M_ModelSurface, vecs0) },
-	{ "vecs1",  offsetof(Q1M_ModelSurface, vecs1) }
+	FIELD(Q1M_ModelSurface, normal),
+	FIELD(Q1M_ModelSurface, vecs0),
+	FIELD(Q1M_ModelSurface, vecs1)
 };
 
 static const field_expect_t kWorldDrawUniformsFields[] = {
-	{ "draw_outlines", offsetof(Q1M_WorldDrawUniforms, draw_outlines) },
-	{ "lightmap_only", offsetof(Q1M_WorldDrawUniforms, lightmap_only) }
+	FIELD(Q1M_WorldDrawUniforms, draw_outlines),
+	FIELD(Q1M_WorldDrawUniforms, lightmap_only)
 };
 
 static const field_expect_t kAliasUniformsFields[] = {
-	{ "outline_color",            offsetof(Q1M_AliasUniforms, outline_color) },
-	{ "outline_scale",            offsetof(Q1M_AliasUniforms, outline_scale) },
-	{ "outline_color_team",       offsetof(Q1M_AliasUniforms, outline_color_team) },
-	{ "outline_use_player_color", offsetof(Q1M_AliasUniforms, outline_use_player_color) },
-	{ "outline_color_enemy",      offsetof(Q1M_AliasUniforms, outline_color_enemy) }
+	FIELD(Q1M_AliasUniforms, outline_color),
+	FIELD(Q1M_AliasUniforms, outline_scale),
+	FIELD(Q1M_AliasUniforms, outline_color_team),
+	FIELD(Q1M_AliasUniforms, outline_use_player_color),
+	FIELD(Q1M_AliasUniforms, outline_color_enemy)
 };
 
 static const field_expect_t kHudCircleUniformsFields[] = {
-	{ "matrix", offsetof(Q1M_HudCircleUniforms, matrix) },
-	{ "color",  offsetof(Q1M_HudCircleUniforms, color) }
-};
-
-static const field_expect_t kSimpleUniformsFields[] = {
-	{ "color", offsetof(Q1M_SimpleUniforms, color) }
+	FIELD(Q1M_HudCircleUniforms, matrix),
+	FIELD(Q1M_HudCircleUniforms, color)
 };
 
 static const field_expect_t kOutlineUniformsFields[] = {
-	{ "outline_color",            offsetof(Q1M_OutlineUniforms, outline_color) },
-	{ "outline_scale",            offsetof(Q1M_OutlineUniforms, outline_scale) },
-	{ "outline_depth_threshold",  offsetof(Q1M_OutlineUniforms, outline_depth_threshold) },
-	{ "outline_normal_threshold", offsetof(Q1M_OutlineUniforms, outline_normal_threshold) }
+	FIELD(Q1M_OutlineUniforms, outline_color),
+	FIELD(Q1M_OutlineUniforms, outline_scale),
+	FIELD(Q1M_OutlineUniforms, outline_depth_threshold),
+	FIELD(Q1M_OutlineUniforms, outline_normal_threshold)
 };
 
 static const field_expect_t kLightingUniformsFields[] = {
-	{ "firstLightmap", offsetof(Q1M_LightingUniforms, firstLightmap) }
+	FIELD(Q1M_LightingUniforms, firstLightmap)
 };
 
 static struct_expect_t g_struct_checks[] = {
-	{ "Q1M_FrameConstants",    sizeof(Q1M_FrameConstants),    kFrameConstantsFields,    sizeof(kFrameConstantsFields) / sizeof(kFrameConstantsFields[0]),       false },
-	{ "Q1M_WorldDrawInfo",     sizeof(Q1M_WorldDrawInfo),     kWorldDrawInfoFields,     sizeof(kWorldDrawInfoFields) / sizeof(kWorldDrawInfoFields[0]),         false },
-	{ "Q1M_SamplerMapping",    sizeof(Q1M_SamplerMapping),    kSamplerMappingFields,    sizeof(kSamplerMappingFields) / sizeof(kSamplerMappingFields[0]),       false },
-	{ "Q1M_AliasModel",        sizeof(Q1M_AliasModel),        kAliasModelFields,        sizeof(kAliasModelFields) / sizeof(kAliasModelFields[0]),               false },
-	{ "Q1M_ModelSurface",      sizeof(Q1M_ModelSurface),      kModelSurfaceFields,      sizeof(kModelSurfaceFields) / sizeof(kModelSurfaceFields[0]),           false },
-	{ "Q1M_WorldDrawUniforms", sizeof(Q1M_WorldDrawUniforms), kWorldDrawUniformsFields, sizeof(kWorldDrawUniformsFields) / sizeof(kWorldDrawUniformsFields[0]), false },
-	{ "Q1M_AliasUniforms",     sizeof(Q1M_AliasUniforms),     kAliasUniformsFields,     sizeof(kAliasUniformsFields) / sizeof(kAliasUniformsFields[0]),         false },
-	{ "Q1M_HudCircleUniforms", sizeof(Q1M_HudCircleUniforms), kHudCircleUniformsFields, sizeof(kHudCircleUniformsFields) / sizeof(kHudCircleUniformsFields[0]), false },
-	{ "Q1M_SimpleUniforms",    sizeof(Q1M_SimpleUniforms),    kSimpleUniformsFields,    sizeof(kSimpleUniformsFields) / sizeof(kSimpleUniformsFields[0]),       false },
-	{ "Q1M_OutlineUniforms",   sizeof(Q1M_OutlineUniforms),   kOutlineUniformsFields,   sizeof(kOutlineUniformsFields) / sizeof(kOutlineUniformsFields[0]),     false },
-	{ "Q1M_LightingUniforms",  sizeof(Q1M_LightingUniforms),  kLightingUniformsFields,  sizeof(kLightingUniformsFields) / sizeof(kLightingUniformsFields[0]),   false }
+	STRUCT(Q1M_FrameConstants, kFrameConstantsFields),
+	STRUCT(Q1M_WorldDrawInfo, kWorldDrawInfoFields),
+	STRUCT(Q1M_SamplerMapping, kSamplerMappingFields),
+	STRUCT(Q1M_AliasModel, kAliasModelFields),
+	STRUCT(Q1M_ModelSurface, kModelSurfaceFields),
+	STRUCT(Q1M_WorldDrawUniforms, kWorldDrawUniformsFields),
+	STRUCT(Q1M_AliasUniforms, kAliasUniformsFields),
+	STRUCT(Q1M_HudCircleUniforms, kHudCircleUniformsFields),
+	STRUCT(Q1M_OutlineUniforms, kOutlineUniformsFields),
+	STRUCT(Q1M_LightingUniforms, kLightingUniformsFields)
 };
 
 enum {
@@ -185,10 +184,9 @@ enum {
 	STRUCT_WORLD_UNIFORMS  = 5,
 	STRUCT_ALIAS_UNIFORMS  = 6,
 	STRUCT_HUD_CIRCLE_UNI  = 7,
-	STRUCT_SIMPLE_UNIFORMS = 8,
-	STRUCT_OUTLINE_UNI     = 9,
-	STRUCT_LIGHTING_UNI    = 10,
-	STRUCT_CHECK_COUNT     = 11
+	STRUCT_OUTLINE_UNI     = 8,
+	STRUCT_LIGHTING_UNI    = 9,
+	STRUCT_CHECK_COUNT     = 10
 };
 
 static int entry_index(const char *name)
@@ -199,161 +197,6 @@ static int entry_index(const char *name)
 		}
 	}
 	return -1;
-}
-
-static MTLVertexDescriptor *make_world_vd(void)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat3;
-	vd.attributes[0].offset = offsetof(Q1M_WorldVert, position);
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[1].format = MTLVertexFormatFloat3;
-	vd.attributes[1].offset = offsetof(Q1M_WorldVert, material_coords);
-	vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[2].format = MTLVertexFormatFloat3;
-	vd.attributes[2].offset = offsetof(Q1M_WorldVert, lightmap_coords);
-	vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[3].format = MTLVertexFormatFloat2;
-	vd.attributes[3].offset = offsetof(Q1M_WorldVert, detail_coords);
-	vd.attributes[3].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[4].format = MTLVertexFormatFloat3;
-	vd.attributes[4].offset = offsetof(Q1M_WorldVert, flatcolor);
-	vd.attributes[4].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[5].format = MTLVertexFormatInt;
-	vd.attributes[5].offset = offsetof(Q1M_WorldVert, surface_num);
-	vd.attributes[5].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[6].format = MTLVertexFormatInt;
-	vd.attributes[6].offset = offsetof(Q1M_WorldVert, flags);
-	vd.attributes[6].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_WorldVert);
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
-}
-
-static MTLVertexDescriptor *make_alias_vd(void)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat3;
-	vd.attributes[0].offset = offsetof(Q1M_AliasModelVert, position);
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[1].format = MTLVertexFormatFloat2;
-	vd.attributes[1].offset = offsetof(Q1M_AliasModelVert, texture_coords);
-	vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[2].format = MTLVertexFormatFloat3;
-	vd.attributes[2].offset = offsetof(Q1M_AliasModelVert, normal);
-	vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[3].format = MTLVertexFormatFloat3;
-	vd.attributes[3].offset = offsetof(Q1M_AliasModelVert, direction);
-	vd.attributes[3].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[4].format = MTLVertexFormatUInt;
-	vd.attributes[4].offset = offsetof(Q1M_AliasModelVert, flags);
-	vd.attributes[4].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_AliasModelVert);
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
-}
-
-static MTLVertexDescriptor *make_sprite_vd(void)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat3;
-	vd.attributes[0].offset = offsetof(Q1M_SpriteVert, position);
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[1].format = MTLVertexFormatFloat3;
-	vd.attributes[1].offset = offsetof(Q1M_SpriteVert, tex);
-	vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[2].format = MTLVertexFormatUChar4Normalized;
-	vd.attributes[2].offset = offsetof(Q1M_SpriteVert, color);
-	vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_SpriteVert);
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
-}
-
-static MTLVertexDescriptor *make_hud_image_vd(void)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat2;
-	vd.attributes[0].offset = offsetof(Q1M_HudImageVert, pos);
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[1].format = MTLVertexFormatFloat2;
-	vd.attributes[1].offset = offsetof(Q1M_HudImageVert, tex);
-	vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[2].format = MTLVertexFormatUChar4Normalized;
-	vd.attributes[2].offset = offsetof(Q1M_HudImageVert, colour);
-	vd.attributes[2].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[3].format = MTLVertexFormatInt;
-	vd.attributes[3].offset = offsetof(Q1M_HudImageVert, flags);
-	vd.attributes[3].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_HudImageVert);
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
-}
-
-static MTLVertexDescriptor *make_pos2_vd(size_t stride)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat2;
-	vd.attributes[0].offset = 0;
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = stride;
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
-}
-
-static MTLVertexDescriptor *make_pos3_vd(size_t stride)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat3;
-	vd.attributes[0].offset = 0;
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = stride;
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
-}
-
-static MTLVertexDescriptor *make_post_vd(void)
-{
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	vd.attributes[0].format = MTLVertexFormatFloat2;
-	vd.attributes[0].offset = offsetof(Q1M_PostVert, pos);
-	vd.attributes[0].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.attributes[1].format = MTLVertexFormatFloat2;
-	vd.attributes[1].offset = offsetof(Q1M_PostVert, tex);
-	vd.attributes[1].bufferIndex = Q1M_BUF_VERTEX;
-
-	vd.layouts[Q1M_BUF_VERTEX].stride = sizeof(Q1M_PostVert);
-	vd.layouts[Q1M_BUF_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[Q1M_BUF_VERTEX].stepRate = 1;
-	return vd;
 }
 
 static API_AVAILABLE(macos(13.0)) void check_struct_reflection(
@@ -648,13 +491,12 @@ int main(int argc, char **argv)
 			{ MTLPixelFormatRGBA16Float, MTLPixelFormatInvalid, MTLPixelFormatInvalid, 1, "Post-RGBA16F-1x" }
 		};
 
-		MTLVertexDescriptor *vd_world = make_world_vd();
-		MTLVertexDescriptor *vd_alias = make_alias_vd();
-		MTLVertexDescriptor *vd_sprite = make_sprite_vd();
-		MTLVertexDescriptor *vd_hud_img = make_hud_image_vd();
-		MTLVertexDescriptor *vd_pos2 = make_pos2_vd(sizeof(Q1M_HudCircleVert));
-		MTLVertexDescriptor *vd_pos3 = make_pos3_vd(sizeof(Q1M_WorldVert));
-		MTLVertexDescriptor *vd_post = make_post_vd();
+		MTLVertexDescriptor *vd_world = Q1M_VERTEX_DESCRIPTOR(q1m_world_attributes, Q1M_WorldVert);
+		MTLVertexDescriptor *vd_alias = Q1M_VERTEX_DESCRIPTOR(q1m_alias_attributes, Q1M_AliasModelVert);
+		MTLVertexDescriptor *vd_sprite = Q1M_VERTEX_DESCRIPTOR(q1m_sprite_attributes, Q1M_SpriteVert);
+		MTLVertexDescriptor *vd_hud_img = Q1M_VERTEX_DESCRIPTOR(q1m_hud_image_attributes, Q1M_HudImageVert);
+		MTLVertexDescriptor *vd_hud_circle = Q1M_VERTEX_DESCRIPTOR(q1m_hud_circle_attributes, Q1M_HudCircleVert);
+		MTLVertexDescriptor *vd_post = Q1M_VERTEX_DESCRIPTOR(q1m_post_attributes, Q1M_PostVert);
 
 		@autoreleasepool {
 			MTLFunctionConstantValues *fc_geom = make_world_fcs(
@@ -734,26 +576,11 @@ int main(int argc, char **argv)
 				}
 			}
 			MTLRenderPipelineReflection *refl = build_pso(
-				&ctx, "hud_circle_vs", "hud_circle_fs", vd_pos2, nil, &post_fmts[0], true, "hud-circle-refl");
+				&ctx, "hud_circle_vs", "hud_circle_fs", vd_hud_circle, nil, &post_fmts[0], true, "hud-circle-refl");
 			if (refl) {
 				if (@available(macOS 13.0, *)) {
 					check_struct_reflection(&ctx, refl.vertexBindings, Q1M_BUF_PUSH_CONSTANTS, STRUCT_HUD_CIRCLE_UNI, "hud_circle_vs");
 				}
-			}
-		}
-
-		@autoreleasepool {
-			MTLRenderPipelineReflection *refl = build_pso(
-				&ctx, "simple_vs", "simple_fs", vd_pos2, nil, &post_fmts[0], true, "simple-refl");
-			if (refl) {
-				if (@available(macOS 13.0, *)) {
-					check_struct_reflection(&ctx, refl.fragmentBindings, Q1M_BUF_PUSH_CONSTANTS, STRUCT_SIMPLE_UNIFORMS, "simple_fs");
-				}
-			}
-			for (int fog = 0; fog <= Q1M_FOG_LINEAR; fog++) {
-				MTLFunctionConstantValues *fc = [MTLFunctionConstantValues new];
-				[fc setConstantValue:&fog type:MTLDataTypeInt atIndex:Q1M_FC_FOG_MODE];
-				build_pso(&ctx, "simple3d_vs", "simple3d_fs", vd_pos3, fc, &world_fmts[fog % num_world_fmts], false, "simple3d");
 			}
 		}
 
@@ -775,9 +602,6 @@ int main(int argc, char **argv)
 				MTLFunctionConstantValues *fc = make_post_fcs(
 					(pi & 1) != 0, (pi & 2) != 0, (pi & 4) != 0, preset);
 				build_pso(&ctx, "post_vs", "post_fs", vd_post, fc, &post_fmts[pi % 2], false, "post-matrix");
-				if (preset > 0) {
-					build_pso(&ctx, "fullscreen_vs", "fxaa_fs", nil, fc, &post_fmts[pi % 2], false, "fxaa-matrix");
-				}
 			}
 
 			if (has_apple1) {
@@ -786,10 +610,8 @@ int main(int argc, char **argv)
 					build_pso(&ctx, "fullscreen_vs", "gamma_inplace_fs", nil, fc, &post_fmts[tm], false, "gamma-inplace");
 				}
 			} else {
-				int idx = entry_index("gamma_inplace_fs");
-				if (idx >= 0) {
-					ctx.skipped[idx] = true;
-				}
+				ctx.skipped[entry_index("fullscreen_vs")] = true;
+				ctx.skipped[entry_index("gamma_inplace_fs")] = true;
 				printf("q1mtlshadercheck: SKIP gamma_inplace_fs PSO (device '%s' lacks MTLGPUFamilyApple1)\n",
 					device.name.UTF8String);
 			}

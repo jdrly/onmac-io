@@ -141,7 +141,7 @@ static inline float4 q1m_fxaa_pixel_shader(
 	float rangeMaxScaled = rangeMax * fxaaQualityEdgeThreshold;
 	float range = rangeMax - rangeMin;
 	float rangeMaxClamped = max(fxaaQualityEdgeThresholdMin, rangeMaxScaled);
-	if (range < rangeMaxClamped) {
+	if (range <= rangeMaxClamped) {
 		return rgbyM;
 	}
 
@@ -257,31 +257,5 @@ static inline float4 q1m_fxaa_pixel_shader(
 
 	return float4(tex.sample(samp, posM, level(0.0f)).xyz, lumaM);
 }
-
-#ifndef Q1M_FXAA_INCLUDE_ONLY
-Q1M_FC_DECL(int, post_fxaa, Q1M_FC_POST_FXAA);
-
-fragment float4 fxaa_fs(
-	Q1M_PostVaryings in             [[stage_in]],
-	constant Q1M_FrameConstants &fc [[buffer(Q1M_BUF_FRAME_CONSTANTS)]],
-	texture2d<float> baseTex        [[texture(Q1M_TEX_POST_BASE)]],
-	sampler fxaaSamp                [[sampler(Q1M_SAMP_LINEAR_CLAMP)]])
-{
-	const int fxaaPreset = Q1M_FC_VAL(post_fxaa, 12);
-	if (fxaaPreset <= 0) {
-		return baseTex.sample(fxaaSamp, in.texCoord);
-	}
-	return q1m_fxaa_pixel_shader(
-		in.texCoord,
-		baseTex,
-		fxaaSamp,
-		float2(fc.r_inv_width, fc.r_inv_height),
-		0.75f,
-		0.166f,
-		0.0f,
-		fxaaPreset
-	);
-}
-#endif
 
 #endif

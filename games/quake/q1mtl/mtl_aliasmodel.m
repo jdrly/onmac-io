@@ -51,23 +51,6 @@ static q1m_alias_instructions_t s_instructions[q1m_alias_draw_max];
 static Q1M_AliasModel           s_models[Q1M_MAX_ALIASMODEL_DRAWCALLS];
 static int                      s_alias_draw_count = 0;
 
-static uint8_t q1m_alias_fog_mode(void)
-{
-	if (!r_refdef2.fog_render) {
-		return (uint8_t)Q1M_FOG_NONE;
-	}
-	switch (r_refdef2.fog_calculation) {
-		case fogcalc_exp:
-			return (uint8_t)Q1M_FOG_EXP;
-		case fogcalc_exp2:
-			return (uint8_t)Q1M_FOG_EXP2;
-		case fogcalc_linear:
-			return (uint8_t)Q1M_FOG_LINEAR;
-		default:
-			return (uint8_t)Q1M_FOG_NONE;
-	}
-}
-
 void q1m_alias_fill_pso_key(Q1MRuntime *m, int mode, q1m_pso_key_t *key)
 {
 	memset(key, 0, sizeof(*key));
@@ -76,7 +59,7 @@ void q1m_alias_fill_pso_key(Q1MRuntime *m, int mode, q1m_pso_key_t *key)
 	key->color1Format = (uint32_t)MTLPixelFormatInvalid;
 	key->fcReversedDepth = glConfig.reversed_depth ? 1u : 0u;
 	key->fcAliasMode = (uint8_t)mode;
-	key->fcFogMode = q1m_alias_fog_mode();
+	key->fcFogMode = q1m_fog_mode();
 	key->fcAliasMuzzle = r_lerpmuzzlehack.integer ? 1u : 0u;
 	if (mode == Q1M_ALIAS_MODE_NORMAL) {
 		key->fcCaustics = r_refdef2.drawCaustics ? 1u : 0u;
@@ -232,7 +215,6 @@ static void q1m_alias_queue_draw(entity_t *ent, model_t *model, const float *col
 		((render_effects & RF_CAUSTICS) ? Q1M_AMF_CAUSTICS : 0) |
 		((render_effects & RF_WEAPONMODEL) ? Q1M_AMF_WEAPONMODEL : 0) |
 		((ent->scoreboard != NULL && ent->scoreboard->teammate) ? Q1M_AMF_TEAMMATE : 0) |
-		((ent->renderfx & RF_BEHINDWALL) ? Q1M_AMF_BEHINDWALL : 0) |
 		((ent->renderfx & RF_PLAYERMODEL) ? Q1M_AMF_PLAYERMODEL : 0) |
 		((ent->renderfx & RF_VWEPMODEL) ? Q1M_AMF_VWEPMODEL : 0);
 	uniform->yaw_angle_rad = (float)(ent->angles[YAW] * M_PI / 180.0);
@@ -428,7 +410,6 @@ static void q1m_alias_emit_cmds(Q1MRuntime *m, id<MTLRenderCommandEncoder> enc,
 		g_q1m_counters.alias_draws++;
 		g_q1m_counters.alias_instances += instances;
 		g_q1m_counters.draws++;
-		m->drawCalls++;
 		m->statsDraws++;
 	}
 }

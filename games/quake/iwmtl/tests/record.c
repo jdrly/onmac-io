@@ -138,7 +138,7 @@ static qboolean ranges(void)
             iw.errors != ++errors)
             return false;
     if (IW_Buffer(IW_VERTICES, 0, pixels) || IW_Buffer(IW_INDICES, 4, NULL) || IW_Buffer(IW_STREAM, 4, pixels) ||
-        IW_MapBuffer(IW_STORAGE, 0, &mapped) || iw.errors != (errors += 4) || iw.live != live)
+        IW_MapBuffer(IW_STORAGE, 0, &mapped) || IW_MapBuffer(IW_STORAGE, 4, NULL) || iw.errors != (errors += 5) || iw.live != live)
         return false;
 
     uint32_t array = IW_Texture(IW_ARRAY, 5, 3, 2, 3), image = texture(), buffer = IW_Buffer(IW_INDICES, 4, pixels);

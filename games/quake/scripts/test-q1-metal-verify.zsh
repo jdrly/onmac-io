@@ -7,20 +7,21 @@ cd "$box"
 git init -q
 git config user.name test
 git config user.email test@example.org
-mkdir scripts
-cp "$here/q1-metal.zsh" scripts/
-cp "${here:h:h}/shared/scripts/common.zsh" scripts/
+mkdir -p games/quake/scripts games/shared/scripts
+cp "$here/q1-metal.zsh" games/quake/scripts/
+cp "${here:h:h}/shared/scripts/common.zsh" games/shared/scripts/
 git add .
 git commit -qm base
-git update-ref refs/remotes/origin/quake/q1-metal HEAD
+git update-ref refs/remotes/origin/main HEAD
+cd games/quake
 
 check() {
   local expected="$1" f actual
   shift
-  git reset -q --hard origin/quake/q1-metal
+  git reset -q --hard origin/main
   for f in "$@"; do mkdir -p "${f:h}"; print >>"$f"; done
-  git add .
-  git commit -qm change
+  git add ../..
+  git commit -qm change --allow-empty
   actual=$(scripts/q1-metal.zsh verify --scope auto --dry-run)
   [[ "$actual" == "[q1-metal] verify gates: $expected" ]] || { print -u2 "$*: $actual"; exit 1; }
 }
@@ -32,5 +33,8 @@ check "build source verify bundle ab$renderer" scripts/q1-metal.zsh
 check "source verify swift handover" app/Main.swift
 check "source verify bundle ab" scripts/test-q1-metal-ab.zsh
 check "source verify" docs/q1-metal.md
+check "source verify"
+check "source verify" ../quake2/README.md
+check "build source verify bundle ab swift handover$renderer install" ../shared/scripts/common.zsh
 check "build source verify swift handover$renderer" app/Main.swift q1mtl/world.m
 print "verify scopes passed"

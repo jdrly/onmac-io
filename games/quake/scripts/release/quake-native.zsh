@@ -69,13 +69,15 @@ fi
 lock=${Q1M_BUILD_LOCK:-/tmp/quake-on-mac.build.lock}
 mkdir "$lock" || fail "another build holds $lock"
 trap 'rmdir "$lock"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 if pgrep -xi 'ioquakezero[.]arm64|ioquakelive[.]arm64|quakelive[.]exe|q2pro|ezquake|ironwail|q1-sp|openq4|wine|wine64|wineserver' >/dev/null; then
   fail "a game or Wine is running"
 fi
 mkdir -p "$out"
 tmp=$(mktemp -d "$out/.package.XXXXXXXX")
 mount="$tmp/mount"
-trap 'hdiutil detach -quiet -force "$mount" 2>/dev/null || true; rm -rf "$tmp"; rmdir "$lock"' EXIT
+trap 'hdiutil detach -quiet -force "$mount" 2>/dev/null || true; rm -rf "$tmp" || true; rmdir "$lock"' EXIT
 keyargs=()
 if [[ $mode == --dry-run ]]; then
   key=$(swift -e '

@@ -225,9 +225,7 @@ static void q1m_post_encode_inplace(Q1MRuntime *m, const Q1M_FrameConstants *fc)
 	q1m_state_reset_encoder_cache(m);
 	m->presentInplaceTotal++;
 	m->statsPresentInplace++;
-	g_q1m_counters.present_inplace++;
 	g_q1m_counters.draws++;
-	m->drawCalls++;
 	m->statsDraws++;
 }
 
@@ -292,10 +290,8 @@ static void q1m_post_encode_pass(Q1MRuntime *m,
 	}
 	m->cbDirty = YES;
 
-	m->frameRenderEncoders++;
 	m->totalRenderEncoders++;
 	m->statsRenderEncoders++;
-	g_q1m_counters.render_encoders++;
 
 	[enc setRenderPipelineState:pso];
 	[enc setCullMode:MTLCullModeNone];
@@ -318,9 +314,7 @@ static void q1m_post_encode_pass(Q1MRuntime *m,
 	q1m_state_reset_encoder_cache(m);
 	m->presentPostTotal++;
 	m->statsPresentPost++;
-	g_q1m_counters.present_post++;
 	g_q1m_counters.draws++;
-	m->drawCalls++;
 	m->statsDraws++;
 }
 
@@ -438,6 +432,7 @@ void MTL_PostProcessScreen(void)
 			if (!m->frameActive) {
 				return;
 			}
+			m->explicitClearColor = YES;
 		}
 
 		fbActive = (MTL_IsFramebufferEnabled3D() || MTL_FramebufferEnabled2D()) ? true : false;
