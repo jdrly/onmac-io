@@ -88,7 +88,6 @@ typedef struct {
     id<MTLLibrary>             library;
     CAMetalLayer              *layer;
     NSString                  *metallibPath;
-    double                     metallibLoadMs;
     BOOL                       metallibCached;
     BOOL                       offscreen;
     BOOL                       depthMemoryless;
@@ -103,7 +102,6 @@ typedef struct {
     int                        swapInterval;
     BOOL                       inplaceGammaEnabled;
     BOOL                       gammaIdentity;
-    uint8_t                    gammaLut[256];
     float                      gammaLutFloat[256];
 
     id<MTLTexture>             frameColor[Q2M_FRAME_SLOTS];
@@ -130,12 +128,10 @@ typedef struct {
 
     dispatch_semaphore_t       frameSem;
     BOOL                       frameSemHeld;
-    id<MTLCommandBuffer>       openCB;
     id<MTLCommandBuffer>       lastUploadCB;
     id<MTLCommandBuffer>       slotGameCB[Q2M_FRAME_SLOTS];
     uint64_t                   slotSerial[Q2M_FRAME_SLOTS];
     id<MTLCommandBuffer>       lastPresentCB;
-    double                     slotSubmitTime[Q2M_FRAME_SLOTS];
     uint32_t                   frameSlot;
     uint32_t                   lastSubmittedSlot;
     BOOL                       hasSubmittedFrame;
@@ -166,7 +162,6 @@ typedef struct {
     BOOL                       worldVbo;
     int                        lightmapPages;
     uint32_t                   ringHighWater;
-    uint32_t                   psoCount;
     uint32_t                   psoAfterFrame1;
     uint64_t                   tileGammaFrames;
     uint64_t                   tileGammaBypass;
@@ -197,24 +192,13 @@ typedef struct {
     int                        inFlight;
     uint64_t                   shown;
     uint64_t                   dropped;
-    uint64_t                   late;
-
-    float                      flipDelay[Q2M_FLIP_SAMPLES];
-    float                      flipReport[Q2M_FLIP_SAMPLES];
-    uint32_t                   flipCount;
-    uint32_t                   flipPhase[10];
-    double                     phaseCos;
-    double                     phaseSin;
-    uint32_t                   phaseCount;
 
     double                     gpuSum;
-    double                     gpuWorst;
     uint32_t                   gpuCount;
     float                      gpuSamples[Q2M_FLIP_SAMPLES];
     uint32_t                   gpuSampleCount;
 
     double                     presentGpuSum;
-    double                     presentGpuWorst;
     uint32_t                   presentGpuCount;
 
     float                      frameSamples[Q2M_FLIP_SAMPLES];
@@ -274,8 +258,6 @@ typedef struct {
 
 extern Q2mRuntime *g_q2m;
 
-void q2m_wait_idle(Q2mRuntime *m);
-void q2m_update_layer_geometry(Q2mRuntime *m);
 id<MTLTexture> q2m_ensure_present_color(Q2mRuntime *m, uint32_t slot);
 id<MTLTexture> q2m_ensure_msaa_private(Q2mRuntime *m);
 void q2m_resources_refresh_post_bindings(Q2mRuntime *m);
@@ -292,7 +274,6 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
                       id<MTLBuffer> ringBuf, const q2m_frame_t *frame, Q2mEncodeStats *outStats);
 
 void q2m_resources_init(Q2mRuntime *m);
-void q2m_resources_shutdown(Q2mRuntime *m);
 void q2m_defer_release(Q2mRuntime *m, id obj);
 void q2m_drain_deferred(Q2mRuntime *m, uint64_t upToSerial);
 id<MTLBuffer> q2m_ring_ensure(Q2mRuntime *m, uint32_t slot, uint32_t requiredBytes);
@@ -307,12 +288,8 @@ void q2m_present_pause(Q2mRuntime *m);
 void q2m_present_resume(Q2mRuntime *m);
 void q2m_present_frame(Q2mRuntime *m, uint32_t slot, double submitTime);
 void q2m_present_record_gpu_time(Q2mRuntime *m, double gpuSec);
-void q2m_present_record_present_gpu_time(Q2mRuntime *m, double gpuSec);
 void q2m_present_record_submit_time(Q2mRuntime *m, double submitSec);
 void q2m_present_notify_offscreen_complete(Q2mRuntime *m, double swapped, uintptr_t texId);
 void q2m_present_log_stats_if_due(Q2mRuntime *m, BOOL force);
 int  q2m_present_active_thread_count(void);
-void q2m_trace_line(const char *format, ...) __attribute__((format(printf, 1, 2)));
-void q2m_trace_open(void);
-void q2m_trace_flush(void);
 void q2m_trace_close(void);

@@ -35,7 +35,6 @@ typedef uint32_t    GLuint;
 typedef int32_t     GLint;
 typedef int32_t     GLsizei;
 typedef uint32_t    GLenum;
-typedef uint32_t    GLbitfield;
 typedef uint32_t    glIndex_t;
 
 #define R_Malloc(size)  Z_TagMalloc(size, TAG_RENDERER)
@@ -262,7 +261,6 @@ void GL_SetEntityAxis(void);
 void GL_RotationMatrix(GLfloat *matrix);
 void GL_RotateForEntity(void);
 
-void GL_ClearErrors(void);
 bool GL_ShowErrors(const char *func);
 
 void GL_InitQueries(void);
@@ -686,9 +684,7 @@ void GL_LoadUniforms(void);
 void GL_ForceLoadUniforms(void);
 void GL_DepthRange(GLfloat n, GLfloat f);
 
-void GL_ForceTexture(glTmu_t tmu, uint32_t texnum);
 void GL_BindTexture(glTmu_t tmu, uint32_t texnum);
-void GL_ForceCubemap(uint32_t texnum);
 void GL_BindCubemap(uint32_t texnum);
 void GL_DeleteBuffers(GLsizei n, const uint32_t *buffers);
 void GL_ScrollPos(vec2_t scroll, glStateBits_t bits);
@@ -742,8 +738,6 @@ void GL_BindArrays(glVertexArray_t va);
 void GL_LockArrays(GLsizei count);
 void GL_UnlockArrays(void);
 void GL_DrawIndexed(showtris_t showtris);
-void GL_InitArrays(void);
-void GL_ShutdownArrays(void);
 
 void GL_Flush3D(void);
 
@@ -769,7 +763,3 @@ void GL_DrawAliasModel(const model_t *model);
 void HQ2x_Render(uint32_t *output, const uint32_t *input, int width, int height);
 void HQ4x_Render(uint32_t *output, const uint32_t *input, int width, int height);
 void HQ2x_Init(void);
-
-#define GL_InitDebugDraw()      (void)0
-#define GL_ShutdownDebugDraw()  (void)0
-#define GL_DrawDebugObjects()   (void)0

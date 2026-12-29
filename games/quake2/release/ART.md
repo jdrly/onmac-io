@@ -1,16 +1,16 @@
 # Quake II Native artwork
 
-The code in this repository is under its open source licences (Q2PRO under [GPL-2.0](LICENSE),
-`applauncher` under [LGPL-2.1](../shared/applauncher/LICENSE), and the shared SwiftUI launcher
-kit under [MIT](../shared/kit/LICENSE)). Those licences grant no
+The code in this repository is under its open source licences (Q2PRO under [GPL-2.0](../LICENSE),
+`applauncher` under [LGPL-2.1](../../shared/applauncher/LICENSE), and the shared SwiftUI launcher
+kit under [MIT](../../shared/kit/LICENSE)). Those licences grant no
 rights to the artwork or trademarks below. Quake II is a trademark of id Software LLC.
 Bethesda Softworks publishes the game. This project is unofficial and is not made, endorsed,
 or supported by id Software or Bethesda.
 
 ## Launcher artwork (bundled in `Quake II Native.app`)
 
-The [launcher build](app/build.zsh) copies only `q2-background.jpg` and `q2-logo.png` into
-`app/.build/Resources/Art/`, and [`scripts/q2-metal.zsh`](scripts/q2-metal.zsh) stages only
+The [launcher build](../app/build.zsh) copies only `q2-background.jpg` and `q2-logo.png` into
+`app/.build/Resources/Art/`, and [`scripts/q2-metal.zsh`](../scripts/q2-metal.zsh) stages only
 that pair into `Contents/Resources/Art/`. Neither file is under this repository's open source
 licences.
 
@@ -31,10 +31,10 @@ kept in the repository for reference (the README uses the library picture).
 
 ## App icon
 
-The [Liquid Glass icon](release/AppIcon.icon) combines two redrawn vector layers,
-[the crescent](release/AppIcon.icon/Assets/crescent.svg) and
-[the numeral](release/AppIcon.icon/Assets/numeral.svg), as specified in
-[icon.json](release/AppIcon.icon/icon.json). Both follow id Software's
+The [Liquid Glass icon](AppIcon.icon) combines two redrawn vector layers,
+[the crescent](AppIcon.icon/Assets/crescent.svg) and
+[the numeral](AppIcon.icon/Assets/numeral.svg), as specified in
+[icon.json](AppIcon.icon/icon.json). Both follow id Software's
 Quake II emblem. The icon contains no bitmap from the game.
 
 The app and repository contain no game data. The optional 1998 demo downloads separately
@@ -42,22 +42,22 @@ and remains under id Software's demo licence.
 
 ## HUD and console
 
-The [generator](scripts/gen-q2-hud.py) draws the [HUD numbers and text](assets/q2-hud/pics)
+The [generator](../scripts/gen-q2-hud.py) draws the [HUD numbers and text](../assets/q2-hud/pics)
 from fonts under the SIL Open Font License 1.1. In Modern, Barlow Condensed Bold
-(© 2017 The Barlow Project Authors, [licence](../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt))
+(© 2017 The Barlow Project Authors, [licence](../../shared/kit/Resources/Fonts/BarlowCondensed-OFL.txt))
 provides the digits. Noto Sans Mono Bold (© 2015 Google LLC,
-[licence](assets/q2-hud/fonts/OFL.txt)) provides the console and menu text.
+[licence](../assets/q2-hud/fonts/OFL.txt)) provides the console and menu text.
 The generator draws the cursor, arrows, brackets and sliders from geometric shapes.
 
-Each of the other [generated themes](assets/q2-hud/themes) uses one face for
+Each of the other [generated themes](../assets/q2-hud/themes) uses one face for
 both the digits and the character sheet. The original files come from Google Fonts.
 
 * Q4 uses [Chakra Petch Bold](https://github.com/google/fonts/tree/main/ofl/chakrapetch)
-  (© 2018 The Chakra Petch Project Authors, [licence](assets/q2-hud/fonts/ChakraPetch-OFL.txt)).
+  (© 2018 The Chakra Petch Project Authors, [licence](../assets/q2-hud/fonts/ChakraPetch-OFL.txt)).
 * CPMA uses [Russo One Regular](https://github.com/google/fonts/tree/main/ofl/russoone)
-  (© 2011-2012 Jovanny Lemonad, reserved name Russo, [licence](assets/q2-hud/fonts/RussoOne-OFL.txt)).
+  (© 2011-2012 Jovanny Lemonad, reserved name Russo, [licence](../assets/q2-hud/fonts/RussoOne-OFL.txt)).
 * Tech uses [Rajdhani Bold](https://github.com/google/fonts/tree/main/ofl/rajdhani)
-  (© 2014 Indian Type Foundry, [licence](assets/q2-hud/fonts/Rajdhani-OFL.txt)).
+  (© 2014 Indian Type Foundry, [licence](../assets/q2-hud/fonts/Rajdhani-OFL.txt)).
 
 The app includes all five notices in `Contents/Resources/Licenses`.
 Classic loads the player's own game data. No game fonts are distributed.
@@ -75,7 +75,7 @@ Barlow Condensed Bold supplies the quad numeral.
 The 512×384 translucent inventory frame uses a rounded rectangle and two
 teal strokes. No retail artwork or game files are inputs to the generator.
 
-The generator synthesizes [the hit sound](assets/q2-hud/sound/weapons/marker.wav)
+The generator synthesizes [the hit sound](../assets/q2-hud/sound/weapons/marker.wav)
 from a 1,480 Hz tone and its second harmonic with a smooth attack and exponential
 decay. The 55 ms clip uses 44.1 kHz, 16-bit mono PCM and contains no samples
 from recordings or other games.

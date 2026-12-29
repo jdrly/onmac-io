@@ -100,67 +100,6 @@ void q2m_resources_init(Q2mRuntime *m)
     }
 }
 
-void q2m_resources_shutdown(Q2mRuntime *m)
-{
-    if (!m)
-        return;
-
-    for (uint32_t i = 0; i < Q2M_MAX_TEXTURES; i++) {
-        if (m->texObjs[i]) {
-            q2m_defer_release(m, m->texObjs[i]);
-            m->texObjs[i] = nil;
-        }
-        m->texSamplers[i] = nil;
-        memset(&m->texMeta[i], 0, sizeof(m->texMeta[i]));
-    }
-    for (uint32_t i = 0; i < Q2M_MAX_BUFFERS; i++) {
-        if (m->bufObjs[i]) {
-            q2m_defer_release(m, m->bufObjs[i]);
-            m->bufObjs[i] = nil;
-        }
-        memset(&m->bufMeta[i], 0, sizeof(m->bufMeta[i]));
-    }
-    for (uint32_t i = 0; i < Q2M_FRAME_SLOTS; i++) {
-        if (m->frameRing[i]) {
-            q2m_defer_release(m, m->frameRing[i]);
-            m->frameRing[i] = nil;
-            m->frameRingSize[i] = 0;
-        }
-        if (m->visBuf[i]) {
-            q2m_defer_release(m, m->visBuf[i]);
-            m->visBuf[i] = nil;
-        }
-    }
-    if (m->postSceneColor) {
-        q2m_defer_release(m, m->postSceneColor);
-        m->postSceneColor = nil;
-    }
-    if (m->postBloomColor) {
-        q2m_defer_release(m, m->postBloomColor);
-        m->postBloomColor = nil;
-    }
-    for (int i = 0; i < 2; i++) {
-        if (m->postQuarter[i]) {
-            q2m_defer_release(m, m->postQuarter[i]);
-            m->postQuarter[i] = nil;
-        }
-    }
-    if (m->postMsaaScene) {
-        q2m_defer_release(m, m->postMsaaScene);
-        m->postMsaaScene = nil;
-    }
-    if (m->postMsaaBloom) {
-        q2m_defer_release(m, m->postMsaaBloom);
-        m->postMsaaBloom = nil;
-    }
-    if (m->postDepthTex) {
-        q2m_defer_release(m, m->postDepthTex);
-        m->postDepthTex = nil;
-    }
-    memset(m->postTexBound, 0, sizeof(m->postTexBound));
-    memset(m->postTexIds, 0, sizeof(m->postTexIds));
-}
-
 void q2m_defer_release(Q2mRuntime *m, id obj)
 {
     if (!m || !obj)
@@ -221,8 +160,6 @@ id<MTLBuffer> q2m_ring_ensure(Q2mRuntime *m, uint32_t slot, uint32_t requiredByt
         nextSize *= 2u;
     if (nextSize > Q2M_RING_MAX_BYTES)
         nextSize = Q2M_RING_MAX_BYTES;
-    if (nextSize < requiredBytes)
-        return nil;
 
     id<MTLBuffer> grown = [m->device newBufferWithLength:(NSUInteger)nextSize
                                                  options:MTLResourceStorageModeShared];
@@ -337,7 +274,9 @@ void q2m_tex_define(uint32_t tex_id, q2m_tex_kind_t kind, int w, int h, int leve
         }
         return;
     }
-    if (w <= 0 || h <= 0 || levels <= 0 || levels > q2m_max_mip_levels(w, h)) {
+    bool kindOk = kind == Q2M_TEX_STATIC || kind == Q2M_TEX_DYNAMIC ||
+                  (kind == Q2M_TEX_CUBE && w == h && levels == 1);
+    if (!kindOk || w <= 0 || h <= 0 || levels <= 0 || levels > q2m_max_mip_levels(w, h)) {
         m->invalidCount++;
         atomic_store(&m->hadError, true);
         return;
@@ -356,9 +295,10 @@ void q2m_tex_define(uint32_t tex_id, q2m_tex_kind_t kind, int w, int h, int leve
             q2m_defer_release(m, m->texObjs[tex_id]);
             m->texObjs[tex_id] = nil;
         }
+        t->defined = false;
 
         id<MTLTexture> tex = nil;
-        if (kind == Q2M_TEX_STATIC || kind == Q2M_TEX_DYNAMIC) {
+        if (kind != Q2M_TEX_CUBE) {
             MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                                             width:(NSUInteger)w
                                                                                            height:(NSUInteger)h
@@ -378,12 +318,7 @@ void q2m_tex_define(uint32_t tex_id, q2m_tex_kind_t kind, int w, int h, int leve
                 return;
             }
             tex.label = [NSString stringWithFormat:(kind == Q2M_TEX_STATIC ? @"q2m.staticTex[%u]" : @"q2m.dynamicTex[%u]"), tex_id];
-        } else if (kind == Q2M_TEX_CUBE) {
-            if (w != h) {
-                m->invalidCount++;
-                atomic_store(&m->hadError, true);
-                return;
-            }
+        } else {
             MTLTextureDescriptor *desc = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                                                size:(NSUInteger)w
                                                                                           mipmapped:NO];
@@ -458,6 +393,9 @@ void q2m_tex_upload_level(uint32_t tex_id, int level, const void *rgba, int w, i
             if (!q2m_blit_upload_immediate(m, tex, level, 0, 0, w, h, w * 4, rgba))
                 atomic_store(&m->hadError, true);
         }
+    } else {
+        m->invalidCount++;
+        atomic_store(&m->hadError, true);
     }
 }
 
@@ -511,6 +449,9 @@ void q2m_tex_update(uint32_t tex_id, int x, int y, int w, int h, int row_bytes, 
                mipmapLevel:0
                  withBytes:rgba
                bytesPerRow:(NSUInteger)row_bytes];
+    } else {
+        m->invalidCount++;
+        atomic_store(&m->hadError, true);
     }
 }
 

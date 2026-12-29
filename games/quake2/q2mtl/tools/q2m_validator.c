@@ -15,9 +15,6 @@ the Free Software Foundation; either version 2 of the License, or
 #include <stdlib.h>
 #include <string.h>
 
-#define RF_IR_VISIBLE (1u << 15)
-#define RDF_IRGOGGLES (1u << 2)
-#include "ir.h"
 #include "init_size.h"
 #include "layer_geom.h"
 
@@ -145,14 +142,29 @@ static void test_layer_geometry(void)
     assert(fabs(scale - 2.0) < 0.001);
 }
 
+static void test_blur_table(void)
+{
+    const struct { float sigma; int count; } cases[] = {
+        { 0.0f, 1 }, { 0.5f, 2 }, { 2.0f, 3 }, { 100.0f, 26 },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        q2m_blur_table_t table;
+        q2m_blur_table_build(&table, cases[i].sigma);
+        assert(table.count == cases[i].count && table.offsets[0] == 0.0f);
+        float sum = table.weights[0];
+        for (int j = 1; j < table.count; j++) {
+            assert(table.offsets[j] > table.offsets[j - 1] && table.weights[j] < 2.0f * table.weights[j - 1]);
+            sum += 2.0f * table.weights[j];
+        }
+        assert(fabsf(sum - 1.0f) < 1e-4f);
+    }
+}
+
 int main(void)
 {
     test_post_tiers();
     test_layer_geometry();
-    assert(brightskin_for_view(true, 0, 0));
-    assert(brightskin_for_view(true, RF_IR_VISIBLE, 0));
-    assert(brightskin_for_view(true, 0, RDF_IRGOGGLES));
-    assert(!brightskin_for_view(true, RF_IR_VISIBLE, RDF_IRGOGGLES));
+    test_blur_table();
 
     q2m_set_log_fn(capture);
     q2m_cmd_init(1);

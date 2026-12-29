@@ -12,7 +12,6 @@ the Free Software Foundation; either version 2 of the License, or
 #include <metal_stdlib>
 using namespace metal;
 
-#ifndef Q2M_UTIL_SHADER
 constant bool fc_alphatest     [[function_constant(0)]];
 constant bool fc_replace       [[function_constant(1)]];
 constant bool fc_scroll        [[function_constant(2)]];
@@ -39,7 +38,6 @@ constant bool q2m_has_sky   = fc_classic_sky || fc_default_sky;
 constant bool q2m_has_tc    = !q2m_has_sky;
 constant bool q2m_has_color = !fc_replace;
 constant bool q2m_has_depth = fc_fog_global || fc_fog_height;
-#endif
 
 struct Q2MMeshBlock {
     float4 oldscale;
@@ -121,7 +119,6 @@ struct Q2MJoint {
 
 static_assert(sizeof(Q2MJoint) == 64, "Q2MJoint must be 64 bytes");
 
-#ifndef Q2M_UTIL_SHADER
 struct Q2MGenericIn {
     float4 a_pos   [[attribute(0)]];
     float2 a_tc    [[attribute(1), function_constant(q2m_has_tc)]];
@@ -154,10 +151,4 @@ struct Q2MVaryings {
 struct Q2MFragOut {
     float4 o_color [[color(0)]];
     float4 o_bloom [[color(1), function_constant(fc_bloom_gen)]];
-};
-#endif
-
-struct Q2MFullscreenOut {
-    float4 position [[position]];
-    float2 uv       [[user(loc0)]];
 };

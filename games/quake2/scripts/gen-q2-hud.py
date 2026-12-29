@@ -175,9 +175,7 @@ def reticle(name):
     image = Image.new("RGBA", (512, 512))
     image.putdata([pixel(x, y) for y in samples for x in samples])
     image = image.resize((128, 128), Image.Resampling.BOX)
-    left, top, right, bottom = image.getbbox()
-    if min(left, top, 128 - right, 128 - bottom) < 4:
-        raise SystemExit(f"insufficient transparent margin: {name}")
+    check_margin(image, name)
     return image
 
 

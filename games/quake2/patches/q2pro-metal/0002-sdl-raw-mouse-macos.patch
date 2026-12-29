@@ -4,8 +4,8 @@ Subject: [PATCH] SDL video driver: raw mouse input on macOS (m_raw)
 ---
  meson.build              |   9 ++
  src/unix/video/gcmouse.m | 143 ++++++++++++++++++++++++
- src/unix/video/sdl.c     | 232 +++++++++++++++++++++++++++++++++++++++
- 3 files changed, 384 insertions(+)
+ src/unix/video/sdl.c     | 234 +++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 386 insertions(+)
  create mode 100644 src/unix/video/gcmouse.m
 
 diff --git a/meson.build b/meson.build
@@ -185,7 +185,7 @@ diff --git a/src/unix/video/sdl.c b/src/unix/video/sdl.c
 index 4e4794cb..cc83fcfd 100644
 --- a/src/unix/video/sdl.c
 +++ b/src/unix/video/sdl.c
-@@ -612,12 +612,234 @@ MOUSE
+@@ -612,12 +612,236 @@ MOUSE
  ===============================================================================
  */
  
@@ -367,6 +367,8 @@ index 4e4794cb..cc83fcfd 100644
 +        return true;
 +    }
 +
++    if (rawmouse.gc_started)
++        gcmouse_reset();
 +    if (rawmouse.enable->integer != 2)
 +        return false;
 +
@@ -420,7 +422,7 @@ index 4e4794cb..cc83fcfd 100644
      return true;
  }
  
-@@ -629,6 +851,9 @@ static void warp_mouse(int x, int y)
+@@ -629,6 +853,9 @@ static void warp_mouse(int x, int y)
  
  static void shutdown_mouse(void)
  {
@@ -430,7 +432,7 @@ index 4e4794cb..cc83fcfd 100644
      SDL_SetWindowGrab(sdl.window, SDL_FALSE);
      SDL_SetRelativeMouseMode(SDL_FALSE);
      SDL_ShowCursor(SDL_ENABLE);
-@@ -640,6 +865,10 @@ static bool init_mouse(void)
+@@ -640,6 +867,10 @@ static bool init_mouse(void)
          return false;
      }
  
@@ -441,7 +443,7 @@ index 4e4794cb..cc83fcfd 100644
      Com_Printf("SDL mouse initialized.\n");
      return true;
  }
-@@ -649,6 +878,9 @@ static void grab_mouse(bool grab)
+@@ -649,6 +880,9 @@ static void grab_mouse(bool grab)
      SDL_SetWindowGrab(sdl.window, grab);
      SDL_SetRelativeMouseMode(grab && !(Key_GetDest() & KEY_MENU));
      SDL_GetRelativeMouseState(NULL, NULL);

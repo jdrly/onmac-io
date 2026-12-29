@@ -198,7 +198,7 @@ new file mode 100644
 index 0000000..022c690
 --- /dev/null
 +++ b/src/client/ui/hud.c
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,365 @@
 +#include "ui.h"
 +#include "common/files.h"
 +
@@ -306,56 +306,6 @@ index 0000000..022c690
 +    return true;
 +}
 +
-+static bool LegacyLayout(layout_t *out, const char *s)
-+{
-+    if (strncmp(s, "// editor={", 11))
-+        return false;
-+    const char *end = strchr(s, '\n'), *p = strstr(s, "\"preset\":");
-+    const char *list = strstr(s, "\"blocks\":[");
-+    int preset;
-+    char delim;
-+    if (!end || !p || p >= end || !list || list >= end ||
-+        sscanf(p, "\"preset\":%1d%c", &preset, &delim) != 2 || preset < 0 || preset > 2 ||
-+        (delim != ',' && delim != '}'))
-+        return false;
-+    layout_t l = Preset(preset, 640, 360);
-+    s = list + 10;
-+    for (int i = 0; i < BLOCKS; i++) {
-+        block_t *b = &l.blocks[i];
-+        int seen = 0;
-+        for (int j = 0; j < 4; j++) {
-+            if (*s++ != (j ? ',' : '{'))
-+                return false;
-+            int n = 0;
-+            if (sscanf(s, "\"x\":%3d%n", &b->x, &n) == 1 || sscanf(s, "\"y\":%3d%n", &b->y, &n) == 1) {
-+                seen |= s[1] == 'x' ? 1 : 2;
-+                s += n;
-+            } else {
-+                bool icon = !strncmp(s, "\"icon\":", 7);
-+                if (!icon && strncmp(s, "\"visible\":", 10))
-+                    return false;
-+                seen |= icon ? 4 : 8;
-+                s += icon ? 7 : 10;
-+                bool value = !strncmp(s, "true", 4);
-+                if (!value && strncmp(s, "false", 5))
-+                    return false;
-+                *(icon ? &b->icon : &b->visible) = value;
-+                s += value ? 4 : 5;
-+            }
-+        }
-+        if (seen != 15 || ((i == FRAGS || i == SPEED) && b->icon))
-+            return false;
-+        if (*s++ != '}' || b->x < 0 || b->x > 640 - Width(&l, i) || b->y < 0 || b->y > 336)
-+            return false;
-+        if (i != SPEED && *s++ != ',')
-+            return false;
-+    }
-+    if (*s != ']' || s >= end)
-+        return false;
-+    *out = l;
-+    return true;
-+}
-+
 +static void WriteLayout(const layout_t *l, char *buf, size_t size)
 +{
 +    static const int stat[] = {0, 4, 2, 14, 9, 7};
@@ -413,8 +363,7 @@ index 0000000..022c690
 +    layout = Preset(style >= 0 && style < 3 ? style : 0, 640, 360);
 +    warning = NULL;
 +    if (style == 3) {
-+        const char *data = SCR_CustomHud();
-+        if (!ParseLayout(&layout, data) && !LegacyLayout(&layout, data))
++        if (!ParseLayout(&layout, SCR_CustomHud()))
 +            warning = "No editor data. Save replaces hud.layout.";
 +    }
 +    Size(menu);

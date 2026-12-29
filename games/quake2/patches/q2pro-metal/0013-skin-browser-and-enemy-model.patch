@@ -122,7 +122,7 @@ index 50962017..2edcfbe7 100644
 +{
 +    static const char *const prefixes[] = { "ctf_r", "ctf_b", "red", "blue", "team_" };
 +
-+    if (Q_stricmp(ci->raw_skin, local->raw_skin))
++    if (!ci->raw_skin[0] || Q_stricmp(ci->raw_skin, local->raw_skin))
 +        return false;
 +    for (size_t i = 0; i < q_countof(prefixes); i++)
 +        if (!Q_stricmpn(ci->raw_skin, prefixes[i], strlen(prefixes[i])))

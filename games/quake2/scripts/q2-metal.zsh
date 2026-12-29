@@ -27,7 +27,6 @@ Q2M_STEAM_APPID=2320
 Q2M_STEAM_DEPOTID=2321
 Q2M_DEPOT_COMMAND="download_depot 2320 2321"
 Q2M_DEPOT_DOWNLOAD=3957274288
-Q2M_DEPOT_ON_DISK=5627104463
 Q2M_PAK0_FULL="${Q2M_PAK0_FULL:-183997730}"
 Q2M_PAK0_DEMO="${Q2M_PAK0_DEMO:-49951322}"
 Q2M_EXTRAS=(rogue xatrix ctf)
@@ -143,9 +142,7 @@ with_cache_lock() (
   mkdir -p "${lock:h}"
   : >>"$lock.guard"
   zsystem flock -t 900 -f fd "$lock.guard" || die "cannot lock $lock"
-  rmdir "$lock" 2>/dev/null || true
-  mkdir "$lock" || die "cannot create $lock"
-  cleanup_stage() { [[ -z "$stage" ]] || rm -rf -- "$stage"; rmdir "$lock" 2>/dev/null || true; }
+  cleanup_stage() { [[ -z "$stage" ]] || rm -rf -- "$stage"; }
   trap 'cleanup_stage; exit 1' INT TERM HUP
   trap cleanup_stage EXIT ZERR
   rm -rf -- "$lock".stage.*(N/)
@@ -418,7 +415,6 @@ fetch_q2pro() {
     die "refusing to reset/clean Q2M_SRC outside Q2M_WORK ($src_abs not under $work_abs); set Q2M_ALLOW_EXTERNAL_SRC=1 to override"
   fi
   local mirror="$Q2M_CACHE_DIR/mirrors/q2pro.git"
-  local stamp="$Q2M_SRC/src/refresh/metal/.q2m-overlay-stamp"
   mkdir -p "${Q2M_SRC:h}"
   if [[ ! -d "$Q2M_SRC/.git" && -n "$(ls -A "$Q2M_SRC" 2>/dev/null || true)" ]]; then
     die "refusing to overwrite Q2M_SRC without Git metadata: $Q2M_SRC"
@@ -441,11 +437,7 @@ fetch_q2pro() {
   git -C "$Q2M_SRC" read-tree --reset -u "$tree"
   git -C "$Q2M_SRC" clean --quiet -fd -e subprojects -e src/refresh/metal
   mkdir -p "$Q2M_SRC/src/refresh/metal"
-  rsync -rc --delete --exclude='.q2m-overlay-stamp' "$ROOT/q2mtl/" "$Q2M_SRC/src/refresh/metal/"
-  {
-    print -r -- "commit=$Q2PRO_COMMIT"
-    print -r -- "synced=$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  } >"$stamp"
+  rsync -rc --delete "$ROOT/q2mtl/" "$Q2M_SRC/src/refresh/metal/"
   say "fetched Q2PRO ${Q2PRO_COMMIT[1,8]}, applied patches/q2pro-metal, synced q2mtl/"
 }
 
@@ -843,12 +835,6 @@ run_offscreen() {
     "Q2M_STATS=${Q2M_STATS:-200}"
   )
   [[ -z "$keylog" ]] || env_args+=("Q2M_KEYLOG=$keylog")
-  [[ -z "${Q2M_FLIP_TRACE:-}" ]] || env_args+=("Q2M_FLIP_TRACE=$Q2M_FLIP_TRACE")
-  [[ -z "${Q2M_PRESENT:-}" ]] || env_args+=("Q2M_PRESENT=$Q2M_PRESENT")
-  [[ -z "${Q2M_METALLIB:-}" ]] || env_args+=("Q2M_METALLIB=$Q2M_METALLIB")
-  [[ -z "${Q2M_MEMORYLESS_DEPTH:-}" ]] || env_args+=("Q2M_MEMORYLESS_DEPTH=$Q2M_MEMORYLESS_DEPTH")
-  [[ -z "${Q2M_INPLACE_GAMMA:-}" ]] || env_args+=("Q2M_INPLACE_GAMMA=$Q2M_INPLACE_GAMMA")
-  [[ -z "${Q2M_BINARY_ARCHIVE:-}" ]] || env_args+=("Q2M_BINARY_ARCHIVE=$Q2M_BINARY_ARCHIVE")
 
   (
     cd "$Q2M_OFFSCREEN_HOME"
@@ -1367,7 +1353,7 @@ elif mode == "feature":
     img6_neutral = decode_png(f"{work_dir}/pass6/baseq2/screenshots/p6_msaa_neutral.png", 1280, 720, sample_grid=is_metal)
     img7_png = decode_png(f"{work_dir}/pass7/baseq2/screenshots/p7_4k.png", 3840, 2160, sample_grid=is_metal, return_rgb=True)
     img7_tga = decode_tga_rgb(f"{work_dir}/pass7/baseq2/screenshots/p7_4k.tga", 3840, 2160)
-    img7_shot = decode_png(f"{work_dir}/pass7/baseq2/screenshots/p7_4k_shot.png", 3840, 2160, return_rgb=True)
+    img7_shot = decode_png(f"{work_dir}/pass7/baseq2/screenshots/p7_4k_shot000.png", 3840, 2160, return_rgb=True)
 
     if img7_png["rgb"] != img7_tga:
         a, b = img7_png["rgb"], img7_tga
@@ -1471,12 +1457,28 @@ run_pacing_check() {
   fi
 }
 
+has_metallib() { [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && print 1 || print 0; }
+
+collect_shot() {
+  local what=$1 combined=$2 logfile=$3 f; shift 3
+  cat "$logfile" "$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
+  for f in "$@"; do
+    [[ -f "$f" ]] || { tail -40 "$combined" >&2; die "$what PNG not written: $f"; }
+  done
+}
+
+check_flip_trace() {
+  local combined=$1 tracefile=$2
+  grep -q "backend=metal" "$combined" || return 0
+  [[ -s "$tracefile" ]] || die "Q2M_FLIP_TRACE file missing or empty: $tracefile"
+  python3 "$SHARED/applauncher/flipread.py" --window 4 "$tracefile" || die "flipread.py failed on $tracefile"
+}
+
 run_shot_menu() {
   need_built
   need_data
   local size="${1:-$Q2M_SIZE}"
   local logfile="$Q2M_LOG_DIR/q2-metal-shot-menu-${size}.log"
-  local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local shot_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/q2m_menu.png"
   local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-menu-${size}-flip.trace}"
 
@@ -1484,26 +1486,16 @@ run_shot_menu() {
   say "running off-screen shot menu ($size)"
   Q2M_SIZE="$size" Q2M_STATS="${Q2M_STATS:-10}" Q2M_FLIP_TRACE="$tracefile" \
     run_offscreen 120 "$logfile" "" \
-    +set r_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black \
+    +set gl_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black \
     +set scr_conspeed 0 +set con_height 0.5 \
     +pushmenu main +toggleconsole \
     +echo "Q2MTL_2D_CHECK 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ" \
     +wait 20 +screenshotpng q2m_menu +wait 2 +quit
 
   local combined="$Q2M_OUT/shot-menu-${size}-combined.log"
-  cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
-
-  [[ -f "$shot_png" ]] || { tail -40 "$combined" >&2; die "shot menu PNG not written: $shot_png"; }
-
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  verify_shot_output menu "$shot_png" "$size" "$combined" "$has_metallib"
-
-  if grep -q "backend=metal" "$combined"; then
-    [[ -s "$tracefile" ]] || die "Q2M_FLIP_TRACE file missing or empty: $tracefile"
-    python3 "$SHARED/applauncher/flipread.py" --window 4 "$tracefile" || die "flipread.py failed on $tracefile"
-  fi
+  collect_shot "shot menu" "$combined" "$logfile" "$shot_png"
+  verify_shot_output menu "$shot_png" "$size" "$combined" "$(has_metallib)"
+  check_flip_trace "$combined" "$tracefile"
 }
 
 run_shot_map() {
@@ -1512,7 +1504,6 @@ run_shot_map() {
   local map="${1:?map name required}"
   local size="${2:-$Q2M_SIZE}"
   local logfile="$Q2M_LOG_DIR/q2-metal-shot-${map}-${size}.log"
-  local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local shot_name="q2m_${map}"
   local shot_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${shot_name}.png"
   local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-${map}-${size}-flip.trace}"
@@ -1522,24 +1513,14 @@ run_shot_map() {
 
   Q2M_SIZE="$size" Q2M_STATS="${Q2M_STATS:-10}" Q2M_FLIP_TRACE="$tracefile" \
     run_offscreen 120 "$logfile" "" \
-    +set deathmatch 0 +set coop 0 +set cheats 1 +set r_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black \
+    +set deathmatch 0 +set coop 0 +set cheats 1 +set gl_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black \
     +set gl_fog 1 +set fixedtime 16 \
     +map "$map" +wait 60 +screenshotpng "$shot_name" +wait 2 +quit
 
   local combined="$Q2M_OUT/shot-${map}-${size}-combined.log"
-  cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
-
-  [[ -f "$shot_png" ]] || { tail -40 "$combined" >&2; die "shot $map PNG not written: $shot_png"; }
-
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  verify_shot_output map "$shot_png" "$size" "$combined" "$has_metallib" "$map"
-
-  if grep -q "backend=metal" "$combined"; then
-    [[ -s "$tracefile" ]] || die "Q2M_FLIP_TRACE file missing or empty: $tracefile"
-    python3 "$SHARED/applauncher/flipread.py" --window 4 "$tracefile" || die "flipread.py failed on $tracefile"
-  fi
+  collect_shot "shot $map" "$combined" "$logfile" "$shot_png"
+  verify_shot_output map "$shot_png" "$size" "$combined" "$(has_metallib)" "$map"
+  check_flip_trace "$combined" "$tracefile"
 }
 
 run_fog_check() {
@@ -1549,7 +1530,6 @@ run_fog_check() {
   local size="${2:-1280x720}"
   local fog_spec="${Q2M_TEST_FOG:-0.02 0.8 0.8 0.8}"
   local logfile="$Q2M_LOG_DIR/q2-metal-shot-${map}-fog-${size}.log"
-  local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local base_name="q2m_${map}_fogbase"
   local fog_name="q2m_${map}_fog"
   local base_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/${base_name}.png"
@@ -1561,7 +1541,7 @@ run_fog_check() {
 
   Q2M_SIZE="$size" Q2M_STATS="${Q2M_STATS:-10}" Q2M_FLIP_TRACE="$tracefile" \
     run_offscreen 120 "$logfile" "" \
-    +set deathmatch 0 +set coop 0 +set cheats 1 +set r_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black \
+    +set deathmatch 0 +set coop 0 +set cheats 1 +set gl_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black \
     +set gl_fog 1 +set fixedtime 16 +set scr_showpause 0 \
     +map "$map" +wait 60 +pause +wait 2 \
     +screenshotpng "$base_name" +wait 2 \
@@ -1569,20 +1549,9 @@ run_fog_check() {
     +screenshotpng "$fog_name" +wait 2 +quit
 
   local combined="$Q2M_OUT/shot-${map}-fog-${size}-combined.log"
-  cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
-
-  [[ -f "$base_png" ]] || { tail -40 "$combined" >&2; die "fog-check baseline PNG not written: $base_png"; }
-  [[ -f "$fog_png" ]] || { tail -40 "$combined" >&2; die "fog-check fog PNG not written: $fog_png"; }
-
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  verify_shot_output fog "$base_png" "$fog_png" "$size" "$combined" "$has_metallib" "$map" "$fog_spec"
-
-  if grep -q "backend=metal" "$combined"; then
-    [[ -s "$tracefile" ]] || die "Q2M_FLIP_TRACE file missing or empty: $tracefile"
-    python3 "$SHARED/applauncher/flipread.py" --window 4 "$tracefile" || die "flipread.py failed on $tracefile"
-  fi
+  collect_shot fog-check "$combined" "$logfile" "$base_png" "$fog_png"
+  verify_shot_output fog "$base_png" "$fog_png" "$size" "$combined" "$(has_metallib)" "$map" "$fog_spec"
+  check_flip_trace "$combined" "$tracefile"
 }
 
 run_entity_check() {
@@ -1591,7 +1560,6 @@ run_entity_check() {
   local map="${1:-demo1}"
   local size="${2:-1280x720}"
   local logfile="$Q2M_LOG_DIR/q2-metal-entity-${map}-${size}.log"
-  local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local cfg="$Q2M_OFFSCREEN_HOME/baseq2/q2m_entity.cfg"
   local gun1_name="q2m_${map}_gun1"
   local gun0_name="q2m_${map}_gun0"
@@ -1609,7 +1577,7 @@ run_entity_check() {
     print -r -- "set deathmatch 0"
     print -r -- "set coop 0"
     print -r -- "set cheats 1"
-    print -r -- "set r_screenshot_async 0"
+    print -r -- "set gl_screenshot_async 0"
     print -r -- "set gl_clear 1"
     print -r -- "set gl_clearcolor black"
     print -r -- "set gl_fog 1"
@@ -1647,22 +1615,9 @@ run_entity_check() {
     run_offscreen 120 "$logfile" "" +exec q2m_entity.cfg
 
   local combined="$Q2M_OUT/entity-${map}-${size}-combined.log"
-  cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
-
-  local f
-  for f in "$gun1_png" "$gun0_png" "$shad_png" "$tris_png"; do
-    [[ -f "$f" ]] || { tail -40 "$combined" >&2; die "entity-check PNG not written: $f"; }
-  done
-
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  verify_shot_output entity "$gun1_png" "$gun0_png" "$shad_png" "$tris_png" "$size" "$combined" "$has_metallib" "$map"
-
-  if grep -q "backend=metal" "$combined"; then
-    [[ -s "$tracefile" ]] || die "Q2M_FLIP_TRACE file missing or empty: $tracefile"
-    python3 "$SHARED/applauncher/flipread.py" --window 4 "$tracefile" || die "flipread.py failed on $tracefile"
-  fi
+  collect_shot entity-check "$combined" "$logfile" "$gun1_png" "$gun0_png" "$shad_png" "$tris_png"
+  verify_shot_output entity "$gun1_png" "$gun0_png" "$shad_png" "$tris_png" "$size" "$combined" "$(has_metallib)" "$map"
+  check_flip_trace "$combined" "$tracefile"
 }
 
 run_bot_check() {
@@ -1678,7 +1633,7 @@ run_bot_check() {
     'screenshotpng bot3' 'wait 90' quit >"$base/bots.cfg"
   run_offscreen 120 "$log" "" +set deathmatch 1 +set coop 0 +set cheats 1 +set fixedtime 100 \
     +set cl_async 0 +set maxclients 8 +set bot_count 4 +set spectator 1 +set gl_brightskin 1 \
-    +set r_screenshot_async 0 +exec bots.cfg
+    +set gl_screenshot_async 0 +exec bots.cfg
   cat "$console" >>"$log"
   verify_shot_output bots "$log" "$base"/screenshots/bot{1,2,3}.png
 
@@ -1695,7 +1650,7 @@ run_bot_check() {
   done
 
   local begin
-  begin=$(sed -n 's/^.*"begin game!" "\(.*\)"$/\1/p' "$menu")
+  begin=$(sed -n 's/^.*"begin game!" \(.*\)$/\1/p' "$menu")
   [[ -n "$begin" ]] || die "missing Start Server action"
   print -r -- "$begin" >"$base/start.cfg"
   print -r -- 'sv addbot "   "; sv addbot ABCDEFGHIJKLMNOP' >"$base/names.cfg"
@@ -1740,7 +1695,7 @@ run_feature_check() {
   }
 
   local -a base_args=(
-    +set deathmatch 0 +set coop 0 +set cheats 1 +set r_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black
+    +set deathmatch 0 +set coop 0 +set cheats 1 +set gl_screenshot_async 0 +set gl_clear 1 +set gl_clearcolor black
     +set gl_fog 1 +set fixedtime 16 +set scr_showpause 0 +set con_notifylines 0 +set vid_hwgamma 1
   )
 
@@ -1823,7 +1778,7 @@ run_feature_check() {
     +map "$map" +wait 60 +pause +wait 2 \
     +screenshotpng p7_4k \
     +screenshottga p7_4k \
-    +screenshotpng p7_4k_shot +wait 2 +quit
+    +set gl_screenshot_template p7_4k_shotXXX +screenshot png +wait 2 +quit
 
   local i
   for (( i = 1; i <= $#pass_pids; i++ )); do wait $pass_pids[i] || failed+=($i); done
@@ -1842,14 +1797,11 @@ run_feature_check() {
     "$fc_dir/pass6/baseq2/screenshots/p6_msaa_neutral.png" \
     "$fc_dir/pass7/baseq2/screenshots/p7_4k.png" \
     "$fc_dir/pass7/baseq2/screenshots/p7_4k.tga" \
-    "$fc_dir/pass7/baseq2/screenshots/p7_4k_shot.png"; do
+    "$fc_dir/pass7/baseq2/screenshots/p7_4k_shot000.png"; do
     [[ -f "$f" ]] || die "feature-check output missing: $f"
   done
 
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  verify_shot_output feature "$fc_dir" "$map" "$has_metallib"
+  verify_shot_output feature "$fc_dir" "$map" "$(has_metallib)"
 }
 
 run_shot() {
@@ -1869,7 +1821,6 @@ run_shot() {
   local size="${1:-$Q2M_SIZE}"
   local clear_color="${Q2M_CLEAR_COLOR:-#3399cc}"
   local logfile="$Q2M_LOG_DIR/q2-metal-shot.log"
-  local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local shot_png="$Q2M_OFFSCREEN_HOME/baseq2/screenshots/q2m_shot.png"
   local tracefile="${Q2M_FLIP_TRACE:-$Q2M_OUT/shot-flip.trace}"
 
@@ -1877,29 +1828,20 @@ run_shot() {
   say "running off-screen shot ($size, clear=$clear_color)"
   Q2M_SIZE="$size" Q2M_STATS="${Q2M_STATS:-10}" Q2M_FLIP_TRACE="$tracefile" \
     run_offscreen 120 "$logfile" "" \
-    +set gl_clear 1 +set gl_clearcolor "$clear_color" +set r_screenshot_async 0 \
+    +set gl_clear 1 +set gl_clearcolor "$clear_color" +set gl_screenshot_async 0 \
     +wait 30 +screenshotpng q2m_shot +wait 2 +quit
 
   local combined="$Q2M_OUT/shot-combined.log"
-  cat "$logfile" "$console" >"$combined" 2>/dev/null || cat "$logfile" >"$combined"
-
-  [[ -f "$shot_png" ]] || { tail -40 "$combined" >&2; die "shot PNG not written: $shot_png"; }
-
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  verify_shot_output clear "$shot_png" "$size" "$clear_color" "$combined" "$has_metallib"
-
-  if grep -q "backend=metal" "$combined"; then
-    [[ -s "$tracefile" ]] || die "Q2M_FLIP_TRACE file missing or empty: $tracefile"
-    python3 "$SHARED/applauncher/flipread.py" --window 4 "$tracefile" || die "flipread.py failed on $tracefile"
-  fi
+  collect_shot shot "$combined" "$logfile" "$shot_png"
+  verify_shot_output clear "$shot_png" "$size" "$clear_color" "$combined" "$(has_metallib)"
+  check_flip_trace "$combined" "$tracefile"
 }
 
 run_restart_test() {
+  local count="${1:-20}"
+  [[ "$count" == <2-> ]] || die "restart-test needs at least 2 restarts: $count"
   need_built
   need_data
-  local count="${1:-20}"
   local logfile="$Q2M_LOG_DIR/q2-metal-restart-test.log"
   local console="$Q2M_OFFSCREEN_HOME/baseq2/logs/console.log"
   local cfg="$Q2M_OFFSCREEN_HOME/baseq2/q2m_restart.cfg"
@@ -1927,10 +1869,7 @@ run_restart_test() {
     cp -f "$logfile" "$combined"
   fi
 
-  local has_metallib=0
-  [[ -f "$Q2M_BUILD/q2pro.metallib" ]] && has_metallib=1
-
-  python3 - "$combined" "$logfile" "$count" "$has_metallib" <<'PY'
+  python3 - "$combined" "$logfile" "$count" "$(has_metallib)" <<'PY'
 import re, sys
 
 console_txt = open(sys.argv[1], errors="replace").read()
@@ -2193,6 +2132,14 @@ no_game_running() {
   [[ -z "$g" ]] || die "a game runs (${g[1,80]}): wait until it ends and retry"
 }
 
+native_resolution() {
+  system_profiler SPDisplaysDataType 2>/dev/null | awk '
+    /Resolution:/ { panel = $2 "x" $4; ui = "" }
+    /UI Looks like:/ { ui = ($4 * 2) "x" ($6 * 2) }
+    /Main Display: Yes/ { print (ui != "" ? ui : panel); found = 1; exit }
+    END { if (!found && panel != "") print (ui != "" ? ui : panel) }'
+}
+
 display_shape() {
   local keep="$1/baseq2/.display" shape=""
   [[ ! -f "$keep" ]] || shape=$(<"$keep")
@@ -2322,7 +2269,6 @@ stage_hud() {
   local font
   sync_shared_hud "$ROOT/assets/q2-hud" "$Q2M_APP_RES/hud"
   sync_hud_files "$ROOT/assets/q2-hud/pics" "$Q2M_APP_RES/hud/pics" "$HUD_FONT_FILES[@]"
-  sync_hud_files "$ROOT/assets/q2-hud/themes" "$Q2M_APP_RES/hud/themes" labels.txt
   for font in q4 cpma tech; do
     sync_hud_files "$ROOT/assets/q2-hud/themes/$font" "$Q2M_APP_RES/hud/themes/$font" "$HUD_FONT_FILES[@]"
   done
@@ -2380,14 +2326,6 @@ bundle_defaults() {
       ) ;;
     *) die "Q2M_BUNDLE must be checkout, shared, or app" ;;
   esac
-}
-
-icon_doc_path() {
-  if [[ -f "$ROOT/release/AppIcon.icon/icon.json" ]]; then
-    print -r -- "$ROOT/release/AppIcon.icon"
-  elif [[ -f "$ROOT/release/quake2/AppIcon.icon/icon.json" ]]; then
-    print -r -- "$ROOT/release/quake2/AppIcon.icon"
-  fi
 }
 
 build_firststart() {
@@ -2486,7 +2424,6 @@ put_sparkle() {
 
 put_licenses() {
   local res="$Q2M_APP_RES" sdl="$Q2M_SDL"
-  [[ -f "$sdl/LICENSE.txt" ]] || sdl="$Q2M_WORK/src/SDL2-$SDL2_VERSION"
   local to="$res/Licenses" f
   rm -rf "$to"; mkdir -p "$to"
   [[ ! -f "$Q2M_SRC/LICENSE" ]] || cp "$Q2M_SRC/LICENSE" "$to/Q2PRO-GPL-2.0.txt"
@@ -2523,9 +2460,8 @@ put_licenses() {
 
 put_icon() {
   [[ "$UNAME_S" == Darwin ]] || return 0
-  local doc out="$Q2M_BUILD/icon"
-  doc=$(icon_doc_path)
-  if [[ -z "$doc" ]]; then
+  local doc="$ROOT/release/AppIcon.icon" out="$Q2M_BUILD/icon"
+  if [[ ! -f "$doc/icon.json" ]]; then
     (( Q2M_RELEASE )) && die "the app has no icon document (release/AppIcon.icon)"
     say "warning: no icon document at release/AppIcon.icon; skipping icon compilation"
     return 0
@@ -2559,7 +2495,6 @@ write_bundle() {
   ! put_firststart "$Q2M_APP" || window=1
 
   local minimum="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
-  if (( window )) && [[ "$minimum" == <->.<-> ]] && (( minimum < 15.0 )); then minimum=15.0; fi
   local short="${Q2PRO_REV}-dev" number="${Q2PRO_COMMIT[1,8]}" more=""
   if (( Q2M_RELEASE )); then
     short="$Q2M_APP_VERSION" number="$Q2M_APP_VERSION"
@@ -2639,7 +2574,7 @@ launcher_conf() {
       print -r -- 'before ${APPLAUNCHER_FOLDER}/../Resources/scripts/q2-metal.zsh|sync-hud'
       print -r -- "env APPLAUNCHER_WINDOW=1"
     fi
-    if (( window )) && [[ -n "${Q2M_FEED_URL:-}" ]] && grep -q '"window-if"' "$SHARED/applauncher/applauncher.c"; then
+    if (( window )) && [[ -n "${Q2M_FEED_URL:-}" ]]; then
       print -r -- "env QOM_UPDATE_AVAILABLE=$BUNDLE_UPDATES/quake2-native.available"
       print -r -- 'window-if ${QOM_UPDATE_AVAILABLE}'
       print -r -- "daily $BUNDLE_UPDATES/quake2-native.checked|FirstStart --check-updates"
@@ -2745,7 +2680,7 @@ audit_bundle() {
   fi
 
   local -a bins=("$Q2M_BIN/q2pro" "$Q2M_BIN/launch" "$Q2M_BIN"/baseq2/game*.(dylib|so)(N))
-  local f dep_start self_id
+  local f dep_start self_id allowed
 
   if [[ "$UNAME_S" == Darwin ]]; then
     [[ -f "$Q2M_APP_RES/q2pro.metallib" ]] || die "bundle missing Contents/Resources/q2pro.metallib"
@@ -2758,19 +2693,20 @@ audit_bundle() {
     local audio="$Q2M_APP/Contents/Frameworks/libopenal.1.dylib"
     [[ -s "$Q2M_APP_RES/Licenses/OpenAL-Soft-LGPL.txt" ]] || die "missing OpenAL licence"
     audit_openal "$audio"
-    bins+=("$audio")
+    bins+=("$audio" "$Q2M_BIN"/FirstStart(N))
     for f in "${bins[@]}"; do
       [[ "$(lipo -archs "$f")" == "arm64" ]] || die "${f:t} arch is not arm64: $(lipo -archs "$f")"
       if otool -L "$f" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|SDL2|/opt/homebrew|/usr/local' >&2; then
         die "${f:t} links a forbidden library (above)"
       fi
-      dep_start=2
+      dep_start=2 allowed='/usr/lib/|/System/Library/'
+      [[ "${f:t}" != FirstStart ]] || allowed+='|@rpath/Sparkle\.framework/'
       if [[ "$f" == *.dylib ]]; then
         self_id=$(otool -D "$f" | sed -n '2p')
         [[ "$self_id" == "@rpath/${f:t}" || "$self_id" == "${f:t}" ]] || die "${f:t} unexpected LC_ID_DYLIB: $self_id"
         dep_start=3
       fi
-      if otool -L "$f" | tail -n +"$dep_start" | grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/)' >&2; then
+      if otool -L "$f" | tail -n +"$dep_start" | grep -v -E "^[[:space:]]+($allowed)" >&2; then
         die "${f:t} links a non-Apple system library (above)"
       fi
       if nm -m "$f" | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^_/) { print $i; break } }' | sort -u | grep -E '^_?(qgl|gl[A-Z]|CGL|NSOpenGL|glmt|vk[A-Z])' >&2; then
@@ -2780,23 +2716,6 @@ audit_bundle() {
         die "${f:t} has forbidden undefined symbols in nm -u (above)"
       fi
     done
-
-    if [[ -f "$Q2M_BIN/FirstStart" ]]; then
-      local fs="$Q2M_BIN/FirstStart"
-      [[ "$(lipo -archs "$fs")" == "arm64" ]] || die "FirstStart arch is not arm64: $(lipo -archs "$fs")"
-      if otool -L "$fs" | grep -E 'OpenGL(ES)?\.framework|/libGL[^a-z]|/libEGL|/libGLES|MoltenVK|libvulkan|libglmt|SDL2|/opt/homebrew|/usr/local' >&2; then
-        die "FirstStart links a forbidden library (above)"
-      fi
-      if otool -L "$fs" | tail -n +2 | grep -v -E '^[[:space:]]+(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/)' >&2; then
-        die "FirstStart links a non-allowlisted library (above)"
-      fi
-      if nm -m "$fs" | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^_/) { print $i; break } }' | sort -u | grep -E '^_?(qgl|gl[A-Z]|CGL|NSOpenGL|glmt|vk[A-Z])' >&2; then
-        die "FirstStart has forbidden GL/Vulkan/glmt symbols in nm -m (above)"
-      fi
-      if nm -u "$fs" 2>/dev/null | awk 'NF >= 1 && $NF !~ /:$/ { sym = $NF; sub(/@.*/, "", sym); print sym }' | sort -u | grep -E '^_?(qgl|gl[A-Z]|CGL|NSOpenGL|SDL_GL_|SDL_Vulkan_|glmt|vk[A-Z])' >&2; then
-        die "FirstStart has forbidden undefined symbols in nm -u (above)"
-      fi
-    fi
 
     if [[ -d "$Q2M_APP/Contents/Frameworks" ]]; then
       local fwf magic
@@ -3243,6 +3162,30 @@ if any_err:
 PY
 }
 
+AB_LOCK_HELD=0
+cleanup_ab_lock() {
+  (( ! AB_LOCK_HELD )) || rmdir "$Q2M_BUILD_LOCK" 2>/dev/null || true
+  AB_LOCK_HELD=0
+}
+
+ab_launch() {
+  local log=$1 home=$2 dir=$3 menu=$4 size=$5 rc=0; shift 5
+  local -a vars=()
+  while [[ "${1:-}" == [A-Z]*=* ]]; do vars+=("$1"); shift; done
+  mkdir -p "$home/baseq2"
+  cp -f "$menu" "$home/baseq2/q2pro.menu" 2>/dev/null || true
+  (
+    cd "$home" || exit
+    exec env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "${vars[@]}" \
+      "$dir/q2pro" +set basedir "$DATA" +set libdir "$dir" +set homedir "$home" \
+      +set logfile 1 +set logfile_flush 1 +set logfile_name console \
+      +set vid_fullscreen 0 +set vid_geometry "$size" +set gl_swapinterval 0 +set r_maxfps 0 \
+      "$@" </dev/null >"$log" 2>&1
+  ) || rc=$?
+  [[ ! -s "$home/baseq2/logs/console.log" ]] || cat "$home/baseq2/logs/console.log" >>"$log"
+  return $rc
+}
+
 run_ab() {
   local demo="q2demo1" size="3840x2160" runs=5 glmt_app="$WORK/q2/Q2PRO.app" out_dir="" parse_dir=""
   while (( $# )); do
@@ -3270,12 +3213,10 @@ run_ab() {
   [[ -x "$glmt_app/Contents/MacOS/q2pro" && -f "$glmt_app/Contents/MacOS/libglmt.dylib" ]] ||
     die "untouched glmt bundle not found at $glmt_app (pass --glmt-app <path>)"
 
-  local lock_held=0
   if [[ "$Q2M_BUILD_LOCK" != 0 ]]; then
     mkdir "$Q2M_BUILD_LOCK" 2>/dev/null || die "another build/benchmark holds $Q2M_BUILD_LOCK"
-    lock_held=1
+    AB_LOCK_HELD=1
   fi
-  cleanup_ab_lock() { (( lock_held )) && rmdir "$Q2M_BUILD_LOCK" 2>/dev/null || true; lock_held=0; }
   trap cleanup_ab_lock EXIT
   trap 'cleanup_ab_lock; exit 130' INT
   trap 'cleanup_ab_lock; exit 143' TERM
@@ -3287,36 +3228,16 @@ run_ab() {
   sha_before="$(hash_tree "$glmt_app")"
   say "4K A/B: demo=$demo size=$size runs=$runs glmt=$glmt_app (sha256=$sha_before)"
 
+  local -a q2m_env=(Q2M_OFFSCREEN=1 "Q2M_METALLIB=$Q2M_APP_RES/q2pro.metallib")
   _ab_run_q2m() {
-    local r=$1 log="$out_dir/run_${r}_q2_metal.log" rhome="$out_dir/run_${r}_q2_metal_home"
-    mkdir -p "$rhome/baseq2"
-    cp -f "$Q2M_APP_RES/q2pro.menu" "$rhome/baseq2/q2pro.menu" 2>/dev/null || true
-    (
-      cd "$rhome"
-      exec env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy Q2M_OFFSCREEN=1 Q2M_STATS=100 \
-        Q2M_METALLIB="$Q2M_APP_RES/q2pro.metallib" \
-        "$Q2M_BIN/q2pro" +set basedir "$DATA" +set libdir "$Q2M_BIN" +set homedir "$rhome" \
-        +set logfile 1 +set logfile_flush 1 +set logfile_name console \
-        +set vid_fullscreen 0 +set vid_geometry "$size" +set gl_swapinterval 0 +set r_maxfps 0 \
-        +set timedemo 1 +set nextserver quit +demo "$demo" </dev/null >"$log" 2>&1
-    ) || true
-    [[ ! -s "$rhome/baseq2/logs/console.log" ]] || cat "$rhome/baseq2/logs/console.log" >>"$log"
+    ab_launch "$out_dir/run_${1}_q2_metal.log" "$out_dir/run_${1}_q2_metal_home" "$Q2M_BIN" "$Q2M_APP_RES/q2pro.menu" "$size" \
+      "${q2m_env[@]}" Q2M_STATS=100 +set timedemo 1 +set nextserver quit +demo "$demo" || true
   }
 
   _ab_run_glmt() {
-    local r=$1 log="$out_dir/run_${r}_glmt.log" drv="$out_dir/run_${r}_glmt_driver.log" rhome="$out_dir/run_${r}_glmt_home"
-    mkdir -p "$rhome/baseq2"
-    cp -f "$glmt_app/Contents/Resources/q2pro.menu" "$rhome/baseq2/q2pro.menu" 2>/dev/null || true
-    (
-      cd "$rhome"
-      exec env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy GLMT_SDL_OFFSCREEN=1 GLMT_PRESENT=async \
-        GLMT_STATS=100 GLMT_LOG="$drv" \
-        "$glmt_app/Contents/MacOS/q2pro" +set basedir "$DATA" +set libdir "$glmt_app/Contents/MacOS" +set homedir "$rhome" \
-        +set logfile 1 +set logfile_flush 1 +set logfile_name console \
-        +set vid_fullscreen 0 +set vid_geometry "$size" +set gl_swapinterval 0 +set r_maxfps 0 \
-        +set timedemo 1 +set nextserver quit +demo "$demo" </dev/null >"$log" 2>&1
-    ) || true
-    [[ ! -s "$rhome/baseq2/logs/console.log" ]] || cat "$rhome/baseq2/logs/console.log" >>"$log"
+    ab_launch "$out_dir/run_${1}_glmt.log" "$out_dir/run_${1}_glmt_home" "$glmt_app/Contents/MacOS" \
+      "$glmt_app/Contents/Resources/q2pro.menu" "$size" GLMT_SDL_OFFSCREEN=1 GLMT_PRESENT=async GLMT_STATS=100 \
+      GLMT_LOG="$out_dir/run_${1}_glmt_driver.log" +set timedemo 1 +set nextserver quit +demo "$demo" || true
   }
 
   local r
@@ -3332,20 +3253,11 @@ run_ab() {
     fi
   done
 
+  local -a failed_probes=()
   _ab_probe() {
     local label=$1; shift
-    local plog="$out_dir/probe_${label}.log" phome="$out_dir/probe_${label}_home"
-    mkdir -p "$phome/baseq2"
-    (
-      cd "$phome"
-      exec env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy Q2M_OFFSCREEN=1 Q2M_STATS=10 \
-        Q2M_METALLIB="$Q2M_APP_RES/q2pro.metallib" "$@" \
-        "$Q2M_BIN/q2pro" +set basedir "$DATA" +set libdir "$Q2M_BIN" +set homedir "$phome" \
-        +set logfile 1 +set logfile_flush 1 +set logfile_name console \
-        +set vid_fullscreen 0 +set vid_geometry "$size" +set gl_swapinterval 0 +set r_maxfps 0 \
-        +wait 10 +quit </dev/null >"$plog" 2>&1
-    ) || true
-    [[ ! -s "$phome/baseq2/logs/console.log" ]] || cat "$phome/baseq2/logs/console.log" >>"$plog"
+    ab_launch "$out_dir/probe_${label}.log" "$out_dir/probe_${label}_home" "$Q2M_BIN" "$Q2M_APP_RES/q2pro.menu" "$size" \
+      "${q2m_env[@]}" Q2M_STATS=10 "$@" +wait 10 +quit || failed_probes+=("$label")
   }
 
   local arc_home="$out_dir/archive_cache_home"
@@ -3375,6 +3287,7 @@ PY
   cleanup_ab_lock
   trap - EXIT INT TERM
   parse_ab_dir "$out_dir"
+  (( ! $#failed_probes )) || die "A/B probes failed: $failed_probes"
 }
 
 dir_has_temp_files() {
@@ -3497,7 +3410,6 @@ probe_base_paks() {
   local -a match=()
   PROBED_VALID=0
   PROBED_PRESENT=0
-  PROBED_INVALID=0
   PROBED_BYTES=0
   PROBED_MTIME=0
   PROBED_FIRST_BAD=""
@@ -3509,7 +3421,6 @@ probe_base_paks() {
       f="$match[1]"
       PROBED_PRESENT=$((PROBED_PRESENT + 1))
       if [[ ! -r "$f" ]]; then
-        PROBED_INVALID=$((PROBED_INVALID + 1))
         [[ -n "$PROBED_UNREADABLE" ]] || PROBED_UNREADABLE="${f:t}"
         [[ -n "$PROBED_FIRST_BAD" ]] || PROBED_FIRST_BAD="pak${i}.pak"
         continue
@@ -3523,7 +3434,6 @@ probe_base_paks() {
       if pak_complete "$f" "$expected"; then
         PROBED_VALID=$((PROBED_VALID + 1))
       else
-        PROBED_INVALID=$((PROBED_INVALID + 1))
         [[ -n "$PROBED_FIRST_BAD" ]] || PROBED_FIRST_BAD="pak${i}.pak"
       fi
     else
@@ -3536,7 +3446,7 @@ probe_base_paks() {
 probe_q2_dir() {
   local d=$1 require_full=${2:-1} bdir="" e
   local -a bsub=() done_extras=() pend_extras=()
-  local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_INVALID=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_FIRST_BAD="" PROBED_UNREADABLE=""
+  local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_FIRST_BAD="" PROBED_UNREADABLE=""
   local EXTRA_STATE EXTRA_DIR EXTRA_BYTES EXTRA_MTIME
   PROBE_IS=absent PROBE_PAKS=0 PROBE_BYTES=0 PROBE_MTIME=0 PROBE_HAS_TEMP=0 PROBE_EXTRAS="" PROBE_EXTRAS_PENDING=""
   [[ -n "$d" && -d "$d" ]] || return 1
@@ -3633,8 +3543,6 @@ depot_state() {
   DEPOT_IS=$PROBE_IS
   DEPOT_PAKS=$PROBE_PAKS
   DEPOT_BYTES=$PROBE_BYTES
-  DEPOT_MTIME=$PROBE_MTIME
-  DEPOT_HAS_TEMP=$PROBE_HAS_TEMP
   DEPOT_EXTRAS=$PROBE_EXTRAS
   DEPOT_EXTRAS_PENDING=$PROBE_EXTRAS_PENDING
 }
@@ -3785,7 +3693,7 @@ copy_in() {
 folder_verdict() {
   local chosen=${1:A} require_full=${2:-0} copy origin f
   local -a pak0=()
-  local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_INVALID=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_FIRST_BAD="" PROBED_UNREADABLE=""
+  local PROBED_VALID=0 PROBED_PRESENT=0 PROBED_BYTES=0 PROBED_MTIME=0 PROBED_FIRST_BAD="" PROBED_UNREADABLE=""
   BASE="" VERDICT=ok MESSAGE="pak0.pak found." FOLDER_EXTRAS=""
   BASE=$(find_baseq2 "$chosen")
   if [[ -z "$BASE" ]]; then
@@ -4134,44 +4042,8 @@ use_source() {
 }
 
 cmd_import() {
-  local sub=${1:-} chosen
-  case "$sub" in
-    "")
-      chosen=$(conf_get source)
-      if [[ "$chosen" == (depot|steam|free) ]]; then
-        use_source "$chosen"
-      elif [[ "$chosen" == folder ]]; then
-        local f=$(conf_get folder)
-        [[ -n "$f" ]] || die "no folder recorded for source=folder: pass q2-metal.zsh import folder <dir>"
-        use_source folder "$f"
-      else
-        depot_state
-        if [[ "$DEPOT_IS" == found ]]; then
-          use_source depot
-        else
-          steam_state
-          if [[ "$STEAM_IS" == found ]]; then
-            use_source steam
-          else
-            die "no ready Quake II source found: run scripts/q2-metal.zsh source or pass import folder <dir>"
-          fi
-        fi
-      fi ;;
-    depot|steam|free)
-      shift
-      (( $# == 0 )) || die "usage: q2-metal.zsh import [depot | steam | free | folder <dir> | extras [dir] | <dir>]"
-      use_source "$sub" ;;
-    folder)
-      shift
-      use_source folder "$@" ;;
-    extras)
-      shift
-      (( $# <= 1 )) || die "usage: q2-metal.zsh import extras [dir]"
-      import_extras "${1:-}" ;;
-    *)
-      (( $# == 1 )) || die "usage: q2-metal.zsh import [depot | steam | free | folder <dir> | extras [dir] | <dir>]"
-      use_source folder "$sub" ;;
-  esac
+  [[ "${1:-}" == extras && $# -le 2 ]] || die "usage: q2-metal.zsh import extras [dir]"
+  import_extras "${2:-}"
 }
 
 depot_path_is_canonical() {
@@ -4288,13 +4160,6 @@ cmd_prefs() {
   esac
 }
 
-cmd_set_pref() {
-  local key=$1 val=${2:-}
-  [[ -n "$val" ]] || die "missing value for $key"
-  pref_valid "$key" "$val" || die "invalid value '$val' for $key"
-  kv_set "$Q2M_PREFS_CONF" "$key" "$val"
-}
-
 discover_config_in_root() {
   local root=$1 label=$2 skip=$3 cand resolved mtime
   local -a cfg=()
@@ -4315,6 +4180,8 @@ discover_config_in_root() {
   done
 }
 
+list_configs() { reply=("$1"/*.(#i)cfg~*/(#i)quakeonmac.cfg(N.)); }
+
 discover_config() {
   DETECTED_CONFIG_DIR=""
   DETECTED_CONFIG_LABEL=""
@@ -4322,8 +4189,8 @@ discover_config() {
   local skip="${Q2M_HOME:A}/baseq2"
   local -A _CFG_SEEN=()
   local -i _CFG_BEST_MTIME=-1
-  local src_path=$(conf_get source_path) src_label=$(conf_get source_label) d f
-  local -a cfgs=()
+  local src_path=$(conf_get source_path) src_label=$(conf_get source_label) d
+  local -a reply=()
 
   if [[ -n "$src_path" && -d "$src_path" ]]; then
     discover_config_in_root "$src_path" "${src_label:-Existing Quake II folder}" "$skip"
@@ -4336,34 +4203,19 @@ discover_config() {
     discover_config_in_root "$STEAM_FOUND_DIR" "${STEAM_LABEL:-Steam (Quakes on Mac bottle)}" "$skip"
   fi
   if [[ -n "$DETECTED_CONFIG_DIR" ]]; then
-    for f in "$DETECTED_CONFIG_DIR"/*.(#i)cfg(N.); do
-      [[ "${(L)f:t}" != quakeonmac.cfg ]] || continue
-      cfgs+=("$f")
-    done
-    DETECTED_CONFIG_COUNT=$#cfgs
+    list_configs "$DETECTED_CONFIG_DIR"
+    DETECTED_CONFIG_COUNT=$#reply
   fi
 }
 
 resolve_config_dir() {
-  local raw=${1:-} resolved cand f
-  local -a cfgs=()
+  local raw=${1:-} resolved cand
+  local -a reply=()
   [[ -n "$raw" && -d "$raw" ]] || die "config directory does not exist: ${raw:-<empty>}"
   resolved=${raw:A}
-  for f in "$resolved"/*.(#i)cfg(N.); do
-    [[ "${(L)f:t}" != quakeonmac.cfg ]] || continue
-    cfgs+=("$f")
-  done
-  if (( $#cfgs > 0 )); then
-    print -r -- "$resolved"
-    return 0
-  fi
-  for cand in "$resolved"/(#i)baseq2(N/); do
-    cfgs=()
-    for f in "$cand"/*.(#i)cfg(N.); do
-      [[ "${(L)f:t}" != quakeonmac.cfg ]] || continue
-      cfgs+=("$f")
-    done
-    if (( $#cfgs > 0 )); then
+  for cand in "$resolved" "$resolved"/(#i)baseq2(N/); do
+    list_configs "$cand"
+    if (( $#reply )); then
       print -r -- "${cand:A}"
       return 0
     fi
@@ -4373,7 +4225,7 @@ resolve_config_dir() {
 
 import_config() {
   local src_dir="" dst="$Q2M_HOME/baseq2" bdir="$Q2M_WORK/backups" ts f base bpath
-  local -a cfgs=()
+  local -a reply=()
   local busy=$(busy_now)
   q2pro_running && die "Q2PROMetal is running and would overwrite config.cfg on exit: stop it first"
   [[ -z "$busy" ]] || die "$busy is still running: wait for it, then try again"
@@ -4386,11 +4238,9 @@ import_config() {
     src_dir="$DETECTED_CONFIG_DIR"
   fi
   [[ "${src_dir:A}" != "${dst:A}" ]] || die "config source is already $dst"
-  for f in "$src_dir"/*.(#i)cfg(N.); do
-    [[ "${(L)f:t}" != quakeonmac.cfg ]] || continue
-    cfgs+=("$f")
-  done
-  (( $#cfgs > 0 )) || die "no importable .cfg files found in $src_dir"
+  list_configs "$src_dir"
+  local -a cfgs=("${reply[@]}")
+  (( $#cfgs )) || die "no importable .cfg files found in $src_dir"
   mkdir -p "$dst"
   ts=$(date '+%Y%m%d-%H%M%S')
   for f in "${cfgs[@]}"; do
@@ -4477,7 +4327,6 @@ cvar gl_texturemode GL_LINEAR_MIPMAP_LINEAR
 cvar gl_anisotropy 16
 cvar gl_multisamples 4
 cvar gl_swapinterval 0
-cvar gl_finish 0
 cvar scr_scale 0
 cvar con_scale 0
 cvar ui_scale 0
@@ -4652,10 +4501,10 @@ data_status() {
   if [[ -n "$d" ]]; then
     kind=$(kind_of "$d")
     base_paks=$(count_valid_base_paks "$d")
-    has_data "$d" && base_ready=1
+    base_ready=1
     extras=$(list_complete_extras "$d")
   fi
-  has_data "$Q2M_CURRENT" && ready=1
+  if [[ "$d" == "$Q2M_CURRENT" ]] || has_data "$Q2M_CURRENT"; then ready=1; fi
 
   if (( ready )); then
     in_use_path=$(conf_get source_path)
@@ -4835,7 +4684,7 @@ collect_graphics_settings() {
       lk = tolower(k)
       allow = (lk ~ /^vid_[a-z0-9_]+$/ || lk ~ /^gl_[a-z0-9_]+$/ || lk == "r_maxfps")
       if (!allow || lk ~ /password|token|guid|key/) { skipped++; next }
-      if (v ~ /^([+-]?[0-9]+(\.[0-9]+)?|[A-Za-z][A-Za-z0-9_.-]{0,31})$/) {
+      if (v ~ /^([+-]?[0-9]+(\.[0-9]+)?|[0-9]+x[0-9]+([+-][0-9]+[+-][0-9]+)?|[A-Za-z][A-Za-z0-9_.-]{0,31})$/) {
         print k " = " v
         kept++
       } else {
@@ -4872,13 +4721,47 @@ collect_player_names() {
     }' | sort -rn | cut -f2- | uniq
 }
 
-collect_redact() {
-  local hosts_long=$1 hosts_short=$2 users_file=$3 full_name=$4 players_long=$5 players_short=$6 drop_chat=${7:-0}
-  local hpath="${HOME:-}"
+collect_awk() {
+  local hosts_long=$1 hosts_short=$2 users_file=$3 full_name=$4 players_long=$5 players_short=$6 chat=0
+  shift 6
+  [[ "$1" == -- ]] || { chat=$1; shift; }
+  shift
+  local program=$1 hpath="${HOME:-}"
+  shift
   [[ "$hpath" == "/" ]] || hpath="${hpath%/}"
   Q2M_R_HOME="$hpath" Q2M_R_FULLNAME="$full_name" \
   LC_ALL=C awk -v hlong="$hosts_long" -v hshort="$hosts_short" -v ufile="$users_file" \
-      -v plong="$players_long" -v pshort="$players_short" -v dropchat="$drop_chat" '
+      -v plong="$players_long" -v pshort="$players_short" -v chat="$chat" '
+    function is_chat(s,    ls) {
+      if (s ~ /\031[ \t]*:[ \t]/) return 1
+      ls = tolower(s)
+      if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team)[ \t]+/) return 1
+      return 0
+    }
+    function is_ipv4(pre, m, rest,    a, i) {
+      if (split(m, a, ".") != 4) return 0
+      for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
+      return m != "127.0.0.1" && tolower(" " pre) !~ /[^a-z](version|ver|v)[:= ]*$/ && pre !~ /[0-9.]$/ && rest !~ /^[0-9.]/
+    }
+    function is_ipv6(pre, m, rest,    t, nc) {
+      t = m; nc = gsub(/:/, ":", t)
+      return (index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/
+    }
+    function load(file, list,    l, n) {
+      n = 0
+      while ((getline l < file) > 0) if (l != "") list[++n] = l
+      return n
+    }
+    BEGIN {
+      u_pfx = "/Users/"; h_pfx = "/home/"
+      home = ENVIRON["Q2M_R_HOME"]; fullname = ENVIRON["Q2M_R_FULLNAME"]
+      nu = load(ufile, users); nl = load(hlong, lit); ns = load(hshort, sh)
+      npl = load(plong, plit); nps = load(pshort, psh)
+    }'"$program" "$@"
+}
+
+collect_redact() {
+  collect_awk "$@" -- '
     function rep(s, w, r, whole,    ls, lw, res, p, n, before, after, last) {
       if (w == "") return s
       ls = tolower(s); lw = tolower(w); n = length(lw); res = ""; last = ""
@@ -4906,12 +4789,6 @@ collect_redact() {
         s = substr(s, p + n); ls = substr(ls, p + n)
       }
       return res s
-    }
-    function is_chat(s,    ls) {
-      if (s ~ /\031[ \t]*:[ \t]/) return 1
-      ls = tolower(s)
-      if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team)[ \t]+/) return 1
-      return 0
     }
     function secrets(s,    ls, res, p, q, matched) {
       ls = tolower(s); res = ""
@@ -4955,25 +4832,16 @@ collect_redact() {
       }
       return res s
     }
-    function valid_ipv4(m,    a, n, i) {
-      n = split(m, a, ".")
-      if (n != 4) return 0
-      for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
-      return 1
-    }
     function ipv4(s,    out, pre, m, rest) {
       out = ""
       while (match(s, /[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?/)) {
         pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (!valid_ipv4(m) || m == "127.0.0.1" || tolower(" " pre) ~ /[^a-z](version|ver|v)[:= ]*$/ || pre ~ /[0-9.]$/ || rest ~ /^[0-9.]/)
-          out = out pre m
-        else
-          out = out pre "IP"
+        out = out pre (is_ipv4(pre, m, rest) ? "IP" : m)
         s = rest
       }
       return out s
     }
-    function ipv6(s,    out, pre, m, rest, nc, t) {
+    function ipv6(s,    out, pre, m, rest) {
       out = ""
       while (match(s, /[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/)) {
         pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
@@ -4981,11 +4849,7 @@ collect_redact() {
           pre = pre substr(m, 1, RLENGTH)
           m = substr(m, RLENGTH + 1)
         }
-        t = m; nc = gsub(/:/, ":", t)
-        if ((index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/)
-          out = out pre "IP"
-        else
-          out = out pre m
+        out = out pre (is_ipv6(pre, m, rest) ? "IP" : m)
         s = rest
       }
       return out s
@@ -4994,24 +4858,16 @@ collect_redact() {
       secret_key = "([a-z0-9_]*password[a-z0-9_]*|passwd|pwd|token|ticket|session|secret|" \
         "crashreporterkey|deviceidentifierforvendor|bootsessionuuid|sleepwakeuuid)[\"\047]?[ \t]*[:=][ \t]*[\"\047]?"
       secret_value = "^[^\"\047&,; \t}]+"
-      u_pfx = "/Users/"; h_pfx = "/home/"
       u_rep = u_pfx "USER"; h_rep = h_pfx "USER"
       ue_pfx = "\\\\/Users\\\\/"; he_pfx = "\\\\/home\\\\/"
       ue_rep = "\\/Users\\/USER"; he_rep = "\\/home\\/USER"
-      home = ENVIRON["Q2M_R_HOME"]
-      fullname = ENVIRON["Q2M_R_FULLNAME"]
       split("admin user users mac test game guest root home apple steam shared quake quake2 q2pro metal native", w, " ")
       for (i in w) common[w[i]] = 1
-      nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
-      nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
-      ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
-      npl = 0; while ((getline l < plong) > 0) if (l != "") plit[++npl] = l
-      nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
     }
     {
       line = tolower($0)
       if (line ~ /serial number|hardware uuid|provisioning udid/) next
-      if (dropchat && is_chat($0)) next
+      if (chat && is_chat($0)) next
       s = $0
       if (home != "" && home != "/") {
         s = rep_path(s, home, "~", "/")
@@ -5045,18 +4901,8 @@ collect_redact() {
 }
 
 collect_leak_check() {
-  local file=$1 hosts_long=$2 hosts_short=$3 users_file=$4 full_name=$5 players_long=$6 players_short=$7 check_chat=${8:-0}
-  local hpath="${HOME:-}"
-  [[ "$hpath" == "/" ]] || hpath="${hpath%/}"
-  Q2M_R_HOME="$hpath" Q2M_R_FULLNAME="$full_name" \
-  LC_ALL=C awk -v hlong="$hosts_long" -v hshort="$hosts_short" -v ufile="$users_file" \
-      -v plong="$players_long" -v pshort="$players_short" -v chkchat="$check_chat" '
-    function is_chat(s,    ls) {
-      if (s ~ /\031[ \t]*:[ \t]/) return 1
-      ls = tolower(s)
-      if (ls ~ /^[ \t]*\]?[ \t]*(say|say_team)[ \t]+/) return 1
-      return 0
-    }
+  local file=$1; shift
+  collect_awk "$@" -- '
     function has_word(s, w,    ls, lw, p, n, before, after, last) {
       if (w == "") return 0
       ls = tolower(s); lw = tolower(w); n = length(lw); last = ""
@@ -5069,29 +4915,22 @@ collect_leak_check() {
       }
       return 0
     }
-    function valid_ipv4(m,    a, n, i) {
-      n = split(m, a, ".")
-      if (n != 4) return 0
-      for (i = 1; i <= 4; i++) if (a[i] + 0 > 255) return 0
-      return 1
-    }
     function has_ipv4(s,    pre, m, rest) {
       while (match(s, /[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?\.[0-9][0-9]?[0-9]?/)) {
         pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
-        if (valid_ipv4(m) && m != "127.0.0.1" && tolower(" " pre) !~ /[^a-z](version|ver|v)[:= ]*$/ && pre !~ /[0-9.]$/ && rest !~ /^[0-9.]/) return 1
+        if (is_ipv4(pre, m, rest)) return 1
         s = rest
       }
       return 0
     }
-    function has_ipv6(s,    pre, m, rest, nc, t) {
+    function has_ipv6(s,    pre, m, rest) {
       while (match(s, /[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/)) {
         pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH); rest = substr(s, RSTART + RLENGTH)
         if (pre ~ /[A-Za-z0-9_.]$/ && match(m, /^[0-9A-Fa-f]*:/) && substr(m, RLENGTH + 1, 1) != ":") {
           pre = pre substr(m, 1, RLENGTH)
           m = substr(m, RLENGTH + 1)
         }
-        t = m; nc = gsub(/:/, ":", t)
-        if ((index(m, "::") || nc >= 4) && m ~ /[0-9A-Fa-f]/ && pre !~ /[A-Za-z0-9_.]$/ && rest !~ /^[A-Za-z0-9_]/) return 1
+        if (is_ipv6(pre, m, rest)) return 1
         s = rest
       }
       return 0
@@ -5150,15 +4989,7 @@ collect_leak_check() {
       return 0
     }
     BEGIN {
-      u_pfx = "/Users/"; h_pfx = "/home/"
       ue_pfx = "\\/Users\\/"; he_pfx = "\\/home\\/"
-      home = ENVIRON["Q2M_R_HOME"]
-      fullname = ENVIRON["Q2M_R_FULLNAME"]
-      nu = 0; while ((getline l < ufile) > 0) if (l != "") users[++nu] = l
-      nl = 0; while ((getline l < hlong) > 0) if (l != "") lit[++nl] = l
-      ns = 0; while ((getline l < hshort) > 0) if (l != "") sh[++ns] = l
-      npl = 0; while ((getline l < plong) > 0) if (l != "") plit[++npl] = l
-      nps = 0; while ((getline l < pshort) > 0) if (l != "") psh[++nps] = l
       leaked = 0
     }
     {
@@ -5190,7 +5021,7 @@ collect_leak_check() {
       if (has_unredacted_infosecret(s)) { leaked = 1; exit 1 }
       if (has_ipv4(s)) { leaked = 1; exit 1 }
       if (has_ipv6(s)) { leaked = 1; exit 1 }
-      if (chkchat && is_chat(s)) { leaked = 1; exit 1 }
+      if (chat && is_chat(s)) { leaked = 1; exit 1 }
     }
     END { exit leaked }' "$file"
 }
@@ -5462,15 +5293,21 @@ verify_step() {
 }
 
 verify_auto() {
-  local base=$1 changed f delta fork
+  local base=$1 changed f delta fork prefix
   fork=$(git merge-base -- "$base" HEAD) || die "verify: cannot resolve base $base"
+  prefix=$(git rev-parse --show-prefix)
   changed=$(
     git diff --no-renames --name-only "$fork" HEAD -- &&
     git diff --no-renames --name-only --cached -- &&
     git diff --no-renames --name-only -- &&
-    git ls-files --others --exclude-standard
+    git ls-files --others --exclude-standard --full-name :/
   )
   for f in "${(@f)changed}"; do
+    case "$f" in
+      "$prefix"*) f=${f#$prefix} ;;
+      games/shared/*) f=../shared/${f#games/shared/} ;;
+      games/*|sites/*) continue ;;
+    esac
     case "$f" in
       q2mtl/*|patches/q2pro-metal/0005-local-dm-bots.patch) scopes+=(source validator renderer bots) ;;
       patches/q2pro-metal/*) scopes+=(source renderer) ;;
@@ -5478,9 +5315,9 @@ verify_auto() {
       scripts/(test-q2-metal-source|check-q2m-*).zsh) scopes+=(source) ;;
       app/Resources/Art/*|../shared/applauncher/applauncher*) scopes+=(launcher bundle) ;;
       app/*|../shared/kit/*) scopes+=(launcher) ;;
-      scripts/(test-q2-metal-bundle|common|platform).zsh) scopes+=(bundle) ;;
+      scripts/test-q2-metal-bundle.zsh|../shared/scripts/(common|platform).zsh) scopes+=(bundle) ;;
       assets/q2-hud/*|scripts/gen-q2-hud.py) scopes+=(bundle release) ;;
-      scripts/(release*|export-public.zsh)|release/*) scopes+=(bundle release) ;;
+      scripts/release/*|release/*|../shared/scripts/(release-native|sparkle|check-bundle).zsh) scopes+=(bundle release) ;;
       scripts/q2-metal.zsh)
         scopes+=(source bundle)
         delta=$(git diff -U0 "$fork" HEAD -- "$f" && git diff -U0 --cached -- "$f" && git diff -U0 -- "$f")
@@ -5497,7 +5334,7 @@ verify_auto() {
 
 verify() {
   cd "$ROOT"
-  local dry=0 base=origin/quake/q2-metal area
+  local dry=0 base=origin/main area
   local -aU scopes=()
   while (( $# )); do
     case "$1" in
@@ -5639,22 +5476,6 @@ case "${1:-}" in
   prefs)
     shift
     cmd_prefs "$@" ;;
-  set-fps)
-    shift
-    (( $# == 1 )) || die "usage: q2-metal.zsh set-fps 240|125|0"
-    cmd_set_pref fps "$1" ;;
-  set-hud)
-    shift
-    (( $# == 1 )) || die "usage: q2-metal.zsh set-hud 0|1"
-    cmd_set_pref metal_hud "$1" ;;
-  set-skip-launcher)
-    shift
-    (( $# == 1 )) || die "usage: q2-metal.zsh set-skip-launcher 0|1"
-    cmd_set_pref skip_launcher "$1" ;;
-  set-debug-logging)
-    shift
-    (( $# == 1 )) || die "usage: q2-metal.zsh set-debug-logging 0|1"
-    cmd_set_pref debug_logging "$1" ;;
   import-config)
     shift
     (( $# <= 1 )) || die "usage: q2-metal.zsh import-config [dir]"
@@ -5710,5 +5531,5 @@ case "${1:-}" in
   logs)
     show_logs ;;
   *)
-    die "usage: q2-metal.zsh verify [--scope auto|full|areas...] [--base ref] [--dry-run] | fetch | build [--no-install] | install|bundle [--fast] | bundle-conf | home | audit | shadercheck | smoke | demo | source | use depot|steam|free|folder <dir>|none | import [depot|steam|free|folder <dir>|extras [dir]|<dir>] | check folder <dir> | remove-depot-download | prefs [get [key] | set key=val ...] | set-fps | set-hud | set-skip-launcher | set-debug-logging | import-config [dir] | apply-defaults [default|starter] | collect-logs [dest_dir] | daily-check <stamp> <prog> | play [args] | debug [args] | stop | ab [options] | shot [menu|<map>] [WxH] | pacing-check | fog-check [map] [WxH] | entity-check [map] [WxH] | bot-check | feature-check [map] | restart-test [N] | timedemo [name] | soak | status | logs" ;;
+    die "usage: q2-metal.zsh verify [--scope auto|full|areas...] [--base ref] [--dry-run] | fetch | build [--no-install] | install|bundle [--fast] | bundle-conf | home | audit | shadercheck | smoke | demo | source | use depot|steam|free|folder <dir>|none | import extras [dir] | check folder <dir> | remove-depot-download | prefs [get [key] | set key=val ...] | import-config [dir] | apply-defaults [default|starter] | collect-logs [dest_dir] | daily-check <stamp> <prog> | play [args] | debug [args] | stop | ab [options] | shot [menu|<map>] [WxH] | pacing-check | fog-check [map] [WxH] | entity-check [map] [WxH] | bot-check | feature-check [map] | restart-test [N] | timedemo [name] | soak | status | logs" ;;
 esac

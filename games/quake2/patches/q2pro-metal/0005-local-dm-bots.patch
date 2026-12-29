@@ -24,7 +24,7 @@ new file mode 100644
 index 00000000..fe461757
 --- /dev/null
 +++ b/src/game/g_bot.c
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,323 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +#include "g_local.h"
 +
@@ -62,10 +62,8 @@ index 00000000..fe461757
 +
 +void Bot_Init(void)
 +{
-+    cvar_t *menu = gi.cvar("bot_count", NULL, 0);
-+    int count = menu ? bounded(menu->string, MAX_BOTS) : 0;
 +    bot_count = gi.cvar("bot_count", "0", 0);
-+    gi.cvar_forceset("bot_count", va("%d", count));
++    gi.cvar_forceset("bot_count", va("%d", bounded(bot_count->string, MAX_BOTS)));
 +    bot_skill = gi.cvar("bot_skill", "1", 0);
 +    host = NULL;
 +}
@@ -113,7 +111,8 @@ index 00000000..fe461757
 +{
 +    for (int i = game.maxclients + 1; i < globals.num_edicts && num_nodes < MAX_NODES; i++) {
 +        edict_t *ent = &g_edicts[i];
-+        if (ent->inuse && (ent->item || !strcmp(ent->classname, "info_player_deathmatch")))
++        bool dropped = ent->spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM);
++        if (ent->inuse && ((ent->item && !dropped) || !strcmp(ent->classname, "info_player_deathmatch")))
 +            nodes[num_nodes++] = (node_t){ .ent = ent };
 +    }
 +    for (int i = 0; i < num_nodes; i++) {

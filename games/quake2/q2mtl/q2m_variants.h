@@ -73,7 +73,6 @@ typedef enum {
     Q2M_LAYOUT_MD2_LERP       = 11,
     Q2M_LAYOUT_MD5            = 12,
     Q2M_LAYOUT_NONE           = 13,
-    Q2M_LAYOUT_COUNT          = 14,
 } q2m_layout_t;
 
 typedef enum {
@@ -90,7 +89,6 @@ typedef enum {
     Q2M_TGT_QUARTER_0   = 3,
     Q2M_TGT_QUARTER_1   = 4,
     Q2M_TGT_PRESENT     = 5,
-    Q2M_TGT_COUNT       = 6,
 } q2m_target_t;
 
 typedef struct {
@@ -121,7 +119,6 @@ const char *q2m_fs_entry_name(q2m_fs_t fs);
 uint32_t q2m_fc_from_gls(uint64_t state_bits);
 uint64_t q2m_pso_key_pack(q2m_pso_key_t key);
 q2m_pso_key_t q2m_pso_key_unpack(uint64_t packed);
-bool q2m_pso_key_equal(q2m_pso_key_t a, q2m_pso_key_t b);
 int q2m_pso_key_format(q2m_pso_key_t key, char *buf, size_t size);
 bool q2m_pso_key_is_deferred_tier(q2m_pso_key_t key);
 size_t q2m_variants_enumerate(const q2m_variant_cfg_t *cfg, q2m_variant_cb_t cb, void *ctx);

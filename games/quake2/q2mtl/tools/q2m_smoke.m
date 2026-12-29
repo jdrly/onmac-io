@@ -8,7 +8,6 @@ the Free Software Foundation; either version 2 of the License, or
 */
 
 #import <Foundation/Foundation.h>
-#import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 
 #include <math.h>
@@ -40,7 +39,6 @@ extern int q2m_present_active_thread_count(void);
 #define Q2M_SMOKE_MESH_MD2          (1ULL << 16)
 #define Q2M_SMOKE_MESH_MD5          (1ULL << 17)
 #define Q2M_SMOKE_MESH_LERP         (1ULL << 18)
-#define Q2M_SMOKE_MESH_SHELL        (1ULL << 19)
 #define Q2M_SMOKE_MESH_SHADE        (1ULL << 20)
 #define Q2M_SMOKE_BLOOM_GENERATE    (1ULL << 29)
 #define Q2M_SMOKE_BLOOM_OUTPUT      (1ULL << 30)
@@ -244,6 +242,66 @@ static bool check_rgb_pixel(const uint8_t *buf, size_t stride, int x, int y,
     return p[0] == r && p[1] == g && p[2] == b;
 }
 
+static bool parse_stat_u64(const char *stats, const char *key, uint64_t *out)
+{
+    size_t klen = strlen(key);
+    const char *p = stats;
+    while ((p = strstr(p, key)) != NULL) {
+        if ((p == stats || p[-1] == ' ') && p[klen] == '=') {
+            char *end = NULL;
+            unsigned long long v = strtoull(p + klen + 1, &end, 10);
+            if (end && end != p + klen + 1) {
+                *out = (uint64_t)v;
+                return true;
+            }
+        }
+        p += klen;
+    }
+    return false;
+}
+
+static bool s_statsOk = true;
+
+static uint64_t read_stat(const char *key)
+{
+    char stats[512];
+    uint64_t v = UINT64_MAX;
+    q2m_stats_line(stats, sizeof(stats));
+    parse_stat_u64(stats, key, &v);
+    return v;
+}
+
+static bool start_runtime(void *layer, int w, int h, int samples)
+{
+    if (!q2m_device_init(layer, w, h, samples))
+        return false;
+    uint8_t actual = q2m_device_samples();
+    q2m_cmd_init(actual);
+    q2m_variant_cfg_t cfg = { .fog = false, .bloom = samples > 1, .samples = actual };
+    q2m_pso_precreate(&cfg, false);
+    return true;
+}
+
+static void stop_runtime(void)
+{
+    uint64_t invalid = read_stat("invalid");
+    if (invalid != 0) {
+        fprintf(stderr, "FAIL: invalid=%llu before shutdown\n", (unsigned long long)invalid);
+        s_statsOk = false;
+    }
+    q2m_cmd_shutdown();
+    q2m_device_shutdown();
+}
+
+static void fill_gamma_luts(uint8_t idLut[256], uint8_t brightLut[256])
+{
+    for (int i = 0; i < 256; i++) {
+        if (idLut)
+            idLut[i] = (uint8_t)i;
+        brightLut[i] = (uint8_t)(sqrtf((float)i / 255.0f) * 255.0f + 0.5f);
+    }
+}
+
 static bool scene_clear_color_exact(void)
 {
     const int w = 64, h = 64;
@@ -275,8 +333,9 @@ static bool scene_clear_color_exact(void)
             if (!check_rgba_pixel(rgbaBuf, (size_t)w * 4u, x, y, 51, 153, 204, 255) ||
                 !check_rgb_pixel(rgbBuf, (size_t)w * 3u, x, y, 51, 153, 204)) {
                 const uint8_t *p = rgbaBuf + (size_t)y * (size_t)w * 4u + (size_t)x * 4u;
-                fprintf(stderr, "FAIL clear_color_exact: pixel (%d,%d) got (%u,%u,%u,%u)\n",
-                        x, y, p[0], p[1], p[2], p[3]);
+                const uint8_t *q = rgbBuf + (size_t)y * (size_t)w * 3u + (size_t)x * 3u;
+                fprintf(stderr, "FAIL clear_color_exact: pixel (%d,%d) got rgba=(%u,%u,%u,%u) rgb=(%u,%u,%u)\n",
+                        x, y, p[0], p[1], p[2], p[3], q[0], q[1], q[2]);
                 ok = false;
                 break;
             }
@@ -423,8 +482,7 @@ static bool scene_deferred_release_and_restart(void)
         lastSerial = q2m_frame_submit(q2m_cmd_frame_end());
     }
 
-    q2m_cmd_shutdown();
-    q2m_device_shutdown();
+    stop_runtime();
 
     if (q2m_present_active_thread_count() != 0) {
         fprintf(stderr, "FAIL deferred_release_and_restart: threads=%d after shutdown\n",
@@ -432,21 +490,17 @@ static bool scene_deferred_release_and_restart(void)
         return false;
     }
 
-    if (!q2m_device_init(NULL, 64, 64, 1)) {
+    if (!start_runtime(NULL, 64, 64, 1)) {
         fprintf(stderr, "FAIL deferred_release_and_restart: re-init failed\n");
         return false;
     }
-    q2m_cmd_init(1);
-
-    q2m_variant_cfg_t coreCfg = { .fog = false, .bloom = false, .samples = 1 };
-    q2m_pso_precreate(&coreCfg, false);
 
     q2m_frame_begin();
     q2m_cmd_frame_begin();
     q2m_clear_quad(true, true, true, green);
     uint64_t s2 = q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     bool ok = (lastSerial >= 4 && s2 == 1 &&
                q2m_read_pixels(0, 0, 64, 64, 4, false, px) == 0 &&
                check_rgba_pixel(px, 64u * 4u, 16, 16, 0, 255, 0, 255) &&
@@ -481,7 +535,7 @@ static bool scene_2d_ortho_top_left_quad(void)
                  pack_rgba(0, 255, 0, 255), whiteTex, Q2M_SMOKE_2D_BASE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 10, 10, 255, 0, 0, 255) &&
@@ -540,7 +594,7 @@ static bool scene_2d_asymmetric_tex_orientation(void)
                  Q2M_SMOKE_2D_BASE | Q2M_SMOKE_TEXTURE_REPLACE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 8, 8, 255, 0, 0, 255) &&
@@ -609,7 +663,7 @@ static bool scene_2d_alpha_test_0666(void)
                  Q2M_SMOKE_2D_BASE | Q2M_SMOKE_ALPHATEST_ENABLE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_near(px, stride, 8, 32, 0, 0, 255, 1) &&
@@ -645,7 +699,7 @@ static bool scene_2d_scissor_clip(void)
     q2m_cmd_set_scissor(false, 0, 0, 0, 0);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 16, 12, 255, 255, 255, 255) &&
@@ -691,7 +745,7 @@ static bool scene_2d_hoisted_update(void)
                  pack_rgba(255, 255, 255, 255), dynTex, Q2M_SMOKE_2D_BASE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     if (q2m_read_pixels(0, 0, w, h, 4, false, px) != 0 ||
         !check_rgba_pixel(px, stride, 8, 16, 255, 0, 0, 255) ||
@@ -717,9 +771,12 @@ static bool scene_2d_hoisted_update(void)
     if (!ok)
         fprintf(stderr, "FAIL 2d_hoisted_update: hoisted partial update did not apply before draw\n");
 
-    char stats[384];
+    char stats[512];
     q2m_stats_line(stats, sizeof(stats));
-    if (ok && (!strstr(stats, "pso_after_frame1=0") || !strstr(stats, "invalid=0"))) {
+    uint64_t psoAfter = 1, invalid = 1;
+    parse_stat_u64(stats, "pso_after_frame1", &psoAfter);
+    parse_stat_u64(stats, "invalid", &invalid);
+    if (ok && (psoAfter != 0 || invalid != 0)) {
         fprintf(stderr, "FAIL 2d_hoisted_update: unexpected stats: %s\n", stats);
         ok = false;
     }
@@ -756,7 +813,7 @@ static bool scene_2d_blend_add_modulate(void)
                  Q2M_SMOKE_2D_BASE | Q2M_SMOKE_BLEND_MODULATE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_near(px, stride, 10, 32, 150, 30, 120, 2) &&
@@ -836,7 +893,7 @@ static bool scene_world_lightmap_modulate(void)
     q2m_draw_indexed_ring(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U32, idxRight, 6);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_near(px, stride, 16, 32, 100, 100, 25, 2) &&
@@ -920,7 +977,7 @@ static bool scene_world_cubemap_direction(void)
     }
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0);
     for (int f = 0; ok && f < 6; f++) {
@@ -1033,7 +1090,7 @@ static bool scene_world_depth_lequal_and_mask(void)
     q2m_draw_indexed_ring(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U32, idx4, 6);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 16, 16, 0, 0, 255, 255) &&
@@ -1127,7 +1184,7 @@ static bool scene_world_cull_and_winding(void)
     q2m_draw_indexed_ring(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U32, idx3, 3);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 8, 8, 255, 0, 0, 255) &&
@@ -1169,7 +1226,7 @@ static bool scene_world_scroll_uv(void)
     uint32_t texId = q2m_tex_alloc();
     if (!texId)
         return false;
-    q2m_sampler_t repSampler = { Q2M_FILTER_NEAREST, Q2M_FILTER_NEAREST, Q2M_MIP_NONE, Q2M_WRAP_REPEAT, 1, 0, 0, 0 };
+    q2m_sampler_t repSampler = { Q2M_FILTER_NEAREST, Q2M_FILTER_NEAREST, Q2M_MIP_NONE, Q2M_WRAP_REPEAT, 1, 0 };
     q2m_tex_define(texId, Q2M_TEX_STATIC, 2, 1, 1, repSampler);
     q2m_tex_upload_level(texId, 0, texPixels, 2, 1);
 
@@ -1206,7 +1263,7 @@ static bool scene_world_scroll_uv(void)
     q2m_draw_indexed_ring(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U32, idxRight, 6);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 16, 32, 255, 0, 0, 255) &&
@@ -1286,7 +1343,7 @@ static bool scene_entity_md2_lerp_and_shade(void)
     q2m_draw_indexed_static(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U16, ibo, 0u, 6u);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 8, 32, 0, 0, 0, 255) &&
@@ -1392,7 +1449,7 @@ static bool scene_entity_md5_skinning(void)
     q2m_draw_indexed_static(Q2M_PRIM_TRIANGLES, Q2M_INDEX_U16, ibo, 0u, 6u);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 8, 8, 0, 0, 0, 255) &&
@@ -1472,16 +1529,18 @@ static bool scene_entity_shadow_stencil(void)
     q2m_cmd_set_stencil_shadow(false);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_near(px, stride, 10, 32, 100, 100, 100, 2) &&
                check_rgba_near(px, stride, 32, 32, 100, 100, 100, 2) &&
                check_rgba_near(px, stride, 54, 32, 100, 100, 100, 2));
 
-    char stats[384];
+    char stats[512];
     q2m_stats_line(stats, sizeof(stats));
-    if (ok && (!strstr(stats, "shadow_draws=") || strstr(stats, "shadow_draws=0 "))) {
+    uint64_t shadowDraws = 0;
+    parse_stat_u64(stats, "shadow_draws", &shadowDraws);
+    if (ok && shadowDraws == 0) {
         fprintf(stderr, "FAIL entity_shadow_stencil: expected shadow_draws > 0 in %s\n", stats);
         ok = false;
     }
@@ -1564,7 +1623,7 @@ static bool scene_entity_depthhack_range(void)
     q2m_cmd_set_depth_range(Q2M_DEPTH_RANGE_FULL);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 16, 32, 255, 0, 0, 255) &&
@@ -1636,7 +1695,7 @@ static bool scene_entity_midpass_clear_triangle(void)
     q2m_cmd_set_stencil_shadow(false);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 16, 32, 255, 0, 0, 255) &&
@@ -1704,7 +1763,7 @@ static bool scene_entity_showtris_lines(void)
     q2m_cmd_set_depth_range(Q2M_DEPTH_RANGE_FULL);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 20, 44, 0, 0, 255, 255) &&
@@ -1787,7 +1846,7 @@ static bool scene_entity_flare_occlusion(void)
     q2m_cmd_set_color_mask(true);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 32, 32, 255, 0, 0, 255));
@@ -1811,24 +1870,6 @@ static bool scene_entity_flare_occlusion(void)
 
     q2m_tex_free(redTex);
     return ok;
-}
-
-static bool parse_stat_u64(const char *stats, const char *key, uint64_t *out)
-{
-    size_t klen = strlen(key);
-    const char *p = stats;
-    while ((p = strstr(p, key)) != NULL) {
-        if ((p == stats || p[-1] == ' ') && p[klen] == '=') {
-            char *end = NULL;
-            unsigned long long v = strtoull(p + klen + 1, &end, 10);
-            if (end && end != p + klen + 1) {
-                *out = (uint64_t)v;
-                return true;
-            }
-        }
-        p += klen;
-    }
-    return false;
 }
 
 static bool draw_brightskin(unsigned mode)
@@ -1911,10 +1952,7 @@ static bool draw_brightskin(unsigned mode)
         return false;
     }
 
-    char beforeStats[512], afterStats[512];
-    uint64_t psoBefore = 0, psoAfter = 0;
-    q2m_stats_line(beforeStats, sizeof(beforeStats));
-    parse_stat_u64(beforeStats, "pso_after_frame1", &psoBefore);
+    uint64_t psoBefore = read_stat("pso_after_frame1");
 
     uint64_t state = Q2M_SMOKE_MESH_MD2 | Q2M_SMOKE_MESH_SHADE |
                      Q2M_SMOKE_INTENSITY_ENABLE | Q2M_SMOKE_CULL_DISABLE;
@@ -1942,7 +1980,7 @@ static bool draw_brightskin(unsigned mode)
                             12u * (uint32_t)sizeof(uint16_t), 6u);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0);
     int lit = mode == 1 ? 208 : 255;
@@ -1957,8 +1995,7 @@ static bool draw_brightskin(unsigned mode)
         ok = false;
     }
 
-    q2m_stats_line(afterStats, sizeof(afterStats));
-    parse_stat_u64(afterStats, "pso_after_frame1", &psoAfter);
+    uint64_t psoAfter = read_stat("pso_after_frame1");
     if (ok && psoAfter != psoBefore) {
         fprintf(stderr, "FAIL entity_brightskin: pso_after_frame1 changed %llu -> %llu\n",
                 (unsigned long long)psoBefore, (unsigned long long)psoAfter);
@@ -1992,42 +2029,41 @@ static void draw_post_quad(float w, float h, uint32_t tex0, uint32_t tex1, uint6
     q2m_draw_arrays(Q2M_PRIM_TRISTRIP, 0, 4);
 }
 
-static void build_smoke_blur_table(q2m_blur_table_t *tbl, float sigma)
+static void submit_bloom_composite(const Q2mSmokeUniforms *uFull, uint32_t sceneTex, uint32_t bloomTex,
+                                   uint32_t blur0Tex, uint32_t blur1Tex)
 {
-    memset(tbl, 0, sizeof(*tbl));
-    int radius = (int)(sigma * 2.0f + 0.5f);
-    if (radius > 50)
-        radius = 50;
-    if (radius < 1) {
-        tbl->count = 1;
-        tbl->offsets[0] = 0.0f;
-        tbl->weights[0] = 1.0f;
-        return;
-    }
-    float weights[51];
-    float sum = 0.0f;
-    float inv_sigma2 = 1.0f / (sigma * sigma);
-    for (int i = 0; i <= radius; i++) {
-        float wt = expf(-(float)(i * i) * inv_sigma2);
-        weights[i] = wt;
-        sum += (i == 0) ? wt : (2.0f * wt);
-    }
-    for (int i = 0; i <= radius; i++)
-        weights[i] /= sum;
+    const int w = 64, h = 64;
+    const int qw = 16, qh = 16;
+    const struct {
+        q2m_target_t target;
+        uint32_t     src;
+        float        dx, dy;
+        uint64_t     state;
+    } passes[] = {
+        { Q2M_TGT_QUARTER_0, bloomTex, 1.0f / (float)qw, 1.0f / (float)qh, Q2M_SMOKE_BLUR_BOX   },
+        { Q2M_TGT_QUARTER_1, blur0Tex, 0.0f,             1.0f / (float)qh, Q2M_SMOKE_BLUR_GAUSS },
+        { Q2M_TGT_QUARTER_0, blur1Tex, 1.0f / (float)qw, 0.0f,             Q2M_SMOKE_BLUR_GAUSS },
+    };
+    Q2mSmokeUniforms uQ;
+    q2m_blur_table_t blur;
 
-    int count = 0;
-    tbl->offsets[count] = 0.0f;
-    tbl->weights[count] = weights[0];
-    count++;
-    for (int i = 1; i <= radius && count < Q2M_MAX_BLUR_TAPS; i += 2) {
-        float w1 = weights[i];
-        float w2 = (i + 1 <= radius) ? weights[i + 1] : 0.0f;
-        float wt = w1 + w2;
-        tbl->offsets[count] = (wt > 0.0f) ? ((float)i * w1 + (float)(i + 1) * w2) / wt : (float)i;
-        tbl->weights[count] = wt;
-        count++;
+    fill_ortho_uniforms(&uQ, 0.0f, (float)qw, (float)qh, 0.0f, -1.0f, 1.0f);
+    q2m_blur_table_build(&blur, 2.0f);
+    q2m_cmd_set_blur(&blur);
+    for (size_t i = 0; i < sizeof(passes) / sizeof(passes[0]); i++) {
+        q2m_segment_begin(passes[i].target);
+        q2m_cmd_set_viewport(0, 0, qw, qh);
+        uQ.fog_color[0] = passes[i].dx;
+        uQ.fog_color[1] = passes[i].dy;
+        q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
+        draw_post_quad((float)qw, (float)qh, passes[i].src, 0, passes[i].state);
     }
-    tbl->count = count;
+
+    q2m_segment_begin(Q2M_TGT_FRAME);
+    q2m_cmd_set_viewport(0, 0, w, h);
+    q2m_cmd_set_uniforms(uFull, sizeof(*uFull));
+    draw_post_quad((float)w, (float)h, sceneTex, blur0Tex, Q2M_SMOKE_BLOOM_OUTPUT);
+    q2m_frame_submit(q2m_cmd_frame_end());
 }
 
 static bool scene_post_quad_tflip(void)
@@ -2056,10 +2092,7 @@ static bool scene_post_quad_tflip(void)
     }
     q2m_tex_bind_post(sceneTex, Q2M_POST_SCENE, Q2M_SAMPLER_LINEAR_CLAMP_NOMIP);
 
-    char beforeStats[512];
-    uint64_t psoBefore = 0, psoAfter = 0;
-    q2m_stats_line(beforeStats, sizeof(beforeStats));
-    parse_stat_u64(beforeStats, "pso_after_frame1", &psoBefore);
+    uint64_t psoBefore = read_stat("pso_after_frame1");
 
     Q2mSmokeVert3D tlQuad[4] = {
         {  0.0f,  0.0f, 0.0f, U32_SMOKE_WHITE, 0, 0, 0, 0 },
@@ -2096,7 +2129,7 @@ static bool scene_post_quad_tflip(void)
     draw_post_quad((float)w, (float)h, sceneTex, 0, 0);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                check_rgba_pixel(px, stride, 16, 16, 255, 0, 0, 255) &&
@@ -2141,7 +2174,7 @@ static bool scene_post_quad_tflip(void)
     draw_post_quad((float)w, (float)h, sceneTex, 0, Q2M_SMOKE_WARP_ENABLE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t warped[64 * 64 * 4];
+    uint8_t warped[64 * 64 * 4] = { 0 };
     int shiftedOut = 0;
     if (ok && q2m_read_pixels(0, 0, w, h, 4, false, warped) == 0) {
         for (int y = 0; y < h; y++) {
@@ -2161,9 +2194,7 @@ static bool scene_post_quad_tflip(void)
         ok = false;
     }
 
-    char afterStats[512];
-    q2m_stats_line(afterStats, sizeof(afterStats));
-    parse_stat_u64(afterStats, "pso_after_frame1", &psoAfter);
+    uint64_t psoAfter = read_stat("pso_after_frame1");
     if (ok && psoAfter != psoBefore) {
         fprintf(stderr, "FAIL post_quad_tflip: pso_after_frame1 changed %llu -> %llu\n",
                 (unsigned long long)psoBefore, (unsigned long long)psoAfter);
@@ -2180,11 +2211,9 @@ static bool scene_post_quad_tflip(void)
 static bool scene_post_bloom_mrt_and_clear(void)
 {
     const int w = 64, h = 64;
-    const int qw = 16, qh = 16;
     const float darkBlue[4] = { 0.0f, 0.0f, 0.25f, 1.0f };
-    Q2mSmokeUniforms uFull, uQ;
+    Q2mSmokeUniforms uFull;
     fill_ortho_uniforms(&uFull, 0.0f, (float)w, (float)h, 0.0f, -1.0f, 1.0f);
-    fill_ortho_uniforms(&uQ, 0.0f, (float)qw, (float)qh, 0.0f, -1.0f, 1.0f);
 
     if (!q2m_post_targets(w, h, true))
         return false;
@@ -2209,13 +2238,7 @@ static bool scene_post_bloom_mrt_and_clear(void)
     q2m_tex_bind_post(blur0Tex, Q2M_POST_BLUR_0, Q2M_SAMPLER_LINEAR_CLAMP_NOMIP);
     q2m_tex_bind_post(blur1Tex, Q2M_POST_BLUR_1, Q2M_SAMPLER_LINEAR_CLAMP_NOMIP);
 
-    q2m_blur_table_t blur;
-    build_smoke_blur_table(&blur, 2.0f);
-
-    char beforeStats[512];
-    uint64_t psoBefore = 0, psoAfter = 0;
-    q2m_stats_line(beforeStats, sizeof(beforeStats));
-    parse_stat_u64(beforeStats, "pso_after_frame1", &psoBefore);
+    uint64_t psoBefore = read_stat("pso_after_frame1");
 
     Q2mSmokeVertEffect centerBox[4] = {
         { 24.0f, 24.0f, 0.0f, 0.0f, 0.0f, U32_SMOKE_WHITE },
@@ -2238,35 +2261,9 @@ static bool scene_post_bloom_mrt_and_clear(void)
     q2m_cmd_bind_stream_ring(0, centerBox, sizeof(centerBox), 4);
     q2m_draw_arrays(Q2M_PRIM_TRISTRIP, 0, 4);
 
-    q2m_cmd_set_blur(&blur);
-    q2m_segment_begin(Q2M_TGT_QUARTER_0);
-    q2m_cmd_set_viewport(0, 0, qw, qh);
-    uQ.fog_color[0] = 1.0f / (float)qw;
-    uQ.fog_color[1] = 1.0f / (float)qh;
-    q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-    draw_post_quad((float)qw, (float)qh, bloomTex, 0, Q2M_SMOKE_BLUR_BOX);
+    submit_bloom_composite(&uFull, sceneTex, bloomTex, blur0Tex, blur1Tex);
 
-    q2m_segment_begin(Q2M_TGT_QUARTER_1);
-    q2m_cmd_set_viewport(0, 0, qw, qh);
-    uQ.fog_color[0] = 0.0f;
-    uQ.fog_color[1] = 1.0f / (float)qh;
-    q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-    draw_post_quad((float)qw, (float)qh, blur0Tex, 0, Q2M_SMOKE_BLUR_GAUSS);
-
-    q2m_segment_begin(Q2M_TGT_QUARTER_0);
-    q2m_cmd_set_viewport(0, 0, qw, qh);
-    uQ.fog_color[0] = 1.0f / (float)qw;
-    uQ.fog_color[1] = 0.0f;
-    q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-    draw_post_quad((float)qw, (float)qh, blur1Tex, 0, Q2M_SMOKE_BLUR_GAUSS);
-
-    q2m_segment_begin(Q2M_TGT_FRAME);
-    q2m_cmd_set_viewport(0, 0, w, h);
-    q2m_cmd_set_uniforms(&uFull, sizeof(uFull));
-    draw_post_quad((float)w, (float)h, sceneTex, blur0Tex, Q2M_SMOKE_BLOOM_OUTPUT);
-    q2m_frame_submit(q2m_cmd_frame_end());
-
-    uint8_t px[64 * 64 * 4];
+    uint8_t px[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0);
     const uint8_t *center = px + 32u * stride + 32u * 4u;
@@ -2299,33 +2296,7 @@ static bool scene_post_bloom_mrt_and_clear(void)
 
     q2m_clear_quad(true, false, false, darkBlue);
 
-    q2m_cmd_set_blur(&blur);
-    q2m_segment_begin(Q2M_TGT_QUARTER_0);
-    q2m_cmd_set_viewport(0, 0, qw, qh);
-    uQ.fog_color[0] = 1.0f / (float)qw;
-    uQ.fog_color[1] = 1.0f / (float)qh;
-    q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-    draw_post_quad((float)qw, (float)qh, bloomTex, 0, Q2M_SMOKE_BLUR_BOX);
-
-    q2m_segment_begin(Q2M_TGT_QUARTER_1);
-    q2m_cmd_set_viewport(0, 0, qw, qh);
-    uQ.fog_color[0] = 0.0f;
-    uQ.fog_color[1] = 1.0f / (float)qh;
-    q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-    draw_post_quad((float)qw, (float)qh, blur0Tex, 0, Q2M_SMOKE_BLUR_GAUSS);
-
-    q2m_segment_begin(Q2M_TGT_QUARTER_0);
-    q2m_cmd_set_viewport(0, 0, qw, qh);
-    uQ.fog_color[0] = 1.0f / (float)qw;
-    uQ.fog_color[1] = 0.0f;
-    q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-    draw_post_quad((float)qw, (float)qh, blur1Tex, 0, Q2M_SMOKE_BLUR_GAUSS);
-
-    q2m_segment_begin(Q2M_TGT_FRAME);
-    q2m_cmd_set_viewport(0, 0, w, h);
-    q2m_cmd_set_uniforms(&uFull, sizeof(uFull));
-    draw_post_quad((float)w, (float)h, sceneTex, blur0Tex, Q2M_SMOKE_BLOOM_OUTPUT);
-    q2m_frame_submit(q2m_cmd_frame_end());
+    submit_bloom_composite(&uFull, sceneTex, bloomTex, blur0Tex, blur1Tex);
 
     if (ok && q2m_read_pixels(0, 0, w, h, 4, false, px) == 0) {
         if (!check_rgba_near(px, stride, 32, 32, 0, 0, 64, 2) ||
@@ -2339,25 +2310,27 @@ static bool scene_post_bloom_mrt_and_clear(void)
         ok = false;
     }
 
-    char afterStats[512];
-    q2m_stats_line(afterStats, sizeof(afterStats));
-    parse_stat_u64(afterStats, "pso_after_frame1", &psoAfter);
+    uint64_t psoAfter = read_stat("pso_after_frame1");
     if (ok && psoAfter != psoBefore) {
         fprintf(stderr, "FAIL post_bloom_mrt_and_clear: pso_after_frame1 changed %llu -> %llu\n",
                 (unsigned long long)psoBefore, (unsigned long long)psoAfter);
         ok = false;
     }
 
-    uint64_t passes;
-    if (!parse_stat_u64(afterStats, "bloom_passes", &passes) || !passes)
+    uint64_t passes = 0;
+    char stats[512];
+    q2m_stats_line(stats, sizeof(stats));
+    if (!parse_stat_u64(stats, "bloom_passes", &passes) || !passes) {
+        fprintf(stderr, "FAIL post_bloom_mrt_and_clear: no bloom passes in %s\n", stats);
         ok = false;
+    }
     q2m_frame_begin();
     q2m_cmd_frame_begin();
     q2m_clear_quad(true, true, true, darkBlue);
     q2m_frame_submit(q2m_cmd_frame_end());
-    q2m_stats_line(afterStats, sizeof(afterStats));
-    if (!parse_stat_u64(afterStats, "bloom_passes", &passes) || passes != 0) {
-        fprintf(stderr, "FAIL post_bloom_mrt_and_clear: stale bloom count %s\n", afterStats);
+    q2m_stats_line(stats, sizeof(stats));
+    if (!parse_stat_u64(stats, "bloom_passes", &passes) || passes != 0) {
+        fprintf(stderr, "FAIL post_bloom_mrt_and_clear: stale bloom count %s\n", stats);
         ok = false;
     }
 
@@ -2379,13 +2352,7 @@ static bool scene_post_tile_gamma_and_bypass(void)
 
     uint8_t idLut[256];
     uint8_t brightLut[256];
-    for (int i = 0; i < 256; i++) {
-        idLut[i] = (uint8_t)i;
-        int v = (int)(powf((float)i / 255.0f, 0.5f) * 255.0f + 0.5f);
-        if (v < 0) v = 0;
-        if (v > 255) v = 255;
-        brightLut[i] = (uint8_t)v;
-    }
+    fill_gamma_luts(idLut, brightLut);
 
     uint32_t rampPixels[64];
     for (int x = 0; x < 64; x++) {
@@ -2416,9 +2383,9 @@ static bool scene_post_tile_gamma_and_bypass(void)
     draw_quad_2d(0, 0, (float)w, (float)h, 0, 0, 1, 1, U32_SMOKE_WHITE, rampTex, Q2M_SMOKE_2D_BASE | Q2M_SMOKE_TEXTURE_REPLACE);
     q2m_frame_submit(q2m_cmd_frame_end());
 
-    uint8_t neutralPx[64 * 64 * 4];
-    uint8_t inplacePx[64 * 64 * 4];
-    uint8_t fallbackPx[64 * 64 * 4];
+    uint8_t neutralPx[64 * 64 * 4] = { 0 };
+    uint8_t inplacePx[64 * 64 * 4] = { 0 };
+    uint8_t fallbackPx[64 * 64 * 4] = { 0 };
     size_t stride = (size_t)w * 4u;
     bool ok = (q2m_read_pixels(0, 0, w, h, 4, false, neutralPx) == 0);
 
@@ -2461,17 +2428,13 @@ static bool scene_post_tile_gamma_and_bypass(void)
     }
 
     q2m_tex_free(rampTex);
-    q2m_cmd_shutdown();
-    q2m_device_shutdown();
+    stop_runtime();
 
     setenv("Q2M_INPLACE_GAMMA", "0", 1);
-    if (!q2m_device_init(NULL, w, h, 1)) {
+    if (!start_runtime(NULL, w, h, 1)) {
         unsetenv("Q2M_INPLACE_GAMMA");
         return false;
     }
-    q2m_cmd_init(1);
-    q2m_variant_cfg_t coreCfg = { .fog = false, .bloom = false, .samples = 1 };
-    q2m_pso_precreate(&coreCfg, false);
 
     uint32_t rampTex2 = q2m_tex_alloc();
     if (!rampTex2) {
@@ -2480,6 +2443,11 @@ static bool scene_post_tile_gamma_and_bypass(void)
         q2m_tex_define(rampTex2, Q2M_TEX_STATIC, 64, 1, 1, Q2M_SAMPLER_NEAREST_CLAMP_NOMIP);
         q2m_tex_upload_level(rampTex2, 0, rampPixels, 64, 1);
         q2m_set_gamma_lut(brightLut);
+
+        q2m_frame_begin();
+        q2m_cmd_frame_begin();
+        q2m_clear_quad(true, true, true, black);
+        q2m_frame_submit(q2m_cmd_frame_end());
 
         q2m_frame_begin();
         q2m_cmd_frame_begin();
@@ -2504,7 +2472,7 @@ static bool scene_post_tile_gamma_and_bypass(void)
                 maeSum += fabs((double)fallbackPx[i * 4u + (size_t)c] - (double)inplacePx[i * 4u + (size_t)c]);
         }
         double mae = maeSum / (double)(w * h * 3);
-        if (ok && (tg3 != 0 || fb3 != 1 || enc3 != enc2 + 1 || pso3 != 0 || mae > 0.5)) {
+        if (ok && (tg3 != 0 || fb3 != 2 || enc3 != enc2 + 1 || pso3 != 0 || mae > 0.5)) {
             fprintf(stderr, "FAIL post_tile_gamma_and_bypass (fallback): tg=%llu fb=%llu enc=%llu exp=%llu pso=%llu mae=%.4f\n",
                     (unsigned long long)tg3, (unsigned long long)fb3,
                     (unsigned long long)enc3, (unsigned long long)(enc2 + 1),
@@ -2514,47 +2482,27 @@ static bool scene_post_tile_gamma_and_bypass(void)
         q2m_tex_free(rampTex2);
     }
 
-    q2m_cmd_shutdown();
-    q2m_device_shutdown();
+    stop_runtime();
     unsetenv("Q2M_INPLACE_GAMMA");
 
-    if (!q2m_device_init(NULL, w, h, 1))
-        return false;
-    q2m_cmd_init(1);
-    q2m_pso_precreate(&coreCfg, false);
-    q2m_set_gamma_lut(idLut);
-    return ok;
+    return start_runtime(NULL, w, h, 1) && ok;
 }
 
 static bool scene_post_msaa_4x_resolve_and_gamma(void)
 {
     const int w = 64, h = 64;
-    const int qw = 16, qh = 16;
     const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-    Q2mSmokeUniforms u, uQ;
+    Q2mSmokeUniforms u;
     fill_ortho_uniforms(&u, 0.0f, (float)w, (float)h, 0.0f, -1.0f, 1.0f);
-    fill_ortho_uniforms(&uQ, 0.0f, (float)qw, (float)qh, 0.0f, -1.0f, 1.0f);
 
-    uint8_t idLut[256];
     uint8_t brightLut[256];
-    for (int i = 0; i < 256; i++) {
-        idLut[i] = (uint8_t)i;
-        int v = (int)(powf((float)i / 255.0f, 0.5f) * 255.0f + 0.5f);
-        if (v < 0) v = 0;
-        if (v > 255) v = 255;
-        brightLut[i] = (uint8_t)v;
-    }
+    fill_gamma_luts(NULL, brightLut);
 
-    q2m_cmd_shutdown();
-    q2m_device_shutdown();
+    stop_runtime();
 
-    if (!q2m_device_init(NULL, w, h, 4))
+    if (!start_runtime(NULL, w, h, 4))
         return false;
     uint8_t samples = q2m_device_samples();
-    q2m_cmd_init(samples);
-    q2m_variant_cfg_t msaaCfg = { .fog = false, .bloom = true, .samples = samples };
-    q2m_pso_precreate(&msaaCfg, false);
-    q2m_set_gamma_lut(idLut);
 
     uint32_t whiteTex = make_solid_static_tex(255, 255, 255, 255);
     uint32_t greyTex = make_solid_static_tex(128, 128, 128, 255);
@@ -2564,6 +2512,10 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
     uint32_t blur0Tex = q2m_tex_alloc();
     uint32_t blur1Tex = q2m_tex_alloc();
     bool ok = (whiteTex && greyTex && redTex && sceneTex && bloomTex && blur0Tex && blur1Tex);
+    if (samples != 4) {
+        fprintf(stderr, "FAIL post_msaa_4x_resolve_and_gamma: samples=%u expected 4\n", (unsigned)samples);
+        ok = false;
+    }
 
     if (ok) {
         Q2mSmokeVert3D tri[3] = {
@@ -2583,11 +2535,11 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
         q2m_draw_arrays(Q2M_PRIM_TRIANGLES, 0, 3);
         q2m_frame_submit(q2m_cmd_frame_end());
 
-        uint8_t px[64 * 64 * 4];
+        uint8_t px[64 * 64 * 4] = { 0 };
         size_t stride = (size_t)w * 4u;
         ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0);
         int intermediate = 0;
-        if (ok && samples > 1) {
+        if (ok) {
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
                     uint8_t r = px[(size_t)y * stride + (size_t)x * 4u];
@@ -2596,8 +2548,8 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
                 }
             }
             if (intermediate < 8) {
-                fprintf(stderr, "FAIL post_msaa_4x_resolve_and_gamma (edge): samples=%u intermediate=%d (< 8)\n",
-                        (unsigned)samples, intermediate);
+                fprintf(stderr, "FAIL post_msaa_4x_resolve_and_gamma (edge): intermediate=%d (< 8)\n",
+                        intermediate);
                 ok = false;
             }
         }
@@ -2619,10 +2571,9 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
             parse_stat_u64(st, "tile_gamma", &tg);
             parse_stat_u64(st, "gamma_fallback", &fb);
             uint8_t got = px[32u * stride + 32u * 4u];
-            bool gammaPathOk = (samples > 1) ? (tg == 0 && fb >= 1) : (tg >= 1);
-            if (!ok || !gammaPathOk || abs((int)got - (int)brightLut[128]) > 2) {
-                fprintf(stderr, "FAIL post_msaa_4x_resolve_and_gamma (gamma): samples=%u tg=%llu fb=%llu got=%u exp=%u\n",
-                        (unsigned)samples, (unsigned long long)tg, (unsigned long long)fb, got, brightLut[128]);
+            if (!ok || tg != 0 || fb < 1 || abs((int)got - (int)brightLut[128]) > 2) {
+                fprintf(stderr, "FAIL post_msaa_4x_resolve_and_gamma (gamma): tg=%llu fb=%llu got=%u exp=%u\n",
+                        (unsigned long long)tg, (unsigned long long)fb, got, brightLut[128]);
                 ok = false;
             }
         }
@@ -2633,8 +2584,6 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
             q2m_tex_bind_post(blur0Tex, Q2M_POST_BLUR_0, Q2M_SAMPLER_LINEAR_CLAMP_NOMIP);
             q2m_tex_bind_post(blur1Tex, Q2M_POST_BLUR_1, Q2M_SAMPLER_LINEAR_CLAMP_NOMIP);
 
-            q2m_blur_table_t blur;
-            build_smoke_blur_table(&blur, 2.0f);
             Q2mSmokeVertEffect box[4] = {
                 { 24.0f, 24.0f, 0.0f, 0.0f, 0.0f, U32_SMOKE_WHITE },
                 { 24.0f, 40.0f, 0.0f, 0.0f, 1.0f, U32_SMOKE_WHITE },
@@ -2655,33 +2604,7 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
             q2m_cmd_bind_stream_ring(0, box, sizeof(box), 4);
             q2m_draw_arrays(Q2M_PRIM_TRISTRIP, 0, 4);
 
-            q2m_cmd_set_blur(&blur);
-            q2m_segment_begin(Q2M_TGT_QUARTER_0);
-            q2m_cmd_set_viewport(0, 0, qw, qh);
-            uQ.fog_color[0] = 1.0f / (float)qw;
-            uQ.fog_color[1] = 1.0f / (float)qh;
-            q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-            draw_post_quad((float)qw, (float)qh, bloomTex, 0, Q2M_SMOKE_BLUR_BOX);
-
-            q2m_segment_begin(Q2M_TGT_QUARTER_1);
-            q2m_cmd_set_viewport(0, 0, qw, qh);
-            uQ.fog_color[0] = 0.0f;
-            uQ.fog_color[1] = 1.0f / (float)qh;
-            q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-            draw_post_quad((float)qw, (float)qh, blur0Tex, 0, Q2M_SMOKE_BLUR_GAUSS);
-
-            q2m_segment_begin(Q2M_TGT_QUARTER_0);
-            q2m_cmd_set_viewport(0, 0, qw, qh);
-            uQ.fog_color[0] = 1.0f / (float)qw;
-            uQ.fog_color[1] = 0.0f;
-            q2m_cmd_set_uniforms(&uQ, sizeof(uQ));
-            draw_post_quad((float)qw, (float)qh, blur1Tex, 0, Q2M_SMOKE_BLUR_GAUSS);
-
-            q2m_segment_begin(Q2M_TGT_FRAME);
-            q2m_cmd_set_viewport(0, 0, w, h);
-            q2m_cmd_set_uniforms(&u, sizeof(u));
-            draw_post_quad((float)w, (float)h, sceneTex, blur0Tex, Q2M_SMOKE_BLOOM_OUTPUT);
-            q2m_frame_submit(q2m_cmd_frame_end());
+            submit_bloom_composite(&u, sceneTex, bloomTex, blur0Tex, blur1Tex);
 
             ok = (q2m_read_pixels(0, 0, w, h, 4, false, px) == 0 &&
                   px[32u * stride + 32u * 4u] >= 250 &&
@@ -2709,16 +2632,9 @@ static bool scene_post_msaa_4x_resolve_and_gamma(void)
     if (blur0Tex) q2m_tex_free(blur0Tex);
     if (blur1Tex) q2m_tex_free(blur1Tex);
 
-    q2m_cmd_shutdown();
-    q2m_device_shutdown();
+    stop_runtime();
 
-    if (!q2m_device_init(NULL, w, h, 1))
-        return false;
-    q2m_cmd_init(1);
-    q2m_variant_cfg_t coreCfg = { .fog = false, .bloom = false, .samples = 1 };
-    q2m_pso_precreate(&coreCfg, false);
-    q2m_set_gamma_lut(idLut);
-    return ok;
+    return start_runtime(NULL, w, h, 1) && ok;
 }
 
 static bool scene_layer_retina_init_and_resize(void)
@@ -2735,8 +2651,7 @@ static bool scene_layer_retina_init_and_resize(void)
         hadDriver = true;
     }
 
-    q2m_cmd_shutdown();
-    q2m_device_shutdown();
+    stop_runtime();
     unsetenv("Q2M_OFFSCREEN");
     unsetenv("SDL_VIDEODRIVER");
 
@@ -2746,14 +2661,11 @@ static bool scene_layer_retina_init_and_resize(void)
         layer.contentsScale = 2.0;
         layer.drawableSize = CGSizeMake(2560.0, 1440.0);
 
-        if (!q2m_device_init((__bridge void *)layer, 0, 0, 1)) {
+        if (!start_runtime((__bridge void *)layer, 0, 0, 1)) {
             fprintf(stderr, "FAIL layer_retina_init_and_resize: init failed\n");
             ok = false;
         } else {
-            q2m_cmd_init(1);
             q2m_set_swap_interval(1);
-            q2m_variant_cfg_t cfg = { .fog = false, .bloom = false, .samples = 1 };
-            q2m_pso_precreate(&cfg, false);
 
             CGSize ds = layer.drawableSize;
             if (fabs((double)ds.width - 2560.0) > 0.5 ||
@@ -2833,8 +2745,7 @@ static bool scene_layer_retina_init_and_resize(void)
                 }
             }
 
-            q2m_cmd_shutdown();
-            q2m_device_shutdown();
+            stop_runtime();
         }
 
         if (ok) {
@@ -2843,14 +2754,11 @@ static bool scene_layer_retina_init_and_resize(void)
             boundsOnly.contentsScale = 2.0;
             boundsOnly.drawableSize = CGSizeZero;
 
-            if (!q2m_device_init((__bridge void *)boundsOnly, 0, 0, 1)) {
+            if (!start_runtime((__bridge void *)boundsOnly, 0, 0, 1)) {
                 fprintf(stderr, "FAIL layer_retina_init_and_resize (bounds init): init failed\n");
                 ok = false;
             } else {
-                q2m_cmd_init(1);
                 q2m_set_swap_interval(1);
-                q2m_variant_cfg_t cfg = { .fog = false, .bloom = false, .samples = 1 };
-                q2m_pso_precreate(&cfg, false);
 
                 CGSize ds = boundsOnly.drawableSize;
                 uint8_t px[4] = { 0 };
@@ -2871,8 +2779,7 @@ static bool scene_layer_retina_init_and_resize(void)
                     ok = false;
                 }
 
-                q2m_cmd_shutdown();
-                q2m_device_shutdown();
+                stop_runtime();
             }
         }
     }
@@ -2887,12 +2794,7 @@ static bool scene_layer_retina_init_and_resize(void)
     if (hadDriver)
         setenv("SDL_VIDEODRIVER", savedDriver, 1);
 
-    if (!q2m_device_init(NULL, 64, 64, 1))
-        return false;
-    q2m_cmd_init(1);
-    q2m_variant_cfg_t coreCfg = { .fog = false, .bloom = false, .samples = 1 };
-    q2m_pso_precreate(&coreCfg, false);
-    return ok;
+    return start_runtime(NULL, 64, 64, 1) && ok;
 }
 
 int main(int argc, char **argv)
@@ -2902,13 +2804,10 @@ int main(int argc, char **argv)
             setenv("Q2M_METALLIB", argv[1], 1);
         setenv("Q2M_OFFSCREEN", "1", 1);
 
-        if (!q2m_device_init(NULL, 64, 64, 1)) {
+        if (!start_runtime(NULL, 64, 64, 1)) {
             fprintf(stderr, "FAIL: q2m_device_init failed\n");
             return 1;
         }
-        q2m_cmd_init(1);
-        q2m_variant_cfg_t initCoreCfg = { .fog = false, .bloom = false, .samples = 1 };
-        q2m_pso_precreate(&initCoreCfg, false);
 
         struct {
             const char *name;
@@ -2949,15 +2848,13 @@ int main(int argc, char **argv)
         const int total = (int)(sizeof(scenes) / sizeof(scenes[0]));
         int passed = 0;
         bool coreStatsChecked = false;
-        bool statsOk = true;
 
         for (int i = 0; i < total; i++) {
             if (!scenes[i].coreTier && !coreStatsChecked) {
-                char coreStats[512];
-                q2m_stats_line(coreStats, sizeof(coreStats));
-                if (!strstr(coreStats, "pso_after_frame1=0") || !strstr(coreStats, "invalid=0")) {
-                    fprintf(stderr, "FAIL: unexpected core stats: %s\n", coreStats);
-                    statsOk = false;
+                uint64_t psoAfter = read_stat("pso_after_frame1");
+                if (psoAfter != 0) {
+                    fprintf(stderr, "FAIL: core pso_after_frame1=%llu\n", (unsigned long long)psoAfter);
+                    s_statsOk = false;
                 }
                 coreStatsChecked = true;
             }
@@ -2968,19 +2865,7 @@ int main(int argc, char **argv)
             }
         }
 
-        char finalStats[512];
-        q2m_stats_line(finalStats, sizeof(finalStats));
-        if (!coreStatsChecked && !strstr(finalStats, "pso_after_frame1=0")) {
-            fprintf(stderr, "FAIL: unexpected core stats: %s\n", finalStats);
-            statsOk = false;
-        }
-        if (!strstr(finalStats, "invalid=0")) {
-            fprintf(stderr, "FAIL: unexpected final stats: %s\n", finalStats);
-            statsOk = false;
-        }
-
-        q2m_cmd_shutdown();
-        q2m_device_shutdown();
+        stop_runtime();
 
         if (q2m_present_active_thread_count() != 0) {
             fprintf(stderr, "FAIL: presenter threads leaked (%d)\n", q2m_present_active_thread_count());
@@ -2988,6 +2873,6 @@ int main(int argc, char **argv)
         }
 
         printf("q2m_smoke: %d/%d\n", passed, total);
-        return (passed == total && statsOk) ? 0 : 1;
+        return (passed == total && s_statsOk) ? 0 : 1;
     }
 }

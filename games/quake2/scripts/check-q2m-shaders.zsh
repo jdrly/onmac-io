@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 keys_only=0
 strict_core=0
 keylog=""
@@ -43,7 +42,6 @@ import glob, os, re, sys
 repo = sys.argv[1]
 q2mtl = os.path.join(repo, "q2mtl")
 shdir = os.path.join(q2mtl, "shaders")
-toolsdir = os.path.join(q2mtl, "tools")
 
 pass_cnt = 0
 fail_cnt = 0
@@ -76,10 +74,8 @@ if fail_cnt:
     print(f"check-q2m-shaders (static): {pass_cnt} checks, {fail_cnt} failures", file=sys.stderr)
     sys.exit(1)
 
-for pattern in ("q2mtl/*.[chm]", "q2mtl/shaders/*", "q2mtl/tools/*"):
-    for path in sorted(glob.glob(os.path.join(repo, pattern))):
-        if not os.path.isfile(path):
-            continue
+for pattern in ("*.h", "*.metal"):
+    for path in sorted(glob.glob(os.path.join(shdir, pattern))):
         rel = os.path.relpath(path, repo)
         raw = open(path).read()
         body = strip_comments(raw)

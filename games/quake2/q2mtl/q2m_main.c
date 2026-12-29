@@ -58,7 +58,6 @@ cvar_t *gl_waterwarp;
 cvar_t *gl_fog;
 cvar_t *gl_bloom;
 cvar_t *gl_swapinterval;
-static cvar_t *gl_multisamples;
 
 cvar_t *gl_znear;
 cvar_t *gl_drawworld;
@@ -73,7 +72,6 @@ cvar_t *gl_cull_nodes;
 cvar_t *gl_cull_models;
 cvar_t *gl_clear;
 cvar_t *gl_clearcolor;
-cvar_t *gl_finish;
 cvar_t *gl_novis;
 cvar_t *gl_lockpvs;
 cvar_t *gl_lightmap;
@@ -359,7 +357,6 @@ static void GL_DrawSpriteModel(const model_t *model)
     GL_BindTexture(TMU_TEXTURE, image->texnum);
     GL_BindArrays(VA_EFFECT);
     GL_StateBits(bits);
-    GL_ArrayBits(GLA_VERTEX | GLA_TC | GLA_COLOR);
 
     VectorScale(glr.viewaxis[1], frame->origin_x * scale, left);
     VectorScale(glr.viewaxis[1], (frame->origin_x - frame->width) * scale, right);
@@ -415,7 +412,6 @@ static void GL_DrawNullModel(void)
     GL_BindTexture(TMU_TEXTURE, TEXNUM_WHITE);
     GL_BindArrays(VA_NULLMODEL);
     GL_StateBits(GLS_DEFAULT);
-    GL_ArrayBits(GLA_VERTEX | GLA_COLOR);
 
     GL_LockArrays(6);
     q2m_draw_arrays(Q2M_PRIM_LINES, 0, 6);
@@ -485,7 +481,6 @@ static void GL_OccludeFlares(void)
             GL_BindTexture(TMU_TEXTURE, TEXNUM_WHITE);
             GL_BindArrays(VA_OCCLUDE);
             GL_StateBits(GLS_DEPTHMASK_FALSE);
-            GL_ArrayBits(GLA_VERTEX);
             q2m_cmd_set_color_mask(false);
             set = true;
         }
@@ -630,11 +625,6 @@ static void GL_DrawTearing(void)
     q2m_clear_quad(true, false, false, (i & 1) ? white : red);
 }
 
-void GL_ClearErrors(void)
-{
-    (void)q2m_take_error(NULL);
-}
-
 bool GL_ShowErrors(const char *func)
 {
     return q2m_take_error(func);
@@ -645,7 +635,6 @@ static void GL_PostProcess(glStateBits_t bits, int x, int y, int w, int h)
     GL_BindArrays(VA_POSTPROCESS);
     GL_StateBits(GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_FALSE |
                  GLS_CULL_DISABLE | GLS_TEXTURE_REPLACE | bits);
-    GL_ArrayBits(GLA_VERTEX | GLA_TC);
     GL_ForceLoadUniforms();
 
     Vector4Set(tess.vertices,      x,     y,     0, 0);
@@ -673,7 +662,7 @@ static void GL_DrawBloom(bool waterwarp)
 
     gls.u_block.fog_color[0] = 1.0f / w;
     gls.u_block.fog_color[1] = 1.0f / h;
-    GL_ForceTexture(TMU_TEXTURE, TEXNUM_PP_BLOOM);
+    GL_BindTexture(TMU_TEXTURE, TEXNUM_PP_BLOOM);
     GL_PostProcess(GLS_BLUR_BOX, 0, 0, w, h);
 
     for (int i = 0; i < iterations; i++) {
@@ -686,7 +675,7 @@ static void GL_DrawBloom(bool waterwarp)
         gls.u_block.fog_color[1] = 1.0f / h;
         gls.u_block.fog_color[j] = 0;
 
-        GL_ForceTexture(TMU_TEXTURE, j ? TEXNUM_PP_BLUR_1 : TEXNUM_PP_BLUR_0);
+        GL_BindTexture(TMU_TEXTURE, j ? TEXNUM_PP_BLUR_1 : TEXNUM_PP_BLUR_0);
         GL_PostProcess(GLS_BLUR_GAUSS, 0, 0, w, h);
     }
 
@@ -695,11 +684,11 @@ static void GL_DrawBloom(bool waterwarp)
 
     glStateBits_t bits = GLS_BLOOM_OUTPUT;
     if (q_unlikely(gl_showbloom->integer)) {
-        GL_ForceTexture(TMU_TEXTURE, TEXNUM_PP_BLUR_0);
+        GL_BindTexture(TMU_TEXTURE, TEXNUM_PP_BLUR_0);
         bits = GLS_DEFAULT;
     } else {
-        GL_ForceTexture(TMU_TEXTURE, TEXNUM_PP_SCENE);
-        GL_ForceTexture(TMU_LIGHTMAP, TEXNUM_PP_BLUR_0);
+        GL_BindTexture(TMU_TEXTURE, TEXNUM_PP_SCENE);
+        GL_BindTexture(TMU_LIGHTMAP, TEXNUM_PP_BLUR_0);
         if (waterwarp)
             bits |= GLS_WARP_ENABLE;
     }
@@ -733,8 +722,6 @@ static pp_flags_t GL_BindFramebuffer(void)
         glr.framebuffer_height = glr.fd.height;
         gl_waterwarp->modified = false;
         gl_bloom->modified     = false;
-        if (gl_bloom->integer)
-            GL_UpdateBlur();
     }
 
     if (!flags || !glr.framebuffer_ok)
@@ -839,10 +826,7 @@ void R_RenderFrame(const refdef_t *fd)
 
     GL_DrawEntities(glr.ents.alpha_front);
 
-    GL_DrawDebugObjects();
-
-    if (glr.framebuffer_bound)
-        glr.framebuffer_bound = false;
+    glr.framebuffer_bound = false;
 
     GL_Setup2D();
 
@@ -851,7 +835,7 @@ void R_RenderFrame(const refdef_t *fd)
     } else if (pp_flags & PP_WATERWARP) {
         q2m_segment_begin(Q2M_TGT_FRAME);
         GL_Setup2D();
-        GL_ForceTexture(TMU_TEXTURE, TEXNUM_PP_SCENE);
+        GL_BindTexture(TMU_TEXTURE, TEXNUM_PP_SCENE);
         GL_PostProcess(GLS_WARP_ENABLE, glr.fd.x, glr.fd.y, glr.fd.width, glr.fd.height);
     }
 
@@ -1089,7 +1073,6 @@ static void GL_Register(void)
     gl_bloom->changed = gl_post_cvar_changed;
     gl_swapinterval = Cvar_Get("gl_swapinterval", "1", CVAR_ARCHIVE);
     gl_swapinterval->changed = gl_swapinterval_changed;
-    gl_multisamples = Cvar_Get("gl_multisamples", "0", CVAR_REFRESH);
 
     gl_znear = Cvar_Get("gl_znear", "2", CVAR_CHEAT);
     gl_drawworld = Cvar_Get("gl_drawworld", "1", CVAR_CHEAT);
@@ -1107,7 +1090,6 @@ static void GL_Register(void)
     gl_clearcolor = Cvar_Get("gl_clearcolor", "black", 0);
     gl_clearcolor->changed = gl_clearcolor_changed;
     gl_clearcolor->generator = Com_Color_g;
-    gl_finish = Cvar_Get("gl_finish", "0", 0);
     gl_novis = Cvar_Get("gl_novis", "0", 0);
     gl_novis->changed = gl_novis_changed;
     gl_lockpvs = Cvar_Get("gl_lockpvs", "0", CVAR_CHEAT);
@@ -1259,7 +1241,6 @@ bool R_Init(bool total)
     q2m_cmd_init((uint8_t)actual_samples);
 
     GL_Register();
-    GL_InitArrays();
     GL_InitState();
     GL_InitTables();
     GL_PostInit();
@@ -1304,7 +1285,6 @@ void R_Shutdown(bool total)
     gl_static.sync = 0;
 
     GL_ShutdownState();
-    GL_ShutdownArrays();
 
     q2m_cmd_shutdown();
     q2m_device_shutdown();

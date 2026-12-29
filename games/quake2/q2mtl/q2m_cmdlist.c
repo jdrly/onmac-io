@@ -9,6 +9,7 @@ the Free Software Foundation; either version 2 of the License, or
 
 #include "q2m_cmd.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -153,11 +154,6 @@ void q2m_cmd_shutdown(void)
     free(g_cl.segments);
     free(g_cl.pso_keys);
     memset(&g_cl, 0, sizeof(g_cl));
-}
-
-void q2m_cmd_set_samples(uint8_t samples)
-{
-    g_cl.samples = samples ? samples : 1;
 }
 
 bool q2m_cmd_in_frame(void)
@@ -471,6 +467,42 @@ void q2m_cmd_set_uniforms(const void *data, size_t size)
     g_cl.cur_uniform_off = q2m_cmd_copy_to_ring(data, size, Q2M_UNIFORM_ALIGN);
 }
 
+void q2m_blur_table_build(q2m_blur_table_t *out, float sigma)
+{
+    memset(out, 0, sizeof(*out));
+
+    int radius = (int)(sigma * 2.0f + 0.5f);
+    if (radius > Q2M_MAX_BLUR_TAPS - 1)
+        radius = Q2M_MAX_BLUR_TAPS - 1;
+
+    out->count = 1;
+    if (radius < 1) {
+        out->weights[0] = 1.0f;
+        return;
+    }
+
+    float weights[Q2M_MAX_BLUR_TAPS];
+    float sum = 0.0f;
+    float inv_sigma2 = 1.0f / (sigma * sigma);
+    for (int i = 0; i <= radius; i++) {
+        float w = expf(-(float)(i * i) * inv_sigma2);
+        weights[i] = w;
+        sum += (i == 0) ? w : (2.0f * w);
+    }
+    for (int i = 0; i <= radius; i++)
+        weights[i] /= sum;
+
+    out->weights[0] = weights[0];
+    for (int i = 1; i <= radius; i += 2) {
+        float w1 = weights[i];
+        float w2 = (i + 1 <= radius) ? weights[i + 1] : 0.0f;
+        float w = w1 + w2;
+        out->offsets[out->count] = (w > 0.0f) ? ((float)i * w1 + (float)(i + 1) * w2) / w : (float)i;
+        out->weights[out->count] = w;
+        out->count++;
+    }
+}
+
 void q2m_cmd_set_blur(const q2m_blur_table_t *table)
 {
     if (!g_cl.in_frame || !table)
@@ -642,16 +674,6 @@ void q2m_draw_indexed_static(q2m_prim_t prim, q2m_index_type_t itype, uint32_t b
     cmd->u.draw.index_off = byte_off;
 }
 
-static bool segment_has_draws(const q2m_segment_t *seg)
-{
-    for (uint32_t i = 0; i < seg->num_cmds; i++) {
-        uint8_t op = g_cl.cmds[seg->first_cmd + i].op;
-        if (op == Q2M_CMD_DRAW_INDEXED || op == Q2M_CMD_DRAW_ARRAYS || op == Q2M_CMD_CLEAR_QUAD)
-            return true;
-    }
-    return false;
-}
-
 void q2m_clear_quad(bool color, bool depth, bool stencil, const float rgba[4])
 {
     if (!g_cl.in_frame || (!color && !depth && !stencil))
@@ -661,18 +683,12 @@ void q2m_clear_quad(bool color, bool depth, bool stencil, const float rgba[4])
     if (!seg)
         return;
 
-    if (!segment_has_draws(seg) && !g_cl.cur_scissor_enabled && !(color && seg->clear_color)) {
+    if (!q2m_segment_has_draws(g_cl.cmds, seg) && !g_cl.cur_scissor_enabled && !(color && seg->clear_color)) {
         if (color) {
             seg->clear_color = true;
-            if (seg->target == Q2M_TGT_SCENE_BLOOM)
-                seg->clear_bloom = true;
             if (rgba)
                 memcpy(seg->clear_rgba, rgba, sizeof(seg->clear_rgba));
         }
-        if (depth)
-            seg->clear_depth = true;
-        if (stencil)
-            seg->clear_stencil = true;
         return;
     }
 
@@ -695,9 +711,7 @@ void q2m_clear_quad(bool color, bool depth, bool stencil, const float rgba[4])
     cmd->op      = Q2M_CMD_CLEAR_QUAD;
     cmd->prim    = (uint8_t)((color ? Q2M_CLEAR_COLOR : 0u) |
                              (depth ? Q2M_CLEAR_DEPTH : 0u) |
-                             (stencil ? Q2M_CLEAR_STENCIL : 0u) |
-                             ((color && seg->target == Q2M_TGT_SCENE_BLOOM) ? Q2M_CLEAR_BLOOM : 0u));
-    cmd->dss     = (depth || stencil) ? Q2M_DSS_CLEAR : Q2M_DSS_NO_TEST_NO_WRITE;
+                             (stencil ? Q2M_CLEAR_STENCIL : 0u));
     cmd->raster  = Q2M_RASTER_PACK(Q2M_CULL_NONE, 0, 0, 0, Q2M_DEPTH_RANGE_FULL);
     cmd->pso_idx = intern_pso_key(key);
     if (rgba)

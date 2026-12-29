@@ -28,7 +28,6 @@ static int upload_height;
 static bool upload_alpha;
 
 static cvar_t *gl_noscrap;
-static cvar_t *gl_round_down;
 static cvar_t *gl_picmip;
 static cvar_t *gl_downsample_skins;
 static cvar_t *gl_gamma_scale_pics;
@@ -37,7 +36,6 @@ static cvar_t *gl_bilerp_pics;
 static cvar_t *gl_bilerp_skies;
 static cvar_t *gl_upscale_pcx;
 static cvar_t *gl_texturemode;
-static cvar_t *gl_texturebits;
 static cvar_t *gl_anisotropy;
 static cvar_t *gl_saturation;
 static cvar_t *gl_gamma;
@@ -54,19 +52,11 @@ static struct {
 } sky_cube_stage;
 
 static int GL_UpscaleLevel(int width, int height, imagetype_t type, imageflags_t flags);
-static q2m_sampler_t make_sampler(imagetype_t type, imageflags_t flags, int max_level, float lod_bias);
-static q2m_sampler_t make_cubemap_sampler(void);
 static void GL_UploadTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *data, int width, int height, imagetype_t type, imageflags_t flags);
-static float GL_UpscaleTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *data, int width, int height, int maxlevel, imagetype_t type, imageflags_t flags);
-static void GL_InitRawTexture(void);
+static void GL_UpscaleTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *data, int width, int height, int maxlevel, imagetype_t type, imageflags_t flags);
 
-static struct {
-    int   max_level;
-    float lod_bias;
-} image_lod[MAX_RIMAGES];
-
-static int   scrap_max_level;
-static float scrap_lod_bias;
+static int image_max_level[MAX_RIMAGES];
+static int scrap_max_level;
 
 typedef struct {
     const char *name;
@@ -97,7 +87,7 @@ static void free_sky_cube_stage(void)
     sky_cube_stage.mask = 0;
 }
 
-static q2m_sampler_t make_sampler(imagetype_t type, imageflags_t flags, int max_level, float lod_bias)
+static q2m_sampler_t make_sampler(imagetype_t type, imageflags_t flags, int max_level)
 {
     q2m_sampler_t s;
     memset(&s, 0, sizeof(s));
@@ -133,21 +123,12 @@ static q2m_sampler_t make_sampler(imagetype_t type, imageflags_t flags, int max_
 
     s.wrap = (type == IT_WALL || type == IT_SKIN || (flags & IF_REPEAT)) ? Q2M_WRAP_REPEAT : Q2M_WRAP_CLAMP;
     s.max_level = (uint8_t)Q_clip(max_level, 0, 15);
-    s.lod_bias_q4 = (int8_t)Q_clip((int)(lod_bias * 16.0f), -128, 127);
     return s;
 }
 
 static q2m_sampler_t make_cubemap_sampler(void)
 {
-    q2m_sampler_t s;
-    memset(&s, 0, sizeof(s));
-    uint8_t f = gl_bilerp_skies->integer ? Q2M_FILTER_LINEAR : Q2M_FILTER_NEAREST;
-    s.min_filter = f;
-    s.mag_filter = f;
-    s.mip_filter = Q2M_MIP_NONE;
-    s.wrap = Q2M_WRAP_CLAMP;
-    s.max_aniso = 1;
-    return s;
+    return make_sampler(IT_SKY, IF_NONE, 0);
 }
 
 static void update_image_params(unsigned mask)
@@ -160,15 +141,13 @@ static void update_image_params(unsigned mask)
             continue;
         if (!(mask & BIT(image->type)))
             continue;
-        if (!image->texnum)
+        if (!image->texnum || (image->flags & IF_SCRAP))
             continue;
 
         if (image->flags & IF_CUBEMAP) {
             q2m_tex_set_sampler(image->texnum, make_cubemap_sampler());
         } else {
-            int ml = (image->flags & IF_SCRAP) ? scrap_max_level : image_lod[i].max_level;
-            float bias = (image->flags & IF_SCRAP) ? scrap_lod_bias : image_lod[i].lod_bias;
-            q2m_sampler_t s = make_sampler(image->type, image->flags, ml, bias);
+            q2m_sampler_t s = make_sampler(image->type, image->flags, image_max_level[i]);
             q2m_tex_set_sampler(image->texnum, s);
             if (image->texnum2)
                 q2m_tex_set_sampler(image->texnum2, s);
@@ -223,9 +202,9 @@ static void gl_bilerp_pics_changed(cvar_t *self)
     (void)self;
     update_image_params(BIT(IT_PIC));
     if (TEXNUM_SCRAP)
-        q2m_tex_set_sampler(TEXNUM_SCRAP, make_sampler(IT_PIC, IF_SCRAP, scrap_max_level, scrap_lod_bias));
+        q2m_tex_set_sampler(TEXNUM_SCRAP, make_sampler(IT_PIC, IF_SCRAP | (scrap_max_level ? IF_UPSCALED : IF_NONE), scrap_max_level));
     if (TEXNUM_RAW)
-        q2m_tex_set_sampler(TEXNUM_RAW, make_sampler(IT_PIC, IF_NONE, 0, 0.0f));
+        q2m_tex_set_sampler(TEXNUM_RAW, make_sampler(IT_PIC, IF_NONE, 0));
 }
 
 static void gl_bilerp_skies_changed(cvar_t *self)
@@ -309,7 +288,7 @@ static void Scrap_Init(void)
     memset(scrap_data, 0, sizeof(scrap_data));
     scrap_dirty = false;
     q2m_tex_define(TEXNUM_SCRAP, Q2M_TEX_DYNAMIC, SCRAP_BLOCK_WIDTH, SCRAP_BLOCK_HEIGHT, 1,
-                   make_sampler(IT_PIC, IF_SCRAP, 0, 0.0f));
+                   make_sampler(IT_PIC, IF_SCRAP, 0));
     q2m_tex_upload_level(TEXNUM_SCRAP, 0, scrap_data, SCRAP_BLOCK_WIDTH, SCRAP_BLOCK_HEIGHT);
 }
 
@@ -327,10 +306,9 @@ void Scrap_Upload(void)
     maxlevel = GL_UpscaleLevel(SCRAP_BLOCK_WIDTH, SCRAP_BLOCK_HEIGHT, IT_PIC, IF_SCRAP);
     if (maxlevel) {
         scrap_max_level = maxlevel;
-        scrap_lod_bias = GL_UpscaleTexture2D(TEXNUM_SCRAP, Q2M_TEX_STATIC, data, SCRAP_BLOCK_WIDTH, SCRAP_BLOCK_HEIGHT, maxlevel, IT_PIC, IF_SCRAP | IF_UPSCALED);
+        GL_UpscaleTexture2D(TEXNUM_SCRAP, Q2M_TEX_STATIC, data, SCRAP_BLOCK_WIDTH, SCRAP_BLOCK_HEIGHT, maxlevel, IT_PIC, IF_SCRAP | IF_UPSCALED);
     } else {
         scrap_max_level = 0;
-        scrap_lod_bias = 0.0f;
         GL_UploadTexture2D(TEXNUM_SCRAP, Q2M_TEX_DYNAMIC, data, SCRAP_BLOCK_WIDTH, SCRAP_BLOCK_HEIGHT, IT_PIC, IF_SCRAP);
     }
 
@@ -339,8 +317,6 @@ void Scrap_Upload(void)
 }
 
 static byte gammatable[256];
-static byte intensitytable[256];
-static byte gammaintensitytable[256];
 static float colorscale;
 static bool lightscale;
 
@@ -386,13 +362,7 @@ static void GL_LightScaleTexture(byte *in, int inwidth, int inheight, imagetype_
     p = in;
     count = inwidth * inheight;
 
-    if (type == IT_WALL || type == IT_SKIN) {
-        for (i = 0; i < count; i++, p += 4) {
-            p[0] = gammaintensitytable[p[0]];
-            p[1] = gammaintensitytable[p[1]];
-            p[2] = gammaintensitytable[p[2]];
-        }
-    } else if (gl_gamma_scale_pics->integer) {
+    if (type == IT_WALL || type == IT_SKIN || gl_gamma_scale_pics->integer) {
         for (i = 0; i < count; i++, p += 4) {
             p[0] = gammatable[p[0]];
             p[1] = gammatable[p[1]];
@@ -432,19 +402,6 @@ static bool GL_TextureHasAlpha(const byte *data, int width, int height)
     return false;
 }
 
-static bool GL_MakePowerOfTwo(int *width, int *height)
-{
-    if (!(*width & (*width - 1)) && !(*height & (*height - 1)))
-        return true;
-
-    if (gl_config.caps & QGL_CAP_TEXTURE_NON_POWER_OF_TWO)
-        return false;
-
-    *width = Q_npot32(*width);
-    *height = Q_npot32(*height);
-    return false;
-}
-
 static void GL_ClampTextureSize(int *width, int *height)
 {
     while (*width > gl_config.max_texture_size ||
@@ -476,16 +433,9 @@ static byte *process_level(byte *data, int width, int height, imagetype_t type, 
     byte *scaled;
     int scaled_width = width;
     int scaled_height = height;
-    bool power_of_two = GL_MakePowerOfTwo(&scaled_width, &scaled_height);
+    bool power_of_two = !(width & (width - 1)) && !(height & (height - 1));
 
     if (type == IT_WALL || (type == IT_SKIN && gl_downsample_skins->integer)) {
-        if (gl_round_down->integer) {
-            if (scaled_width > width)
-                scaled_width >>= 1;
-            if (scaled_height > height)
-                scaled_height >>= 1;
-        }
-
         int shift = Cvar_ClampInteger(gl_picmip, 0, 31);
         scaled_width >>= shift;
         scaled_height >>= shift;
@@ -500,16 +450,15 @@ static byte *process_level(byte *data, int width, int height, imagetype_t type, 
     GL_ColorInvertTexture(data, width, height, type, flags);
 
     *out_temp = false;
-    if (scaled_width == width && scaled_height == height) {
-        scaled = data;
-    } else if (power_of_two) {
-        scaled = data;
-        while (width > scaled_width || height > scaled_height) {
+    scaled = data;
+    if (power_of_two) {
+        while (width > 1 && height > 1 && (width > scaled_width || height > scaled_height)) {
             IMG_MipMap(scaled, scaled, width, height);
             width >>= 1;
             height >>= 1;
         }
-    } else {
+    }
+    if (width != scaled_width || height != scaled_height) {
         scaled = FS_AllocTempMem(scaled_width * scaled_height * 4);
         IMG_ResampleTexture(data, width, height, scaled, scaled_width, scaled_height);
         *out_temp = true;
@@ -536,7 +485,7 @@ static void GL_UploadTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *data,
 
     bool want_mips = (type == IT_WALL || type == IT_SKIN);
     int levels = want_mips ? calc_mip_levels(sw, sh) : 1;
-    q2m_sampler_t sampler = make_sampler(type, flags, 0, 0.0f);
+    q2m_sampler_t sampler = make_sampler(type, flags, 0);
 
     q2m_tex_define(tex_id, kind, sw, sh, levels, sampler);
     if (kind == Q2M_TEX_DYNAMIC && q2m_cmd_in_frame())
@@ -584,8 +533,6 @@ static int GL_UpscaleLevel(int width, int height, imagetype_t type, imageflags_t
     if (!(flags & (IF_PALETTED | IF_SCRAP)))
         return 0;
 
-    GL_MakePowerOfTwo(&width, &height);
-
     maxlevel = Cvar_ClampInteger(gl_upscale_pcx, 0, 2);
     while (maxlevel) {
         int maxsize = gl_config.max_texture_size >> maxlevel;
@@ -597,16 +544,15 @@ static int GL_UpscaleLevel(int width, int height, imagetype_t type, imageflags_t
     return maxlevel;
 }
 
-static float GL_UpscaleTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *data, int width, int height, int maxlevel, imagetype_t type, imageflags_t flags)
+static void GL_UpscaleTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *data, int width, int height, int maxlevel, imagetype_t type, imageflags_t flags)
 {
     byte *buffer = FS_AllocTempMem((width * height) << ((maxlevel + 1) * 2));
     int top_w = width << maxlevel;
     int top_h = height << maxlevel;
     int base_w = 0, base_h = 0;
     bool base_temp = false;
-    float bias = 0.0f;
 
-    q2m_sampler_t sampler = make_sampler(type, flags | IF_UPSCALED, maxlevel, 0.0f);
+    q2m_sampler_t sampler = make_sampler(type, flags | IF_UPSCALED, maxlevel);
     q2m_tex_define(tex_id, kind, top_w, top_h, maxlevel + 1, sampler);
 
     if (maxlevel >= 2) {
@@ -638,15 +584,6 @@ static float GL_UpscaleTexture2D(uint32_t tex_id, q2m_tex_kind_t kind, byte *dat
     c.texUploads++;
     if (base_temp)
         FS_FreeTempMem(base_s);
-
-    if (upload_width != width || upload_height != height) {
-        float du = upload_width / (float)width;
-        float dv = upload_height / (float)height;
-        bias = -log2f(max(du, dv));
-        q2m_tex_set_sampler(tex_id, make_sampler(type, flags | IF_UPSCALED, maxlevel, bias));
-    }
-
-    return bias;
 }
 
 static const char gl_env_suf[6][3] = {
@@ -723,6 +660,7 @@ static bool GL_UploadSkyboxSide(image_t *image, byte *pic)
 
     size_t face_bytes = (size_t)sw * (size_t)sh * 4u;
     free(sky_cube_stage.faces[i]);
+    sky_cube_stage.mask &= (uint8_t)~(1u << i);
     sky_cube_stage.faces[i] = (byte *)malloc(face_bytes);
     if (sky_cube_stage.faces[i]) {
         memcpy(sky_cube_stage.faces[i], scaled, face_bytes);
@@ -738,7 +676,7 @@ static bool GL_UploadSkyboxSide(image_t *image, byte *pic)
         for (int k = 0; k < 6; k++)
             faces[k] = sky_cube_stage.faces[k];
         q2m_tex_cube_define(TEXNUM_CUBEMAP_DEFAULT, sw, faces, make_cubemap_sampler());
-        sky_cube_stage.mask = 0;
+        free_sky_cube_stage();
     }
 
     c.texUploads++;
@@ -868,10 +806,8 @@ void IMG_Load(image_t *image, byte *pic)
     } else {
         image->texnum = q2m_tex_alloc();
         ptrdiff_t idx = image - r_images;
-        if (idx >= 0 && idx < MAX_RIMAGES) {
-            image_lod[idx].max_level = 0;
-            image_lod[idx].lod_bias = 0.0f;
-        }
+        if (idx >= 0 && idx < MAX_RIMAGES)
+            image_max_level[idx] = 0;
 
         if (portrait) {
             bool small = width <= 64 && height <= 64;
@@ -881,11 +817,9 @@ void IMG_Load(image_t *image, byte *pic)
             maxlevel = GL_UpscaleLevel(width, height, image->type, image->flags);
         }
         if (maxlevel) {
-            float bias = GL_UpscaleTexture2D(image->texnum, Q2M_TEX_STATIC, pic, width, height, maxlevel, image->type, image->flags);
-            if (idx >= 0 && idx < MAX_RIMAGES) {
-                image_lod[idx].max_level = maxlevel;
-                image_lod[idx].lod_bias = bias;
-            }
+            GL_UpscaleTexture2D(image->texnum, Q2M_TEX_STATIC, pic, width, height, maxlevel, image->type, image->flags);
+            if (idx >= 0 && idx < MAX_RIMAGES)
+                image_max_level[idx] = maxlevel;
             image->flags |= IF_UPSCALED;
         } else {
             GL_UploadTexture2D(image->texnum, Q2M_TEX_STATIC, pic, width, height, image->type, image->flags);
@@ -905,10 +839,8 @@ void IMG_Load(image_t *image, byte *pic)
 void IMG_Unload(image_t *image)
 {
     ptrdiff_t idx = image - r_images;
-    if (idx >= 0 && idx < MAX_RIMAGES) {
-        image_lod[idx].max_level = 0;
-        image_lod[idx].lod_bias = 0.0f;
-    }
+    if (idx >= 0 && idx < MAX_RIMAGES)
+        image_max_level[idx] = 0;
     if (image->texnum && !(image->flags & IF_SCRAP)) {
         uint32_t tex[2] = { image->texnum, image->texnum2 };
 
@@ -955,26 +887,6 @@ int IMG_ReadPixels(screenshot_t *s)
     return Q_ERR_SUCCESS;
 }
 
-static void GL_BuildIntensityTable(void)
-{
-    int i, j;
-    float f = Cvar_ClampValue(gl_intensity, 1, 5);
-
-    if (gl_static.use_shaders || f == 1.0f) {
-        for (i = 0; i < 256; i++)
-            intensitytable[i] = i;
-        j = 255;
-    } else {
-        for (i = 0; i < 256; i++)
-            intensitytable[i] = min(i * f, 255);
-        j = 255.0f / f;
-    }
-
-    gl_static.inverse_intensity_33 = MakeColor(j, j, j, 85);
-    gl_static.inverse_intensity_66 = MakeColor(j, j, j, 170);
-    gl_static.inverse_intensity_100 = MakeColor(j, j, j, 255);
-}
-
 static void GL_BuildGammaTables(void)
 {
     int i;
@@ -983,13 +895,11 @@ static void GL_BuildGammaTables(void)
     if (g == 1.0f) {
         for (i = 0; i < 256; i++) {
             gammatable[i] = i;
-            gammaintensitytable[i] = intensitytable[i];
         }
     } else {
         for (i = 0; i < 256; i++) {
             inf = 255 * pow((i + 0.5) / 255.5, g) + 0.5;
             gammatable[i] = min(inf, 255);
-            gammaintensitytable[i] = intensitytable[gammatable[i]];
         }
     }
 }
@@ -1147,13 +1057,13 @@ static void GL_InitBeamTexture(void)
 static void GL_InitRawTexture(void)
 {
     uint32_t pixel = U32_BLACK;
-    q2m_tex_define(TEXNUM_RAW, Q2M_TEX_DYNAMIC, 1, 1, 1, make_sampler(IT_PIC, IF_NONE, 0, 0.0f));
+    q2m_tex_define(TEXNUM_RAW, Q2M_TEX_DYNAMIC, 1, 1, 1, make_sampler(IT_PIC, IF_NONE, 0));
     q2m_tex_upload_level(TEXNUM_RAW, 0, &pixel, 1, 1);
 }
 
 static void GL_InitCubemaps(void)
 {
-    gl_static.use_cubemaps = gl_static.use_shaders && gl_cubemaps->integer;
+    gl_static.use_cubemaps = gl_cubemaps->integer;
     if (!gl_static.use_cubemaps)
         return;
 
@@ -1205,9 +1115,8 @@ static void gl_partshape_changed(cvar_t *self)
 
 void GL_InitImages(void)
 {
-    memset(image_lod, 0, sizeof(image_lod));
+    memset(image_max_level, 0, sizeof(image_max_level));
     scrap_max_level = 0;
-    scrap_lod_bias = 0.0f;
     gl_bilerp_chars = Cvar_Get("gl_bilerp_chars", "0", 0);
     gl_bilerp_chars->changed = gl_bilerp_chars_changed;
     gl_bilerp_pics = Cvar_Get("gl_bilerp_pics", "1", 0);
@@ -1217,12 +1126,11 @@ void GL_InitImages(void)
     gl_texturemode = Cvar_Get("gl_texturemode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE);
     gl_texturemode->changed = gl_texturemode_changed;
     gl_texturemode->generator = gl_texturemode_g;
-    gl_texturebits = Cvar_Get("gl_texturebits", "32", CVAR_ROM);
+    Cvar_Get("gl_texturebits", "32", CVAR_ROM);
     Cvar_FullSet("gl_texturebits", "32", CVAR_ROM, FROM_CODE);
     gl_anisotropy = Cvar_Get("gl_anisotropy", "1", 0);
     gl_anisotropy->changed = gl_anisotropy_changed;
     gl_noscrap = Cvar_Get("gl_noscrap", "0", CVAR_FILES);
-    gl_round_down = Cvar_Get("gl_round_down", "0", CVAR_FILES);
     gl_picmip = Cvar_Get("gl_picmip", "0", CVAR_FILES);
     gl_downsample_skins = Cvar_Get("gl_downsample_skins", "1", CVAR_FILES);
     gl_gamma_scale_pics = Cvar_Get("gl_gamma_scale_pics", "0", CVAR_FILES);
@@ -1235,13 +1143,6 @@ void GL_InitImages(void)
     gl_partshape->changed = gl_partshape_changed;
     gl_cubemaps = Cvar_Get("gl_cubemaps", "0", CVAR_FILES);
 
-    if (r_config.flags & QVF_GAMMARAMP) {
-        gl_gamma->changed = gl_gamma_changed;
-        gl_gamma->flags &= ~CVAR_FILES;
-    } else {
-        gl_gamma->flags |= CVAR_FILES;
-    }
-
     gl_intensity->flags &= ~CVAR_FILES;
 
     gl_texturemode_changed(gl_texturemode);
@@ -1252,12 +1153,12 @@ void GL_InitImages(void)
 
     HQ2x_Init();
 
-    GL_BuildIntensityTable();
+    Cvar_ClampValue(gl_intensity, 1, 5);
+    gl_static.inverse_intensity_33 = MakeColor(255, 255, 255, 85);
+    gl_static.inverse_intensity_66 = MakeColor(255, 255, 255, 170);
+    gl_static.inverse_intensity_100 = U32_WHITE;
 
-    if (r_config.flags & QVF_GAMMARAMP)
-        gl_gamma_changed(gl_gamma);
-    else
-        GL_BuildGammaTables();
+    GL_UpdateGammaRamp();
 
     colorscale = Cvar_ClampValue(gl_saturation, 0, 1);
     lightscale = (gl_gamma->value != 1.0f);

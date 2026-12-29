@@ -83,14 +83,57 @@ static void q2m_depth_range_bounds(uint8_t drange, double *outNear, double *outF
     }
 }
 
-static BOOL q2m_segment_has_draws(const q2m_frame_t *frame, const q2m_segment_t *seg)
+typedef struct {
+    __unsafe_unretained id<MTLBuffer> buf;
+    uint32_t                          off;
+} Q2mBoundBuffer;
+
+static void q2m_bind_vertex_buffer(id<MTLRenderCommandEncoder> enc, Q2mBoundBuffer *bound,
+                                   id<MTLBuffer> buf, uint32_t off, NSUInteger idx)
 {
-    for (uint32_t ci = 0; ci < seg->num_cmds; ci++) {
-        uint8_t op = frame->cmds[seg->first_cmd + ci].op;
-        if (op == Q2M_CMD_DRAW_INDEXED || op == Q2M_CMD_DRAW_ARRAYS || op == Q2M_CMD_CLEAR_QUAD)
-            return YES;
-    }
-    return NO;
+    if (bound->buf != buf)
+        [enc setVertexBuffer:buf offset:(NSUInteger)off atIndex:idx];
+    else if (bound->off != off)
+        [enc setVertexBufferOffset:(NSUInteger)off atIndex:idx];
+    bound->buf = buf;
+    bound->off = off;
+}
+
+static void q2m_bind_fragment_buffer(id<MTLRenderCommandEncoder> enc, Q2mBoundBuffer *bound,
+                                     id<MTLBuffer> buf, uint32_t off, NSUInteger idx)
+{
+    if (bound->buf != buf)
+        [enc setFragmentBuffer:buf offset:(NSUInteger)off atIndex:idx];
+    else if (bound->off != off)
+        [enc setFragmentBufferOffset:(NSUInteger)off atIndex:idx];
+    bound->buf = buf;
+    bound->off = off;
+}
+
+static void q2m_clear_depth_stencil(MTLRenderPassDescriptor *rpd, id<MTLTexture> tex)
+{
+    rpd.depthAttachment.texture = tex;
+    rpd.depthAttachment.loadAction = MTLLoadActionClear;
+    rpd.depthAttachment.clearDepth = 1.0;
+    rpd.depthAttachment.storeAction = MTLStoreActionDontCare;
+    rpd.stencilAttachment.texture = tex;
+    rpd.stencilAttachment.loadAction = MTLLoadActionClear;
+    rpd.stencilAttachment.clearStencil = 0;
+    rpd.stencilAttachment.storeAction = MTLStoreActionDontCare;
+}
+
+static void q2m_set_color_target(MTLRenderPassColorAttachmentDescriptor *att, id<MTLTexture> tex,
+                                 id<MTLTexture> msaaTex)
+{
+    att.texture = msaaTex ? msaaTex : tex;
+    att.resolveTexture = msaaTex ? tex : nil;
+    att.storeAction = msaaTex ? MTLStoreActionMultisampleResolve : MTLStoreActionStore;
+}
+
+static void q2m_clear_color(MTLRenderPassColorAttachmentDescriptor *att, MTLClearColor color)
+{
+    att.loadAction = MTLLoadActionClear;
+    att.clearColor = color;
 }
 
 static BOOL q2m_encode_inplace_tile_gamma(Q2mRuntime *m, id<MTLRenderCommandEncoder> enc,
@@ -198,38 +241,17 @@ static BOOL q2m_configure_render_pass(Q2mRuntime *m, uint32_t slot, const q2m_se
     switch (seg->target) {
     case Q2M_TGT_FRAME: {
         id<MTLTexture> colorTarget = m->frameColor[slot];
-        if (!colorTarget || !m->depthTex)
+        BOOL msaa = m->msaaSamples > 1;
+        if (!colorTarget || !m->depthTex || (msaa && !frameMsaaTex))
             return NO;
-        if (frameMsaaTex && m->msaaSamples > 1) {
-            rpd.colorAttachments[0].texture = frameMsaaTex;
-            rpd.colorAttachments[0].resolveTexture = colorTarget;
-            rpd.colorAttachments[0].storeAction = hasLaterFrameSeg
-                ? MTLStoreActionStoreAndMultisampleResolve
-                : MTLStoreActionMultisampleResolve;
-            if (wantClear || !frameTouched) {
-                rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
-                rpd.colorAttachments[0].clearColor = cc;
-            } else {
-                rpd.colorAttachments[0].loadAction = MTLLoadActionLoad;
-            }
-        } else {
-            rpd.colorAttachments[0].texture = colorTarget;
-            rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
-            if (wantClear || !frameTouched) {
-                rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
-                rpd.colorAttachments[0].clearColor = cc;
-            } else {
-                rpd.colorAttachments[0].loadAction = MTLLoadActionLoad;
-            }
-        }
-        rpd.depthAttachment.texture = m->depthTex;
-        rpd.depthAttachment.loadAction = MTLLoadActionClear;
-        rpd.depthAttachment.clearDepth = 1.0;
-        rpd.depthAttachment.storeAction = MTLStoreActionDontCare;
-        rpd.stencilAttachment.texture = m->depthTex;
-        rpd.stencilAttachment.loadAction = MTLLoadActionClear;
-        rpd.stencilAttachment.clearStencil = 0;
-        rpd.stencilAttachment.storeAction = MTLStoreActionDontCare;
+        q2m_set_color_target(rpd.colorAttachments[0], colorTarget, msaa ? frameMsaaTex : nil);
+        if (msaa && hasLaterFrameSeg)
+            rpd.colorAttachments[0].storeAction = MTLStoreActionStoreAndMultisampleResolve;
+        if (wantClear || !frameTouched)
+            q2m_clear_color(rpd.colorAttachments[0], cc);
+        else
+            rpd.colorAttachments[0].loadAction = MTLLoadActionLoad;
+        q2m_clear_depth_stencil(rpd, m->depthTex);
         if (seg->has_occlusion_queries && m->visBuf[slot]) {
             rpd.visibilityResultBuffer = m->visBuf[slot];
             *outHasVis = YES;
@@ -254,43 +276,17 @@ static BOOL q2m_configure_render_pass(Q2mRuntime *m, uint32_t slot, const q2m_se
             m->postSceneColor.height != depthTarget.height)
             return NO;
 
-        if (m->msaaSamples > 1) {
-            if (!m->postMsaaScene)
-                return NO;
-            if (seg->target == Q2M_TGT_SCENE_BLOOM && !m->postMsaaBloom)
-                return NO;
-            rpd.colorAttachments[0].texture = m->postMsaaScene;
-            rpd.colorAttachments[0].resolveTexture = m->postSceneColor;
-            rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
-            rpd.colorAttachments[0].clearColor = cc;
-            rpd.colorAttachments[0].storeAction = MTLStoreActionMultisampleResolve;
-            if (seg->target == Q2M_TGT_SCENE_BLOOM) {
-                rpd.colorAttachments[1].texture = m->postMsaaBloom;
-                rpd.colorAttachments[1].resolveTexture = m->postBloomColor;
-                rpd.colorAttachments[1].loadAction = MTLLoadActionClear;
-                rpd.colorAttachments[1].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
-                rpd.colorAttachments[1].storeAction = MTLStoreActionMultisampleResolve;
-            }
-        } else {
-            rpd.colorAttachments[0].texture = m->postSceneColor;
-            rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
-            rpd.colorAttachments[0].clearColor = cc;
-            rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
-            if (seg->target == Q2M_TGT_SCENE_BLOOM) {
-                rpd.colorAttachments[1].texture = m->postBloomColor;
-                rpd.colorAttachments[1].loadAction = MTLLoadActionClear;
-                rpd.colorAttachments[1].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
-                rpd.colorAttachments[1].storeAction = MTLStoreActionStore;
-            }
+        BOOL msaa = m->msaaSamples > 1;
+        BOOL bloom = seg->target == Q2M_TGT_SCENE_BLOOM;
+        if (msaa && (!m->postMsaaScene || (bloom && !m->postMsaaBloom)))
+            return NO;
+        q2m_set_color_target(rpd.colorAttachments[0], m->postSceneColor, msaa ? m->postMsaaScene : nil);
+        q2m_clear_color(rpd.colorAttachments[0], cc);
+        if (bloom) {
+            q2m_set_color_target(rpd.colorAttachments[1], m->postBloomColor, msaa ? m->postMsaaBloom : nil);
+            q2m_clear_color(rpd.colorAttachments[1], MTLClearColorMake(0.0, 0.0, 0.0, 1.0));
         }
-        rpd.depthAttachment.texture = depthTarget;
-        rpd.depthAttachment.loadAction = MTLLoadActionClear;
-        rpd.depthAttachment.clearDepth = 1.0;
-        rpd.depthAttachment.storeAction = MTLStoreActionDontCare;
-        rpd.stencilAttachment.texture = depthTarget;
-        rpd.stencilAttachment.loadAction = MTLLoadActionClear;
-        rpd.stencilAttachment.clearStencil = 0;
-        rpd.stencilAttachment.storeAction = MTLStoreActionDontCare;
+        q2m_clear_depth_stencil(rpd, depthTarget);
         if (seg->has_occlusion_queries && m->visBuf[slot]) {
             rpd.visibilityResultBuffer = m->visBuf[slot];
             *outHasVis = YES;
@@ -326,24 +322,9 @@ static void q2m_encode_empty_clear(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint3
         return;
 
     MTLRenderPassDescriptor *rpd = [MTLRenderPassDescriptor renderPassDescriptor];
-    if (m->msaaColor && m->msaaSamples > 1) {
-        rpd.colorAttachments[0].texture = m->msaaColor;
-        rpd.colorAttachments[0].resolveTexture = colorTarget;
-        rpd.colorAttachments[0].storeAction = MTLStoreActionMultisampleResolve;
-    } else {
-        rpd.colorAttachments[0].texture = colorTarget;
-        rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
-    }
-    rpd.colorAttachments[0].loadAction = MTLLoadActionClear;
-    rpd.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
-    rpd.depthAttachment.texture = m->depthTex;
-    rpd.depthAttachment.loadAction = MTLLoadActionClear;
-    rpd.depthAttachment.clearDepth = 1.0;
-    rpd.depthAttachment.storeAction = MTLStoreActionDontCare;
-    rpd.stencilAttachment.texture = m->depthTex;
-    rpd.stencilAttachment.loadAction = MTLLoadActionClear;
-    rpd.stencilAttachment.clearStencil = 0;
-    rpd.stencilAttachment.storeAction = MTLStoreActionDontCare;
+    q2m_set_color_target(rpd.colorAttachments[0], colorTarget, m->msaaSamples > 1 ? m->msaaColor : nil);
+    q2m_clear_color(rpd.colorAttachments[0], MTLClearColorMake(0.0, 0.0, 0.0, 1.0));
+    q2m_clear_depth_stencil(rpd, m->depthTex);
 
     id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rpd];
     if (enc) {
@@ -403,29 +384,22 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
         }
     }
 
+    uint32_t lastFrameSeg = 0;
     uint32_t activeFrameSegs = 0;
     for (uint32_t s = 0; s < frame->num_segments; s++) {
-        const q2m_segment_t *seg = &frame->segments[s];
-        if (seg->target != Q2M_TGT_FRAME)
-            continue;
-        BOOL hasLater = NO;
-        for (uint32_t ns = s + 1u; ns < frame->num_segments; ns++) {
-            if (frame->segments[ns].target == Q2M_TGT_FRAME) {
-                hasLater = YES;
-                break;
-            }
+        if (frame->segments[s].target == Q2M_TGT_FRAME) {
+            lastFrameSeg = s;
+            if (q2m_segment_has_draws(frame->cmds, &frame->segments[s]))
+                activeFrameSegs++;
         }
-        if (!hasLater || q2m_segment_has_draws(frame, seg))
-            activeFrameSegs++;
     }
+    if (!q2m_segment_has_draws(frame->cmds, &frame->segments[lastFrameSeg]))
+        activeFrameSegs++;
 
     id<MTLTexture> frameMsaaTex = m->msaaColor;
     if (activeFrameSegs > 1u && m->msaaSamples > 1 && frameMsaaTex &&
-        frameMsaaTex.storageMode == MTLStorageModeMemoryless) {
-        id<MTLTexture> priv = q2m_ensure_msaa_private(m);
-        if (priv)
-            frameMsaaTex = priv;
-    }
+        frameMsaaTex.storageMode == MTLStorageModeMemoryless)
+        frameMsaaTex = q2m_ensure_msaa_private(m);
 
     BOOL frameTouched = NO;
     BOOL pendingFrameClear = NO;
@@ -468,21 +442,13 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
             }
         }
 
-        BOOL hasLaterFrameSeg = NO;
-        if (seg->target == Q2M_TGT_FRAME) {
-            for (uint32_t ns = s + 1u; ns < frame->num_segments; ns++) {
-                if (frame->segments[ns].target == Q2M_TGT_FRAME) {
-                    hasLaterFrameSeg = YES;
-                    break;
-                }
+        BOOL hasLaterFrameSeg = seg->target == Q2M_TGT_FRAME && s < lastFrameSeg;
+        if (hasLaterFrameSeg && !q2m_segment_has_draws(frame->cmds, seg)) {
+            if (seg->clear_color) {
+                pendingFrameClear = YES;
+                memcpy(pendingFrameClearRgba, seg->clear_rgba, sizeof(pendingFrameClearRgba));
             }
-            if (hasLaterFrameSeg && !q2m_segment_has_draws(frame, seg)) {
-                if (seg->clear_color) {
-                    pendingFrameClear = YES;
-                    memcpy(pendingFrameClearRgba, seg->clear_rgba, sizeof(pendingFrameClearRgba));
-                }
-                continue;
-            }
+            continue;
         }
 
         MTLRenderPassDescriptor *rpd = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -522,18 +488,12 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
         MTLWinding boundWinding = (MTLWinding)0xff;
         MTLTriangleFillMode boundFill = (MTLTriangleFillMode)0xff;
         int boundDepthBias = -1;
-        uint32_t boundStencilRef = 0xffffffffu;
 
-        __unsafe_unretained id<MTLBuffer> boundVtxBuf[3] = { nil, nil, nil };
-        uint32_t boundVtxOff[3] = { ~0u, ~0u, ~0u };
-        __unsafe_unretained id<MTLBuffer> boundMd5Buf[3] = { nil, nil, nil };
-        uint32_t boundMd5Off[3] = { ~0u, ~0u, ~0u };
-        __unsafe_unretained id<MTLBuffer> boundVtxUbo = nil;
-        uint32_t boundVtxUboOff = ~0u;
-        __unsafe_unretained id<MTLBuffer> boundFragUbo = nil;
-        uint32_t boundFragUboOff = ~0u;
-        __unsafe_unretained id<MTLBuffer> boundBlurBuf = nil;
-        uint32_t boundBlurOff = ~0u;
+        Q2mBoundBuffer boundVtx[3] = { { nil, ~0u }, { nil, ~0u }, { nil, ~0u } };
+        Q2mBoundBuffer boundMd5[3] = { { nil, ~0u }, { nil, ~0u }, { nil, ~0u } };
+        Q2mBoundBuffer boundVtxUbo = { nil, ~0u };
+        Q2mBoundBuffer boundFragUbo = { nil, ~0u };
+        Q2mBoundBuffer boundBlur = { nil, ~0u };
         __unsafe_unretained id<MTLTexture> boundTex[4] = { nil, nil, nil, nil };
         __unsafe_unretained id<MTLSamplerState> boundSmp[4] = { nil, nil, nil, nil };
         BOOL visActive = NO;
@@ -618,10 +578,6 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
                     if (dss && boundDss != dss) {
                         [enc setDepthStencilState:dss];
                         boundDss = dss;
-                    }
-                    if (clrS && boundStencilRef != 0u) {
-                        [enc setStencilReferenceValue:0u];
-                        boundStencilRef = 0u;
                     }
                 }
                 if (boundCull != MTLCullModeNone) {
@@ -758,6 +714,11 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
                 }
                 if (!texOk)
                     continue;
+                if ((key.fc & Q2M_FC_BIT(Q2M_FC_BLUR_GAUSS)) &&
+                    (!ringBuf || seg->blur_ring_off == Q2M_UNIFORM_NONE ||
+                     (NSUInteger)seg->blur_ring_off > ringBuf.length ||
+                     sizeof(q2m_blur_table_t) > ringBuf.length - (NSUInteger)seg->blur_ring_off))
+                    continue;
             }
 
             if (boundPso != pso) {
@@ -770,11 +731,6 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
                 if (dss && boundDss != dss) {
                     [enc setDepthStencilState:dss];
                     boundDss = dss;
-                }
-                if ((cmd->dss == Q2M_DSS_SHADOW || cmd->dss == Q2M_DSS_SHADOW_NO_WRITE) &&
-                    boundStencilRef != 0u) {
-                    [enc setStencilReferenceValue:0u];
-                    boundStencilRef = 0u;
                 }
             }
 
@@ -816,41 +772,13 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
                 curDepthRange = drange;
             }
 
-            if (key.vs != Q2M_VS_FULLSCREEN) {
-                if (boundVtxUbo != ringBuf) {
-                    [enc setVertexBuffer:ringBuf offset:(NSUInteger)cmd->uniform_off atIndex:4];
-                    boundVtxUbo = ringBuf;
-                    boundVtxUboOff = cmd->uniform_off;
-                } else if (boundVtxUboOff != cmd->uniform_off) {
-                    [enc setVertexBufferOffset:(NSUInteger)cmd->uniform_off atIndex:4];
-                    boundVtxUboOff = cmd->uniform_off;
-                }
-            }
+            if (key.vs != Q2M_VS_FULLSCREEN)
+                q2m_bind_vertex_buffer(enc, &boundVtxUbo, ringBuf, cmd->uniform_off, 4);
 
             if (key.fs == Q2M_FS_MAIN) {
-                if (boundFragUbo != ringBuf) {
-                    [enc setFragmentBuffer:ringBuf offset:(NSUInteger)cmd->uniform_off atIndex:4];
-                    boundFragUbo = ringBuf;
-                    boundFragUboOff = cmd->uniform_off;
-                } else if (boundFragUboOff != cmd->uniform_off) {
-                    [enc setFragmentBufferOffset:(NSUInteger)cmd->uniform_off atIndex:4];
-                    boundFragUboOff = cmd->uniform_off;
-                }
-
-                if ((key.fc & Q2M_FC_BIT(Q2M_FC_BLUR_GAUSS)) &&
-                    seg->blur_ring_off != Q2M_UNIFORM_NONE &&
-                    ringBuf &&
-                    (NSUInteger)seg->blur_ring_off <= ringBuf.length &&
-                    sizeof(q2m_blur_table_t) <= ringBuf.length - (NSUInteger)seg->blur_ring_off) {
-                    if (boundBlurBuf != ringBuf) {
-                        [enc setFragmentBuffer:ringBuf offset:(NSUInteger)seg->blur_ring_off atIndex:5];
-                        boundBlurBuf = ringBuf;
-                        boundBlurOff = seg->blur_ring_off;
-                    } else if (boundBlurOff != seg->blur_ring_off) {
-                        [enc setFragmentBufferOffset:(NSUInteger)seg->blur_ring_off atIndex:5];
-                        boundBlurOff = seg->blur_ring_off;
-                    }
-                }
+                q2m_bind_fragment_buffer(enc, &boundFragUbo, ringBuf, cmd->uniform_off, 4);
+                if (key.fc & Q2M_FC_BIT(Q2M_FC_BLUR_GAUSS))
+                    q2m_bind_fragment_buffer(enc, &boundBlur, ringBuf, seg->blur_ring_off, 5);
 
                 for (uint32_t t = 0; t < 4u; t++) {
                     if (!(texMask & (1u << t)))
@@ -866,29 +794,12 @@ void q2m_encode_frame(Q2mRuntime *m, id<MTLCommandBuffer> cb, uint32_t slot,
                 }
             }
 
-            for (uint32_t sl = 0; sl < streamCount; sl++) {
-                if (boundVtxBuf[sl] != useVtxBuf[sl]) {
-                    [enc setVertexBuffer:useVtxBuf[sl] offset:(NSUInteger)useVtxOff[sl] atIndex:sl];
-                    boundVtxBuf[sl] = useVtxBuf[sl];
-                    boundVtxOff[sl] = useVtxOff[sl];
-                } else if (boundVtxOff[sl] != useVtxOff[sl]) {
-                    [enc setVertexBufferOffset:(NSUInteger)useVtxOff[sl] atIndex:sl];
-                    boundVtxOff[sl] = useVtxOff[sl];
-                }
-            }
+            for (uint32_t sl = 0; sl < streamCount; sl++)
+                q2m_bind_vertex_buffer(enc, &boundVtx[sl], useVtxBuf[sl], useVtxOff[sl], sl);
 
             if (key.vs == Q2M_VS_MD5) {
-                for (uint32_t mi = 0; mi < 3u; mi++) {
-                    NSUInteger bIdx = 5u + (NSUInteger)mi;
-                    if (boundMd5Buf[mi] != useMd5Buf[mi]) {
-                        [enc setVertexBuffer:useMd5Buf[mi] offset:(NSUInteger)useMd5Off[mi] atIndex:bIdx];
-                        boundMd5Buf[mi] = useMd5Buf[mi];
-                        boundMd5Off[mi] = useMd5Off[mi];
-                    } else if (boundMd5Off[mi] != useMd5Off[mi]) {
-                        [enc setVertexBufferOffset:(NSUInteger)useMd5Off[mi] atIndex:bIdx];
-                        boundMd5Off[mi] = useMd5Off[mi];
-                    }
-                }
+                for (uint32_t mi = 0; mi < 3u; mi++)
+                    q2m_bind_vertex_buffer(enc, &boundMd5[mi], useMd5Buf[mi], useMd5Off[mi], 5u + mi);
             }
 
             MTLPrimitiveType ptype = q2m_mtl_prim(cmd->prim);
