@@ -138,7 +138,7 @@ enum ReleaseTests {
     precondition(live.link(for: .loaded(entries: entries)).absoluteString == "https://github.com/r/3")
     print("PASS paginated stable tags, exact versions, release order, Markdown and empty body")
 
-    let onePage = LauncherReleaseClient(directory: directory) { request in
+    let onePage = LauncherReleaseClient(directory: directory.appending(path: "one-page")) { request in
       precondition(request.url?.absoluteString == endpoint)
       return reply(request, first, headers: next)
     }

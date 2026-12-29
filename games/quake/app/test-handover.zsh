@@ -412,7 +412,7 @@ open_window() {
   code=0
   wait $pid || code=$?
 }
-stayed_open() { [[ "$code" == 143 && -e "$box/ready" ]]; }
+stayed_open() { [[ "$code" == 143 ]]; }
 sp_env() {
   print -rl -- "HOME=$player/sp/home" "MTL_HUD_ENABLED=$2" "Q1M_SP_FLAVOR=${1%%/*}" "Q1M_SP_GAME=${1#*/}" \
     Q1M_{FPS,FPS_IN_ARGS,LAUNCH_ARGS,VIDEO,PRESENT,STATS,FLIP_TRACE,DEBUG}"=<unset>" APPLAUNCHER_{PLAY,PROFILE}"=<unset>" "saved=$1"

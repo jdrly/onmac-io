@@ -22,6 +22,10 @@ ok 'a command that ends in time keeps its success' [ "$code" = 0 ]
 ok 'a command that fails in time keeps its status' [ "$code" = 7 ]
 sleep 30 & timed 1 $!
 ok 'a command past the limit is ended with 124' [ "$code" = 124 ]
+( kill() { builtin kill "$@"; [[ "$1" != -9 ]] || sleep 0.5; }
+  sleep 30 & timed 1 $!
+  [[ "$code" == 124 ]] ) || { print -u2 'FAILED: a timeout is reported as 124 when the watchdog is slow to exit'; exit 1; }
+(( ++checks ))
 ( kill() { [[ "$1" == -9 ]] || builtin kill "$@"; }
   wait() { [[ "$1" != "$job" ]] || sleep 1.3; builtin wait "$@"; }
   sleep 0.1 & job=$!
