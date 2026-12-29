@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 enum LauncherReleaseBadge: Equatable, Hashable, Sendable {
   case available
@@ -190,6 +192,7 @@ struct LauncherReleasesModel {
   }
 }
 
+#if canImport(SwiftUI)
 struct LauncherReleasesDrawerView: View {
   let profile: LauncherProfile
   let model: LauncherReleasesModel
@@ -428,3 +431,4 @@ private struct LauncherReleaseEntryView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
+#endif

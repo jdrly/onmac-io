@@ -55,6 +55,8 @@ The archive contains just the listed Swift sources, the two lists, tokens and ge
 python3 games/shared/kit/scripts/tokens.py check
 ```
 
+On Linux with Bash and the Swift 6 toolchain on `PATH`, run the backend, release history, session and app location tests with `bash games/shared/kit/test-linux-core.sh`. Set `SWIFTC` to select a compiler and `CC` to override its bundled Clang.
+
 On Apple Silicon macOS with Xcode:
 
 ```bash

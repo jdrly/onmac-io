@@ -1,4 +1,5 @@
 import Foundation
+#if canImport(SwiftUI)
 import SwiftUI
 
 enum LauncherShellMetrics {
@@ -187,6 +188,7 @@ struct LauncherSocialLink: Identifiable, Equatable, Hashable, Sendable {
   let symbolName: String
   let actionLabel: String
 }
+#endif
 
 struct LauncherProfile: Equatable, Sendable {
   let key: String
@@ -194,6 +196,7 @@ struct LauncherProfile: Equatable, Sendable {
   let displayName: String
   let releasePrefix: String
   let repository: String
+  #if canImport(SwiftUI)
   let footerDomain: String
   let footerAttribution: String
   let legalDisclaimerTitle: String
@@ -202,6 +205,7 @@ struct LauncherProfile: Equatable, Sendable {
   let palette: LauncherPalette
   let discordLinks: [LauncherSocialLink]
   let websiteLinks: [LauncherSocialLink]
+  #endif
 
   var releasesFallbackURL: URL {
     URL(string: "https://github.com/\(repository)/releases") ?? URL(string: "https://github.com")!

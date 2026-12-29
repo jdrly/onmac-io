@@ -53,6 +53,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/ci-scope.py kit
 
+  linux-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: swift:6.3.3-noble@sha256:d537278870c89bf370127584b7953f11885b9255b64970e681f7473a7cebfbc6
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash games/shared/kit/test-linux-core.sh
+
   kit:
     needs: scope
     if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.macos == 'true'
