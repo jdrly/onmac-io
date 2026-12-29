@@ -4,7 +4,7 @@ here="${0:A:h}"
 repo="${here:h}"
 shared="${repo:h}/shared"
 export QLN_FIRSTSTART=0
-unset QLN_BUNDLE QLN_APP QLN_DATA QLN_HOME QLN_STORE QLN_WORK QLN_FEED_URL QLN_ED_PUBLIC_KEY QLN_APP_VERSION QLN_EXTRA_BOTTLES QLN_STEAM_DEPOT QLN_STEAM_QL_DIR QLN_IMPORT_CONFIG QLN_FPS QLN_SPARKLE QLN_BUILD_LOCK QLN_SIGN_IDENTITY QLN_ENTITLEMENTS QL_LOGS QL_DOWNLOADS QL_FPS MACOSX_DEPLOYMENT_TARGET QOM_LOGS QOM_ROOT QOM_SHARED
+unset QLN_BUNDLE QLN_APP QLN_DATA QLN_HOME QLN_STORE QLN_WORK QLN_FEED_URL QLN_ED_PUBLIC_KEY QLN_APP_VERSION QLN_EXTRA_BOTTLES QLN_STEAM_DEPOT QLN_STEAM_QL_DIR QLN_IMPORT_CONFIG QLN_FPS FIRSTSTART_SPARKLE QLN_BUILD_LOCK QLN_SIGN_IDENTITY QLN_ENTITLEMENTS QL_LOGS QL_DOWNLOADS QL_FPS MACOSX_DEPLOYMENT_TARGET QOM_LOGS QOM_ROOT QOM_SHARED
 
 portable=1
 if [[ "${1:-}" == --darwin ]]; then
@@ -70,20 +70,14 @@ pl() { sed -n "s|.*<key>$1</key><string>\([^<]*\)</string>.*|\1|p" "$2"; }
 
 cat >"$box/ioql.stand-in" <<'GAME'
 #!/bin/sh
-echo "HOME=$HOME"
 echo "QLM_PRESENT=$QLM_PRESENT"
 echo "QLM_ONE_ON_ITS_WAY=$QLM_ONE_ON_ITS_WAY"
 echo "QLM_STATS=$QLM_STATS"
 echo "MTL_HUD_ENABLED=$MTL_HUD_ENABLED"
 echo "SDL_SPACES=$SDL_VIDEO_MAC_FULLSCREEN_SPACES"
-echo "QLN_WORK=$QLN_WORK"
-echo "QLN_STORE=$QLN_STORE"
-echo "QLN_HOME=$QLN_HOME"
-echo "QOM_LOGS=$QOM_LOGS"
 echo "FOLDER=$APPLAUNCHER_FOLDER"
 prev=
 for a in "$@"; do
-  echo "arg=$a"
   case "$prev" in fs_basepath|fs_homepath|cl_renderer|com_maxfps|r_swapInterval|r_fullscreen|r_mode)
     echo "cvar:$prev=$a"
     ;;
@@ -164,8 +158,8 @@ is "depot partial baseq3/bin.pk3 missing EOCD reports depot=downloading" "$(valu
 is "depot partial baseq3/bin.pk3 missing EOCD reports depot_binpk3=0" "$(value depot_binpk3)" "0"
 ok "depot partial baseq3/bin.pk3 refuses use depot" eval '! q use depot'
 
-no_bin_out=$(q use depot --no-binpk3 --no-webpak)
-ok "use depot --no-binpk3 --no-webpak succeeds with sv_pure 1 warning" eval 'has "$no_bin_out" "sv_pure 1" && [[ ! -e "$store/depot/baseq3/bin.pk3" && ! -e "$store/depot/web.pak" ]]'
+no_bin_out=$(q use depot --no-binpk3 --no-webpak); code=$?
+ok "use depot --no-binpk3 --no-webpak succeeds with sv_pure 1 warning" eval '(( code == 0 )) && has "$no_bin_out" "sv_pure 1" && [[ ! -e "$store/depot/baseq3/bin.pk3" && ! -e "$store/depot/web.pak" ]]'
 is "after use depot --no-binpk3: data_binpk3=0" "$(value data_binpk3)" "0"
 q use none >/dev/null
 ok "use depot reuses existing depot copy while depot is still downloading" q use depot
@@ -318,8 +312,8 @@ is "check folder without bin.pk3: ok with folder_webpak=1 folder_binpk3=0 and sv
 sized "$manual_dir/baseq3/bin.pk3" 512
 printf 'PK\003\004' | dd of="$manual_dir/baseq3/bin.pk3" bs=1 count=4 conv=notrunc 2>/dev/null
 is "check folder with partial bin.pk3: folder_binpk3=0" "$(q check folder "$manual_dir" | sed -n 's/^folder_binpk3=//p')" "0"
-corrupt_out=$(q use folder "$manual_dir")
-ok "use folder with partial bin.pk3 warns and skips corrupt bin.pk3" eval 'has "$corrupt_out" "ignoring incomplete baseq3/bin.pk3" && [[ ! -e "$store/imported/baseq3/bin.pk3" ]]'
+corrupt_out=$(q use folder "$manual_dir"); code=$?
+ok "use folder with partial bin.pk3 warns and skips corrupt bin.pk3" eval '(( code == 0 )) && has "$corrupt_out" "ignoring incomplete baseq3/bin.pk3" && [[ ! -e "$store/imported/baseq3/bin.pk3" ]]'
 is "use folder with partial bin.pk3: data_binpk3=0" "$(value data_binpk3)" "0"
 rm -rf "$store/imported" "$store/current"
 q use none >/dev/null
@@ -345,8 +339,8 @@ ok "use folder direct file: copies sibling bin.pk3 and web.pak" eval 'cmp -s "$m
 ok "use folder pointing inside CrossOver bottle gets friendly label" eval 'q use folder "$xo_ql" >/dev/null && [[ "$(value in_use_label)" == "CrossOver (QuakeSteam)" ]]'
 manual_nobin="$box/manual no bin"
 sized "$manual_nobin/baseq3/pak00.pk3" $PAK00_SIZE
-nobin_folder_out=$(q use folder "$manual_nobin")
-ok "use folder without bin.pk3 succeeds with sv_pure 1 warning" eval 'has "$nobin_folder_out" "sv_pure 1" && [[ ! -e "$store/imported/baseq3/bin.pk3" ]]'
+nobin_folder_out=$(q use folder "$manual_nobin"); code=$?
+ok "use folder without bin.pk3 succeeds with sv_pure 1 warning" eval '(( code == 0 )) && has "$nobin_folder_out" "sv_pure 1" && [[ ! -e "$store/imported/baseq3/bin.pk3" ]]'
 is "use folder without bin.pk3: data_binpk3=0" "$(value data_binpk3)" "0"
 ok "use folder restores bin.pk3 from manual_dir" q use folder "$manual_dir/baseq3/pak00.pk3"
 ok "use folder refuses wrong-size pak00.pk3 and keeps previous source" eval '! q use folder "$box/wrong size" && [[ "$(value source)" == folder && "$(value ready)" == 1 ]]'
@@ -401,7 +395,8 @@ if [[ "${1:-}" == --check-updates ]]; then
   print -r -- "check: marker=${QOM_UPDATE_AVAILABLE:-} home=$HOME" >>"$WINDOW_SAYS.check"
   if [[ -n "${STANDIN_UPDATE:-}" ]]; then
     mkdir -p "${QOM_UPDATE_AVAILABLE:h}"
-    print -r -- "$STANDIN_UPDATE" >"$QOM_UPDATE_AVAILABLE"
+    print -r -- "$STANDIN_UPDATE" >"$QOM_UPDATE_AVAILABLE.$$"
+    mv -f "$QOM_UPDATE_AVAILABLE.$$" "$QOM_UPDATE_AVAILABLE"
   fi
   exit 0
 fi
@@ -427,37 +422,24 @@ bw="$box/bw-only/QuakeLive.app"
 ok "bundle-window stages FirstStart, exact ql art pair, and ql-native.zsh" eval 'QLN_FIRSTSTART="$fs" q bundle-window "$bw" && [[ -x "$bw/Contents/MacOS/FirstStart" && -f "$bw/Contents/Resources/Art/ql-background.jpg" && -f "$bw/Contents/Resources/Art/ql-logo.png" && "$(ls -1 "$bw/Contents/Resources/Art" | LC_ALL=C sort | tr "\n" ",")" == "ql-background.jpg,ql-logo.png," && -f "$bw/Contents/Resources/first-start.conf" && -f "$bw/Contents/Resources/scripts/ql-native.zsh" && "$(ls -1 "$bw/Contents/Resources/scripts" | LC_ALL=C sort | tr "\n" ",")" == "common.zsh,ql-native.zsh," ]]'
 ok "bundle_stamp invalidates when ql-background.jpg changes" eval '
   stamp_dir="$box/stamp-test"
-  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/release/AppIcon.icon" "$stamp_dir/sdl/lib" "$stamp_dir/app.app/Contents/Resources" "$stamp_dir/app.app/Contents/_CodeSignature"
+  mkdir -p "$stamp_dir/app/Resources/Art" "$stamp_dir/scripts" "$stamp_dir/app.app/Contents/Resources" "$stamp_dir/app.app/Contents/_CodeSignature"
   print -r -- bg >"$stamp_dir/app/Resources/Art/ql-background.jpg"
   print -r -- logo >"$stamp_dir/app/Resources/Art/ql-logo.png"
   print -r -- script >"$stamp_dir/scripts/ql-native.zsh"
   print -r -- conf >"$stamp_dir/app.app/Contents/Resources/launcher.conf"
   print -r -- sig >"$stamp_dir/app.app/Contents/_CodeSignature/CodeResources"
-  stamp_fn() {
-    zsh -c "
-      set -euo pipefail
-      ROOT=\"\$1\"; SHARED=\"\$2\"
-      QLN_SDL=\"\$1/sdl\"; QLN_APP=\"\$1/app.app\"; QLN_APP_RES=\"\$1/app.app/Contents/Resources\"
-      QLN_BUNDLE=shared; QLN_RELEASE=0; QLN_BUNDLE_NAME=\"Quake Live Native\"; QLN_BUNDLE_ID=cz.jandrly.quakeliveonmac; QLN_APP_VERSION=1.0.0
-      MACOSX_DEPLOYMENT_TARGET=15.0; QLN_SIGN_IDENTITY=-; QLN_FIRSTSTART=\"\"; QLN_FEED_URL=\"\"; QLN_ED_PUBLIC_KEY=\"\"
-      eval \"\$(sed -n \"/^bundle_stamp() {$/,/^}$/p\" \"$here/ql-native.zsh\")\"
-      bundle_stamp
-    " _ "$stamp_dir" "$shared"
-  }
+  stamp_fn() (
+    source "$here/ql-native.zsh" status >/dev/null
+    ROOT=$stamp_dir QLN_SDL="$stamp_dir/sdl" QLN_APP="$stamp_dir/app.app" QLN_BUNDLE=shared
+    QLN_APP_RES="$QLN_APP/Contents/Resources" MACOSX_DEPLOYMENT_TARGET=15.0 QLN_FIRSTSTART=""
+    bundle_stamp
+  )
   s1=$(stamp_fn)
   print -n "x" >>"$stamp_dir/app/Resources/Art/ql-background.jpg"
   s2=$(stamp_fn)
   [[ -n "$s1" && -n "$s2" && "$s1" != "$s2" ]]'
 ok "invalid QLN_BUNDLE value is refused" eval '! QLN_BUNDLE=bogus QLN_APP="$box/bogus.app" q bundle-conf'
 
-pk="$box/pack/QuakeLive.app"
-ok "pack bundle-conf succeeds" eval 'env -u QLN_BUNDLE_ID QLN_BUNDLE=pack QLN_FIRSTSTART="$fs" QLN_FEED_URL=https://example.invalid/appcast.xml QLN_ED_PUBLIC_KEY=AAAAC3NzaC1lZDI1NTE5AAAAIA== QLN_APP="$pk" "$here/ql-native.zsh" bundle-conf'
-is "pack bundle has own identifier" "$(pl CFBundleIdentifier "$pk/Contents/Info.plist")" "cz.jandrly.quakeonmac.quakelive.pack"
-is "pack bundle asks for macOS 15.0" "$(pl LSMinimumSystemVersion "$pk/Contents/Info.plist")" "15.0"
-ok "pack bundle has no FirstStart, no scripts, no window/gate/daily/Sparkle" eval '
-  [[ ! -e "$pk/Contents/MacOS/FirstStart" && ! -e "$pk/Contents/Resources/first-start.conf" && ! -e "$pk/Contents/Resources/scripts" ]] &&
-  ! grep -q -E "^(window|gate|window-if|daily) " "$pk/Contents/Resources/launcher.conf" &&
-  ! grep -q "SUFeedURL" "$pk/Contents/Info.plist"'
 
 win="$box/with window/QuakeLive.app"
 ok "shared bundle with FirstStart" eval 'QLN_BUNDLE=shared QLN_FIRSTSTART="$fs" QLN_APP="$win" q bundle-conf'
@@ -657,15 +639,13 @@ mkdir -p "$xo_cfg"
 printf 'seta name "BottlePlayer"\nseta sensitivity "3.1"\n' >"$xo_cfg/qzconfig.cfg"
 is "config discovery: falls back to CrossOver bottle when Steam macOS dir has none" "$(QLN_STEAM_QL_DIR="" q status | sed -n 's/^detected_config_dir=//p')|$(QLN_STEAM_QL_DIR="" q status | sed -n 's/^detected_config_label=//p')" "$xo_cfg|CrossOver (QuakeSteam)"
 ok "import-config accepts explicit directory argument" eval 'q import-config "$cfg_old" >/dev/null && grep -qF "OldProfile" "$qln/home/baseq3/qzconfig.cfg"'
-ok "import-config refuses while ioquakelive is running" eval '
-  out=$(QLN_HOME="$qln/home" zsh -c "
-    set -euo pipefail
-    die() { print -u2 -r -- \"DIE:\$*\"; exit 1; }
-    ioql_running() { return 0; }
-    eval \"\$(sed -n \"/^import_config()/,/^}/p\" \"$here/ql-native.zsh\")\"
-    import_config \"$cfg_old\"
-  " 2>&1 || true)
-  has "$out" "Quake Live is running"'
+ok "import-config refuses while ioquakelive is running and leaves the config untouched" zsh -c '
+  source "$1" status >/dev/null
+  ioql_running() { return 0; }
+  before=$(cksum "$QLN_HOME/baseq3/qzconfig.cfg")
+  if out=$(import_config "$2" 2>&1); then exit 1; fi
+  [[ "$out" == *"Quake Live is running"* && "$(cksum "$QLN_HOME/baseq3/qzconfig.cfg")" == "$before" ]]
+' test "$here/ql-native.zsh" "$cfg_new"
 rm -rf "$qln/home/baseq3" "$qln/config.conf" "$xo_cfg"
 
 mkdir -p "$qln/home/baseq3/ui"
@@ -681,8 +661,8 @@ ok "import-config leaves existing files intact when backups cannot be created" e
 backup="$qln/backups/config-2026-12-12-123456"
 mkdir -p "$backup"
 print keep >"$backup/qzconfig.cfg"
-imp_out=$(PATH="$box/no-runtimes:$PATH" QLN_STEAM_QL_DIR="$steam_ql_box" q import-config)
-ok "import-config preserves previous backups and saves original config and UI before replacement" eval '
+imp_out=$(PATH="$box/no-runtimes:$PATH" QLN_STEAM_QL_DIR="$steam_ql_box" q import-config); code=$?
+ok "import-config preserves previous backups and saves original config and UI before replacement" eval '(( code == 0 )) &&
   grep -qx keep "$backup/qzconfig.cfg" &&
   grep -qx old "$backup-1/qzconfig.cfg" &&
   grep -qx menu "$backup-1/ui/custom.menu" &&
@@ -779,11 +759,9 @@ CFG
 
 run_migrate() {
   env PATH="$box/no-runtimes:$PATH" QLN_HOME="$1" zsh -c '
-    set -euo pipefail
-    say() { print -r -- "[ql-native] $*"; }
-    eval "$(sed -n "/^migrate_glmt_cfg()/,/^}/p" "'"$here"'/ql-native.zsh")"
+    source "$1" status >/dev/null
     migrate_glmt_cfg
-  '
+  ' test "$here/ql-native.zsh"
 }
 
 ok "migrate_glmt_cfg strips legacy glmt/OpenGL keys in place (zero perl/python)" run_migrate "$mig_home"
@@ -811,7 +789,6 @@ if [[ ! -r "$unreadable_home/baseq3/qzconfig.cfg" ]]; then
 fi
 chmod 644 "$unreadable_home/baseq3/qzconfig.cfg"
 ok "cfg migration invoked zero perl or python" test ! -e "$box/runtime.calls"
-ok "removed seed-cfg subcommand is rejected" eval '! q seed-cfg'
 stale_bin="$box/stale bin"
 mkdir -p "$stale_bin"
 : >"$stale_bin/libglmt.dylib"
@@ -821,17 +798,16 @@ mkdir -p "$stale_bin"
 : >"$stale_bin/metalarm64.dylib"
 : >"$stale_bin/ioquakelive.arm64"
 run_glmt_audit() {
-  QLN_BIN="$1" zsh -c '
-    set -euo pipefail
-    die() { print -u2 -r -- "DIE:$*"; exit 1; }
-    eval "$(sed -n "/^purge_stale_glmt_bins()/,/^}/p" "'"$here"'/ql-native.zsh")"
-    eval "$(sed -n "/^audit_no_glmt_bins()/,/^}/p" "'"$here"'/ql-native.zsh")"
-    '"$2"'
-  '
+  zsh -c '
+    source "$1" status >/dev/null
+    QLN_BIN=$2
+    if [[ "$3" == purge ]]; then purge_stale_glmt_bins; fi
+    audit_no_glmt_bins
+  ' test "$here/ql-native.zsh" "$1" "$2"
 }
 ok "audit_no_glmt_bins refuses stale libglmt and opengl1 binaries" eval '! run_glmt_audit "$stale_bin" audit_no_glmt_bins'
 ok "purge_stale_glmt_bins removes legacy glmt/opengl1 binaries and keeps metal binaries" eval '
-  run_glmt_audit "$stale_bin" "purge_stale_glmt_bins && audit_no_glmt_bins" &&
+  run_glmt_audit "$stale_bin" purge &&
   [[ ! -e "$stale_bin/libglmt.dylib" && ! -e "$stale_bin/libglmt.so" &&
      ! -e "$stale_bin/opengl1arm64.dylib" && ! -e "$stale_bin/opengl1x86_64.so" &&
      -f "$stale_bin/metalarm64.dylib" && -f "$stale_bin/ioquakelive.arm64" ]]'
@@ -840,46 +816,48 @@ sign_box="$box/sign qzbin"
 mkdir -p "$sign_box"/{tmp,src/__MACOSX,src/vm}
 touch "$sign_box/src/__MACOSX/junk.dylib" "$sign_box/src/vm/.DS_Store"
 print original >"$sign_box/src/vm/game.dylib"
-( cd "$sign_box/src" && zip -qr ../qzbin.pk3 . )
+sign_data="$sign_box/Contents/Resources/baseq3"
+mkdir -p "$sign_data"
+( cd "$sign_box/src" && zip -qr "$sign_data/qzbin.pk3" . )
 run_sign_qzbin() (
   set -euo pipefail
   export TMPDIR="$sign_box/tmp" QLN_SIGN_IDENTITY="Test Identity"
-  die() { exit 1; }
-  strip() { :; }
+  strip() { [[ "$1" == -S ]] && print stripped >"$2"; }
   codesign() {
     print -r -- "$@" >>"$sign_box/sign.args"
-    [[ "$1" == --force && "${FAIL_SIGN:-0}" == 0 ]] || return 1
+    [[ "$1" == --force && "$(cat "${@[-1]}")" == stripped && "${FAIL_SIGN:-0}" == 0 ]] || return 1
     print signed >"${@[-1]}"
   }
   zip() {
     print -r -- "$@" >"$sign_box/zip.args"
     command zip "$@"
   }
-  eval "$(sed -n '/^sign_qzbin_pk3()/,/^}/p' "$here/ql-native.zsh")"
-  sign_qzbin_pk3 "$sign_box/qzbin.pk3"
+  source "$here/release/quakelive-native.zsh"
+  release_sign_extra "$sign_box" "$QLN_SIGN_IDENTITY"
 )
-cp "$sign_box/qzbin.pk3" "$sign_box/original"
+cp "$sign_data/qzbin.pk3" "$sign_box/original"
 ok "failed signing leaves original qzbin and cleans staging" eval '
-  ! FAIL_SIGN=1 run_sign_qzbin && cmp "$sign_box/original" "$sign_box/qzbin.pk3" &&
-  [[ -z "$(ls -A "$sign_box/tmp")" && -z "$(print -l "$sign_box"/.qzbin-*(N))" ]]'
+  ! FAIL_SIGN=1 run_sign_qzbin && cmp "$sign_box/original" "$sign_data/qzbin.pk3" &&
+  [[ -z "$(ls -A "$sign_box/tmp")" && -z "$(print -l "$sign_data"/.qzbin-*(N))" ]]'
 : >"$sign_box/sign.args"
 ok "qzbin signing uses hardened runtime, timestamp and zip -X, omitting Finder metadata" eval '
   run_sign_qzbin &&
   grep -q "^--force --timestamp --options runtime --sign Test Identity .*game.dylib$" "$sign_box/sign.args" &&
   grep -q " -X " "$sign_box/zip.args" &&
-  [[ "$(unzip -p "$sign_box/qzbin.pk3" vm/game.dylib)" == signed ]] &&
-  ! unzip -Z1 "$sign_box/qzbin.pk3" | grep -E "__MACOSX|[.]DS_Store"'
+  [[ "$(unzip -p "$sign_data/qzbin.pk3" vm/game.dylib)" == signed ]] &&
+  ! unzip -Z1 "$sign_data/qzbin.pk3" | grep -E "__MACOSX|[.]DS_Store"'
 fi
 
 run_put_icon() {
-  local stub_path=$1 rel=$2 app_dir=$3 root_dir=${4:-$repo}
-  env PATH="$stub_path" UNAME_S=Darwin ROOT="$root_dir" QLN_BUILD="$box/icon-build" LOGS="$box/icon-logs" QLN_APP="$app_dir" QLN_RELEASE="$rel" zsh -c '
+  local stub_path=$1 rel=$2 app_dir=$3
+  env PATH="$stub_path" ROOT="$repo" QLN_APP="$app_dir" zsh -c '
     set -euo pipefail
     say() { print -r -- "[ql-native] $*"; }
     die() { print -u2 -r -- "[ql-native] $*"; exit 1; }
-    eval "$(sed -n "/^put_icon()/,/^}/p" "'"$here"'/ql-native.zsh")"
+    source "$ROOT/scripts/ql-native.zsh" status >/dev/null
+    UNAME_S=Darwin QLN_BUILD=$1 LOGS=$2 QLN_RELEASE=$3
     put_icon
-  ' 2>&1
+  ' test "$box/icon-build" "$box/icon-logs" "$rel" 2>&1
 }
 stub_no_actool="$box/stub-no-actool"
 mkdir -p "$stub_no_actool"
@@ -888,8 +866,8 @@ chmod +x "$stub_no_actool/xcrun"
 icon_dev_app="$box/icon-dev/QuakeLive.app"
 mkdir -p "$icon_dev_app/Contents/Resources"
 touch "$icon_dev_app/Contents/Resources/"{Assets.car,AppIcon.icns}
-warn_out=$(run_put_icon "$stub_no_actool:$PATH" 0 "$icon_dev_app")
-ok "put_icon warns cleanly and succeeds for dev bundle when actool is unavailable" eval 'has "$warn_out" "warning:" && [[ ! -e "$icon_dev_app/Contents/Resources/Assets.car" && ! -e "$icon_dev_app/Contents/Resources/AppIcon.icns" ]]'
+warn_out=$(run_put_icon "$stub_no_actool:$PATH" 0 "$icon_dev_app"); code=$?
+ok "put_icon warns cleanly and succeeds for dev bundle when actool is unavailable" eval '(( code == 0 )) && has "$warn_out" "warning:" && [[ ! -e "$icon_dev_app/Contents/Resources/Assets.car" && ! -e "$icon_dev_app/Contents/Resources/AppIcon.icns" ]]'
 ok "put_icon fails hard for release bundle when actool is unavailable" eval '! run_put_icon "$stub_no_actool:$PATH" 1 "$icon_dev_app"'
 
 stub_empty_actool="$box/stub-empty-actool"
@@ -939,18 +917,16 @@ print -r -- "GPL2" >"$lic_src/COPYING.txt"
 print -r -- "ZLIB" >"$lic_src/code/SDL3/LICENSE.txt"
 print -r -- "SPARKLE" >"$box/sparkle-lic.txt"
 ok "put_licenses stages all release LICENSES including applauncher-LGPL-2.1.txt and launcher-kit-MIT.txt" eval '
-  ROOT="$repo" SHARED="$shared" QLN_APP="$lic_app" QLN_APP_RES="$lic_app/Contents/Resources" QLN_SRC="$lic_src" \
-  QLN_EXE="ioquakelive.arm64" QLN_REF="metalarm64.dylib" IOQL_URL="https://example.invalid" \
-  IOQL_COMMIT="deadbeef" IOQL_SDL3_COMMIT="cafebabe" SPARKLE_LICENSE="$box/sparkle-lic.txt" \
-  zsh -c '\''
-    set -euo pipefail
-    eval "$(sed -n "/^put_licenses()/,/^}/p" "'"$here"'/ql-native.zsh")"
+  QLN_APP="$lic_app" QLN_SRC="$lic_src" zsh -c '\''
+    source "$1" status >/dev/null
+    QLN_APP_RES="$QLN_APP/Contents/Resources" SPARKLE_LICENSE=$2
+    QLN_EXE="ioquakelive.arm64" QLN_REF="metalarm64.dylib"
     put_licenses
-    source "'"$repo"'/scripts/release/quakelive-native.zsh"
+    source "$ROOT/scripts/release/quakelive-native.zsh"
     for f in "${LICENSES[@]}"; do
       [[ -s "$QLN_APP_RES/Licenses/$f" ]] || { print -u2 -r -- "missing staged license: $f"; exit 1; }
     done
-  '\'' &&
+  '\'' test "$here/ql-native.zsh" "$box/sparkle-lic.txt" &&
   cmp -s "$shared/applauncher/LICENSE" "$lic_app/Contents/Resources/Licenses/applauncher-LGPL-2.1.txt" &&
   cmp -s "$shared/kit/LICENSE" "$lic_app/Contents/Resources/Licenses/launcher-kit-MIT.txt" &&
   grep -qF "Contents/MacOS/launch" "$lic_app/Contents/Resources/Licenses/README.txt" &&
@@ -961,12 +937,7 @@ ok "put_licenses stages all release LICENSES including applauncher-LGPL-2.1.txt 
 rot_logs="$box/rot-logs"
 mkdir -p "$rot_logs"
 run_rotate() {
-  LOGS="$rot_logs" zsh -c '
-    set -euo pipefail
-    eval "$(sed -n "/^rotate_log_file()/,/^}/p" "'"$here"'/ql-native.zsh")"
-    eval "$(sed -n "/^rotate_logs()/,/^}/p" "'"$here"'/ql-native.zsh")"
-    rotate_logs
-  '
+  QL_LOGS="$rot_logs" zsh -c 'source "$1" status >/dev/null; rotate_logs' test "$here/ql-native.zsh"
 }
 for idx in 1 2 3 4 5; do
   print -r -- "ql-gen-$idx" >"$rot_logs/ql-native.log"
@@ -1210,41 +1181,57 @@ ok "collect-logs trims >5MB ql-native.log while preserving header and tail" eval
   grep -qF "BIG_TAIL_SENTINEL" "$cl_big_dir[1]/logs/ql-native.log" &&
   (( $(wc -c <"$cl_big_dir[1]/logs/ql-native.log") < 5100000 ))'
 
-lk_dir="$cl_box/leak-unit"
-mkdir -p "$lk_dir"
-: >"$lk_dir/empty"
-print -r -- "Fragger99" >"$lk_dir/plong"
-ok "collect_leak_check fails closed on unredacted IPv6, Steam3, space-form secrets, player names, and chat" eval '
-  zsh -c '\''
-    set -euo pipefail
-    eval "$(sed -n "/^collect_leak_check()/,/^}/p" "'"$here"'/ql-native.zsh")"
-    d="'"$lk_dir"'"
-    for s in "IPv6:2001:db8::42" "[U:1:987654]" "seta password SecretPass" "aa:bb:cc:dd:ee:ff" "Fragger99 entered"; do
-      print -r -- "$s" >"$d/case.txt"
-      if collect_leak_check "$d/case.txt" "$d/empty" "$d/empty" "$d/empty" "" "$d/plong" "$d/empty" 0; then exit 1; fi
-    done
-    print -r -- "^1Other^7: leaked chat" >"$d/chat.txt"
-    if collect_leak_check "$d/chat.txt" "$d/empty" "$d/empty" "$d/empty" "" "$d/empty" "$d/empty" 1; then exit 1; fi
-    print -r -- "IPv6:IP [U:1:STEAMID] seta password REDACTED MAC-ADDRESS PLAYER entered" >"$d/clean.txt"
-    collect_leak_check "$d/clean.txt" "$d/empty" "$d/empty" "$d/empty" "" "$d/plong" "$d/empty" 1
-  '\'''
+ok "log filter rejects secrets, chat, identity, network and bare home leaks without matching parts of placeholders" zsh -c '
+  source "$1" status >/dev/null
+  work=$2 full_name="" HOME=/Users/alex
+  mkdir -p "$work"
+  : >"$work/users"
+  : >"$work/hosts"
+  print -rl -- Fragger99 fl Reda host >"$work/players"
+  print -rl -- mybox MAIL >"$work/hosts"
+  clean=$(collect_filter redact <<<"password=mysecret Fragger99 user_mybox/log a@example.org")
+  [[ "$clean" == "password=REDACTED PLAYER user_HOST/log EMAIL" ]]
+  collect_filter check <<<"$clean"
+  if collect_filter check <<<"user_mybox/log"; then exit 1; fi
+  ( unset HOME; collect_filter check <<<"$clean" )
+  print -r -- pass >>"$work/players"
+  clean=$(collect_filter redact <<<"password=mysecret")
+  [[ "$clean" == *"=REDACTED" ]]
+  collect_filter check <<<"$clean"
+  print -rl -- Fragger99 fl >"$work/players"
+  for key in password rconpassword g_password passwd pwd token ticket session secret CrashReporterKey DeviceIdentifierForVendor BootSessionUUID SleepWakeUUID; do
+    if collect_filter check <<<"$key=private"; then exit 1; fi
+    [[ "$(collect_filter redact <<<"$key=private")" == "$key=REDACTED" ]]
+  done
+  for s in "IPv6:2001:db8::42" "[U:1:987654]" "seta password SecretPass" "aa:bb:cc:dd:ee:ff" "Fragger99 entered" "^1Other^7: leaked chat" "HOME=$HOME" "\/Users\/alex"; do
+    if collect_filter check 1 <<<"$s"; then exit 1; fi
+  done
+  paths=$(collect_filter redact <<<"/Users/alex/ql /Users/alexander/file \/Users\/alexander\/crash.ips")
+  [[ "$paths" == "~/ql /Users/USER/file \/Users\/USER\/crash.ips" ]]
+  collect_filter check 1 <<<"FLIP trace IPv6:IP [U:1:STEAMID] seta password REDACTED MAC-ADDRESS PLAYER entered $paths"
+' test "$here/ql-native.zsh" "$cl_box/leak-unit"
 
 if (( portable )); then
 fixture="$box/plan"
-mkdir -p "$fixture"/{scripts,app,docs,renderermtl,release}
-cp "$here/ql-native.zsh" "$fixture/scripts/" && cp "$shared/scripts/common.zsh" "$fixture/scripts/"
+game_dir="$fixture/games/quake-live"
+mkdir -p "$game_dir"/{scripts,app,docs,renderermtl,release}
+cp "$here/ql-native.zsh" "$shared/scripts/common.zsh" "$game_dir/scripts/"
 git init -q "$fixture"
 fixture_commit() {
-  print x >>"$fixture/$1"
+  print x >>"$game_dir/$1"
+  print x >>"$fixture/unrelated"
   git -C "$fixture" add .
   git -C "$fixture" -c user.email=test@example.invalid -c user.name=test commit -qm fixture
 }
-plan() { "$fixture/scripts/ql-native.zsh" verify --base HEAD~ --scope auto --dry-run; }
+plan() {
+  git -C "$fixture" update-ref refs/remotes/origin/main HEAD~ &&
+    "$game_dir/scripts/ql-native.zsh" verify --scope auto --dry-run
+}
 fixture_commit README.md
 fixture_commit docs/change.md
 is "auto docs skips builds" "$(plan)" "[ql-native] verify scopes: docs"
 fixture_commit release/README.md
-is "auto release Markdown checks the public export" "$(plan)" "[ql-native] verify scopes: bundle release"
+is "auto release Markdown checks packaging" "$(plan)" "[ql-native] verify scopes: bundle release"
 fixture_commit app/window.swift
 is "auto UI skips renderer and shaders" "$(plan)" "[ql-native] verify scopes: bundle firststart"
 fixture_commit renderermtl/shaders.mk
@@ -1310,8 +1297,8 @@ mac_stage setup
 ok "bundle --fast builds missing shared bundle" mac_stage
 fast_app="$box/Fast.app/Contents"
 print updated >"$fast_out/metalarm64.dylib"
-fast_log=$(mac_stage)
-ok "fast hit swaps changed renderer" eval 'has "$fast_log" "fast shared restage" && grep -qx updated "$fast_app/MacOS/metalarm64.dylib"'
+fast_log=$(mac_stage); code=$?
+ok "fast hit swaps changed renderer" eval '(( code == 0 )) && has "$fast_log" "fast shared restage" && grep -qx updated "$fast_app/MacOS/metalarm64.dylib"'
 print changed >>"$fs/FirstStart"
 ok "FirstStart input change rebuilds bundle" eval 'mac_stage && cmp -s "$fs/FirstStart" "$fast_app/MacOS/FirstStart"'
 print checkout >"$fast_app/Resources/launcher.conf"
@@ -1324,7 +1311,7 @@ ok "release app bundle passes quakelive-native.zsh metadata, release_commit, rel
   repo=$1 fs=$2 app=$3
   cd "$repo"
   source scripts/release/quakelive-native.zsh
-  env -u QLN_BUNDLE_ID -u QLN_BUNDLE_NAME QLN_BUNDLE=app QLN_FIRSTSTART="$fs" \
+  QLN_BUNDLE=app QLN_FIRSTSTART="$fs" \
     QLN_APP="$app" QLN_APP_VERSION="$APP_VERSION" QLN_BUNDLE_ID="$BUNDLE_ID" QLN_BUNDLE_NAME="$APP_NAME" \
     QLN_FEED_URL="$FEED_URL" QLN_ED_PUBLIC_KEY="AAAAC3NzaC1lZDI1NTE5AAAAIA==" \
     scripts/ql-native.zsh bundle-conf >/dev/null

@@ -123,24 +123,6 @@ static id<MTLTexture> mtl_lookup_texture( MtlRuntime *m, VkImage handle ) {
 	return m->textures[idVal];
 }
 
-id<MTLTexture> mtl_image_desc_texture( MtlRuntime *m, VkDescriptorSet desc ) {
-	uintptr_t idVal = (uintptr_t)desc;
-
-	if ( !m || idVal == 0 || idVal >= MTL_MAX_DESCRIPTORS || !m->descUsed[idVal] ) {
-		return nil;
-	}
-	return m->descTextures[idVal];
-}
-
-id<MTLSamplerState> mtl_image_desc_sampler( MtlRuntime *m, VkDescriptorSet desc ) {
-	uintptr_t idVal = (uintptr_t)desc;
-
-	if ( !m || idVal == 0 || idVal >= MTL_MAX_DESCRIPTORS || !m->descUsed[idVal] ) {
-		return nil;
-	}
-	return m->descSamplers[idVal];
-}
-
 void mtl_image_mark_desc_bound( MtlRuntime *m, VkDescriptorSet desc ) {
 	uintptr_t idVal = (uintptr_t)desc;
 
@@ -166,17 +148,8 @@ static byte *mtl_alloc_upload_staging( MtlRuntime *m, size_t size,
 
 	if ( !m->uploadBuf[slot] || (size_t)alignedOff + alignedSize > (size_t)m->uploadBufSize[slot] ) {
 		uint32_t newSize = m->uploadBufSize[slot] ? m->uploadBufSize[slot] : MTL_UPLOAD_STAGING_DEFAULT;
-		while ( (size_t)newSize < alignedSize && newSize < MTL_UPLOAD_STAGING_MAX ) {
+		while ( (size_t)newSize < alignedOff + alignedSize && newSize < MTL_UPLOAD_STAGING_MAX ) {
 			newSize <<= 1;
-		}
-		if ( (size_t)newSize < alignedSize ) {
-			newSize = (uint32_t)alignedSize;
-		}
-		if ( newSize > MTL_UPLOAD_STAGING_MAX ) {
-			newSize = MTL_UPLOAD_STAGING_MAX;
-		}
-		if ( m->uploadBuf[slot] ) {
-			mtl_image_retire_object( m, m->uploadBuf[slot] );
 		}
 		id<MTLBuffer> buf = [m->device newBufferWithLength:newSize
 		                                           options:MTLResourceStorageModeShared];
@@ -184,6 +157,7 @@ static byte *mtl_alloc_upload_staging( MtlRuntime *m, size_t size,
 			return NULL;
 		}
 		buf.label = [NSString stringWithFormat:@"qlm.upload[%u]", slot];
+		mtl_image_retire_object( m, m->uploadBuf[slot] );
 		m->uploadBuf[slot] = buf;
 		m->uploadBufSize[slot] = newSize;
 		m->uploadBufOffset[slot] = 0;
@@ -211,8 +185,6 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	MtlRuntime *m = g_mtl;
 	uint32_t slot;
 	uint32_t dslot = 0;
-	qboolean poolFull = qfalse;
-	qboolean descFull = qfalse;
 
 	if ( !image || !m || !m->device ) {
 		return;
@@ -222,22 +194,16 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	if ( !( slot > 0 && slot < MTL_MAX_TEXTURES && m->textures[slot] ) ) {
 		slot = mtl_alloc_texture_slot( m );
 		if ( slot == 0 ) {
-			poolFull = qtrue;
+			ri.Error( ERR_DROP, "renderermtl: texture pool exhausted (%u)", (unsigned int)MTL_MAX_TEXTURES );
+			return;
 		}
 	}
-	if ( !poolFull && image->descriptor == VK_NULL_HANDLE ) {
+	if ( image->descriptor == VK_NULL_HANDLE ) {
 		dslot = mtl_alloc_desc_slot( m );
 		if ( dslot == 0 ) {
-			descFull = qtrue;
+			ri.Error( ERR_DROP, "renderermtl: descriptor table exhausted (%u)", (unsigned int)MTL_MAX_DESCRIPTORS );
+			return;
 		}
-	}
-	if ( poolFull ) {
-		ri.Error( ERR_DROP, "renderermtl: texture pool exhausted (%u)", (unsigned int)MTL_MAX_TEXTURES );
-		return;
-	}
-	if ( descFull ) {
-		ri.Error( ERR_DROP, "renderermtl: descriptor table exhausted (%u)", (unsigned int)MTL_MAX_DESCRIPTORS );
-		return;
 	}
 
 	@autoreleasepool {
@@ -294,84 +260,36 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	}
 }
 
-void vk_upload_image_data( image_t *image, int x, int y, int width, int height,
-                           int miplevels, byte *pixels, int size, qboolean update ) {
-	MtlRuntime *m = g_mtl;
+static void mtl_upload_texture( MtlRuntime *m, id<MTLTexture> tex, uintptr_t tid,
+                                int x, int y, int width, int height, uint32_t numLevels,
+                                const byte *pixels, size_t size, BOOL direct, BOOL alpha ) {
+	id<MTLCommandBuffer> cb = nil;
+	id<MTLBuffer> stageBuf = nil;
+	id<MTLBlitCommandEncoder> blit = nil;
+	NSUInteger stageOff = 0;
+	BOOL ownCB = NO;
 
-	if ( !image || !pixels || !m || !m->device || width <= 0 || height <= 0 || miplevels <= 0 || size <= 0 ) {
-		return;
-	}
-
-	@autoreleasepool {
-		id<MTLTexture> tex = mtl_lookup_texture( m, image->handle );
-		if ( !tex ) {
-			return;
-		}
-
-		uint32_t maxMips = (uint32_t)tex.mipmapLevelCount;
-		uint32_t numLevels = (uint32_t)miplevels;
-		if ( numLevels > maxMips ) {
-			numLevels = maxMips;
-		}
-
-		uintptr_t tid = (uintptr_t)image->handle;
-		BOOL neverBound = ( tid > 0 && tid < MTL_MAX_TEXTURES && !m->texBound[tid] ) ? YES : NO;
-		if ( !update || ( !m->activeCB && ( m->framesRendered == 0 || neverBound ) ) ) {
-			size_t offset = 0;
-			int rx = x, ry = y, rw = width, rh = height;
-
-			for ( uint32_t lvl = 0; lvl < numLevels; lvl++ ) {
-				size_t rowBytes = (size_t)rw * 4u;
-				size_t levelBytes = rowBytes * (size_t)rh;
-				if ( offset + levelBytes > (size_t)size ) {
-					break;
-				}
-				if ( rx >= 0 && ry >= 0 &&
-				     (NSUInteger)( rx + rw ) <= MAX( tex.width >> lvl, 1u ) &&
-				     (NSUInteger)( ry + rh ) <= MAX( tex.height >> lvl, 1u ) ) {
-					[tex replaceRegion:MTLRegionMake2D( (NSUInteger)rx, (NSUInteger)ry,
-					                                    (NSUInteger)rw, (NSUInteger)rh )
-					       mipmapLevel:(NSUInteger)lvl
-					         withBytes:pixels + offset
-					       bytesPerRow:rowBytes];
-				}
-				offset += levelBytes;
-				if ( rw == 1 && rh == 1 ) {
-					break;
-				}
-				rx >>= 1;
-				ry >>= 1;
-				rw = MAX( rw >> 1, 1 );
-				rh = MAX( rh >> 1, 1 );
-			}
-			return;
-		}
-
+	if ( !direct ) {
 		size_t totalBytes = 0;
-		{
-			int rw = width, rh = height;
-			for ( uint32_t lvl = 0; lvl < numLevels; lvl++ ) {
-				size_t levelBytes = (size_t)rw * (size_t)rh * 4u;
-				if ( totalBytes + levelBytes > (size_t)size ) {
-					break;
-				}
-				totalBytes += levelBytes;
-				if ( rw == 1 && rh == 1 ) {
-					break;
-				}
-				rw = MAX( rw >> 1, 1 );
-				rh = MAX( rh >> 1, 1 );
+		int rw = width, rh = height;
+		for ( uint32_t lvl = 0; lvl < numLevels; lvl++ ) {
+			size_t levelBytes = (size_t)rw * (size_t)rh * 4u;
+			if ( totalBytes + levelBytes > size ) {
+				break;
 			}
+			totalBytes += levelBytes;
+			if ( rw == 1 && rh == 1 ) {
+				break;
+			}
+			rw = MAX( rw >> 1, 1 );
+			rh = MAX( rh >> 1, 1 );
 		}
 		if ( totalBytes == 0 ) {
 			return;
 		}
 
-		id<MTLCommandBuffer> cb = m->activeCB;
-		BOOL ownCB = NO;
-		BOOL untracked = ( tex.hazardTrackingMode == MTLHazardTrackingModeUntracked ) ? YES : NO;
-		id<MTLBuffer> stageBuf = nil;
-		NSUInteger stageOff = 0;
+		cb = m->activeCB;
+		BOOL untracked = !alpha && tex.hazardTrackingMode == MTLHazardTrackingModeUntracked;
 		byte *dst = NULL;
 
 		if ( cb && !untracked ) {
@@ -390,28 +308,46 @@ void vk_upload_image_data( image_t *image, int x, int y, int width, int height,
 				if ( !cb ) {
 					return;
 				}
-				cb.label = @"qlm.uploadImage";
+				cb.label = alpha ? @"qlm.uploadAlpha" : @"qlm.uploadImage";
 				ownCB = YES;
 			}
 		}
 
-		Com_Memcpy( dst, pixels, totalBytes );
-
-		id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+		if ( alpha ) {
+			for ( size_t i = 0; i < totalBytes / 4u; i++, dst += 4 ) {
+				dst[0] = 255;
+				dst[1] = 255;
+				dst[2] = 255;
+				dst[3] = pixels[i];
+			}
+		} else {
+			Com_Memcpy( dst, pixels, totalBytes );
+		}
+		blit = [cb blitCommandEncoder];
 		if ( !blit ) {
 			return;
 		}
-		size_t offset = 0;
-		int rx = x, ry = y, rw = width, rh = height;
-		for ( uint32_t lvl = 0; lvl < numLevels; lvl++ ) {
-			size_t rowBytes = (size_t)rw * 4u;
-			size_t levelBytes = rowBytes * (size_t)rh;
-			if ( offset + levelBytes > totalBytes ) {
-				break;
-			}
-			if ( rx >= 0 && ry >= 0 &&
-			     (NSUInteger)( rx + rw ) <= MAX( tex.width >> lvl, 1u ) &&
-			     (NSUInteger)( ry + rh ) <= MAX( tex.height >> lvl, 1u ) ) {
+		size = totalBytes;
+	}
+
+	size_t offset = 0;
+	int rx = x, ry = y, rw = width, rh = height;
+	for ( uint32_t lvl = 0; lvl < numLevels; lvl++ ) {
+		size_t rowBytes = (size_t)rw * 4u;
+		size_t levelBytes = rowBytes * (size_t)rh;
+		if ( offset + levelBytes > size ) {
+			break;
+		}
+		if ( rx >= 0 && ry >= 0 &&
+		     (NSUInteger)rx + rw <= MAX( tex.width >> lvl, 1u ) &&
+		     (NSUInteger)ry + rh <= MAX( tex.height >> lvl, 1u ) ) {
+			if ( direct ) {
+				[tex replaceRegion:MTLRegionMake2D( (NSUInteger)rx, (NSUInteger)ry,
+				                                    (NSUInteger)rw, (NSUInteger)rh )
+				       mipmapLevel:(NSUInteger)lvl
+				         withBytes:pixels + offset
+				       bytesPerRow:rowBytes];
+			} else {
 				[blit copyFromBuffer:stageBuf
 				        sourceOffset:stageOff + offset
 				   sourceBytesPerRow:rowBytes
@@ -422,24 +358,48 @@ void vk_upload_image_data( image_t *image, int x, int y, int width, int height,
 				    destinationLevel:(NSUInteger)lvl
 				   destinationOrigin:MTLOriginMake( (NSUInteger)rx, (NSUInteger)ry, 0 )];
 			}
-			offset += levelBytes;
-			if ( rw == 1 && rh == 1 ) {
-				break;
-			}
-			rx >>= 1;
-			ry >>= 1;
-			rw = MAX( rw >> 1, 1 );
-			rh = MAX( rh >> 1, 1 );
 		}
-		[blit endEncoding];
-		if ( tid > 0 && tid < MTL_MAX_TEXTURES ) {
-			m->texBound[tid] = true;
+		offset += levelBytes;
+		if ( rw == 1 && rh == 1 ) {
+			break;
+		}
+		rx >>= 1;
+		ry >>= 1;
+		rw = MAX( rw >> 1, 1 );
+		rh = MAX( rh >> 1, 1 );
+	}
+	if ( direct ) {
+		return;
+	}
+	[blit endEncoding];
+	m->texBound[tid] = true;
+	if ( ownCB ) {
+		[cb commit];
+		[cb waitUntilCompleted];
+	}
+	if ( alpha ) {
+		m->alphaUploads++;
+	}
+}
+
+void vk_upload_image_data( image_t *image, int x, int y, int width, int height,
+                           int miplevels, byte *pixels, int size, qboolean update ) {
+	MtlRuntime *m = g_mtl;
+
+	if ( !image || !pixels || !m || !m->device || width <= 0 || height <= 0 || miplevels <= 0 || size <= 0 ) {
+		return;
+	}
+
+	@autoreleasepool {
+		id<MTLTexture> tex = mtl_lookup_texture( m, image->handle );
+		if ( !tex ) {
+			return;
 		}
 
-		if ( ownCB ) {
-			[cb commit];
-			[cb waitUntilCompleted];
-		}
+		uintptr_t tid = (uintptr_t)image->handle;
+		BOOL direct = !update || ( !m->activeCB && ( m->framesRendered == 0 || !m->texBound[tid] ) );
+		uint32_t levels = MIN( (uint32_t)tex.mipmapLevelCount, (uint32_t)miplevels );
+		mtl_upload_texture( m, tex, tid, x, y, width, height, levels, pixels, (size_t)size, direct, NO );
 	}
 }
 
@@ -447,8 +407,7 @@ qboolean vk_can_upload_in_frame( const image_t *image ) {
 	if ( !image || image->handle == VK_NULL_HANDLE ) {
 		return qfalse;
 	}
-	return ( image->internalFormat == VK_FORMAT_R8G8B8A8_UNORM ||
-	         image->internalFormat == VK_FORMAT_B8G8R8A8_UNORM ) ? qtrue : qfalse;
+	return image->internalFormat == VK_FORMAT_R8G8B8A8_UNORM ? qtrue : qfalse;
 }
 
 void vk_upload_alpha_in_frame( image_t *image, int x, int y, int width, int height, const byte *alpha ) {
@@ -461,73 +420,13 @@ void vk_upload_alpha_in_frame( image_t *image, int x, int y, int width, int heig
 	@autoreleasepool {
 		id<MTLTexture> tex = mtl_lookup_texture( m, image->handle );
 		if ( !tex || x < 0 || y < 0 ||
-		     (NSUInteger)( x + width ) > tex.width ||
-		     (NSUInteger)( y + height ) > tex.height ) {
+		     (NSUInteger)x + width > tex.width ||
+		     (NSUInteger)y + height > tex.height ) {
 			return;
 		}
 
-		size_t count = (size_t)width * (size_t)height;
-		size_t totalBytes = count * 4u;
-		id<MTLCommandBuffer> cb = m->activeCB;
-		BOOL ownCB = NO;
-		id<MTLBuffer> stageBuf = nil;
-		NSUInteger stageOff = 0;
-		byte *dst = NULL;
-
-		if ( cb ) {
-			vk_end_render_pass();
-			dst = mtl_alloc_upload_staging( m, totalBytes, &stageBuf, &stageOff );
-		}
-		if ( !dst ) {
-			stageBuf = [m->device newBufferWithLength:totalBytes options:MTLResourceStorageModeShared];
-			if ( !stageBuf ) {
-				return;
-			}
-			stageOff = 0;
-			dst = (byte *)stageBuf.contents;
-			if ( !cb ) {
-				cb = [m->queue commandBuffer];
-				if ( !cb ) {
-					return;
-				}
-				cb.label = @"qlm.uploadAlpha";
-				ownCB = YES;
-			}
-		}
-
-		for ( size_t i = 0; i < count; i++, dst += 4 ) {
-			dst[0] = 255;
-			dst[1] = 255;
-			dst[2] = 255;
-			dst[3] = alpha[i];
-		}
-
-		id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
-		if ( !blit ) {
-			return;
-		}
-		[blit copyFromBuffer:stageBuf
-		        sourceOffset:stageOff
-		   sourceBytesPerRow:(NSUInteger)width * 4u
-		 sourceBytesPerImage:totalBytes
-		          sourceSize:MTLSizeMake( (NSUInteger)width, (NSUInteger)height, 1 )
-		           toTexture:tex
-		    destinationSlice:0
-		    destinationLevel:0
-		   destinationOrigin:MTLOriginMake( (NSUInteger)x, (NSUInteger)y, 0 )];
-		[blit endEncoding];
-		{
-			uintptr_t tid = (uintptr_t)image->handle;
-			if ( tid > 0 && tid < MTL_MAX_TEXTURES ) {
-				m->texBound[tid] = true;
-			}
-		}
-
-		if ( ownCB ) {
-			[cb commit];
-			[cb waitUntilCompleted];
-		}
-		m->alphaUploads++;
+		mtl_upload_texture( m, tex, (uintptr_t)image->handle, x, y, width, height, 1, alpha,
+		                    (size_t)width * height * 4u, NO, YES );
 	}
 }
 
@@ -569,10 +468,8 @@ qboolean vk_upload_video_in_frame( image_t *image, int width, int height, const 
 
 		uintptr_t tid = (uintptr_t)image->handle;
 		mtl_image_retire_object( m, oldTex );
-		if ( tid > 0 && tid < MTL_MAX_TEXTURES ) {
-			m->textures[tid] = newTex;
-			m->texBound[tid] = 0;
-		}
+		m->textures[tid] = newTex;
+		m->texBound[tid] = 0;
 		uintptr_t dslot = (uintptr_t)image->descriptor;
 		if ( dslot > 0 && dslot < MTL_MAX_DESCRIPTORS && m->descUsed[dslot] ) {
 			m->descTextures[dslot] = newTex;
@@ -702,6 +599,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height ) {
 	}
 
 	@autoreleasepool {
+		uint32_t slot = m->activeCB ? m->frameSlot : m->lastSubmittedSlot;
 		if ( m->activeCB ) {
 			if ( !m->colorDrawn || m->pendingClearColor ) {
 				(void)mtl_ensure_render_pass( m );
@@ -717,7 +615,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height ) {
 
 		id<MTLTexture> src = ( m->captureRendered && m->capture )
 			? m->capture
-			: m->color[m->lastSubmittedSlot];
+			: m->color[slot];
 		if ( !src || src.width == 0 || src.height == 0 ) {
 			return;
 		}

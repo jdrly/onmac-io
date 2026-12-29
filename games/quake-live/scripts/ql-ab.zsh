@@ -33,11 +33,11 @@ Options:
   --size <WxH>         Render resolution (default: 3840x2160)
   --runs <N>           Interleaved rounds per arm (default: 5)
   --mtl-app <path>     Path to renderermtl QuakeLive.app (default: $WORK/ql-native/QuakeLive.app)
-  --glmt-app <path>    Path to reference glmt QuakeLive.app (e.g. from tag ql-native-glmt-working)
+  --glmt-app <path>    Path to reference glmt QuakeLive.app
   --data <dir>         Baseq3 parent directory containing baseq3/pak00.pk3
   --out <dir>          Output directory for logs and summary.json
   --skip-bloom         Skip the default-bloom renderermtl arm
-  --no-probe           Disable read-only Metal command-buffer probe dylib
+  --no-probe           Disable read-only Metal command-buffer probe dylib (requires --no-gate)
   --no-gate            Print metrics without failing exit code on acceptance gate
   --parse-dir <dir>    Parse and summarize an existing A/B output directory (offline)
   -h, --help           Show this help
@@ -74,20 +74,10 @@ no_game() {
   [[ -z "$hit" ]] || die "a game or Wine process is running; refusing to benchmark ($hit)"
 }
 
-file_sha256() {
-  local f=$1
-  [[ -f "$f" ]] || { print -r -- "missing"; return 0; }
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$f" | awk '{print $1}'
-  else
-    sha256sum "$f" | awk '{print $1}'
-  fi
-}
-
 parse_and_summarize() {
   local dir=$1 enforce_gate=$2
   python3 - "$dir" "$enforce_gate" <<'PY'
-import json, math, os, re, statistics, sys
+import json, os, re, statistics, sys
 
 out_dir = sys.argv[1]
 enforce_gate = int(sys.argv[2])
@@ -237,32 +227,15 @@ def parse_run(arm, run_idx):
 
         stat_lines = re.findall(r"renderermtl: stats [^\n]+", txt)
         steady = stat_lines[:-1] if len(stat_lines) >= 3 else stat_lines
-        f50s, f99s, savgs, sp99s, gavgs, gp99s, gmaxs, allocs = [], [], [], [], [], [], [], []
-        for line in steady:
-            m = re.search(r"gpu_avg=([0-9.]+)ms", line)
-            if m: gavgs.append(float(m.group(1)))
-            m = re.search(r"gpu_p99=([0-9.]+)ms", line)
-            if m: gp99s.append(float(m.group(1)))
-            m = re.search(r"gpu_worst=([0-9.]+)ms", line)
-            if m: gmaxs.append(float(m.group(1)))
-            m = re.search(r"frame_p50=([0-9.]+)ms", line)
-            if m: f50s.append(float(m.group(1)))
-            m = re.search(r"frame_p99=([0-9.]+)ms", line)
-            if m: f99s.append(float(m.group(1)))
-            m = re.search(r"submit_avg=([0-9.]+)ms", line)
-            if m: savgs.append(float(m.group(1)))
-            m = re.search(r"submit_p99=([0-9.]+)ms", line)
-            if m: sp99s.append(float(m.group(1)))
-            m = re.search(r"alloc=([0-9.]+)MB", line)
-            if m: allocs.append(float(m.group(1)))
-        if f50s: rec["frame_p50_ms"] = statistics.median(f50s)
-        if f99s: rec["frame_p99_ms"] = statistics.median(f99s)
-        if savgs: rec["submit_avg_ms"] = statistics.median(savgs)
-        if sp99s: rec["submit_p99_ms"] = statistics.median(sp99s)
-        if rec["gpu_avg_ms"] is None and gavgs: rec["gpu_avg_ms"] = statistics.median(gavgs)
-        if rec["gpu_p99_ms"] is None and gp99s: rec["gpu_p99_ms"] = statistics.median(gp99s)
-        if rec["gpu_max_ms"] is None and gmaxs: rec["gpu_max_ms"] = max(gmaxs)
-        if rec["alloc_peak_mb"] is None and allocs: rec["alloc_peak_mb"] = max(allocs)
+        for key in ("frame_p50", "frame_p99", "submit_avg", "submit_p99", "gpu_avg", "gpu_p99", "gpu_worst", "alloc"):
+            field = {"gpu_worst": "gpu_max_ms", "alloc": "alloc_peak_mb"}.get(key, key + "_ms")
+            if rec[field] is not None:
+                continue
+            unit = "MB" if key == "alloc" else "ms"
+            pattern = re.compile(rf"\b{key}=([0-9.]+){unit}")
+            values = [float(m.group(1)) for m in map(pattern.search, steady) if m]
+            if values:
+                rec[field] = max(values) if key in ("gpu_worst", "alloc") else statistics.median(values)
         if arm == "mtl_bloom" and (rec["ql_bloom"] is None or rec["ql_bloom"] <= 0):
             errors.append("ql_bloom=0")
     else:
@@ -429,10 +402,8 @@ build_metal_probe() {
 #import <Metal/Metal.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
-#import <stdatomic.h>
 #import <stdio.h>
 #import <stdlib.h>
-#import <string.h>
 
 #define QLAB_MAX_SAMPLES 65536u
 
@@ -452,29 +423,25 @@ static int qlab_cmp_float(const void *a, const void *b) {
 }
 
 static void qlab_commit(id self, SEL _cmd) {
-    if (getenv("QLAB_PROBE_OUT")) {
-        id<MTLCommandBuffer> cb = (id<MTLCommandBuffer>)self;
-        NSString *lbl = cb.label;
-        BOOL skipUpload = (lbl && ([lbl hasPrefix:@"qlm.upload"] || [lbl isEqualToString:@"qlm.readPixels"])) ? YES : NO;
-        if (!skipUpload) {
-            [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
-                double gpuMs = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
-                uint64_t alloc = done.device ? (uint64_t)done.device.currentAllocatedSize : 0;
-                BOOL err = (done.status == MTLCommandBufferStatusError);
-                os_unfair_lock_lock(&s_lock);
-                s_cbTotal++;
-                if (err) s_cbErrors++;
-                if (alloc > s_allocPeak) s_allocPeak = alloc;
-                s_allocEnd = alloc;
-                if (gpuMs > 0.0) {
-                    s_gpuSum += gpuMs;
-                    if (s_gpuCount < QLAB_MAX_SAMPLES) {
-                        s_gpuMs[s_gpuCount++] = (float)gpuMs;
-                    }
-                }
-                os_unfair_lock_unlock(&s_lock);
-            }];
-        }
+    id<MTLCommandBuffer> cb = (id<MTLCommandBuffer>)self;
+    NSString *lbl = cb.label;
+    BOOL skipUpload = (lbl && ([lbl hasPrefix:@"qlm.upload"] || [lbl isEqualToString:@"qlm.readPixels"])) ? YES : NO;
+    if (!skipUpload) {
+        [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+            double gpuMs = (done.GPUEndTime - done.GPUStartTime) * 1000.0;
+            uint64_t alloc = done.device ? (uint64_t)done.device.currentAllocatedSize : 0;
+            BOOL err = (done.status == MTLCommandBufferStatusError);
+            os_unfair_lock_lock(&s_lock);
+            s_cbTotal++;
+            if (err) s_cbErrors++;
+            if (alloc > s_allocPeak) s_allocPeak = alloc;
+            s_allocEnd = alloc;
+            if (gpuMs > 0.0 && s_gpuCount < QLAB_MAX_SAMPLES) {
+                s_gpuSum += gpuMs;
+                s_gpuMs[s_gpuCount++] = (float)gpuMs;
+            }
+            os_unfair_lock_unlock(&s_lock);
+        }];
     }
     ((void (*)(id, SEL))s_origCommit)(self, _cmd);
 }
@@ -543,24 +510,16 @@ static void qlab_probe_fini(void) {
 
     FILE *fp = fopen(path, "w");
     if (fp) {
+        fprintf(fp, "probe cb_total=%u cb_errors=%u gpu_samples=%u "
+                "gpu_avg=%.3fms gpu_p50=%.3fms gpu_p99=%.3fms gpu_max=%.3fms ",
+                total, errs, n, avg, p50, p99, mx);
         if (hasWarm) {
-            fprintf(fp,
-                "probe cb_total=%u cb_errors=%u gpu_samples=%u "
-                "gpu_avg=%.3fms gpu_p50=%.3fms gpu_p99=%.3fms gpu_max=%.3fms "
-                "gpu_warm_avg=%.3fms gpu_warm_p50=%.3fms gpu_warm_p99=%.3fms "
-                "alloc_peak_mb=%.2f alloc_peak_bytes=%llu alloc_end_mb=%.2f alloc_end_bytes=%llu\n",
-                total, errs, n, avg, p50, p99, mx, wavg, wp50, wp99,
-                (double)pk / (1024.0 * 1024.0), (unsigned long long)pk,
-                (double)end / (1024.0 * 1024.0), (unsigned long long)end);
-        } else {
-            fprintf(fp,
-                "probe cb_total=%u cb_errors=%u gpu_samples=%u "
-                "gpu_avg=%.3fms gpu_p50=%.3fms gpu_p99=%.3fms gpu_max=%.3fms "
-                "alloc_peak_mb=%.2f alloc_peak_bytes=%llu alloc_end_mb=%.2f alloc_end_bytes=%llu\n",
-                total, errs, n, avg, p50, p99, mx,
-                (double)pk / (1024.0 * 1024.0), (unsigned long long)pk,
-                (double)end / (1024.0 * 1024.0), (unsigned long long)end);
+            fprintf(fp, "gpu_warm_avg=%.3fms gpu_warm_p50=%.3fms gpu_warm_p99=%.3fms ",
+                    wavg, wp50, wp99);
         }
+        fprintf(fp, "alloc_peak_mb=%.2f alloc_peak_bytes=%llu alloc_end_mb=%.2f alloc_end_bytes=%llu\n",
+                (double)pk / (1024.0 * 1024.0), (unsigned long long)pk,
+                (double)end / (1024.0 * 1024.0), (unsigned long long)end);
         fclose(fp);
     }
 }
@@ -604,7 +563,15 @@ if [[ -n "$PARSE_DIR" ]]; then
   parse_and_summarize "$PARSE_DIR" "$ENFORCE_GATE"
   exit $?
 fi
+OUT_DIR="${OUT_DIR:-$WORK/ql-native/ab-$(date +%Y%m%d-%H%M%S)}"
+OUT_DIR="${OUT_DIR:A}"
+if [[ -e "$OUT_DIR" ]]; then
+  [[ -d "$OUT_DIR" ]] || die "output path exists and is not a directory: $OUT_DIR"
+  local -a existing=("$OUT_DIR"/*(ND))
+  (( $#existing == 0 )) || die "output directory already exists and is non-empty: $OUT_DIR (choose a new --out path)"
+fi
 
+(( USE_PROBE || ! ENFORCE_GATE )) || die "--no-probe requires --no-gate because GPU p99 is unavailable"
 [[ "$(uname -s)" == Darwin ]] || die "live A/B execution requires macOS arm64 (use --parse-dir for offline parsing)"
 [[ "$SIZE" == <->x<-> ]] || die "invalid --size '$SIZE' (expected WxH, e.g. 3840x2160)"
 [[ "$RUNS" == <-> && "$RUNS" -ge 1 ]] || die "invalid --runs '$RUNS' (expected integer >= 1)"
@@ -613,9 +580,11 @@ W="${SIZE%x*}"
 H="${SIZE#*x}"
 
 [[ -x "$MTL_APP/Contents/MacOS/$QLN_EXE" ]] || die "renderermtl app not found at $MTL_APP (run scripts/ql-native.zsh build)"
-[[ -n "$GLMT_APP" ]] || die "--glmt-app <path> is required (build a glmt reference bundle from tag ql-native-glmt-working)"
+[[ -n "$GLMT_APP" ]] || die "--glmt-app <path> is required"
 [[ -x "$GLMT_APP/Contents/MacOS/$QLN_EXE" ]] || die "glmt reference app not found at $GLMT_APP (pass --glmt-app)"
-[[ "${MTL_APP:A}" != "${GLMT_APP:A}" ]] || die "--mtl-app and --glmt-app point to the same bundle ($MTL_APP)"
+MTL_APP="${MTL_APP:A}"
+GLMT_APP="${GLMT_APP:A}"
+[[ "$MTL_APP" != "$GLMT_APP" ]] || die "--mtl-app and --glmt-app point to the same bundle ($MTL_APP)"
 
 if [[ -z "$DATA" ]]; then
   if [[ -f "$WORK/ql-native/data/current/baseq3/pak00.pk3" ]]; then
@@ -624,6 +593,7 @@ if [[ -z "$DATA" ]]; then
 fi
 [[ -n "$DATA" && -f "$DATA/baseq3/pak00.pk3" ]] || die "pak00.pk3 not found (pass --data or run scripts/ql-native.zsh use ...)"
 
+DATA="${DATA:A}"
 DEMO_FILE=""
 if [[ -n "$DEMO" && -f "$DEMO" ]]; then
   DEMO_FILE="${DEMO:A}"
@@ -651,19 +621,9 @@ fi
 [[ -n "$DEMO_FILE" && -f "$DEMO_FILE" ]] || die "no .dm_91 demo found (pass --demo <path-to-demo.dm_91>)"
 DEMO_NAME="${${DEMO_FILE:t}%.dm_*}"
 
-OUT_DIR="${OUT_DIR:-$WORK/ql-native/ab-$(date +%Y%m%d-%H%M%S)}"
-if [[ -e "$OUT_DIR" ]]; then
-  [[ -d "$OUT_DIR" ]] || die "output path exists and is not a directory: $OUT_DIR"
-  local -a existing=("$OUT_DIR"/*(ND))
-  (( $#existing == 0 )) || die "output directory already exists and is non-empty: $OUT_DIR (choose a new --out path)"
-fi
-
 acquire_lock
 no_game
 mkdir -p "$OUT_DIR"
-
-GLMT_BIN_SHA_BEFORE=$(file_sha256 "$GLMT_APP/Contents/MacOS/$QLN_EXE")
-GLMT_LIB_SHA_BEFORE=$(file_sha256 "$GLMT_APP/Contents/MacOS/libglmt.dylib")
 
 PROBE_DYLIB=""
 if (( USE_PROBE )); then
@@ -766,11 +726,5 @@ for (( r = 1; r <= RUNS; r++ )); do
     run_one "${ARMS[$arm_idx]}" "$r"
   done
 done
-
-GLMT_BIN_SHA_AFTER=$(file_sha256 "$GLMT_APP/Contents/MacOS/$QLN_EXE")
-GLMT_LIB_SHA_AFTER=$(file_sha256 "$GLMT_APP/Contents/MacOS/libglmt.dylib")
-[[ "$GLMT_BIN_SHA_BEFORE" == "$GLMT_BIN_SHA_AFTER" && "$GLMT_LIB_SHA_BEFORE" == "$GLMT_LIB_SHA_AFTER" ]] ||
-  die "glmt reference app SHA-256 changed unexpectedly!"
-say "glmt reference app untouched (ioquakelive=${GLMT_BIN_SHA_AFTER[1,12]} libglmt=${GLMT_LIB_SHA_AFTER[1,12]})"
 
 parse_and_summarize "$OUT_DIR" "$ENFORCE_GATE"

@@ -111,7 +111,7 @@ void mtl_buffers_request_grow( MtlRuntime *m, uint64_t requiredBytes ) {
 	}
 }
 
-void mtl_buffers_grow_if_needed( MtlRuntime *m ) {
+static void mtl_buffers_grow_if_needed( MtlRuntime *m ) {
 	uint32_t nextSize;
 
 	if ( !m || m->geomBufSizeNew == 0 ) {
@@ -149,7 +149,17 @@ static void mtl_buffers_wait_last_present( MtlRuntime *m ) {
 	}
 }
 
+static void mtl_finish_partial_locked( MtlRuntime *m ) {
+	if ( m->asyncPartial ) {
+		m->asyncPartial = NO;
+		pthread_cond_broadcast( &m->asyncCond );
+	}
+}
+
 void mtl_discard_frame( MtlRuntime *m ) {
+	pthread_mutex_lock( &m->asyncLock );
+	mtl_finish_partial_locked( m );
+	pthread_mutex_unlock( &m->asyncLock );
 	mtl_end_render_pass_ex( m, NO, NO, NO );
 	m->activeCB = nil;
 	mtl_draw_reset_frame_state( m );
@@ -180,6 +190,7 @@ void mtl_buffers_shutdown( MtlRuntime *m ) {
 		}
 	}
 
+	mtl_present_log_stats_if_due( m, YES );
 	m->vboBuf = nil;
 	m->vboBytes = 0;
 	m->dummyVtxBuf = nil;
@@ -602,7 +613,6 @@ void vk_end_frame( void ) {
 				[enc setViewport:(MTLViewport){ 0.0, 0.0, (double)m->renderWidth, (double)m->renderHeight, 0.0, 1.0 }];
 				[enc setScissorRect:(MTLScissorRect){ 0, 0, (NSUInteger)m->renderWidth, (NSUInteger)m->renderHeight }];
 				[enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
-				mtl_draw_reset_encoder_cache( m );
 				m->presentPassInplace++;
 				didInplaceGamma = YES;
 			}
@@ -729,12 +739,8 @@ void vk_end_frame( void ) {
 
 			m->slotGameCB[slot] = cb;
 			pthread_mutex_lock( &m->asyncLock );
-			BOOL wasPartial = m->asyncPartial;
 			[cb commit];
-			m->asyncPartial = NO;
-			if ( wasPartial ) {
-				pthread_cond_broadcast( &m->asyncCond );
-			}
+			mtl_finish_partial_locked( m );
 			pthread_mutex_unlock( &m->asyncLock );
 
 			if ( m->frameBeginTime > 0.0 ) {
@@ -743,9 +749,9 @@ void vk_end_frame( void ) {
 
 			RB_Font_UploadSubmitted();
 			m->framesRendered++;
-		} else if ( m->frameSemHeld ) {
-			dispatch_semaphore_signal( m->frameSem );
-			m->frameSemHeld = NO;
+		} else {
+			mtl_discard_frame( m );
+			return;
 		}
 
 		mtl_draw_reset_frame_state( m );

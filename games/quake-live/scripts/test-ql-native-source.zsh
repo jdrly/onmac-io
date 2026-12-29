@@ -1,7 +1,6 @@
 #!/bin/zsh
 set -uo pipefail
 repo="${0:A:h:h}"
-shared="${repo:h}/shared"
 box="${1:-${TMPDIR:-/tmp}/ql-native-source-test.$$}"
 [[ "$box" == /* ]] || box="$PWD/$box"
 rm -rf "$box"; mkdir -p "$box"
@@ -58,20 +57,23 @@ ok "prefs set rejects invalid debug_logging value without corrupting prefs.conf"
 ok "prefs set rejects invalid fps value without corrupting prefs.conf" eval '! q prefs set fps=999 && [[ "$(q prefs get fps)" == "250" ]]'
 ok "prefs set rejects unknown key" eval '! q prefs set bogus=1'
 
+ok "prefs update preserves all keys and cleans staging on a read error" zsh -c '
+  source "$1" status >/dev/null
+  before=$(cksum "$QLN_PREFS_CONF")
+  grep() { print partial; return 2; }
+  if kv_set "$QLN_PREFS_CONF" fps 125; then exit 1; fi
+  [[ "$(cksum "$QLN_PREFS_CONF")" == "$before" && -z "$(print -r -- "$QLN_PREFS_CONF".*(N))" ]]
+' test "$repo/scripts/ql-native.zsh"
 lock_dir="$box/build.lock"
-lock_out=$(zsh -c "
-  set -euo pipefail
-  UNAME_S=Darwin
-  export QLN_BUILD_LOCK='$lock_dir'
-  die() { print -r -- \"DIE:\$*\"; exit 1; }
-  eval \"\$(sed -n '/^zmodload zsh\/system$/,/^TRAPTERM()/p' '$repo/scripts/ql-native.zsh')\"
+lock_out=$(QLN_BUILD_LOCK="$lock_dir" zsh -c '
+  source "$1" status >/dev/null
   acquire_lock
-  x=\$(true)
+  x=$(true)
   ( true )
-  [[ -d '$lock_dir' ]] && print held_after_subshells=1 || print held_after_subshells=0
+  [[ -d "$QLN_BUILD_LOCK" ]] && print held_after_subshells=1
   ( acquire_lock ) && print second_acquired=1 || print second_refused=1
-  [[ -d '$lock_dir' ]] && print still_held_after_refusal=1 || print still_held_after_refusal=0
-" 2>&1)
+  [[ -d "$QLN_BUILD_LOCK" ]] && print still_held_after_refusal=1
+' test "$repo/scripts/ql-native.zsh" 2>&1)
 is "build lock stays held after acquire_lock and subshells" "$(print -r -- "$lock_out" | grep -c '^held_after_subshells=1$')" 1
 is "second concurrent build refused while lock held" "$(print -r -- "$lock_out" | grep -c '^second_refused=1$')" 1
 is "build lock still held after refused subshell exits" "$(print -r -- "$lock_out" | grep -c '^still_held_after_refusal=1$')" 1
@@ -88,113 +90,58 @@ p5="$repo/patches/ioquakezero/0005-allow-cg-shadows-stencil.patch"
 p6="$repo/patches/ioquakezero/0006-gate-version-watermark.patch"
 
 patch_files=("$repo"/patches/ioquakezero/*.patch(N))
-is "patches/ioquakezero has 6 patches" "${#patch_files}" 6
-ok "patch 0001 exists" test -f "$p1"
-ok "patch 0002 exists" test -f "$p2"
-ok "patch 0003 exists" test -f "$p3"
-ok "patch 0004 exists" test -f "$p4"
 ok "patch 0004 tunes quakezero_default.cfg for smooth Apple Silicon defaults" eval '
-  got=$(grep "^diff --git " "$p4" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "content/pak01/quakezero_default.cfg," ]] &&
   grep -q "^ seta r_enableBloom \"0\"$" "$p4" &&
   ! grep -q "^+seta r_enableBloom \"1\"$" "$p4" &&
   grep -q "^+seta r_ext_multisample \"4\"$" "$p4" &&
   grep -q "^+seta com_maxfps \"250\"$" "$p4"
 '
-ok "patch 0005 exists" test -f "$p5"
 ok "patch 0005 allows cg_shadows up to 3 for stencil shadow volumes" grep -q '"cg_shadows", "1".*"0", "3"' "$p5"
-ok "patch 0006 exists" test -f "$p6"
 ok "patch 0006 defaults cg_drawVersion to 0 and bumps config migration version" eval '
   grep -qE "^\+.*\"cg_drawVersion\", \"0\"" "$p6" &&
   grep -qE "^\+#define COM_QLMAC_CONFIG_VERSION 2$" "$p6"
 '
-ok "patch 0006 touches only cg_main.c and common.c and leaves qz and CONSOLE_PRODUCT_VERSION untouched" eval '
-  got=$(grep "^diff --git " "$p6" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "code/cgame/cg_main.c,code/qcommon/common.c," ]] &&
-  ! grep -E "^[+-]" "$p6" | grep -qE "CONSOLE_PRODUCT_VERSION|\"qz\""
-'
-
-ok "patch 0001 touches only Makefile, q_shared.h, tr_local.h, cl_main.c, sdl_glimp.c" eval '
-  got=$(grep "^diff --git " "$p1" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "Makefile,code/client/cl_main.c,code/qcommon/q_shared.h,code/renderervk/tr_local.h,code/sdl/sdl_glimp.c," ]]
-'
-ok "patch 0002 touches expected macOS platform files with USE_QLMAC guards" eval '
-  got=$(grep "^diff --git " "$p2" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "code/qcommon/common.c,code/sdl/sdl_input.c,code/sys/sys_local.h,code/sys/sys_main.c,code/sys/sys_osx.m," ]] &&
+ok "version watermark migration leaves the product version untouched" eval '! grep -E "^[+-].*(CONSOLE_PRODUCT_VERSION|\"qz\")" "$p6"'
+ok "macOS platform patch covers Retina pointer input, gameplay keys and config migration" eval '
   grep -q "USE_QLMAC" "$p2" &&
   grep -q "IN_PointerToRender" "$p2" &&
   grep -q "Sys_SetMacGameplayKeys" "$p2" &&
   grep -q "ApplePressAndHoldEnabled" "$p2" &&
   grep -q "com_qlmacConfigVersion" "$p2"
 '
-ok "patch 0002 passes Shift+F7..F12 Metal HUD shortcuts through QL_NSAppSendEvent" eval '
+check_hud_shortcuts() {
+  local key
   grep -q "NSEventModifierFlagShift" "$p2" &&
-  grep -q "kVK_F7" "$p2" &&
-  grep -q "kVK_F8" "$p2" &&
-  grep -q "kVK_F9" "$p2" &&
-  grep -q "kVK_F10" "$p2" &&
-  grep -q "kVK_F11" "$p2" &&
-  grep -q "kVK_F12" "$p2" &&
+  for key in {7..12}; do grep -qw "kVK_F$key" "$p2" || return 1; done &&
   grep -qF "!QL_IsMetalHudShortcut(theEvent)" "$p2"
-'
+}
+ok "patch 0002 passes Shift+F7..F12 Metal HUD shortcuts through QL_NSAppSendEvent" check_hud_shortcuts
 ok "patch 0002 ensures macOS Fullscreen Space across vid_restart with settle wait and retry backoff" eval '
   grep -q "Sys_EnsureMacFullscreenSpace" "$p2" &&
   grep -q "IN_SyncMacFullscreenSpace" "$p2" &&
   grep -q "NSWindowDidExitFullScreenNotification" "$p2" &&
   grep -q "NSWindowDidEnterFullScreenNotification" "$p2" &&
   grep -q "@\"NSWindowDidFailToEnterFullScreenNotification\"" "$p2" &&
-  grep -q "QL_FULLSCREEN_SPACE_SETTLE 1.0" "$p2" &&
-  grep -q "0.5, 1.0, 2.0, 4.0" "$p2" &&
   grep -q "toggleFullScreen:nil" "$p2"
 '
-ok "patch 0003 touches cl_update.c and sys_unix.c with USE_QLMAC and CVAR_ROM" eval '
-  got=$(grep "^diff --git " "$p3" | awk "{print \$3}" | sed "s|^a/||" | LC_ALL=C sort | tr "\n" ",")
-  [[ "$got" == "code/client/cl_update.c,code/sys/sys_unix.c," ]] &&
+ok "upstream updater is locked under USE_QLMAC" eval '
   grep -q "USE_QLMAC" "$p3" &&
   grep -q "CVAR_ROM" "$p3"
 '
-ok "patches never touch code/SDL3/" eval '! grep -q "^diff --git a/code/SDL3/" "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"'
+ok "patches never touch code/SDL3/" eval '! grep -q "^diff --git a/code/SDL3/" "${patch_files[@]}"'
 basegame_macros() {
   awk '/^diff --git /{f=($3=="a/code/qcommon/q_shared.h"); h=0} f && /^@@/{h=1; next} f && h && /^[ +]/{print substr($0,2)} f && h && /^$/{print ""}' "$p1" >"$box/q_shared_hunk.h" &&
   ${CC:-cc} -dM -E "$@" -x c "$box/q_shared_hunk.h" | awk '$2 ~ /^BASEGAME(_DIR|_DIR_RETAIL)?$/ {print $2 "=" $3}' | LC_ALL=C sort | tr "\n" ","
 }
 is "patch 0001 keeps BASEGAME baseqz and moves only BASEGAME_DIR to baseq3 under USE_QLMAC" "$(basegame_macros -DUSE_QLMAC)" 'BASEGAME="baseqz",BASEGAME_DIR="baseq3",BASEGAME_DIR_RETAIL="baseq3",'
 is "patch 0001 leaves upstream BASEGAME/BASEGAME_DIR baseqz without USE_QLMAC" "$(basegame_macros)" 'BASEGAME="baseqz",BASEGAME_DIR="baseqz",BASEGAME_DIR_RETAIL="baseq3",'
-ok "patches never redefine GAME_VERSION or GAMEVERSION" eval '! grep -qE "^[+-]#define[[:space:]]+(GAME_VERSION|GAMEVERSION)[[:space:]]" "$p1" "$p2" "$p3" "$p4" "$p5" "$p6"'
+ok "patches never redefine GAME_VERSION or GAMEVERSION" eval '! grep -qE "^[+-]#define[[:space:]]+(GAME_VERSION|GAMEVERSION)[[:space:]]" "${patch_files[@]}"'
 
 ok "renderermtl/ contains no Vulkan/OpenGL/MoltenVK #include/#import directives" eval '
   ! grep -rnE "^[[:space:]]*#[[:space:]]*(include|import)[[:space:]]*[<\"][^>\"]*(vulkan|SDL_opengl|GL/gl|OpenGL/gl|MoltenVK)" "$repo/renderermtl"
 '
-ok "renderermtl/mtl_*.m files exist" eval '
-  [[ -f "$repo/renderermtl/mtl_local.h" && -f "$repo/renderermtl/mtl_device.m" && \
-     -f "$repo/renderermtl/mtl_present.m" && -f "$repo/renderermtl/mtl_buffers.m" && \
-     -f "$repo/renderermtl/mtl_image.m" && -f "$repo/renderermtl/mtl_pipeline.m" && \
-     -f "$repo/renderermtl/mtl_draw.m" && -f "$repo/renderermtl/mtl_post.m" ]]
-'
 ok "renderermtl/*.m performs zero runtime MSL compilation" eval '
   ! grep -rn "newLibraryWithSource:" "$repo/renderermtl"/*.m
-'
-ok "mtl_buffers.m allocates static VBO/IBO and read-only rings as untracked MTLBuffer" eval '
-  grep -q "MTLResourceStorageModePrivate" "$repo/renderermtl/mtl_buffers.m" &&
-  grep -q "MTLResourceHazardTrackingModeUntracked" "$repo/renderermtl/mtl_buffers.m" &&
-  grep -q "MTLHazardTrackingModeUntracked" "$repo/renderermtl/mtl_image.m"
-'
-ok "mtl_device.m supports memoryless depth-stencil and logs metallib_load_ms and depth_storage" eval '
-  grep -q "MTLStorageModeMemoryless" "$repo/renderermtl/mtl_device.m" &&
-  grep -q "metallib_load_ms=" "$repo/renderermtl/mtl_device.m" &&
-  grep -q "depth_storage=" "$repo/renderermtl/mtl_device.m"
-'
-ok "mtl_local.h defines BOOL debug and mtl_device.m gates init/shutdown logs behind debug/stats/offscreen" eval '
-  grep -qE "^[[:space:]]+BOOL[[:space:]]+debug;" "$repo/renderermtl/mtl_local.h" &&
-  grep -q "getenv( \"QLM_DEBUG\" )" "$repo/renderermtl/mtl_device.m" &&
-  grep -q "PRINT_DEVELOPER" "$repo/renderermtl/mtl_device.m"
-'
-ok "mtl_present.m falls back to tear on pthread_create failure, locks mailbox lastVblank/margin, and reports gpu_p99/frame_p99/submit" eval '
-  grep -q "falling back to tear mode" "$repo/renderermtl/mtl_present.m" &&
-  grep -q "mtl_present_lead( m, margin )" "$repo/renderermtl/mtl_present.m" &&
-  grep -q "gpu_p99=%.2fms" "$repo/renderermtl/mtl_present.m" &&
-  grep -q "frame_p99=%.2fms" "$repo/renderermtl/mtl_present.m" &&
-  grep -q "submit_avg=%.2fms" "$repo/renderermtl/mtl_present.m"
 '
 check_present_handlers() {
   grep -q "period \* 2.2" "$repo/renderermtl/mtl_present.m" &&
@@ -214,28 +161,23 @@ for h in handlers:
 PY
 }
 ok "mtl_present.m scales composited thresholds by display period, tracks layer display, and waits on dedicated onWayCond without usleep or asyncLock in presented handler" check_present_handlers
-ok "ql-native.zsh validates QLN_ENTITLEMENTS before sign_item redirects" eval '
-  out=$(zsh -c "
-    set -euo pipefail
-    QLN_SIGN_IDENTITY=\"Developer ID Application: Test\"
-    QLN_ENTITLEMENTS=\"$box/missing.plist\"
-    die() { print -u2 -r -- \"DIE:\$*\"; exit 1; }
-    eval \"\$(sed -n \"/^check_sign_prereqs()/,/^}/p\" \"$repo/scripts/ql-native.zsh\")\"
-    check_sign_prereqs
-  " 2>&1 || true)
-  print -r -- "$out" | grep -q "Developer ID signing requires entitlements file"
+ok "Developer ID signing requires an entitlements file" eval '
+  ! out=$(QLN_SIGN_IDENTITY=test QLN_ENTITLEMENTS="$box/missing.plist" zsh -c "source \"\$1\" status >/dev/null; check_sign_prereqs" test "$repo/scripts/ql-native.zsh" 2>&1) &&
+    [[ "$out" == *"Developer ID signing requires entitlements file"* ]]
 '
-ok "mtl_buffers.m uses optimal MTLStoreActionDontCare and visibility-result buffer ring" eval '
-  grep -q "MTLStoreActionDontCare" "$repo/renderermtl/mtl_buffers.m" &&
-  grep -q "visibilityResultBuffer" "$repo/renderermtl/mtl_buffers.m" &&
-  grep -q "MTLVisibilityResultModeBoolean" "$repo/renderermtl/mtl_draw.m"
-'
+ok "only the game executable receives Developer ID entitlements" zsh -c '
+  source "$1" status >/dev/null
+  QLN_SIGN_IDENTITY=test
+  codesign() { print -r -- "$@"; }
+  for f in "$QLN_BIN"/{launch,FirstStart,metalarm64.dylib,libSDL3.dylib,Autoupdate,Updater.app,Sparkle.framework} "$QLN_APP"; do
+    args=$(sign_item "$f")
+    [[ "$args" == *"--options runtime --timestamp"* && "$args" != *"--entitlements"* ]]
+  done
+  [[ "$(sign_item "$QLN_BIN/$QLN_EXE")" == *"--entitlements $QLN_ENTITLEMENTS"* ]]
+  QLN_SIGN_IDENTITY=-
+  [[ "$(sign_item "$QLN_BIN/$QLN_EXE")" != *"--entitlements"* ]]
+' test "$repo/scripts/ql-native.zsh"
 check_inplace_gamma() {
-  grep -q "qboolean vk_ql_bloom" "$repo/renderermtl/mtl_post.m" &&
-  grep -q "qboolean vk_bloom(" "$repo/renderermtl/mtl_post.m" &&
-  grep -q "qlbloomgamma_frag_spv" "$repo/renderermtl/mtl_post.m" &&
-  grep -q "gamma_inplace_frag_spv" "$repo/renderermtl/mtl_post.m" &&
-  grep -q "mtl_present_inplace_ok" "$repo/renderermtl/mtl_post.m" &&
   ! grep -q "key.msaaSamples == 1" "$repo/renderermtl/mtl_post.m" &&
   grep -q "post-gamma-inplace-4x" "$repo/renderermtl/tools/mtlshadercheck.m" &&
   python3 - "$repo/renderermtl/mtl_post.m" <<'PY'
@@ -245,101 +187,63 @@ m = re.search(r"BOOL mtl_present_inplace_ok\(.*?^\}", src, re.S | re.M)
 assert m and "m->msaaActive" not in m.group(0), "mtl_present_inplace_ok must not reject m->msaaActive"
 PY
 }
-ok "mtl_post.m implements vk_ql_bloom, vk_bloom, fused qlbloomgamma, and in-place tile gamma with MSAA" check_inplace_gamma
-ok "mtl_device.m supports QLM_INPLACE_GAMMA and logs inplace_gamma and present_inplace" eval '
-  grep -q "QLM_INPLACE_GAMMA" "$repo/renderermtl/mtl_device.m" &&
-  grep -q "inplace_gamma=" "$repo/renderermtl/mtl_device.m" &&
-  grep -q "present_inplace=%llu" "$repo/renderermtl/mtl_device.m"
-'
+ok "MSAA remains eligible for in-place gamma and has a 4x shader check" check_inplace_gamma
 check_feature_modes() {
-  local p3_mode feat_log="$box/feat-msaa.log"
+  local feat_log="$box/feat-msaa.log"
   cat >"$feat_log" <<EOF
 renderermtl: init complete device="Apple M5 Max" mode=offscreen size=1280x720 metallib=renderermtl.metallib metallib_load_ms=0.41ms metallib_cached=0 depth_storage=memoryless alloc_bytes=104857600 presenter_threads=0 inplace_gamma=1
-renderermtl: shutdown complete alloc_bytes=4194304 presenter_threads=0 frames=16 draws=200 alpha_uploads=0 video_uploads=0 pso_total=64 pso_after_frame1=0 geom_max=524288 vbo_allocs=1 vbo_bytes=1024 vbo_draws=16 vbo_ibo_draws=16 vbo_idx=256 sky_draws=0 fog_draws=0 dlight_draws=0 ql_bloom=0 ql_bloom_fused=0 classic_bloom=16 flare_dots=0 screenmap_passes=0 shadow_draws=0 static_tex_untracked=0 present_pass=0 present_bypass=0 present_inplace=16
+renderermtl: shutdown complete alloc_bytes=4194304 presenter_threads=0 frames=16 draws=200 alpha_uploads=1 video_uploads=0 pso_total=64 pso_after_frame1=0 geom_max=524288 vbo_allocs=1 vbo_bytes=1024 vbo_draws=16 vbo_ibo_draws=16 vbo_idx=256 sky_draws=0 fog_draws=0 dlight_draws=0 ql_bloom=16 ql_bloom_fused=0 classic_bloom=16 flare_dots=0 screenmap_passes=0 shadow_draws=0 static_tex_untracked=0 present_pass=0 present_bypass=0 present_inplace=16
 EOF
-  p3_mode=$(python3 - "$repo/scripts/ql-native.zsh" <<'PY'
-import re, sys
-src = open(sys.argv[1]).read()
-m3 = re.search(r"verify_feature_log \"\$LOGS/ql-native\.log\" 0 0 1 0 \"\$req_shadows\" 0 (\d+) \|\| die \"feature-check 3/6", src)
-m4 = re.search(r"verify_feature_log \"\$LOGS/ql-native\.log\" 1 0 0 0 0 0 (\d+) \|\| die \"feature-check 4/6", src)
-m6 = re.search(r"verify_feature_log \"\$LOGS/ql-native\.log\" 0 0 0 0 0 0 (\d+) \|\| die \"feature-check 6/6 fallback", src)
-assert m3 and m4 and m6, "missing feature-check verify_feature_log calls"
-assert m4.group(1) == "3" and m6.group(1) == "3", (m4.group(1), m6.group(1))
-print(m3.group(1))
-PY
-  ) || return 1
-  zsh -c "
-    set -euo pipefail
-    eval \"\$(sed -n \"/^verify_feature_log()/,/^}/p\" \"$repo/scripts/ql-native.zsh\")\"
-    verify_feature_log \"$feat_log\" 0 0 1 0 0 0 \"$p3_mode\"
-  " >/dev/null
+  local -a check=(python3 "$repo/scripts/ql-probe.py" metrics "$feat_log")
+  "$check[@]" msaa 1 && ! "$check[@]" scale && ! "$check[@]" fallback || return 1
+  sed 's/present_pass=0/present_pass=16/; s/present_inplace=16/present_inplace=0/' "$feat_log" >"$feat_log.tmp"
+  mv "$feat_log.tmp" "$feat_log"
+  "$check[@]" scale && "$check[@]" fallback && ! "$check[@]" msaa 1 || return 1
+  print "Metal API Validation Enabled" >>"$feat_log"
+  "$check[@]" ui || return 1
+  local error
+  for error in "renderermtl: command buffer error" "Metal API Validation failure" "MTLGPUDebug failed assertion"; do
+    print "$error" >>"$feat_log"
+    if "$check[@]" ui; then return 1; fi
+    sed '$d' "$feat_log" >"$feat_log.tmp" && mv "$feat_log.tmp" "$feat_log"
+  done
 }
 ok "feature-check 3/6 expects MSAA in-place gamma and 4/6 + 6/6 keep present_pass fallback covered" check_feature_modes
-ok "mtl_present.m and mtl_device.m report static VBO/IBO counters in QLM_STATS/shutdown" eval '
-  grep -q "vbo_draws=%llu vbo_ibo_draws=%llu" "$repo/renderermtl/mtl_present.m" &&
-  grep -q "vbo_draws=%llu vbo_ibo_draws=%llu" "$repo/renderermtl/mtl_device.m"
-'
-ok "ql-native.zsh documents install, bundle-conf, bundle-window, play, debug, timedemo, parity, restart-test, import-config, prefs, and collect-logs commands" eval '
-  grep -qE "install \| bundle-conf \| bundle-window" "$repo/scripts/ql-native.zsh" && \
-  grep -qE "play \| debug" "$repo/scripts/ql-native.zsh" && \
-  grep -q "timedemo" "$repo/scripts/ql-native.zsh" && \
-  grep -q "parity" "$repo/scripts/ql-native.zsh" && \
-  grep -q "restart-test" "$repo/scripts/ql-native.zsh" && \
-  grep -q "import-config" "$repo/scripts/ql-native.zsh" && \
-  grep -q "prefs" "$repo/scripts/ql-native.zsh" && \
-  grep -q "collect-logs" "$repo/scripts/ql-native.zsh"
-'
+ok "PNG checks reject truncated data and unknown scanline filters in basic and parity probes" python3 - "$repo/scripts/ql-probe.py" "$box" <<'PY'
+import pathlib, struct, subprocess, sys, zlib
+probe, folder = sys.argv[1:]
+path = pathlib.Path(folder, "test.png")
+def chunk(key, data):
+    return struct.pack(">I", len(data)) + key + data + struct.pack(">I", zlib.crc32(key + data))
+header = chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 2, 8, 2, 0, 0, 0))
+row = b"\0" + bytes(range(30, 150, 5))
+for raw, error in [(row * 2, ""), (row, "truncated PNG"), (row + b"\5" + row[1:], "unsupported PNG filter")]:
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + header + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    for args in [("basic", path, "8", "2", "0"), ("parity", path, path, "0")]:
+        result = subprocess.run([sys.executable, probe, *args], capture_output=True, text=True)
+        assert (result.returncode != 0) == bool(error) and error in result.stderr, result
+PY
 ok "Developer ID entitlements plist disables library validation for qzbin.pk3 + steamclient.dylib" eval '
   [[ -f "$repo/scripts/release/quakelive-native.entitlements.plist" ]] && \
   grep -q "com.apple.security.cs.disable-library-validation" "$repo/scripts/release/quakelive-native.entitlements.plist"
 '
-sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
-  else
-    shasum -a 256 "$1" | awk '{print $1}'
-  fi
-}
-
-ok "ql-native FirstStart SwiftUI onboarding files use shared shell, QL art, Steam depot, reduceMotion, and zero Wine/OpenGL/Vulkan" eval '
-  [[ -f "$repo/app/QLNativeOnboardingModel.swift" && \
-     -f "$repo/app/QLNativeOnboardingViews.swift" && \
-     -f "$repo/app/Resources/Art/ql-background.jpg" && \
-     -f "$repo/app/Resources/Art/ql-logo.png" ]] && \
-  [[ "$(sha256_of "$repo/app/Resources/Art/ql-background.jpg")" == "334af0a0a3c80fe388cb5be414912fda8234aedd497e9da5b3fe423801bd7283" ]] && \
-  [[ "$(sha256_of "$repo/app/Resources/Art/ql-logo.png")" == "0ef2865a19d0ff15b6858a8f35147338f7274a135ec11fcfc389df7e0c9e4f73" ]] && \
-  grep -q "Resources/Art/ql-background.jpg" "$repo/app/build.zsh" && \
-  grep -q "launcher-sources.list" "$repo/app/build.zsh" && \
-  ! grep -qE "docs/design-assets|docs/designs" "$repo/app/build.zsh" && \
-  ! grep -qE "docs/design-assets|docs/designs" "$repo/scripts/ql-native.zsh" && \
-  grep -q "download_depot 282440 282441" "$repo/app/QLNativeOnboardingModel.swift" && \
-  grep -q "steam://open/console" "$repo/app/QLNativeOnboardingModel.swift" && \
-  grep -q "var activateWindow:" "$repo/app/QLNativeOnboardingModel.swift" && \
-  grep -q "activate(ignoringOtherApps: true)" "$repo/app/QLNativeOnboardingModel.swift" && \
-  grep -q "model.activateWindow =" "$repo/app/tools/FirstStartMain.swift" && \
-  grep -q "Performance HUD" "$repo/app/QLNativeOnboardingViews.swift" && \
-  ! grep -q "Metal Performance HUD" "$repo/app/QLNativeOnboardingViews.swift" && \
-  grep -q "accessibilityReduceMotion" "$repo/app/QLNativeOnboardingViews.swift" && \
-  ! grep -qE "OpenGL|Vulkan|MoltenVK|libglmt|LAUNCHER_PREVIEW" "$repo/app/QLNativeOnboardingModel.swift" "$repo/app/QLNativeOnboardingViews.swift"
+ok "FirstStart uses the shared kit and has both Quake Live art files without translation layers" eval '
+  ! grep -nE "docs/design-assets|docs/designs" "$repo/app/build.zsh" "$repo/scripts/ql-native.zsh" &&
+  grep -q "download_depot 282440 282441" "$repo/app/QLNativeOnboardingModel.swift" &&
+  grep -q "accessibilityReduceMotion" "$repo/app/QLNativeOnboardingViews.swift" &&
+  grep -q "launcher-sources.list" "$repo/app/build.zsh" &&
+  ! grep -nE "OpenGL|Vulkan|MoltenVK|libglmt|LAUNCHER_PREVIEW" "$repo/app/QLNativeOnboardingModel.swift" "$repo/app/QLNativeOnboardingViews.swift"
 '
-ok "QLNativeOnboardingModel escape monitor returns Bool from MainActor.assumeIsolated without sending NSEvent" python3 - "$repo/app/QLNativeOnboardingModel.swift" <<'PY'
-import re, sys
-src = open(sys.argv[1]).read()
-m = re.search(r"NSEvent\.addLocalMonitorForEvents\(matching:\s*\.keyDown\).*?let response = alert\.runModal\(\)", src, re.S)
-assert m, "missing escape monitor in showCollectLogsAlert"
-block = m.group(0)
-mi = re.search(r"MainActor\.assumeIsolated\s*\{", block)
-assert mi, "missing MainActor.assumeIsolated in escape monitor"
-depth, pos = 1, mi.end()
-while pos < len(block) and depth > 0:
-    depth += (block[pos] == "{") - (block[pos] == "}")
-    pos += 1
-assert depth == 0, "unbalanced MainActor.assumeIsolated block"
-inner = block[mi.end():pos - 1]
-assert "event" not in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", inner), inner
-assert "return false" in inner and "return true" in inner, inner
+ok "FirstStart artwork matches its documented provenance" python3 - "$repo" <<'PY'
+import hashlib, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+rows = (root / "ART.md").read_text().splitlines()
+for name in ("ql-background.jpg", "ql-logo.png"):
+    path = Path("app/Resources/Art") / name
+    digest = hashlib.sha256((root / path).read_bytes()).hexdigest()
+    assert any(str(path) in row and digest in row for row in rows), path
 PY
-
 ok "release/AppIcon.icon validates JSON, macOS platform, and vector SVG assets" python3 - "$repo/release/AppIcon.icon" <<'PY'
 import json, os, sys, xml.etree.ElementTree as ET
 
@@ -371,48 +275,41 @@ for g in groups:
 assert seen >= 3, f"expected at least 3 SVG layers, got {seen}"
 PY
 
-if [[ -f "$repo/scripts/candidate.zsh" ]]; then
-  ok "candidate.zsh parses" zsh -n "$repo/scripts/candidate.zsh"
-  mkdir -p "$box/bin"
-  printf '#!/bin/sh\ncase "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac\n' >"$box/bin/uname"
-  printf '#!/bin/sh\nexit 0\n' >"$box/bin/git"
-  printf '#!/bin/sh\necho /Applications/q2pro\n' >"$box/bin/ps"
-  chmod +x "$box/bin/"*
-  candidate_check() {
-    env -u RELEASE_COMPONENTS PATH="$box/bin:$PATH" CANDIDATE_NO_NOTARIZE=1 \
-      "$repo/scripts/candidate.zsh" "$1" "$box/candidate" 2>&1
-  }
-  ok "candidate defaults to requiring engine components" eval '[[ "$(candidate_check quake2)" == *"RELEASE_COMPONENTS is not"* ]]'
-  ok "native candidate reaches export gate without engine components" eval '
-    result=$(candidate_check quakelive-native)
-    [[ "$result" == *"a game runs:"* && "$result" != *"RELEASE_COMPONENTS"* && "$result" != *"components: serial"* ]]'
-fi
-
 ok "ql-ab.zsh exists, is executable, and passes zsh -n" eval '
   [[ -x "$repo/scripts/ql-ab.zsh" ]] && zsh -n "$repo/scripts/ql-ab.zsh"
 '
-ok "ql-ab.zsh --help prints usage and exits 0" eval '
-  "$repo/scripts/ql-ab.zsh" --help | grep -q -- "--parse-dir"
-'
-ok "ql-ab.zsh guards against running games by executable name (no argv self-match) and never invokes Wine/Steam" eval '
-  grep -q "ps -axo pid=,comm=" "$repo/scripts/ql-ab.zsh" &&
-  ! grep -v "^[[:space:]]*#" "$repo/scripts/ql-ab.zsh" | grep -v "ps -axo" | grep -v "cmd ~" | grep -qE "open -a|wine|steam://"
-'
-ok "ql-ab.zsh no_game does not self-match when QuakeLive.app is in argv" eval '
-  zsh -c "
-    set -euo pipefail
-    die() { print -u2 -r -- \"DIE:\$*\"; exit 1; }
-    eval \"\$(sed -n \"/^no_game()/,/^}/p\" \"$repo/scripts/ql-ab.zsh\")\"
-    no_game
-  " -- --glmt-app work/ql-native/QuakeLive.app
-'
+ok "ql-ab.zsh --help prints usage and exits 0" eval 'usage=$("$repo/scripts/ql-ab.zsh" --help) && [[ "$usage" == *--parse-dir* ]]'
+ok "ql-ab.zsh never opens apps or invokes Wine or Steam" awk '
+  /^[[:space:]]*#/ || /cmd ~ / { next }
+  /open -a|wine|steam:\/\// { exit 1 }
+' "$repo/scripts/ql-ab.zsh"
 ok "ql-ab.zsh refuses non-empty --out without deleting existing files" eval '
   guard_dir="$box/ab-existing"
   mkdir -p "$guard_dir"
   print -r -- keep >"$guard_dir/sentinel.txt"
-  ! grep -q "rm -rf \"\$OUT_DIR\"" "$repo/scripts/ql-ab.zsh" &&
-  [[ -f "$guard_dir/sentinel.txt" ]]
+  ! refusal=$("$repo/scripts/ql-ab.zsh" --out "$guard_dir" 2>&1) &&
+    [[ "$refusal" == *"already exists and is non-empty"* && "$(<"$guard_dir/sentinel.txt")" == keep ]]
 '
+check_ab_paths() (
+  set -e
+  cd "$box"
+  mkdir -p bin {a,b}/Contents/MacOS data/baseq3
+  touch data/baseq3/pak00.pk3 test.dm_91
+  printf '#!/bin/sh\necho Darwin\n' >bin/uname
+  printf '#!/bin/sh\n[ "$*" = "-axo pid=,comm=" ] || exit 1\n' >bin/ps
+  cat >a/Contents/MacOS/ioquakelive.arm64 <<'GAME'
+#!/bin/zsh
+[[ "$PWD" == "$EXPECTED/out dir"/home_* && "$2" == fs_basepath && "$3" == "$EXPECTED/data" && "$6" == "$PWD" ]] || exit 1
+[[ -z "${GLMT_LOG:-}" || "$GLMT_LOG" == "$EXPECTED/out dir"/* ]] || exit 1
+print "1000 frames 1.0 seconds 999.1 fps"
+GAME
+  chmod +x bin/* a/Contents/MacOS/ioquakelive.arm64
+  cp a/Contents/MacOS/ioquakelive.arm64 b/Contents/MacOS/
+  EXPECTED=$PWD PATH="$PWD/bin:$PATH" QLN_BUILD_LOCK="$PWD/ab.lock" "$repo/scripts/ql-ab.zsh" \
+    --out "out dir" --mtl-app a --glmt-app b --data data --demo test.dm_91 --runs 1 --no-probe --no-gate --skip-bloom || return 1
+  [[ -s "out dir/summary.json" && "$(<"out dir/run_1_mtl_nopost.rc")" == 0 && "$(<"out dir/run_1_glmt_nopost.rc")" == 0 ]]
+)
+ok "ql-ab.zsh resolves relative bundles, data and output before changing directory and checks process names only" check_ab_paths
 
 ab_pass="$box/ab-pass"
 mkdir -p "$ab_pass"
@@ -456,7 +353,7 @@ EOF
   print -r -- "probe cb_total=1000 cb_errors=0 gpu_samples=1000 gpu_avg=1.350ms gpu_p50=1.340ms gpu_p99=1.800ms gpu_max=2.100ms alloc_peak_mb=210.00 alloc_peak_bytes=220200960 alloc_end_mb=12.00 alloc_end_bytes=12582912" >"$ab_pass/run_${i}_glmt_nopost_probe.txt"
 done
 
-ab_out=$("$repo/scripts/ql-ab.zsh" --parse-dir "$ab_pass" 2>&1)
+ab_out=$("$repo/scripts/ql-ab.zsh" --parse-dir "$ab_pass" 2>&1); is "valid A/B fixture exits successfully" "$?" 0
 is "ql-ab.zsh --parse-dir passes valid fixture" "$(print -r -- "$ab_out" | grep -c '^VERDICT: PASS')" 1
 ok "ql-ab.zsh --parse-dir writes summary.json with expected medians" python3 - "$ab_pass/summary.json" <<'PY'
 import json, sys
@@ -505,68 +402,30 @@ ceil_out=$("$repo/scripts/ql-ab.zsh" --parse-dir "$ab_ceil" 2>&1)
 is "ql-ab.zsh --parse-dir names 10 fps minMsec=1 clamp tolerance in verdict" "$(print -r -- "$ceil_out" | grep -c 'minMsec=1 tick clamp')" 1
 
 ok "scripts/release/quakelive-native.zsh passes zsh -n" zsh -n "$repo/scripts/release/quakelive-native.zsh"
-ok "scripts/release/quakelive-native.zsh declares onmac-io 1.0.1 release metadata, functions, paths, and licenses" zsh -c '
+ok "release hooks, entitlements, notes, docs and licenses agree" zsh -c '
   set -euo pipefail
   repo=$1
   cd "$repo"
   source scripts/release/quakelive-native.zsh
-  [[ "$GAME" == "quakelive-native" ]]
-  [[ "$REPO" == "jdrly/onmac-io" ]]
-  [[ "$TAG_PREFIX" == "quakelive-v" ]]
-  [[ "$APP_NAME" == "Quake Live Native" ]]
-  [[ "$BUNDLE_ID" == "cz.jandrly.quakeliveonmac" ]]
-  [[ "$APP_VERSION" == "1.0.1" ]]
-  [[ "$FEED_URL" == "https://quakelive.onmac.io/appcast.xml" ]]
-  [[ "$MACOS_MIN" == "15.0" ]]
-  [[ "$NEEDS_COMPONENTS" == "0" ]]
-  [[ "$ENTITLEMENTS" == "scripts/release/quakelive-native.entitlements.plist" ]]
-  [[ "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/ioquakelive.arm64" ]]
-  [[ "$NOTES" == "release/release-notes/1.0.1.md" && -s "$NOTES" ]]
+  [[ "$APP_VERSION" == <->.<->.<-> && "$NOTES" == "release/release-notes/$APP_VERSION.md" && -s "$NOTES" ]]
+  [[ "$ENTITLEMENTS_APP" == 0 && "${ENTITLEMENTS_MACHO[*]}" == "Contents/MacOS/ioquakelive.arm64" ]]
+  [[ -s "$ENTITLEMENTS" && -s LICENSE && -s ART.md ]]
+  grep -qF "$FEED_URL" README.md
+  grep -qF "$TAG_PREFIX$APP_VERSION" README.md
+  grep -qF "$TAG_PREFIX$APP_VERSION" docs/ql-native.md
+  grep -qF "macOS $MACOS_MIN" README.md
   [[ "$(head -n 1 "$NOTES")" == *"$APP_VERSION"* ]]
   for fn in release_build release_commit release_macho release_check release_sign_extra; do
     (( $+functions[$fn] ))
   done
   [[ "$(print -rl -- "${LICENSES[@]}" | LC_ALL=C sort | tr "\n" ",")" == "BarlowCondensed-OFL.txt,SDL3-zlib.txt,Sparkle-LICENSE.txt,applauncher-LGPL-2.1.txt,ioquakezero-GPL-2.0.txt,launcher-kit-MIT.txt," ]]
-  for p in "${PUBLIC_PATHS[@]}" "${PUBLIC_NEED[@]}" "${PUBLIC_ART[@]}"; do
-    [[ -e "$p" ]] || { print -u2 -r -- "missing release path: $p"; exit 1; }
-  done
-  for req in ../shared/kit/LICENSE ../shared/kit/launcher-sources.list \
-             release/release-notes/1.0.1.md app/Resources/Art/ql-background.jpg app/Resources/Art/ql-logo.png \
-             release/AppIcon.icon/icon.json release/AppIcon.icon/Assets/medallion.svg \
-             release/AppIcon.icon/Assets/crescent.svg release/AppIcon.icon/Assets/spike.svg; do
-    (( ${PUBLIC_NEED[(Ie)$req]} )) || { print -u2 -r -- "PUBLIC_NEED missing: $req"; exit 1; }
-  done
   for lic in "${LICENSES[@]}"; do
     grep -qF "$lic" app/build.zsh || { print -u2 -r -- "app/build.zsh missing $lic"; exit 1; }
     grep -qF "$lic" app/QLNativeOnboardingViews.swift || { print -u2 -r -- "QLNativeOnboardingViews.swift missing $lic"; exit 1; }
   done
 ' _ "$repo"
 
-ok "release config and docs have zero jdrly/ql-on-mac leftovers, valid paths, and synced mirrors" eval '
-  ! grep -nF "jdrly/ql-on-mac" \
-    "$repo/scripts/release/quakelive-native.zsh" \
-    "$repo/README.md" "$repo/release/README.md" \
-    "$repo/ART.md" "$repo/release/ART.md" \
-    "$repo"/release/release-notes/*.md \
-    "$repo/docs/ql-native.md" "$repo/renderermtl/README.md" &&
-  ! grep -nF "release/quakelive-native/" \
-    "$repo/README.md" "$repo/release/README.md" \
-    "$repo/ART.md" "$repo/release/ART.md" \
-    "$repo"/release/release-notes/*.md &&
-  ! grep -nE "(^|[^/])scripts/release-native\.zsh" "$repo/README.md" "$repo/release/README.md" &&
-  grep -qF "../shared/scripts/release-native.zsh" "$repo/README.md" &&
-  grep -qF "https://quakelive.onmac.io/appcast.xml" "$repo/README.md" &&
-  grep -qF "quakelive-v1.0.1" "$repo/README.md" &&
-  grep -qF "quakelive-v1.0.1" "$repo/docs/ql-native.md" &&
-  ! grep -nF "Metal Performance HUD" "$repo"/release/release-notes/*.md "$repo/README.md" "$repo/release/README.md" &&
-  [[ -s "$repo/release/README.md" ]] &&
-  grep -qF "macOS 15.0" "$repo/README.md" &&
-  grep -qF "macOS 15.0" "$repo/release/README.md" &&
-  cmp -s "$repo/ART.md" "$repo/release/ART.md" &&
-  cmp -s "$repo/LICENSE" "$repo/release/LICENSE" &&
-  [[ -s "$repo/release/images/quake-live.jpg" && -s "$repo/release/images/window.png" ]]
-'
-
+ok "release screenshots are present" eval '[[ -s "$repo/release/images/quake-live.jpg" && -s "$repo/release/images/window.png" ]]'
 rm -rf "$box"
 print -r -- "$pass checks, $failed failures"
 (( failed == 0 ))

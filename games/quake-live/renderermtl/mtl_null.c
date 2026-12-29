@@ -11,9 +11,6 @@ typedef struct {
 	uint64_t images_created;
 	uint64_t image_uploads;
 	uint64_t vbo_allocs;
-	uint64_t pipelines_found;
-	uint64_t pipelines_created;
-	uint64_t clears;
 	uint64_t bloom_calls;
 	uint64_t flare_dots;
 } mtl_null_stats_t;
@@ -51,7 +48,6 @@ static uint32_t mtl_null_alloc_pipeline( const Vk_Pipeline_Def *def ) {
 	index = vk.pipelines_count++;
 	Com_Memcpy( &s_pipelines[index], def, sizeof( *def ) );
 	vk.pipeline_create_count++;
-	s_stats.pipelines_created++;
 	return index;
 }
 
@@ -127,7 +123,7 @@ void vk_initialize( void ) {
 	Com_sprintf( vk.driverNote, sizeof( vk.driverNote ),
 		"renderermtl: null recording backend active (layer=%s, shaders=%u)\n",
 		MTLimp_GetLayer() ? "present" : "offscreen",
-		(unsigned int)mtl_shader_variant_count() );
+		(unsigned int)MTL_SHADER_VARIANT_COUNT );
 }
 
 void vk_init_descriptors( void ) {
@@ -258,7 +254,6 @@ uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboole
 	if ( !def ) {
 		return 0;
 	}
-	s_stats.pipelines_found++;
 
 	for ( index = base; index < vk.pipelines_count; index++ ) {
 		if ( memcmp( &s_pipelines[index], def, sizeof( *def ) ) == 0 ) {
@@ -299,12 +294,10 @@ void vk_create_pipelines( void ) {
 
 void vk_clear_color( const vec4_t color ) {
 	(void)color;
-	s_stats.clears++;
 }
 
 void vk_clear_depth( qboolean clear_stencil ) {
 	(void)clear_stencil;
-	s_stats.clears++;
 }
 
 void vk_window_resized( void ) {
