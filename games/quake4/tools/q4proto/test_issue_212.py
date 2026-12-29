@@ -527,7 +527,9 @@ int main() {{
             self.assertIn(f"set.{cvar_name}", game_doc["actions"], f"missing action set.{cvar_name}")
             self.assertTrue(game_nodes[ctrl_id]["control"].get("tooltip"), f"missing tooltip on {ctrl_id}")
 
-        for lang_path in sorted((src_root / "content/baseoq4/pak0/strings").glob("*_openq4.lang")):
+        languages = sorted((src_root / "content/baseoq4/pak0/strings").glob("*_openq4.lang"))
+        self.assertTrue(languages)
+        for lang_path in languages:
             text = lang_path.read_text(encoding="utf-8")
             for sid in ("#str_234262", "#str_234263", "#str_234264", "#str_234265"):
                 self.assertIn(f'"{sid}"', text, f"{sid} missing from {lang_path.name}")

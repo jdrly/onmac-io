@@ -193,7 +193,6 @@ q4m_variant_tier_t q4m_pso_key_tier(q4m_pso_key_t key);
 
 uint64_t q4m_pso_key_pack(q4m_pso_key_t key);
 q4m_pso_key_t q4m_pso_key_unpack(uint64_t packed);
-bool q4m_pso_key_equal(q4m_pso_key_t a, q4m_pso_key_t b);
 int q4m_pso_key_format(q4m_pso_key_t key, char *buf, size_t size);
 
 size_t q4m_variants_enumerate(const q4m_variant_cfg_t *cfg, q4m_variant_cb_t cb, void *ctx);

@@ -12,51 +12,7 @@ NEEDS_COMPONENTS=0
 ENTITLEMENTS=scripts/release/quake4-native.entitlements.plist
 ENTITLEMENTS_MACHO=()
 
-PUBLIC_FILES=release
-PUBLIC_OWN=(q4 q4-metal quake4 quake4-native q4native)
-PUBLIC_ART=(docs/design-assets/q4-background.jpg docs/design-assets/q4-logo.png)
-PUBLIC_GLMT=0
-PUBLIC_PATHS=(
-  .gitignore
-  .github/workflows/q4-metal.yml
-  q4mtl
-  patches/openq4
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  ../shared/applauncher/flipread.py
-  ../shared/applauncher/LICENSE
-  scripts/q4-metal.zsh
-  ../shared/scripts/common.zsh
-  scripts/check-q4m-patches.zsh
-  scripts/check-q4m-shaders.zsh
-  scripts/test-q4-native-bundle.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quake4-native.zsh
-  scripts/release/quake4-native.entitlements.plist
-  ../shared/scripts/sparkle.zsh
-  ../shared/kit
-  app
-  release
-  ../shared/scripts/check-bundle.zsh
-  ../shared/scripts/check-appcast.swift
-)
-PUBLIC_NEED=(
-  q4mtl/meson.build
-  q4mtl/q4m_pipeline.mm
-  patches/openq4/0001-meson-renderer-mtl.patch
-  ../shared/applauncher/LICENSE
-  ../shared/applauncher/applauncher.c
-  ../shared/applauncher/applauncher_handover.h
-  scripts/q4-metal.zsh
-  ../shared/scripts/common.zsh
-  ../shared/scripts/release-native.zsh
-  scripts/release/quake4-native.zsh
-  scripts/release/quake4-native.entitlements.plist
-  app/build.zsh
-  release/release-notes/$APP_VERSION.md
-  release/AppIcon.icon/icon.json
-)
-
+Q4N_ROOT="${0:A:h:h:h}"
 NOTES=release/release-notes/$APP_VERSION.md
 LICENSES=(
   README.txt
@@ -97,20 +53,31 @@ release_build() {
 
 release_commit() { sed -n 's/^commit //p' "$1/Contents/Resources/VERSION"; }
 
+Q4N_MACHOS=(
+  Frameworks/libSDL3.0.dylib
+  Frameworks/libopenal.1.dylib
+  Frameworks/renderer-mtl_arm64.dylib
+  Frameworks/game_arm64.dylib
+  MacOS/openQ4-client_arm64
+  MacOS/FirstStart
+)
+
 release_macho() {
-  local app=$1 f
-  for f in "$app/Contents/Frameworks/libSDL3.0.dylib" \
-           "$app/Contents/Frameworks/libopenal.1.dylib" \
-           "$app/Contents/Frameworks/renderer-mtl_arm64.dylib" \
-           "$app/Contents/Frameworks/game_arm64.dylib" \
-           "$app/Contents/MacOS/openQ4-client_arm64" \
-           "$app/Contents/MacOS/FirstStart"; do
-    [[ -f "$f" ]] && print -r -- "${f#$app/}"
-  done
+  print -rl -- "${(@)Q4N_MACHOS/#/Contents/}"
+}
+
+_q4n_scan() {
+  local problem=$1 pattern=$2
+  shift 2
+  if "$@" | LC_ALL=C grep -E "$pattern" >/dev/null; then
+    print -r -- "$problem"
+  elif (( pipestatus[1] != 0 || pipestatus[2] != 1 )); then
+    print -r -- "failed to scan with $*"
+  fi
 }
 
 _q4n_check_bundle_common() {
-  local app=$1 dry=${2:-0} repo_root=${ROOT:-${0:A:h:h:h}}
+  local app=$1 dry=${2:-0} repo_root=${ROOT:-$Q4N_ROOT}
   local conf="$app/Contents/Resources/launcher.conf"
   local fsconf="$app/Contents/Resources/first-start.conf"
   local plist="$app/Contents/Info.plist"
@@ -248,10 +215,7 @@ PY
   [[ -z "$bad_files" ]] || print -r -- "the bundle contains forbidden or retail files: $bad_files"
 
   if (( ! dry )); then
-    for f in MacOS/openQ4-client_arm64 MacOS/FirstStart \
-             Frameworks/renderer-mtl_arm64.dylib Frameworks/game_arm64.dylib \
-             Frameworks/libSDL3.0.dylib Frameworks/libopenal.1.dylib \
-             Resources/q4mtl.metallib Resources/Assets.car Resources/AppIcon.icns \
+    for f in "${Q4N_MACHOS[@]}" Resources/q4mtl.metallib Resources/Assets.car Resources/AppIcon.icns \
              Resources/baseoq4/mod.json \
              Resources/baseoq4/pak0.pk4 Resources/baseoq4/pak1.pk4 \
              Resources/baseoq4/pak2.pk4 Resources/baseoq4/pak3.pk4 \
@@ -265,37 +229,25 @@ PY
       if ! plutil -lint -s "$plist" 2>/dev/null; then
         print -r -- "plutil -lint failed on $plist"
       fi
-      local bin
-      local -a machos=(
-        "$app/Contents/MacOS/launch"
-        "$app/Contents/MacOS/openQ4-client_arm64"
-        "$app/Contents/MacOS/FirstStart"
-        "$app/Contents/Frameworks/renderer-mtl_arm64.dylib"
-        "$app/Contents/Frameworks/game_arm64.dylib"
-        "$app/Contents/Frameworks/libSDL3.0.dylib"
-        "$app/Contents/Frameworks/libopenal.1.dylib"
-      )
-      for bin in "${machos[@]}"; do
+      local bin links dep
+      for f in MacOS/launch "${Q4N_MACHOS[@]}"; do
+        bin="$app/Contents/$f"
         [[ -f "$bin" ]] || continue
-        if otool -L "$bin" 2>/dev/null | grep -q -i -E 'OpenGL\.framework|libGL\.|libOpenGL|libEGL|libGLES|libvulkan|MoltenVK|ANGLE|libglmt'; then
-          print -r -- "forbidden library dependency in ${bin#$app/}"
+        if ! links=$(otool -L "$bin"); then
+          print -r -- "failed to read dependencies of Contents/$f"
+        elif grep -iE 'OpenGL\.framework|libGL\.|libOpenGL|libEGL|libGLES|libvulkan|MoltenVK|ANGLE|libglmt' <<<"$links" >/dev/null; then
+          print -r -- "forbidden library dependency in Contents/$f"
         fi
-        if [[ "$bin" != */FirstStart && "$bin" != */launch ]]; then
-          if nm -u "$bin" 2>/dev/null | grep -q -E '[[:space:]]_(SDL_GL_|SDL_Vulkan_|CGL[A-Z]|NSOpenGL|gl[A-Z]|vk[A-Z]|glmt_)'; then
-            print -r -- "forbidden undefined GL/Vulkan/glmt symbol in ${bin#$app/}"
-          fi
+        if [[ "$f" == MacOS/openQ4-client_arm64 ]]; then
+          for dep in libopenal.1.dylib libSDL3.0.dylib; do
+            [[ "$links" == *"@rpath/$dep"* ]] || print -r -- "openQ4-client_arm64 does not dynamically link @rpath/$dep"
+          done
         fi
-      done
-      if [[ -f "$app/Contents/MacOS/openQ4-client_arm64" ]]; then
-        otool -L "$app/Contents/MacOS/openQ4-client_arm64" 2>/dev/null | grep -q '@rpath/libopenal.1.dylib' ||
-          print -r -- "openQ4-client_arm64 does not dynamically link @rpath/libopenal.1.dylib"
-        otool -L "$app/Contents/MacOS/openQ4-client_arm64" 2>/dev/null | grep -q '@rpath/libSDL3.0.dylib' ||
-          print -r -- "openQ4-client_arm64 does not dynamically link @rpath/libSDL3.0.dylib"
-      fi
-      for bin in "$app/Contents/MacOS/openQ4-client_arm64" "$app/Contents/Frameworks/renderer-mtl_arm64.dylib"; do
-        [[ -f "$bin" ]] || continue
-        if strings "$bin" 2>/dev/null | grep -q -E 'newLibraryWithSource|MTLCompileOptions'; then
-          print -r -- "runtime shader compilation token in ${bin#$app/}"
+        [[ "$f" == MacOS/FirstStart || "$f" == MacOS/launch ]] && continue
+        _q4n_scan "forbidden undefined GL/Vulkan/glmt symbol in Contents/$f" \
+          '(^|[[:space:]])_(SDL_GL_|SDL_Vulkan_|CGL[A-Z]|NSOpenGL|gl[A-Z]|vk[A-Z]|glmt_)' nm -u "$bin"
+        if [[ "$f" == MacOS/openQ4-client_arm64 || "$f" == Frameworks/renderer-mtl_arm64.dylib ]]; then
+          _q4n_scan "runtime shader compilation token in Contents/$f" 'newLibraryWithSource|MTLCompileOptions' strings "$bin"
         fi
       done
     fi
@@ -304,7 +256,7 @@ PY
 }
 
 release_check() {
-  local arg=${1:-} repo_root=${ROOT:-${0:A:h:h:h}}
+  local arg=${1:-} repo_root=${ROOT:-$Q4N_ROOT}
   if [[ "$arg" == "--dry" ]]; then
     local tmp issues
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/q4n-release-dry.XXXXXX")"
@@ -334,13 +286,11 @@ release_check() {
 
 if [[ "${ZSH_EVAL_CONTEXT:-}" == toplevel ]]; then
   set -euo pipefail
-  ROOT="${0:A:h:h:h}"
   cmd="${1:-}"
   shift 2>/dev/null || true
   case "$cmd" in
     release_check)
-      out="$(release_check "$@")"
-      if [[ -n "$out" ]]; then
+      if ! out="$(release_check "$@")" || [[ -n "$out" ]]; then
         print -u2 -r -- "[quake4-native] release_check FAILED:"
         print -u2 -r -- "$out"
         exit 1

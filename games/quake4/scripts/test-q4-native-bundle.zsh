@@ -569,6 +569,36 @@ ok "release_check --dry passes" zsh "$repo/scripts/release/quake4-native.zsh" re
 rel_app="$box/Quake 4 Native.app"
 ok "release bundle-dry stages complete release layout" env Q4M_BUNDLE=app Q4M_APP="$rel_app" "$here/q4-metal.zsh" bundle-dry "$rel_app"
 ok "release launcher.conf has zero build-host paths" eval '! grep -q -E "(^|[=| ])/(Users|home|private|tmp|var)/" "$rel_app/Contents/Resources/launcher.conf"'
+check_macho_scans() (
+  set -euo pipefail
+  unset ROOT
+  source "$here/release/quake4-native.zsh"
+  uname() { print Darwin; }
+  plutil() { return 0; }
+  padding() { awk 'BEGIN { for (i=0;i<50000;i++) print "ordinary_symbol" }'; }
+  otool() { print OpenGL.framework; padding; }
+  nm() { print _SDL_GL_CreateContext; padding; }
+  strings() { print MTLCompileOptions; padding; }
+  local bin="$rel_app/Contents/MacOS/openQ4-client_arm64" out
+  touch "$bin"
+  out=$(release_check "$rel_app")
+  [[ "$out" == *"forbidden library dependency in Contents/MacOS/openQ4-client_arm64"* &&
+     "$out" == *"forbidden undefined GL/Vulkan/glmt symbol"* &&
+     "$out" == *"runtime shader compilation token"* &&
+     "$out" != *"missing release notes"* ]] || return 1
+  nm() { print _glucose; }
+  otool() { print Metal.framework; }
+  strings() { print ordinary; }
+  out=$(release_check "$rel_app")
+  [[ "$out" != *"forbidden library"* && "$out" != *"forbidden undefined"* && "$out" != *"runtime shader"* ]] || return 1
+  nm() { return 1; }
+  out=$(release_check "$rel_app")
+  [[ "$out" == *"failed to scan with nm -u"* ]]
+)
+ok "release_check scans long Darwin streams and column-zero symbols" check_macho_scans
+ok "release_check reports invalid arguments" eval '
+  out=$(zsh "$here/release/quake4-native.zsh" release_check "$box/no-app" 2>&1)
+  [[ $? == 1 && "$out" == *"usage: release_check"* ]]'
 check_restage() (
   eval "$(sed -n '/^q4m_can_restage()/,/^}/p' "$here/q4-metal.zsh")"
   Q4M_BUNDLE=shared

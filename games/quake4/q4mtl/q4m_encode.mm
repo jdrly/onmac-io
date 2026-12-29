@@ -458,11 +458,12 @@ static void q4m_encode_segment( Q4MRuntime *m, id<MTLCommandBuffer> cb,
 				if ( psoKey.layout != Q4M_LAYOUT_NONE ) {
 					id<MTLBuffer> vb = nil;
 					NSUInteger vbOff = 0u;
-					if ( ( cmd.flags & Q4M_DRAW_FLAG_VB_STATIC ) != 0u
-							&& cmd.u.draw.vb_offset > 0u && cmd.u.draw.vb_offset < Q4M_MAX_STATIC_BUFS
-							&& m->staticBufs[ cmd.u.draw.vb_offset ] ) {
-						vb = m->staticBufs[ cmd.u.draw.vb_offset ];
-						vbOff = 0u;
+					if ( ( cmd.flags & Q4M_DRAW_FLAG_VB_STATIC ) != 0u ) {
+						const uint32_t handle = cmd.u.draw.vb_offset;
+						if ( handle == 0u || handle >= Q4M_MAX_STATIC_BUFS || !m->staticBufs[ handle ] ) {
+							break;
+						}
+						vb = m->staticBufs[ handle ];
 					} else if ( !q4m_resolve_dyn( m, slot, cmd.u.draw.vb_offset, &vb, &vbOff ) ) {
 						break;
 					}
@@ -530,11 +531,12 @@ static void q4m_encode_segment( Q4MRuntime *m, id<MTLCommandBuffer> cb,
 				if ( cmd.op == Q4M_CMD_DRAW_INDEXED ) {
 					id<MTLBuffer> ib = nil;
 					NSUInteger ibOff = 0u;
-					if ( ( cmd.flags & Q4M_DRAW_FLAG_IB_STATIC ) != 0u
-							&& cmd.u.draw.ib_offset > 0u && cmd.u.draw.ib_offset < Q4M_MAX_STATIC_BUFS
-							&& m->staticBufs[ cmd.u.draw.ib_offset ] ) {
-						ib = m->staticBufs[ cmd.u.draw.ib_offset ];
-						ibOff = 0u;
+					if ( ( cmd.flags & Q4M_DRAW_FLAG_IB_STATIC ) != 0u ) {
+						const uint32_t handle = cmd.u.draw.ib_offset;
+						if ( handle == 0u || handle >= Q4M_MAX_STATIC_BUFS || !m->staticBufs[ handle ] ) {
+							break;
+						}
+						ib = m->staticBufs[ handle ];
 					} else if ( !q4m_resolve_dyn( m, slot, cmd.u.draw.ib_offset, &ib, &ibOff ) ) {
 						break;
 					}

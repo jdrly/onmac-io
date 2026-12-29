@@ -1393,10 +1393,10 @@ cmd_audit() {
         fail=1
       fi
     done
-    otool -L "$mod" | grep -q '/System/Library/Frameworks/Metal.framework/' || { say "FAIL ${mod:t} missing Metal.framework"; fail=1; }
-    otool -L "$mod" | grep -q '/System/Library/Frameworks/QuartzCore.framework/' || { say "FAIL ${mod:t} missing QuartzCore.framework"; fail=1; }
-    otool -L "$client" | grep -q '@rpath/libSDL3' || { say "FAIL ${client:t} missing @rpath/libSDL3"; fail=1; }
-    otool -L "$client" | grep -q '@rpath/libopenal' || { say "FAIL ${client:t} missing @rpath/libopenal"; fail=1; }
+    otool -L "$mod" | grep '/System/Library/Frameworks/Metal.framework/' >/dev/null || { say "FAIL ${mod:t} missing Metal.framework"; fail=1; }
+    otool -L "$mod" | grep '/System/Library/Frameworks/QuartzCore.framework/' >/dev/null || { say "FAIL ${mod:t} missing QuartzCore.framework"; fail=1; }
+    otool -L "$client" | grep '@rpath/libSDL3' >/dev/null || { say "FAIL ${client:t} missing @rpath/libSDL3"; fail=1; }
+    otool -L "$client" | grep '@rpath/libopenal' >/dev/null || { say "FAIL ${client:t} missing @rpath/libopenal"; fail=1; }
     say "audit[otool -L]: $bad_libs forbidden/unexpected libraries (Metal/QuartzCore/@rpath/libSDL3/@rpath/libopenal ok)"
 
     local bad_undef=0
@@ -1559,8 +1559,8 @@ cmd_shadercheck() {
   local out
   out="$("$chk_bin" "$metallib")"
   print -r -- "$out"
-  print -r -- "$out" | grep -Eq '^q4mshadercheck: [1-9][0-9]* functions, [1-9][0-9]* pipelines, 0 failures$' \
-    || print -r -- "$out" | grep -qF 'no Metal device; verified MTLB header' \
+  grep -Eq '^q4mshadercheck: [1-9][0-9]* functions, [1-9][0-9]* pipelines, 0 failures$' <<<"$out" \
+    || grep -qF 'no Metal device; verified MTLB header' <<<"$out" \
     || die "shadercheck: missing expected '0 failures' summary line with linked pipelines"
   say "shadercheck ok (macOS metallib + reflection + PSO linking)"
 }
@@ -1639,6 +1639,16 @@ run_headless_client() {
   return 0
 }
 
+q4m_check_stats() {
+  local label=$1 lines=$2 line field
+  shift 2
+  for line in "${(@f)lines}"; do
+    for field in "$@"; do
+      [[ " $line " == *" $field=0 "* ]] || die "$label: expected $field=0 in $line"
+    done
+  done
+}
+
 cmd_smoke() {
   [[ -x "$Q4M_BUILD/openQ4-client_${Q4M_ARCH_TAG}" ]] || die "missing build; run scripts/q4-metal.zsh build first"
   [[ -f "$Q4M_FIXTURE/q4base/autoexec_q4m.cfg" && -f "$Q4M_FIXTURE/q4base/q4m_soak.cfg" && -f "$Q4M_FIXTURE/q4base/zz_q4mfixture.pk4" && -f "$Q4M_FIXTURE/q4base/pak001.pk4" ]] || cmd_fixture
@@ -1661,15 +1671,7 @@ cmd_smoke() {
     stats_lines="$(grep -E '^q4m-null: frames=' "$log" || true)"
     stats_count="$(print -r -- "$stats_lines" | grep -c '^q4m-null: frames=' || true)"
     (( stats_count >= 3 )) || die "smoke[metal]: expected >= 3 q4m-null stats lines, got $stats_count"
-    if print -r -- "$stats_lines" | grep -qv 'errors=0$'; then
-      die "smoke[metal]: non-zero errors in q4m-null stats: $stats_lines"
-    fi
-    if print -r -- "$stats_lines" | grep -qv 'unknown_format=0 '; then
-      die "smoke[metal]: non-zero unknown_format in q4m-null stats: $stats_lines"
-    fi
-    if print -r -- "$stats_lines" | grep -qv 'upload_mismatch=0 '; then
-      die "smoke[metal]: non-zero upload_mismatch in q4m-null stats: $stats_lines"
-    fi
+    q4m_check_stats "smoke[metal]" "$stats_lines" errors unknown_format upload_mismatch
     last_views2d="$(print -r -- "$stats_lines" | tail -n 1 | sed -E 's/.*views2d=([0-9]+).*/\1/')"
     (( last_views2d > 0 )) || die "smoke[metal]: expected views2d>0, got $last_views2d"
     say "smoke[metal] ok ($stats_count stats lines, views2d=$last_views2d, unknown_format=0, errors=0)"
@@ -1684,9 +1686,7 @@ cmd_smoke() {
     stats_lines="$(grep -E '^q4m: stats frames=' "$log" || true)"
     stats_count="$(print -r -- "$stats_lines" | grep -c '^q4m: stats frames=' || true)"
     (( stats_count >= 3 )) || die "smoke[metal]: expected >= 3 q4m stats lines, got $stats_count"
-    if print -r -- "$stats_lines" | grep -qv 'pso_after_frame1=0 '; then
-      die "smoke[metal]: non-zero pso_after_frame1 in stats: $stats_lines"
-    fi
+    q4m_check_stats "smoke[metal]" "$stats_lines" pso_after_frame1
     grep -Eq '^q4m: shutdown .* pso_after_frame1=0 .* presenter_threads=0$' "$log" \
       || die "smoke[metal]: missing clean shutdown line with pso_after_frame1=0 and presenter_threads=0"
     say "smoke[metal] ok (Metal offscreen, $stats_count stats lines, pso_after_frame1=0, presenter_threads=0)"
@@ -1731,18 +1731,7 @@ cmd_soak() {
     local stats_lines
     stats_lines="$(grep -E '^q4m-null: frames=' "$log" || true)"
     [[ -n "$stats_lines" ]] || die "soak: no q4m-null stats lines found"
-    if print -r -- "$stats_lines" | grep -qv 'errors=0$'; then
-      die "soak: non-zero errors in q4m-null stats"
-    fi
-    if print -r -- "$stats_lines" | grep -qv 'unknown_format=0 '; then
-      die "soak: non-zero unknown_format in q4m-null stats"
-    fi
-    if print -r -- "$stats_lines" | grep -qv 'upload_mismatch=0 '; then
-      die "soak: non-zero upload_mismatch in q4m-null stats"
-    fi
-    if print -r -- "$stats_lines" | grep -qv 'prog_skip=0 '; then
-      die "soak: non-zero prog_skip in q4m-null stats: $stats_lines"
-    fi
+    q4m_check_stats "soak" "$stats_lines" errors unknown_format upload_mismatch prog_skip
     local last_restarts last_views3d last_shadows last_shadows_zfail last_interactions last_static_hits
     local last_fog last_blend last_soft last_materials last_post_scale last_gamma_tile
     local last_copy_color last_copy_depth last_subviews last_dp last_dm
@@ -1788,15 +1777,7 @@ cmd_soak() {
     shut_lines="$(grep -E '^q4m: shutdown ' "$log" || true)"
     shut_count="$(print -r -- "$shut_lines" | grep -c '^q4m: shutdown ' || true)"
     (( shut_count >= 21 )) || die "soak: expected >= 21 shutdown lines (20 restarts + exit), got $shut_count"
-    if print -r -- "$shut_lines" | grep -qv 'presenter_threads=0$'; then
-      die "soak: leaked presenter thread detected in shutdown lines"
-    fi
-    if print -r -- "$shut_lines" | grep -qv 'pso_after_frame1=0 '; then
-      die "soak: non-zero pso_after_frame1 in shutdown lines"
-    fi
-    if print -r -- "$shut_lines" | grep -qv 'prog_skip=0 '; then
-      die "soak: non-zero prog_skip in shutdown lines"
-    fi
+    q4m_check_stats "soak" "$shut_lines" presenter_threads pso_after_frame1 prog_skip
     python3 - "$log" <<'PY'
 import re, sys
 text = open(sys.argv[1], errors="replace").read()
@@ -1852,26 +1833,13 @@ CFG
     local reload_stats
     reload_stats="$(grep -E '^q4m-null: frames=' "$reload_log" || true)"
     [[ -n "$reload_stats" ]] || die "soak[reload]: no q4m-null stats lines found"
-    if print -r -- "$reload_stats" | grep -qv 'errors=0$'; then
-      die "soak[reload]: non-zero errors in q4m-null stats"
-    fi
-    if print -r -- "$reload_stats" | grep -qv 'prog_skip=0 '; then
-      die "soak[reload]: non-zero prog_skip in q4m-null stats"
-    fi
+    q4m_check_stats "soak[reload]" "$reload_stats" errors prog_skip
   else
     local reload_shuts reload_shut_count
     reload_shuts="$(grep -E '^q4m: shutdown ' "$reload_log" || true)"
     reload_shut_count="$(print -r -- "$reload_shuts" | grep -c '^q4m: shutdown ' || true)"
     (( reload_shut_count >= 5 )) || die "soak[reload]: expected >= 5 shutdown lines, got $reload_shut_count"
-    if print -r -- "$reload_shuts" | grep -qv 'presenter_threads=0$'; then
-      die "soak[reload]: leaked presenter thread detected"
-    fi
-    if print -r -- "$reload_shuts" | grep -qv 'pso_after_frame1=0 '; then
-      die "soak[reload]: non-zero pso_after_frame1 detected"
-    fi
-    if print -r -- "$reload_shuts" | grep -qv 'prog_skip=0 '; then
-      die "soak[reload]: non-zero prog_skip detected"
-    fi
+    q4m_check_stats "soak[reload]" "$reload_shuts" presenter_threads pso_after_frame1 prog_skip
   fi
   say "soak[reload] ok (reused=$reused_count, bridge=Metal, prog_skip=0)"
 }
@@ -3649,15 +3617,7 @@ PY
     local shot_stats fb_stats shot_tile fb_cnt
     shot_stats="$(grep -E '^q4m-null: frames=' "$log" || true)"
     [[ -n "$shot_stats" ]] || die "shot[null]: no q4m-null stats lines found"
-    if print -r -- "$shot_stats" | grep -qv 'errors=0$'; then
-      die "shot[null]: non-zero errors in q4m-null stats: $shot_stats"
-    fi
-    if print -r -- "$shot_stats" | grep -qv 'prog_skip=0 '; then
-      die "shot[null]: non-zero prog_skip in q4m-null stats: $shot_stats"
-    fi
-    if print -r -- "$shot_stats" | grep -qv 'unknown_blends=0 '; then
-      die "shot[null]: non-zero unknown_blends in q4m-null stats: $shot_stats"
-    fi
+    q4m_check_stats "shot[null]" "$shot_stats" errors prog_skip unknown_blends
     local shot_pvis
     shot_pvis="$(print -r -- "$shot_stats" | awk '{ for(i=1;i<=NF;i++) if($i~/^player_vis=/) { split($i,a,"="); s+=a[2] } } END { print s+0 }')"
     (( shot_pvis > 0 )) || die "shot[null]: expected player_vis>0 in q4m-null stats, got $shot_pvis"
@@ -3666,17 +3626,13 @@ PY
 
     fb_stats="$(grep -E '^q4m-null: frames=' "$Q4M_LOGS/shot-gamma-fb.log" || true)"
     [[ -n "$fb_stats" ]] || die "shot[null]: no q4m-null stats lines found in shot-gamma-fb.log"
-    if print -r -- "$fb_stats" | grep -qv 'errors=0$'; then
-      die "shot[null]: non-zero errors in shot-gamma-fb stats: $fb_stats"
-    fi
+    q4m_check_stats "shot[null]" "$fb_stats" errors
     fb_cnt="$(print -r -- "$fb_stats" | awk '{ for(i=1;i<=NF;i++) if($i~/^gamma_fb=/) { split($i,a,"="); s+=a[2] } } END { print s+0 }')"
     (( fb_cnt > 0 )) || die "shot[null]: expected gamma_fb>0 on Q4M_INPLACE_GAMMA=0 run, got $fb_cnt"
     local msaa4_stats
     msaa4_stats="$(grep -E '^q4m-null: frames=' "$Q4M_LOGS/shot-msaa4.log" || true)"
     [[ -n "$msaa4_stats" ]] || die "shot[null]: no q4m-null stats lines found in shot-msaa4.log"
-    if print -r -- "$msaa4_stats" | grep -qv 'errors=0$'; then
-      die "shot[null]: non-zero errors in shot-msaa4 stats: $msaa4_stats"
-    fi
+    q4m_check_stats "shot[null]" "$msaa4_stats" errors
     say "shot[null]: verified $(( ${#expected_shots} + ${#expected_fb_shots} + ${#expected_msaa4_shots} )) PNG files emitted (gamma_tile=$shot_tile, gamma_fb=$fb_cnt, msaa4=3, prog_skip=0, errors=0)"
   fi
 
@@ -4571,6 +4527,8 @@ q4m_translate_cfg_stmt() {
   q4m_extract_cfg_value "$val_part"
   val="$Q4M_CFG_VAL"
 
+  local enabled=1
+  [[ "${(L)val}" == (""|0|false|off) ]] && enabled=0
   case "$cvar_low" in
     cg_simpleitems)
       n="$(q4m_clamp_int "$val" 0 5 1)"
@@ -4580,11 +4538,7 @@ q4m_translate_cfg_stmt() {
     name)
       [[ -n "$val" ]] && print -r -- "seta ui_name \"$val\"" ;;
     cg_drawgun)
-      if [[ "$val" == 0 ]]; then
-        print -r -- 'seta ui_showGun "0"'
-      else
-        print -r -- 'seta ui_showGun "1"'
-      fi ;;
+      print -r -- "seta ui_showGun \"$enabled\"" ;;
     cg_enemymodel|g_enemymodel|g_forcemodel)
       if mapped="$(q4m_map_q4max_model "$val")"; then
         print -r -- "seta g_forceModel \"$mapped\""
@@ -4598,9 +4552,9 @@ q4m_translate_cfg_stmt() {
         print -r -- "seta g_forceMarineModel \"$mapped\""
       fi ;;
     cg_forcemodel)
-      if [[ "$val" == (0|false|off|"") ]]; then
+      if (( ! enabled )); then
         print -r -- 'seta g_forceModel ""'
-      elif [[ "$val" == (1|true|on) ]]; then
+      elif [[ "${(L)val}" == (1|true|on) ]]; then
         print -r -- 'seta g_forceModel "model_player_tactical_transfer_bright"'
         print -r -- 'seta g_forceStroggModel "model_player_tactical_transfer_bright"'
         print -r -- 'seta g_forceMarineModel "model_player_marine_helmeted_bright"'
@@ -4608,7 +4562,7 @@ q4m_translate_cfg_stmt() {
         print -r -- "seta g_forceModel \"$mapped\""
       fi ;;
     cg_brightskins|g_brightskins|r_brightskins)
-      if [[ "$val" == (""|0|false|off) ]]; then
+      if (( ! enabled )); then
         print -r -- 'seta cl_player_brightskin_enemy "0"'
       elif [[ "$val" == 2 ]]; then
         print -r -- 'seta cl_player_brightskin_enemy "1"'
@@ -4633,32 +4587,16 @@ q4m_translate_cfg_stmt() {
       n="$(q4m_clamp_int "$val" 0 3 2)"
       print -r -- "seta hud_hitSound \"$n\"" ;;
     g_crosshairblink|cg_crosshairblink|cg_crosshairhitflash)
-      if [[ "$val" == (""|0|false|off) ]]; then
-        print -r -- 'seta hud_crosshairHitFlash "0"'
-      else
-        print -r -- 'seta hud_crosshairHitFlash "1"'
-      fi ;;
+      print -r -- "seta hud_crosshairHitFlash \"$enabled\"" ;;
     cg_hitmarker)
-      if [[ "$val" == (""|0|false|off) ]]; then
-        print -r -- 'seta hud_hitMarker "0"'
-      else
-        print -r -- 'seta hud_hitMarker "1"'
-      fi ;;
+      print -r -- "seta hud_hitMarker \"$enabled\"" ;;
     cg_damagenumbers)
       n="$(q4m_clamp_int "$val" 0 2 1)"
       print -r -- "seta hud_damageNumbers \"$n\"" ;;
     cg_drawspeed|ch_drawspeed|hud_speed)
-      if [[ "$val" == (""|0|false|off) ]]; then
-        print -r -- 'seta hud_showSpeed "0"'
-      else
-        print -r -- 'seta hud_showSpeed "1"'
-      fi ;;
+      print -r -- "seta hud_showSpeed \"$enabled\"" ;;
     hud_showspectimers|cg_itemtimers)
-      if [[ "$val" == (""|0|false|off) ]]; then
-        print -r -- 'seta hud_itemTimers "0"'
-      else
-        print -r -- 'seta hud_itemTimers "1"'
-      fi ;;
+      print -r -- "seta hud_itemTimers \"$enabled\"" ;;
     g_allowspectimers)
       n="$(q4m_clamp_int "$val" 0 2 2)"
       print -r -- "seta si_itemTimers \"$n\"" ;;
@@ -4673,11 +4611,7 @@ q4m_translate_cfg_stmt() {
       n="$(q4m_clamp_int "$val" 0 2 1)"
       print -r -- "seta com_showFPS \"$n\"" ;;
     cg_lagometer)
-      if [[ "$val" == (""|0|false|off) ]]; then
-        print -r -- 'seta net_clientLagOMeter "0"'
-      else
-        print -r -- 'seta net_clientLagOMeter "1"'
-      fi ;;
+      print -r -- "seta net_clientLagOMeter \"$enabled\"" ;;
     cg_autoswitch)
       n="$(q4m_clamp_int "$val" 0 2 2)"
       print -r -- "seta ui_autoSwitch \"$n\"" ;;
@@ -4933,6 +4867,7 @@ cmd_source() {
   local bundle_src_dir=""
   [[ -d "$Q4M_APP/Contents/Resources/source" ]] && bundle_src_dir="$Q4M_APP/Contents/Resources/source"
 
+  local PROBE_IS PROBE_CORE_FOUND PROBE_CORE_VALID PROBE_CORE_BYTES PROBE_LANG_OK PROBE_LANG_NAME PROBE_HAS_TEMP PROBE_MTIME PROBE_ORIGIN
   q4m_depot_state
   q4m_steam_state
   q4m_discover_config
@@ -4940,7 +4875,6 @@ cmd_source() {
   if q4m_has_data "$Q4M_CURRENT"; then
     ready=1
     data="${Q4M_CURRENT:A}"
-    local PROBE_IS PROBE_CORE_FOUND PROBE_CORE_VALID PROBE_CORE_BYTES PROBE_LANG_OK PROBE_LANG_NAME PROBE_HAS_TEMP PROBE_MTIME PROBE_ORIGIN
     q4m_probe_retail_dir "$data"
     data_lang="$PROBE_LANG_OK"
   fi
@@ -4982,7 +4916,6 @@ cmd_source() {
     folder="$tried"
   elif q4m_has_data "$Q4M_IMPORTED"; then
     folder_state=ok
-    local PROBE_IS PROBE_CORE_FOUND PROBE_CORE_VALID PROBE_CORE_BYTES PROBE_LANG_OK PROBE_LANG_NAME PROBE_HAS_TEMP PROBE_MTIME PROBE_ORIGIN
     q4m_probe_retail_dir "$Q4M_IMPORTED"
     folder_lang="$PROBE_LANG_OK"
     if (( folder_lang )); then
@@ -6907,7 +6840,7 @@ cmd_verify_mac() {
 }
 
 cmd_verify() {
-  local scope=full base=origin/quake/q4-metal dry=0 changed f
+  local scope=full base=origin/main dry=0 changed f
   local -aU scopes
   while (( $# )); do
     case "$1" in

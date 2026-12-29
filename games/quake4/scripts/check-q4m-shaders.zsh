@@ -87,6 +87,7 @@ req_files = [
     "q4mtl/shaders/q4m_common.h",
     "q4mtl/shaders/meson.build",
     "q4mtl/q4m_variants.h",
+    "q4mtl/q4m_pipeline_desc.h",
     "q4mtl/q4m_variants.cpp",
     "q4mtl/tools/q4mshadercheck.m",
 ] + [f"q4mtl/shaders/{f}" for f in expected_metal_files]
@@ -127,6 +128,37 @@ for pattern in ("q4mtl/*.[chm]", "q4mtl/*.cpp", "q4mtl/*.mm", "q4mtl/shaders/*",
 common_h = strip_comments(open(os.path.join(shdir, "q4m_common.h"), encoding="utf-8").read())
 variants_h = strip_comments(open(os.path.join(q4mtl, "q4m_variants.h"), encoding="utf-8").read())
 variants_cpp = strip_comments(open(os.path.join(q4mtl, "q4m_variants.cpp"), encoding="utf-8").read())
+buffers = open(os.path.join(q4mtl, "q4m_buffers.mm"), encoding="utf-8").read()
+ring = buffers.split("static bool q4m_alloc_dyn_ring", 1)[1].split("bool q4m_buffers_init", 1)[0]
+for field in ("dynBuf", "dynPtr", "dynCursor"):
+    check(f"ring growth publishes {field} only after all allocations succeed",
+          ring.find("m->" + field) > ring.rfind("return false;") > ring.find("newBufferWithLength:") > 0)
+
+encode = open(os.path.join(q4mtl, "q4m_encode.mm"), encoding="utf-8").read()
+for kind in ("vb", "ib"):
+    branch = encode.split(f"Q4M_DRAW_FLAG_{kind.upper()}_STATIC", 1)[1].split("q4m_resolve_dyn", 1)[0]
+    check(f"invalid static {kind} skips draw before dynamic lookup",
+          "break;" in branch and "} else if" in branch and "Q4M_MAX_STATIC_BUFS" in branch
+          and "== 0u" in branch and "!m->staticBufs" in branch)
+
+interaction = open(os.path.join(q4mtl, "q4m_interaction.cpp"), encoding="utf-8").read()
+for fn in ("Q4M_StencilShadowPass", "Q4M_CreateSingleDrawInteractions"):
+    body = interaction.split(fn + "(", 1)[1].split("\n}", 1)[0]
+    check(f"{fn} clips against the stencil clear rectangle", "Q4M_EmitLightScissor(" in body
+          and "Q4M_EmitSurfScissor(" not in body)
+check("stencil clear and light draws share the view/light intersection",
+      "s_inter.lightClip = viewDef->scissor;" in interaction
+      and "s_inter.lightClip.Intersect( vLight->scissorRect );" in interaction
+      and "Q4M_EmitStencilClearQuad( viewDef, s_inter.lightClip," in interaction
+      and "clip.Intersect( surf->scissorRect );" in interaction)
+stages = interaction.split("for ( int surfaceStageNum", 1)[1].split("switch ( surfaceStage->lighting )", 1)[0]
+flush = stages.split("Q4M_SubmitInteraction(", 1)
+for stage in ("diffuse", "specular"):
+    check(f"repeated {stage} flushes and clears both images",
+          len(flush) == 2 and f"SL_{stage.upper()} && inter.{stage}Image != NULL" in flush[0]
+          and all(f"inter.{image}Image = NULL;" in flush[1] for image in ("diffuse", "specular"))
+          and "inter.flatDiffuseParams.Zero();" in flush[1])
+
 shaders_meson = open(os.path.join(shdir, "meson.build"), encoding="utf-8").read()
 q4mtl_meson = open(os.path.join(q4mtl, "meson.build"), encoding="utf-8").read()
 
@@ -161,6 +193,11 @@ expected_fc = {
 }
 check("q4m_common.h defines Q4M_FC_0..8 matching architecture spec", fc_macros == expected_fc,
       f"got {fc_macros}")
+
+descriptor = open(os.path.join(q4mtl, "q4m_pipeline_desc.h"), encoding="utf-8").read()
+bindings = re.findall(r"atIndex:Q4M_FC_(\w+)", descriptor)
+check("shared PSO descriptor binds all function constants in index order",
+      bindings == list(expected_fc.values()), str(bindings))
 
 msl_fcs = {}
 for m in re.finditer(
@@ -268,12 +305,8 @@ check("q4m_post.metal colormap_tile_fs reads [[color(0)]] with 0 textures/sample
       bool(m_tile) and "[[color(0)]]" in m_tile.group(1)
       and "[[texture(" not in m_tile.group(1) and "[[sampler(" not in m_tile.group(1))
 
-vk_candidates = [
-    os.path.join(repo, "work/q4m/src/src/renderer/Vulkan/shaders"),
-    "/tmp/openq4-arch-inspect/src/renderer/Vulkan/shaders",
-]
-vk_shdir = next((d for d in vk_candidates if os.path.isdir(d)), None)
-if vk_shdir:
+vk_shdir = os.path.join(repo, "work/q4m/src/src/renderer/Vulkan/shaders")
+if os.path.isdir(vk_shdir):
     def glsl_sampler_sets(fname):
         gtxt = strip_comments(open(os.path.join(vk_shdir, fname), encoding="utf-8").read())
         return sorted(int(s) for s in re.findall(r"layout\s*\(\s*set\s*=\s*(\d+)\s*,\s*binding\s*=\s*0\s*\)\s+uniform\s+sampler(?:2D|Cube)", gtxt))

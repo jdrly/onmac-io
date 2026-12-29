@@ -1,45 +1,31 @@
 #!/bin/zsh
-here="${0:A:h}"; T=$(mktemp -d); n=0
-mk() { mkdir -p $T/b; rm -f $T/b/*(N) $T/st.json; printf "$1" >$T/c.cfg; printf "$2" >$T/g.cfg; }
-both() {
-  local what=$1 out; shift; (( n++ ))
-  out=$(cd $T && zsh $here/q4-config.zsh "$@" 2>/dev/null; print "exit $?")
-  out=${out//$T/ROOT}
-  out=$(print -r -- "$out" | sed 's/the start of [0-9: -]* had/the start of WHEN had/')
-  print -r -- "== $what"
-  print -r -- "$out"
-  print -r -- "config: $([[ -f $T/c.cfg ]] && cksum <$T/c.cfg || print none); kept: $(ls $T/b | sed 's/\.[0-9-]*$//' | LC_ALL=C sort | tr '\n' ' ')"
-}
-transcript() {
-C='seta r_useSMP "1"\r\nseta r_forceAmbient "0.3"\r\nSETA  Sensitivity\t"3.5"\r\nseta si_map "mp/q4dm1"\r\nseta name "J\\xe1n \\\\ x"\r\nseta ui_name "a b"\r\nseta empty ""\r\nbind "w" "_forward"\r\nseta si_map "second"\r\n'
-mk "$C" 'set si_map mp/q4dm7\nSET g_doubleVision 0\r\nseta sensitivity "2"\n set empty "x"  \n// a comment\nset novalue\n'
-for name in r_useSMP sensitivity SENSITIVITY si_map name ui_name empty missing bind; do both "get $name" get c.cfg $name; done
-both "get from no file" get none.cfg x
-both "record" record st.json c.cfg g.cfg -- -applaunch 2210 +set fs_game q4max +set r_useSMP 0 +seta R_ForceAmbient 0.5 +exec glmt.cfg +set si_map mp/a +set ui_name "a b" +spawnServer
-for s in zsh; do perl -pi -e 's/seta si_map "mp\/q4dm1"/seta si_map "mp\/q4dm7"/; s/seta r_useSMP "1"/seta r_useSMP "0"/; s/seta r_forceAmbient "0.3"/seta r_forceAmbient "0.9"/; s/Sensitivity\t"3.5"/Sensitivity\t"2"/; s/seta empty ""/seta empty "x"/' $T/c.cfg; done
-both "putback" putback st.json b
-both "putback again (no state)" putback st.json b
-both "set replaces" set c.cfg r_forceAmbient 0 b
-both "set the same again" set c.cfg r_forceAmbient 0 b
-both "set adds" set c.cfg g_new 3
-both "set keeps case of the line" set c.cfg SENSITIVITY 4.25 b
-both "set refuses a quote" set c.cfg a 'b"c'
-both "set refuses a name" set c.cfg 'a b' 1
-both "set without a config" set none.cfg a 1
-mk 'seta a "1"\nseta b "2"' 'set a 5\n'
-both "record LF" record st.json c.cfg g.cfg -- +set b 7
-for s in zsh; do perl -pi -e 's/seta a "1"/seta a "5"/; s/seta b "2"/seta b "7"/' $T/c.cfg; done
-both "putback LF, no final newline" putback st.json b
-both "set adds to a file without a final newline" set c.cfg c 9
-mk '' ''
-both "record on an empty config" record st.json c.cfg g.cfg -- +set a 1
-both "set on an empty config" set c.cfg a 1
-mk 'seta x "new"\r\nseta y "mine"\r\n' ''
-printf '{\n "config": "%s",\n "when": "2026-11-24 19:00:00",\n "items": [\n  {\n   "name": "x",\n   "set": "new",\n   "old": "old"\n  },\n  {\n   "name": "y",\n   "set": "other",\n   "old": "keep"\n  }\n ]\n}' "$T/c.cfg" >$T/st.json
-both "putback of a note the Python one wrote" putback st.json b
-}
-if [[ "${1:-}" == --print ]]; then transcript; rm -rf $T; exit 0; fi
-got=$(transcript); rm -rf $T
-if [[ "$got" == "$(<$here/test-q4-config.expected)" ]]; then print -r -- "q4-config.zsh: $(print -r -- "$got" | grep -c "^== ") cases as expected"; exit 0; fi
-diff <(print -r -- "$got") $here/test-q4-config.expected | head -30
-print -r -- "q4-config.zsh: DIFFERS from what is expected (above)"; exit 1
+set -euo pipefail
+here="${0:A:h}"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+source "$here/q4-metal.zsh" status >/dev/null
+printf '%s\r\n' 'SETA cg_drawGun "OFF"; cg_forceModel True' 'cg_brightskins FALSE' \
+  'cg_crosshairblink Off; cg_hitmarker false' 'cg_drawspeed 0; cg_itemtimers On' \
+  'cg_lagometer False; cg_fov 112' 'rate 100; com_maxfps 2000' \
+  'seta fs_game "q4max"' 'bind w "_forward; echo go"' > "$tmp/in.cfg"
+printf '%s' 'name "Marine One"' >> "$tmp/in.cfg"
+q4m_translate_cfg_file "$tmp/in.cfg" "$tmp/out.cfg" || exit 1
+diff -u - "$tmp/out.cfg" <<'CFG'
+seta ui_showGun "0"
+seta g_forceModel "model_player_tactical_transfer_bright"
+seta g_forceStroggModel "model_player_tactical_transfer_bright"
+seta g_forceMarineModel "model_player_marine_helmeted_bright"
+seta cl_player_brightskin_enemy "0"
+seta hud_crosshairHitFlash "0"
+seta hud_hitMarker "0"
+seta hud_showSpeed "0"
+seta hud_itemTimers "1"
+seta net_clientLagOMeter "0"
+seta g_fov "112"
+seta net_clientMaxRate "16000"
+seta com_maxfps "1000"
+bind w "_forward; echo go"
+seta ui_name "Marine One"
+CFG
+[[ "$Q4M_IMPORTED_MAXFPS" == 1000 ]]
+print 'q4-metal config import passed'

@@ -399,6 +399,20 @@ class TestZeroRunAndChannel(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             decode_zero_run(b"\x00", 20000)
 
+    def test_channel_commits_only_delivered_userinfo(self) -> None:
+        dec = RetailChannelDecoder("s2c")
+        info = build_server_reliable_clientinfo(2, False, 1, {"ui_name": "current"})
+        stale = build_server_reliable_clientinfo(2, False, 2, {"ui_name": "stale"})
+        dec.feed(pack_retail_channel_message(1, 1, 0, [(1, info)], b"")[0])
+        dec.feed(pack_retail_channel_message(1, 2, 0, [(1, stale), (3, stale)], b"")[0])
+        self.assertEqual(dec.user_info_cache[2]["ui_name"], "current")
+        with self.assertRaises(ProtocolError):
+            dec.feed(pack_retail_channel_message(1, 9, 0, [(2, stale), (3, b"\x02")], b"")[0])
+        self.assertEqual(dec.user_info_cache[2]["ui_name"], "current")
+        self.assertEqual(dec.reliable_last, 1)
+        self.assertEqual(dec.incoming_sequence, 2)
+        self.assertEqual(dec.feed(build_oob("x"))["command"], "x")
+
     def test_channel_fragmentation_reassembly_and_exact_boundary(self) -> None:
         decoder = RetailChannelDecoder(direction="s2c", expected_id=0x110F)
         big_snap = build_server_unreliable_snapshot(344449, 1, 100, 1100, 0, 0, bytes((i * 19 + 7) & 0xFF for i in range(3200)))

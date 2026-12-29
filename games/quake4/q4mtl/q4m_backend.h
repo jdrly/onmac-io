@@ -85,6 +85,7 @@ bool Q4M_BindTriGeometry( const srfTriangles_t *tri, uint32_t &outVbOff, uint32_
 bool Q4M_BindShadowGeometry( const srfTriangles_t *tri, uint32_t &outVbOff, uint32_t &outIbOff, uint8_t &outFlags );
 void Q4M_EmitViewport( int vpX, int vpYGL, int vpW, int vpH, int fbH, float minZ, float maxZ );
 void Q4M_EmitScissor( int xGL, int yGL, int w, int h, int fbW, int fbH );
+void Q4M_EmitRectScissor( const viewDef_t *viewDef, const idScreenRect &sr, int fbW, int fbH );
 void Q4M_EmitSurfScissor( const viewDef_t *viewDef, const drawSurf_t *drawSurf, int fbW, int fbH );
 void Q4M_EmitDepthBias( float depthBias, float slopeScale );
 void Q4M_EmitStencilClearQuad( const viewDef_t *viewDef, const idScreenRect &rect, int fbW, int fbH,

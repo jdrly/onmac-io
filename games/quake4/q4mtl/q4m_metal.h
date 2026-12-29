@@ -81,7 +81,6 @@ typedef struct {
 	BOOL                       offscreen;
 	BOOL                       debug;
 	BOOL                       depthMemoryless;
-	BOOL                       warmedUp;
 
 	MTLPixelFormat             colorFormat;
 	MTLPixelFormat             depthFormat;

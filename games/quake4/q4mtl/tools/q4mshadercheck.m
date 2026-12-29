@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "q4m_variants.h"
+#include "q4m_pipeline_desc.h"
 
 typedef struct {
 	const char *name;
@@ -67,6 +67,7 @@ typedef struct {
 	__unsafe_unretained id<MTLLibrary>                                    library;
 	__unsafe_unretained NSMutableDictionary<NSString *, id<MTLFunction>> *fn_cache;
 	bool                                                                 *exercised;
+	bool                                                                  tile_supported;
 	size_t                                                                fn_count;
 	int                                                                   pso_ok;
 	int                                                                   pso_fail;
@@ -89,261 +90,14 @@ static int find_manifest_index(const char *name) {
 	return -1;
 }
 
-static MTLFunctionConstantValues *make_fcs(q4m_pso_key_t key) {
-	MTLFunctionConstantValues *fcs = [MTLFunctionConstantValues new];
-	int  at  = (int)key.alphaTest;
-	int  vc  = (int)key.vertexColor;
-	int  tg  = (int)key.texgen;
-	bool cb  = key.cube != 0u;
-	bool amb = key.ambientLight != 0u;
-	bool par = key.parallax != 0u;
-	bool lo  = key.lowerOrigin != 0u;
-	int  hz  = (int)key.haze;
-	bool tgm = key.tileGamma != 0u;
-
-	[fcs setConstantValue:&at  type:MTLDataTypeInt  atIndex:Q4M_FC_ALPHATEST];
-	[fcs setConstantValue:&vc  type:MTLDataTypeInt  atIndex:Q4M_FC_VERTEXCOLOR];
-	[fcs setConstantValue:&tg  type:MTLDataTypeInt  atIndex:Q4M_FC_TEXGEN];
-	[fcs setConstantValue:&cb  type:MTLDataTypeBool atIndex:Q4M_FC_CUBE];
-	[fcs setConstantValue:&amb type:MTLDataTypeBool atIndex:Q4M_FC_AMBIENTLIGHT];
-	[fcs setConstantValue:&par type:MTLDataTypeBool atIndex:Q4M_FC_PARALLAX];
-	[fcs setConstantValue:&lo  type:MTLDataTypeBool atIndex:Q4M_FC_LOWERORIGIN];
-	[fcs setConstantValue:&hz  type:MTLDataTypeInt  atIndex:Q4M_FC_HAZE];
-	[fcs setConstantValue:&tgm type:MTLDataTypeBool atIndex:Q4M_FC_TILEGAMMA];
-	return fcs;
-}
-
 static id<MTLFunction> get_fn(check_ctx_t *ctx, const char *name, uint32_t fc_mask, q4m_pso_key_t key) {
-	NSString *cacheKey = fc_mask != 0u
-		? [NSString stringWithFormat:@"%s:%u:%u:%u:%u:%u:%u:%u:%u:%u",
-			name,
-			(unsigned)key.alphaTest,
-			(unsigned)key.vertexColor,
-			(unsigned)key.texgen,
-			(unsigned)key.cube,
-			(unsigned)key.ambientLight,
-			(unsigned)key.parallax,
-			(unsigned)key.lowerOrigin,
-			(unsigned)key.haze,
-			(unsigned)key.tileGamma]
-		: @(name);
-
-	id<MTLFunction> cached = ctx->fn_cache[cacheKey];
-	if (cached) {
-		return cached;
-	}
-
 	NSError *error = nil;
-	id<MTLFunction> fn = nil;
-	if (fc_mask != 0u) {
-		MTLFunctionConstantValues *fcs = make_fcs(key);
-		fn = [ctx->library newFunctionWithName:@(name) constantValues:fcs error:&error];
-	} else {
-		fn = [ctx->library newFunctionWithName:@(name)];
-	}
+	id<MTLFunction> fn = q4m_get_function(ctx->library, ctx->fn_cache, name, fc_mask, key, &error);
 	if (!fn) {
 		fprintf(stderr, "FAIL: specialize '%s': %s\n",
 			name, error ? error.localizedDescription.UTF8String : "nil");
-		return nil;
 	}
-	ctx->fn_cache[cacheKey] = fn;
 	return fn;
-}
-
-static void set_attr(MTLVertexDescriptor *vd, NSUInteger idx, MTLVertexFormat fmt,
-                     NSUInteger offset, NSUInteger buf) {
-	vd.attributes[idx].format = fmt;
-	vd.attributes[idx].offset = offset;
-	vd.attributes[idx].bufferIndex = buf;
-}
-
-static void set_layout(MTLVertexDescriptor *vd, NSUInteger buf, NSUInteger stride) {
-	vd.layouts[buf].stride = stride;
-	vd.layouts[buf].stepFunction = MTLVertexStepFunctionPerVertex;
-	vd.layouts[buf].stepRate = 1;
-}
-
-static MTLVertexDescriptor *make_vertex_desc(q4m_layout_t layout) {
-	if (layout == Q4M_LAYOUT_NONE) {
-		return nil;
-	}
-	MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
-	switch (layout) {
-	case Q4M_LAYOUT_DRAWVERT:
-		set_attr(vd, Q4M_ATTR_POSITION, MTLVertexFormatFloat3, Q4M_DRAWVERT_OFF_XYZ, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_COLOR,    MTLVertexFormatUChar4Normalized, Q4M_DRAWVERT_OFF_COLOR, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_NORMAL,   MTLVertexFormatFloat3, Q4M_DRAWVERT_OFF_NORMAL, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_TANGENT0, MTLVertexFormatFloat3, Q4M_DRAWVERT_OFF_TANGENT0, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_TANGENT1, MTLVertexFormatFloat3, Q4M_DRAWVERT_OFF_TANGENT1, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_TEXCOORD, MTLVertexFormatFloat2, Q4M_DRAWVERT_OFF_ST, Q4M_VBUF_DRAWVERT);
-		set_layout(vd, Q4M_VBUF_DRAWVERT, Q4M_DRAWVERT_STRIDE);
-		break;
-	case Q4M_LAYOUT_DRAWVERT_GUI_COLOR:
-		set_attr(vd, Q4M_ATTR_POSITION, MTLVertexFormatFloat3, Q4M_DRAWVERT_OFF_XYZ, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_COLOR,    MTLVertexFormatUChar4Normalized, 0, Q4M_VBUF_AUX);
-		set_attr(vd, Q4M_ATTR_TEXCOORD, MTLVertexFormatFloat2, Q4M_DRAWVERT_OFF_ST, Q4M_VBUF_DRAWVERT);
-		set_layout(vd, Q4M_VBUF_DRAWVERT, Q4M_DRAWVERT_STRIDE);
-		set_layout(vd, Q4M_VBUF_AUX, 4u);
-		break;
-	case Q4M_LAYOUT_DRAWVERT_SKYDIR:
-		set_attr(vd, Q4M_ATTR_POSITION, MTLVertexFormatFloat3, Q4M_DRAWVERT_OFF_XYZ, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_COLOR,    MTLVertexFormatUChar4Normalized, Q4M_DRAWVERT_OFF_COLOR, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_NORMAL,   MTLVertexFormatFloat3, 0, Q4M_VBUF_AUX);
-		set_attr(vd, Q4M_ATTR_TEXCOORD, MTLVertexFormatFloat2, Q4M_DRAWVERT_OFF_ST, Q4M_VBUF_DRAWVERT);
-		set_layout(vd, Q4M_VBUF_DRAWVERT, Q4M_DRAWVERT_STRIDE);
-		set_layout(vd, Q4M_VBUF_AUX, 12u);
-		break;
-	case Q4M_LAYOUT_SHADOW:
-		set_attr(vd, Q4M_ATTR_POSITION, MTLVertexFormatFloat4, 0, Q4M_VBUF_DRAWVERT);
-		set_layout(vd, Q4M_VBUF_DRAWVERT, Q4M_SHADOWVERT_STRIDE);
-		break;
-	case Q4M_LAYOUT_DEBUG:
-		set_attr(vd, Q4M_ATTR_POSITION, MTLVertexFormatFloat4, Q4M_DEBUGVERT_OFF_POS, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_COLOR,    MTLVertexFormatFloat4, Q4M_DEBUGVERT_OFF_COLOR, Q4M_VBUF_DRAWVERT);
-		set_attr(vd, Q4M_ATTR_TEXCOORD, MTLVertexFormatFloat2, Q4M_DEBUGVERT_OFF_ST, Q4M_VBUF_DRAWVERT);
-		set_layout(vd, Q4M_VBUF_DRAWVERT, Q4M_DEBUGVERT_STRIDE);
-		break;
-	default:
-		return nil;
-	}
-	return vd;
-}
-
-static void configure_blend(MTLRenderPipelineColorAttachmentDescriptor *att, q4m_blend_t blend) {
-	switch (blend) {
-	case Q4M_BLEND_OPAQUE:
-		att.blendingEnabled = NO;
-		break;
-	case Q4M_BLEND_ALPHA:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		break;
-	case Q4M_BLEND_ADD:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorOne;
-		att.destinationRGBBlendFactor = MTLBlendFactorOne;
-		att.sourceAlphaBlendFactor = MTLBlendFactorOne;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-		break;
-	case Q4M_BLEND_FILTER:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationRGBBlendFactor = MTLBlendFactorZero;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationAlphaBlendFactor = MTLBlendFactorZero;
-		break;
-	case Q4M_BLEND_MUL2X:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationRGBBlendFactor = MTLBlendFactorSourceColor;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationAlphaBlendFactor = MTLBlendFactorSourceColor;
-		break;
-	case Q4M_BLEND_SRC_ALPHA_ADD:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-		att.destinationRGBBlendFactor = MTLBlendFactorOne;
-		att.sourceAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-		break;
-	case Q4M_BLEND_PREMUL:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorOne;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorOne;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		break;
-	case Q4M_BLEND_ZERO_SRC_ALPHA:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorZero;
-		att.destinationRGBBlendFactor = MTLBlendFactorSourceAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorZero;
-		att.destinationAlphaBlendFactor = MTLBlendFactorSourceAlpha;
-		break;
-	case Q4M_BLEND_ALPHA_COVERAGE:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorOne;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		break;
-	case Q4M_BLEND_ONE_MINUS_DST_COLOR_ONE:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorOneMinusDestinationColor;
-		att.destinationRGBBlendFactor = MTLBlendFactorOne;
-		att.sourceAlphaBlendFactor = MTLBlendFactorOneMinusDestinationColor;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-		break;
-	case Q4M_BLEND_DST_COLOR_ONE:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationRGBBlendFactor = MTLBlendFactorOne;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-		break;
-	case Q4M_BLEND_ZERO_ONE_MINUS_SRC_COLOR:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorZero;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceColor;
-		att.sourceAlphaBlendFactor = MTLBlendFactorZero;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceColor;
-		break;
-	case Q4M_BLEND_DST_ALPHA_ONE:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.destinationRGBBlendFactor = MTLBlendFactorOne;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-		break;
-	case Q4M_BLEND_DST_ALPHA_INV_DST_ALPHA:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusDestinationAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusDestinationAlpha;
-		break;
-	case Q4M_BLEND_ZERO_ZERO:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorZero;
-		att.destinationRGBBlendFactor = MTLBlendFactorZero;
-		att.sourceAlphaBlendFactor = MTLBlendFactorZero;
-		att.destinationAlphaBlendFactor = MTLBlendFactorZero;
-		break;
-	case Q4M_BLEND_SRC_COLOR_ONE:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorSourceColor;
-		att.destinationRGBBlendFactor = MTLBlendFactorOne;
-		att.sourceAlphaBlendFactor = MTLBlendFactorSourceColor;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOne;
-		break;
-	case Q4M_BLEND_DST_ALPHA_DST_ALPHA:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.destinationRGBBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationAlpha;
-		att.destinationAlphaBlendFactor = MTLBlendFactorDestinationAlpha;
-		break;
-	case Q4M_BLEND_ONE_INV_SRC_COLOR:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorOne;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceColor;
-		att.sourceAlphaBlendFactor = MTLBlendFactorOne;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceColor;
-		break;
-	case Q4M_BLEND_DST_COLOR_ONE_MINUS_SRC_ALPHA:
-		att.blendingEnabled = YES;
-		att.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		att.sourceAlphaBlendFactor = MTLBlendFactorDestinationColor;
-		att.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-		break;
-	default:
-		att.blendingEnabled = NO;
-		break;
-	}
 }
 
 static bool check_struct_offsets(
@@ -609,6 +363,9 @@ static bool check_reflection(
 
 static void check_one_key(q4m_pso_key_t key, void *raw_ctx) {
 	check_ctx_t *ctx = (check_ctx_t *)raw_ctx;
+	if (key.fs == Q4M_FS_COLORMAP_TILE && !ctx->tile_supported) {
+		return;
+	}
 	@autoreleasepool {
 		char key_str[256];
 		q4m_pso_key_format(key, key_str, sizeof(key_str));
@@ -636,32 +393,7 @@ static void check_one_key(q4m_pso_key_t key, void *raw_ctx) {
 			}
 		}
 
-		MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
-		desc.vertexFunction = vs;
-		desc.fragmentFunction = fs;
-		desc.vertexDescriptor = make_vertex_desc((q4m_layout_t)key.layout);
-		desc.rasterSampleCount = key.samples ? key.samples : 1u;
-
-		MTLPixelFormat colorFmt = MTLPixelFormatBGRA8Unorm;
-		if (key.colorFormat == Q4M_COLOR_FMT_RGBA16F) {
-			colorFmt = MTLPixelFormatRGBA16Float;
-		} else if (key.colorFormat == Q4M_COLOR_FMT_RGBA8) {
-			colorFmt = MTLPixelFormatRGBA8Unorm;
-		}
-		desc.colorAttachments[0].pixelFormat = colorFmt;
-		MTLColorWriteMask wmask = MTLColorWriteMaskNone;
-		if (key.colorMask & 0x1u) wmask |= MTLColorWriteMaskRed;
-		if (key.colorMask & 0x2u) wmask |= MTLColorWriteMaskGreen;
-		if (key.colorMask & 0x4u) wmask |= MTLColorWriteMaskBlue;
-		if (key.colorMask & 0x8u) wmask |= MTLColorWriteMaskAlpha;
-		desc.colorAttachments[0].writeMask = wmask;
-		configure_blend(desc.colorAttachments[0], (q4m_blend_t)key.blend);
-
-		if (key.depthFormat == Q4M_DEPTH_FMT_D32S8) {
-			desc.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float_Stencil8;
-			desc.stencilAttachmentPixelFormat = MTLPixelFormatDepth32Float_Stencil8;
-		}
-
+		MTLRenderPipelineDescriptor *desc = q4m_pipeline_descriptor(key, vs, fs);
 		NSError *error = nil;
 		MTLRenderPipelineReflection *refl = nil;
 		MTLPipelineOption opts = MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo;
@@ -710,7 +442,7 @@ static int verify_manifest_and_library(check_ctx_t *ctx) {
 
 	q4m_pso_key_t zero_key;
 	memset(&zero_key, 0, sizeof(zero_key));
-	MTLFunctionConstantValues *zero_fcs = make_fcs(zero_key);
+	MTLFunctionConstantValues *zero_fcs = q4m_make_fcs(zero_key);
 	NSMutableSet<NSString *> *manifest_set = [NSMutableSet setWithCapacity:n];
 
 	for (size_t i = 0; i < n; i++) {
@@ -847,6 +579,7 @@ int main(int argc, char **argv) {
 			.library     = library,
 			.fn_cache    = fn_cache,
 			.exercised   = exercised,
+			.tile_supported = [device supportsFamily:MTLGPUFamilyApple1],
 			.fn_count    = fn_count,
 			.pso_ok      = 0,
 			.pso_fail    = 0,
@@ -864,7 +597,6 @@ int main(int argc, char **argv) {
 		}
 
 		BOOL has_msaa4 = [device supportsTextureSampleCount:4];
-		BOOL has_apple1 = [device supportsFamily:MTLGPUFamilyApple1];
 		const q4m_color_fmt_t fmts[3] = {
 			Q4M_COLOR_FMT_BGRA8,
 			Q4M_COLOR_FMT_RGBA16F,
@@ -885,14 +617,11 @@ int main(int argc, char **argv) {
 					.color_format     = fmts[fi],
 					.samples          = sample_counts[si],
 				};
-				if (!has_apple1) {
-					cfg.include_post = false;
-				}
 				q4m_variants_enumerate(&cfg, check_one_key, &ctx);
 			}
 		}
 
-		if (!has_apple1) {
+		if (!ctx.tile_supported) {
 			int idx = find_manifest_index("colormap_tile_fs");
 			if (idx >= 0) {
 				exercised[idx] = true;
@@ -918,7 +647,7 @@ int main(int argc, char **argv) {
 		printf("q4mshadercheck: device=%s msaa4=%s apple1=%s refl_checks=%d dss=%d metallib=%lu\n",
 			device.name.UTF8String,
 			has_msaa4 ? "yes" : "no",
-			has_apple1 ? "yes" : "no",
+			ctx.tile_supported ? "yes" : "no",
 			ctx.refl_checks,
 			ctx.dss_ok,
 			(unsigned long)raw.length);

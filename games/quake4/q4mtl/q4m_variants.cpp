@@ -65,35 +65,27 @@ static const q4m_shader_func_t k_q4m_shader_functions[] = {
 	{ "material_water_vs", Q4M_STAGE_VERTEX, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 
 	{ "material_al_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) | Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
-	{ "material_blur_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
+		Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
+	{ "material_blur_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 	{ "material_depth_aware_blur_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 	{ "material_depth_texture_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
 		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
 	{ "material_depth_texture2_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
 		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_displacement_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_displacement2_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_displacement_cube_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_displacement_two_stage_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_ghost_pulling_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_medlabs_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
-	{ "material_multiply_blend_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) },
+	{ "material_displacement_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
+	{ "material_displacement2_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
+	{ "material_displacement_cube_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
+	{ "material_displacement_two_stage_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
+	{ "material_ghost_pulling_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
+	{ "material_medlabs_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
+	{ "material_multiply_blend_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 	{ "material_smaa_edge_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 	{ "material_smaa_weights_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 	{ "material_smaa_blend_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL, 0u },
 	{ "material_sniper_stretch2_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) | Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
+		Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
 	{ "material_water_fs", Q4M_STAGE_FRAGMENT, "q4m_material.metal", Q4M_TIER_MATERIAL,
-		Q4M_FC_BIT(Q4M_FC_ALPHATEST) | Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
+		Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
 
 	{ "fullscreen_vs", Q4M_STAGE_VERTEX, "q4m_post.metal", Q4M_TIER_POST,
 		Q4M_FC_BIT(Q4M_FC_LOWERORIGIN) },
@@ -287,10 +279,6 @@ q4m_pso_key_t q4m_pso_key_unpack(uint64_t v) {
 	key.depthFormat  = static_cast<uint32_t>((v >> 40) & 0x01u);
 	key.samples      = static_cast<uint32_t>((v >> 41) & 0x07u);
 	return key;
-}
-
-bool q4m_pso_key_equal(q4m_pso_key_t a, q4m_pso_key_t b) {
-	return q4m_pso_key_pack(a) == q4m_pso_key_pack(b);
 }
 
 int q4m_pso_key_format(q4m_pso_key_t key, char *buf, size_t size) {

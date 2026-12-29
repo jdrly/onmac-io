@@ -357,7 +357,6 @@ static inline float q4m_linearize_depth(float depth, float zNear) {
 
 fragment float4 material_al_fs(
 	MatStOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> rtTex [[texture(0)]],
 	sampler rtSmp [[sampler(0)]],
@@ -388,17 +387,11 @@ fragment float4 material_al_fs(
 	float occlusion = smoothstep(normLightDepth - normLightRadius * 0.25f, normLightDepth + normLightRadius, sceneDepth);
 	float intensity = sprite * occlusion * 0.35f;
 	float4 color = float4(lightColor.rgb * intensity, lightColor.a * intensity);
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
 fragment float4 material_blur_fs(
 	MatStOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]])
@@ -413,11 +406,6 @@ fragment float4 material_blur_fs(
 	color += image.sample(imageSmp, uv + offset) * 0.0945946f;
 	color += image.sample(imageSmp, uv - offset) * 0.0945946f;
 	color.a = 1.0f;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
@@ -561,7 +549,6 @@ static inline float2 q4m_displacement_coord(
 
 fragment float4 material_displacement_fs(
 	MatColorOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]],
@@ -574,17 +561,11 @@ fragment float4 material_displacement_fs(
 		material.shaderParms[2].x, material.shaderParms[3].x);
 	float2 offset = dispMap.sample(dispSmp, dispTC).xy * material.shaderParms[4].x;
 	float4 color = image.sample(imageSmp, in.texCoord + offset) * in.color;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
 fragment float4 material_displacement2_fs(
 	MatColorOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]],
@@ -608,11 +589,6 @@ fragment float4 material_displacement2_fs(
 	float4 eB = effectB.sample(effectBSmp, eBTC) * material.shaderParms[8].x;
 	float mask = maskTex.sample(maskSmp, in.texCoord).r;
 	float4 color = (base + eA + eB) * mask * in.color;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
@@ -645,7 +621,6 @@ vertex DispCubeOut material_displacement_cube_vs(
 
 fragment float4 material_displacement_cube_fs(
 	DispCubeOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]],
@@ -661,17 +636,11 @@ fragment float4 material_displacement_cube_fs(
 	float4 reflected = cubeImage.sample(cubeSmp, reflVec + cubeOffset);
 	float4 straight = image.sample(imageSmp, in.texCoord + offset);
 	float4 color = float4(reflected.rgb + straight.rgb, 1.0f) * in.color;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
 fragment float4 material_displacement_two_stage_fs(
 	MatColorOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]],
@@ -692,17 +661,11 @@ fragment float4 material_displacement_two_stage_fs(
 		dispMap.sample(dispSmp, c1).xy * material.shaderParms[4].x +
 		dispMap2.sample(dispSmp2, c2).xy * material.shaderParms[9].x;
 	float4 color = image.sample(imageSmp, in.texCoord + offset) * in.color;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
 fragment float4 material_ghost_pulling_fs(
 	MatColorOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]],
@@ -716,17 +679,11 @@ fragment float4 material_ghost_pulling_fs(
 	float2 dir = dispMap.sample(dispSmp, dispTC).xy * 2.0f - float2(1.0f);
 	float distLen = max(abs(material.shaderParms[4].x), 1.0e-4f);
 	float4 color = image.sample(imageSmp, in.texCoord + dir / distLen) * in.color;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
 fragment float4 material_medlabs_fs(
 	MatStOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> depthTex [[texture(0)]],
 	sampler depthSmp [[sampler(0)]],
@@ -752,26 +709,15 @@ fragment float4 material_medlabs_fs(
 	float3 overlay = mix(blurred, approachColor.rgb, tintAmount * procVar * varMap);
 	float alpha = blurFactor * clamp(0.6f + tintAmount * 0.4f, 0.0f, 1.0f);
 	float4 color = float4(overlay, alpha);
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
 fragment float4 material_multiply_blend_fs(
 	MatColorOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	texture2d<float> image [[texture(0)]],
 	sampler imageSmp [[sampler(0)]])
 {
 	float4 color = image.sample(imageSmp, in.texCoord) * in.color.a + float4(0.5f) * (1.0f - in.color.a);
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
@@ -1044,7 +990,6 @@ vertex SniperOut material_sniper_stretch2_vs(
 
 fragment float4 material_sniper_stretch2_fs(
 	SniperOut in [[stage_in]],
-	constant Q4MDraw &draw [[buffer(2)]],
 	constant Q4MMaterialParms &material [[buffer(4)]],
 	texture2d<float> bgImage [[texture(0)]],
 	sampler bgSmp [[sampler(0)]],
@@ -1087,11 +1032,6 @@ fragment float4 material_sniper_stretch2_fs(
 
 	float blurCoverage = smoothstep(0.0f, 8.0f / 255.0f, scopeArea.r);
 	color = mix(sceneColor, color, blurCoverage);
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(color.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return color;
 }
 
@@ -1177,10 +1117,5 @@ fragment float4 material_water_fs(
 	color = mix(color, fog.rgb, clamp(fog.a * (1.0f - facing), 0.0f, 1.0f));
 
 	float4 result = float4(color, 1.0f) * draw.a;
-	if (fc_alphaTest != Q4M_AT_OFF) {
-		if (q4m_alpha_test_fails(result.a, draw.d.z, fc_alphaTest)) {
-			discard_fragment();
-		}
-	}
 	return result;
 }

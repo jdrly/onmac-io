@@ -371,7 +371,7 @@ index 9264e06..d36e3da 100644
  	if ( lastEmptyTime > realTime ) {
  		lastEmptyTime = realTime;
  	}
-@@ -2138,8 +2327,12 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2138,8 +2327,15 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  	serverChallenge = incomingChallenge;
  	serverId = incomingServerId;
  
@@ -380,9 +380,12 @@ index 9264e06..d36e3da 100644
 +	const bool serverTargetsRetailBase = retail285Mode &&
 +		( serverGameBase[ 0 ] == '\0' || !idStr::Icmp( serverGameBase, BASE_GAMEDIR ) ) &&
 +		( serverGame[ 0 ] == '\0' || !idStr::Icmp( serverGame, BASE_GAMEDIR ) );
-+	const bool otherGameDirectory = !serverTargetsRetailBase &&
-+		( idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
-+		  idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame ) );
++	if ( serverTargetsRetailBase ) {
++		serverGameBase[ 0 ] = '\0';
++		idStr::Copynz( serverGame, OPENQ4_GAMEDIR, sizeof( serverGame ) );
++	}
++	const bool otherGameDirectory = idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
++		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame );
  	// Do not follow a server into its game directory before its protocol is
  	// known. A Quake 4 1.4.x server names q4mp here, which would be refused as
  	// a missing mod and hide the real reason (CheckConnectServerProtocol). A
@@ -555,12 +558,15 @@ index 9264e06..d36e3da 100644
  			connectChallengeDeferred = false;
  			lastConnectTime = -9999;
  		}
-@@ -2479,6 +2766,20 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+@@ -2479,6 +2766,23 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
  		game_opcode = msg.ReadLong();
  	}
  	msg.ReadString( raw, sizeof( raw ) );
 +	if ( retail285Mode && clientState == CS_CONNECTING && opcode == SERVER_PRINT_MISC &&
 +		 idStr::Icmp( raw, "#str_107204" ) == 0 && AsyncClient_SameEndpoint( from, serverAddress ) ) {
++		if ( idAsyncNetwork::LANServer.GetBool() ) {
++			return;
++		}
 +		if ( retailAuthWaitStartTime < 0 ) {
 +			retailAuthWaitStartTime = clientTime;
 +			common->Printf( "retail 2.85 server %s waiting for authorization (#str_107204); continuing connect retries\n",
@@ -587,7 +593,7 @@ index 9264e06..d36e3da 100644
  		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reconnect" );
  	}
  }
-@@ -2643,9 +2948,130 @@ idAsyncClient::ProcessAuthKeyMessage
+@@ -2643,9 +2948,131 @@ idAsyncClient::ProcessAuthKeyMessage
  ==================
  */
  void idAsyncClient::ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg ) {
@@ -632,7 +638,8 @@ index 9264e06..d36e3da 100644
 +}
 +
 +void idAsyncClient::ProcessAuthRequiredMessage( const netadr_t from ) {
-+	if ( !retail285Mode || clientState != CS_CONNECTING ) {
++	if ( !retail285Mode || clientState != CS_CONNECTING || idAsyncNetwork::LANServer.GetBool() ||
++		 !AsyncClient_SameEndpoint( from, serverAddress ) ) {
 +		return;
 +	}
 +	if ( !retailAuthPending ) {
