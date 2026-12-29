@@ -72,14 +72,11 @@ enum LauncherLicenseLoader {
 
   @MainActor
   static func defaultDirectories() -> [URL] {
-    var dirs: [URL] = []
-    if let resourceURL = Bundle.main.resourceURL {
-      dirs.append(resourceURL.appendingPathComponent("Licenses"))
-      dirs.append(resourceURL.appendingPathComponent("Fonts"))
+    var roots = [Kit.resources]
+    if let bundled = Bundle.main.resourceURL, bundled.standardizedFileURL.path != Kit.resources.standardizedFileURL.path {
+      roots.append(bundled)
     }
-    dirs.append(Kit.resources.appendingPathComponent("Licenses"))
-    dirs.append(Kit.resources.appendingPathComponent("Fonts"))
-    return dirs
+    return roots.flatMap { [$0.appendingPathComponent("Licenses"), $0.appendingPathComponent("Fonts")] }
   }
 
   private static func resolveText(filenames: [String], in directories: [URL]) -> String? {

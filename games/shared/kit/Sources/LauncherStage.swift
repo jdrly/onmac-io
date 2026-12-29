@@ -605,6 +605,7 @@ private struct LauncherSourceCardView: View {
   @State private var hovered = false
 
   var body: some View {
+    let hovered = self.hovered && card.enabled
     let shape = RoundedRectangle(cornerRadius: LauncherShellMetrics.cardRadius, style: .continuous)
     Button(action: card.select) {
       VStack(spacing: 10) {
@@ -640,7 +641,7 @@ private struct LauncherSourceCardView: View {
     .buttonStyle(.plain)
     .disabled(!card.enabled)
     .opacity(card.enabled ? 1 : 0.45)
-    .onHover { hovered = $0 }
+    .onHover { self.hovered = $0 }
     .accessibilityAddTraits(card.selected ? .isSelected : [])
   }
 }
@@ -844,6 +845,7 @@ private struct LauncherStageProgressBar: View {
                   pulse = true
                 }
               }
+              .onDisappear { pulse = false }
           }
         }
       }
@@ -907,7 +909,6 @@ private struct LauncherInlinePillView: View {
       }
       .buttonStyle(.plain)
       .disabled(!pill.enabled)
-      .opacity(pill.enabled ? 1 : 0.45)
       .onHover { hovered = $0 }
       .focused(focus, equals: .stagePatchNotes)
     } else if let action = pill.action {
@@ -916,7 +917,6 @@ private struct LauncherInlinePillView: View {
       }
       .buttonStyle(.plain)
       .disabled(!pill.enabled)
-      .opacity(pill.enabled ? 1 : 0.45)
       .onHover { hovered = $0 }
     } else {
       pillContent
@@ -924,7 +924,8 @@ private struct LauncherInlinePillView: View {
   }
 
   private var pillContent: some View {
-    HStack(spacing: 8) {
+    let hovered = self.hovered && pill.enabled
+    return HStack(spacing: 8) {
       if let symbolName = pill.symbolName {
         Image(systemName: symbolName)
           .font(.system(size: 13, weight: .medium))
@@ -951,6 +952,7 @@ private struct LauncherInlinePillView: View {
       )
     )
     .contentShape(Capsule())
+    .opacity(pill.enabled ? 1 : 0.45)
   }
 }
 
@@ -1085,6 +1087,7 @@ private struct LauncherAuxiliaryCircleButtonView: View {
   @State private var hovered = false
 
   var body: some View {
+    let hovered = self.hovered && action.enabled
     Button(action: action.action) {
       Image(systemName: action.symbolName)
         .font(.system(size: 16, weight: .medium))
@@ -1104,7 +1107,7 @@ private struct LauncherAuxiliaryCircleButtonView: View {
     .buttonStyle(.plain)
     .disabled(!action.enabled)
     .opacity(action.enabled ? 1 : 0.45)
-    .onHover { hovered = $0 }
+    .onHover { self.hovered = $0 }
     .help(action.accessibilityLabel)
     .accessibilityLabel(action.accessibilityLabel)
   }
@@ -1118,6 +1121,7 @@ private struct LauncherSecondaryPillButtonView: View {
   @State private var hovered = false
 
   var body: some View {
+    let hovered = self.hovered && action.enabled
     Button(action: action.action) {
       Text(action.title)
         .font(.system(size: 14, weight: .semibold))
@@ -1140,7 +1144,7 @@ private struct LauncherSecondaryPillButtonView: View {
     .buttonStyle(.plain)
     .disabled(!action.enabled)
     .opacity(action.enabled ? 1 : 0.45)
-    .onHover { hovered = $0 }
+    .onHover { self.hovered = $0 }
   }
 }
 
@@ -1275,6 +1279,7 @@ struct LauncherSegmentedControl<ID: Hashable>: View {
       .contentShape(shape)
     }
     .buttonStyle(.plain)
+    .opacity(available || !enabled ? 1 : 0.45)
     .focusable(available && enabled)
     .onKeyPress(.space) {
       guard enabled && available else { return .ignored }

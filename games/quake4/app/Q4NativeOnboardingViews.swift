@@ -67,10 +67,10 @@ struct Q4NativeOnboardingWindow: View {
   @State private var choosing: Bool
   @State private var transientNotice: LauncherNotice?
   @State private var noticeTask: Task<Void, Never>?
-  @ObservedObject private var updates = FirstStartUpdates.state
+  @ObservedObject private var updates = LauncherUpdates.state
   private let previewReleases: LauncherReleasesModel?
   private var releases: LauncherReleasesModel {
-    previewReleases ?? .github(profile: .q4, offeredVersion: updates.offeredVersion)
+    previewReleases ?? .github(profile: .q4, offeredVersion: updates.discoveredVersion)
   }
 
   init(model: Q4NativeOnboardingModel, navigation: LauncherNavigationState? = nil,
@@ -79,6 +79,10 @@ struct Q4NativeOnboardingWindow: View {
     _navigation = StateObject(wrappedValue: navigation ?? LauncherNavigationState())
     _choosing = State(initialValue: choosing)
     previewReleases = releases
+  }
+
+  private var showUpdateOffer: Bool {
+    LauncherUpdates.hasFeed && !updates.offerDismissed && (updates.discoveredVersion != nil || updates.checking)
   }
 
   private var busy: Bool {
@@ -169,7 +173,7 @@ struct Q4NativeOnboardingWindow: View {
       return (stage, .init(primary: .busy("Importing…")))
     }
     if model.phase == .depotGuide { return guide }
-    if updates.showOffer || previewReleases?.offeredVersion != nil {
+    if showUpdateOffer || previewReleases?.offeredVersion != nil {
       let version = releases.offeredVersion
       let stage = LauncherStageState(
         status: .init(indicator: .dash, label: "Launcher update", badge: version),
@@ -178,8 +182,9 @@ struct Q4NativeOnboardingWindow: View {
         inlinePill: .init(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes)
       )
       return (stage, .init(primary: .button("Update now", icon: .init("arrow.right", placement: .trailing), enabled: !updates.checking) {
-        FirstStartUpdates.checkNow()
-      }, secondary: .init(title: "Later") { updates.offerDismissed = true }))
+        LauncherUpdates.dismissOffer()
+        LauncherUpdates.checkNow()
+      }, secondary: .init(title: "Later") { LauncherUpdates.dismissOffer() }))
     }
     if choosing { return sources }
     if let active = model.readyOn {
@@ -300,7 +305,7 @@ struct Q4NativeOnboardingWindow: View {
   }
 
   private var settings: LauncherSettingsModel {
-    let enabled = model.loaded && !updates.showOffer && !busy && model.phase == .choices
+    let enabled = model.loaded && !showUpdateOffer && !busy && model.phase == .choices
     let phase: LauncherRowActionPhase = enabled ? .idle : .disabled
     let graphics = LauncherSettingsTab(id: "graphics", title: "Graphics", symbolName: "display", sections: [
       .init(id: "display", title: "Display", rows: [
@@ -366,7 +371,7 @@ struct Q4NativeOnboardingWindow: View {
       .init(id: "updates", title: "Updates", rows: [
         .init(id: "check", title: version.map { "Quake 4 \($0)" } ?? "Quake 4",
               kind: .action(labels: .init(idle: "Check now", busy: "Checking…", disabled: "Unavailable"),
-                            phase: updates.checking ? .busy : FirstStartUpdates.hasFeed && !busy ? .idle : .disabled, onTap: FirstStartUpdates.checkNow)),
+                            phase: updates.checking ? .busy : LauncherUpdates.hasFeed && !busy ? .idle : .disabled, onTap: LauncherUpdates.checkNow)),
         .init(id: "notes", title: "Patch notes", kind: .action(labels: .init(idle: "View")) {
           navigation.openDrawer(.patchNotes)
         }),
@@ -413,8 +418,9 @@ struct Q4NativeOnboardingWindow: View {
       guard let url = dirs.map({ $0.appendingPathComponent(file) }).first(where: {
         FileManager.default.fileExists(atPath: $0.path)
       }) else { return nil }
-      if url.pathExtension == "rtf", let data = try? Data(contentsOf: url),
-         let text = NSAttributedString(rtf: data, documentAttributes: nil)?.string {
+      if url.pathExtension == "rtf" {
+        guard let data = try? Data(contentsOf: url),
+              let text = NSAttributedString(rtf: data, documentAttributes: nil)?.string else { return nil }
         return .init(id: file, title: title, subtitle: subtitle, body: text)
       }
       return LauncherLicenseLoader.loadNotices(specs: [

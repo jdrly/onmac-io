@@ -140,7 +140,7 @@ enum Q3NativeFastPath {
       return Backend.values(contents)["skip_launcher"] == "1"
     }
     let result = runScriptSync(script: script, arguments: ["prefs", "get", "skip_launcher"], environment: environment)
-    guard result.code == 0 else { return true }
+    guard result.code == 0 else { return false }
     return result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
   }
 
@@ -498,6 +498,7 @@ enum Q3NativeDrive {
     var copied: [String] = []
     var openedURLs: [String] = []
     var openedSteamCount = 0
+    var steamFailed: (@MainActor (String) -> Void)?
     var activatedCount = 0
     var steamState: Q3NativeOnboardingModel.SteamAppState = .running
     var looked = false
@@ -529,7 +530,7 @@ enum Q3NativeDrive {
     let state = DriveState()
     model.copyToClipboard = { state.copied.append($0) }
     model.openURL = { url in state.openedURLs.append(url.absoluteString); return true }
-    model.openSteamApp = { state.openedSteamCount += 1; return true }
+    model.openSteamApp = { state.openedSteamCount += 1; state.steamFailed = $0; return true }
     model.activateWindow = { state.activatedCount += 1 }
     model.probeSteamApp = { state.steamState }
 
@@ -593,6 +594,9 @@ enum Q3NativeDrive {
       model.refreshSteamApp()
       model.triggerOpenSteam()
       check("triggerOpenSteam invokes Steam launcher hook", state.openedSteamCount == 1 && model.openingSteam)
+      state.steamFailed?("Steam is damaged.")
+      check("a Steam that does not open is reported and can be tried again",
+            !model.openingSteam && (model.problem ?? "").contains("Steam is damaged."))
 
       state.steamState = .absent
       model.refreshSteamApp()
@@ -653,6 +657,7 @@ enum Q3NativeDrive {
         _ = wait(15, until: { state.looked })
         print("looked at the folder: \(model.folderState), \(model.folderMessage)")
         fflush(stdout)
+        if ProcessInfo.processInfo.environment["FIRSTSTART_BACK"] == "1" { model.cancelSourceChange() }
       }
       guard model.canPlaySelected else {
         print("not handed over: Play is not available with this folder")

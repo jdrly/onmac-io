@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+import os
 
 struct ArtPlacement {
   let file: String
@@ -145,29 +146,6 @@ extension View {
   func underTitleBar() -> some View { modifier(UnderTitleBar()) }
 }
 
-struct LauncherFooter<Trailing: View>: View {
-  let text: String
-  @ViewBuilder let trailing: () -> Trailing
-  @Environment(\.theme) private var theme
-
-  var body: some View {
-    HStack(alignment: .center, spacing: 16) {
-      Text(text)
-        .kitText(11, line: 15)
-        .foregroundStyle(theme.fg3)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      trailing()
-    }
-  }
-}
-
-extension LauncherFooter where Trailing == EmptyView {
-  init(text: String) {
-    self.init(text: text) { EmptyView() }
-  }
-}
-
 struct StageArt {
   let name: String
   let logo: ArtPlacement
@@ -221,6 +199,7 @@ private struct RenderedPicture: @unchecked Sendable {
 
 @MainActor
 enum KitPicture {
+  nonisolated private static let failed = OSAllocatedUnfairLock(initialState: false)
   nonisolated private static let encoders: DispatchGroup = {
     atexit { KitPicture.finish() }
     return DispatchGroup()
@@ -228,6 +207,9 @@ enum KitPicture {
 
   nonisolated static func finish() {
     encoders.wait()
+    guard failed.withLock({ $0 }) else { return }
+    fflush(nil)
+    _exit(1)
   }
 
   static func write<V: View>(_ view: V, background: Color, to file: URL) {
@@ -279,10 +261,10 @@ enum KitPicture {
         guard let png = picture.rep.representation(using: .png, properties: [:]) else {
           throw CocoaError(.fileWriteUnknown)
         }
-        try png.write(to: file)
+        try png.write(to: file, options: .atomic)
       } catch {
         FileHandle.standardError.write(Data("Cannot write \(file.path): \(error.localizedDescription)\n".utf8))
-        _exit(1)
+        failed.withLock { $0 = true }
       }
     }
   }

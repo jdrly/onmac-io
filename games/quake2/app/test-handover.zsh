@@ -166,6 +166,7 @@ case "\${1:-}" in
         print -r -- 1 >"$box/q2-ready"
         print -r -- depot >"$box/q2-source" ;;
       folder)
+        [[ ! -f "$box/use-fails" ]] || { print -r -- "[q2-metal] The disk is full."; exit 1; }
         [[ -f "\$3/baseq2/pak0.pak" ]] || { print -r -- "[q2-metal] missing paks"; exit 1; }
         print -r -- "\$3" >"$box/q2-folder"
         print -r -- 1 >"$box/q2-ready"
@@ -241,7 +242,7 @@ q2_reset() {
 }
 export FIRSTSTART_STABILITY_SECS=0.4 FIRSTSTART_POLL_SECS=0.1
 q2_drive() {
-  env -u Q2M_WORK FIRSTSTART_GAME=quake2-native FIRSTSTART_SCRIPT="$box/q2-script" QUAKE_KIT_RESOURCES="$resources" "$bin" --drive "$@"
+  env -u Q2M_WORK -u Q2M_LOGS QOM_LOGS="${QOM_LOGS:-$box/logs}" FIRSTSTART_GAME=quake2-native FIRSTSTART_SCRIPT="$box/q2-script" QUAKE_KIT_RESOURCES="$resources" "$bin" --drive "$@"
 }
 
 q2_reset
@@ -267,6 +268,15 @@ print -r -- 0 >"$box/q2-ready"
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/good" q2_drive folder >"$box/out3b" 2>&1 || code=$?
 ok "folder: valid folder checked, imported, and handed over" test "$code" = 0
 ok "folder: APPLAUNCHER_PLAY=1 set" grep -qx "APPLAUNCHER_PLAY=1" "$box/handed"
+
+rm -f "$box/handed"; : >"$box/q2-calls"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_BACK=1 FIRSTSTART_FOLDER="$box/empty" q2_drive folder >"$box/out3c" 2>&1 || code=$?
+ok "folder: Back after picking another folder plays the installed files without importing" eval '[[ "$code" == 0 && -e "$box/handed" ]] && ! grep -q "^use " "$box/q2-calls"'
+
+rm -f "$box/handed"; touch "$box/use-fails"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/good" q2_drive folder >"$box/out3d" 2>&1 || code=$?
+rm "$box/use-fails"
+ok "folder: a failed import says why and does not start the installed copy" eval '[[ "$code" == 3 && ! -e "$box/handed" ]] && grep -q "not handed over: The disk is full" "$box/out3d"'
 
 q2_reset
 print -r -- 0 >"$box/q2-ready"

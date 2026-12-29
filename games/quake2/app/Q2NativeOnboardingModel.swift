@@ -8,7 +8,6 @@ enum Q2NativeArt {
   static let depotCommand = "download_depot 2320 2321"
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
-  static let steamBundleID = "com.valvesoftware.steam"
   static let pak0FullSize: Int64 = 183_997_730
   static let depotDownloadBytes: Int64 = 3_957_274_288
   static let extrasOrder = ["rogue", "xatrix", "ctf"]
@@ -33,11 +32,6 @@ enum Q2NativeArt {
     default: return names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
     }
   }
-}
-
-struct Q2NativeByteProgress: Equatable, Sendable {
-  let done: Int64
-  let total: Int64
 }
 
 enum Q2NativePreset: String, CaseIterable, Sendable {
@@ -104,15 +98,15 @@ struct Q2NativeDepotSnapshot: Equatable, Sendable {
   }
 }
 
-private final class Q2NativeDepotWatcher: @unchecked Sendable {
+@MainActor
+private final class Q2NativeDepotWatcher {
   private let depotURLs: [URL]
   private let expectedPak0Size: Int64
   private let stabilitySeconds: TimeInterval
   private let onUpdate: @MainActor @Sendable (Q2NativeDepotSnapshot) -> Void
 
   private var pollTimer: Timer?
-  private var fsSources: [DispatchSourceFileSystemObject] = []
-  private var watchedPaths: Set<String> = []
+  private let watches = LauncherFolderWatches()
   private var candidateStates: [String: LauncherPackStability] = [:]
 
   init(
@@ -137,30 +131,24 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
 
   func start() {
     stop()
-    armFileSystemWatches()
     poll()
     pollTimer = Timer.scheduledTimer(withTimeInterval: LauncherWatchTiming.current.poll, repeats: true) { [weak self] _ in
-      self?.poll()
+      MainActor.assumeIsolated { self?.poll() }
     }
   }
 
   func stop() {
     pollTimer?.invalidate()
     pollTimer = nil
-    for source in fsSources {
-      source.cancel()
-    }
-    fsSources.removeAll()
-    watchedPaths.removeAll()
+    watches.stop()
     candidateStates.removeAll()
   }
 
-  deinit {
+  isolated deinit {
     stop()
   }
 
   private func armFileSystemWatches() {
-    let fm = FileManager.default
     for depotURL in depotURLs {
       var candidates: [URL] = [
         depotURL,
@@ -171,37 +159,7 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
       for extra in Q2NativeArt.extrasOrder {
         candidates.append(depotURL.appendingPathComponent(extra))
       }
-      var walk = depotURL.deletingLastPathComponent()
-      for _ in 0..<12 {
-        if fm.fileExists(atPath: walk.path) {
-          candidates.append(walk)
-          break
-        }
-        let parent = walk.deletingLastPathComponent()
-        if parent.path == walk.path { break }
-        walk = parent
-      }
-      for url in candidates {
-        let path = url.path
-        guard !watchedPaths.contains(path), fm.fileExists(atPath: path) else { continue }
-        let fd = open(path, O_EVTONLY)
-        guard fd >= 0 else { continue }
-        let source = DispatchSource.makeFileSystemObjectSource(
-          fileDescriptor: fd,
-          eventMask: [.write, .extend, .rename, .delete, .attrib],
-          queue: .main
-        )
-        source.setEventHandler { [weak self] in
-          self?.armFileSystemWatches()
-          self?.poll()
-        }
-        source.setCancelHandler {
-          close(fd)
-        }
-        source.resume()
-        fsSources.append(source)
-        watchedPaths.insert(path)
-      }
+      watches.arm(candidates, above: depotURL) { [weak self] in self?.poll() }
     }
   }
 
@@ -218,9 +176,9 @@ private final class Q2NativeDepotWatcher: @unchecked Sendable {
       }
     }
     let snapshot = best
-    let onUpdate = self.onUpdate
-    Task { @MainActor in
-      onUpdate(snapshot)
+    Task { [weak self] in
+      guard let self, self.pollTimer != nil else { return }
+      self.onUpdate(snapshot)
     }
   }
 
@@ -458,39 +416,15 @@ final class Q2NativeOnboardingModel: ObservableObject {
   var openURL: @MainActor (URL) -> Bool = { url in
     NSWorkspace.shared.open(url)
   }
-  var revealFolder: @MainActor (URL) -> Bool = { url in
-    if !FileManager.default.fileExists(atPath: url.path) {
-      try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    NSWorkspace.shared.activateFileViewerSelecting([url])
-    return true
-  }
-  var openSteamApp: @MainActor () -> Bool = {
-    if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q2NativeArt.steamBundleID) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: appURL, configuration: config)
-      return true
-    }
-    let fallback = URL(fileURLWithPath: "/Applications/Steam.app")
-    if FileManager.default.fileExists(atPath: fallback.path) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: fallback, configuration: config)
-      return true
-    }
-    if let url = URL(string: "steam://") {
-      return NSWorkspace.shared.open(url)
-    }
-    return false
-  }
+  var revealFolder: @MainActor (URL) -> Bool = LauncherSteam.reveal
+  var openSteamApp: @MainActor (@escaping @MainActor @Sendable (String) -> Void) -> Bool = LauncherSteam.open
   var probeSteamApp: @MainActor () -> SteamAppState = {
     let running = NSWorkspace.shared.runningApplications.contains { app in
-      app.bundleIdentifier == Q2NativeArt.steamBundleID ||
+      app.bundleIdentifier == LauncherSteam.bundleID ||
         app.executableURL?.lastPathComponent == "steam_osx"
     }
     if running { return .running }
-    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q2NativeArt.steamBundleID) != nil ||
+    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: LauncherSteam.bundleID) != nil ||
        FileManager.default.fileExists(atPath: "/Applications/Steam.app") ||
        FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Application Support/Steam/Steam.AppBundle") {
       return .stopped
@@ -664,11 +598,11 @@ final class Q2NativeOnboardingModel: ObservableObject {
 
   var freeState: String { status["free"] ?? "absent" }
   var freeMessage: String { status["free_message"] ?? "" }
-  var freeProgress: Q2NativeByteProgress? {
+  var freeProgress: ByteProgress? {
     guard freeState == "downloading" || busyState == "use-free" || (using && playing == .free) else { return nil }
     let done = Int64(status["free_bytes"] ?? "") ?? 0
     guard let total = Int64(status["free_total"] ?? ""), total > 0 else { return nil }
-    return Q2NativeByteProgress(done: min(done, total), total: total)
+    return ByteProgress(done: min(done, total), total: total)
   }
 
   private static func parseIDList(_ raw: String?) -> [String] {
@@ -730,10 +664,10 @@ final class Q2NativeOnboardingModel: ObservableObject {
     loaded && !isConfigBusy && !fetching && playing == nil
   }
 
-  var importProgress: Q2NativeByteProgress? {
+  var importProgress: ByteProgress? {
     guard let done = Int64(status["import_bytes"] ?? ""),
           let total = Int64(status["import_total"] ?? ""), total > 0 else { return nil }
-    return Q2NativeByteProgress(done: min(done, total), total: total)
+    return ByteProgress(done: min(done, total), total: total)
   }
 
   var playsAtOnce: Bool { readyOn == choice && !(choice == .folder && looked != nil) }
@@ -856,6 +790,9 @@ final class Q2NativeOnboardingModel: ObservableObject {
     if now != steamApp {
       steamApp = now
       if now != .absent && problem == Self.steamNotInstalledProblem {
+        problem = nil
+      }
+      if now == .running && problem?.hasPrefix("Steam could not be opened") == true {
         problem = nil
       }
     }
@@ -1133,7 +1070,6 @@ final class Q2NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["import-config", sourceDir], environment: env)
-      importingConfig = false
       let ok = (result.code == 0)
       if !ok {
         configProblem = Backend.reason(in: result.output) ?? "Config could not be imported."
@@ -1141,6 +1077,7 @@ final class Q2NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      importingConfig = false
       completion?(ok)
     }
   }
@@ -1180,7 +1117,6 @@ final class Q2NativeOnboardingModel: ObservableObject {
     }
     Task {
       let result = await Backend.run(script: script, arguments: ["import", "extras"], environment: env)
-      importingExtras = false
       let ok = (result.code == 0)
       if !ok {
         problem = Backend.reason(in: result.output) ?? "Expansion files could not be imported."
@@ -1188,6 +1124,7 @@ final class Q2NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      importingExtras = false
       completion?(ok)
     }
   }
@@ -1206,7 +1143,6 @@ final class Q2NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["remove-depot-download"], environment: env)
-      removingDepot = false
       let ok = (result.code == 0)
       if !ok {
         problem = Backend.reason(in: result.output) ?? "Steam's download could not be moved to the Trash."
@@ -1214,6 +1150,7 @@ final class Q2NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
       applyStatus(values, generation: generation)
+      removingDepot = false
       completion?(ok)
     }
   }
@@ -1237,6 +1174,15 @@ final class Q2NativeOnboardingModel: ObservableObject {
     guard playing == nil, !fetching else { return }
     choice = source
     problem = nil
+  }
+
+  func cancelSourceChange() {
+    guard playing == nil, !fetching else { return }
+    looked = nil
+    problem = nil
+    if let active = readyOn {
+      choice = active
+    }
   }
 
   func chooseFolder() {
@@ -1320,7 +1266,7 @@ final class Q2NativeOnboardingModel: ObservableObject {
   func showSteamApp() {
     guard !preview else { return }
     problem = nil
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       problem = "Steam was not found in Applications. Install Steam first."
     }
   }
@@ -1329,7 +1275,7 @@ final class Q2NativeOnboardingModel: ObservableObject {
     guard !preview else { return }
     problem = nil
     openingSteam = true
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       openingSteam = false
       problem = "Steam was not found in Applications. Install Steam first."
     }
@@ -1340,7 +1286,8 @@ final class Q2NativeOnboardingModel: ObservableObject {
     autoCloneTriggered = true
     watcher?.stop()
     watcher = nil
-    runImport(.depot, depotOverride: depotSnapshot.depotURL) { [weak self] ok in
+    let snapshot = depotSnapshot
+    runImport(.depot, depotOverride: snapshot.depotURL) { [weak self] ok in
       guard let self else { return }
       if ok {
         self.depotSnapshot = Q2NativeDepotSnapshot()
@@ -1348,10 +1295,16 @@ final class Q2NativeOnboardingModel: ObservableObject {
         self.autoCloned = true
         self.phase = .choices
         self.activateWindow()
-      } else {
+      } else if self.phase == .depotGuide {
         self.autoCloneTriggered = false
+        self.startDepotWatcher(afterFailure: snapshot)
       }
     }
+  }
+
+  private func steamFailedToOpen(_ reason: String) {
+    openingSteam = false
+    problem = "Steam could not be opened: \(reason)"
   }
 
   func cancelDepotGuide() {
@@ -1366,14 +1319,14 @@ final class Q2NativeOnboardingModel: ObservableObject {
     }
   }
 
-  private func startDepotWatcher() {
+  private func startDepotWatcher(afterFailure failed: Q2NativeDepotSnapshot? = nil) {
     watcher?.stop()
     watcher = nil
 
     let primary = Q2NativeDepotWatcher(depotURLs: depotCandidateURLs) { [weak self] snapshot in
-      guard let self, self.watcher != nil else { return }
+      guard let self else { return }
       self.depotSnapshot = snapshot
-      if snapshot.allReady && !self.autoCloneTriggered && !self.using {
+      if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.using {
         self.autoCloneTriggered = true
         self.watcher?.stop()
         self.watcher = nil
@@ -1385,8 +1338,9 @@ final class Q2NativeOnboardingModel: ObservableObject {
             self.autoCloned = true
             self.phase = .choices
             self.activateWindow()
-          } else {
+          } else if self.phase == .depotGuide {
             self.autoCloneTriggered = false
+            self.startDepotWatcher(afterFailure: snapshot)
           }
         }
       }
@@ -1408,8 +1362,9 @@ final class Q2NativeOnboardingModel: ObservableObject {
       return
     }
     playing = choice
-    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] _ in
+    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] ok in
       guard let self else { return }
+      guard ok else { self.playing = nil; return }
       self.verdictFrom = self.asked + 1
     }
   }
@@ -1434,9 +1389,8 @@ final class Q2NativeOnboardingModel: ObservableObject {
       using = false
       let ok = (result.code == 0)
       if !ok {
-        if source != .folder {
-          problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
-        }
+        problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
+        if source == .folder { looked = nil }
       }
       completion?(ok)
       refresh()
@@ -1552,8 +1506,9 @@ final class Q2NativeOnboardingModel: ObservableObject {
       debugLogging: debugLogging
     )
     _ = applauncher_play(CommandLine.unsafeArgv)
+    let reason = String(cString: strerror(errno))
     playing = nil
-    problem = "\(Q2NativeArt.name) could not be started: \(String(cString: strerror(errno)))."
+    problem = "\(Q2NativeArt.name) could not be started: \(reason)."
     start()
   }
 }

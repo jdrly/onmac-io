@@ -63,7 +63,7 @@ enum ShellRenderMain {
   }
 
   @MainActor
-  static func main() {
+  static func main() throws {
     func menuWidth(_ groups: [[String]]) -> CGFloat {
       let sections = groups.enumerated().map { index, labels in
         let options = labels.map { LauncherMenuOption(id: $0, label: $0) }
@@ -87,21 +87,17 @@ enum ShellRenderMain {
     var index = 1
     while index < arguments.count {
       let arg = arguments[index]
-      if arg == "--profile", index + 1 < arguments.count {
-        profileFilter = arguments[index + 1]
-        index += 2
-      } else if arg == "--render", index + 1 < arguments.count {
-        folderPath = arguments[index + 1]
-        index += 2
-      } else {
-        folderPath = arg
-        index += 1
+      guard arg == "--profile" || arg == "--render", index + 1 < arguments.count else {
+        FileHandle.standardError.write(Data("usage: kit-shell-render --render <folder> [--profile <key>|all]\n".utf8))
+        exit(64)
       }
+      if arg == "--profile" { profileFilter = arguments[index + 1] } else { folderPath = arguments[index + 1] }
+      index += 2
     }
 
     let folder = URL(fileURLWithPath: folderPath)
     NSApplication.shared.setActivationPolicy(.prohibited)
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
     guard Kit.registerFonts() else {
       FileHandle.standardError.write(
@@ -124,22 +120,18 @@ enum ShellRenderMain {
 
     var rendered = 0
     for profile in profiles {
-      let entries = profile.key == "q1" || profileFilter != "all"
-        ? LauncherFixtures.renderCatalog(for: profile)
-        : [
-          (name: "shell-\(profile.key)-ready", view: LauncherFixtures.makeRenderView(profile: profile, screen: .ready)),
-          (name: "shell-\(profile.key)-social", view: LauncherFixtures.makeRenderView(profile: profile, screen: .social)),
-        ]
-      for entry in entries {
+      let screens = profile.key == "q1" || profileFilter != "all" ? LauncherFixtures.catalog : [.ready, .social]
+      for screen in screens {
         KitPicture.write(
-          entry.view,
+          LauncherFixtures.makeRenderView(profile: profile, screen: screen),
           background: profile.palette.base,
-          to: folder.appendingPathComponent("\(entry.name).png")
+          to: folder.appendingPathComponent("shell-\(profile.key)-\(screen.rawValue).png")
         )
         rendered += 1
       }
     }
 
+    KitPicture.finish()
     print("rendered \(rendered) launcher shell screens into \(folder.path)")
   }
 }

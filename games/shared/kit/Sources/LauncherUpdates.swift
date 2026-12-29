@@ -1,8 +1,9 @@
 import AppKit
 import Combine
 import Sparkle
+import os
 
-final class FirstStartUpdateEvents: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
+final class LauncherUpdateEvents: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
   var found: @Sendable (String) -> Void = { _ in }
   var notFound: @Sendable () -> Void = {}
   var finished: @Sendable (Error?) -> Void = { _ in }
@@ -40,15 +41,15 @@ final class FirstStartUpdateEvents: NSObject, SPUUpdaterDelegate, @unchecked Sen
 }
 
 @MainActor
-final class FirstStartUpdateState: ObservableObject {
+final class LauncherUpdateState: ObservableObject {
   @Published fileprivate(set) var discoveredVersion: String?
   @Published fileprivate(set) var checking = false
   @Published var offerDismissed = false
 }
 
 @MainActor
-enum FirstStartUpdates {
-  static let state = FirstStartUpdateState()
+enum LauncherUpdates {
+  static let state = LauncherUpdateState()
 
   static var hasFeed: Bool {
     let info = Bundle.main
@@ -84,6 +85,13 @@ enum FirstStartUpdates {
     state.offerDismissed = true
   }
 
+  static var answerLimit: Int {
+    let longest = 12
+    guard let value = ProcessInfo.processInfo.environment["QOM_UPDATE_TIMEOUT"].flatMap({ Int($0) }),
+          (1...longest).contains(value) else { return longest }
+    return value
+  }
+
   private nonisolated static func end(_ code: Int32, _ line: String) -> Never {
     print(line)
     exit(code)
@@ -92,33 +100,47 @@ enum FirstStartUpdates {
   static func check() -> Never {
     NSApplication.shared.setActivationPolicy(.prohibited)
     guard hasFeed else { end(2, "no feed: this build has no SUFeedURL and SUPublicEDKey") }
-    guard let marker = Self.marker else { end(2, "no marker: QOM_UPDATE_AVAILABLE is not set (the launcher's env line)") }
+    guard let marker = Self.marker else {
+      end(2, "no marker: QOM_UPDATE_AVAILABLE is not set (the launcher's env line)")
+    }
 
-    let events = FirstStartUpdateEvents()
+    let events = LauncherUpdateEvents()
     let missing = events.missing
     guard missing.isEmpty else { end(4, "internal: Sparkle would never call \(missing.joined(separator: ", "))") }
 
-    let limit = DispatchSource.makeTimerSource(queue: .global(qos: .background))
-    limit.schedule(deadline: .now() + 12)
+    let ended = OSAllocatedUnfairLock(initialState: false)
+    let claim: @Sendable () -> Bool = {
+      ended.withLock { taken in
+        defer { taken = true }
+        return !taken
+      }
+    }
+    let seconds = answerLimit
+    let limit = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+    limit.schedule(deadline: .now() + .seconds(seconds))
     limit.setEventHandler { @Sendable in
-      Self.end(1, "failed: no answer from the feed in 12 seconds")
+      guard claim() else { return }
+      Self.end(1, "failed: no answer from the feed in \(seconds) seconds")
     }
     limit.resume()
 
     events.found = { version in
+      guard claim() else { return }
       do {
         try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
         try (version + "\n").write(to: marker, atomically: true, encoding: .utf8)
-        Self.end(0, "update \(version)")
       } catch {
         Self.end(1, "failed: update \(version), and the marker could not be written: \(error.localizedDescription)")
       }
+      Self.end(0, "update \(version)")
     }
     events.notFound = {
+      guard claim() else { return }
       try? FileManager.default.removeItem(at: marker)
       Self.end(0, "none")
     }
     events.finished = { error in
+      guard claim() else { return }
       Self.end(1, "failed: \(error?.localizedDescription ?? "the check ended without an answer")")
     }
 
@@ -130,8 +152,7 @@ enum FirstStartUpdates {
 
   private static var kept: [Any] = []
   private static var controller: SPUStandardUpdaterController?
-  private static let events = FirstStartUpdateEvents()
-  private static var silentProbeActive = false
+  private static let events = LauncherUpdateEvents()
 
   private static func started() -> SPUStandardUpdaterController? {
     guard hasFeed else { return nil }
@@ -145,47 +166,36 @@ enum FirstStartUpdates {
     if let version = readMarkerVersion() {
       state.discoveredVersion = version
     }
-    guard broughtForAnUpdate, availableVersion == nil, !silentProbeActive, let controller = started() else {
-      return
-    }
-    silentProbeActive = true
+    guard broughtForAnUpdate, availableVersion == nil, !state.checking, let controller = started() else { return }
     state.checking = true
     events.reset()
     events.found = { version in
       Task { @MainActor in
-        guard FirstStartUpdates.silentProbeActive else { return }
-        FirstStartUpdates.silentProbeActive = false
-        FirstStartUpdates.state.checking = false
-        FirstStartUpdates.state.discoveredVersion = version
+        state.discoveredVersion = version
+        state.checking = false
       }
     }
     events.notFound = {
       Task { @MainActor in
-        guard FirstStartUpdates.silentProbeActive else { return }
-        FirstStartUpdates.silentProbeActive = false
-        FirstStartUpdates.state.checking = false
-        if FirstStartUpdates.readMarkerVersion() == nil {
-          FirstStartUpdates.state.discoveredVersion = nil
-          FirstStartUpdates.state.offerDismissed = true
+        if let version = readMarkerVersion() {
+          state.discoveredVersion = version
+        } else {
+          state.offerDismissed = true
         }
+        state.checking = false
       }
     }
     events.finished = { _ in
-      Task { @MainActor in
-        guard FirstStartUpdates.silentProbeActive else { return }
-        FirstStartUpdates.silentProbeActive = false
-        FirstStartUpdates.state.checking = false
-      }
+      Task { @MainActor in state.checking = false }
     }
     controller.updater.checkForUpdateInformation()
   }
 
   static func checkNow() {
-    silentProbeActive = false
-    state.checking = false
+    guard !state.checking, let controller = started() else { return }
     events.found = { _ in }
     events.notFound = {}
     events.finished = { _ in }
-    started()?.checkForUpdates(nil)
+    controller.checkForUpdates(nil)
   }
 }

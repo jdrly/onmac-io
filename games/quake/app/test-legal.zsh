@@ -16,6 +16,7 @@ check() {
   local name=$1 file
   local -a expected=("${(@)engines/#/engine }" "${(@)notices/#/notice text of }") pictures
   rm -rf "$box/Resources/Licenses"
+  rm -f "$out/$name"/*.png(N)
   mkdir "$box/Resources/Licenses"
   for file in $notices; do print -r -- "text of $file" >"$box/Resources/Licenses/$file"; done
   "$bin" --render-legal "$out/$name" >"$box/shown"

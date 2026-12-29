@@ -17,11 +17,11 @@ mac_only() { [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || die "thi
 
 wait_within() {
   local limit=$1 pid=$2 watchdog rc=0
-  ( zmodload zsh/zselect; zselect -t $((limit * 100)) || true; kill -9 "$pid" ) </dev/null >/dev/null 2>&1 &
+  ( if zmodload zsh/zselect; then zselect -t $((limit * 100)) || true; else sleep "$limit"; fi; trap "" TERM; kill -9 "$pid" ) </dev/null >/dev/null 2>&1 &
   watchdog=$!
   wait "$pid" || rc=$?
   kill "$watchdog" 2>/dev/null || true
-  ! wait "$watchdog" 2>/dev/null || return 124
+  if wait "$watchdog" 2>/dev/null && (( rc == 137 )); then return 124; fi
   return $rc
 }
 

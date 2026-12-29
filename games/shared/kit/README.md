@@ -13,8 +13,7 @@ Shared Swift 6 / SwiftUI launcher kit targeting Apple Silicon macOS 15.0+, compi
 | `Sources/Rows.swift` | Panel and row layouts for settings, steps, choices, disclosures, and updates. |
 | `Sources/Window.swift` | `LauncherWindow`, `GameStage`, and headless PNG rendering support. |
 | `Sources/Backend.swift` | Process helpers and async `BackendRunner` with process-group cancellation. |
-| `Sources/AppPlace.swift` | Launch location checks (translocated, disk image, temporary folder). |
-| `Sources/SteamGame.swift`, `Sources/PlatformGame.swift`, `Sources/OldInstall.swift` | Shared Steam depot/install state helpers and legacy install migration gate. |
+| `Sources/AppPlace.swift` | Launch location checks (translocated, disk image, temporary folder) for standalone launchers. |
 | `Sources/LauncherProfile.swift` | Profile, sRGB palette, artwork, link types, and 1100x700 shell metrics. |
 | `Sources/QuakeProfiles.swift` | Quake presets (`q1`, `q2`, `q3`, `ql`, `q4`) and pack verification state. |
 | `Sources/LauncherShell.swift` | Shared 1100x700 dark-only SwiftUI shell, full-bleed artwork scrims, navigation state, Escape focus restoration, modals, notices, and preview-only Prototype Director. |
@@ -24,13 +23,17 @@ Shared Swift 6 / SwiftUI launcher kit targeting Apple Silicon macOS 15.0+, compi
 | `Sources/LauncherCommunity.swift` | Community drawer rendering per-game Discord and website links. |
 | `Sources/LauncherLegal.swift` | Legal drawer, nested License reader, and bundle `Licenses/` loader. |
 | `Sources/LauncherReleases.swift`, `Sources/LauncherReleaseClient.swift` | Patch notes drawer, Markdown block parser, and cached read-only GitHub Releases client. |
+| `Sources/LauncherUpdates.swift` | Sparkle updater shared by all five game apps: the `--check-updates` probe, the update marker and the update offer. Needs Sparkle, so it is not in the standalone kit. |
+| `Sources/LauncherSteam.swift` | Opens Steam and Finder folders, watches download folders and holds byte progress for the game apps. Not in the standalone kit. |
 | `Sources/Gallery.swift` | Component gallery view for visual verification. |
 | `Lifecycle/LauncherSession.swift` | Swift wrapper for launcher/game session handoff. |
 | `launcher-sources.list` | Ordered list of shipping `Launcher*.swift` files included by per-game `app/build.zsh` scripts. |
+| `standalone-base-sources.list` | Base files that a standalone launcher compiles before `launcher-sources.list`. |
 | `tools/` | Standalone Swift 6 harnesses for preview rendering, cancellation, release history, and session tests (`-D LAUNCHER_PREVIEW` where applicable). |
 | `Resources/Fonts/` | Bundled `BarlowCondensed-Bold.ttf` display font and SIL OFL 1.1 license. |
 | `scripts/tokens.py` | Generates and verifies `Sources/Tokens.swift` from `tokens.json`. |
-| `render.zsh`, `test-cancel.zsh`, `test-releases.zsh` | macOS Swift 6 warnings-as-errors build, render, cancellation, and release drawer tests. |
+| `scripts/pack-kit.zsh` | Builds and checks the standalone kit archive. |
+| `render.zsh`, `test-cancel.zsh`, `test-backend-runner.zsh`, `test-releases.zsh` | macOS Swift 6 warnings-as-errors build, render, cancellation, process runner, and release drawer tests. |
 
 ## Standalone launchers
 

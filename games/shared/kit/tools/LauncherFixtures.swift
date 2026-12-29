@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
+enum LauncherFixtureScreen: String, Sendable {
   case welcome = "welcome"
   case steamSetup = "steam-setup"
   case folderChoose = "folder-choose"
@@ -10,7 +10,6 @@ enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
   case downloading = "downloading-wrapped"
   case importing = "importing"
   case ready = "ready"
-  case sharewareReady = "shareware-ready"
   case playing = "playing"
   case updateAvailable = "update-available"
   case fpsMenu = "fps-menu"
@@ -31,8 +30,6 @@ enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
   case patchNotesError = "patch-notes-error"
   case director = "director"
 
-  var id: String { rawValue }
-
   var shortTitle: String {
     switch self {
     case .welcome: return "Welcome"
@@ -44,7 +41,6 @@ enum LauncherFixtureScreen: String, CaseIterable, Identifiable, Sendable {
     case .downloading: return "Downloading"
     case .importing: return "Installing"
     case .ready: return "Ready"
-    case .sharewareReady: return "Shareware"
     case .playing: return "Playing"
     case .updateAvailable: return "Update"
     case .fpsMenu: return "FPS cap"
@@ -130,99 +126,39 @@ enum LauncherFixtures {
     )
   }
 
-  static func directorConfig(
-    selected: LauncherFixtureScreen,
-    onSelect: @escaping @MainActor (LauncherFixtureScreen) -> Void
-  ) -> LauncherDirectorConfig {
+  private static var directorConfig: LauncherDirectorConfig {
     let featured: [LauncherFixtureScreen] = [
       .welcome, .steamSetup, .folderChoose, .folderVerified, .folderMissing, .steamConsole, .importing,
-      .ready, .sharewareReady, .playing, .updateAvailable, .patchNotes, .social, .legal,
+      .ready, .playing, .updateAvailable, .patchNotes, .social, .legal,
       .settingsGraphics, .settingsConfig, .settingsGame, .settingsUpdates, .settingsRecovery, .settingsSavedNotice, .configErrorModal,
     ]
     return LauncherDirectorConfig(
       presets: featured.map { item in
-        LauncherDirectorPreset(
-          id: item.id,
-          title: item.shortTitle,
-          selected: item == selected,
-          select: { onSelect(item) }
-        )
+        LauncherDirectorPreset(id: item.rawValue, title: item.shortTitle, selected: item == .ready, select: {})
       },
       quickActions: [
-        LauncherDirectorQuickAction(
-          id: "quick-settings",
-          title: "Settings",
-          active: selected == .settingsGraphics,
-          trigger: { onSelect(.settingsGraphics) }
-        ),
-        LauncherDirectorQuickAction(
-          id: "quick-update",
-          title: "Update",
-          active: selected == .updateAvailable,
-          trigger: { onSelect(.updateAvailable) }
-        ),
+        LauncherDirectorQuickAction(id: "quick-settings", title: "Settings", active: false, trigger: {}),
+        LauncherDirectorQuickAction(id: "quick-update", title: "Update", active: false, trigger: {}),
       ]
     )
   }
 
-  static func makeRenderView(
-    profile: LauncherProfile = .q1,
-    screen: LauncherFixtureScreen,
-    includeDirector: Bool = false
-  ) -> AnyView {
-    let nav = navigation(for: screen)
-    let snap = snapshot(profile: profile, screen: screen)
-    let director = (includeDirector || screen == .director)
-      ? directorConfig(selected: screen == .director ? .ready : screen, onSelect: { _ in })
-      : nil
-    return AnyView(
-      LauncherShellView(
-        profile: profile,
-        snapshot: snap,
-        navigation: nav,
-        director: director
-      )
-      .frame(width: LauncherShellMetrics.referenceWidth, height: LauncherShellMetrics.referenceHeight)
+  static func makeRenderView(profile: LauncherProfile = .q1, screen: LauncherFixtureScreen) -> some View {
+    LauncherShellView(
+      profile: profile,
+      snapshot: snapshot(profile: profile, screen: screen),
+      navigation: navigation(for: screen),
+      director: screen == .director ? directorConfig : nil
     )
+    .frame(width: LauncherShellMetrics.referenceWidth, height: LauncherShellMetrics.referenceHeight)
   }
 
-  static func renderCatalog(for profile: LauncherProfile = .q1) -> [(name: String, view: AnyView)] {
-    let screens: [LauncherFixtureScreen] = [
-      .welcome,
-      .steamSetup,
-      .folderChoose,
-      .folderVerified,
-      .folderMissing,
-      .steamConsole,
-      .importing,
-      .downloading,
-      .ready,
-      .playing,
-      .updateAvailable,
-      .settingsGraphics,
-      .fpsMenu,
-      .settingsConfig,
-      .settingsGame,
-      .settingsUpdates,
-      .settingsRecovery,
-      .settingsSavedNotice,
-      .configErrorModal,
-      .repairConfirmModal,
-      .installLogModal,
-      .social,
-      .legal,
-      .licenseReader,
-      .patchNotes,
-      .patchNotesError,
-      .director,
-    ]
-    return screens.map { screen in
-      (
-        name: "shell-\(profile.key)-\(screen.rawValue)",
-        view: makeRenderView(profile: profile, screen: screen, includeDirector: screen == .director)
-      )
-    }
-  }
+  static let catalog: [LauncherFixtureScreen] = [
+    .welcome, .steamSetup, .folderChoose, .folderVerified, .folderMissing, .steamConsole, .importing, .downloading,
+    .ready, .playing, .updateAvailable, .settingsGraphics, .fpsMenu, .settingsConfig, .settingsGame, .settingsUpdates,
+    .settingsRecovery, .settingsSavedNotice, .configErrorModal, .repairConfirmModal, .installLogModal, .social, .legal,
+    .licenseReader, .patchNotes, .patchNotesError, .director,
+  ]
 
   private static func stageState(
     profile: LauncherProfile,
@@ -319,17 +255,6 @@ enum LauncherFixtures {
             LauncherProgressStep(id: "save", title: "Save file source", state: .pending),
           ]
         )
-      )
-
-    case .sharewareReady:
-      return LauncherStageState(
-        status: LauncherStageStatus(indicator: .dot, label: "Ready to play", badge: "Shareware"),
-        header: .logo,
-        headline: "Episode One and QuakeWorld",
-        summaryChips: [
-          LauncherSummaryChip(id: "fps", symbolName: "display", text: "308 FPS"),
-          LauncherSummaryChip(id: "cfg", symbolName: "slider.horizontal.3", text: "Default config"),
-        ]
       )
 
     case .playing:

@@ -283,6 +283,14 @@ struct Q3NativeOnboardingWindow: View {
     }
   }
 
+  private func changeSource() {
+    _ = navigation.closeDrawer()
+    if model.isDepotGuide { model.cancelDepotGuide() }
+    if showUpdateOffer { Q3NativeUpdates.dismissOffer() }
+    changingSource = true
+    setupStep = .chooseSource
+  }
+
   private func buildStageAndActions() -> (LauncherStageState, LauncherActionBar) {
     if !model.hasScript {
       let stage = LauncherStageState(
@@ -340,7 +348,7 @@ struct Q3NativeOnboardingWindow: View {
       bodyText: body,
       inlinePill: LauncherInlinePill(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes, action: nil)
     )
-    let canInstall = Q3NativeUpdates.hasFeed || previewOfferVersion != nil
+    let canInstall = (Q3NativeUpdates.hasFeed || previewOfferVersion != nil) && !updateState.checking
     let actions = LauncherActionBar(
       primary: .button(
         "Update now",
@@ -481,8 +489,8 @@ struct Q3NativeOnboardingWindow: View {
     ]
 
     let backAction = LauncherSecondaryAction(title: "Back") {
-      if changingSource, let active = model.readyOn {
-        model.selectSourceOnly(active)
+      if changingSource, model.readyOn != nil {
+        model.cancelSourceChange()
         changingSource = false
       } else {
         setupStep = .welcome
@@ -502,7 +510,10 @@ struct Q3NativeOnboardingWindow: View {
           }
         )
         let actions = LauncherActionBar(
-          primary: .button("Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+          primary: .button(
+            model.readyOn == .steam ? "Play" : "Import & Play",
+            icon: LauncherActionIcon(model.readyOn == .steam ? "play" : "arrow.down.to.line", placement: .leading)
+          ) {
             model.selectSourceOnly(.steam)
             model.play()
           },
@@ -1044,18 +1055,12 @@ struct Q3NativeOnboardingWindow: View {
           onTap: { model.importTeamArena() }
         )
       )
-    } else if model.taDepotState == "downloading" {
-      teamArenaRow = LauncherSettingsRow(
-        id: "team-arena",
-        title: "Team Arena",
-        kind: .value(text: "Downloading...", symbolName: "arrow.down.circle", tone: .accent)
-      )
     } else {
       teamArenaRow = LauncherSettingsRow(
         id: "team-arena",
         title: "Team Arena",
         kind: .action(
-          labels: LauncherActionLabels(idle: "Add via Steam"),
+          labels: LauncherActionLabels(idle: model.taDepotState == "downloading" ? "Continue download" : "Add via Steam"),
           phase: model.readyOn != nil && !isBusy && !model.isInstallingMod ? .idle : .disabled,
           onTap: {
             _ = navigation.closeDrawer()
@@ -1165,12 +1170,8 @@ struct Q3NativeOnboardingWindow: View {
               title: "Game source",
               kind: .action(
                 labels: LauncherActionLabels(idle: "Change..."),
-                phase: isBusy || model.isInstallingMod ? .disabled : .idle,
-                onTap: {
-                  _ = navigation.closeDrawer()
-                  changingSource = true
-                  setupStep = .chooseSource
-                }
+                phase: isBusy || model.isInstallingMod || !model.loaded ? .disabled : .idle,
+                onTap: changeSource
               )
             ),
             teamArenaRow,

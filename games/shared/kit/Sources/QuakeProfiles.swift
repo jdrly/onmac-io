@@ -114,298 +114,142 @@ extension LauncherPalette {
 extension LauncherProfile {
   static let supportDiscordURL = URL(string: "https://discord.gg/AnV3fZWz2b")!
 
-  static let q1 = LauncherProfile(
+  private static func quake(
+    key: String,
+    gameID: String,
+    displayName: String,
+    releasePrefix: String,
+    backgroundRect: CGRect,
+    logoBox: CGSize,
+    logoCropRect: CGRect? = nil,
+    palette: LauncherPalette,
+    discord: (id: String, title: String, url: String),
+    websites: [(id: String, title: String, url: String, symbolName: String)]
+  ) -> LauncherProfile {
+    LauncherProfile(
+      key: key,
+      gameID: gameID,
+      displayName: displayName,
+      releasePrefix: releasePrefix,
+      repository: "jdrly/onmac-io",
+      footerDomain: "quake.onmac.io",
+      footerAttribution: "Quake on Mac by quake.onmac.io",
+      legalDisclaimerTitle: "Independent fan project",
+      legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. \(displayName) is a trademark of id Software LLC.",
+      artwork: LauncherArtwork(
+        backgroundResource: "\(key)-background.jpg",
+        logoResource: "\(key)-logo.png",
+        backgroundRect: backgroundRect,
+        logoBox: logoBox,
+        logoCropRect: logoCropRect
+      ),
+      palette: palette,
+      discordLinks: [
+        LauncherSocialLink(
+          id: "\(key)-discord-\(discord.id)",
+          title: discord.title,
+          url: URL(string: discord.url)!,
+          symbolName: "bubble.left.and.bubble.right",
+          actionLabel: "Join"
+        ),
+        LauncherSocialLink(
+          id: "\(key)-discord-support",
+          title: "quake.onmac.io support",
+          url: supportDiscordURL,
+          symbolName: "lifepreserver",
+          actionLabel: "Join"
+        ),
+      ],
+      websiteLinks: websites.map {
+        LauncherSocialLink(
+          id: "\(key)-web-\($0.id)",
+          title: $0.title,
+          url: URL(string: $0.url)!,
+          symbolName: $0.symbolName,
+          actionLabel: "Open"
+        )
+      }
+    )
+  }
+
+  static let q1 = quake(
     key: "q1",
     gameID: "quake-metal",
     displayName: "Quake",
     releasePrefix: "quake1-v",
-    repository: "jdrly/onmac-io",
-    footerDomain: "quake.onmac.io",
-    footerAttribution: "Quake on Mac by quake.onmac.io",
-    legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC.",
-    artwork: LauncherArtwork(
-      backgroundResource: "q1-background.jpg",
-      logoResource: "q1-logo.png",
-      backgroundRect: CGRect(x: -341, y: 0, width: 1540, height: 700),
-      logoBox: CGSize(width: 364, height: 42),
-      logoCropRect: CGRect(x: 0, y: -7, width: 364, height: 204.75)
-    ),
+    backgroundRect: CGRect(x: -341, y: 0, width: 1540, height: 700),
+    logoBox: CGSize(width: 364, height: 42),
+    logoCropRect: CGRect(x: 0, y: -7, width: 364, height: 204.75),
     palette: .q1,
-    discordLinks: [
-      LauncherSocialLink(
-        id: "q1-discord-quakeworld",
-        title: "Quake.World",
-        url: URL(string: "https://discord.com/invite/quake-world-166866762787192833")!,
-        symbolName: "bubble.left.and.bubble.right",
-        actionLabel: "Join"
-      ),
-      LauncherSocialLink(
-        id: "q1-discord-support",
-        title: "quake.onmac.io support",
-        url: supportDiscordURL,
-        symbolName: "lifepreserver",
-        actionLabel: "Join"
-      ),
-    ],
-    websiteLinks: [
-      LauncherSocialLink(
-        id: "q1-web-hub",
-        title: "QuakeWorld Hub",
-        url: URL(string: "https://hub.quakeworld.nu/")!,
-        symbolName: "dot.radiowaves.left.and.right",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q1-web-slipseer",
-        title: "Slipseer",
-        url: URL(string: "https://www.slipseer.com/")!,
-        symbolName: "map",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q1-web-qwleague",
-        title: "QWLeague",
-        url: URL(string: "https://qwleague.com/")!,
-        symbolName: "trophy",
-        actionLabel: "Open"
-      ),
+    discord: ("quakeworld", "Quake.World", "https://discord.com/invite/quake-world-166866762787192833"),
+    websites: [
+      ("hub", "QuakeWorld Hub", "https://hub.quakeworld.nu/", "dot.radiowaves.left.and.right"),
+      ("slipseer", "Slipseer", "https://www.slipseer.com/", "map"),
+      ("qwleague", "QWLeague", "https://qwleague.com/", "trophy"),
     ]
   )
 
-  static let q2 = LauncherProfile(
+  static let q2 = quake(
     key: "q2",
     gameID: "quake2-native",
     displayName: "Quake II",
     releasePrefix: "quake2-v",
-    repository: "jdrly/onmac-io",
-    footerDomain: "quake.onmac.io",
-    footerAttribution: "Quake on Mac by quake.onmac.io",
-    legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake II is a trademark of id Software LLC.",
-    artwork: LauncherArtwork(
-      backgroundResource: "q2-background.jpg",
-      logoResource: "q2-logo.png",
-      backgroundRect: CGRect(x: -354, y: 0, width: 1540, height: 700),
-      logoBox: CGSize(width: 232, height: 76),
-      logoCropRect: nil
-    ),
+    backgroundRect: CGRect(x: -354, y: 0, width: 1540, height: 700),
+    logoBox: CGSize(width: 232, height: 76),
     palette: .q2,
-    discordLinks: [
-      LauncherSocialLink(
-        id: "q2-discord-dropslugs",
-        title: "Drop Slugs",
-        url: URL(string: "https://discord.gg/TYGQ2dxgMS")!,
-        symbolName: "bubble.left.and.bubble.right",
-        actionLabel: "Join"
-      ),
-      LauncherSocialLink(
-        id: "q2-discord-support",
-        title: "quake.onmac.io support",
-        url: supportDiscordURL,
-        symbolName: "lifepreserver",
-        actionLabel: "Join"
-      ),
-    ],
-    websiteLinks: [
-      LauncherSocialLink(
-        id: "q2-web-dropslugs",
-        title: "Drop Slugs",
-        url: URL(string: "https://www.dropslugs.com/")!,
-        symbolName: "dot.radiowaves.left.and.right",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q2-web-q2stats",
-        title: "Q2Stats",
-        url: URL(string: "https://q2stats.com/")!,
-        symbolName: "chart.bar",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q2-web-q2servers",
-        title: "Q2Servers",
-        url: URL(string: "https://q2servers.com/")!,
-        symbolName: "server.rack",
-        actionLabel: "Open"
-      ),
+    discord: ("dropslugs", "Drop Slugs", "https://discord.gg/TYGQ2dxgMS"),
+    websites: [
+      ("dropslugs", "Drop Slugs", "https://www.dropslugs.com/", "dot.radiowaves.left.and.right"),
+      ("q2stats", "Q2Stats", "https://q2stats.com/", "chart.bar"),
+      ("q2servers", "Q2Servers", "https://q2servers.com/", "server.rack"),
     ]
   )
 
-  static let q3 = LauncherProfile(
+  static let q3 = quake(
     key: "q3",
     gameID: "quake3",
     displayName: "Quake III Arena",
     releasePrefix: "quake3-v",
-    repository: "jdrly/onmac-io",
-    footerDomain: "quake.onmac.io",
-    footerAttribution: "Quake on Mac by quake.onmac.io",
-    legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake III Arena is a trademark of id Software LLC.",
-    artwork: LauncherArtwork(
-      backgroundResource: "q3-background.jpg",
-      logoResource: "q3-logo.png",
-      backgroundRect: CGRect(x: -389, y: 0, width: 1540, height: 700),
-      logoBox: CGSize(width: 218, height: 91),
-      logoCropRect: nil
-    ),
+    backgroundRect: CGRect(x: -389, y: 0, width: 1540, height: 700),
+    logoBox: CGSize(width: 218, height: 91),
     palette: .q3,
-    discordLinks: [
-      LauncherSocialLink(
-        id: "q3-discord-cpma",
-        title: "CPMA",
-        url: URL(string: "https://discord.com/servers/114018075937865732")!,
-        symbolName: "bubble.left.and.bubble.right",
-        actionLabel: "Join"
-      ),
-      LauncherSocialLink(
-        id: "q3-discord-support",
-        title: "quake.onmac.io support",
-        url: supportDiscordURL,
-        symbolName: "lifepreserver",
-        actionLabel: "Join"
-      ),
-    ],
-    websiteLinks: [
-      LauncherSocialLink(
-        id: "q3-web-pmp",
-        title: "PlayMorePromode",
-        url: URL(string: "https://www.playmorepromode.com/")!,
-        symbolName: "flame",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q3-web-lvlworld",
-        title: "LvL World",
-        url: URL(string: "https://lvlworld.com/")!,
-        symbolName: "map",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q3-web-quakehub",
-        title: "QuakeHub",
-        url: URL(string: "https://quakehub.net/quake-3-servers")!,
-        symbolName: "server.rack",
-        actionLabel: "Open"
-      ),
+    discord: ("cpma", "CPMA", "https://discord.com/servers/114018075937865732"),
+    websites: [
+      ("pmp", "PlayMorePromode", "https://www.playmorepromode.com/", "flame"),
+      ("lvlworld", "LvL World", "https://lvlworld.com/", "map"),
+      ("quakehub", "QuakeHub", "https://quakehub.net/quake-3-servers", "server.rack"),
     ]
   )
 
-  static let ql = LauncherProfile(
+  static let ql = quake(
     key: "ql",
     gameID: "quakelive",
     displayName: "Quake Live",
     releasePrefix: "quakelive-v",
-    repository: "jdrly/onmac-io",
-    footerDomain: "quake.onmac.io",
-    footerAttribution: "Quake on Mac by quake.onmac.io",
-    legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake Live is a trademark of id Software LLC.",
-    artwork: LauncherArtwork(
-      backgroundResource: "ql-background.jpg",
-      logoResource: "ql-logo.png",
-      backgroundRect: CGRect(x: -435, y: 0, width: 1633, height: 700),
-      logoBox: CGSize(width: 320, height: 81),
-      logoCropRect: nil
-    ),
+    backgroundRect: CGRect(x: -435, y: 0, width: 1633, height: 700),
+    logoBox: CGSize(width: 320, height: 81),
     palette: .ql,
-    discordLinks: [
-      LauncherSocialLink(
-        id: "ql-discord-quake",
-        title: "QUAKE\u{00AE}",
-        url: URL(string: "https://discord.com/invite/quake")!,
-        symbolName: "bubble.left.and.bubble.right",
-        actionLabel: "Join"
-      ),
-      LauncherSocialLink(
-        id: "ql-discord-support",
-        title: "quake.onmac.io support",
-        url: supportDiscordURL,
-        symbolName: "lifepreserver",
-        actionLabel: "Join"
-      ),
-    ],
-    websiteLinks: [
-      LauncherSocialLink(
-        id: "ql-web-plusforward",
-        title: "Plus Forward",
-        url: URL(string: "https://www.plusforward.net/")!,
-        symbolName: "dot.radiowaves.left.and.right",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "ql-web-workshop",
-        title: "Steam Workshop",
-        url: URL(string: "https://steamcommunity.com/app/282440/workshop/")!,
-        symbolName: "wrench.and.screwdriver",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "ql-web-quakehub",
-        title: "QuakeHub",
-        url: URL(string: "https://quakehub.net/quake-live-servers")!,
-        symbolName: "server.rack",
-        actionLabel: "Open"
-      ),
+    discord: ("quake", "QUAKE\u{00AE}", "https://discord.com/invite/quake"),
+    websites: [
+      ("plusforward", "Plus Forward", "https://www.plusforward.net/", "dot.radiowaves.left.and.right"),
+      ("workshop", "Steam Workshop", "https://steamcommunity.com/app/282440/workshop/", "wrench.and.screwdriver"),
+      ("quakehub", "QuakeHub", "https://quakehub.net/quake-live-servers", "server.rack"),
     ]
   )
 
-  static let q4 = LauncherProfile(
+  static let q4 = quake(
     key: "q4",
-    gameID: nil,
+    gameID: "quake4",
     displayName: "Quake 4",
     releasePrefix: "quake4-v",
-    repository: "jdrly/onmac-io",
-    footerDomain: "quake.onmac.io",
-    footerAttribution: "Quake on Mac by quake.onmac.io",
-    legalDisclaimerTitle: "Independent fan project",
-    legalDisclaimerBody: "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake 4 is a trademark of id Software LLC.",
-    artwork: LauncherArtwork(
-      backgroundResource: "q4-background.jpg",
-      logoResource: "q4-logo.png",
-      backgroundRect: CGRect(x: -345, y: 0, width: 1540, height: 700),
-      logoBox: CGSize(width: 244, height: 90),
-      logoCropRect: nil
-    ),
+    backgroundRect: CGRect(x: -345, y: 0, width: 1540, height: 700),
+    logoBox: CGSize(width: 244, height: 90),
     palette: .q4,
-    discordLinks: [
-      LauncherSocialLink(
-        id: "q4-discord-playq4",
-        title: "PlayQ4",
-        url: URL(string: "https://discord.com/invite/HYfMHJXSM7")!,
-        symbolName: "bubble.left.and.bubble.right",
-        actionLabel: "Join"
-      ),
-      LauncherSocialLink(
-        id: "q4-discord-support",
-        title: "quake.onmac.io support",
-        url: supportDiscordURL,
-        symbolName: "lifepreserver",
-        actionLabel: "Join"
-      ),
-    ],
-    websiteLinks: [
-      LauncherSocialLink(
-        id: "q4-web-playq4",
-        title: "PlayQ4.net",
-        url: URL(string: "https://playq4-net.webflow.io/")!,
-        symbolName: "dot.radiowaves.left.and.right",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q4-web-moddb",
-        title: "Mod DB",
-        url: URL(string: "https://www.moddb.com/games/quake-4/addons")!,
-        symbolName: "shippingbox",
-        actionLabel: "Open"
-      ),
-      LauncherSocialLink(
-        id: "q4-web-quakehub",
-        title: "QuakeHub",
-        url: URL(string: "https://quakehub.net/quake-4-servers")!,
-        symbolName: "server.rack",
-        actionLabel: "Open"
-      ),
+    discord: ("playq4", "PlayQ4", "https://discord.com/invite/HYfMHJXSM7"),
+    websites: [
+      ("playq4", "PlayQ4.net", "https://playq4-net.webflow.io/", "dot.radiowaves.left.and.right"),
+      ("moddb", "Mod DB", "https://www.moddb.com/games/quake-4/addons", "shippingbox"),
+      ("quakehub", "QuakeHub", "https://quakehub.net/quake-4-servers", "server.rack"),
     ]
   )
 
@@ -463,9 +307,9 @@ enum LauncherPackState: Sendable {
       let id = "pak\(index)"
       let filename = "\(prefix)\(id).pak"
       switch pack {
-      case .absent where !hasTempFiles && (index == 0 || packs[index - 1] != .verified):
+      case .absent where !hasTempFiles || packs[..<index].contains(where: { $0 != .verified }):
         return LauncherFileCheckRow(id: id, filename: filename, statusText: "Waiting", state: .pending)
-      case .verified where !hasTempFiles:
+      case .verified:
         return LauncherFileCheckRow(id: id, filename: filename, statusText: "Verified", state: .done)
       case .invalid where stable && !hasTempFiles:
         return LauncherFileCheckRow(id: id, filename: filename, statusText: "Invalid", state: .failed)

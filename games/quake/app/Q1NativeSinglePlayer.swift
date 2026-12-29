@@ -125,7 +125,8 @@ struct Q1NativeSinglePlayer: Sendable {
   }
 
   func nextImport(for game: Q1NativeGame) -> Q1NativeGame? {
-    guard case .single(let current, _) = game, installed.contains(game) else { return importable.contains(game) ? game : nil }
+    guard case .single(let current, let name) = game else { return nil }
+    if !installed.contains(game), Self.title(of: name) != nil || !modFlavors.isEmpty { return importable.contains(game) ? game : nil }
     return ([current] + Q1NativeFlavor.allCases)
       .flatMap { flavor in Self.campaigns.map { Q1NativeGame.single(flavor, $0.name) } }
       .first { importable.contains($0) && !installed.contains($0) }
@@ -169,8 +170,8 @@ struct Q1NativeSinglePlayer: Sendable {
   }
 
   func importSummary(of game: Q1NativeGame) -> String {
-    guard installed.contains(game) else { return summary(of: game) }
     if let next = nextImport(for: game) { return summary(of: next) }
+    guard installed.contains(game) else { return summary(of: game) }
     if isDownloading { return "These files are not complete yet. They can be imported once the download ends." }
     return importable.isEmpty ? "No Quake games were found here." : "Every game found here is already imported."
   }

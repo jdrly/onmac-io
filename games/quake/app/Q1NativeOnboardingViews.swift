@@ -481,6 +481,15 @@ struct Q1NativeOnboardingWindow: View {
     }
   }
 
+  private func changeSource() {
+    _ = navigation.closeDrawer()
+    if model.isDepotGuide { model.cancelDepotGuide() }
+    if showUpdateOffer { Q1NativeUpdates.dismissOffer() }
+    model.choose(.quakeWorld)
+    changingSource = true
+    setupStep = .chooseSource
+  }
+
   private func buildStageAndActions() -> (LauncherStageState, LauncherActionBar) {
     if !model.hasScript {
       let stage = LauncherStageState(
@@ -559,7 +568,7 @@ struct Q1NativeOnboardingWindow: View {
       bodyText: body,
       inlinePill: LauncherInlinePill(title: "Patch notes", symbolName: "doc.text", kind: .patchNotes, action: nil)
     )
-    let canInstall = Q1NativeUpdates.hasFeed || previewOfferVersion != nil
+    let canInstall = (Q1NativeUpdates.hasFeed || previewOfferVersion != nil) && !updateState.checking
     let actions = LauncherActionBar(
       primary: .button(
         "Update now",
@@ -855,8 +864,8 @@ struct Q1NativeOnboardingWindow: View {
     ]
 
     let backAction = LauncherSecondaryAction(title: "Back") {
-      if changingSource, let active = model.readyOn {
-        model.selectSourceOnly(active)
+      if changingSource, model.readyOn != nil {
+        model.cancelSourceChange()
         changingSource = false
       } else {
         setupStep = .welcome
@@ -876,7 +885,10 @@ struct Q1NativeOnboardingWindow: View {
           }
         )
         let actions = LauncherActionBar(
-          primary: .button("Import & Play", icon: LauncherActionIcon("arrow.down.to.line", placement: .leading)) {
+          primary: .button(
+            model.readyOn == .steam ? "Play" : "Import & Play",
+            icon: LauncherActionIcon(model.readyOn == .steam ? "play" : "arrow.down.to.line", placement: .leading)
+          ) {
             model.selectSourceOnly(.steam)
             model.play()
           },
@@ -1308,7 +1320,7 @@ struct Q1NativeOnboardingWindow: View {
     if let detectedDir = model.detectedConfigDir, detectedDir != model.importedConfigFrom {
       let detectedTitle: String
       if let label = model.detectedConfigLabel, !label.isEmpty {
-        detectedTitle = label.localizedCaseInsensitiveContains("quake") ? "nQuake config found" : "\(label) found"
+        detectedTitle = label.localizedCaseInsensitiveContains("nquake") ? "nQuake config found" : "\(label) found"
       } else {
         detectedTitle = "Existing config found"
       }
@@ -1394,13 +1406,8 @@ struct Q1NativeOnboardingWindow: View {
               title: "Game source",
               kind: .action(
                 labels: LauncherActionLabels(idle: "Change..."),
-                phase: isBusy ? .disabled : .idle,
-                onTap: {
-                  _ = navigation.closeDrawer()
-                  model.choose(.quakeWorld)
-                  changingSource = true
-                  setupStep = .chooseSource
-                }
+                phase: isBusy || !model.loaded ? .disabled : .idle,
+                onTap: changeSource
               )
             ),
           ]

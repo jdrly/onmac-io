@@ -138,7 +138,7 @@ if [[ "$MODE" == build ]]; then
   exit 0
 fi
 
-[[ -d "$SRC" ]] || fail "no $SRC: scripts/release-native.zsh $GAME build"
+[[ -d "$SRC" ]] || fail "no $SRC: ../shared/scripts/release-native.zsh $GAME build"
 plist="$SRC/Contents/Info.plist"
 VERSION=$(plutil -extract CFBundleShortVersionString raw "$plist")
 [[ "$VERSION" == "$APP_VERSION" ]] || fail "the built app is $VERSION and scripts/release/$GAME.zsh says $APP_VERSION: build again"

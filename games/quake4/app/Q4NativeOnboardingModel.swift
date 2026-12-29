@@ -9,7 +9,6 @@ enum Q4NativeArt {
   static let depotLangCommand = "download_depot 2210 2213"
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
-  static let steamBundleID = "com.valvesoftware.steam"
   static let requiredCorePakCount = 22
 }
 
@@ -62,8 +61,7 @@ private final class Q4NativeDepotWatcher {
   private let onUpdate: @MainActor (Q4NativeDepotSnapshot) -> Void
 
   private var pollTimer: Timer?
-  private var fsSources: [DispatchSourceFileSystemObject] = []
-  private var watchedPaths: Set<String> = []
+  private let watches = LauncherFolderWatches()
   private var candidateStates: [String: CandidateState] = [:]
 
   init(
@@ -87,11 +85,7 @@ private final class Q4NativeDepotWatcher {
   func stop() {
     pollTimer?.invalidate()
     pollTimer = nil
-    for source in fsSources {
-      source.cancel()
-    }
-    fsSources.removeAll()
-    watchedPaths.removeAll()
+    watches.stop()
     candidateStates.removeAll()
   }
 
@@ -117,36 +111,7 @@ private final class Q4NativeDepotWatcher {
           candidates.append(entry.appendingPathComponent("q4base"))
         }
       }
-      var walk = rootURL.deletingLastPathComponent()
-      for _ in 0..<12 {
-        if fm.fileExists(atPath: walk.path) {
-          candidates.append(walk)
-          break
-        }
-        let parent = walk.deletingLastPathComponent()
-        if parent.path == walk.path { break }
-        walk = parent
-      }
-      for url in candidates {
-        let path = url.path
-        guard !watchedPaths.contains(path), fm.fileExists(atPath: path) else { continue }
-        let fd = open(path, O_EVTONLY)
-        guard fd >= 0 else { continue }
-        let source = DispatchSource.makeFileSystemObjectSource(
-          fileDescriptor: fd,
-          eventMask: [.write, .extend, .rename, .delete, .attrib],
-          queue: .main
-        )
-        source.setEventHandler { [weak self] in
-          self?.poll()
-        }
-        source.setCancelHandler {
-          close(fd)
-        }
-        source.resume()
-        fsSources.append(source)
-        watchedPaths.insert(path)
-      }
+      watches.arm(candidates, above: rootURL) { [weak self] in self?.poll() }
     }
   }
 
@@ -327,7 +292,8 @@ private final class Q4NativeDepotWatcher {
       guard let tail = try handle.read(upToCount: Int(tailLen)), tail.count >= 22 else { return .incomplete }
       let tb = [UInt8](tail)
       for i in stride(from: tb.count - 22, through: 0, by: -1) {
-        if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 {
+        if tb[i] == 0x50 && tb[i + 1] == 0x4B && tb[i + 2] == 0x05 && tb[i + 3] == 0x06 &&
+          i + 22 + Int(tb[i + 20]) + Int(tb[i + 21]) << 8 == tb.count {
           return .verified
         }
       }
@@ -414,39 +380,15 @@ final class Q4NativeOnboardingModel: ObservableObject {
   var openURL: (URL) -> Bool = { url in
     NSWorkspace.shared.open(url)
   }
-  var revealFolder: (URL) -> Bool = { url in
-    if !FileManager.default.fileExists(atPath: url.path) {
-      try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    NSWorkspace.shared.activateFileViewerSelecting([url])
-    return true
-  }
-  var openSteamApp: () -> Bool = {
-    if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q4NativeArt.steamBundleID) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: appURL, configuration: config)
-      return true
-    }
-    let fallback = URL(fileURLWithPath: "/Applications/Steam.app")
-    if FileManager.default.fileExists(atPath: fallback.path) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: fallback, configuration: config)
-      return true
-    }
-    if let url = URL(string: "steam://") {
-      return NSWorkspace.shared.open(url)
-    }
-    return false
-  }
+  var revealFolder: @MainActor (URL) -> Bool = LauncherSteam.reveal
+  var openSteamApp: @MainActor (@escaping @MainActor @Sendable (String) -> Void) -> Bool = LauncherSteam.open
   var probeSteamApp: () -> SteamAppState = {
     let running = NSWorkspace.shared.runningApplications.contains { app in
-      app.bundleIdentifier == Q4NativeArt.steamBundleID ||
+      app.bundleIdentifier == LauncherSteam.bundleID ||
         app.executableURL?.lastPathComponent == "steam_osx"
     }
     if running { return .running }
-    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q4NativeArt.steamBundleID) != nil ||
+    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: LauncherSteam.bundleID) != nil ||
        FileManager.default.fileExists(atPath: "/Applications/Steam.app") ||
        FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Application Support/Steam/Steam.AppBundle") {
       return .stopped
@@ -746,6 +688,9 @@ final class Q4NativeOnboardingModel: ObservableObject {
     if now != steamApp {
       steamApp = now
       if now != .absent && problem == Self.steamNotInstalledProblem {
+        problem = nil
+      }
+      if now == .running && problem?.hasPrefix("Steam could not be opened") == true {
         problem = nil
       }
     }
@@ -1115,10 +1060,15 @@ final class Q4NativeOnboardingModel: ObservableObject {
     guard !preview else { return }
     problem = nil
     openingSteam = true
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       openingSteam = false
       problem = "Steam was not found in Applications."
     }
+  }
+
+  private func steamFailedToOpen(_ reason: String) {
+    openingSteam = false
+    problem = "Steam could not be opened: \(reason)"
   }
 
   func cancelDepotGuide() {
@@ -1153,7 +1103,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   private func startDepotWatcher() {
     watcher?.stop()
     let w = Q4NativeDepotWatcher(rootURLs: depotCandidateURLs) { [weak self] snapshot in
-      guard let self, self.watcher != nil else { return }
+      guard let self else { return }
       self.depotSnapshot = snapshot
       if snapshot.allReady && !self.autoCloneTriggered {
         self.importDepotAvailable()
@@ -1305,8 +1255,9 @@ final class Q4NativeOnboardingModel: ObservableObject {
     stop()
     Self.applyLaunchEnvironment(metalHUD: metalHUD, frameCap: frameCap, debugLogging: debugLogging)
     _ = applauncher_play(CommandLine.unsafeArgv)
+    let reason = String(cString: strerror(errno))
     playing = nil
-    problem = "\(Q4NativeArt.name) could not be started: \(String(cString: strerror(errno)))."
+    problem = "\(Q4NativeArt.name) could not be started: \(reason)."
     start()
   }
 }

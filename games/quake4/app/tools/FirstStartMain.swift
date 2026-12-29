@@ -4,33 +4,17 @@ import SwiftUI
 
 @MainActor
 enum FirstStartSetup {
-  static func config() -> (gameID: String, script: URL?, backend: URL?) {
+  static let script: URL? = {
+    if let path = ProcessInfo.processInfo.environment["FIRSTSTART_SCRIPT"], path.hasPrefix("/") { return URL(fileURLWithPath: path) }
     let resources = Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")
-    let conf = (try? String(contentsOf: resources.appendingPathComponent("first-start.conf"), encoding: .utf8)).map(Backend.values) ?? [:]
-    let environment = ProcessInfo.processInfo.environment
-    let gameID = environment["FIRSTSTART_GAME"] ?? conf["game"] ?? ""
-    func path(_ variable: String, _ key: String) -> URL? {
-      if let path = environment[variable], path.hasPrefix("/") { return URL(fileURLWithPath: path) }
-      if let path = conf[key], !path.isEmpty { return resources.appendingPathComponent(path) }
-      return nil
-    }
-    return (gameID, path("FIRSTSTART_SCRIPT", "script"), path("FIRSTSTART_BACKEND", "backend"))
-  }
+    let conf = try? String(contentsOf: resources.appendingPathComponent("first-start.conf"), encoding: .utf8)
+    guard let path = conf.map(Backend.values)?["script"], !path.isEmpty else { return nil }
+    return resources.appendingPathComponent(path)
+  }()
 
-  static var isQ4Native: Bool { config().gameID == Q4NativeArt.gameID }
-
-  static func model() -> FirstStartModel {
-    let cfg = config()
-    let game = NativeGame.named(cfg.gameID) ?? .quake
-    let model = FirstStartModel(game: game, script: cfg.script, backend: cfg.backend)
-    if cfg.script == nil { model.problem = "This copy of \(game.name) has no first-start.conf: the window cannot fetch anything." }
-    return model
-  }
-
-  static func q4NativeModel() -> Q4NativeOnboardingModel {
-    let cfg = config()
-    let model = Q4NativeOnboardingModel(script: cfg.script)
-    if cfg.script == nil { model.problem = "This copy of \(Q4NativeArt.name) has no first-start.conf: the window cannot import files." }
+  static func model() -> Q4NativeOnboardingModel {
+    let model = Q4NativeOnboardingModel(script: script)
+    if script == nil { model.problem = "This copy of \(Q4NativeArt.name) has no first-start.conf: the window cannot import files." }
     return model
   }
 }
@@ -41,8 +25,8 @@ final class FirstStartDelegate: NSObject, NSApplicationDelegate {
 
 struct FirstStartApp: App {
   @NSApplicationDelegateAdaptor(FirstStartDelegate.self) private var delegate
-  @StateObject private var model = FirstStartSetup.q4NativeModel()
-  @ObservedObject private var updates = FirstStartUpdates.state
+  @StateObject private var model = FirstStartSetup.model()
+  @ObservedObject private var updates = LauncherUpdates.state
 
   var body: some Scene {
     Window(Q4NativeArt.name, id: "first-start") {
@@ -52,7 +36,7 @@ struct FirstStartApp: App {
         .preferredColorScheme(.dark)
         .onAppear {
           model.start()
-          FirstStartUpdates.windowOpened()
+          LauncherUpdates.windowOpened()
         }
         .onDisappear { model.stop() }
     }
@@ -63,8 +47,8 @@ struct FirstStartApp: App {
     .commands {
       CommandGroup(replacing: .newItem) {}
       CommandGroup(after: .appInfo) {
-        Button("Check for Updates…") { FirstStartUpdates.checkNow() }
-          .disabled(!FirstStartUpdates.hasFeed || updates.checking)
+        Button("Check for Updates…") { LauncherUpdates.checkNow() }
+          .disabled(!LauncherUpdates.hasFeed || updates.checking)
       }
     }
   }
@@ -82,8 +66,8 @@ enum Q4NativeFastPath {
   }
 
   static var updatePromptPending: Bool {
-    FirstStartUpdates.broughtForAnUpdate ||
-      (FirstStartUpdates.marker.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+    LauncherUpdates.broughtForAnUpdate ||
+      (LauncherUpdates.marker.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
   }
 
   static func runScriptSync(script: URL, arguments: [String], environment: [String: String]) -> (output: String, code: Int32) {
@@ -135,7 +119,7 @@ enum Q4NativeFastPath {
       return Backend.values(contents)["skip_launcher"] == "1"
     }
     let result = runScriptSync(script: script, arguments: ["prefs", "get", "skip_launcher"], environment: environment)
-    guard result.code == 0 else { return true }
+    guard result.code == 0 else { return false }
     return result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
   }
 
@@ -151,7 +135,7 @@ enum Q4NativeFastPath {
     let resolvedLaunched = launchedByAppLauncher ?? (applauncher_is_window() != 0)
     let resolvedEnvironment = environment ?? ProcessInfo.processInfo.environment
     guard resolvedLaunched, !resolvedOptionHeld, !resolvedUpdatePending else { return }
-    guard let resolvedScript = script ?? FirstStartSetup.config().script else { return }
+    guard let resolvedScript = script ?? FirstStartSetup.script else { return }
     guard isSkipLauncherEnabled(script: resolvedScript, environment: resolvedEnvironment) else { return }
     let status = readStatusSync(script: resolvedScript, environment: resolvedEnvironment)
     guard case let .handover(metalHUD, frameCap, debugLogging) = evaluate(
@@ -181,11 +165,9 @@ enum FirstStartMain {
     } else if let i = arguments.firstIndex(of: "--drive"), i + 1 < arguments.count {
       FirstStartDrive.run(source: arguments[i + 1])
     } else if arguments.contains("--check-updates") {
-      FirstStartUpdates.check()
+      LauncherUpdates.check()
     } else {
-      if FirstStartSetup.isQ4Native {
-        Q4NativeFastPath.tryImmediateHandover()
-      }
+      Q4NativeFastPath.tryImmediateHandover()
       Kit.registerFonts()
       FirstStartApp.main()
     }
@@ -320,93 +302,20 @@ enum FirstStartDrive {
   static func run(source name: String) {
     NSApplication.shared.setActivationPolicy(.prohibited)
     if name == "update-limit" {
-      print(FirstStartUpdates.answerLimit)
+      print(LauncherUpdates.answerLimit)
       exit(0)
     }
     if name == "update-offer" {
-      FirstStartUpdates.windowOpened()
-      let state = FirstStartUpdates.state
-      guard state.showOffer, wait(10, until: { !state.checking }) else { exit(5) }
-      guard state.showOffer == (state.offeredVersion != nil) else { exit(6) }
-      state.offerDismissed = true
-      guard !state.showOffer else { exit(7) }
-      print(state.offeredVersion ?? "none")
+      LauncherUpdates.windowOpened()
+      let state = LauncherUpdates.state
+      guard state.discoveredVersion != nil || state.checking, wait(10, until: { !state.checking }) else { exit(5) }
+      guard state.offerDismissed == (state.discoveredVersion == nil) else { exit(6) }
+      LauncherUpdates.dismissOffer()
+      guard state.offerDismissed else { exit(7) }
+      print(state.discoveredVersion ?? "none")
       exit(0)
     }
-    if FirstStartSetup.isQ4Native {
-      runQ4Native(mode: name)
-    }
-    let model = FirstStartSetup.model()
-    model.start()
-    guard wait(15, until: { model.loaded }) else {
-      print("not handed over: the script gave no status")
-      exit(2)
-    }
-    if name == "old" { old(model) }
-    if name == "get" {
-      model.choice = .steam
-      model.getFromSteam()
-      let began = wait(15, until: { model.gettingFromSteam || model.problem != nil || model.old.isOpen }) && model.gettingFromSteam
-      _ = wait(40, until: { (!model.gettingFromSteam && model.readyOn == .steam) || model.problem != nil })
-      if began, model.problem == nil, model.readyOn == .steam, model.playing == nil {
-        print("back at the choices: Steam's copy is the game's source")
-        exit(0)
-      }
-      print("not fetched: \(model.problem ?? "the steps did not come to their end in 40 s")")
-      exit(3)
-    }
-    guard let source = FirstStartModel.Source(rawValue: name) else {
-      print("the source is steam, folder, free or get")
-      exit(64)
-    }
-    model.choice = source
-    if source == .folder, let folder = ProcessInfo.processInfo.environment["FIRSTSTART_FOLDER"] {
-      var looked = false
-      model.look(at: folder) { looked = true }
-      _ = wait(15, until: { looked })
-      print("looked at the folder: \(model.folderState), \(model.folderMessage)")
-      fflush(nil)
-    }
-    guard model.canPlay else {
-      print("not handed over: Play is not available with this source as it is")
-      exit(4)
-    }
-    model.play()
-    _ = wait(30, until: { model.problem != nil })
-    print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
-    exit(3)
-  }
-
-  private static func old(_ model: FirstStartModel) -> Never {
-    var failures = 0
-    func check(_ what: String, _ holds: Bool) {
-      print((holds ? "ok    " : "FAIL  ") + what)
-      if !holds { failures += 1 }
-    }
-    var opened = 0
-    model.old.open = { opened += 1; return false }
-    model.choice = .steam
-    check("nothing is asked before the button is pressed", !model.old.isOpen)
-    model.getFromSteam()
-    check("Download on Steam asks the backend first, and the question opens", wait(15, until: { model.old.isOpen }) && !model.checkingOld)
-    check("nothing has started, and the download waits behind the question", !model.gettingFromSteam && model.old.somethingWaits)
-    model.old.openOldApp()
-    check("Open QL on Mac: asked of macOS once; not found here, and the window says so",
-          opened == 1 && (model.old.problem ?? "").contains("was not found") && !model.gettingFromSteam)
-    model.old.notNow()
-    check("Not Now: the choices are back, nothing started, nothing waits", !model.old.isOpen && !model.gettingFromSteam && !model.old.somethingWaits)
-    model.getFromSteam()
-    check("Download on Steam again asks again", wait(15, until: { model.old.isOpen }) && !model.gettingFromSteam)
-    model.old.way = .newSteam
-    model.old.startWithNewSteam()
-    check("Start with a New Steam: the download that waited goes on by itself", model.gettingFromSteam && !model.old.isOpen)
-    _ = wait(40, until: { (!model.gettingFromSteam && model.readyOn == .steam) || model.problem != nil })
-    check("to its end: back at the choices, Steam's copy is the game's source\(model.problem.map { " (\($0))" } ?? "")",
-          model.problem == nil && model.readyOn == .steam && model.playing == nil && !model.gettingFromSteam)
-    model.choice = .steam
-    check("with Steam's copy found nothing would make a Steam any more: Play is the action", model.steam == "found" && model.canPlay)
-    print(failures == 0 ? "old: all hold" : "old: \(failures) FAILED")
-    exit(failures == 0 ? 0 : 5)
+    runQ4Native(mode: name)
   }
 
   private static func runQ4Native(mode: String) -> Never {
@@ -467,13 +376,14 @@ enum FirstStartDrive {
       exit(failures == 0 ? 0 : 5)
     }
 
-    let model = FirstStartSetup.q4NativeModel()
+    let model = FirstStartSetup.model()
     var copied: [String] = []
     var openedURLs: [String] = []
     var activatedCount = 0
     model.copyToClipboard = { copied.append($0) }
     model.openURL = { url in openedURLs.append(url.absoluteString); return true }
-    model.openSteamApp = { true }
+    var steamFailed: (@MainActor (String) -> Void)?
+    model.openSteamApp = { steamFailed = $0; return true }
     model.activateWindow = { activatedCount += 1 }
 
     model.start()
@@ -493,6 +403,12 @@ enum FirstStartDrive {
       let langDir = depot.appendingPathComponent("depot_2213/q4base")
       model.probeSteamApp = { .running }
       model.refreshSteamApp()
+
+      model.triggerOpenSteam()
+      check("Open Steam waits for Steam", model.openingSteam && model.problem == nil)
+      steamFailed?("Steam is damaged.")
+      check("a Steam that does not open is reported and can be tried again",
+            !model.openingSteam && (model.problem ?? "").contains("Steam is damaged."))
 
       model.startSteamDepotGuide()
       check("guide transitions to depotGuide phase", model.phase == .depotGuide)

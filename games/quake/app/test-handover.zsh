@@ -121,6 +121,7 @@ case "\${1:-}" in
         print -r -- 1 >"$box/q1-ready"
         print -r -- depot >"$box/q1-source" ;;
       folder)
+        [[ ! -f "$box/use-fails" ]] || { print -r -- "[q1-metal] The disk is full."; exit 1; }
         [[ -f "\$3/ID1/PAK1.PAK" || -f "\$3/id1/pak1.pak" ]] || { print -r -- "[q1-metal] missing pak1.pak"; exit 1; }
         print -r -- "\$3" >"$box/q1-folder"
         print -r -- 1 >"$box/q1-ready"
@@ -179,7 +180,7 @@ q1_reset() {
   : >"$box/q1-calls"
 }
 q1_drive() {
-  env -u QOM_GAME_DIR -u Q1M_DIR -u Q1M_WORK FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/q1-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" "$bin" --drive "$@"
+  env -u QOM_GAME_DIR -u Q1M_DIR -u Q1M_WORK QOM_LOGS="${QOM_LOGS:-$box/logs}" FIRSTSTART_GAME=quake-metal FIRSTSTART_SCRIPT="$box/q1-script" QUAKE_KIT_RESOURCES="$here/.build/Resources" "$bin" --drive "$@"
 }
 
 done_part() {
@@ -207,6 +208,15 @@ print -r -- 0 >"$box/q1-ready"
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/good" q1_drive folder >"$box/out2b" 2>&1 || code=$?
 ok "folder: valid folder checked, imported, and handed over" test "$code" = 0
 ok "folder: APPLAUNCHER_PLAY=1 set" grep -qx "APPLAUNCHER_PLAY=1" "$box/handed"
+
+rm -f "$box/handed"; : >"$box/q1-calls"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_BACK=1 FIRSTSTART_FOLDER="$box/empty" q1_drive folder >"$box/out2e" 2>&1 || code=$?
+ok "folder: Back after picking another folder plays the installed files without importing" eval '[[ "$code" == 0 && -e "$box/handed" ]] && ! grep -q "^use " "$box/q1-calls"'
+
+rm -f "$box/handed"; touch "$box/use-fails"
+code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_FOLDER="$box/good" q1_drive folder >"$box/out2f" 2>&1 || code=$?
+rm "$box/use-fails"
+ok "folder: a failed import says why and does not start the installed copy" eval '[[ "$code" == 3 && ! -e "$box/handed" ]] && grep -q "not handed over: The disk is full" "$box/out2f"'
 
 q1_reset
 print -r -- 0 >"$box/q1-ready"

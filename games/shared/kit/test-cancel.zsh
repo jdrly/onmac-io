@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -uo pipefail
 here="${0:A:h}"
-repo="${here:h:h}"
+repo="${here:h:h:h}"
 [[ "$(uname -s)" == Darwin ]] || { print -u2 "this measures Foundation's Process: run it on a Mac"; exit 1; }
 out="${1:-$repo/work/kit-cancel}"
 rm -rf "$out"; mkdir -p "$out"; out="${out:A}"

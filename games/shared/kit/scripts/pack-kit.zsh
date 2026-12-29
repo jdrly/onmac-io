@@ -1,6 +1,6 @@
 #!/bin/zsh
 set -euo pipefail
-[[ "$(uname -s)" == Darwin ]] || { print -u2 "Run the Swift 6 tests on a Mac"; exit 1; }
+[[ "$(uname -s)" == Darwin ]] || { print -u2 "this builds the Swift 6 consumer: run it on a Mac"; exit 1; }
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 kit="${0:A:h:h}"
 tag="${1:-kit-v0.0.0-dev}"
@@ -57,12 +57,7 @@ cp "$kit/tools/StandaloneConsumer.swift" .
 cd "$name"
 shasum -a 256 -c MANIFEST.sha256
 python3 scripts/tokens.py check
-sources=()
-for list in standalone-base-sources.list launcher-sources.list; do
-  while IFS= read -r src; do
-    sources+=("Sources/$src")
-  done < "$list"
-done
+sources=(Sources/${^${(f)"$(<standalone-base-sources.list)"}} Sources/${^${(f)"$(<launcher-sources.list)"}})
 jobs=4
 [[ -z "${CI:-}" ]] || jobs=$(sysctl -n hw.ncpu)
 swiftc -j "$jobs" -parse-as-library -target arm64-apple-macos15.0 \

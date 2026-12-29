@@ -40,7 +40,7 @@ actor LauncherReleaseClient {
     let releases: [Release]
     var failure: String?
     do {
-      let versions = Set([offered, installed].compactMap { $0 })
+      let versions = Set([offered, installed].compactMap { $0 }.filter { !LauncherReleasesModel.isPreview($0) })
       releases = try await history(profile, versions: versions)
       if Task.isCancelled { return nil }
       try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -112,7 +112,7 @@ actor LauncherReleaseClient {
       }
       releases += matches
       missing.subtract(matches.map(\.tag_name))
-      if !versions.isEmpty && missing.isEmpty { return releases }
+      if missing.isEmpty && !releases.isEmpty { return releases }
       guard !items.isEmpty, let links = http.value(forHTTPHeaderField: "Link"),
             let next = links.split(separator: ",").first(where: { $0.contains("rel=\"next\"") }),
             next.split(whereSeparator: { "?&>".contains($0) }).contains(where: { $0 == "page=\(page + 1)" })

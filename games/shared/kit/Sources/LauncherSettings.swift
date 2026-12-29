@@ -304,7 +304,6 @@ private struct LauncherSettingsRowView: View {
   let menuWidth: CGFloat
 
   @Environment(\.launcherPalette) private var palette
-  @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
     HStack(alignment: .center, spacing: 14) {
@@ -526,9 +525,7 @@ struct LauncherSettingsMenuPanel: View {
     let width = trigger.width >= 320 ? trigger.width : min(320, max(164, trigger.width, LauncherButtonWidthMeasurer.uniformWidth(
       for: menu.options.map { LauncherButtonMeasurement(label: $0.label, extraContentWidth: 48) }
     )))
-    let panelHeight = min(300, CGFloat(menu.options.count) * 32 + 12)
-    let below = trigger.maxY + 7
-    let y = below + panelHeight <= height - 12 ? below : max(12, trigger.minY - 7 - panelHeight)
+    let place = Self.placement(options: menu.options.count, trigger: trigger, height: height)
     ScrollViewReader { reader in
       ScrollView {
         VStack(spacing: 0) {
@@ -563,12 +560,25 @@ struct LauncherSettingsMenuPanel: View {
       }
     }
     .padding(6)
-    .frame(width: width, height: panelHeight)
+    .frame(width: width, height: place.height)
     .background(shape.fill(palette.drawerTopRGB.color()))
     .clipShape(shape)
     .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
     .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
-    .offset(x: trigger.maxX - width, y: y)
+    .offset(x: trigger.maxX - width, y: place.y)
+  }
+
+  static func placement(options: Int, trigger: CGRect, height: CGFloat) -> (y: CGFloat, height: CGFloat) {
+    let wanted = min(300, CGFloat(options) * 32 + 12)
+    let gap: CGFloat = 7
+    let margin: CGFloat = 12
+    let below = height - margin - trigger.maxY - gap
+    let above = trigger.minY - gap - margin
+    if wanted <= below || below >= above {
+      return (trigger.maxY + gap, max(0, min(wanted, below)))
+    }
+    let shown = max(0, min(wanted, above))
+    return (trigger.minY - gap - shown, shown)
   }
 
   private func row(_ option: LauncherMenuOption) -> some View {

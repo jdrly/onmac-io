@@ -107,7 +107,9 @@ ok 'inherited option drops its argument and arg-alone applies' same "$(record)" 
 launch PICK=one
 ok 'the other profile is isolated' same "$(record)" "$(lines "$window[@]" "$seen[@]"; engine_one 'arg=<+menu>')"
 launch PICK=one ENGINE=mine
-ok 'a user value still wins over a profile value' grep -qx 'ENGINE=mine' "$box/record"
+out_mine=("${(@)out_one:#ENGINE=one}")
+ok 'a user value still wins over a profile value' same "$(sed -n '/^start=engine/,$p' "$box/record")" \
+  "$(lines "$out_mine[1]" 'arg=<-one>' 'arg=<+menu>' "${(@)out_mine[2,3]}" ENGINE=mine ONLY_ONE=1)"
 launch
 ok 'plain play starts the first profile' same "$(record)" "$(lines "$window[@]" "$seen[@]"; engine_one 'arg=<+menu>')"
 
@@ -128,13 +130,14 @@ print -rl -- 'run engine two' >"$res/launcher-three.conf"
 launch PICK=three
 refused 'unlisted file' 'names a profile launcher.conf does not list'
 
-touch "$box/offer"
-launch STAY=1 APPLAUNCHER_PROFILE=two
-ok 'update marker opens the window once' eval '[[ ! -e "$box/offer" ]] && grep -qx "APPLAUNCHER_WINDOW_IF=$box/offer" "$box/record"'
-ok 'window keeps the daily check waiting' [ ! -e "$box/state/checked" ]
-
 common=("${(@)common:#env APPLAUNCHER_WINDOW=1}")
 restore
+touch "$box/offer"
+launch STAY=1 APPLAUNCHER_PROFILE=two
+ok 'update marker opens the window once' same "$(record)" "$(lines "$window[@]" "$seen[@]" "APPLAUNCHER_WINDOW_IF=$box/offer")"
+ok 'the marker is consumed' [ ! -e "$box/offer" ]
+ok 'window keeps the daily check waiting' [ ! -e "$box/state/checked" ]
+
 launch APPLAUNCHER_PROFILE=two
 ok 'direct launch ignores an inherited selector' same "$(record)" "$(engine_one 'arg=<+menu>')"
 for i in {1..100}; do [[ ! -s $box/daily ]] || break; sleep 0.05; done
@@ -198,4 +201,8 @@ for name in two ../two; do
   launch PICK="$name" APPLAUNCHER_PROFILE=two 'two words'
   ok 'app without profiles ignores a selector' same "$(record)" "$expected"
 done
+cc -Wall -Wextra -Werror -fsanitize=address -ftrivial-auto-var-init=pattern applauncher.c -o "$app/MacOS/launch"
+print -rl -- 'run engine one' 'home ' >"$res/launcher.conf"
+launch
+ok 'an empty folder is left alone' [ "$code" = 0 ]
 print -r -- "$checks profile handover checks passed"

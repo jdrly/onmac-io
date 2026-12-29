@@ -28,23 +28,20 @@ mkdir -p "$build/Frameworks"
 ditto "$sparkle/Sparkle.framework" "$build/Frameworks/Sparkle.framework"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 kit_sources=(
-  "$shared/kit/Sources/AppPlace.swift"
   "$shared/kit/Sources/Backend.swift"
   "$shared/kit/Sources/Controls.swift"
-  "$shared/kit/Sources/OldInstall.swift"
-  "$shared/kit/Sources/PlatformGame.swift"
   "$shared/kit/Sources/Rows.swift"
-  "$shared/kit/Sources/SteamGame.swift"
   "$shared/kit/Sources/Theme.swift"
   "$shared/kit/Sources/Tokens.swift"
   "$shared/kit/Sources/Window.swift"
   "$shared/kit/Sources/QuakeProfiles.swift"
+  "$shared"/kit/Sources/Launcher{Steam,Updates}.swift
 )
 while IFS= read -r src; do
   [[ -n "$src" ]] && kit_sources+=("$shared/kit/Sources/$src")
 done < "$shared/kit/launcher-sources.list"
 swift_flags=(-swift-version 6 -strict-concurrency=complete -warnings-as-errors -parse-as-library -O -target arm64-apple-macos15.0)
-sources=("${kit_sources[@]}" "$here"/*.swift "$here/tools/FirstStartMain.swift" "$here/tools/FirstStartUpdates.swift")
+sources=("${kit_sources[@]}" "$here"/*.swift "$here/tools/FirstStartMain.swift")
 inputs=("${sources[@]}" "$here/build.zsh" "$shared/applauncher/applauncher_handover.h" "$sparkle/Sparkle.framework/Resources/Info.plist")
 stamp=$({
   print -rl -- "${swift_flags[@]}" "${SDKROOT:-}" "$DEVELOPER_DIR"

@@ -13,7 +13,7 @@ struct Gallery: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 40) {
       Text("Components").kitText(36, .bold).foregroundStyle(theme.fg)
-      Text("Shared by every launcher and import window. Colours come from the file's variables, one theme per game (ql, q4, q1, q2, pack). This sheet is the \(theme.id) theme, drawn by the kit.")
+      Text("Base controls of the standalone kit. Colours come from tokens.json. This sheet is the \(theme.id) theme.")
         .kitText(16, line: 23)
         .foregroundStyle(theme.fg2)
         .frame(width: 1100, alignment: .leading)

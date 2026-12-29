@@ -28,7 +28,7 @@ Keep these paths intact for existing bundles and Game Mode.
 Existing source checks, import/use, preference writes, config import/presets,
 debug logging, log collection and Sparkle checks stay with the adapters.
 Backend.stop cancels an import process group. Stopping a watcher cannot
-pause a Steam transfer. The older PlatformGame backend is a different contract.
+pause a Steam transfer.
 
 ## Release matrix
 

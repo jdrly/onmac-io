@@ -9,13 +9,7 @@ enum Q1NativeArt {
   static let depotCommand = "download_depot 2310 2311"
   static let steamConsoleURL = URL(string: "steam://open/console")!
   static let getSteamURL = URL(string: "https://store.steampowered.com/about/")!
-  static let steamBundleID = "com.valvesoftware.steam"
   static let unofficial = "Unofficial. Not made, endorsed or supported by id Software or Bethesda. Quake is a trademark of id Software LLC."
-}
-
-struct Q1NativeByteProgress: Equatable, Sendable {
-  let done: Int64
-  let total: Int64
 }
 
 enum Q1NativeFrameCap: String, CaseIterable, Hashable, Sendable {
@@ -92,14 +86,14 @@ struct Q1NativeDepotSnapshot: Equatable, Sendable {
   }
 }
 
-final class Q1NativeDepotWatcher: @unchecked Sendable {
+@MainActor
+final class Q1NativeDepotWatcher {
   private let depotURLs: [URL]
   private let stabilitySeconds: TimeInterval
   private let onUpdate: @MainActor @Sendable (Q1NativeDepotSnapshot) -> Void
 
   private var pollTimer: Timer?
-  private var fsSources: [DispatchSourceFileSystemObject] = []
-  private var watchedPaths: Set<String> = []
+  private let watches = LauncherFolderWatches()
   private var candidateStates: [String: LauncherPackStability] = [:]
 
   init(
@@ -114,30 +108,24 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
 
   func start() {
     stop()
-    armFileSystemWatches()
     poll()
     pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-      self?.poll()
+      MainActor.assumeIsolated { self?.poll() }
     }
   }
 
   func stop() {
     pollTimer?.invalidate()
     pollTimer = nil
-    for source in fsSources {
-      source.cancel()
-    }
-    fsSources.removeAll()
-    watchedPaths.removeAll()
+    watches.stop()
     candidateStates.removeAll()
   }
 
-  deinit {
+  isolated deinit {
     stop()
   }
 
   private func armFileSystemWatches() {
-    let fm = FileManager.default
     for depotURL in depotURLs {
       var candidates: [URL] = [
         depotURL,
@@ -153,37 +141,7 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
           candidates.append(rrId1)
         }
       }
-      var walk = depotURL.deletingLastPathComponent()
-      for _ in 0..<12 {
-        if fm.fileExists(atPath: walk.path) {
-          candidates.append(walk)
-          break
-        }
-        let parent = walk.deletingLastPathComponent()
-        if parent.path == walk.path { break }
-        walk = parent
-      }
-      for url in candidates {
-        let path = url.path
-        guard !watchedPaths.contains(path), fm.fileExists(atPath: path) else { continue }
-        let fd = open(path, O_EVTONLY)
-        guard fd >= 0 else { continue }
-        let source = DispatchSource.makeFileSystemObjectSource(
-          fileDescriptor: fd,
-          eventMask: [.write, .extend, .rename, .delete, .attrib],
-          queue: .main
-        )
-        source.setEventHandler { [weak self] in
-          self?.armFileSystemWatches()
-          self?.poll()
-        }
-        source.setCancelHandler {
-          close(fd)
-        }
-        source.resume()
-        fsSources.append(source)
-        watchedPaths.insert(path)
-      }
+      watches.arm(candidates, above: depotURL) { [weak self] in self?.poll() }
     }
   }
 
@@ -200,9 +158,9 @@ final class Q1NativeDepotWatcher: @unchecked Sendable {
       }
     }
     let snapshot = best
-    let onUpdate = self.onUpdate
-    Task { @MainActor in
-      onUpdate(snapshot)
+    Task { [weak self] in
+      guard let self, self.pollTimer != nil else { return }
+      self.onUpdate(snapshot)
     }
   }
 
@@ -414,39 +372,15 @@ final class Q1NativeOnboardingModel: ObservableObject {
   var openURL: @MainActor (URL) -> Bool = { url in
     NSWorkspace.shared.open(url)
   }
-  var revealFolder: @MainActor (URL) -> Bool = { url in
-    if !FileManager.default.fileExists(atPath: url.path) {
-      try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-    NSWorkspace.shared.activateFileViewerSelecting([url])
-    return true
-  }
-  var openSteamApp: @MainActor () -> Bool = {
-    if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q1NativeArt.steamBundleID) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: appURL, configuration: config)
-      return true
-    }
-    let fallback = URL(fileURLWithPath: "/Applications/Steam.app")
-    if FileManager.default.fileExists(atPath: fallback.path) {
-      let config = NSWorkspace.OpenConfiguration()
-      config.activates = true
-      NSWorkspace.shared.openApplication(at: fallback, configuration: config)
-      return true
-    }
-    if let url = URL(string: "steam://") {
-      return NSWorkspace.shared.open(url)
-    }
-    return false
-  }
+  var revealFolder: @MainActor (URL) -> Bool = LauncherSteam.reveal
+  var openSteamApp: @MainActor (@escaping @MainActor @Sendable (String) -> Void) -> Bool = LauncherSteam.open
   var probeSteamApp: @MainActor () -> SteamAppState = {
     let running = NSWorkspace.shared.runningApplications.contains { app in
-      app.bundleIdentifier == Q1NativeArt.steamBundleID ||
+      app.bundleIdentifier == LauncherSteam.bundleID ||
         app.executableURL?.lastPathComponent == "steam_osx"
     }
     if running { return .running }
-    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: Q1NativeArt.steamBundleID) != nil ||
+    if NSWorkspace.shared.urlForApplication(withBundleIdentifier: LauncherSteam.bundleID) != nil ||
        FileManager.default.fileExists(atPath: "/Applications/Steam.app") ||
        FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Application Support/Steam/Steam.AppBundle") {
       return .stopped
@@ -639,10 +573,10 @@ final class Q1NativeOnboardingModel: ObservableObject {
   var singleImportArguments: [String]? { singleImport.flatMap(single.importArguments) }
   private var readsSingle: Bool { !loaded || isSingle || singleImportRunning }
 
-  var singleProgress: Q1NativeByteProgress? {
+  var singleProgress: ByteProgress? {
     guard let done = Int64(status["sp_import_bytes"] ?? ""),
           let total = Int64(status["sp_import_total"] ?? ""), total > 0 else { return nil }
-    return Q1NativeByteProgress(done: min(done, total), total: total)
+    return ByteProgress(done: min(done, total), total: total)
   }
 
   var isConfigBusy: Bool { importingConfig || applyingDefaults }
@@ -650,14 +584,14 @@ final class Q1NativeOnboardingModel: ObservableObject {
     loaded && !isConfigBusy && !fetching && playing == nil
   }
 
-  var importProgress: Q1NativeByteProgress? {
+  var importProgress: ByteProgress? {
     if let done = Int64(status["import_bytes"] ?? ""),
        let total = Int64(status["import_total"] ?? ""), total > 0 {
-      return Q1NativeByteProgress(done: min(done, total), total: total)
+      return ByteProgress(done: min(done, total), total: total)
     }
     if let done = Int64(status["free_bytes"] ?? ""),
        let total = Int64(status["free_total"] ?? ""), total > 0 {
-      return Q1NativeByteProgress(done: min(done, total), total: total)
+      return ByteProgress(done: min(done, total), total: total)
     }
     return nil
   }
@@ -749,6 +683,8 @@ final class Q1NativeOnboardingModel: ObservableObject {
     copyResetTask = nil
     watcher?.stop()
     watcher = nil
+    dropSingleProbe()
+    cancelSingleImport()
     let nc = NSWorkspace.shared.notificationCenter
     for obs in workspaceObservers { nc.removeObserver(obs) }
     workspaceObservers.removeAll()
@@ -777,6 +713,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
     if now != steamApp {
       steamApp = now
       if now != .absent && problem == Self.steamNotInstalledProblem {
+        problem = nil
+      }
+      if now == .running && problem?.hasPrefix("Steam could not be opened") == true {
         problem = nil
       }
     }
@@ -1060,7 +999,6 @@ final class Q1NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["import-config", sourceDir], environment: env)
-      importingConfig = false
       let ok = (result.code == 0)
       if ok {
         configNotice = "Imported"
@@ -1070,7 +1008,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let withSingle = readsSingle
       let values = await Self.readStatus(script: script, withSingle: withSingle)
+      staleUpTo = asked
       applyStatus(values, generation: generation, withSingle: withSingle)
+      importingConfig = false
       completion?(ok)
     }
   }
@@ -1086,7 +1026,6 @@ final class Q1NativeOnboardingModel: ObservableObject {
     let env = ProcessInfo.processInfo.environment
     Task {
       let result = await Backend.run(script: script, arguments: ["pro-defaults"], environment: env)
-      applyingDefaults = false
       let ok = (result.code == 0)
       if ok {
         configNotice = "Applied"
@@ -1096,7 +1035,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
       let generation = prefsGeneration
       let withSingle = readsSingle
       let values = await Self.readStatus(script: script, withSingle: withSingle)
+      staleUpTo = asked
       applyStatus(values, generation: generation, withSingle: withSingle)
+      applyingDefaults = false
       completion?(ok)
     }
   }
@@ -1117,6 +1058,15 @@ final class Q1NativeOnboardingModel: ObservableObject {
     guard playing == nil, !fetching else { return }
     choice = source
     problem = nil
+  }
+
+  func cancelSourceChange() {
+    guard playing == nil, !fetching else { return }
+    looked = nil
+    problem = nil
+    if let active = readyOn {
+      choice = active
+    }
   }
 
   func select(_ source: Source) {
@@ -1335,7 +1285,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
   func showSteamApp() {
     guard !preview else { return }
     problem = nil
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       problem = "Steam was not found in Applications. Install Steam first."
     }
   }
@@ -1344,10 +1294,15 @@ final class Q1NativeOnboardingModel: ObservableObject {
     guard !preview else { return }
     problem = nil
     openingSteam = true
-    if !openSteamApp() {
+    if !openSteamApp({ [weak self] in self?.steamFailedToOpen($0) }) {
       openingSteam = false
       problem = "Steam was not found in Applications. Install Steam first."
     }
+  }
+
+  private func steamFailedToOpen(_ reason: String) {
+    openingSteam = false
+    problem = "Steam could not be opened: \(reason)"
   }
 
   func cancelDepotGuide() {
@@ -1376,7 +1331,7 @@ final class Q1NativeOnboardingModel: ObservableObject {
     watcher = nil
 
     let primary = Q1NativeDepotWatcher(depotURLs: depotCandidateURLs) { [weak self] snapshot in
-      guard let self, self.watcher != nil else { return }
+      guard let self else { return }
       self.depotSnapshot = snapshot
       if snapshot != failed && snapshot.allReady && !self.autoCloneTriggered && !self.using {
         self.autoCloneTriggered = true
@@ -1413,8 +1368,9 @@ final class Q1NativeOnboardingModel: ObservableObject {
       return
     }
     playing = choice
-    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] _ in
+    runImport(choice, folder: choice == .folder ? folder : nil) { [weak self] ok in
       guard let self else { return }
+      guard ok else { self.playing = nil; return }
       self.verdictFrom = self.asked + 1
     }
   }
@@ -1450,9 +1406,8 @@ final class Q1NativeOnboardingModel: ObservableObject {
       using = false
       let ok = (result.code == 0)
       if !ok {
-        if source != .folder {
-          problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
-        }
+        problem = Backend.reason(in: result.output) ?? "The game's files could not be imported."
+        if source == .folder { looked = nil }
       }
       completion?(ok)
       refresh()
@@ -1568,9 +1523,10 @@ final class Q1NativeOnboardingModel: ObservableObject {
     Q1NativeLaunchPlan(
       game: singleGame, metalHUD: metalHUD, frameCap: frameCap, debugLogging: debugLogging
     ).start()
+    let reason = String(cString: strerror(errno))
     playing = nil
     starting = false
-    problem = "\(Q1NativeArt.name) could not be started: \(String(cString: strerror(errno)))."
+    problem = "\(Q1NativeArt.name) could not be started: \(reason)."
     start()
   }
 }

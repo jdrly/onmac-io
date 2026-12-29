@@ -5,7 +5,7 @@ bin="$here/.build/FirstStart"
 [[ "$(uname -s)" == Darwin ]] || { print -u2 "this runs on a Mac"; exit 1; }
 [[ -x "$bin" && -d "$here/.build/Frameworks/Sparkle.framework" ]] || { print -u2 "no FirstStart with Sparkle beside it: run build.zsh first"; exit 1; }
 port="${1:-8763}"
-id=cz.jandrly.firststart.updatetest
+id=cz.jandrly.quakelive.updatetest.$$
 box=$(mktemp -d /tmp/firststart-updates.XXXXXX)
 server=""
 cleanup() {
