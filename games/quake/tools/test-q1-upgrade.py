@@ -59,23 +59,25 @@ def upgrade(box, source):
     write(box / "retail/id1/pak1.pak", full)
     write(box / "configs/config.cfg", b'bind f "+moveup"\nsensitivity "4.75"\n')
 
-    def run(*command, **extra):
+    def run(*command, stderr=subprocess.STDOUT, **extra):
         env = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(box / "tmp")}
-        result = subprocess.run(command, env=env | extra, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=120)
-        return result.returncode, result.stdout
+        return subprocess.run(command, env=env | extra, stdout=subprocess.PIPE, stderr=stderr, text=True, errors="replace", timeout=120)
 
-    def script(app, *args):
-        code, output = run("zsh", app / "Contents/Resources/scripts/q1-metal.zsh", *args, QOM_SHARED="1", Q1M_APP=str(app), Q1M_NQUAKE_URL=str(nquake),
-                           Q1M_NQUAKE_LIST=str(box / "list"), Q1M_DEPOT_DIR="", Q1M_STEAM_NATIVE=str(box / "no steam"))
-        expect(code == 0, f"{source}: {' '.join(map(str, args))} exited with {code}", output)
-        return output.splitlines()
+    def script(app, *args, stderr=subprocess.STDOUT):
+        result = run("zsh", app / "Contents/Resources/scripts/q1-metal.zsh", *args, stderr=stderr, QOM_SHARED="1", Q1M_APP=str(app), Q1M_NQUAKE_URL=str(nquake),
+                     Q1M_NQUAKE_LIST=str(box / "list"), Q1M_DEPOT_DIR="", Q1M_STEAM_NATIVE=str(box / "no steam"))
+        expect(result.returncode == 0, f"{source}: {' '.join(map(str, args))} exited with {result.returncode}", result.stdout + (result.stderr or ""))
+        return result
+
+    def prefs(app):
+        return script(app, "pref").stdout.splitlines()
 
     def launch(app, *args, **extra):
         for log in logs.glob("q1-metal*.log"):
             log.unlink()
-        code, output = run(app / "Contents/MacOS/launch", *args, APPLAUNCHER_PLAY="1", APPLAUNCHER_NO_ALERT="1", APPLAUNCHER_NO_DAILY="1", **OFFSCREEN, **extra)
-        output += "".join(log.read_text(errors="replace") for log in sorted(logs.glob("q1-metal*.log")))
-        expect(code == 0, f"{source}: {app.name} exited with {code}", output)
+        result = run(app / "Contents/MacOS/launch", *args, APPLAUNCHER_PLAY="1", APPLAUNCHER_NO_ALERT="1", APPLAUNCHER_NO_DAILY="1", **OFFSCREEN, **extra)
+        output = result.stdout + "".join(log.read_text(errors="replace") for log in sorted(logs.glob("q1-metal*.log")))
+        expect(result.returncode == 0, f"{source}: {app.name} exited with {result.returncode}", output)
         return output
 
     def quakeworld(app):
@@ -92,7 +94,14 @@ def upgrade(box, source):
         expect("Playing registered version" in output and "staged engine ran" in output, f"{source}: Ironwail did not start", output)
 
     def status(app):
-        return {line for line in script(app, "source") if not line.startswith("pref_game=")}
+        result = script(app, "source", stderr=subprocess.PIPE)
+        return {line for line in result.stdout.splitlines() if not line.startswith("pref_game=")}, result.stderr
+
+    def upgraded(before, step):
+        after, errors = status(new)
+        wanted = {line for line in before[0] if not line.startswith("steam=")} | {"steam=absent"}
+        expect(after == wanted, f"{source}: {step} changed {sorted(after ^ wanted)}")
+        expect(not errors, f"{source}: source wrote to stderr after {step}", errors)
 
     def kept(before, after, step):
         changed = sorted(name for name in before if after.get(name) != before[name] and name != "prefs.conf")
@@ -103,10 +112,10 @@ def upgrade(box, source):
     script(old, "pref", "set", *SAVED)
     quakeworld(old)
     chosen, profile = status(old), files(player)
-    expect(f"source={source}" in chosen, f"1.0.0 did not choose {source}", "\n".join(sorted(chosen)))
+    expect(f"source={source}" in chosen[0], f"1.0.0 did not choose {source}", "\n".join(sorted(chosen[0])))
 
-    expect(chosen <= status(new), f"{source}: the upgrade lost {sorted(chosen - status(new))}")
-    expect(script(new, "pref") == [*SAVED, "game=qw"], f"{source}: the upgrade did not default to QuakeWorld")
+    upgraded(chosen, "the upgrade")
+    expect(prefs(new) == [*SAVED, "game=qw"], f"{source}: the upgrade did not default to QuakeWorld")
     quakeworld(new)
     kept(profile, files(player), "the upgrade")
 
@@ -116,14 +125,16 @@ def upgrade(box, source):
     kept(profile, files(player), "single player")
     store = files(player / "sp")
 
-    expect(status(old) == chosen, f"{source}: the rollback reports {sorted(status(old) ^ chosen)}")
-    expect(script(old, "pref") == list(SAVED), f"{source}: the rollback lost preferences")
+    rolled_back = status(old)
+    expect(rolled_back == chosen, f"{source}: the rollback reports {sorted(rolled_back[0] ^ chosen[0])}", rolled_back[1])
+    expect(prefs(old) == list(SAVED), f"{source}: the rollback lost preferences")
     script(old, "pref", "set", "fps=154")
     quakeworld(old)
     kept(profile, files(player), "the rollback")
     expect(files(player / "sp") == store, f"{source}: the rollback touched single player")
 
-    expect(script(new, "pref") == ["fps=154", *SAVED[1:], "game=classic/id1"], f"{source}: the second upgrade lost preferences")
+    upgraded(status(old), "the second upgrade")
+    expect(prefs(new) == ["fps=154", *SAVED[1:], "game=classic/id1"], f"{source}: the second upgrade lost preferences")
     single(new)
     quakeworld(new)
     kept(profile, files(player), "the second upgrade")
