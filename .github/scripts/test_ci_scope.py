@@ -243,12 +243,13 @@ class Events(unittest.TestCase):
         fork = self.plan('pull_request', self.pull(tip, repo='someone/onmac-io'), ref='refs/pull/7/merge')
         self.assertEqual(fork['proof'], '')
 
-    def test_label_forces_everything(self):
+    def test_label_forces_free_checks(self):
         event = self.pull(self.commit('games/quake/README.md'))
         self.assertEqual(self.plan('pull_request', event, ('area:games',))['scope'], 'docs')
         out = self.plan('pull_request', event, ('area:games', 'ci:full'))
         self.assertEqual(out['scope'], 'full-kit')
-        self.assertTrue(all(out[job] for job in ci.GAMES['q1']['groups']))
+        self.assertTrue(out['linux'])
+        self.assertFalse(any(out[job] for job in ci.GAMES['q1']['groups'] if job.startswith('mac')))
 
         def broken(path):
             raise subprocess.CalledProcessError(1, path)
@@ -272,10 +273,20 @@ class Events(unittest.TestCase):
         for unclear in ({'before': '0' * 40}, {'before': 'b' * 40}, {'before': f'{tip}~1', 'forced': True}):
             self.assertEqual(self.plan('push', {**push, **unclear}, game='q2')['scope'], 'full')
 
-    def test_dispatch_and_schedule_run_everything(self):
-        for name in ('workflow_dispatch', 'schedule'):
-            out = self.plan(name, {})
-            self.assertEqual((out['scope'], out['proof'], out['reused']), ('full-kit', '', ''))
+    def test_only_dispatch_selects_mac_jobs(self):
+        for game, config in ci.GAMES.items():
+            paid = {job for job in config['groups'] if job.startswith('mac')}
+            for name in ('workflow_dispatch', 'schedule', 'push', 'pull_request'):
+                with self.subTest(game=game, name=name):
+                    event = self.pull(self.base) if name == 'pull_request' else {'before': '0' * 40}
+                    out = self.plan(name, event, ('ci:full',), game=game)
+                    manual = name == 'workflow_dispatch'
+                    self.assertEqual({job for job in paid if out[job]}, paid if manual else set())
+                    self.assertEqual(out['reused'], '')
+                    if game == 'q1':
+                        self.assertEqual(set(out['excluded'].split()), set() if manual else paid)
+                    if game != 'kit':
+                        self.assertTrue(out['linux'])
 
 
 class Reuse(unittest.TestCase):

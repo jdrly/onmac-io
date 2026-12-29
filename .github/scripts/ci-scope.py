@@ -268,8 +268,14 @@ def plan(game, event_name, event, repo, ref, fetch=api):
     out['proof'] = out['reused'] = ''
     if event_name == 'pull_request' and trusted(event, repo):
         out['proof'] = f"ci-proof-{game}-{out['scope']}-{tree}"
+    manual_only = []
+    if event_name != 'workflow_dispatch':
+        manual_only = [group for group in GAMES[game]['groups'] if group.startswith('mac') and out[group]]
+        out.update(dict.fromkeys(manual_only, False))
     if main:
         reuse(game, out, repo, tree, fetch)
+    if game == 'q1':
+        out['excluded'] = ' '.join([*manual_only, *out['reused'].split()])
     return out
 
 

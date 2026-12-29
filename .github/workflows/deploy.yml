@@ -9,9 +9,7 @@ name: Deploy
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
-    paths:
+    paths: &sites
       - sites/**
       - packages/**
       - package.json
@@ -19,6 +17,9 @@ on:
       - pnpm-workspace.yaml
       - .github/scripts/**
       - .github/workflows/deploy.yml
+  pull_request:
+    branches: [main]
+    paths: *sites
   release:
     types: [published, edited, deleted]
   workflow_dispatch:
@@ -50,12 +51,14 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       sites: ${{ steps.select.outputs.sites }}
       has_sites: ${{ steps.select.outputs.has_sites }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Test the scope script
         run: python3 -B .github/scripts/test_ci_scope.py
@@ -69,9 +72,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
@@ -90,6 +95,7 @@ jobs:
     needs: plan
     if: github.event_name != 'pull_request' && needs.plan.outputs.has_sites == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     concurrency:
       group: deploy-${{ matrix.site }}
       cancel-in-progress: false
@@ -98,11 +104,12 @@ jobs:
       matrix:
         site: ${{ fromJson(needs.plan.outputs.sites) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.repository.default_branch }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm

@@ -29,8 +29,8 @@ on:
       - .github/workflows/q1-metal.yml
 
 concurrency:
-  group: q1-metal-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: q1-metal-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -47,6 +47,7 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
@@ -54,7 +55,7 @@ jobs:
     outputs:
       scope: ${{ steps.diff.outputs.scope }}
       proof: ${{ steps.diff.outputs.proof }}
-      reused: ${{ steps.diff.outputs.reused }}
+      excluded: ${{ steps.diff.outputs.excluded }}
       docs: ${{ steps.diff.outputs.docs }}
       handover: ${{ steps.diff.outputs.handover }}
       kit: ${{ steps.diff.outputs.kit }}
@@ -69,6 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Test the scope script
         working-directory: .
@@ -101,6 +103,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq zsh
@@ -118,6 +122,8 @@ jobs:
       EZQUAKE: ${{ needs.scope.outputs.ezquake }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
@@ -144,7 +150,7 @@ jobs:
       - name: Restore pinned mirrors and dependencies
         id: deps
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: &linux-deps-paths |
             ~/.cache/q1-metal/*.git
@@ -158,7 +164,7 @@ jobs:
       - name: Restore compiler outputs
         id: ccache
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/q1-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
@@ -223,13 +229,13 @@ jobs:
           retention-days: 7
       - name: Save pinned mirrors and dependencies
         if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *linux-deps-paths
           key: ${{ steps.deps.outputs.cache-primary-key }}
       - name: Save compiler outputs
         if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/q1-metal/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -245,7 +251,7 @@ jobs:
 
   mac-ezquake:
     needs: scope
-    if: needs.scope.outputs.mac-ezquake == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.mac-ezquake == 'true'
     name: q1mtl macOS arm64 ezQuake (Metal build, audits, off-screen)
     runs-on: nomac
     timeout-minutes: 30
@@ -256,6 +262,8 @@ jobs:
       SCOPE: ${{ needs.scope.outputs.scope }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - &zshenv
         name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
@@ -344,7 +352,7 @@ jobs:
       - name: Restore pinned mirrors and dependencies
         id: deps
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: &ezquake-deps-paths |
             .ci-cache/q1-metal/*.git
@@ -358,7 +366,7 @@ jobs:
       - name: Restore compiler outputs
         id: ccache
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q1-metal/ccache
           key: ccache-ezquake-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
@@ -444,14 +452,14 @@ jobs:
       - *save-probes
       - name: Save pinned mirrors and dependencies
         if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *ezquake-deps-paths
           key: ${{ steps.deps.outputs.cache-primary-key }}
       - &save-ccache
         name: Save compiler outputs
         if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q1-metal/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -468,13 +476,15 @@ jobs:
 
   mac-ironwail:
     needs: scope
-    if: needs.scope.outputs.mac-ironwail == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.mac-ironwail == 'true'
     name: q1mtl macOS arm64 Ironwail (Metal build, audits, probes)
     runs-on: nomac
     timeout-minutes: 30
     env: *mac-env
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - *zshenv
       - *hostname
       - *metal
@@ -483,7 +493,7 @@ jobs:
       - name: Restore pinned mirrors and dependencies
         id: deps
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: &ironwail-deps-paths |
             .ci-cache/q1-metal/ironwail-*.git
@@ -493,7 +503,7 @@ jobs:
       - name: Restore compiler outputs
         id: ccache
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q1-metal/ccache
           key: ccache-ironwail-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.objects }}
@@ -532,7 +542,7 @@ jobs:
       - *save-probes
       - name: Save pinned mirrors and dependencies
         if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *ironwail-deps-paths
           key: ${{ steps.deps.outputs.cache-primary-key }}
@@ -541,20 +551,22 @@ jobs:
 
   mac-launcher:
     needs: scope
-    if: needs.scope.outputs.mac-launcher == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.mac-launcher == 'true'
     name: q1mtl macOS arm64 launcher (Swift 6, renders, handover)
     runs-on: nomac
     timeout-minutes: 20
     env: *mac-env
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - *zshenv
       - *hostname
       - &sparkle
         name: Restore Sparkle
         id: sparkle
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
@@ -578,7 +590,7 @@ jobs:
           finish
       - name: Save patch notes renders
         if: needs.scope.outputs.kit != 'false'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: patch-notes
           path: ${{ runner.temp }}/kit/*.png
@@ -601,14 +613,14 @@ jobs:
           start legal legal
           finish
       - name: Save launcher renders
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher
           path: ${{ runner.temp }}/q1n-renders
           overwrite: true
           if-no-files-found: error
       - name: Save Legal and engine version renders
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: legal
           path: ${{ runner.temp }}/legal
@@ -632,7 +644,7 @@ jobs:
       - *save-probes
       - name: Save Sparkle
         if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: games/shared/.cache
           key: ${{ steps.sparkle.outputs.cache-primary-key }}
@@ -649,13 +661,15 @@ jobs:
 
   mac-release:
     needs: [scope, mac-ezquake, mac-ironwail, mac-launcher]
-    if: needs.scope.outputs.mac-release == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.mac-release == 'true'
     name: q1mtl macOS arm64 release (assembled app, upgrade, session)
     runs-on: nomac
     timeout-minutes: 30
     env: *mac-env
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - *zshenv
       - *hostname
       - *sparkle
@@ -796,6 +810,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Require every job this change needs
         working-directory: .
         env:
@@ -812,7 +828,7 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.outputs.scope }}
           KIT: ${{ needs.scope.outputs.kit }}
-          REUSED: ${{ needs.scope.outputs.reused }}
+          EXCLUDED: ${{ needs.scope.outputs.excluded }}
         run: |
           mkdir -p "$RUNNER_TEMP/records"
-          bash scripts/q1-ci.sh gate "$SCOPE" "$KIT" "$REUSED" "$RUNNER_TEMP/records" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash scripts/q1-ci.sh gate "$SCOPE" "$KIT" "$EXCLUDED" "$RUNNER_TEMP/records" | tee -a "$GITHUB_STEP_SUMMARY"

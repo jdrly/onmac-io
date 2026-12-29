@@ -27,8 +27,8 @@ on:
       - .github/workflows/q2-metal.yml
 
 concurrency:
-  group: q2-metal-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: q2-metal-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -44,6 +44,7 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
@@ -61,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Test the scope script
         working-directory: .
@@ -94,6 +96,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq zsh
@@ -107,6 +111,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install build tools
         run: |
           sudo apt-get update -qq
@@ -128,7 +134,7 @@ jobs:
       - name: Restore pinned mirrors and dependencies
         id: deps
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: &linux-deps-paths |
             ~/.cache/q2-metal/mirrors
@@ -138,7 +144,7 @@ jobs:
       - name: Restore compiler outputs
         id: ccache
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -150,7 +156,7 @@ jobs:
       - name: Restore pinned Quake II demo archive
         id: demo
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
@@ -242,19 +248,19 @@ jobs:
         run: CCACHE_DIR="$HOME/.cache/q2-metal/ccache" ccache --show-stats
       - name: Save pinned mirrors and dependencies
         if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *linux-deps-paths
           key: ${{ steps.deps.outputs.cache-primary-key }}
       - name: Save compiler outputs
         if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/q2-metal/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Save pinned Quake II demo archive
         if: github.ref == 'refs/heads/main' && steps.demo.outputs.cache-primary-key && steps.demo.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: ${{ steps.demo.outputs.cache-primary-key }}
@@ -270,7 +276,7 @@ jobs:
 
   mac-engine:
     needs: scope
-    if: needs.scope.outputs.mac-engine == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.mac-engine == 'true'
     name: q2mtl macOS arm64 engine (native Metal, smoke, shot, flipread, restart-test, bundle audits)
     runs-on: nomac
     timeout-minutes: 25
@@ -280,6 +286,8 @@ jobs:
       XDG_CACHE_HOME: ${{ github.workspace }}/.ci-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - &zshenv
         name: Stop NoMac's zshenv from resetting PATH in every zsh
         run: "[[ ! -f /etc/zshenv ]] || sudo sed -i '' '/path_helper/d' /etc/zshenv"
@@ -287,7 +295,7 @@ jobs:
         name: Restore Sparkle
         id: sparkle
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: games/shared/.cache
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('games/shared/scripts/sparkle.zsh') }}
@@ -385,7 +393,7 @@ jobs:
       - name: Restore pinned mirrors and dependencies
         id: deps
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: &macos-deps-paths |
             .ci-cache/q2-metal/mirrors
@@ -396,7 +404,7 @@ jobs:
       - name: Restore compiler outputs
         id: ccache
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q2-metal/ccache
           key: ccache-${{ steps.build.outputs.key }}-${{ needs.scope.outputs.renderer }}
@@ -408,7 +416,7 @@ jobs:
       - name: Restore pinned Quake II demo archive
         id: demo
         if: ${{ !inputs.cold }}
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: q2-demo-${{ runner.os }}-${{ needs.scope.outputs.demo }}
@@ -657,25 +665,25 @@ jobs:
       - &save-sparkle
         name: Save Sparkle
         if: github.ref == 'refs/heads/main' && steps.sparkle.outputs.cache-primary-key && steps.sparkle.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: games/shared/.cache
           key: ${{ steps.sparkle.outputs.cache-primary-key }}
       - name: Save pinned mirrors and dependencies
         if: github.ref == 'refs/heads/main' && steps.deps.outputs.cache-primary-key && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *macos-deps-paths
           key: ${{ steps.deps.outputs.cache-primary-key }}
       - name: Save compiler outputs
         if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-primary-key && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q2-metal/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Save pinned Quake II demo archive
         if: github.ref == 'refs/heads/main' && steps.demo.outputs.cache-primary-key && steps.demo.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-cache/q2-metal/downloads/q2-314-demo-x86.exe
           key: ${{ steps.demo.outputs.cache-primary-key }}
@@ -691,13 +699,15 @@ jobs:
 
   mac-launcher:
     needs: scope
-    if: needs.scope.outputs.mac-launcher == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.mac-launcher == 'true'
     name: q2mtl macOS arm64 launcher (Swift 6, renders, handover)
     runs-on: nomac
     timeout-minutes: 15
     env: *mac-env
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - *zshenv
       - *sparkle
       - name: Build and render FirstStart and audit its size, linkage and host paths
@@ -782,6 +792,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Require every job this change needs
         env:

@@ -1,3 +1,6 @@
 self-hosted-runner:
   labels:
     - nomac
+    - nomac-cache
+    - depot-macos-27
+    - depot-ubuntu-24.04
