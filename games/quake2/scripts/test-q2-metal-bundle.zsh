@@ -280,6 +280,37 @@ for first in (True, False):
     for k, v in settings.items():
         assert f'seta {k} "{v}"' in saved and f'{k} "{v}"' in console, k
 PY
+  ok "aspect ratio and HUD stretch toggle live, survive vid_restart and persist" python3 - "$engine_work" "$box/aspect" <<'PY'
+import os, pathlib, shutil, subprocess, sys
+work, home = map(pathlib.Path, sys.argv[1:])
+build = work / "build/q2pro"
+base = home / "baseq2"
+base.mkdir(parents=True)
+shutil.copy(work / "src/q2pro/src/client/ui/q2pro.menu", base)
+log = base / "logs/console.log"
+for hud in "01":
+    commands = ["map demo1", "wait 15", "set cl_allow_vid_restart 1", "scr_weaponbar 3", "scr_speed 1", "scr_speed_x 8192"]
+    for value in ("1.25", "2.3333", "0.01", "99", "0", "1.3333"):
+        commands += [f"cl_aspect {value}", "wait 2", f"cl_aspect_hud {1 - int(hud)}", "wait 2", f"cl_aspect_hud {hud}"]
+        for fov in (1, 160):
+            for adjust in (0, 1):
+                commands += [f"fov {fov}", f"cl_gunfov {fov}", f"cl_adjustfov {adjust}", "wait 3"]
+        for menu in ("video", "hud_editor", "skins_player", "demos"):
+            commands += [f"pushmenu {menu}", "wait 2", "forcemenuoff"]
+    commands += ["vid_restart force", "wait 5", "cvarlist cl_aspect*", "echo ASPECT_FINISHED", "quit"]
+    (base / "test.cfg").write_text("\n".join(commands) + "\n")
+    log.unlink(missing_ok=True)
+    subprocess.run([build / "q2pro", "+set", "basedir", work / "demo", "+set", "homedir", home,
+                    "+set", "libdir", build, "+set", "logfile", "1", "+set", "vid_fullscreen", "0",
+                    "+set", "vid_geometry", "1920x1080", "+set", "cl_aspect", "1.3333", "+set", "cl_aspect_hud", hud,
+                    "+exec", "test.cfg"], cwd=home, timeout=60, stdin=subprocess.DEVNULL, check=True,
+                   env=dict(os.environ, Q2M_OFFSCREEN="1", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"))
+    console = log.read_text()
+    assert "ASPECT_FINISHED" in console and console.count("q2m: init complete") >= 2, console
+    assert "invalid=0" in console and "bad fov" not in console and "Unknown command" not in console, console
+    saved = (base / "config.cfg").read_text().splitlines()
+    assert 'seta cl_aspect "1.3333"' in saved and f'seta cl_aspect_hud "{hud}"' in saved, saved
+PY
 fi
 
 if [[ "$(uname -s)" == Darwin && "${Q2M_CURL:-system}" == system && -x "$built_q2pro" ]]; then

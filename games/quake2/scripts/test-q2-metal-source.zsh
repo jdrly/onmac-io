@@ -43,7 +43,7 @@ for f in README.md ART.md LICENSE release/{README,ART}.md "$NOTES" release/AppIc
 done
 
 patches=("$repo"/patches/q2pro-metal/*.patch(N))
-is "exactly twenty Q2PRO Metal patches" "$#patches" 20
+is "exactly twenty-one Q2PRO Metal patches" "$#patches" 21
 
 if [[ -d "$q2src/.git" ]]; then
   pinned=$(sed -n 's/^Q2PRO_COMMIT=\([^#[:space:]]*\).*/\1/p' "$repo/scripts/q2-metal.zsh" | head -1)
@@ -160,6 +160,7 @@ int main(void)
     assert(Navigate(&b, 'z') == 24);
     b.preview.width = 240;
     uis.scale = b.scale = 1;
+    uis.width = b.width = 640;
     b.dragging = true;
     uis.mouseCoords[0] = 120;
     BrowserMouse(&b.menu, false);
@@ -167,6 +168,14 @@ int main(void)
     uis.mouseCoords[0] = 240;
     BrowserMouse(&b.menu, true);
     assert(b.yaw == 360 && !b.dragging);
+    uis.scale = 0.5f;
+    b.scale = 2 / 3.0f;
+    uis.width = 320;
+    b.dragging = true;
+    BrowserMouse(&b.menu, false);
+    uis.mouseCoords[0] = 360;
+    BrowserMouse(&b.menu, true);
+    assert(b.yaw == 720);
 }
 C
     cc -std=c11 -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_UI=1 -I"$box/clean/inc" \
@@ -292,7 +301,8 @@ int FS_RenameFile(const char *a, const char *b) { assert(!strcmp(b, "hud.layout"
 const char *SCR_CustomHud(void) { return file; }
 void SCR_ReloadHud(void) { reloads++; }
 float SCR_HudScale(void) { return 0.25f; }
-void R_SetScale(float s) {}
+int R_Width2D(float s) { return Q_rint(r_config.width * s); }
+void R_SetScale2D(float s) {}
 void R_DrawFill32(int x, int y, int w, int h, uint32_t c) {}
 void R_SetAlpha(float a) {}
 void R_ClearColor(void) {}
@@ -329,6 +339,7 @@ int main(void) {
     r_config.width = 3840;
     r_config.height = 2160;
     uis.scale = 0.5f;
+    uis.width = 1920;
     uis.activeMenu = &editor;
     dy.integer = -72;
     Open(&editor);
@@ -716,6 +727,228 @@ int main(void)
 C
     cc -std=c11 -Wall -Wextra -Werror -Wno-missing-field-initializers "$box/crosshair.c" -lm -o "$box/crosshair"
     ok "hidden and centered weapon IDs, weapon bar, speed offsets, weapon slots, defaults, inheritance, skin bits and scaled crosshairs/marker" "$box/crosshair"
+
+    cat >"$box/aspect.c" <<'C'
+#include <assert.h>
+#include "ui.h"
+typedef float GLfloat;
+typedef float mat4_t[16];
+uiStatic_t uis;
+refcfg_t r_config;
+cvar_t *cl_aspect, *cl_aspect_hud;
+static cvar_t aspect, stretch, adjust, gunfov, hand, gun, menu_scale;
+cvar_t *cl_adjustfov = &adjust, *cl_gunfov = &gunfov, *info_hand = &hand, *cl_gun = &gun;
+static cvar_t *ui_scale = &menu_scale;
+static struct { mat4_t proj_matrix; } gls;
+static struct { float scale; bool scissor; } draw = { .scale = 1 };
+static struct { struct { int width, height; float fov_x, fov_y; } fd; } glr;
+static clipRect_t scissor;
+static float gun_x, gun_y;
+void Com_Error(error_type_t code, const char *fmt, ...) { abort(); }
+float Cvar_ClampValue(cvar_t *v, float lo, float hi) { return Q_clipf(v->value, lo, hi); }
+float R_ClampScale(cvar_t *v) { return 1 / v->value; }
+void Menu_Init(menuFrameWork_t *menu) {}
+void Hud_Mouse(bool release) {}
+bool UI_DoHitTest(void) { return false; }
+static void GL_Flush2D(void) {}
+static void update_vp_matrix(void) {}
+static void q2m_set_scissor_2d(const clipRect_t *rc) { scissor = rc ? *rc : (clipRect_t){0}; }
+static void q2m_cmd_set_winding(bool flipped) {}
+static void GL_Frustum(GLfloat x, GLfloat y, GLfloat reflect) { gun_x = x; gun_y = y; }
+cvar_t *Cvar_FindVar(const char *name) { return NULL; }
+void Cvar_SetInteger(cvar_t *v, int value, from_t from) { v->value = v->integer = value; }
+void Cvar_SetByVar(cvar_t *v, const char *value, from_t from) { v->string = (char *)value; v->value = atof(value); }
+#define BitField_Pop(item) abort()
+#define Field_Pop(item) abort()
+#define Keybind_Pop(item) abort()
+#define Slider_Pop(item) abort()
+#define SpinControl_Pop(item) abort()
+#define Strings_Pop(item) abort()
+C
+    sed -n -e '/^static void Pairs_Pop(/,/^}/p' -e '/^static void Toggle_Pop(/,/^}/p' \
+      -e '/^static menuSound_t LiveSetting_Change(/,/^}/p' -e '/^static bool HudSetting(/,/^}/p' \
+      -e '/^static bool AspectSetting(/,/^}/p' -e '/^void Menu_Pop(/,/^}/p' \
+      "$box/clean/src/client/ui/menu.c" >>"$box/aspect.c"
+    sed -n '/^static void load_proj_matrix(/,/^}/p;/^void GL_Ortho(/,/^}/p' "$repo/q2mtl/q2m_state.c" >>"$box/aspect.c"
+    sed -n -e '/^float V_CalcFov(/,/^}/p' -e '/^float V_Aspect(/,/^}/p' -e '/^void V_AdjustFov(/,/^}/p' \
+      "$box/clean/src/client/view.c" >>"$box/aspect.c"
+    sed -n -e '/^static int ortho_width(/,/^}/p' -e '/^void R_SetClipRect(/,/^}/p' -e '/^static void set_ortho(/,/^}/p' \
+      -e '/^void R_SetScale(/,/^}/p' -e '/^int R_Width2D(/,/^}/p' -e '/^void R_SetScale2D(/,/^}/p' \
+      "$box/clean/src/refresh/draw.c" >>"$box/aspect.c"
+    sed -n -e '/^static void UI_Resize(/,/^}/p' -e '/^bool UI_CursorInRect(/,/^}/p' -e '/^void UI_MouseEvent(/,/^}/p' \
+      "$box/clean/src/client/ui/ui.c" >>"$box/aspect.c"
+    sed -n '/^static void setup_weaponmodel(/,/^}/p' "$repo/q2mtl/q2m_mesh.c" >>"$box/aspect.c"
+    cat >>"$box/aspect.c" <<'C'
+static double half(float fov) { return tan(fov * M_PIf / 360); }
+static bool near(double a, double b, double tolerance) { return fabs(a - b) <= tolerance; }
+static float to_pixels(float x) { return (gls.proj_matrix[0] * x + gls.proj_matrix[12] + 1) * r_config.width / 2; }
+static void check_fov(int height)
+{
+    float x, y;
+    double ratio = (double)r_config.width / height;
+    double clamped = aspect.value > 0 ? fmin(4, fmax(0.5, aspect.value)) : 0;
+    if (clamped)
+        ratio *= clamped * r_config.height / r_config.width;
+    for (int fov = 1; fov <= 179; fov++) {
+        adjust.integer = 1;
+        V_AdjustFov(fov, r_config.width, height, &x, &y);
+        assert(y == V_CalcFov(fov, 4, 3) && near(half(x) / half(y) / ratio, 1, 1e-3));
+        assert(clamped || x == V_CalcFov(y, height, r_config.width));
+        adjust.integer = 0;
+        V_AdjustFov(fov, r_config.width, height, &x, &y);
+        assert(x == fov && near(half(x) / half(y) / ratio, 1, 1e-3));
+        assert(clamped || y == V_CalcFov(x, r_config.width, height));
+        for (adjust.integer = 0; adjust.integer < 2; adjust.integer++) {
+            gunfov.value = fov;
+            V_AdjustFov(Q_clip(fov, 30, 160), r_config.width, height, &x, &y);
+            glr.fd.width = r_config.width;
+            glr.fd.height = height;
+            setup_weaponmodel();
+            assert(gun_x == x && gun_y == y);
+            gunfov.value = 0;
+            glr.fd.fov_x = 100;
+            glr.fd.fov_y = 70;
+            setup_weaponmodel();
+            assert(gun_x == 100 && gun_y == 70);
+        }
+    }
+    V_AdjustFov(0, r_config.width, height, &x, &y);
+    V_AdjustFov(1000, r_config.width, height, &x, &y);
+}
+static void check_2d(float scale)
+{
+    float native = 1 / scale, factor = 1;
+    int height = Q_rint(r_config.height * scale), width = Q_rint(r_config.width * scale);
+    if (stretch.integer && aspect.value > 0) {
+        float clamped = fminf(4, fmaxf(0.5f, aspect.value));
+        width = R_Width2D(scale);
+        assert(width % 2 == 0 && width >= 320);
+        factor = r_config.width / (r_config.height * clamped);
+        if (r_config.height * clamped * scale < 320)
+            factor = r_config.width * scale / 320;
+    }
+    assert(R_Width2D(scale) == width);
+    R_SetScale2D(scale);
+    assert(near(gls.proj_matrix[5], -2.0 / height, 1e-6));
+    assert(near(to_pixels(0), 0, 0.01) && near(to_pixels(width), r_config.width, 0.01));
+    float left = to_pixels((width - 16) / 2), right = to_pixels((width - 16) / 2 + 16);
+    assert(near(left + right, r_config.width, 0.02));
+    assert(near((right - left) / (16 * native), factor, 0.004));
+
+    R_SetClipRect(&(clipRect_t){ .left = 8, .top = 8, .right = width - 8, .bottom = height - 8 });
+    assert(draw.scissor && scissor.left >= 0 && scissor.right <= r_config.width);
+    assert(scissor.left <= to_pixels(8) + 0.01 && scissor.left > to_pixels(8) - 1.01);
+    assert(scissor.right >= to_pixels(width - 8) - 0.01 && scissor.right < to_pixels(width - 8) + 1.01);
+    assert(scissor.top == (int)(8 * native) && scissor.bottom == (int)((height - 8) * native));
+    R_SetClipRect(&(clipRect_t){ .left = 0, .top = 0, .right = width, .bottom = height });
+    assert(!scissor.left && scissor.right == r_config.width && scissor.bottom == r_config.height);
+    R_SetClipRect(NULL);
+    assert(!draw.scissor);
+
+    menu_scale.value = native;
+    UI_Resize();
+    assert(uis.width == width && uis.height == height);
+    vrect_t button = { width - 40, 20, 24, 8 };
+    for (int x = 0; x < r_config.width; x++) {
+        UI_MouseEvent(x, 24 * native);
+        assert(near(to_pixels(uis.mouseCoords[0]), x, 0.5 * r_config.width / width + 0.01));
+        assert(near(UI_Mouse(0, 0.5f), (double)x * R_Width2D(0.5f) / r_config.width, 0.51 * R_Width2D(0.5f) / width));
+        if (x > to_pixels(button.x) && x < to_pixels(button.x + button.width - 0.51f))
+            assert(UI_CursorInRect(&button));
+        if (x < to_pixels(button.x - 0.51f) || x > to_pixels(button.x + button.width))
+            assert(!UI_CursorInRect(&button));
+    }
+    R_SetScale(1);
+    assert(near(to_pixels(100), 100, 0.01) && draw.scale == 1);
+}
+static void check_menu(void)
+{
+    char *values[] = { "0", "1.3333", "1.25" };
+    cvar_t sync = {0};
+    menuSpinControl_t rows[] = {
+        { .generic.type = MTYPE_PAIRS, .cvar = &aspect, .itemvalues = values, .numItems = 3, .curvalue = 1 },
+        { .generic.type = MTYPE_TOGGLE, .cvar = &stretch, .curvalue = 1 },
+        { .generic.type = MTYPE_TOGGLE, .cvar = &sync, .curvalue = 1 },
+    };
+    void *items[] = { &rows[0], &rows[1], &rows[2] };
+    menuFrameWork_t menu = { .name = "video", .items = items, .nitems = 3 };
+    LiveSetting_Change(&rows[0].generic);
+    LiveSetting_Change(&rows[1].generic);
+    assert(aspect.value == 1.3333f && stretch.integer == 1 && !sync.integer);
+    Menu_Pop(&menu);
+    assert(aspect.value == 1.3333f && stretch.integer == 1 && sync.integer == 1);
+    Cvar_SetByVar(&aspect, "1.6", FROM_CONSOLE);
+    Cvar_SetInteger(&stretch, 0, FROM_CONSOLE);
+    Menu_Pop(&menu);
+    assert(aspect.value == 1.6f && !stretch.integer);
+}
+int main(void)
+{
+    static const int modes[][2] = { {3840, 2160}, {3456, 2234}, {2560, 1440}, {1920, 1200}, {1280, 960} };
+    static const float aspects[] = { 0, -1, NAN, 0.01f, 0.5f, 1.25f, 1.3333f, 1.5f, 1.6f, 1.7778f, 2.3333f, 4, 99, INFINITY };
+    r_config.width = 640;
+    r_config.height = 480;
+    assert(R_Width2D(1) == 640);
+    cl_aspect = &aspect;
+    cl_aspect_hud = &stretch;
+    for (int i = 0; i < q_countof(modes); i++) {
+        r_config.width = modes[i][0];
+        r_config.height = modes[i][1];
+        for (int j = 0; j < q_countof(aspects); j++) {
+            aspect.value = aspects[j];
+            check_fov(r_config.height);
+            check_fov(r_config.height - 32);
+            for (stretch.integer = 0; stretch.integer < 2; stretch.integer++) {
+                GL_Ortho(0, r_config.width, r_config.height, 0, -1, 1);
+                draw.scale = 1;
+                check_2d(1);
+                check_2d(0.5f);
+                if (r_config.width >= 2560)
+                    check_2d(0.25f);
+            }
+        }
+    }
+
+    r_config.width = 3840;
+    r_config.height = 2160;
+    menu_scale.value = 4;
+    aspect.value = 1.3333f;
+    stretch.integer = 0;
+    UI_Resize();
+    UI_MouseEvent(2880, 1080);
+    assert(uis.width == 960 && uis.mouseCoords[0] == 720 && uis.mouseCoords[1] == 270);
+    stretch.integer = 1;
+    UI_Resize();
+    assert(uis.width == 720 && uis.mouseCoords[0] == 540 && uis.mouseCoords[1] == 270);
+    aspect.value = 1.25f;
+    UI_Resize();
+    assert(uis.width == 676 && uis.mouseCoords[0] == 507);
+    check_menu();
+}
+C
+    aspect_test() {
+      cc -std=c11 -ffp-contract=off -DUSE_METAL=1 -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_UI=1 -I"$box/clean/inc" \
+        -I"$box/clean/src/client/ui" "$1" -lm -o "${1:r}" || return 2
+      "${1:r}"
+    }
+    ok "aspect FOV, viewmodel parity, HUD width, scissor, mouse mapping, live toggles and menu close" aspect_test "$box/aspect.c"
+    aspect_catches() {
+      sed "$2" "$box/aspect.c" >"$box/aspect-mutant.c"
+      ! cmp -s "$box/aspect.c" "$box/aspect-mutant.c" || return 1
+      local rc=0
+      aspect_test "$box/aspect-mutant.c" || rc=$?
+      (( rc == 134 ))
+    }
+    ok "aspect test rejects a native-only 3D view" aspect_catches view 's/float w = aspect ? .* : width;/float w = width;/'
+    ok "aspect test rejects unguarded FOV input" aspect_catches guard '/fov = Q_clipf(fov, 1, 179);/d'
+    ok "aspect test rejects an unclamped ratio" aspect_catches clamp 's/Q_clipf(cl_aspect->value, 0.5f, 4.0f)/cl_aspect->value/'
+    ok "aspect test rejects a native-only weapon model" aspect_catches gun 's/V_AdjustFov(Cvar_ClampValue(cl_gunfov, 30, 160).*/{ fov_x = Cvar_ClampValue(cl_gunfov, 30, 160); fov_y = V_CalcFov(fov_x, glr.fd.width, glr.fd.height); }/'
+    ok "aspect test rejects an unstretched HUD" aspect_catches hud 's/if (!aspect || !cl_aspect_hud->integer)/if (1)/'
+    ok "aspect test rejects an off-center odd HUD width" aspect_catches odd 's/aspect \* scale \* 0.5f) \* 2/aspect * scale)/'
+    ok "aspect test rejects an unscaled scissor" aspect_catches scissor 's/rc.left = clip->left .*/rc.left = clip->left * scale;/'
+    ok "aspect test rejects native menu mouse coordinates" aspect_catches mouse 's/Q_rint((float)x \* uis.width .*/Q_rint(x * uis.scale);/'
+    ok "aspect test rejects a menu close that restores stale values" aspect_catches menu 's/HudSetting(menu, item) || AspectSetting(item)/HudSetting(menu, item)/'
+    ok "aspect test rejects a stale cursor after a live toggle" aspect_catches cursor '/uis.mouseCoords\[0\] \* uis.width/d'
 
     cat >"$box/input.c" <<'C'
 #include <assert.h>

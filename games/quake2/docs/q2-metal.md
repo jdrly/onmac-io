@@ -336,6 +336,7 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `patches/q2pro-metal/0018-startserver-mod-picker.patch` | Native mod discovery, bot skill and hit marker userinfo |
 | `patches/q2pro-metal/0019-input-guard-in-enable-zero.patch` | Keep input calls safe with `in_enable 0` |
 | `patches/q2pro-metal/0020-screenshot-readback-failure.patch` | Report a failed GPU readback without freeing a stack screenshot |
+| `patches/q2pro-metal/0021-aspect-ratio-and-hud-stretch.patch` | Stretched aspect ratios at native resolution and an optional HUD stretch |
 | `scripts/q2-metal.zsh` | `verify`, `fetch`, `build`, `install`, `bundle`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import extras`, `check folder`, `remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `pacing-check`, `fog-check`, `entity-check`, `bot-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
 | `app/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
 | `app/{build,test-handover}.zsh` | Swift 6 FirstStart build + renderer and headless handover + e2e test suite |
@@ -692,6 +693,20 @@ the file. Keep it under 4096 bytes. Supported commands are `xl xr xv yt yb yv`,
 and `string`, `cstring`, `rstring` with optional `stat_` prefix or `2` suffix.
 Missing, empty or invalid files fall back to Classic with a console warning.
 Invalid image and string references from live stats are skipped.
+
+### Aspect ratio
+
+In **Options → Video Setup**, set **aspect ratio** (`cl_aspect`) to native (0,
+default), 16:10, 3:2, 4:3 or 5:4. The console accepts any width / height ratio
+and clamps it to 0.5-4. The world and weapon model stretch to fill the screen
+while the framebuffer, viewport and MSAA stay at native resolution. Mouse
+sensitivity does not change.
+
+**Stretch hud** (`cl_aspect_hud`, default 0) applies the same stretch to the
+crosshair, HUD, scoreboards, menus and console. They are laid out in a virtual
+screen of the chosen ratio, at least 320 units wide, so edge-aligned elements
+stay on screen. Cinematics and the HUD at 0 keep native proportions. Both
+settings apply on the next frame and are saved.
 
 ### Crosshairs and weapon models
 
