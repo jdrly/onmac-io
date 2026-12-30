@@ -311,6 +311,40 @@ for hud in "01":
     saved = (base / "config.cfg").read_text().splitlines()
     assert 'seta cl_aspect "1.3333"' in saved and f'seta cl_aspect_hud "{hud}"' in saved, saved
 PY
+  ok "view and weapon bob toggle live from menus, keep console edits and persist" python3 - "$engine_work" "$box/bob" <<'PY'
+import os, pathlib, shutil, subprocess, sys
+work, home = map(pathlib.Path, sys.argv[1:])
+build = work / "build/q2pro"
+base = home / "baseq2"
+base.mkdir(parents=True)
+shutil.copy(work / "src/q2pro/src/client/ui/q2pro.menu", base)
+log = base / "logs/console.log"
+for first in (True, False):
+    commands = ["map demo1", "wait 15", "+forward", "wait 5"]
+    if first:
+        for menu, name in (("screen", "cl_viewbob"), ("gunmodel", "cl_gunbob")):
+            for value in "010":
+                commands += [f"pushmenu {menu}", "wait 2", f"{name} {value}", "wait 2", "popmenu", "wait 2",
+                             f"echo {menu}_{value}", f"cvarlist {name}"]
+            commands += ["forcemenuoff", "wait 2"]
+    commands += ["-forward", "cvarlist cl_*bob", "echo BOB_FINISHED", "quit"]
+    (base / "test.cfg").write_text("\n".join(commands) + "\n")
+    log.unlink(missing_ok=True)
+    subprocess.run([build / "q2pro", "+set", "basedir", work / "demo", "+set", "homedir", home,
+                    "+set", "libdir", build, "+set", "logfile", "1", "+set", "vid_fullscreen", "0",
+                    "+set", "vid_geometry", "640x480", "+set", "fixedtime", "16", "+exec", "test.cfg"],
+                   cwd=home, timeout=60, stdin=subprocess.DEVNULL, check=True,
+                   env=dict(os.environ, Q2M_OFFSCREEN="1", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"))
+    console = log.read_text()
+    assert "BOB_FINISHED" in console and "Unknown command" not in console and "invalid=0" in console, console
+    if first:
+        for menu, name in (("screen", "cl_viewbob"), ("gunmodel", "cl_gunbob")):
+            for value in "010":
+                assert f'{name} "{value}"' in console.split(f"{menu}_{value}", 1)[1].splitlines()[1], console
+    saved = (base / "config.cfg").read_text().splitlines()
+    for name in ("cl_viewbob", "cl_gunbob"):
+        assert f'seta {name} "0"' in saved and f'{name} "0"' in console, saved
+PY
 fi
 
 if [[ "$(uname -s)" == Darwin && "${Q2M_CURL:-system}" == system && -x "$built_q2pro" ]]; then
@@ -1694,12 +1728,12 @@ for preset in default starter default; do
   if [[ $preset == default ]]; then
     settings=('scr_weaponbar "0"' 'fov "90"' 'hand "0"' 'crosshair "1"' 'ch_red "1"' 'ch_green "1"' 'ch_blue "1"' 'vid_gamma "1.0"' 'gl_brightness "0"'
               'gl_brightskin "0"' 'cl_railtrail_type "0"' 's_mixahead "0.1"' 'run_pitch "0.002"' 'run_roll "0.005"'
-              'bob_pitch "0.002"' 'bob_roll "0.002"' 'bob_up "0.005"')
+              'bob_pitch "0.002"' 'bob_roll "0.002"' 'bob_up "0.005"' 'cl_viewbob "1"' 'cl_gunbob "1"')
     zoom=2.64981
   else
     settings=('scr_weaponbar "1"' 'fov "110"' 'hand "0"' 'crosshair "1"' 'ch_red "1"' 'ch_green "1"' 'ch_blue "1"' 'cl_railtrail_type "2"' 'cl_railcore_width "2"' 's_mixahead "0.08"')
     zoom=2.00620
-    for key in run_pitch run_roll bob_up bob_pitch bob_roll scr_scale con_scale ui_scale; do
+    for key in run_pitch run_roll bob_up bob_pitch bob_roll cl_viewbob cl_gunbob scr_scale con_scale ui_scale; do
       ok "$preset disables $key" grep -qxF "seta $key \"0\"" "$cfg"
     done
     ok "Starter binds C" grep -qxF 'bind c "use Super Shotgun"' "$cfg"

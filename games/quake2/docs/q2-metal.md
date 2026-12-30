@@ -150,7 +150,7 @@ Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates 
   - On an empty home, `source` reports `home_config_present=no`. The first `prepare_home` writes the usual `quakeonmac.cfg`, then seeds `baseq2/config.cfg` with Starter settings only if absent. Later starts preserve existing and imported configs. If `Q2M_ZOOM_KEY` includes a preset key such as Shift, zoom wins and the key appears once in `config.cfg`.
   - `import-config [dir]` imports `config.cfg` and `autoexec.cfg`. Both import and `apply-defaults [default|starter]` back up existing files in `$Q2M_WORK/backups/`. Applying a preset refreshes the generated `quakeonmac.cfg` for the new FOV and zoom sensitivity. A custom file without the script header stays intact.
   - **Default** (`apply-defaults default`) uses FOV 90, a white cross, stock movement bob, normal player skins and 100 ms audio mixahead.
-  - **Starter** (`apply-defaults` or `apply-defaults starter`) shows the weapon and a white cross. It keeps dynamic lighting and screen blends. Starter uses FOV 110 (`Q2M_FOV`), 80 ms audio mixahead, bright-green enemies, rail trail type 2 and zero local movement bob, pitch and roll. Q/E/R/T/F/C/G select weapons.
+  - **Starter** (`apply-defaults` or `apply-defaults starter`) shows the weapon and a white cross. It keeps dynamic lighting and screen blends. Starter uses FOV 110 (`Q2M_FOV`), 80 ms audio mixahead, bright-green enemies, rail trail type 2 and zero local movement bob, pitch and roll. It also turns off view bob and weapon sway on remote servers (`cl_viewbob 0`, `cl_gunbob 0`). Q/E/R/T/F/C/G select weapons.
   - Both presets keep name, skin and volume, enable raw input at sensitivity 2.60, HTTP downloads and HUD filtering. Use WASD to move, Shift to walk, Ctrl to crouch, Space to jump, Tab for scores, Mouse1 to fire, Mouse2–5 to zoom, 1–0 for weapons and F12 for screenshots. Switching preserves bindings outside the new preset.
   - FirstStart highlights the last applied preset. Click it again to restore settings after manual edits. `prefs get config_preset` and `source` (`pref_config_preset`) report the choice saved in `prefs.conf`. Seeding records Starter. Importing a replacement `config.cfg` clears the choice. Older configs without a recorded preset have no selection.
   - Existing `fps=250` preferences read as 240. In active async play, patch 0006 schedules render deadlines on the monotonic clock every 4,166,666 ns at 240 fps. Physics retains its 8 ms step at 125 Hz. Uncapped uses Q2PRO’s 1000 Hz ceiling. After `build --no-install` and `demo`, run `scripts/q2-metal.zsh pacing-check` to check the engine’s render and move counters off-screen on demo1.
@@ -338,6 +338,7 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `patches/q2pro-metal/0020-screenshot-readback-failure.patch` | Report a failed GPU readback without freeing a stack screenshot |
 | `patches/q2pro-metal/0021-aspect-ratio-and-hud-stretch.patch` | Stretched aspect ratios at native resolution and an optional HUD stretch |
 | `patches/q2pro-metal/0022-persist-config-aliases.patch` | Save user aliases in `config.cfg` and add `tempalias` for session-only ones |
+| `patches/q2pro-metal/0023-client-view-and-gun-bob-toggles.patch` | Turn off view bob and weapon sway on any server |
 | `scripts/q2-metal.zsh` | `verify`, `fetch`, `build`, `install`, `bundle`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import extras`, `check folder`, `remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `pacing-check`, `fog-check`, `entity-check`, `bot-check`, `alias-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
 | `app/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
 | `app/{build,test-handover}.zsh` | Swift 6 FirstStart build + renderer and headless handover + e2e test suite |
@@ -739,6 +740,25 @@ screen of the chosen ratio, at least 320 units wide, so edge-aligned elements
 stay on screen. Cinematics and the HUD at 0 keep native proportions. Both
 settings apply on the next frame and are saved.
 
+### View and weapon bob
+
+Both settings work on any server, apply on the next frame and are saved.
+
+- **View bob** (`cl_viewbob`, default 1) is in **Options → Screen Setup**. At 0
+  the client removes up to 6 units of upward bob from the standing (22) or
+  crouching (-2) eye height. Crouching stays smooth. The landing dip and
+  sideways recoil offset stay. Dead, spectator and frozen views, and offsets
+  outside the normal range, are left as the server sent them. An eye height
+  that a mod sets up to 8 units above 22 looks the same as bob, so it drops by
+  up to 6 units.
+- **Weapon bob** (`cl_gunbob`, default 1) is in **Options →
+  Screen Setup → Weapon Model Setup**. At 0 the
+  weapon ignores the server's sway and offset. Your own weapon offsets and
+  firing animations still apply, and beams still start at the weapon.
+
+Neither setting changes the tilt from recoil, damage and running. Servers send
+these together as kick angles, and `cl_kickangles` stays cheat-protected.
+
 ### Crosshairs and weapon models
 
 In **Options → Screen Setup → Crosshair Setup**, set **Hit markers**
@@ -798,7 +818,7 @@ In **Options → Screen Setup → Weapon Model Setup**, choose off, on or always
 (`cl_gun 0/1/2`). Always shows the weapon even with centered handedness
 (`hand 2`). Adjust left/right, forward/back and height (`cl_gun_x`, `cl_gun_y`,
 `cl_gun_z`), weapon FOV (`cl_gunfov`) and opacity (`cl_gunalpha`) live.
-Reset restores on, zero offsets, 90° and full opacity, keeping handedness.
+Reset restores on, weapon bob, zero offsets, 90° and full opacity, keeping handedness.
 Q2PRO saves these settings and the per-weapon choices in `config.cfg`.
 
 Both install modes stage Modern and shared pictures in `Contents/Resources/hud/pics`
