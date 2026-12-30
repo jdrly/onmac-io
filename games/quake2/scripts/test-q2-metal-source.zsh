@@ -43,7 +43,7 @@ for f in README.md ART.md LICENSE release/{README,ART}.md "$NOTES" release/AppIc
 done
 
 patches=("$repo"/patches/q2pro-metal/*.patch(N))
-is "exactly twenty-one Q2PRO Metal patches" "$#patches" 21
+is "exactly twenty-two Q2PRO Metal patches" "$#patches" 22
 
 if [[ -d "$q2src/.git" ]]; then
   pinned=$(sed -n 's/^Q2PRO_COMMIT=\([^#[:space:]]*\).*/\1/p' "$repo/scripts/q2-metal.zsh" | head -1)
@@ -228,6 +228,270 @@ C
     ok "failed GPU readback releases sync and async screenshots without freeing the stack" eval '
       cc -std=gnu11 -fsanitize=address -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_REF=1 -I"$box/clean/inc" \
         -I"$box/clean/src/refresh" "$box/screenshot.c" -o "$box/screenshot" && "$box/screenshot" "$box/shot.png"'
+
+    cat >"$box/alias.c" <<'C'
+#include <assert.h>
+#include "shared/shared.h"
+#include "common/cmd.h"
+#include "common/common.h"
+#include "common/cvar.h"
+#include "common/files.h"
+#include "common/prompt.h"
+#include "common/utils.h"
+#include "common/zone.h"
+#include "client/client.h"
+
+static cvar_t no, vars[] = {
+    { .name = "fov", .string = "110" },
+    { .name = "nl", .string = "x\nalias evil pwned" },
+    { .name = "cr", .string = "x\ralias evil pwned" },
+};
+cvar_t *dedicated = &no;
+static char config[CMD_BUFFER_SIZE], output[4096], stuffed_text[4096];
+static cmdbuf_t stuffed;
+static struct { const char *path, *text; } files[4];
+
+void Com_Error(error_type_t code, const char *fmt, ...) { abort(); }
+void Com_LPrintf(print_type_t type, const char *fmt, ...)
+{
+    size_t len = strlen(output);
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(output + len, sizeof(output) - len, fmt, ap);
+    va_end(ap);
+}
+void Com_SetColor(color_index_t color) {}
+color_index_t Com_ParseColor(const char *s) { return COLOR_NONE; }
+bool Com_WildCmpEx(const char *filter, const char *string, int term, bool ignorecase) { return false; }
+unsigned Com_HashString(const char *s, unsigned size)
+{
+    unsigned hash = 0;
+    while (*s)
+        hash = 127 * hash + *s++;
+    return hash & (size - 1);
+}
+void Com_Generic_c(genctx_t *ctx, int argnum) {}
+bool CL_ForwardToServer(void) { return false; }
+void Cvar_Command(cvar_t *var) {}
+bool Cvar_Exists(const char *name, bool weak) { return Cvar_FindVar(name); }
+cvar_t *Cvar_FindVar(const char *name)
+{
+    for (size_t i = 0; i < q_countof(vars); i++)
+        if (!strcmp(vars[i].name, name))
+            return &vars[i];
+    return NULL;
+}
+void Prompt_AddMatch(genctx_t *ctx, const char *s) {}
+const char *Q_ErrorString(int error) { return "error"; }
+void Z_Free(void *ptr) { free(ptr); }
+void *Z_Malloc(size_t size) { return malloc(size); }
+void *Z_TagMalloc(size_t size, memtag_t tag) { return malloc(size); }
+char *Z_TagCopyString(const char *s, memtag_t tag) { return strdup(s); }
+void FS_File_g(const char *path, const char *ext, unsigned flags, genctx_t *ctx) {}
+size_t FS_NormalizePathBuffer(char *out, const char *in, size_t size) { return Q_strlcpy(out, in, size); }
+int FS_LoadFileEx(const char *path, void **buffer, unsigned flags, memtag_t tag)
+{
+    for (size_t i = 0; i < q_countof(files); i++) {
+        if (files[i].path && !strcmp(files[i].path, path)) {
+            *buffer = strdup(files[i].text);
+            return strlen(files[i].text);
+        }
+    }
+    *buffer = NULL;
+    return Q_ERR(ENOENT);
+}
+int FS_FPrintf(qhandle_t f, const char *fmt, ...)
+{
+    size_t len = strlen(config);
+    va_list ap;
+    va_start(ap, fmt);
+    int ret = vsnprintf(config + len, sizeof(config) - len, fmt, ap);
+    va_end(ap);
+    return ret;
+}
+
+static void run(cmdbuf_t *buf, const char *text)
+{
+    output[0] = 0;
+    Cbuf_Frame(buf);
+    Cbuf_AddText(buf, text);
+    Cbuf_AddText(buf, "\n");
+    Cbuf_Execute(buf);
+    Cbuf_Execute(&cmd_buffer);
+}
+static void local(const char *text) { run(&cmd_buffer, text); }
+static void server(const char *text) { run(&stuffed, text); }
+static void start(void)
+{
+    Cbuf_Init();
+    Cmd_Init();
+    stuffed = (cmdbuf_t){
+        .from = FROM_STUFFTEXT,
+        .text = stuffed_text,
+        .maxsize = sizeof(stuffed_text),
+        .exec = Cmd_ExecuteString,
+    };
+}
+static void save(void)
+{
+    config[0] = 0;
+    Cmd_WriteAliases(1);
+}
+static void restart(void)
+{
+    save();
+    start();
+    files[3].path = "config.cfg";
+    files[3].text = config;
+    local("exec config.cfg");
+}
+static bool is(const char *name, const char *value)
+{
+    const char *s = Cmd_AliasCommand(name);
+    return value ? s && !strcmp(s, value) : !s;
+}
+static bool saved(const char *line)
+{
+    save();
+    return strstr(config, line);
+}
+
+int main(int argc, char **argv)
+{
+    start();
+    if (!strcmp(argv[1], "roundtrip")) {
+        char first[sizeof(config)], full[MAX_STRING_CHARS], line[MAX_STRING_CHARS + 32];
+        local("alias +double_jump \"+moveup; wait; -moveup; wait; +moveup\"");
+        local("alias -double_jump -moveup");
+        local("alias empty \"\"");
+        local("alias macro \"echo $fov\"");
+        local("alias dollar echo $$fov");
+        local("alias \"odd;name // $fov\" \"  say http://x /* y */ \\ \"");
+        local("alias \"\" nameless");
+        for (int i = 0; i < 3; i++) {
+            restart();
+            assert(is("+double_jump", "+moveup; wait; -moveup; wait; +moveup"));
+            assert(is("-double_jump", "-moveup") && is("empty", "") && is("macro", "echo $fov"));
+            assert(is("dollar", "echo $fov") && is("", "nameless"));
+            assert(is("odd;name // $fov", "  say http://x /* y */ \\ "));
+            local("macro");
+            assert(!strcmp(output, "110\n"));
+            if (i)
+                assert(!strcmp(first, config));
+            strcpy(first, config);
+        }
+        memset(full, 'v', sizeof(full));
+        full[MAX_STRING_CHARS - sizeof("alias \"\" \"\"") - 1] = 0;
+        snprintf(line, sizeof(line), "alias n %s", full);
+        local(line);
+        restart();
+        assert(is("n", full));
+        strcat(full, "v");
+        snprintf(line, sizeof(line), "alias m %s", full);
+        local(line);
+        assert(is("m", NULL));
+    } else if (!strcmp(argv[1], "unalias")) {
+        local("alias -double_jump -moveup; alias keep a; alias -a b; alias gone c");
+        local("unalias -double_jump; unalias gone; unalias -- -a");
+        restart();
+        assert(is("-double_jump", NULL) && is("gone", NULL) && is("-a", NULL) && is("keep", "a"));
+        local("alias one 1; tempalias two 2; unalias -a");
+        assert(is("one", NULL) && is("two", NULL) && is("keep", NULL));
+        local("alias one again");
+        assert(is("one", "again") && saved("alias \"one\" \"again\"\n"));
+    } else if (!strcmp(argv[1], "tempalias")) {
+        files[0].path = "quakeonmac.cfg";
+        files[0].text = argv[2];
+        local("alias zoomuser \"set fov 40\"; alias +qzoom old");
+        for (int i = 0; i < 2; i++) {
+            local("exec quakeonmac.cfg");
+            assert(is("+qzoom", "qz_in") && is("menu_quit", ""));
+            local("+qzoom");
+            assert(is("+qzoom", "qz_none") && is("-qzoom", "qz_out"));
+            save();
+            assert(!strcmp(config, "alias \"zoomuser\" \"set fov 40\"\n"));
+            local("-qzoom");
+            assert(is("+qzoom", "qz_in") && is("-qzoom", "qz_none"));
+            restart();
+            assert(is("+qzoom", NULL) && is("zoomuser", "set fov 40"));
+        }
+        local("tempalias mine a; alias mine b");
+        restart();
+        assert(is("mine", "b"));
+    } else if (!strcmp(argv[1], "stufftext")) {
+        local("alias mine good; alias toggle \"echo local\"");
+        server("alias mine evil; tempalias mine evil; unalias mine; unalias -a");
+        assert(is("mine", "good") && is("toggle", "echo local"));
+        server("alias srv \"alias srv on; alias mine evil; alias nested evil\"; tempalias srvtemp x");
+        assert(is("srvtemp", "x"));
+        local("srv");
+        assert(is("srv", "on") && is("nested", "evil") && is("mine", "good"));
+        files[0].path = "server.cfg";
+        files[0].text = "alias filed evil\nif 1 == 1 then alias branch evil\nalias mine evil\n";
+        server("exec server");
+        assert(is("filed", "evil") && is("branch", "evil") && is("mine", "good"));
+        files[1].path = "default.cfg";
+        files[1].text = "alias newgame \"map demo1\"\n";
+        local("exec default.cfg");
+        assert(is("newgame", "map demo1"));
+        save();
+        assert(!strcmp(config, "alias \"mine\" \"good\"\nalias \"toggle\" \"echo local\"\n"));
+        Cbuf_AddText(&cmd_buffer, "wait; alias after_wait local\n");
+        Cbuf_Execute(&cmd_buffer);
+        Cbuf_AddText(&stuffed, "exec server\n");
+        Cbuf_Execute(&stuffed);
+        Cbuf_Frame(&cmd_buffer);
+        Cbuf_Execute(&cmd_buffer);
+        assert(saved("alias \"after_wait\" \"local\"\n"));
+        assert(!strstr(config, "filed") && !strstr(config, "branch"));
+        local("alias newgame mine; alias filed mine; unalias srvtemp");
+        restart();
+        assert(is("newgame", "mine") && is("filed", "mine") && is("srvtemp", NULL));
+        server("unalias -a");
+        assert(is("newgame", "mine"));
+    } else if (!strcmp(argv[1], "injection")) {
+        static const char *const attacks[] = {
+            "alias a ${qt}${nl}${qt}", "alias a ${qt}${cr}${qt}", "alias ${qt}${nl}${qt} b",
+            "alias ${qt}${cr}${qt} b", "alias a b${qt}; alias evil pwned", "alias a \"b\nalias evil2 pwned",
+        };
+        local("alias keep good");
+        for (size_t i = 0; i < q_countof(attacks); i++) {
+            Cbuf_Frame(&cmd_buffer);
+            Cmd_ExecuteString(&cmd_buffer, attacks[i]);
+            assert(is("evil", NULL) && is("evil2", NULL));
+            save();
+            assert(!strpbrk(config, "\r"));
+            for (char *s = config; *s; s = strchr(s, '\n') + 1) {
+                int quotes = 0;
+                assert(!strncmp(s, "alias \"", 7));
+                for (char *p = s; *p != '\n'; p++)
+                    quotes += *p == '"';
+                assert(quotes == 4);
+            }
+            restart();
+            assert(is("evil", NULL) && is("evil2", NULL) && is("keep", "good"));
+        }
+    } else {
+        return 2;
+    }
+    return 0;
+}
+C
+    ok "alias harness compiles against the patched cmd.c" cc -std=gnu11 -fsigned-char -fsanitize=address,undefined \
+      -fno-sanitize-recover=all -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -I"$box/clean/inc" \
+      "$box/alias.c" "$box/clean/src/common/cmd.c" "$box/clean/src/shared/shared.c" -lm -o "$box/alias"
+    Q2M_WORK="$box/alias-work" Q2M_LOGS="$box/logs" Q2M_WINDOW=1920x1080 zsh "$repo/scripts/q2-metal.zsh" home >/dev/null
+    export ASAN_OPTIONS=detect_leaks=0
+    ok "user aliases round-trip through config.cfg byte for byte" "$box/alias" roundtrip
+    ok "unalias drops saved aliases, including names that start with -" "$box/alias" unalias
+    ok "generated quakeonmac.cfg zooms without saving launcher aliases" \
+      "$box/alias" tempalias "$(<"$box/alias-work/home/baseq2/quakeonmac.cfg")"
+    ok "server and default.cfg aliases are never saved and never replace a user alias" "$box/alias" stufftext
+    ok "quotes, newlines and carriage returns cannot inject config.cfg commands" "$box/alias" injection
+    unset ASAN_OPTIONS
+    ok "config.cfg writes aliases between bindings and cvars" eval '
+      [[ "$(sed -n "/^static void CL_WriteConfig(void)/,/^}/p" "$box/clean/src/client/main.c" | grep -oE "(Key|Cmd|Cvar)_Write[A-Za-z]+")" \
+        == $'\''Key_WriteBindings\nCmd_WriteAliases\nCvar_WriteVariables'\'' ]]'
 
     cat >"$box/graph.c" <<'C'
 #include <assert.h>

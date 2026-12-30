@@ -130,7 +130,7 @@ Use `Q2M_CURL=disabled` for a Mac build without HTTP. Switching modes recreates 
   - `Contents/MacOS/launch` is compiled from `../shared/applauncher/applauncher.c` (never linked into `q2pro`), paired with stripped arm64 `Contents/MacOS/q2pro`, `Contents/MacOS/baseq2/gamearm64.dylib`, prebuilt `Contents/Resources/q2pro.metallib`, `Contents/Resources/q2pro.menu`, and `Contents/Resources/VERSION`.
   - `Contents/Resources/launcher.conf` sets `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1`, `Q2M_PRESENT=async`, `Q2M_ONE_ON_ITS_WAY=1`, `${APPLAUNCHER_FOLDER}`-relative default folders (or `${HOME}/Library/...` under `Q2M_BUNDLE=shared`), and `+set vid_modelist desktop +set vid_fullscreen 1 +set gl_swapinterval 0 +set r_maxfps ${Q2M_FPS:-240} +exec quakeonmac.cfg` with zero build-host paths anywhere in the bundle.
   - Data store `Q2M_STORE=work/q2-metal/data` with read-only fallback to `work/q2/data/current` (never writes into `work/q2/`); `Q2M_HOME=work/q2-metal/home`; logs in `work/logs/q2-metal*.log`.
-  - `quakeonmac.cfg` (`scripts/q2-metal.zsh home`) sets the launcher defaults (`sensitivity 2.60`, `m_yaw`/`m_pitch 0.022`, `m_accel 0`, `m_filter 0`, `m_autosens 0`, `fov 110`, `+qzoom` alias, `menu_*` aliases; `m_raw 1` defaults in patch `0002`).
+  - `quakeonmac.cfg` (`scripts/q2-metal.zsh home`) sets the launcher defaults (`sensitivity 2.60`, `m_yaw`/`m_pitch 0.022`, `m_accel 0`, `m_filter 0`, `m_autosens 0`, `fov 110`, `+qzoom` and `menu_*` through `tempalias`; `m_raw 1` defaults in patch `0002`).
   - Ad-hoc codesign by default (`Q2M_SIGN_IDENTITY=-`) and optional Developer ID (`Q2M_SIGN_IDENTITY=...`, optional `Q2M_ENTITLEMENTS`), verified with `codesign --verify --deep --strict`, `lipo -archs` (`arm64` only), `otool -L` (only `/usr/lib/` and `/System/Library/`; zero OpenGL, `glmt`, Vulkan, MoltenVK, SDL2 dylib, or Homebrew deps), `nm -m`/`nm -u`, and `grep -a` zero build-host path leakage across every file in the bundle (built with `-ffile-prefix-map` and stripped).
 - **Optional `MTLBinaryArchive` cold-start PSO cache (`q2mtl/q2m_pipeline.m`):**
   - Stored under `~/Library/Caches/cz.jandrly.quakeonmac.q2pro.metal/` (`pso-s<samples>.binarchive` + `pso-s<samples>.meta`), keyed on device name, OS version, prebuilt `q2pro.metallib` SHA-256, `q2pro` executable SHA-256, and sample count.
@@ -337,7 +337,8 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `patches/q2pro-metal/0019-input-guard-in-enable-zero.patch` | Keep input calls safe with `in_enable 0` |
 | `patches/q2pro-metal/0020-screenshot-readback-failure.patch` | Report a failed GPU readback without freeing a stack screenshot |
 | `patches/q2pro-metal/0021-aspect-ratio-and-hud-stretch.patch` | Stretched aspect ratios at native resolution and an optional HUD stretch |
-| `scripts/q2-metal.zsh` | `verify`, `fetch`, `build`, `install`, `bundle`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import extras`, `check folder`, `remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `pacing-check`, `fog-check`, `entity-check`, `bot-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
+| `patches/q2pro-metal/0022-persist-config-aliases.patch` | Save user aliases in `config.cfg` and add `tempalias` for session-only ones |
+| `scripts/q2-metal.zsh` | `verify`, `fetch`, `build`, `install`, `bundle`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import extras`, `check folder`, `remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `pacing-check`, `fog-check`, `entity-check`, `bot-check`, `alias-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
 | `app/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
 | `app/{build,test-handover}.zsh` | Swift 6 FirstStart build + renderer and headless handover + e2e test suite |
 | `scripts/release/quake2-native.zsh` | Release identity (`Quake II Native`, `cz.jandrly.quake2onmac`, `jdrly/onmac-io`, tag `quake2-v1.0.0`, feed `https://quake2.onmac.io/appcast.xml`) and bundle checks |
@@ -606,6 +607,36 @@ zsh scripts/q2-metal.zsh ab --demo q2demo1 --size 3840x2160 --runs 5
 ```
 
 Reports 5-round interleaved medians (`fps`, `frame_p99`, `gpu_avg`, `gpu_p99`, Metal MB), `Q2M_MEMORYLESS_DEPTH=0/1` memory savings, `Q2M_BINARY_ARCHIVE=0/1` cold vs warm PSO startup time, and confirms `work/q2/Q2PRO.app` SHA-256 is unchanged.
+
+## Aliases in config.cfg
+
+Define an alias in the console, on the command line, in `autoexec.cfg` or in
+`config.cfg`. Q2PRO writes it to `config.cfg` on exit, between the binds and the
+settings:
+
+```text
+alias +double_jump "+moveup; wait; -moveup; wait; +moveup"
+alias -double_jump "-moveup"
+bind SPACE +double_jump
+```
+
+- `unalias <name>` or `unalias -a` removes aliases from the session and from
+  `config.cfg`. Names such as `-double_jump` work. Use `unalias -- -a` for an
+  alias called `-a`.
+- `tempalias <name> <commands>` defines an alias for this session only. The
+  generated `quakeonmac.cfg` uses it for `+qzoom`, `qz_*` and `menu_*`.
+  Redefining one with `alias` saves it.
+- Aliases sent by a server work until you quit but are never saved. This covers
+  files the server tells the client to `exec` and aliases created by a server
+  alias. A server can't replace or remove a saved alias.
+- Aliases from `default.cfg`, such as `newgame`, aren't saved, so they always
+  match the installed game data.
+- Names and values can't contain double quotes or line breaks. The written line
+  must fit Q2PRO's 1,023-character limit.
+- `writeconfig -a <file>` writes the same saved aliases.
+
+Run `zsh scripts/q2-metal.zsh alias-check` to test this over three headless
+starts. `feature-check` runs it first.
 
 ## High-resolution HUD
 

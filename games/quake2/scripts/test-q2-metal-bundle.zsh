@@ -1099,8 +1099,15 @@ ok "first-start quakeonmac.cfg has sensitivity 2.60, m_yaw/m_pitch 0.022, fov 11
   print -r -- "$cfg_q2m" | grep -qxF "set m_yaw 0.022" &&
   print -r -- "$cfg_q2m" | grep -qxF "set m_pitch 0.022" &&
   print -r -- "$cfg_q2m" | grep -qxF "set fov 110" &&
-  print -r -- "$cfg_q2m" | grep -qxF "alias +qzoom qz_in" &&
+  print -r -- "$cfg_q2m" | grep -qxF "tempalias +qzoom qz_in" &&
   print -r -- "$cfg_q2m" | grep -qxF "bind MOUSE2 +qzoom"'
+
+ok "quakeonmac.cfg defines every launcher alias with tempalias" eval '
+  ! print -r -- "$cfg_q2m" | grep -qE "(^|[;\" ])alias " &&
+  [[ "$(print -r -- "$cfg_q2m" | awk "/^tempalias / {print \$2}" | paste -sd" " -)" \
+    == "qz_none qz_in qz_out +qzoom -qzoom menu_savegame menu_loadgame menu_keys menu_startserver menu_quit" ]] &&
+  print -r -- "$cfg_q2m" | grep -qF "; tempalias +qzoom qz_none; tempalias -qzoom qz_out\"" &&
+  print -r -- "$cfg_q2m" | grep -qF "; tempalias +qzoom qz_in; tempalias -qzoom qz_none\""'
 
 ok "fresh FirstStart launch keeps Default FOV after +exec quakeonmac.cfg" eval '
   Q2M_WORK="$q2m_par" Q2M_WINDOW=1920x1080 zsh "$here/q2-metal.zsh" apply-defaults default &&
@@ -1598,6 +1605,10 @@ seta sensitivity "4.5"
 seta fov "90"
 seta gl_picmip "3"
 seta rate "10000"
+alias "+double_jump" "+moveup; wait; -moveup; wait; +moveup"
+alias "-double_jump" "-moveup"
+alias "macro" "echo $fov; bind w +back"
+alias "empty" ""
 CFG
 print -r -- 'echo imported-autoexec' >"$sb/ext-cfg/baseq2/autoexec.cfg"
 print -r -- '// poisoned quakeonmac' >"$sb/ext-cfg/baseq2/quakeonmac.cfg"
@@ -1650,6 +1661,9 @@ ok "apply-defaults writes Starter settings (sensitivity 2.60, netcode, visuals, 
   grep -qxF '\''bind MOUSE2 "+qzoom"'\'' "$cfg" &&
   [[ "$(<"$sb_game_home/baseq2/quakeonmac.cfg")" == "// sentinel quakeonmac" ]]'
 
+ok "import-config and apply-defaults keep user aliases in order" eval '
+  [[ "$(grep "^alias " "$cfg")" == "$(grep "^alias " "$sb/ext-cfg/baseq2/config.cfg")" ]] &&
+  (( $(grep -c "^alias " "$cfg") == 4 ))'
 ok "Starter settings replace quoted binds, keep unrelated binds and enable downloads" eval '
   ! grep -qF "say old" "$cfg" &&
   grep -qxF '\''bind v "say team ready"'\'' "$cfg" &&
