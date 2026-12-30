@@ -311,7 +311,7 @@ for hud in "01":
     saved = (base / "config.cfg").read_text().splitlines()
     assert 'seta cl_aspect "1.3333"' in saved and f'seta cl_aspect_hud "{hud}"' in saved, saved
 PY
-  ok "view and weapon bob toggle live from menus, keep console edits and persist" python3 - "$engine_work" "$box/bob" <<'PY'
+  ok "view and weapon bob start off, toggle live from menus, keep console edits and persist" python3 - "$engine_work" "$box/bob" <<'PY'
 import os, pathlib, shutil, subprocess, sys
 work, home = map(pathlib.Path, sys.argv[1:])
 build = work / "build/q2pro"
@@ -319,13 +319,14 @@ base = home / "baseq2"
 base.mkdir(parents=True)
 shutil.copy(work / "src/q2pro/src/client/ui/q2pro.menu", base)
 log = base / "logs/console.log"
+rows = (("video", "cl_viewbob"), ("video", "cl_gunbob"), ("gunmodel", "cl_gunbob"))
 for first in (True, False):
-    commands = ["map demo1", "wait 15", "+forward", "wait 5"]
+    commands = ["echo BOB_START", "cvarlist cl_*bob", "map demo1", "wait 15", "+forward", "wait 5"]
     if first:
-        for menu, name in (("screen", "cl_viewbob"), ("gunmodel", "cl_gunbob")):
-            for value in "010":
+        for menu, name in rows:
+            for step, value in enumerate("101"):
                 commands += [f"pushmenu {menu}", "wait 2", f"{name} {value}", "wait 2", "popmenu", "wait 2",
-                             f"echo {menu}_{value}", f"cvarlist {name}"]
+                             f"echo {menu}_{name}_{step}", f"cvarlist {name}"]
             commands += ["forcemenuoff", "wait 2"]
     commands += ["-forward", "cvarlist cl_*bob", "echo BOB_FINISHED", "quit"]
     (base / "test.cfg").write_text("\n".join(commands) + "\n")
@@ -338,12 +339,14 @@ for first in (True, False):
     console = log.read_text()
     assert "BOB_FINISHED" in console and "Unknown command" not in console and "invalid=0" in console, console
     if first:
-        for menu, name in (("screen", "cl_viewbob"), ("gunmodel", "cl_gunbob")):
-            for value in "010":
-                assert f'{name} "{value}"' in console.split(f"{menu}_{value}", 1)[1].splitlines()[1], console
+        for menu, name in rows:
+            for step, value in enumerate("101"):
+                assert f'{name} "{value}"' in console.split(f"{menu}_{name}_{step}", 1)[1].splitlines()[1], console
     saved = (base / "config.cfg").read_text().splitlines()
+    start = console.split("BOB_START", 1)[1].split("map: demo1", 1)[0]
     for name in ("cl_viewbob", "cl_gunbob"):
-        assert f'seta {name} "0"' in saved and f'{name} "0"' in console, saved
+        assert f'{name} "{int(not first)}"' in start, start
+        assert f'seta {name} "1"' in saved, saved
 PY
 fi
 

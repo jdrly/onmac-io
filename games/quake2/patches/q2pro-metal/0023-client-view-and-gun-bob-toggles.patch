@@ -80,7 +80,7 @@ index 2e23c72a..5cfda81a 100644
      AngleVectors(cl.refdef.viewangles, cl.v_forward, cl.v_right, cl.v_up);
  
 diff --git a/src/client/main.c b/src/client/main.c
-index 2e452571..576f3cfc 100644
+index 2e452571..d910d6af 100644
 --- a/src/client/main.c
 +++ b/src/client/main.c
 @@ -31,6 +31,7 @@ cvar_t  *scr_weaponbar;
@@ -103,7 +103,7 @@ index 2e452571..576f3cfc 100644
      cl_gun->changed = cl_gun_changed;
      cl_gunalpha = Cvar_Get("cl_gunalpha", "1", CVAR_ARCHIVE);
      cl_gunfov = Cvar_Get("cl_gunfov", "90", CVAR_ARCHIVE);
-+    cl_gunbob = Cvar_Get("cl_gunbob", "1", CVAR_ARCHIVE);
++    cl_gunbob = Cvar_Get("cl_gunbob", "0", CVAR_ARCHIVE);
      cl_gun_x = Cvar_Get("cl_gun_x", "0", CVAR_ARCHIVE);
      cl_gun_y = Cvar_Get("cl_gun_y", "0", CVAR_ARCHIVE);
      cl_gun_z = Cvar_Get("cl_gun_z", "0", CVAR_ARCHIVE);
@@ -111,7 +111,7 @@ index 2e452571..576f3cfc 100644
      cl_predict = Cvar_Get("cl_predict", "1", 0);
      cl_predict->changed = cl_predict_changed;
      cl_kickangles = Cvar_Get("cl_kickangles", "1", CVAR_CHEAT);
-+    cl_viewbob = Cvar_Get("cl_viewbob", "1", CVAR_ARCHIVE);
++    cl_viewbob = Cvar_Get("cl_viewbob", "0", CVAR_ARCHIVE);
      cl_warn_on_fps_rounding = Cvar_Get("cl_warn_on_fps_rounding", "1", 0);
      cl_maxfps = Cvar_Get("cl_maxfps", "62", 0);
      cl_maxfps->changed = cl_sync_changed;
@@ -172,25 +172,26 @@ index 26b0d99f..6f2c12d7 100644
  
          switch (((menuCommon_t *)item)->type) {
 diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
-index 7f386f45..020b0ca8 100644
+index 7f386f45..ef1dd971 100644
 --- a/src/client/ui/q2pro.menu
 +++ b/src/client/ui/q2pro.menu
-@@ -187,8 +187,9 @@ begin gunmodel
+@@ -71,6 +71,8 @@ begin video
+     values "fov scaling" cl_adjustfov vert- hor+
+     pairs "aspect ratio" cl_aspect "native" 0 "16:10" 1.6 "3:2" 1.5 "4:3" 1.3333 "5:4" 1.25
+     toggle "stretch hud" cl_aspect_hud
++    toggle "view bob" cl_viewbob
++    toggle "weapon bob" cl_gunbob
+     toggle "vertical sync" gl_swapinterval
+     pairs "anti-aliasing" gl_multisamples no 0 "2x MSAA" 2 "4x MSAA" 4 "8x MSAA" 8
+     range "texture gamma" vid_gamma 1.3 0.3
+@@ -187,8 +189,9 @@ begin gunmodel
      range "offset Z (up/down)" cl_gun_z -10 10 0.5
      range "weapon FOV" cl_gunfov 30 160 5
      range "weapon opacity" cl_gunalpha 0.1 1 0.1
 +    toggle "weapon bob" cl_gunbob
      blank
 -    action --align "reset weapon position" "popmenu; set cl_gun 1; set cl_gun_x 0; set cl_gun_y 0; set cl_gun_z 0; set cl_gunfov 90; set cl_gunalpha 1; pushmenu gunmodel"
-+    action --align "reset weapon position" "popmenu; set cl_gun 1; set cl_gunbob 1; set cl_gun_x 0; set cl_gun_y 0; set cl_gun_z 0; set cl_gunfov 90; set cl_gunalpha 1; pushmenu gunmodel"
++    action --align "reset weapon position" "popmenu; set cl_gun 1; set cl_gunbob 0; set cl_gun_x 0; set cl_gun_y 0; set cl_gun_z 0; set cl_gunfov 90; set cl_gunalpha 1; pushmenu gunmodel"
  end
  
  begin hudlayout
-@@ -208,6 +209,7 @@ end
- begin screen
-     title "Screen Setup"
-     range "screen size" viewsize 40 100 10
-+    toggle "view bob" cl_viewbob
-     toggle "ping graph" scr_lag_draw
-     values "demo bar" scr_demobar no yes verbose
-     range "HUD opacity" scr_alpha 0 1
