@@ -1667,9 +1667,51 @@ run_bot_check() {
   say "bot-check OK: single player, coop, empty DM, Start Server, addbot and removebots"
 }
 
+run_alias_check() {
+  need_built
+  need_data
+  local Q2M_OFFSCREEN_HOME="$Q2M_OUT/alias-check" Q2M_SIZE=640x480
+  local base="$Q2M_OFFSCREEN_HOME/baseq2" log="$Q2M_LOG_DIR/q2-metal-alias.log" run line
+  local cfg="$base/config.cfg" console="$base/logs/console.log"
+  local -a want=(
+    'alias "+double_jump" "+moveup; wait; -moveup; wait; +moveup; echo alias-jump"'
+    'alias "-double_jump" "-moveup"'
+    'alias "macro" "echo alias-fov $fov"'
+    'alias "empty" ""'
+    'alias "console" "echo one; echo two"'
+    'alias "typed" "echo user"'
+  )
+  rm -rf "$Q2M_OFFSCREEN_HOME"
+  mkdir -p "$base"
+  write_cfg "$Q2M_OFFSCREEN_HOME"
+  print -r -- 'bind F5 "+double_jump"' >"$cfg"
+  print -rl -- "${(@)want[1,4]}" 'alias removed "echo removed"' >>"$cfg"
+  print -rl -- 'alias console "echo one; echo two"' 'alias typed echo user' 'unalias removed' >"$base/define.cfg"
+  print -rl -- 'alias from_exec evil' 'alias typed evil' >"$base/server.cfg"
+  print -rl -- 'stuffall "unalias -a;"' 'wait 10' 'exec quakeonmac.cfg' \
+    +double_jump 'wait 5' -double_jump macro typed +qzoom 'wait 2' \
+    'stuffall "alias srv alias srv_nested evil;"' 'stuffall "alias typed evil;"' 'stuffall "exec server.cfg;"' \
+    'wait 20' srv 'wait 2' 'alias srv' 'alias srv_nested' 'alias from_exec' \
+    'alias typed' 'alias +qzoom' quit >"$base/check.cfg"
+
+  for run in 1 2 3; do
+    local -a define=()
+    (( run > 1 )) || define=(+exec define.cfg)
+    run_offscreen 60 "$log" "" +set deathmatch 0 +set coop 0 +set cl_ignore_stufftext 0 +exec quakeonmac.cfg \
+      "$define[@]" +map demo1 +wait 60 +exec check.cfg
+    for line in alias-jump 'alias-fov [0-9]' '^(\[[^]]*\] )?user$' '"srv" = "alias srv_nested evil"' '"srv_nested" = "evil"' \
+                '"from_exec" = "evil"' '"typed" = "echo user"' '"\+qzoom" = "qz_none"'; do
+      grep -Eq -- "$line" "$console" || die "alias-check start $run did not print $line: $console"
+    done
+    [[ "$(grep '^alias ' "$cfg")" == "${(F)want}" ]] || die "alias-check start $run saved the wrong aliases: $cfg"
+  done
+  say "alias-check OK: $#want user aliases kept over 3 starts, no server or launcher aliases saved"
+}
+
 run_feature_check() {
   need_built
   need_data
+  run_alias_check
   local map="${1:-demo1}"
   local fc_dir="$Q2M_OUT/feature-check"
   local -a pass_pids=() failed=() running
@@ -2200,16 +2242,16 @@ write_cfg() {
       print -r -- "set fov $Q2M_FOV"
       for key in ${=Q2M_ZOOM_KEY}; do print -r -- "bind $key +qzoom"; done
     fi
-    print -r -- 'alias qz_none ""'
-    print -r -- "alias qz_in \"set qz_fov \$fov; set qz_sens \$sensitivity; set fov $zfov; set sensitivity $(zoom_sens $sens $fov $zfov "$home"); alias +qzoom qz_none; alias -qzoom qz_out\""
-    print -r -- 'alias qz_out "set fov $qz_fov; set sensitivity $qz_sens; alias +qzoom qz_in; alias -qzoom qz_none"'
-    print -r -- 'alias +qzoom qz_in'
-    print -r -- 'alias -qzoom qz_none'
-    print -r -- 'alias menu_savegame "pushmenu savegame"'
-    print -r -- 'alias menu_loadgame "pushmenu loadgame"'
-    print -r -- 'alias menu_keys "pushmenu keys"'
-    print -r -- 'alias menu_startserver "pushmenu startserver"'
-    print -r -- 'alias menu_quit ""'
+    print -r -- 'tempalias qz_none ""'
+    print -r -- "tempalias qz_in \"set qz_fov \$fov; set qz_sens \$sensitivity; set fov $zfov; set sensitivity $(zoom_sens $sens $fov $zfov "$home"); tempalias +qzoom qz_none; tempalias -qzoom qz_out\""
+    print -r -- 'tempalias qz_out "set fov $qz_fov; set sensitivity $qz_sens; tempalias +qzoom qz_in; tempalias -qzoom qz_none"'
+    print -r -- 'tempalias +qzoom qz_in'
+    print -r -- 'tempalias -qzoom qz_none'
+    print -r -- 'tempalias menu_savegame "pushmenu savegame"'
+    print -r -- 'tempalias menu_loadgame "pushmenu loadgame"'
+    print -r -- 'tempalias menu_keys "pushmenu keys"'
+    print -r -- 'tempalias menu_startserver "pushmenu startserver"'
+    print -r -- 'tempalias menu_quit ""'
   } >"$home/baseq2/quakeonmac.cfg.new"
   mv -f "$home/baseq2/quakeonmac.cfg.new" "$home/baseq2/quakeonmac.cfg"
 }
@@ -5515,6 +5557,8 @@ case "${1:-}" in
     run_entity_check "$@" ;;
   bot-check)
     run_bot_check ;;
+  alias-check)
+    run_alias_check ;;
   feature-check)
     shift
     run_feature_check "$@" ;;
@@ -5531,5 +5575,5 @@ case "${1:-}" in
   logs)
     show_logs ;;
   *)
-    die "usage: q2-metal.zsh verify [--scope auto|full|areas...] [--base ref] [--dry-run] | fetch | build [--no-install] | install|bundle [--fast] | bundle-conf | home | audit | shadercheck | smoke | demo | source | use depot|steam|free|folder <dir>|none | import extras [dir] | check folder <dir> | remove-depot-download | prefs [get [key] | set key=val ...] | import-config [dir] | apply-defaults [default|starter] | collect-logs [dest_dir] | daily-check <stamp> <prog> | play [args] | debug [args] | stop | ab [options] | shot [menu|<map>] [WxH] | pacing-check | fog-check [map] [WxH] | entity-check [map] [WxH] | bot-check | feature-check [map] | restart-test [N] | timedemo [name] | soak | status | logs" ;;
+    die "usage: q2-metal.zsh verify [--scope auto|full|areas...] [--base ref] [--dry-run] | fetch | build [--no-install] | install|bundle [--fast] | bundle-conf | home | audit | shadercheck | smoke | demo | source | use depot|steam|free|folder <dir>|none | import extras [dir] | check folder <dir> | remove-depot-download | prefs [get [key] | set key=val ...] | import-config [dir] | apply-defaults [default|starter] | collect-logs [dest_dir] | daily-check <stamp> <prog> | play [args] | debug [args] | stop | ab [options] | shot [menu|<map>] [WxH] | pacing-check | fog-check [map] [WxH] | entity-check [map] [WxH] | bot-check | alias-check | feature-check [map] | restart-test [N] | timedemo [name] | soak | status | logs" ;;
 esac
