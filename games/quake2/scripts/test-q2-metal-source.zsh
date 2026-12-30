@@ -160,6 +160,7 @@ int main(void)
     assert(Navigate(&b, 'z') == 24);
     b.preview.width = 240;
     uis.scale = b.scale = 1;
+    uis.width = b.width = 640;
     b.dragging = true;
     uis.mouseCoords[0] = 120;
     BrowserMouse(&b.menu, false);
@@ -167,6 +168,14 @@ int main(void)
     uis.mouseCoords[0] = 240;
     BrowserMouse(&b.menu, true);
     assert(b.yaw == 360 && !b.dragging);
+    uis.scale = 0.5f;
+    b.scale = 2 / 3.0f;
+    uis.width = 320;
+    b.dragging = true;
+    BrowserMouse(&b.menu, false);
+    uis.mouseCoords[0] = 360;
+    BrowserMouse(&b.menu, true);
+    assert(b.yaw == 720);
 }
 C
     cc -std=c11 -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_UI=1 -I"$box/clean/inc" \
@@ -746,7 +755,20 @@ static void update_vp_matrix(void) {}
 static void q2m_set_scissor_2d(const clipRect_t *rc) { scissor = rc ? *rc : (clipRect_t){0}; }
 static void q2m_cmd_set_winding(bool flipped) {}
 static void GL_Frustum(GLfloat x, GLfloat y, GLfloat reflect) { gun_x = x; gun_y = y; }
+cvar_t *Cvar_FindVar(const char *name) { return NULL; }
+void Cvar_SetInteger(cvar_t *v, int value, from_t from) { v->value = v->integer = value; }
+void Cvar_SetByVar(cvar_t *v, const char *value, from_t from) { v->string = (char *)value; v->value = atof(value); }
+#define BitField_Pop(item) abort()
+#define Field_Pop(item) abort()
+#define Keybind_Pop(item) abort()
+#define Slider_Pop(item) abort()
+#define SpinControl_Pop(item) abort()
+#define Strings_Pop(item) abort()
 C
+    sed -n -e '/^static void Pairs_Pop(/,/^}/p' -e '/^static void Toggle_Pop(/,/^}/p' \
+      -e '/^static menuSound_t LiveSetting_Change(/,/^}/p' -e '/^static bool HudSetting(/,/^}/p' \
+      -e '/^static bool AspectSetting(/,/^}/p' -e '/^void Menu_Pop(/,/^}/p' \
+      "$box/clean/src/client/ui/menu.c" >>"$box/aspect.c"
     sed -n '/^static void load_proj_matrix(/,/^}/p;/^void GL_Ortho(/,/^}/p' "$repo/q2mtl/q2m_state.c" >>"$box/aspect.c"
     sed -n -e '/^float V_CalcFov(/,/^}/p' -e '/^float V_Aspect(/,/^}/p' -e '/^void V_AdjustFov(/,/^}/p' \
       "$box/clean/src/client/view.c" >>"$box/aspect.c"
@@ -839,6 +861,27 @@ static void check_2d(float scale)
     R_SetScale(1);
     assert(near(to_pixels(100), 100, 0.01) && draw.scale == 1);
 }
+static void check_menu(void)
+{
+    char *values[] = { "0", "1.3333", "1.25" };
+    cvar_t sync = {0};
+    menuSpinControl_t rows[] = {
+        { .generic.type = MTYPE_PAIRS, .cvar = &aspect, .itemvalues = values, .numItems = 3, .curvalue = 1 },
+        { .generic.type = MTYPE_TOGGLE, .cvar = &stretch, .curvalue = 1 },
+        { .generic.type = MTYPE_TOGGLE, .cvar = &sync, .curvalue = 1 },
+    };
+    void *items[] = { &rows[0], &rows[1], &rows[2] };
+    menuFrameWork_t menu = { .name = "video", .items = items, .nitems = 3 };
+    LiveSetting_Change(&rows[0].generic);
+    LiveSetting_Change(&rows[1].generic);
+    assert(aspect.value == 1.3333f && stretch.integer == 1 && !sync.integer);
+    Menu_Pop(&menu);
+    assert(aspect.value == 1.3333f && stretch.integer == 1 && sync.integer == 1);
+    Cvar_SetByVar(&aspect, "1.6", FROM_CONSOLE);
+    Cvar_SetInteger(&stretch, 0, FROM_CONSOLE);
+    Menu_Pop(&menu);
+    assert(aspect.value == 1.6f && !stretch.integer);
+}
 int main(void)
 {
     static const int modes[][2] = { {3840, 2160}, {3456, 2234}, {2560, 1440}, {1920, 1200}, {1280, 960} };
@@ -880,6 +923,7 @@ int main(void)
     aspect.value = 1.25f;
     UI_Resize();
     assert(uis.width == 676 && uis.mouseCoords[0] == 507);
+    check_menu();
 }
 C
     aspect_test() {
@@ -887,7 +931,7 @@ C
         -I"$box/clean/src/client/ui" "$1" -lm -o "${1:r}" || return 2
       "${1:r}"
     }
-    ok "aspect FOV, viewmodel parity, HUD width, scissor, mouse mapping and live toggles" aspect_test "$box/aspect.c"
+    ok "aspect FOV, viewmodel parity, HUD width, scissor, mouse mapping, live toggles and menu close" aspect_test "$box/aspect.c"
     aspect_catches() {
       sed "$2" "$box/aspect.c" >"$box/aspect-mutant.c"
       ! cmp -s "$box/aspect.c" "$box/aspect-mutant.c" || return 1
@@ -903,6 +947,7 @@ C
     ok "aspect test rejects an off-center odd HUD width" aspect_catches odd 's/aspect \* scale \* 0.5f) \* 2/aspect * scale)/'
     ok "aspect test rejects an unscaled scissor" aspect_catches scissor 's/rc.left = clip->left .*/rc.left = clip->left * scale;/'
     ok "aspect test rejects native menu mouse coordinates" aspect_catches mouse 's/Q_rint((float)x \* uis.width .*/Q_rint(x * uis.scale);/'
+    ok "aspect test rejects a menu close that restores stale values" aspect_catches menu 's/HudSetting(menu, item) || AspectSetting(item)/HudSetting(menu, item)/'
     ok "aspect test rejects a stale cursor after a live toggle" aspect_catches cursor '/uis.mouseCoords\[0\] \* uis.width/d'
 
     cat >"$box/input.c" <<'C'

@@ -214,7 +214,7 @@ index 92ef73a3..61e33540 100644
      for (int x = 0; x < w; x += 8)
          R_DrawFill32(x, 0, 1, h, MakeColor(199, 224, 245, x % 64 ? 12 : 26));
 diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
-index 5a3dba8f..51e48534 100644
+index 5a3dba8f..26b0d99f 100644
 --- a/src/client/ui/menu.c
 +++ b/src/client/ui/menu.c
 @@ -2627,6 +2627,14 @@ static bool HudSetting(const menuFrameWork_t *menu, menuCommon_t *item)
@@ -241,8 +241,17 @@ index 5a3dba8f..51e48534 100644
              ((menuCommon_t *)item)->change = LiveSetting_Change;
  
          switch (((menuCommon_t *)item)->type) {
+@@ -2693,7 +2701,7 @@ void Menu_Pop(menuFrameWork_t *menu)
+ 
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
+-        if (HudSetting(menu, item))
++        if (HudSetting(menu, item) || AspectSetting(item))
+             continue;
+ 
+         switch (((menuCommon_t *)item)->type) {
 diff --git a/src/client/ui/playerconfig.c b/src/client/ui/playerconfig.c
-index f0ce97f5..d02e6ce5 100644
+index f0ce97f5..1deaf27e 100644
 --- a/src/client/ui/playerconfig.c
 +++ b/src/client/ui/playerconfig.c
 @@ -190,8 +190,8 @@ static void BrowserPop(menuFrameWork_t *menu)
@@ -278,6 +287,15 @@ index f0ce97f5..d02e6ce5 100644
      return x >= r->x && x < r->x + r->width && y >= r->y && y < r->y + r->height;
  }
  
+@@ -222,7 +223,7 @@ static void BrowserMouse(menuFrameWork_t *menu, bool release)
+ {
+     browser_t *b = (browser_t *)menu;
+     if (b->dragging) {
+-        b->yaw += (uis.mouseCoords[0] - b->drag_x) * 360.0f * b->scale / (uis.scale * b->preview.width);
++        b->yaw += (uis.mouseCoords[0] - b->drag_x) * 360.0f * b->width / ((float)uis.width * b->preview.width);
+         b->drag_x = uis.mouseCoords[0];
+         b->dragging = !release;
+     }
 @@ -302,7 +303,7 @@ static void BrowserDraw(menuFrameWork_t *menu)
      int first = b->selected / PAGE * PAGE;
      int bottom = b->y + ROWS * b->pitch;
