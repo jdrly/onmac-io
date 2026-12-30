@@ -645,7 +645,6 @@ static void draw_alias_skeleton(const md5_model_t *model)
 static void setup_weaponmodel(void)
 {
     extern cvar_t *info_hand;
-    extern cvar_t *cl_adjustfov;
     extern cvar_t *cl_gunfov;
     extern cvar_t *cl_gun;
 
@@ -653,15 +652,8 @@ static void setup_weaponmodel(void)
     float fov_y = glr.fd.fov_y;
     float reflect_x = 1.0f;
 
-    if (cl_gunfov->value > 0) {
-        fov_x = Cvar_ClampValue(cl_gunfov, 30, 160);
-        if (cl_adjustfov->integer) {
-            fov_y = V_CalcFov(fov_x, 4, 3);
-            fov_x = V_CalcFov(fov_y, glr.fd.height, glr.fd.width);
-        } else {
-            fov_y = V_CalcFov(fov_x, glr.fd.width, glr.fd.height);
-        }
-    }
+    if (cl_gunfov->value > 0)
+        V_AdjustFov(Cvar_ClampValue(cl_gunfov, 30, 160), glr.fd.width, glr.fd.height, &fov_x, &fov_y);
 
     if ((info_hand->integer == 1 && cl_gun->integer == 1) || cl_gun->integer == 3) {
         reflect_x = -1.0f;

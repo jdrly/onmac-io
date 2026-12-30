@@ -25,7 +25,7 @@ Native Apple Silicon macOS port of 1997 Quake II combining [Q2PRO](https://githu
 ## Features
 
 - **Native Metal 3 renderer (`q2mtl`)**: built directly into [Q2PRO](https://github.com/q2pro/q2pro) pinned at `r3834` (commit `601a8df8433b0c50dbbe37c0716c3793fff140a7`), with precompiled MSL 3.1 shaders (`q2pro.metallib`) and zero runtime shader compilation.
-- **Display & pacing**: native Retina and 4K fullscreen, ProMotion frame caps (`240`, `125`, or `Uncapped`), 4x MSAA, in-place Apple Silicon tile gamma, bloom, and waterwarp.
+- **Display & pacing**: native Retina and 4K fullscreen, ProMotion frame caps (`240`, `125`, or `Uncapped`), 4x MSAA, stretched aspect ratios (4:3, 5:4 and others) at native resolution, in-place Apple Silicon tile gamma, bloom, and waterwarp.
 - **Competitive HUD & visuals**: brightskin zone tinting (`gl_brightskin`), 18 procedural high-res crosshairs with per-weapon overrides, hit markers, 4 HUD font themes (`Modern`, `Q4`, `CPMA`, `Tech`), drag-and-drop HUD editor, and weapon/ammo bar.
 - **Multiplayer & audio**: local deathmatch with 1-8 built-in bots (**Multiplayer > Start Server**), online server browser (`q2servers.com`) and HTTP downloads via system `libcurl`, and bundled OpenAL Soft `1.24.3` with HRTF.
 - **macOS integration**: Game Mode and Direct scanout targeting via standalone `applauncher`, unified SwiftUI launcher (`FirstStart`), and Sparkle `2.10.0` updates.
@@ -77,7 +77,7 @@ games/quake2/
   app/         SwiftUI FirstStart launcher, build/handover scripts, bundled launcher art
   assets/      Procedural high-res HUD icons, crosshairs, themes, hitmarker WAV, OFL fonts
   docs/        Technical renderer notes (q2-metal.md) and reference Steam artwork
-  patches/     19 Q2PRO patches (patches/q2pro-metal/*.patch)
+  patches/     21 Q2PRO patches (patches/q2pro-metal/*.patch)
   q2mtl/       Native Metal 3 renderer, MSL 3.1 shaders, null backend, offline tools
   release/     Release README, AppIcon.icon, LICENSE, ART.md, release notes
   scripts/     Build/audit/test driver (q2-metal.zsh), HUD generator, release config
