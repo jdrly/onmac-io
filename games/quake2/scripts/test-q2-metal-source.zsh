@@ -43,7 +43,7 @@ for f in README.md ART.md LICENSE release/{README,ART}.md "$NOTES" release/AppIc
 done
 
 patches=("$repo"/patches/q2pro-metal/*.patch(N))
-is "exactly twenty-two Q2PRO Metal patches" "$#patches" 22
+is "exactly twenty-three Q2PRO Metal patches" "$#patches" 23
 
 if [[ -d "$q2src/.git" ]]; then
   pinned=$(sed -n 's/^Q2PRO_COMMIT=\([^#[:space:]]*\).*/\1/p' "$repo/scripts/q2-metal.zsh" | head -1)
@@ -999,7 +999,7 @@ typedef float GLfloat;
 typedef float mat4_t[16];
 uiStatic_t uis;
 refcfg_t r_config;
-cvar_t *cl_aspect, *cl_aspect_hud;
+cvar_t *cl_aspect, *cl_aspect_hud, *cl_viewbob, *cl_gunbob;
 static cvar_t aspect, stretch, adjust, gunfov, hand, gun, menu_scale;
 cvar_t *cl_adjustfov = &adjust, *cl_gunfov = &gunfov, *info_hand = &hand, *cl_gun = &gun;
 static cvar_t *ui_scale = &menu_scale;
@@ -1031,7 +1031,7 @@ void Cvar_SetByVar(cvar_t *v, const char *value, from_t from) { v->string = (cha
 C
     sed -n -e '/^static void Pairs_Pop(/,/^}/p' -e '/^static void Toggle_Pop(/,/^}/p' \
       -e '/^static menuSound_t LiveSetting_Change(/,/^}/p' -e '/^static bool HudSetting(/,/^}/p' \
-      -e '/^static bool AspectSetting(/,/^}/p' -e '/^void Menu_Pop(/,/^}/p' \
+      -e '/^static bool LiveSetting(/,/^}/p' -e '/^void Menu_Pop(/,/^}/p' \
       "$box/clean/src/client/ui/menu.c" >>"$box/aspect.c"
     sed -n '/^static void load_proj_matrix(/,/^}/p;/^void GL_Ortho(/,/^}/p' "$repo/q2mtl/q2m_state.c" >>"$box/aspect.c"
     sed -n -e '/^float V_CalcFov(/,/^}/p' -e '/^float V_Aspect(/,/^}/p' -e '/^void V_AdjustFov(/,/^}/p' \
@@ -1145,6 +1145,23 @@ static void check_menu(void)
     Cvar_SetInteger(&stretch, 0, FROM_CONSOLE);
     Menu_Pop(&menu);
     assert(aspect.value == 1.6f && !stretch.integer);
+
+    cvar_t view_bob = { .integer = 1 }, gun_bob = { .integer = 1 };
+    cl_viewbob = &view_bob;
+    cl_gunbob = &gun_bob;
+    static char *names[] = { "screen", "gunmodel" };
+    for (int i = 0; i < 2; i++) {
+        cvar_t *var = i ? &gun_bob : &view_bob;
+        menuSpinControl_t row = { .generic.type = MTYPE_TOGGLE, .cvar = var };
+        void *item = &row;
+        menuFrameWork_t bob_menu = { .name = names[i], .items = &item, .nitems = 1 };
+        assert(LiveSetting(&row.generic));
+        LiveSetting_Change(&row.generic);
+        assert(!var->integer);
+        Cvar_SetInteger(var, 1, FROM_CONSOLE);
+        Menu_Pop(&bob_menu);
+        assert(var->integer == 1);
+    }
 }
 int main(void)
 {
@@ -1211,8 +1228,219 @@ C
     ok "aspect test rejects an off-center odd HUD width" aspect_catches odd 's/aspect \* scale \* 0.5f) \* 2/aspect * scale)/'
     ok "aspect test rejects an unscaled scissor" aspect_catches scissor 's/rc.left = clip->left .*/rc.left = clip->left * scale;/'
     ok "aspect test rejects native menu mouse coordinates" aspect_catches mouse 's/Q_rint((float)x \* uis.width .*/Q_rint(x * uis.scale);/'
-    ok "aspect test rejects a menu close that restores stale values" aspect_catches menu 's/HudSetting(menu, item) || AspectSetting(item)/HudSetting(menu, item)/'
+    ok "aspect test rejects a menu close that restores stale values" aspect_catches menu 's/HudSetting(menu, item) || LiveSetting(item)/HudSetting(menu, item)/'
+    ok "aspect test rejects a menu close that restores stale bob settings" aspect_catches bob 's/ || var == cl_viewbob || var == cl_gunbob//'
     ok "aspect test rejects a stale cursor after a live toggle" aspect_catches cursor '/uis.mouseCoords\[0\] \* uis.width/d'
+
+    cat >"$box/bob.c" <<'C'
+#include <assert.h>
+#include "client.h"
+client_state_t cl;
+client_static_t cls;
+static cvar_t viewbob, gunbob, kick, gun, hand, gunfov, gunalpha, gunxyz[3], predict, local;
+cvar_t *cl_viewbob = &viewbob, *cl_gunbob = &gunbob, *cl_kickangles = &kick, *cl_gun = &gun, *info_hand = &hand;
+cvar_t *cl_gunfov = &gunfov, *cl_gunalpha = &gunalpha, *cl_predict = &predict, *info_fov = &local, *info_uf = &local, *sv_paused = &local;
+cvar_t *cl_gun_x = &gunxyz[0], *cl_gun_y = &gunxyz[1], *cl_gun_z = &gunxyz[2];
+vec3_t listener_origin, listener_forward, listener_right, listener_up;
+qhandle_t gun_model;
+int gun_frame;
+static entity_t view[64];
+static int entities;
+void V_AddEntity(const entity_t *ent) { assert(entities < 64); view[entities++] = *ent; }
+float Cvar_ClampValue(cvar_t *v, float lo, float hi) { return Q_clipf(v->value, lo, hi); }
+int Key_IsDown(int key) { return 0; }
+void CL_Heatbeam(const vec3_t start, const vec3_t forward) {}
+void CL_MonsterPlasma_Shell(const vec3_t origin) {}
+void Com_Error(error_type_t code, const char *fmt, ...) { abort(); }
+void Com_LPrintf(print_type_t type, const char *fmt, ...) {}
+uint32_t Com_SlowRand(void) { return 0; }
+void vectoangles2(const vec3_t value, vec3_t angles) { VectorClear(angles); }
+static centity_t *get_player_entity(void) { return NULL; }
+static float lerp_entity_alpha(const centity_t *ent) { return 1; }
+static int shell_effect_hack(const centity_t *ent) { return 0; }
+C
+    sed -n '/^float V_CalcFov(/,/^}/p' "$box/clean/src/client/view.c" >>"$box/bob.c"
+    sed -n -e '/^static void CL_AddViewWeapon(/,/^}/p' -e '/^static void CL_SetupFirstPersonView(/,/^}/p' \
+      -e '/^static inline float lerp_client_fov(/,/^}/p' -e '/^static inline void lerp_values(/,/^}/p' \
+      -e '/^static void get_view_offset(/,/^}/p' -e '/^void CL_CalcViewValues(/,/^}/p' \
+      "$box/clean/src/client/entities.c" >>"$box/bob.c"
+    print -r -- 'static qhandle_t cl_mod_grapple_cable = 77, cl_mod_lightning = 78, cl_mod_heatbeam = 79, cl_mod_monster_heatbeam = 80;' >>"$box/bob.c"
+    sed -n -e '/^#define MAX_BEAMS/p' -e '/^typedef struct {/{:a;N;/\n}/!ba;/} beam_t;/p;}' -e '/^static beam_t   cl_playerbeams/p' \
+      -e '/^static void CL_AddPlayerBeams(/,/^}/p' "$box/clean/src/client/tent.c" >>"$box/bob.c"
+    cat >>"$box/bob.c" <<'C'
+#if USE_FPS
+#define OLD cl.oldkeyframe.ps
+#define NEW cl.keyframe.ps
+#else
+#define OLD cl.oldframe.ps
+#define NEW cl.frame.ps
+#endif
+static void set_lerp(float lerp)
+{
+    cl.lerpfrac = lerp;
+#if USE_FPS
+    cl.keylerpfrac = lerp;
+#endif
+}
+static bool near(float a, float b) { return fabsf(a - b) < 0.001f; }
+static void state(player_state_t *ps, int type, int flags, float x, float y, float z)
+{
+    ps->pmove.pm_type = type;
+    ps->pmove.pm_flags = flags;
+    VectorSet(ps->viewoffset, x, y, z);
+}
+static void expect(float lerp, float x, float y, float z)
+{
+    set_lerp(lerp);
+    CL_CalcViewValues();
+    assert(near(cl.refdef.vieworg[0], x) && near(cl.refdef.vieworg[1], y) && near(cl.refdef.vieworg[2], z));
+    assert(VectorCompare(cl.refdef.vieworg, listener_origin));
+}
+static void both(int type, int flags, float x, float y, float z, float want)
+{
+    state(&OLD, type, flags, x, y, z);
+    state(&NEW, type, flags, x, y, z);
+    expect(0.5f, x, y, want);
+}
+static void check_view(void)
+{
+    for (float bob = 0; bob <= 6; bob += 0.25f) {
+        viewbob.integer = 0;
+        both(PM_NORMAL, 0, 0, 0, 22 + bob, 22);
+        both(PM_NORMAL, PMF_DUCKED, 0, 0, -2 + bob, -2);
+        state(&OLD, PM_NORMAL, 0, 0, 0, 22 + bob);
+        state(&NEW, PM_NORMAL, PMF_DUCKED, 0, 0, 4 - bob);
+        for (float lerp = 0; lerp <= 1; lerp += 0.125f)
+            expect(lerp, 0, 0, 22 - 24 * lerp);
+        state(&OLD, PM_NORMAL, PMF_DUCKED, 0, 0, -2 + bob);
+        state(&NEW, PM_NORMAL, 0, 0, 0, 28 - bob);
+        for (float lerp = 0; lerp <= 1; lerp += 0.125f)
+            expect(lerp, 0, 0, -2 + 24 * lerp);
+        for (int type = PM_SPECTATOR; type <= PM_FREEZE; type++) {
+            both(type, 0, 0, 0, 22 + bob, 22 + bob);
+            both(type, PMF_DUCKED, 0, 0, -2 + bob, -2 + bob);
+        }
+        viewbob.integer = 1;
+        both(PM_NORMAL, 0, 0, 0, 22 + bob, 22 + bob);
+        both(PM_NORMAL, PMF_DUCKED, 0, 0, -2 + bob, -2 + bob);
+    }
+    viewbob.integer = 0;
+    both(PM_NORMAL, 0, 2, -1, 25, 22);
+    both(PM_NORMAL, 0, 0, 0, 30, 24);
+    both(PM_NORMAL, PMF_DUCKED, 0, 0, 7, 1);
+    for (float z = -22; z <= 22; z += 0.25f)
+        both(PM_NORMAL, 0, 0, 0, z, z);
+    static const float custom[][3] = { {0, 0, 30.25f}, {0, 0, 31}, {0, 0, 46}, {0, 0, -31}, {-20, 0, 25}, {0, 15, 25} };
+    for (int i = 0; i < q_countof(custom); i++)
+        both(PM_NORMAL, 0, custom[i][0], custom[i][1], custom[i][2], custom[i][2]);
+    both(PM_NORMAL, PMF_DUCKED, 0, 0, 22, 22);
+    both(PM_NORMAL, PMF_DUCKED, 0, 0, 8, 8);
+    state(&OLD, PM_NORMAL, 0, 0, 0, 26);
+    state(&NEW, PM_DEAD, 0, 0, 0, 24);
+    expect(0, 0, 0, 22);
+    expect(0.5f, 0, 0, 23);
+    expect(1, 0, 0, 24);
+}
+static void check_kick(void)
+{
+    both(PM_NORMAL, 0, 0, 0, 22, 22);
+    VectorSet(OLD.kick_angles, -4, 1, 2);
+    VectorSet(NEW.kick_angles, -8, 3, 6);
+    for (kick.integer = 1; kick.integer >= 0; kick.integer--) {
+        viewbob.integer = gunbob.integer = 0;
+        CL_CalcViewValues();
+        CL_SetupFirstPersonView();
+        assert(near(cl.refdef.viewangles[0], kick.integer * -6));
+        assert(near(cl.refdef.viewangles[1], kick.integer * 2) && near(cl.refdef.viewangles[2], kick.integer * 4));
+    }
+    VectorClear(OLD.kick_angles);
+    VectorClear(NEW.kick_angles);
+}
+static void check_gun(void)
+{
+    vec3_t start[2], origin[2];
+    both(PM_NORMAL, 0, 0, 0, 22, 22);
+    cl.model_draw[1] = 5;
+    NEW.gunindex = 1;
+    OLD.gunframe = 8;
+    NEW.gunframe = 9;
+    VectorSet(OLD.gunangles, 2, 4, -6);
+    VectorSet(NEW.gunangles, 4, 8, -2);
+    VectorSet(OLD.gunoffset, 1, 2, 3);
+    VectorSet(NEW.gunoffset, 3, 6, 9);
+    gunxyz[0].value = 1.5f;
+    gunxyz[1].value = -2;
+    gunxyz[2].value = 4;
+    cl_playerbeams[0] = (beam_t){ .entity = 1, .model = 9, .endtime = 100, .end = { 512, 0, 22 } };
+    for (gunbob.integer = 0; gunbob.integer < 2; gunbob.integer++) {
+        int on = gunbob.integer;
+        entities = 0;
+        CL_AddViewWeapon();
+        assert(entities == 1 && view[0].model == 5);
+        assert(near(view[0].angles[0], on * 3) && near(view[0].angles[1], on * 6) && near(view[0].angles[2], on * -4));
+        assert(near(view[0].origin[0], -2 + on * 2) && near(view[0].origin[1], -1.5f + on * 4));
+        assert(near(view[0].origin[2], 26 + on * 6));
+        assert(view[0].frame == 9 && view[0].oldframe == 8 && near(view[0].backlerp, 0.5f));
+        VectorCopy(view[0].origin, origin[on]);
+        CL_AddPlayerBeams();
+        VectorCopy(cl_playerbeams[0].start, start[on]);
+        assert(near(start[on][0], on * 2) && near(start[on][1], on * 4) && near(start[on][2], 22 + on * 6));
+    }
+    for (int i = 0; i < 3; i++)
+        assert(near(start[1][i] - start[0][i], origin[1][i] - origin[0][i]));
+}
+int main(int argc, char **argv)
+{
+    cl.frame.valid = true;
+    cls.demo.playback = true;
+    cls.demo.compat = true;
+    kick.integer = gun.integer = 1;
+    gunalpha.value = 1;
+    cl.frame.ps.fov = cl.oldframe.ps.fov = OLD.fov = NEW.fov = 90;
+    if (!strcmp(argv[1], "view"))
+        check_view();
+    else if (!strcmp(argv[1], "gun"))
+        check_gun();
+    else
+        check_kick();
+}
+C
+    bob_test() {
+      local fps
+      for fps in 0 1; do
+        cc -std=gnu11 -O1 -DUSE_FPS=$fps -DUSE_METAL=1 -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_UI=1 \
+          -I"$box/clean/inc" -I"$box/clean/src/client" "$1" "$box/clean/src/shared/shared.c" -lm -o "${1:r}" || return 2
+        "${1:r}" "$2" || return $?
+      done
+    }
+    bob_catches() {
+      sed "$3" "$box/bob.c" >"$box/bob-mutant.c"
+      ! cmp -s "$box/bob.c" "$box/bob-mutant.c" || return 1
+      local rc=0
+      bob_test "$box/bob-mutant.c" "$2" || rc=$?
+      (( rc == 134 ))
+    }
+    ok "cl_viewbob 0 keeps a steady eye height, crouch lerp, special states and mod offsets" bob_test "$box/bob.c" view
+    ok "cl_gunbob 0 removes sway but keeps gun offsets, frames and beam alignment" bob_test "$box/bob.c" gun
+    ok "kick angles stay server-controlled with both bob settings off" bob_test "$box/bob.c" kick
+    ok "bob test rejects ignored cl_viewbob" bob_catches view view 's/if (cl_viewbob->integer || /if (1 || /'
+    ok "bob test rejects flattened dead and spectator views" bob_catches state view 's/ || ps->pmove.pm_type != PM_NORMAL//'
+    ok "bob test rejects one eye height for both stances" bob_catches duck view 's/ps->pmove.pm_flags & PMF_DUCKED ? -2.0f : 22.0f/22.0f/'
+    ok "bob test rejects clamping custom eye heights" bob_catches height view 's/ || offset\[2\] > 30//'
+    ok "bob test rejects clamping a standing eye height while ducked" bob_catches stance view 's/if (bob <= max_bob + max_kick)/if (1)/'
+    ok "bob test rejects clamping off-center mod views" bob_catches center view 's/fabsf(offset\[[01]\]) > 14/0/g'
+    ok "bob test rejects ignored cl_gunbob" bob_catches sway gun 's/if (cl_gunbob->integer)/if (1)/'
+    ok "bob test rejects misaligned player beams" bob_catches beam gun '/^static void CL_AddPlayerBeams(/,/^}/s/if (cl_gunbob->integer)/if (1)/'
+    ok "bob test rejects kick angles tied to cl_viewbob" bob_catches kick kick 's/if (cl_kickangles->integer)/if (cl_kickangles->integer \&\& cl_viewbob->integer)/'
+    ok "bob settings are archived and cl_kickangles stays a cheat" eval '
+      grep -qF "cl_viewbob = Cvar_Get(\"cl_viewbob\", \"1\", CVAR_ARCHIVE);" "$box/clean/src/client/main.c" &&
+      grep -qF "cl_gunbob = Cvar_Get(\"cl_gunbob\", \"1\", CVAR_ARCHIVE);" "$box/clean/src/client/main.c" &&
+      grep -qF "cl_kickangles = Cvar_Get(\"cl_kickangles\", \"1\", CVAR_CHEAT);" "$box/clean/src/client/main.c"'
+    ok "bob rows sit in Screen Setup and Weapon Model Setup, and reset restores weapon bob" eval '
+      menu="$box/clean/src/client/ui/q2pro.menu"
+      sed -n "/^begin screen/,/^end/p" "$menu" | grep -qF "toggle \"view bob\" cl_viewbob" &&
+      sed -n "/^begin gunmodel/,/^end/p" "$menu" | grep -qF "toggle \"weapon bob\" cl_gunbob" &&
+      grep "reset weapon position" "$menu" | grep -qF "set cl_gunbob 1;"'
 
     cat >"$box/input.c" <<'C'
 #include <assert.h>

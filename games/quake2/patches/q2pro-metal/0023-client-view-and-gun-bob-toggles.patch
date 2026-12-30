@@ -1,0 +1,196 @@
+diff --git a/inc/client/client.h b/inc/client/client.h
+index 180c6363..1ff329c8 100644
+--- a/inc/client/client.h
++++ b/inc/client/client.h
+@@ -132,6 +132,8 @@ bool SCR_ParseColor(const char *s, color_t *color);
+ 
+ extern cvar_t   *cl_aspect;
+ extern cvar_t   *cl_aspect_hud;
++extern cvar_t   *cl_gunbob;
++extern cvar_t   *cl_viewbob;
+ 
+ float V_CalcFov(float fov_x, float width, float height);
+ float V_Aspect(void);
+diff --git a/src/client/entities.c b/src/client/entities.c
+index 2e23c72a..5cfda81a 100644
+--- a/src/client/entities.c
++++ b/src/client/entities.c
+@@ -1162,11 +1162,15 @@ static void CL_AddViewWeapon(void)
+     }
+ 
+     // set up gun position
+-    for (i = 0; i < 3; i++) {
+-        gun.origin[i] = cl.refdef.vieworg[i] + ops->gunoffset[i] +
+-                        CL_KEYLERPFRAC * (ps->gunoffset[i] - ops->gunoffset[i]);
+-        gun.angles[i] = cl.refdef.viewangles[i] + LerpAngle(ops->gunangles[i],
+-                        ps->gunangles[i], CL_KEYLERPFRAC);
++    VectorCopy(cl.refdef.vieworg, gun.origin);
++    VectorCopy(cl.refdef.viewangles, gun.angles);
++    if (cl_gunbob->integer) {
++        for (i = 0; i < 3; i++) {
++            gun.origin[i] += ops->gunoffset[i] +
++                             CL_KEYLERPFRAC * (ps->gunoffset[i] - ops->gunoffset[i]);
++            gun.angles[i] += LerpAngle(ops->gunangles[i],
++                             ps->gunangles[i], CL_KEYLERPFRAC);
++        }
+     }
+ 
+     VectorMA(gun.origin, cl_gun_y->value, cl.v_forward, gun.origin);
+@@ -1377,6 +1381,22 @@ static inline void lerp_values(const void *from, const void *to, float lerp, voi
+         ((float *)out)[i] = ((const float *)from)[i] * backlerp + ((const float *)to)[i] * lerp;
+ }
+ 
++static void get_view_offset(const player_state_t *ps, vec3_t offset)
++{
++    VectorCopy(ps->viewoffset, offset);
++
++    if (cl_viewbob->integer || ps->pmove.pm_type != PM_NORMAL)
++        return;
++    if (fabsf(offset[0]) > 14 || fabsf(offset[1]) > 14 || offset[2] > 30)
++        return;
++
++    const float max_bob = 6, max_kick = 3;
++    float bob = offset[2] - (ps->pmove.pm_flags & PMF_DUCKED ? -2.0f : 22.0f);
++
++    if (bob <= max_bob + max_kick)
++        offset[2] -= Q_clipf(bob, 0, max_bob);
++}
++
+ /*
+ ===============
+ CL_CalcViewValues
+@@ -1389,7 +1409,7 @@ loop if rendering is disabled but sound is running.
+ void CL_CalcViewValues(void)
+ {
+     const player_state_t *ps, *ops;
+-    vec3_t viewoffset;
++    vec3_t oldviewoffset, viewoffset;
+     float lerp;
+ 
+     if (!cl.frame.valid) {
+@@ -1477,7 +1497,9 @@ void CL_CalcViewValues(void)
+     cl.fov_x = lerp_client_fov(ops->fov, ps->fov, lerp);
+     cl.fov_y = V_CalcFov(cl.fov_x, 4, 3);
+ 
+-    LerpVector(ops->viewoffset, ps->viewoffset, lerp, viewoffset);
++    get_view_offset(ops, oldviewoffset);
++    get_view_offset(ps, viewoffset);
++    LerpVector(oldviewoffset, viewoffset, lerp, viewoffset);
+ 
+     AngleVectors(cl.refdef.viewangles, cl.v_forward, cl.v_right, cl.v_up);
+ 
+diff --git a/src/client/main.c b/src/client/main.c
+index 2e452571..576f3cfc 100644
+--- a/src/client/main.c
++++ b/src/client/main.c
+@@ -31,6 +31,7 @@ cvar_t  *scr_weaponbar;
+ cvar_t  *cl_gun;
+ cvar_t  *cl_gunalpha;
+ cvar_t  *cl_gunfov;
++cvar_t  *cl_gunbob;
+ cvar_t  *cl_gun_x;
+ cvar_t  *cl_gun_y;
+ cvar_t  *cl_gun_z;
+@@ -41,6 +42,7 @@ cvar_t  *r_maxfps;
+ cvar_t  *cl_autopause;
+ 
+ cvar_t  *cl_kickangles;
++cvar_t  *cl_viewbob;
+ cvar_t  *cl_rollhack;
+ cvar_t  *cl_noglow;
+ cvar_t  *cl_nobob;
+@@ -2726,6 +2728,7 @@ static void CL_InitLocal(void)
+     cl_gun->changed = cl_gun_changed;
+     cl_gunalpha = Cvar_Get("cl_gunalpha", "1", CVAR_ARCHIVE);
+     cl_gunfov = Cvar_Get("cl_gunfov", "90", CVAR_ARCHIVE);
++    cl_gunbob = Cvar_Get("cl_gunbob", "1", CVAR_ARCHIVE);
+     cl_gun_x = Cvar_Get("cl_gun_x", "0", CVAR_ARCHIVE);
+     cl_gun_y = Cvar_Get("cl_gun_y", "0", CVAR_ARCHIVE);
+     cl_gun_z = Cvar_Get("cl_gun_z", "0", CVAR_ARCHIVE);
+@@ -2739,6 +2742,7 @@ static void CL_InitLocal(void)
+     cl_predict = Cvar_Get("cl_predict", "1", 0);
+     cl_predict->changed = cl_predict_changed;
+     cl_kickangles = Cvar_Get("cl_kickangles", "1", CVAR_CHEAT);
++    cl_viewbob = Cvar_Get("cl_viewbob", "1", CVAR_ARCHIVE);
+     cl_warn_on_fps_rounding = Cvar_Get("cl_warn_on_fps_rounding", "1", 0);
+     cl_maxfps = Cvar_Get("cl_maxfps", "62", 0);
+     cl_maxfps->changed = cl_sync_changed;
+diff --git a/src/client/tent.c b/src/client/tent.c
+index b96db1d1..b84ac540 100644
+--- a/src/client/tent.c
++++ b/src/client/tent.c
+@@ -885,9 +885,11 @@ static void CL_AddPlayerBeams(void)
+             ps = CL_KEYPS;
+             ops = CL_OLDKEYPS;
+ 
+-            for (j = 0; j < 3; j++)
+-                b->start[j] = cl.refdef.vieworg[j] + ops->gunoffset[j] +
+-                    CL_KEYLERPFRAC * (ps->gunoffset[j] - ops->gunoffset[j]);
++            VectorCopy(cl.refdef.vieworg, b->start);
++            if (cl_gunbob->integer)
++                for (j = 0; j < 3; j++)
++                    b->start[j] += ops->gunoffset[j] +
++                        CL_KEYLERPFRAC * (ps->gunoffset[j] - ops->gunoffset[j]);
+ 
+             x = b->offset[0];
+             y = b->offset[1];
+diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
+index 26b0d99f..6f2c12d7 100644
+--- a/src/client/ui/menu.c
++++ b/src/client/ui/menu.c
+@@ -2627,12 +2627,12 @@ static bool HudSetting(const menuFrameWork_t *menu, menuCommon_t *item)
+     return item->type == MTYPE_SLIDER && ((menuSlider_t *)item)->cvar == Cvar_FindVar("scr_alpha");
+ }
+ 
+-static bool AspectSetting(menuCommon_t *item)
++static bool LiveSetting(menuCommon_t *item)
+ {
+     if (item->type != MTYPE_PAIRS && item->type != MTYPE_TOGGLE)
+         return false;
+     cvar_t *var = ((menuSpinControl_t *)item)->cvar;
+-    return var == cl_aspect || var == cl_aspect_hud;
++    return var == cl_aspect || var == cl_aspect_hud || var == cl_viewbob || var == cl_gunbob;
+ }
+ 
+ static void PushSettings(menuFrameWork_t *menu, bool hud_only)
+@@ -2645,7 +2645,7 @@ static void PushSettings(menuFrameWork_t *menu, bool hud_only)
+ 
+         if (hud_only && !HudSetting(menu, item))
+             continue;
+-        if (CrosshairMenu(menu) || HudSetting(menu, item) || AspectSetting(item) || (menu->name && !strcmp(menu->name, "gunmodel")))
++        if (CrosshairMenu(menu) || HudSetting(menu, item) || LiveSetting(item) || (menu->name && !strcmp(menu->name, "gunmodel")))
+             ((menuCommon_t *)item)->change = LiveSetting_Change;
+ 
+         switch (((menuCommon_t *)item)->type) {
+@@ -2701,7 +2701,7 @@ void Menu_Pop(menuFrameWork_t *menu)
+ 
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
+-        if (HudSetting(menu, item) || AspectSetting(item))
++        if (HudSetting(menu, item) || LiveSetting(item))
+             continue;
+ 
+         switch (((menuCommon_t *)item)->type) {
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index 7f386f45..020b0ca8 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -187,8 +187,9 @@ begin gunmodel
+     range "offset Z (up/down)" cl_gun_z -10 10 0.5
+     range "weapon FOV" cl_gunfov 30 160 5
+     range "weapon opacity" cl_gunalpha 0.1 1 0.1
++    toggle "weapon bob" cl_gunbob
+     blank
+-    action --align "reset weapon position" "popmenu; set cl_gun 1; set cl_gun_x 0; set cl_gun_y 0; set cl_gun_z 0; set cl_gunfov 90; set cl_gunalpha 1; pushmenu gunmodel"
++    action --align "reset weapon position" "popmenu; set cl_gun 1; set cl_gunbob 1; set cl_gun_x 0; set cl_gun_y 0; set cl_gun_z 0; set cl_gunfov 90; set cl_gunalpha 1; pushmenu gunmodel"
+ end
+ 
+ begin hudlayout
+@@ -208,6 +209,7 @@ end
+ begin screen
+     title "Screen Setup"
+     range "screen size" viewsize 40 100 10
++    toggle "view bob" cl_viewbob
+     toggle "ping graph" scr_lag_draw
+     values "demo bar" scr_demobar no yes verbose
+     range "HUD opacity" scr_alpha 0 1

@@ -4349,6 +4349,8 @@ cvar run_roll 0.005 0
 cvar bob_pitch 0.002 0
 cvar bob_roll 0.002 0
 cvar bob_up 0.005 0
+cvar cl_viewbob 1 0
+cvar cl_gunbob 1 0
 cvar vid_gamma 1.0 0.80
 cvar intensity 2
 cvar gl_modulate 1
