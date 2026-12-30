@@ -1032,7 +1032,10 @@ C
     sed -n -e '/^static void Pairs_Pop(/,/^}/p' -e '/^static void Toggle_Pop(/,/^}/p' \
       -e '/^static menuSound_t LiveSetting_Change(/,/^}/p' -e '/^static bool HudSetting(/,/^}/p' \
       -e '/^static bool LiveSetting(/,/^}/p' -e '/^void Menu_Pop(/,/^}/p' \
+      -e '/^static bool CrosshairMenu(/,/^}/p' -e '/^enum { PREVIEW_HEIGHT/p' -e '/^void Menu_Size(/,/^}/p' \
       "$box/clean/src/client/ui/menu.c" >>"$box/aspect.c"
+    sed -n '/^begin video/,/^end/p' "$box/clean/src/client/ui/q2pro.menu" |
+      awk '/^    (values|pairs|toggle|range) / {n++} END {print "#define VIDEO_ROWS " n}' >>"$box/aspect.c"
     sed -n '/^static void load_proj_matrix(/,/^}/p;/^void GL_Ortho(/,/^}/p' "$repo/q2mtl/q2m_state.c" >>"$box/aspect.c"
     sed -n -e '/^float V_CalcFov(/,/^}/p' -e '/^float V_Aspect(/,/^}/p' -e '/^void V_AdjustFov(/,/^}/p' \
       "$box/clean/src/client/view.c" >>"$box/aspect.c"
@@ -1146,21 +1149,41 @@ static void check_menu(void)
     Menu_Pop(&menu);
     assert(aspect.value == 1.6f && !stretch.integer);
 
-    cvar_t view_bob = { .integer = 1 }, gun_bob = { .integer = 1 };
+    cvar_t view_bob = {0}, gun_bob = {0};
     cl_viewbob = &view_bob;
     cl_gunbob = &gun_bob;
-    static char *names[] = { "screen", "gunmodel" };
-    for (int i = 0; i < 2; i++) {
+    static char *names[] = { "video", "video", "gunmodel" };
+    for (int i = 0; i < 3; i++) {
         cvar_t *var = i ? &gun_bob : &view_bob;
-        menuSpinControl_t row = { .generic.type = MTYPE_TOGGLE, .cvar = var };
+        menuSpinControl_t row = { .generic.type = MTYPE_TOGGLE, .cvar = var, .curvalue = 1 };
         void *item = &row;
         menuFrameWork_t bob_menu = { .name = names[i], .items = &item, .nitems = 1 };
         assert(LiveSetting(&row.generic));
         LiveSetting_Change(&row.generic);
-        assert(!var->integer);
-        Cvar_SetInteger(var, 1, FROM_CONSOLE);
-        Menu_Pop(&bob_menu);
         assert(var->integer == 1);
+        Cvar_SetInteger(var, 0, FROM_CONSOLE);
+        Menu_Pop(&bob_menu);
+        assert(!var->integer);
+    }
+}
+static void check_video_fit(void)
+{
+    static const int modes[][3] = { {320, 240, 1}, {640, 480, 1}, {1920, 1080, 2}, {3840, 2160, 4} };
+    menuCommon_t rows[VIDEO_ROWS];
+    void *items[VIDEO_ROWS];
+    for (int i = 0; i < VIDEO_ROWS; i++) {
+        rows[i] = (menuCommon_t){ .type = MTYPE_TOGGLE };
+        items[i] = &rows[i];
+    }
+    menuFrameWork_t menu = { .name = "video", .items = items, .nitems = VIDEO_ROWS, .banner = 1, .banner_rc = { .width = 275, .height = 32 } };
+    for (int i = 0; i < q_countof(modes); i++) {
+        uis.width = modes[i][0] / modes[i][2];
+        uis.height = modes[i][1] / modes[i][2];
+        Menu_Size(&menu);
+        assert(menu.banner_rc.y >= 0 && rows[0].y >= menu.banner_rc.y + menu.banner_rc.height);
+        for (int j = 1; j < VIDEO_ROWS; j++)
+            assert(rows[j].y >= rows[j - 1].y + CONCHAR_HEIGHT);
+        assert(rows[VIDEO_ROWS - 1].y + CONCHAR_HEIGHT <= uis.height);
     }
 }
 int main(void)
@@ -1205,6 +1228,7 @@ int main(void)
     UI_Resize();
     assert(uis.width == 676 && uis.mouseCoords[0] == 507);
     check_menu();
+    check_video_fit();
 }
 C
     aspect_test() {
@@ -1212,7 +1236,7 @@ C
         -I"$box/clean/src/client/ui" "$1" -lm -o "${1:r}" || return 2
       "${1:r}"
     }
-    ok "aspect FOV, viewmodel parity, HUD width, scissor, mouse mapping, live toggles and menu close" aspect_test "$box/aspect.c"
+    ok "aspect FOV, viewmodel parity, HUD width, scissor, mouse mapping, live toggles, menu close and Video Setup fit" aspect_test "$box/aspect.c"
     aspect_catches() {
       sed "$2" "$box/aspect.c" >"$box/aspect-mutant.c"
       ! cmp -s "$box/aspect.c" "$box/aspect-mutant.c" || return 1
@@ -1432,15 +1456,17 @@ C
     ok "bob test rejects ignored cl_gunbob" bob_catches sway gun 's/if (cl_gunbob->integer)/if (1)/'
     ok "bob test rejects misaligned player beams" bob_catches beam gun '/^static void CL_AddPlayerBeams(/,/^}/s/if (cl_gunbob->integer)/if (1)/'
     ok "bob test rejects kick angles tied to cl_viewbob" bob_catches kick kick 's/if (cl_kickangles->integer)/if (cl_kickangles->integer \&\& cl_viewbob->integer)/'
-    ok "bob settings are archived and cl_kickangles stays a cheat" eval '
-      grep -qF "cl_viewbob = Cvar_Get(\"cl_viewbob\", \"1\", CVAR_ARCHIVE);" "$box/clean/src/client/main.c" &&
-      grep -qF "cl_gunbob = Cvar_Get(\"cl_gunbob\", \"1\", CVAR_ARCHIVE);" "$box/clean/src/client/main.c" &&
+    ok "bob settings default to off and are archived, and cl_kickangles stays a cheat" eval '
+      grep -qF "cl_viewbob = Cvar_Get(\"cl_viewbob\", \"0\", CVAR_ARCHIVE);" "$box/clean/src/client/main.c" &&
+      grep -qF "cl_gunbob = Cvar_Get(\"cl_gunbob\", \"0\", CVAR_ARCHIVE);" "$box/clean/src/client/main.c" &&
       grep -qF "cl_kickangles = Cvar_Get(\"cl_kickangles\", \"1\", CVAR_CHEAT);" "$box/clean/src/client/main.c"'
-    ok "bob rows sit in Screen Setup and Weapon Model Setup, and reset restores weapon bob" eval '
+    ok "bob rows follow stretch hud in Video Setup, and Weapon Model Setup resets weapon bob to off" eval '
       menu="$box/clean/src/client/ui/q2pro.menu"
-      sed -n "/^begin screen/,/^end/p" "$menu" | grep -qF "toggle \"view bob\" cl_viewbob" &&
+      [[ "$(sed -n "/^begin video/,/^end/p" "$menu" | grep -A2 "cl_aspect_hud$" | tail -n 2)" == \
+        $'\''    toggle "view bob" cl_viewbob\n    toggle "weapon bob" cl_gunbob'\'' ]] &&
+      [[ "$(grep -c "cl_viewbob" "$menu")" == 1 ]] &&
       sed -n "/^begin gunmodel/,/^end/p" "$menu" | grep -qF "toggle \"weapon bob\" cl_gunbob" &&
-      grep "reset weapon position" "$menu" | grep -qF "set cl_gunbob 1;"'
+      grep "reset weapon position" "$menu" | grep -qF "set cl_gunbob 0;"'
 
     cat >"$box/input.c" <<'C'
 #include <assert.h>

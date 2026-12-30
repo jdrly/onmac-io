@@ -744,17 +744,20 @@ settings apply on the next frame and are saved.
 
 Both settings work on any server, apply on the next frame and are saved.
 
-- **View bob** (`cl_viewbob`, default 1) is in **Options → Screen Setup**. At 0
+- **View bob** (`cl_viewbob`, default 0) is in **Options → Video Setup**. At 0
   the client removes up to 6 units of upward bob from the standing (22) or
   crouching (-2) eye height. Crouching stays smooth. The landing dip and
   sideways recoil offset stay. Dead, spectator and frozen views, and offsets
   outside the normal range, are left as the server sent them. An eye height
   that a mod sets up to 8 units above 22 looks the same as bob, so it drops by
   up to 6 units.
-- **Weapon bob** (`cl_gunbob`, default 1) is in **Options →
-  Screen Setup → Weapon Model Setup**. At 0 the
-  weapon ignores the server's sway and offset. Your own weapon offsets and
+- **Weapon bob** (`cl_gunbob`, default 0) is in **Options → Video Setup** and
+  **Options → Screen Setup → Weapon Model Setup**. At 0
+  the weapon ignores the server's sway and offset. Your own weapon offsets and
   firing animations still apply, and beams still start at the weapon.
+
+Set either to 1 for the full server bob or sway. The Default preset sets both
+to 1 and Starter sets both to 0.
 
 Neither setting changes the tilt from recoil, damage and running. Servers send
 these together as kick angles, and `cl_kickangles` stays cheat-protected.
@@ -818,7 +821,7 @@ In **Options → Screen Setup → Weapon Model Setup**, choose off, on or always
 (`cl_gun 0/1/2`). Always shows the weapon even with centered handedness
 (`hand 2`). Adjust left/right, forward/back and height (`cl_gun_x`, `cl_gun_y`,
 `cl_gun_z`), weapon FOV (`cl_gunfov`) and opacity (`cl_gunalpha`) live.
-Reset restores on, weapon bob, zero offsets, 90° and full opacity, keeping handedness.
+Reset restores on, weapon bob off, zero offsets, 90° and full opacity, keeping handedness.
 Q2PRO saves these settings and the per-weapon choices in `config.cfg`.
 
 Both install modes stage Modern and shared pictures in `Contents/Resources/hud/pics`
