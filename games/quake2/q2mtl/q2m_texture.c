@@ -781,7 +781,7 @@ void IMG_Load(image_t *image, byte *pic)
     if (portrait)
         image->flags &= ~IF_SCRAP;
 
-    if (image->type == IT_PIC && !portrait && width < 64 && height < 64 &&
+    if (image->type == IT_PIC && !portrait && !(image->flags & IF_VECTOR) && width < 64 && height < 64 &&
         gl_noscrap->integer == 0 && Scrap_AllocBlock(width, height, &s, &t)) {
         src = pic;
         dst = &scrap_data[(t * SCRAP_BLOCK_WIDTH + s) * 4];

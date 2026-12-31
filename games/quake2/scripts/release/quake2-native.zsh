@@ -11,7 +11,7 @@ ENTITLEMENTS_APP=0
 
 HUD_FONT_FILES=(conchars.png {num,anum}_{0,1,2,3,4,5,6,7,8,9,minus}.png)
 HUD_PICTURES=(
-  ${^HUD_FONT_FILES} ch{1..18}.png marker.png
+  ${^HUD_FONT_FILES} ch{1..18}.png ch{19..27}.svg marker.png
   i_{health,jacketarmor,combatarmor,bodyarmor,powerscreen,powershield}.png
   a_{shells,bullets,grenades,rockets,cells,slugs}.png
   w_{blaster,shotgun,sshotgun,machinegun,chaingun,glauncher,rlauncher,hyperblaster,railgun,bfg}.png

@@ -77,7 +77,7 @@ games/quake2/
   app/         SwiftUI FirstStart launcher, build/handover scripts, bundled launcher art
   assets/      Procedural high-res HUD icons, crosshairs, themes, hitmarker WAV, OFL fonts
   docs/        Technical renderer notes (q2-metal.md) and reference Steam artwork
-  patches/     21 Q2PRO patches (patches/q2pro-metal/*.patch)
+  patches/     24 Q2PRO patches (patches/q2pro-metal/*.patch)
   q2mtl/       Native Metal 3 renderer, MSL 3.1 shaders, null backend, offline tools
   release/     Release README, AppIcon.icon, LICENSE, ART.md, release notes
   scripts/     Build/audit/test driver (q2-metal.zsh), HUD generator, release config

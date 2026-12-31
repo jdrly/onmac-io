@@ -43,7 +43,7 @@ for f in README.md ART.md LICENSE release/{README,ART}.md "$NOTES" release/AppIc
 done
 
 patches=("$repo"/patches/q2pro-metal/*.patch(N))
-is "exactly twenty-three Q2PRO Metal patches" "$#patches" 23
+is "exactly twenty-four Q2PRO Metal patches" "$#patches" 24
 
 if [[ -d "$q2src/.git" ]]; then
   pinned=$(sed -n 's/^Q2PRO_COMMIT=\([^#[:space:]]*\).*/\1/p' "$repo/scripts/q2-metal.zsh" | head -1)
@@ -651,6 +651,274 @@ C
     cc -std=c11 -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_UI=1 -I"$box/clean/inc" \
       -I"$box/clean/src/client/ui" "$box/test-hud.c" -lm -o "$box/hud"
     ok "live font paths, fallback, HUD drag, toolbar, save, DSL round-trip, anchors and cancel" "$box/hud"
+    cat >"$box/svg.c" <<'C'
+#include <assert.h>
+#include "shared/shared.h"
+#include "images.h"
+#include "svg.h"
+
+static int live;
+void Com_Error(error_type_t code, const char *fmt, ...) { abort(); }
+void Com_LPrintf(print_type_t type, const char *fmt, ...) {}
+void *Z_TagMalloc(size_t size, memtag_t tag) { live++; return malloc(size); }
+void Z_Free(void *p) { live -= p != NULL; free(p); }
+
+static const char *draw(const void *text, size_t len, int w, int h, svgimage_t *svg)
+{
+    byte *copy = malloc(len ? len : 1);
+    memcpy(copy, text, len);
+    const char *error = SVG_Rasterize(copy, len, w, h, svg);
+    free(copy);
+    assert(live == !error && !error == !!svg->pixels);
+    return error;
+}
+static void release(svgimage_t *svg) { Z_Free(svg->pixels); assert(!live); }
+static void rejects(const char *text, const char *why)
+{
+    svgimage_t svg;
+    const char *error = draw(text, strlen(text), 64, 64, &svg);
+    if (!error || !strstr(error, why)) {
+        fprintf(stderr, "%s: got %s, wanted %s\n", text, error, why);
+        abort();
+    }
+    error = draw(text, strlen(text), 0, 0, &svg);
+    assert(error && strstr(error, why));
+}
+static const byte *pixel(const svgimage_t *svg, double x, double y)
+{
+    int px = x * svg->raster_width, py = y * svg->raster_height;
+    return svg->pixels + (py * svg->raster_width + px) * 4;
+}
+static void shape(const char *body, double x, double y, uint32_t rgb, int alpha)
+{
+    char text[1024];
+    svgimage_t svg;
+    Q_snprintf(text, sizeof(text), "<svg viewBox='0 0 100 100'>%s</svg>", body);
+    const char *error = draw(text, strlen(text), 100, 100, &svg);
+    const byte *p = error ? NULL : pixel(&svg, x / 100, y / 100);
+    if (!p || abs(p[3] - alpha) > 1 || (alpha && (p[0] << 16 | p[1] << 8 | p[2]) != rgb)) {
+        fprintf(stderr, "%s: %s at %g %g\n", body, error ? error : "wrong pixel", x, y);
+        abort();
+    }
+    release(&svg);
+}
+static void crosshairs(char **paths)
+{
+    static const struct { double white[2], black[2], clear[2]; int alpha; } spots[] = {
+        { { 128, 12 }, { 128, 5.5 }, { 60, 128 }, 255 }, { { 80, 128 }, { 128, 8 }, { 2, 2 }, 115 },
+        { { 128, 88 }, { 117.5, 88 }, { 128, 128 }, 255 }, { { 128, 128 }, { 117.5, 60 }, { 60, 60 }, 255 },
+        { { 128, 128 }, { 113.5, 80 }, { 60, 60 }, 255 }, { { 128, 128 }, { 113.5, 128 }, { 60, 60 }, 255 },
+        { { 128, 128 }, { 128, 116.5 }, { 128, 60 }, 255 }, { { 128, 128 }, { 116, 128 }, { 128, 14 }, 255 },
+        { { 128, 100 }, { 119.5, 100 }, { 128, 14 }, 255 },
+    };
+    static const struct { int w, h; } sizes[] = {
+        { 6, 6 }, { 32, 32 }, { 64, 64 }, { 96, 96 }, { 85, 64 }, { 160, 160 }, { 256, 256 }, { 1024, 1024 }
+    };
+    for (int i = 0; i < q_countof(spots); i++) {
+        byte text[4096];
+        FILE *f = fopen(paths[i], "rb");
+        assert(f);
+        size_t len = fread(text, 1, sizeof(text), f);
+        fclose(f);
+        for (int j = 0; j < q_countof(sizes); j++) {
+            svgimage_t svg;
+            assert(!draw(text, len, sizes[j].w, sizes[j].h, &svg));
+            assert(svg.width == 256 && svg.height == 256);
+            assert(svg.raster_width == sizes[j].w && svg.raster_height == sizes[j].h);
+            int drawn = 0;
+            for (int k = 0; k < sizes[j].w * sizes[j].h; k++) {
+                const byte *p = svg.pixels + k * 4;
+                assert(p[0] == p[1] && p[1] == p[2]);
+                drawn += p[3] > 0;
+            }
+            assert(drawn && drawn <= sizes[j].w * sizes[j].h);
+            if (sizes[j].h >= 256) {
+                const byte *p = pixel(&svg, spots[i].white[0] / 256, spots[i].white[1] / 256);
+                assert(p[0] == 255 && abs(p[3] - spots[i].alpha) <= 1);
+                p = pixel(&svg, spots[i].black[0] / 256, spots[i].black[1] / 256);
+                assert(p[0] <= 8 && p[3] >= 240);
+                assert(!pixel(&svg, spots[i].clear[0] / 256, spots[i].clear[1] / 256)[3]);
+            }
+            release(&svg);
+        }
+        svgimage_t svg;
+        assert(!draw(text, len, 64, 64, &svg));
+        if (i == 2 || i == 3 || i == 5)
+            for (int k = 0; k < 64 * 64; k++)
+                assert(svg.pixels[k * 4 + 3] % 255 == 0 && svg.pixels[k * 4] % 255 == 0);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                const byte *p = svg.pixels + (y * 64 + x) * 4, *q = svg.pixels + (y * 64 + 63 - x) * 4;
+                if (abs(p[3] - q[3]) > 8) {
+                    fprintf(stderr, "ch%d is lopsided at %d %d: %d %d\n", i + 19, x, y, p[3], q[3]);
+                    abort();
+                }
+            }
+        }
+        release(&svg);
+    }
+}
+static void shapes(void)
+{
+    shape("<rect x='10' y='10' width='20' height='20' fill='#f80'/>", 15, 15, 0xff8800, 255);
+    shape("<rect width='100' height='100' rx='50' fill='red'/>", 3, 3, 0, 0);
+    shape("<rect width='100' height='100' ry='50' fill='red'/>", 50, 3, 0xff0000, 255);
+    shape("<ellipse cx='50' cy='50' rx='40' ry='10'/>", 50, 35, 0, 0);
+    shape("<circle cx='50' cy='50' r='40' fill='white' fill-opacity='.5'/>", 50, 50, 0xffffff, 128);
+    shape("<circle cx='50' cy='50' r='40' fill='rgb(0, 0, 255)' style='opacity: 50% ; fill : lime;'/>", 50, 50, 0x00ff00, 128);
+    shape("<g fill='red' transform='translate(50 50) rotate(90) scale(2)'><rect x='10' width='5' height='5'/></g>", 45, 75, 0xff0000, 255);
+    shape("<rect width='10' height='10' transform='rotate(180, 50, 50)'/>", 95, 95, 0, 255);
+    shape("<rect width='10' height='10' transform='matrix(1 0 0 1 40 0) skewX(45)'/>", 55, 8, 0, 255);
+    shape("<path d='M0 0h40v40h-40zM10 10v20h20v-20z'/>", 20, 20, 0, 0);
+    shape("<path d='M0 0h40v40h-40zM10 10h20v20h-20z'/>", 20, 20, 0, 255);
+    shape("<path fill-rule='evenodd' d='M0 0h40v40h-40zM10 10h20v20h-20z'/>", 20, 20, 0, 0);
+    shape("<path d='M0,50C0,0 100,0 100,50'/>", 50, 15, 0, 255);
+    shape("<path d='M0,50C0,0 50,0 50,50S100,100 100,50'/>", 75, 80, 0, 255);
+    shape("<path d='M0 50Q25 0 50 50T100 50'/>", 75, 65, 0, 255);
+    shape("<path d='M10 50a40 40 0 0180 0'/>", 50, 15, 0, 255);
+    shape("<path d='M10 50A40 40 0 0 0 90 50'/>", 50, 15, 0, 0);
+    shape("<polygon points='10,10 90,10 50,90'/>", 50, 50, 0, 255);
+    shape("<polyline fill='none' stroke='red' stroke-width='6' points='10,10 50,10 50,50'/>", 52, 8, 0xff0000, 255);
+    shape("<polyline fill='none' stroke='red' stroke-width='6' stroke-linejoin='bevel' points='10,10 50,10 50,50'/>", 52, 7, 0, 0);
+    shape("<polyline fill='none' stroke='red' stroke-width='40' stroke-linejoin='round' points='10,50 50,50 50,90'/>", 62, 38, 0xff0000, 255);
+    shape("<line x1='30' y1='50' x2='60' y2='50' stroke='red' stroke-width='10'/>", 27, 50, 0, 0);
+    shape("<line x1='30' y1='50' x2='60' y2='50' stroke='red' stroke-width='10' stroke-linecap='square'/>", 25, 45, 0xff0000, 255);
+    shape("<line x1='30' y1='50' x2='60' y2='50' stroke='red' stroke-width='20' stroke-linecap='round'/>", 22, 50, 0xff0000, 255);
+    shape("<path d='M50 50h0' stroke='red' stroke-width='20' stroke-linecap='round'/>", 57, 50, 0xff0000, 255);
+    shape("<defs><rect width='100' height='100'/></defs><image href='file:///etc/passwd'/><use href='http://x/y.svg#z'/>", 50, 50, 0, 0);
+    shape("<rect width='100' height='100' fill='url(http://x/y.svg#z)'/>", 50, 50, 0, 0);
+    shape("<!-- <rect> --><title>x</title><rect r='nan' width='100' height='100'/>", 50, 50, 0, 255);
+}
+static void limits(void)
+{
+    static const char *const bad[][2] = {
+        { "", "not text" }, { "   ", "Missing <svg>" }, { "<html></html>", "Missing <svg>" }, { "<g/>", "Missing <svg>" },
+        { "<svg/>", "Missing SVG dimensions" }, { "<svg width='8'/>", "Missing SVG dimensions" },
+        { "<svg width='0' height='8'/>", "dimensions" }, { "<svg width='-8' height='8'/>", "dimensions" },
+        { "<svg width='NaN' height='8'/>", "Invalid number" }, { "<svg width='inf' height='8'/>", "Invalid number" },
+        { "<svg width='1e9' height='8'/>", "Invalid number" }, { "<svg width='1e999999999999' height='8'/>", "Invalid number" },
+        { "<svg viewBox='0 0 0 0'/>", "viewBox" }, { "<svg viewBox='0 0 -1 1'/>", "viewBox" }, { "<svg viewBox='0 0 1'/>", "viewBox" },
+        { "<svg viewBox='0 0 1e300 1'/>", "viewBox" }, { "<svg viewBox='nan 0 1 1'/>", "viewBox" },
+        { "<svg width='1' height='1' viewBox='0 0 1e-99 1e-99'/>", "out of range" },
+        { "<svg height='1e6' viewBox='0 0 1e6 1e-9'/>", "dimensions" },
+        { "<svg viewBox='0 0 9 9'>", "Unexpected end" }, { "<svg viewBox='0 0 9 9'", "Malformed" },
+        { "<svg viewBox='0 0 9 9'><g></svg>", "Mismatched" }, { "<svg viewBox='0 0 9 9", "Malformed" },
+        { "<svg viewBox=0/>", "Malformed" }, { "<!-- <svg", "Malformed" }, { "<>", "Malformed" },
+        { "<!DOCTYPE svg [<!ENTITY a SYSTEM 'file:///etc/passwd'>]><svg viewBox='0 0 9 9'/>", "Malformed" },
+        { "<svg viewBox='0 0 9 9'><circle r='-1'/></svg>", "Negative" }, { "<svg viewBox='0 0 9 9'><circle r='NaN'/></svg>", "Invalid number" },
+        { "<svg viewBox='0 0 9 9'><rect width='1' height='-1'/></svg>", "Negative" },
+        { "<svg viewBox='0 0 9 9'><rect stroke-width='infinity'/></svg>", "Invalid number" },
+        { "<svg viewBox='0 0 9 9'><path d='L1 1'/></svg>", "Invalid path" }, { "<svg viewBox='0 0 9 9'><path d='M1'/></svg>", "Invalid path" },
+        { "<svg viewBox='0 0 9 9'><path d='M0 0A1 1 0 2 0 1 1'/></svg>", "Invalid path" }, { "<svg viewBox='0 0 9 9'><path d='M0 0Z1'/></svg>", "Invalid path" },
+        { "<svg viewBox='0 0 9 9'><polygon points='1 2 3'/></svg>", "Invalid points" },
+        { "<svg viewBox='0 0 9 9'><g transform='scale(1e6) scale(1e6)'/></svg>", "out of range" },
+        { "<svg viewBox='0 0 9 9'><g transform='skewX(90)'/></svg>", "out of range" },
+        { "<svg viewBox='0 0 9 9'><g transform='scale('/></svg>", "Invalid transform" }, { "<svg viewBox='0 0 9 9'><g fill='#12'/></svg>", "Invalid color" },
+    };
+    static char text[SVG_MAX_BYTES + 1];
+    svgimage_t svg;
+
+    for (int i = 0; i < q_countof(bad); i++)
+        rejects(bad[i][0], bad[i][1]);
+
+    static const struct { const char *text; int w, h; } natural[] = {
+        { "<svg width='1e6' height='1e6'/>", 1024, 1024 }, { "<svg width='1e6' height='1'/>", 1024, 1 },
+        { "<svg width='.2' height='.2px'/>", 1, 1 }, { "<svg width='100%' viewBox='0 0 30 20'/>", 30, 20 },
+        { "<svg width='60' viewBox='0 0 30 20'/>", 60, 40 }, { "\xef\xbb\xbf<?xml version='1.0'?><svg viewBox='-5 -5 10 10'/>", 10, 10 },
+    };
+    for (int i = 0; i < q_countof(natural); i++) {
+        assert(!draw(natural[i].text, strlen(natural[i].text), 0, 0, &svg));
+        assert(svg.width == natural[i].w && svg.raster_width == natural[i].w);
+        assert(svg.height == natural[i].h && svg.raster_height == natural[i].h);
+        release(&svg);
+    }
+
+    strcpy(text, "<svg viewBox='0 0 9 9'/>");
+    size_t used = strlen(text);
+    assert(draw(text, used + 1, 9, 9, &svg));
+    memset(text + used, ' ', sizeof(text) - used);
+    assert(!draw(text, SVG_MAX_BYTES, 9, 9, &svg));
+    release(&svg);
+    assert(!strcmp(draw(text, SVG_MAX_BYTES + 1, 9, 9, &svg), "SVG is larger than 256 KiB"));
+    static const int sizes[][2] = { { -1, 9 }, { 9, 0 }, { 1025, 9 }, { 9, INT_MAX }, { INT_MIN, INT_MIN } };
+    for (int i = 0; i < q_countof(sizes); i++)
+        assert(!strcmp(draw(text, used, sizes[i][0], sizes[i][1], &svg), "Invalid SVG raster size"));
+
+    static const char *const heavy[] = {
+        "<circle r='1e6' stroke='red' stroke-width='9'/>", "<rect width='9' height='9'/>",
+        "<path stroke='red' d='M0 0A9 9 0 0 1 9 9'/>", "<g>"
+    };
+    for (int i = 0; i < q_countof(heavy); i++) {
+        strcpy(text, "<svg viewBox='0 0 9 9'>");
+        for (used = strlen(text); used + strlen(heavy[i]) < SVG_MAX_BYTES; used += strlen(heavy[i]))
+            strcpy(text + used, heavy[i]);
+        const char *error = draw(text, used, 1024, 1024, &svg);
+        assert(error && (strstr(error, "complex") || strstr(error, "deeply")));
+    }
+    strcpy(text, "<svg viewBox='0 0 9 9'><path d='M0 0");
+    for (used = strlen(text); used < SVG_MAX_BYTES - 4; used += 4)
+        strcpy(text + used, " 1 2");
+    strcpy(text + used, "'/>");
+    assert(strstr(draw(text, used + 3, 9, 9, &svg), "complex"));
+}
+static void fuzz(char **paths)
+{
+    static const char *const tokens[] = { "1e99", "-1", "NaN", "1e-99", "999999", "<g>", "</g>", "/>", "\"", "'", "rotate(", "scale(1e6)",
+        "A1 1 0 01 9 9", "z", "M", "<!--", "<![CDATA[", "style=\"", "stroke-linejoin=\"round\"", "stroke-width=\"1e6\"" };
+    unsigned seed = 226, passed = 0;
+#define NEXT(n) ((seed = seed * 1664525u + 1013904223u) >> 8) % (n)
+    for (int i = 0; i < 4000; i++) {
+        byte text[4096];
+        FILE *f = fopen(paths[i % 9], "rb");
+        size_t len = fread(text, 1, 2048, f);
+        fclose(f);
+        for (int j = NEXT(6); j >= 0; j--) {
+            size_t at = NEXT(len);
+            if (NEXT(2)) {
+                text[at] = NEXT(3) ? "0123456789.-e<>/\"= "[NEXT(19)] : NEXT(256);
+            } else {
+                const char *token = tokens[NEXT(q_countof(tokens))];
+                size_t size = strlen(token);
+                memmove(text + at + size, text + at, len - at);
+                memcpy(text + at, token, size);
+                len += size;
+            }
+        }
+        svgimage_t svg;
+        if (!draw(text, len, 1 + NEXT(96), 1 + NEXT(96), &svg)) {
+            passed++;
+            release(&svg);
+        }
+    }
+    assert(passed > 100 && passed < 3900);
+}
+int main(int argc, char **argv)
+{
+    assert(argc == 10);
+    crosshairs(argv + 1);
+    shapes();
+    limits();
+    fuzz(argv + 1);
+}
+C
+    svg_test() {
+      cc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DUSE_LITTLE_ENDIAN=1 -DUSE_CLIENT=1 -DUSE_REF=1 \
+        -I"$box/clean/inc" -I"$box/clean/src/refresh" "$box/svg.c" "$1" "$box/clean/src/shared/shared.c" -lm -o "$box/svg" || return 2
+      ASAN_OPTIONS=quarantine_size_mb=1 "$box/svg" "$repo"/assets/q2-hud/pics/ch{19..27}.svg
+    }
+    ok "SVG crosshairs rasterize at every size with black outlines and white fills, and hostile input fails cleanly" svg_test "$box/clean/src/refresh/svg.c"
+    svg_catches() {
+      sed "$2" "$box/clean/src/refresh/svg.c" >"$box/svg-$1.c"
+      ! cmp -s "$box/clean/src/refresh/svg.c" "$box/svg-$1.c" || return 1
+      local rc=0
+      svg_test "$box/svg-$1.c" || rc=$?
+      (( rc == 1 || rc == 134 ))
+    }
+    ok "SVG test rejects a missing size limit" svg_catches bytes 's/len > SVG_MAX_BYTES/0/'
+    ok "SVG test rejects an unbounded work budget" svg_catches work 's/s->work < 0/0/'
+    ok "SVG test rejects a leaked canvas" svg_catches leak '/IMG_FreePixels(s->canvas);/s/.*/        ;/'
+    ok "SVG test rejects unchecked transforms" svg_catches range 's/!(fabs(v\[i\]) <= SVG_MAX_MATRIX)/0/'
+
     cat >"$box/hits.c" <<'C'
 #include <assert.h>
 #include "g_local.h"
@@ -673,17 +941,17 @@ static int armor;
 #define M_ReactToDamage(...) ((void)0)
 static void pain(edict_t *t, edict_t *a, float k, int d) {}
 
-static cvar_t *cl_hit_markers = &mode, *scr_hit_marker_time = &duration, *ch_x = &zero, *ch_y = &zero;
+static cvar_t *cl_hit_markers = &mode, *scr_hit_marker_time = &duration;
 static struct { int hit_marker_count; unsigned hit_marker_time; } cl;
 static struct { unsigned realtime; } cls;
 static struct { int count; } te;
-static struct { int hit_marker_pic, hit_marker_width, hit_marker_height, hud_width, hud_height; } scr = {42, 16, 16, 640, 480};
+static struct { int hit_marker_pic; } scr = {42};
 static int events, sounds, draws, bytes, payload;
 enum { listener_entnum = 1, cl_sfx_hit_marker = 77 };
 #define R_SetColor(...) ((void)0)
-static void R_DrawStretchPic(int x, int y, int w, int h, int pic)
+static void SCR_DrawReticle(int pic)
 {
-    assert(x == 312 && y == 232 && pic == 42);
+    assert(pic == 42);
     draws++;
 }
 static void S_StartSound(const vec3_t origin, int ent, int channel, int sfx, float vol, float att, float offset)
@@ -764,7 +1032,6 @@ C
     cc -std=c11 -DUSE_LITTLE_ENDIAN=1 -DUSE_NEW_GAME_API=1 -DUSE_PROTOCOL_EXTENSIONS=1 -I"$box/clean/inc" -I"$box/clean/src/game" "$box/hits.c" -lm -o "$box/hits"
     ok "local bot and monster damage reaches the client in all marker modes and expires" "$box/hits"
 
-
     cat >"$box/crosshair.c" <<'C'
 #include <assert.h>
 #include <math.h>
@@ -773,7 +1040,7 @@ C
 #include <string.h>
 #include <strings.h>
 #define max(a,b) ((a) > (b) ? (a) : (b))
-#define Q_rint(x) lroundf(x)
+#define Q_rint(x) ((x) < 0 ? ((int)((x) - 0.5f)) : ((int)((x) + 0.5f)))
 #define Q_stricmp strcasecmp
 #define q_countof(a) (sizeof(a) / sizeof((a)[0]))
 #include <stdbool.h>
@@ -787,8 +1054,10 @@ typedef int qhandle_t;
 static struct {
     struct { int u32; } preview_color;
     qhandle_t hit_marker_pic, sb_pics[2][10];
-    int hit_marker_width, hit_marker_height, hud_width, hud_height;
-} scr;
+    int hud_width, hud_height;
+    float hud_scale;
+} scr = { .hud_scale = 1 };
+static struct { int width, height; } r_config = { 640, 480 };
 static struct {
     struct { struct {
         unsigned gunindex;
@@ -802,16 +1071,27 @@ static struct {
     float predicted_velocity[3];
 } cl;
 static cvar_t bar, alpha, *scr_weaponbar = &bar, *scr_alpha = &alpha;
-static int pics[50], draws, accents, tint, last_w, last_h;
+static int pics[500], draws, accents, tint, last_x, last_y, last_w, last_h;
+static float aspect, draw_scale = 1;
+static cvar_t scale = { .value = 1 }, offset_x, offset_y, stretch;
+static cvar_t *ch_scale = &scale, *ch_x = &offset_x, *ch_y = &offset_y, *cl_aspect_hud = &stretch;
+static float V_Aspect(void) { return aspect; }
+static void R_SetScale(float value) { draw_scale = value; }
+static void R_SetScale2D(float value) { draw_scale = value; }
+static void R_DrawExactPic(int x, int y, int w, int h, int pic)
+{
+    assert(draw_scale == 1);
+    last_x = x;
+    last_y = y;
+    last_w = w;
+    last_h = h;
+    pics[draws++] = pic;
+}
 static void R_SetColor(int color) { tint = color; }
 static void R_ClearColor(void) { tint = 0; }
 static void R_DrawStretchPic(int x, int y, int w, int h, int pic)
 {
     assert(x >= 0 && x + w <= scr.hud_width && y >= 32 && y + h <= scr.hud_height - 76);
-    last_w = w;
-    last_h = h;
-    if (tint)
-        assert(tint == 123 && x + w / 2 == 160 && y + h / 2 == 100);
     pics[draws++] = pic;
 }
 static void R_DrawFill32(int x, int y, int w, int h, int color)
@@ -838,25 +1118,95 @@ static int last_setting;
 static void MSG_WriteByte(int value) { assert(value == clc_setting); }
 static void MSG_WriteShort(int value) { last_setting = value; }
 static void MSG_FlushTo(int *message) { *message = last_setting; }
-static float Cvar_ClampValue(cvar_t *v, float lo, float hi) { return fminf(hi, fmaxf(lo, v->value)); }
+static float Cvar_ClampValue(cvar_t *v, float lo, float hi) { return v->value = fminf(hi, fmaxf(lo, v->value)); }
 static void R_GetPicSize(int *w, int *h, qhandle_t pic)
 {
-    *w = pic == 1 ? 8 : pic == 2 ? 64 : 128;
-    *h = pic == 1 ? 8 : 128;
+    *w = pic == 1 ? 8 : pic == 2 ? 64 : pic >= 19 && pic <= 27 ? 256 : 128;
+    *h = pic == 1 ? 8 : pic >= 19 && pic <= 27 ? 256 : 128;
 }
 C
+    sed -n '/^int R_Width2D(/,/^}/p' "$box/clean/src/refresh/draw.c" >>"$box/crosshair.c"
     sed -n -e '/^static inline int Q_clip(/,/^}/p' -e '/^#define VectorCopy(/p' -e '/^#define VectorScale(/,/))$/p' \
       "$box/clean/inc/shared/shared.h" >>"$box/crosshair.c"
     sed -n -e '/^void CL_GetVelocity(/,/^}/p' -e '/^static void CL_UpdateGunSetting(/,/^}/p' "$box/clean/src/client/main.c" >>"$box/crosshair.c"
     sed -n -e '1,/^static crosshair_t crosshairs\[\]/ { /^typedef struct {$/,/^} crosshair_t;/p; }' \
       -e '/^static crosshair_t crosshairs\[\]/,/^};/p' \
-      -e '/^bool SCR_DrawCrosshairPreview(/,/^}/p' -e '/^static void ch_pic_size(/,/^}/p' -e '/^static void ch_scale_changed(/,/^}/p' \
+      -e '/^bool SCR_DrawCrosshairPreview(/,/^}/p' -e '/^static float SCR_Stretch2D(/,/^}/p' -e '/^static void ch_pic_size(/,/^}/p' -e '/^static void SCR_DrawReticle(/,/^}/p' -e '/^static void ch_scale_changed(/,/^}/p' \
       -e '/^static struct weapon_bar_entry {$/,/^};/p' -e '/^void SCR_UpdateWeaponItem(/,/^}/p' \
       -e '/^static void SCR_DrawWeaponBar(/,/^}/p' \
       -e '/^static void SCR_DrawSpeed(/,/^}/p' \
       -e '/^byte SCR_WeaponSlot(/,/^}/p' -e '/^static const crosshair_t \*SCR_CurrentCrosshair(/,/^}/p' \
       "$box/clean/src/client/screen.c" >>"$box/crosshair.c"
     cat >>"$box/crosshair.c" <<'C'
+static void check_reticle(int width, int height, float hud_scale, float value, int w, int h)
+{
+    static const int offsets[][2] = { { 0, 0 }, { 3, -5 } };
+    r_config.width = scr.hud_width = width;
+    r_config.height = scr.hud_height = height;
+    scr.hud_scale = hud_scale;
+    scale.value = value;
+    ch_scale_changed(&scale);
+    draw_scale = 1;
+    for (int i = 0; i < 2; i++) {
+        offset_x.integer = offsets[i][0];
+        offset_y.integer = offsets[i][1];
+        SCR_DrawReticle(19);
+        assert(last_w == w && last_h == h);
+        assert(fabs(last_x + w / 2.0 - width / 2.0 - offsets[i][0] * SCR_Stretch2D(hud_scale) / hud_scale) <= 1);
+        assert(fabs(last_y + h / 2.0 - height / 2.0 - offsets[i][1] / hud_scale) <= 0.5);
+    }
+    offset_x.integer = offset_y.integer = 0;
+}
+static void check_reticles(void)
+{
+    static const struct { float scale; int size; } sizes[] = {
+        { 0, 6 }, { 0.1f, 6 }, { 0.95f, 61 }, { 1, 64 }, { 1.5f, 96 }, { 2.5f, 160 }, { 4, 256 }, { 99, 256 }
+    };
+    for (aspect = 0; aspect < 2; aspect += 1.3333f) {
+        stretch.integer = 0;
+        for (size_t i = 0; i < q_countof(sizes); i++)
+            check_reticle(3840, 2160, 0.25f, sizes[i].scale, sizes[i].size, sizes[i].size);
+    }
+    aspect = 1.3333f;
+    stretch.integer = 1;
+    check_reticle(3840, 2160, 0.25f, 1, 85, 64);
+    check_reticle(3840, 2160, 0.25f, 1.5f, 128, 96);
+    check_reticle(1920, 1080, 0.5f, 1.5f, 64, 48);
+    aspect = 0;
+    check_reticle(3840, 2160, 0.25f, 1.5f, 96, 96);
+    stretch.integer = 0;
+    check_reticle(1920, 1080, 0.5f, 1, 32, 32);
+    check_reticle(3457, 2235, 0.25f, 1, 64, 64);
+    check_reticle(640, 480, 1, 0.1f, 2, 2);
+    for (int i = 0, last = 0; i <= 48; i++) {
+        int size = lroundf(6.4f + i * 3.2f);
+        check_reticle(3840, 2160, 0.25f, 0.1f + i * 0.05f, size, size);
+        assert(size - last <= 6);
+        last = size;
+    }
+}
+static void check_preview(void)
+{
+    static const struct { float ui, scale; int w, h; } cases[] = {
+        { 0.25f, 1, 64, 64 }, { 0.25f, 2.5f, 160, 160 }, { 0.25f, 4, 160, 160 }, { 1, 4, 40, 40 }, { 0.5f, 0.1f, 6, 6 },
+    };
+    r_config.width = 3840;
+    r_config.height = 2160;
+    scr.hud_scale = 0.25f;
+    crosshairs[0].pic = 19;
+    for (stretch.integer = 0; stretch.integer < 2; stretch.integer++) {
+        aspect = stretch.integer ? 1.3333f : 0;
+        for (size_t i = 0; i < q_countof(cases); i++) {
+            scale.value = cases[i].scale;
+            int center = R_Width2D(cases[i].ui) / 2;
+            assert(SCR_DrawCrosshairPreview(NULL, center, 50, 40, cases[i].ui) && draw_scale == cases[i].ui);
+            assert(last_h == cases[i].h && abs(last_w - Q_rint(cases[i].w * (stretch.integer ? 4 / 3.0f : 1))) <= 1);
+            assert(abs(last_x * 2 + last_w - 3840) <= 1 && abs(last_y * 2 + last_h - Q_rint(100 / cases[i].ui)) <= 1);
+        }
+    }
+    aspect = 0;
+    stretch.integer = 0;
+}
 int main(void)
 {
     cls.netchan.protocol = PROTOCOL_VERSION_R1Q2;
@@ -902,8 +1252,9 @@ int main(void)
     }
     crosshairs[0].pic = 1;
     scr.hit_marker_pic = 2;
-    ch_scale_changed(&(cvar_t){.value = 1});
-    assert(scr.hit_marker_width == 8 && scr.hit_marker_height == 16);
+    int w, h;
+    ch_pic_size(2, &w, &h);
+    assert(w == 8 && h == 16);
     cl.csr.max_models = 4;
     cl.frame.ps.gunindex = 8192 | 3;
     cl.weapon_crosshair[3] = SCR_WeaponSlot("models/weapons/v_blast/tris.md2");
@@ -921,7 +1272,8 @@ int main(void)
         cl.weapon_crosshair[3] = SCR_WeaponSlot(path);
         const crosshair_t *ch = SCR_CurrentCrosshair();
         assert(ch != crosshairs && !strcmp(ch->name + 3, cases[i].name));
-        assert(ch->pic == cases[i].pic && ch->width == 16 && ch->height == 16);
+        ch_pic_size(ch->pic, &w, &h);
+        assert(ch->pic == cases[i].pic && w == 16 && h == 16);
         ch->var->integer = -1;
         assert(SCR_CurrentCrosshair() == crosshairs);
         ch->var->integer = 0;
@@ -966,27 +1318,32 @@ int main(void)
         SCR_DrawWeaponBar();
         assert(accents == 1 && draws >= 11);
     }
-    scr.hit_marker_pic = 3;
-    ch_scale_changed(&(cvar_t){.value = 0.75f});
-    assert(crosshairs[0].width == 6 && crosshairs[0].height == 6);
-    assert(scr.hit_marker_width == 12 && scr.hit_marker_height == 12);
+    scale.value = 0.75f;
+    ch_pic_size(1, &w, &h);
+    assert(w == 6 && h == 6);
+    ch_pic_size(3, &w, &h);
+    assert(w == 12 && h == 12);
     scr.preview_color.u32 = 123;
     draws = 0;
     crosshairs[0].pic = 21;
     crosshairs[1].pic = 38;
-    ch_scale_changed(&(cvar_t){.value = 2});
-    assert(SCR_DrawCrosshairPreview(NULL, 160, 100, 40));
+    scale.value = 2;
+    assert(SCR_DrawCrosshairPreview(NULL, 160, 100, 40, 1));
     assert(pics[0] == 21 && last_w == 32 && last_h == 32 && !tint);
     vars[1].integer = -1;
-    assert(SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40) && pics[1] == 21);
+    assert(SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40, 1) && pics[1] == 21);
     vars[1].integer = 38;
-    assert(SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40) && pics[2] == 38);
+    assert(SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40, 1) && pics[2] == 38);
     crosshairs[1].pic = 2;
-    ch_scale_changed(&(cvar_t){.value = 9});
-    assert(SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40));
+    scale.value = 9;
+    ch_scale_changed(&scale);
+    assert(scale.value == 4 && SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40, 1));
     assert(last_w == 20 && last_h == 40);
     vars[1].integer = crosshairs[1].pic = 0;
-    assert(!SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40) && draws == 4);
+    assert(!SCR_DrawCrosshairPreview(vars + 1, 160, 100, 40, 1) && draws == 4);
+    draws = 0;
+    check_reticles();
+    check_preview();
 }
 C
     cc -std=c11 -Wall -Wextra -Werror -Wno-missing-field-initializers "$box/crosshair.c" -lm -o "$box/crosshair"
@@ -1025,13 +1382,30 @@ void Cvar_SetByVar(cvar_t *v, const char *value, from_t from) { v->string = (cha
 #define BitField_Pop(item) abort()
 #define Field_Pop(item) abort()
 #define Keybind_Pop(item) abort()
-#define Slider_Pop(item) abort()
+void Cvar_SetValue(cvar_t *v, float value, from_t from) { v->value = value; }
+static char readout[16];
+char *va(const char *fmt, ...)
+{
+    static char text[16];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    return text;
+}
+void UI_DrawChar(int x, int y, int flags, int ch) {}
+void UI_DrawString(int x, int y, int flags, const char *text)
+{
+    if (text && strchr(text, '%'))
+        strcpy(readout, text);
+}
 #define SpinControl_Pop(item) abort()
 #define Strings_Pop(item) abort()
 C
     sed -n -e '/^static void Pairs_Pop(/,/^}/p' -e '/^static void Toggle_Pop(/,/^}/p' \
       -e '/^static menuSound_t LiveSetting_Change(/,/^}/p' -e '/^static bool HudSetting(/,/^}/p' \
       -e '/^static bool LiveSetting(/,/^}/p' -e '/^void Menu_Pop(/,/^}/p' \
+      -e '/^static void Slider_Pop(/,/^}/p' -e '/^static menuSound_t Slider_DoSlide(.*)$/,/^}/p' -e '/^static void Slider_Draw(/,/^}/p' \
       -e '/^static bool CrosshairMenu(/,/^}/p' -e '/^enum { PREVIEW_HEIGHT/p' -e '/^void Menu_Size(/,/^}/p' \
       "$box/clean/src/client/ui/menu.c" >>"$box/aspect.c"
     sed -n '/^begin video/,/^end/p' "$box/clean/src/client/ui/q2pro.menu" |
@@ -1165,6 +1539,29 @@ static void check_menu(void)
         Menu_Pop(&bob_menu);
         assert(!var->integer);
     }
+
+    cvar_t reticle = { .value = 1 };
+    menuSlider_t slider = { .generic.type = MTYPE_SLIDER, .cvar = &reticle, .minvalue = 0.1f, .maxvalue = 2.5f, .step = 0.05f };
+    void *item = &slider;
+    menuFrameWork_t reticle_menu = { .name = "crosshair", .items = &item, .nitems = 1 };
+    slider.generic.parent = &reticle_menu;
+    slider.generic.change = LiveSetting_Change;
+    slider.curvalue = 1;
+    Slider_DoSlide(&slider, 1);
+    assert(near(reticle.value, 1.05, 1e-6));
+    reticle.value = 3.5f;
+    Menu_Pop(&reticle_menu);
+    assert(reticle.value == 3.5f);
+    Slider_Draw(&slider);
+    assert(!strcmp(readout, "350%") && slider.curvalue == 2.5f);
+    Slider_DoSlide(&slider, -1);
+    assert(near(reticle.value, 2.45, 1e-6));
+    Slider_Draw(&slider);
+    assert(!strcmp(readout, "245%"));
+    reticle_menu.name = "gunmodel";
+    readout[0] = 0;
+    Slider_Draw(&slider);
+    assert(!readout[0]);
 }
 static void check_video_fit(void)
 {
@@ -1254,6 +1651,7 @@ C
     ok "aspect test rejects native menu mouse coordinates" aspect_catches mouse 's/Q_rint((float)x \* uis.width .*/Q_rint(x * uis.scale);/'
     ok "aspect test rejects a menu close that restores stale values" aspect_catches menu 's/HudSetting(menu, item) || LiveSetting(item)/HudSetting(menu, item)/'
     ok "aspect test rejects a menu close that restores stale bob settings" aspect_catches bob 's/ || var == cl_viewbob || var == cl_gunbob//'
+    ok "aspect test rejects a crosshair menu close that restores stale values" aspect_catches reticle 's/if (CrosshairMenu(menu) || HudSetting/if (HudSetting/'
     ok "aspect test rejects a stale cursor after a live toggle" aspect_catches cursor '/uis.mouseCoords\[0\] \* uis.width/d'
 
     cat >"$box/bob.c" <<'C'
