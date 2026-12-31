@@ -587,6 +587,41 @@ rm "$box/link/baseq2/pics/hudfont"
 rm -rf "$box/link/baseq2/sound"
 ln -s "$box/outside" "$box/link/baseq2/sound"
 ok "refuses symlink sound folder" eval '! Q2M_HOME="$box/link" zsh "$here/q2-metal.zsh" sync-hud && [[ ! -e "$box/outside/weapons" ]]'
+up="$box/upgrade/baseq2"
+mkdir -p "$up"
+printf 'seta sensitivity "4.5"\nseta fov "60"\n' >"$up/config.cfg"
+cp "$up/config.cfg" "$box/upgrade-config.cfg"
+cat >"$box/quakeonmac-1.0.0.cfg" <<'CFG'
+// written by scripts/q2-metal.zsh before every start, and executed at every start: not to be edited
+alias qz_none ""
+alias qz_in "set qz_fov $fov; set qz_sens $sensitivity; set fov 75; set sensitivity 2.00620; alias +qzoom qz_none; alias -qzoom qz_out"
+alias qz_out "set fov $qz_fov; set sensitivity $qz_sens; alias +qzoom qz_in; alias -qzoom qz_none"
+alias +qzoom qz_in
+alias -qzoom qz_none
+alias menu_quit ""
+CFG
+cp "$box/quakeonmac-1.0.0.cfg" "$up/quakeonmac.cfg"
+print -r -- '// outside' >"$box/outside.cfg"
+ln -s "$box/outside.cfg" "$up/quakeonmac.cfg.new"
+ok "sync-hud upgrades a 1.0.0 quakeonmac.cfg to tempalias at the saved fov and keeps config.cfg" eval '
+  Q2M_HOME="$box/upgrade" Q2M_WINDOW=1920x1080 zsh "$here/q2-metal.zsh" sync-hud &&
+  grep -qxF "tempalias +qzoom qz_in" "$up/quakeonmac.cfg" &&
+  grep -qF "; set fov 41; " "$up/quakeonmac.cfg" &&
+  ! grep -qE "(^|[;\" ])alias " "$up/quakeonmac.cfg" &&
+  cmp "$box/upgrade-config.cfg" "$up/config.cfg"'
+ok "sync-hud never writes through a symlink at quakeonmac.cfg.new" eval '
+  [[ -f "$up/quakeonmac.cfg" && ! -L "$up/quakeonmac.cfg" && ! -L "$up/quakeonmac.cfg.new" && "$(<"$box/outside.cfg")" == "// outside" ]]'
+print -r -- 'alias +qzoom "fov 30"' >"$up/quakeonmac.cfg"
+ok "sync-hud leaves a custom quakeonmac.cfg alone" eval '
+  Q2M_HOME="$box/upgrade" zsh "$here/q2-metal.zsh" sync-hud && [[ "$(<"$up/quakeonmac.cfg")" == "alias +qzoom \"fov 30\"" ]]'
+cp "$box/quakeonmac-1.0.0.cfg" "$box/linked.cfg"
+ln -sf "$box/linked.cfg" "$up/quakeonmac.cfg"
+ok "sync-hud leaves a symlinked quakeonmac.cfg and its target alone" eval '
+  Q2M_HOME="$box/upgrade" zsh "$here/q2-metal.zsh" sync-hud && [[ -L "$up/quakeonmac.cfg" ]] &&
+  cmp "$box/quakeonmac-1.0.0.cfg" "$box/linked.cfg"'
+rm "$up/quakeonmac.cfg"
+ok "sync-hud does not create a missing quakeonmac.cfg" eval '
+  Q2M_HOME="$box/upgrade" zsh "$here/q2-metal.zsh" sync-hud && [[ ! -e "$up/quakeonmac.cfg" ]]'
 plist="$q2m_app/Contents/Info.plist"
 conf="$q2m_app/Contents/Resources/launcher.conf"
 ok "bundle has launch, Info.plist, PkgInfo, launcher.conf and no FirstStart artifacts" eval '
