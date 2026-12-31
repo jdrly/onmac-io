@@ -13,7 +13,7 @@ Native Apple Silicon macOS port of [Quake 4](https://store.steampowered.com/app/
 
 ## Install & Setup
 
-- Download signed `Quake-4-Native-1.0.0.dmg` from [quake4.onmac.io](https://quake4.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake4-v1.0.0`), drag **Quake 4 Native** to `/Applications`, and open it.
+- Download signed `Quake-4-Native-1.1.0.dmg` from [quake4.onmac.io](https://quake4.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake4-v1.1.0`), drag **Quake 4 Native** to `/Applications`, and open it.
 - Import your retail `q4base` files in the first-run SwiftUI launcher without Wine:
   - **macOS Steam:** detects a macOS Steam Library copy or guides you through `download_depot 2210 2211` and `download_depot 2210 2213` in the Steam console, watching until `pak001.pk4` through `pak022.pk4` and the language archive complete and cloning them into the app store.
   - **Existing install or folder:** detects existing CrossOver or Wine bottles read-only, or accepts any Quake 4 folder, `q4base` folder, or `pak001.pk4` (also importing optional sibling `q4mp/` and `q4max/` `.pk4` files if present).
@@ -92,7 +92,7 @@ games/quake4/
   docs/      Architecture notes (q4-metal.md, q4-proto285.md, q4max-wire-spec.md) and design assets
   patches/   52 numbered patches on pinned openQ4 a7de5978 (patches/openq4/*.patch)
   q4mtl/     Direct Metal 3 renderer, 11 MSL 3.1 shaders, null backend, compat types, offline tools
-  release/   Release README, 1.0.0 release notes, Liquid Glass AppIcon.icon, LICENSE, ART.md
+  release/   Release README, release notes, Liquid Glass AppIcon.icon, LICENSE, ART.md
   scripts/   Fetch/build/bundle/audit/test driver (q4-metal.zsh), config, proto harness, release hooks
   tools/     4K benchmark runner and protocol 2.85 / Q4Max test harness and proxy
 ```

@@ -74,7 +74,7 @@ Q4M_RELEASE=0
 if [[ -z "${Q4M_APP_VERSION:-}" && -f "$ROOT/scripts/release/quake4-native.zsh" ]]; then
   Q4M_APP_VERSION="$(sed -n 's/^APP_VERSION=//p' "$ROOT/scripts/release/quake4-native.zsh" | head -1)"
 fi
-Q4M_APP_VERSION="${Q4M_APP_VERSION:-1.0.0}"
+Q4M_APP_VERSION="${Q4M_APP_VERSION:-1.1.0}"
 if [[ "${Q4M_BUNDLE:-}" == app ]]; then
   Q4M_BUNDLE=shared
   Q4M_RELEASE=1

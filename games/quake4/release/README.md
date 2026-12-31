@@ -12,7 +12,7 @@ Play [Quake 4](https://store.steampowered.com/app/2210/) natively on Apple Silic
 
 ## Install & Play
 
-- Download `Quake-4-Native-1.0.0.dmg` from [quake4.onmac.io](https://quake4.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake4-v1.0.0`), drag **Quake 4 Native** to `/Applications`, and open it.
+- Download `Quake-4-Native-1.1.0.dmg` from [quake4.onmac.io](https://quake4.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) (tag `quake4-v1.1.0`), drag **Quake 4 Native** to `/Applications`, and open it.
 - Import your retail `q4base` files in the setup window without Wine:
   - **macOS Steam:** detects a macOS Steam Library copy or guides you through `download_depot 2210 2211` and `download_depot 2210 2213` in the Steam console, watching until `pak001.pk4` through `pak022.pk4` and the language archive complete.
   - **Existing install or folder:** detects CrossOver or Wine bottles read-only, or accepts any Quake 4 folder, `q4base` folder, or `pak001.pk4`.
