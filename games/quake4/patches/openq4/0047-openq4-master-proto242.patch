@@ -66,10 +66,34 @@ index 55160e8..1340cc7 100644
  	if ( outDeclCount != NULL ) {
  		*outDeclCount = 0;
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index cb7fd87..e5767f8 100644
+index cb7fd87..77c2a83 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
-@@ -1394,6 +1394,9 @@ typedef struct {
+@@ -495,6 +495,23 @@ static officialPk4Info_t officialPk4s[] = {
+ 	{ NULL,						0,			false,	false }
+ };
+ 
++static const struct {
++	const char *	name;
++	unsigned int	checksum;
++} pureCompatPk4s[] = {
++	{ "pak0-0.15.0.pk4",		0x76edbd30 },
++	{ "pak0-0.16.0-stock.pk4",	0x620ec97a },
++};
++
++static bool FS_IsKnownPureCompatPk4( const char *pakName, int checksum ) {
++	for ( const auto &known : pureCompatPk4s ) {
++		if ( !idStr::Icmp( known.name, pakName ) ) {
++			return static_cast<unsigned int>( checksum ) == known.checksum;
++		}
++	}
++	return false;
++}
++
+ static bool FS_IsIgnoredOfficialGameBinaryPk4( const char *pakName ) {
+ 	idStr name;
+ 
+@@ -1394,6 +1411,9 @@ typedef struct {
  	addonInfo_t			*addon_info;
  	pureStatus_t		pureStatus;
  	bool				pureStatusRetail285;
@@ -79,7 +103,7 @@ index cb7fd87..e5767f8 100644
  	bool				isNew;						// for downloaded paks
  	bool				trustedCommands;		// verified game packs only
  	fileInPack_t		*hashTable[FILE_HASH_SIZE];
-@@ -1589,6 +1592,7 @@ public:
+@@ -1589,6 +1609,7 @@ public:
  	bool					ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
  	fsPureReply_t			SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
  	void					GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
@@ -87,7 +111,7 @@ index cb7fd87..e5767f8 100644
  	virtual idFile *		GetNewFileMemory( void );
  	virtual idFile *		GetNewFilePermanent( void );
  	virtual idFile *		OpenFileReadFlags( const char *relativePath, int searchFlags, pack_t **foundInPak = NULL, bool allowCopyFiles = true, const char* gamedir = NULL );
-@@ -1647,6 +1651,8 @@ private:
+@@ -1647,6 +1668,8 @@ private:
  	idStr					gameFolder;			// this will be a single name without separators
  
  	searchpath_t			*addonPaks;			// not loaded up, but we saw them
@@ -96,7 +120,7 @@ index cb7fd87..e5767f8 100644
  
  	idDict					mapDict;			// for GetMapDecl
  
-@@ -1747,6 +1753,7 @@ private:
+@@ -1747,6 +1770,7 @@ private:
  	int						GetFileListTree( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, const char* gamedir = NULL );
  	pack_t *				LoadZipFile( const char *zipfile );
  	void					AddGameDirectory( const char *path, const char *dir );
@@ -104,7 +128,7 @@ index cb7fd87..e5767f8 100644
  	void					SetupGameDirectories( const char *gameName );
  	bool					IsGameDirPack( const pack_t *pak, const char *gameDir ) const;
  	bool					IsBaseGamePack( const pack_t *pak ) const;
-@@ -1849,6 +1856,9 @@ idFileSystemLocal::idFileSystemLocal
+@@ -1849,6 +1873,9 @@ idFileSystemLocal::idFileSystemLocal
  */
  idFileSystemLocal::idFileSystemLocal( void ) {
  	searchPaths = NULL;
@@ -114,7 +138,7 @@ index cb7fd87..e5767f8 100644
  	fileSystemMainThread = std::this_thread::get_id();
  	readCount.store( 0, std::memory_order_relaxed );
  	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
-@@ -3798,6 +3808,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
+@@ -3798,6 +3825,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
  	pack->addon_info = NULL;
  	pack->pureStatus = PURE_UNKNOWN;
  	pack->pureStatusRetail285 = false;
@@ -124,7 +148,7 @@ index cb7fd87..e5767f8 100644
  	pack->isNew = false;
  
  	pack->length = fileLength;
-@@ -7358,6 +7371,10 @@ bool FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PA
+@@ -7358,6 +7388,10 @@ bool FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PA
  	return fileSystemLocal.ResolveRetailOS0GamePakChecksum( gamePakChecksums, matchedGamePakChecksum );
  }
  
@@ -135,7 +159,7 @@ index cb7fd87..e5767f8 100644
  void FS_RaiseDeferredContentPackFailure( void ) {
  	fs_openQ4PackProblemsMayRaise = true;
  	if ( fs_openQ4PackProblems.Num() == 0 ) {
-@@ -7898,7 +7915,24 @@ void idFileSystemLocal::Startup( void ) {
+@@ -7898,7 +7932,24 @@ void idFileSystemLocal::Startup( void ) {
  	assert( !addonChecksums.Num() );
  	addonChecksums.Clear();	// just in case
  
@@ -160,7 +184,7 @@ index cb7fd87..e5767f8 100644
  		search = &searchPaths;
  		while ( *search ) {
  			if ( !( *search )->pack ) {
-@@ -8116,6 +8150,11 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
+@@ -8116,6 +8167,11 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
  				return search->pack;
  			}
  		}
@@ -172,7 +196,7 @@ index cb7fd87..e5767f8 100644
  	}
  	return NULL;
  }
-@@ -8204,6 +8243,71 @@ static bool FS_IsRetail285PureMode( void ) {
+@@ -8204,6 +8260,76 @@ static bool FS_IsRetail285PureMode( void ) {
  	return cvarSystem != NULL && cvarSystem->IsInitialized() && cvarSystem->GetCVarBool( "net_clientRetail285" );
  }
  
@@ -230,6 +254,11 @@ index cb7fd87..e5767f8 100644
 +			}
 +			pak->pureCompat = true;
 +			pak->pureCompatActive = false;
++			pak->trustedCommands = FS_IsKnownPureCompatPk4( pakFiles[ i ].c_str(), pak->checksum );
++			if ( !pak->trustedCommands ) {
++				common->Warning( "pure-compat pk4 %s has unknown checksum 0x%x; its commands stay blocked",
++					fullPath.c_str(), pak->checksum );
++			}
 +			searchpath_t *sp = new searchpath_t;
 +			sp->dir = NULL;
 +			sp->pack = pak;
@@ -244,7 +273,7 @@ index cb7fd87..e5767f8 100644
  static bool FS_IsRetail285UIProtected( void ) {
  	if ( FS_IsRetail285PureMode() ) {
  		return true;
-@@ -8572,6 +8676,12 @@ fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums
+@@ -8572,6 +8698,12 @@ fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums
  				}
  				success = false;
  			}
@@ -257,7 +286,7 @@ index cb7fd87..e5767f8 100644
  			if ( pack && pack->isNew ) {
  				// that's a downloaded pack, we will need to restart
  				if ( fs_debug.GetBool() ) {
-@@ -8679,6 +8789,9 @@ bool idFileSystemLocal::IsShippedPack( const pack_t *pak ) const {
+@@ -8679,6 +8811,9 @@ bool idFileSystemLocal::IsShippedPack( const pack_t *pak ) const {
  	if ( official != NULL && (unsigned int)pak->checksum == official->checksum && IsBaseGamePack( pak ) ) {
  		return true;
  	}
@@ -267,7 +296,7 @@ index cb7fd87..e5767f8 100644
  	return FS_FindOpenQ4PackTableEntry( name.c_str() ) != NULL && IsGameDirPack( pak, OPENQ4_GAMEDIR );
  }
  
-@@ -8734,6 +8847,10 @@ bool idFileSystemLocal::FilePack( const char *relativePath, int &checksum, idStr
+@@ -8734,6 +8869,10 @@ bool idFileSystemLocal::FilePack( const char *relativePath, int &checksum, idStr
  		return false;
  	}
  	checksum = pak->checksum;
@@ -278,7 +307,7 @@ index cb7fd87..e5767f8 100644
  	idStr directory = pak->pakFilename;
  	directory.BackSlashesToSlashes();
  	directory.StripFilename();
-@@ -9029,7 +9146,7 @@ Frees all resources and closes all files
+@@ -9029,7 +9168,7 @@ Frees all resources and closes all files
  ================
  */
  void idFileSystemLocal::Shutdown( bool reloading ) {
@@ -287,7 +316,7 @@ index cb7fd87..e5767f8 100644
  	if ( levelLoadCache != NULL ) {
  		levelLoadCache->Cancel();
  		if ( !reloading ) {
-@@ -9069,9 +9186,10 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+@@ -9069,9 +9208,10 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
  	osListingCache.Clear();
  	ClearDirCache();
  
@@ -301,7 +330,7 @@ index cb7fd87..e5767f8 100644
  			next = sp->next;
  
  			if ( sp->pack ) {
-@@ -9087,6 +9205,8 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+@@ -9087,6 +9227,8 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
  	// any FS_ calls will now be an error until reinitialized
  	searchPaths = NULL;
  	addonPaks = NULL;
@@ -310,7 +339,7 @@ index cb7fd87..e5767f8 100644
  	cachedContentKeyValid = false;
  
  	cmdSystem->RemoveCommand( "path" );
-@@ -9272,16 +9392,23 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+@@ -9272,16 +9414,23 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
  	const officialPk4Info_t *officialInfo;
  
  	const bool retail285 = FS_IsRetail285PureMode();
@@ -335,7 +364,7 @@ index cb7fd87..e5767f8 100644
  	// Keep openQ4's canonical runtime pack in the pure list no matter its content mix.
  	pak->pakFilename.ExtractFileName( name );
  	if ( IsOpenQ4PurePack( pak ) ) {
-@@ -9290,6 +9417,10 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+@@ -9290,6 +9439,10 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
  	}
  	// Client-only packs never enter a pure list, and stay readable on a pure server.
  	if ( IsOpenQ4ClientOnlyPack( pak ) ) {

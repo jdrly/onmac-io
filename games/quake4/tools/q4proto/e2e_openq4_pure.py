@@ -22,6 +22,7 @@ PROTOCOL_242 = (2 << 16) + 42
 PROTOCOL_243 = (2 << 16) + 43
 JOIN_PASSWORD = "pure-e2e-pass"
 KEEP_EMPTY_SERVER_RUNNING = "e2e_unused.cfg"
+STOCK_PAK_CFG = "openq4_profile_couch.cfg"
 
 ERROR_PATTERNS = (
     r"malformed",
@@ -179,6 +180,7 @@ def _run_pure_ded_session(
                 f"waitMsec {play_ms - half_ms + 1500}",
                 "-attack",
                 "-moveleft",
+                f"exec {STOCK_PAK_CFG}",
                 "testid #str_41487",
                 "testid #str_600075",
                 "waitMsec 500",
@@ -287,6 +289,9 @@ def _run_pure_ded_session(
                 assert "Unknown client->server reliable message" not in ded_text, (
                     f"[{label}] 2.43-only reliable leaked to 2.42 server:\n{ded_text[-2500:]}"
                 )
+            assert f"execing {STOCK_PAK_CFG}" in cli_log, (
+                f"[{label}] commands from the mounted {expected_compat_pak_name} are blocked:\n{cli_log[-3000:]}"
+            )
             assert "Waiting for 1 more player" in cli_log, (
                 f"[{label}] #str_41487 did not resolve to 'Waiting for 1 more player':\n{cli_log[-3000:]}"
             )

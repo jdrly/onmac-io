@@ -286,15 +286,14 @@ index af760cb..a727542 100644
  		case 1:
  			return true;
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index 1c4272c..dc8ce0d 100644
+index 1c4272c..d897044 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -472,10 +472,9 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+@@ -472,10 +472,8 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
  		{"in_gyroSmoothing",{0,0,0.2,false}},{"in_gyroMenuPointer",{1}},{"in_joystickTriggerRumble",{1}},
  		{"in_joystickAdaptiveTriggers",{1}},{"in_joystickDirectionalRumble",{1}},{"in_joystickLight",{1}},
  		{"in_joystickPlayerLight",{1}},{"in_joystickLowBatteryNotice",{0,0,100,true}},
 -		// SYSTEM's HDR Output, VRR, Low Latency and lighting-refinement rows (tools/ui/retained_system.py):
-+		// SYSTEM's HDR Output and VRR rows (tools/ui/retained_system.py):
  		// applied live on the next frame without restarting or Keep/Revert confirmation.
 -		{"r_vrr",{1}},{"r_lowLatency",{0,0,2,true,{},{0,1,2}}},
 -		{"r_contactShadows",{1}},{"r_skinSubsurface",{1}},{"r_decalLitHighlights",{1}},{"r_decalSurfaceResponse",{1}},
@@ -302,7 +301,7 @@ index 1c4272c..dc8ce0d 100644
  		{"r_hdrOutput",{0,0,1,true,{},{0,1}}},{"r_hdrOutputPeak",{0,0,4000,true,{},{0,400,600,800,1000,1500,2000,4000}}},
  		{"r_hdrOutputPaperWhite",{0,0,400,true,{},{0,80,120,160,200,250,300,400}}},
  		{"r_hdrOutputSDRCurve",{0,0,1,true,{},{0,1}}},{"r_hdrOutputCalibration",{0,0,2,true,{},{0,1,2}}},
-@@ -484,7 +483,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+@@ -484,7 +482,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
  		// reflections and bounce light, Vulkan ray tracing, dynamic resolution,
  		// GPU skinning, character mesh refinement).
  		{"r_rendererFroxelVolumetrics",{1}},{"r_volumetricResolution",{0,1,2,true,{},{2,1}}},{"r_rendererSSR",{1}},
@@ -312,10 +311,10 @@ index 1c4272c..dc8ce0d 100644
  		{"r_gpuSkinning",{1}},{"r_md5Subdivision",{0,0,2,true,{},{0,1,2}}},
  		{"g_crosshairCustom",{2,0,0,false,{"0","1"}}},
 diff --git a/tools/tests/native/UiSystemPresetRuntimeTest.cpp b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
-index c560108..bcefb3a 100644
+index c560108..c887015 100644
 --- a/tools/tests/native/UiSystemPresetRuntimeTest.cpp
 +++ b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
-@@ -22,21 +22,15 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
+@@ -22,21 +22,14 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
  struct TestHost final:Host,SettingsHost {
   StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
   bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
@@ -324,7 +323,6 @@ index c560108..bcefb3a 100644
   double hdrOutput=0.,hdrCalibration=0.;
   bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
 -  // SYSTEM reads its VRR, Low Latency, HDR Output and live lighting-refinement rows from their CVars.
-+  // SYSTEM reads its VRR and HDR Output rows from their CVars.
    if(name=="r_vrr"&&type==1){value=false;return true;}
 -  if((name=="r_contactShadows"||name=="r_skinSubsurface"||name=="r_decalLitHighlights"||name=="r_decalSurfaceResponse")&&type==1){value=false;return true;}
 -  if(name=="r_lowLatency"&&type==0){value=0.;return true;}
@@ -339,7 +337,7 @@ index c560108..bcefb3a 100644
   
    // Tooltips (ui_tooltips) stay off: this suite measures the page's rows.
    if(name=="ui_tooltips"&&type==1){value=false;return true;}if(name!="ui_retainedSoftFocus"||type!=1)return false;value=softFocus;return true;}
-@@ -119,7 +113,7 @@ static const PageTab PageTabs[]={
+@@ -119,7 +112,7 @@ static const PageTab PageTabs[]={
    "settings_depthoffield","settings_crt"}},
   // EXPERIMENTAL reads its previews from their CVars, all off: Volumetric
   // Detail waits for Volumetric Lighting and Lowest Resolution for Dynamic Resolution.
@@ -348,12 +346,11 @@ index c560108..bcefb3a 100644
  static std::string PageDisplay(View& v,const PageTab& tab){auto shown=v.runtime.PresentedValue(("settings-page-"+std::string(tab.id)).c_str(),"display");Check(shown.has_value(),tab.id);return shown->text;}
  // The tabs: each tab_<id> event makes its tab current at once and focuses its
  // first row; Next and Down keep within the tab; a hidden tab's rows cannot act;
-@@ -153,37 +147,9 @@ static void Tabs(View& v){
+@@ -153,37 +146,8 @@ static void Tabs(View& v){
   Check(v.Event("onTabPrevious").actions.empty()&&v.Tab()==4,"onTabPrevious wraps from GRAPHICS to EXPERIMENTAL");v.Settle();
   Check(v.Event("onTabNext").actions.empty()&&v.Tab()==0,"onTabNext wraps from EXPERIMENTAL to GRAPHICS");v.Settle();
   Check(v.Event("tab_graphics").actions.empty()&&v.Tab()==0,"the current tab's event changes nothing");
 - // Low Latency reflects active Vulkan hardware capability (Reflex, Anti-Lag, Requires Vulkan, Unsupported).
-+ // VRR is paced by the presentation cap, so it is active on every backend.
   v.Event("tab_screen");v.Settle();
   Check(v.runtime.CanActivateControl("settings_vrr",v.time),"VRR toggle is active on SCREEN");
 - Check(v.runtime.CanActivateControl("settings_low_latency",v.time)&&v.runtime.PresentedValue("settings_low_latency-status","text")->text=="#str_234355","low latency active with Reflex status");

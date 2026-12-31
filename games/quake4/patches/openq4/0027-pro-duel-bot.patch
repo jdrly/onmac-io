@@ -1548,7 +1548,7 @@ index ae69d68..65b623b 100644
  	const navStats_t &		GetStats( void ) const { return stats; }
  	void					ResetStats( void ) const;
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index a07353e..54c30ba 100644
+index 1509de4..d5c7acb 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
 @@ -373,7 +373,7 @@ bool SessionMenuValueCommand(const std::string& command) {

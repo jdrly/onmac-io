@@ -2693,7 +2693,7 @@ index 05098d1..fc81d9c 100644
  	// component condensation.  Constant time; never searches.
  	bool					NodeCanReach( int fromNode, int toNode ) const;
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index 54c30ba..57e38d5 100644
+index d5c7acb..d089ba4 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
 @@ -373,7 +373,7 @@ bool SessionMenuValueCommand(const std::string& command) {

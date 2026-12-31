@@ -665,10 +665,10 @@ index 59851be..3364b4c 100644
  	idVec3					lightCenter;		// offset the lighting direction for shading and
  												// shadows, relative to origin
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index dc8ce0d..6243897 100644
+index d897044..bd7ee45 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -505,7 +505,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+@@ -504,7 +504,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
  		{"cl_gunfov",{0,0,179,false}},{"cl_gunfov_adjust",{0,0,1,true,{},{0,1}}},
  		{"cl_gun_x",{0,-5,5,false}},{"cl_gun_y",{0,-5,5,false}},{"cl_gun_z",{0,-5,5,false}},{"g_weaponMuzzleKick",{1}},{"g_viewKick",{0,0,1,false}},
  		{"g_gunViewStyle",{0,0,1,true,{},{0,1}}},{"g_weaponFovEffect",{1}},{"cl_gunBob",{0,0,1,false}},

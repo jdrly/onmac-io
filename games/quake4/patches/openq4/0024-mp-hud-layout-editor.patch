@@ -1409,7 +1409,7 @@ index 0b5d4ce..61a3c16 100644
  		if (!cvar) return false;
  		if (type == 2) { value = std::string(cvar->GetString()); return true; }
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index e656c32..a07353e 100644
+index 6c25ce6..1509de4 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
 @@ -282,7 +282,7 @@ bool SessionMenuCommand(const std::string& command) {

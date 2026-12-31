@@ -532,6 +532,9 @@ def scenario_1_server_browser(
         assert rm_protos == {"2.85"}, f"net_retailMaster expected only 2.85 getServers, got {rm_protos}"
         assert all(e["fs_game"] == "" for e in rm_getservers), f"retailMaster must send empty fs_game: {rm_getservers}"
 
+        assert log.count("Staged dormant pure-compat pk4") == 2 and "commands stay blocked" not in log, (
+            f"stock pure-compat packs are missing or their checksums are outdated in patch 0047:\n{log[-2000:]}"
+        )
         assert log.count("[openQ4] Mock OpenQ4 2.43") == 1, f"expected deduplicated 2.43 server in listServers:\n{log[-2000:]}"
         assert "[openQ4 0.15] Mock OpenQ4 0.15" in log, f"missing 2.42 server in listServers:\n{log[-2000:]}"
         assert "[1.4.2] Mock Q4MP 1.4.2" in log, f"missing 2.85 q4mp server in listServers:\n{log[-2000:]}"
