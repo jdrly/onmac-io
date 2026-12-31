@@ -280,6 +280,56 @@ for first in (True, False):
     for k, v in settings.items():
         assert f'seta {k} "{v}"' in saved and f'{k} "{v}"' in console, k
 PY
+  ok "SVG crosshairs 19-27 load, redraw at every scale and survive vid_restart" python3 - "$engine_work" "$box/svg" "$repo" <<'PY'
+import os, pathlib, re, shutil, subprocess, sys
+work, home, repo = map(pathlib.Path, sys.argv[1:])
+build = work / "build/q2pro"
+base = home / "baseq2"
+shutil.copytree(repo / "assets/q2-hud/pics", base / "pics")
+shutil.copy(base / "pics/ch9.png", base / "pics/ch19.png")
+(base / "pics/ch28.svg").write_text('<svg viewBox="0 0 0 0"/>')
+shutil.copy(work / "src/q2pro/src/client/ui/q2pro.menu", base)
+commands = ["cvarlist ch_scale", "map demo1", "wait 15", "set cl_allow_vid_restart 1"]
+steps = [(f"ch_scale {scale}", size) for scale, size in ((1.5, 96), (0.1, 6), (1, 64), (2.5, 160), (4, 256), (99, 256))]
+sizes = []
+def show(width, height):
+    commands.extend(["wait 3", "imagelist -p *ch19*"])
+    sizes.append((width, height))
+for i in range(19, 28):
+    commands += [f"crosshair {i}", "ch_scale 1.5", "wait 3", f"imagelist -p *ch{i}*"]
+commands += ["echo SIZES", "crosshair 19"]
+for command, size in steps:
+    commands.append(command)
+    show(size, size)
+commands += ["ch_scale 1.5", "cl_aspect 1.3333", "cl_aspect_hud 1"]
+show(128, 96)
+commands.append("cl_aspect_hud 0")
+show(96, 96)
+commands += ["ch_scale 4", "pushmenu crosshair"]
+show(160, 160)
+commands += ["ch_scale 1.35", "popmenu", "forcemenuoff"]
+show(86, 86)
+commands.append("vid_restart force")
+show(86, 86)
+commands += ["cvarlist ch_scale", "echo BROKEN", "crosshair 28", "wait 3", "echo SVG_FINISHED", "quit"]
+(base / "test.cfg").write_text("\n".join(commands) + "\n")
+subprocess.run([build / "q2pro", "+set", "basedir", work / "demo", "+set", "homedir", home,
+                "+set", "libdir", build, "+set", "logfile", "1", "+set", "vid_fullscreen", "0",
+                "+set", "vid_geometry", "3840x2160", "+set", "fixedtime", "16", "+set", "ch_scale", "99", "+exec", "test.cfg"],
+               cwd=home, timeout=60, stdin=subprocess.DEVNULL, check=True,
+               env=dict(os.environ, Q2M_OFFSCREEN="1", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy"))
+console = (base / "logs/console.log").read_text()
+assert "SVG_FINISHED" in console and "invalid=0" in console and "Unknown command" not in console, console
+start, rest = console.split("SIZES", 1)
+good, broken = rest.split("BROKEN", 1)
+assert 'ch_scale "4"' in start and "Couldn't load pics/ch" not in start + good, console
+assert "Couldn't load pics/ch28.svg: Invalid SVG viewBox" in broken, broken
+for i in range(19, 28):
+    assert re.search(rf"PT \* +96 +96 RGB: pics/ch{i}\.svg", start), (i, console)
+drawn = [(int(w), int(h)) for w, h in re.findall(r"PT \* +(\d+) +(\d+) RGB: pics/ch19\.svg", good)]
+assert drawn == sizes, (drawn, sizes)
+assert 'ch_scale "1.35"' in good, good
+PY
   ok "aspect ratio and HUD stretch toggle live, survive vid_restart and persist" python3 - "$engine_work" "$box/aspect" <<'PY'
 import os, pathlib, shutil, subprocess, sys
 work, home = map(pathlib.Path, sys.argv[1:])
@@ -488,11 +538,16 @@ with wave.open(str(wav)) as f:
     assert sum(samples) == 0 and 23000 < max(map(abs, samples)) < 23500
 names = {f"{prefix}_{digit}.png" for prefix in ("num", "anum") for digit in [*range(10), "minus"]}
 reticles = {f"ch{i}.png" for i in range(1, 19)} | {"marker.png"}
+vectors = {f"ch{i}.svg" for i in range(19, 28)}
 icons = {p.name for p in source.glob("[iawp]_*.png")}
 assert len(icons) == 27
 fonts = names | {"conchars.png"}
 names.update(reticles, icons, {"conchars.png", "inventory.png"})
-assert {p.name for p in staged.glob("*.png")} == names
+assert {p.name for p in staged.iterdir()} == names | vectors == {p.name for p in source.iterdir()}
+for name in vectors:
+    data = (source / name).read_bytes()
+    assert data == (staged / name).read_bytes() == (home / name).read_bytes()
+    assert data.startswith(b"<svg ") and b'viewBox="0 0 256 256"' in data
 for name in names:
     data = (source / name).read_bytes()
     dest = home / "hudfont/modern" if name in fonts else home
@@ -501,13 +556,18 @@ for name in names:
     assert data.startswith(b"\x89PNG\r\n\x1a\n") and struct.unpack_from(">IIBB", data, 16) == (*size, 8, 6)
 PY
 }
-ok "70 HUD pictures and the 55 ms mono hit sound match in bundle and home" check_hud
+ok "79 HUD pictures, nine of them SVG crosshairs, and the 55 ms mono hit sound match in bundle and home" check_hud
 marker="$q2m_app/Contents/Resources/hud/sound/weapons/marker.wav"
 mv "$marker" "$box/marker.wav"
 rm "$hud/../sound/weapons/marker.wav"
 ok "checkout falls back to assets for bundles predating the hit sound" eval '
   zsh "$here/q2-metal.zsh" sync-hud && cmp "$box/marker.wav" "$hud/../sound/weapons/marker.wav"'
 mv "$box/marker.wav" "$marker"
+mv "$q2m_app/Contents/Resources/hud/pics/ch27.svg" "$box/ch27.svg"
+rm "$hud/ch27.svg"
+ok "checkout falls back to assets for bundles predating the SVG crosshairs" eval '
+  zsh "$here/q2-metal.zsh" sync-hud && cmp "$box/ch27.svg" "$hud/ch27.svg"'
+mv "$box/ch27.svg" "$q2m_app/Contents/Resources/hud/pics/ch27.svg"
 ok "legacy fonts removed only for byte matches, custom digit preserved" eval '
   [[ ! -e "$hud/conchars.png" && ! -e "$hud/anum_minus.png" && "$(<"$hud/num_0.png")" == custom ]]'
 ok "stale font preference ignored" eval '[[ "$(zsh "$here/q2-metal.zsh" prefs get)" != *hud_font* ]]'
@@ -860,12 +920,12 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     otool() { print " /opt/homebrew/lib/libcurl.4.dylib (compatibility version 7.0.0)"; }
     rm "$licences/RussoOne-OFL.txt" "$mock_app/Contents/Resources/hud/themes/tech/num_5.png"
     rm "$mock_app/Contents/Resources/hud/sound/weapons/marker.wav"
-    rm "$licences/SDL2-LICENSE.txt" "$mock_app/Contents/Resources/hud/pics"/{anum_minus,ch18,marker,w_bfg,inventory}.png
+    rm "$licences/SDL2-LICENSE.txt" "$mock_app/Contents/Resources/hud/pics"/{anum_minus.png,ch18.png,ch27.svg,marker.png,w_bfg.png,inventory.png}
     wrong=$(release_check "$mock_app")
     [[ "$wrong" == *"hud/pics/anum_minus.png"* && "$wrong" == *"Licenses/SDL2-LICENSE.txt"* && "$wrong" == *"/usr/lib/libcurl.4.dylib"* &&
        "$wrong" == *"hud/themes/tech/num_5.png"* && "$wrong" == *"Licenses/RussoOne-OFL.txt"* &&
        "$wrong" == *"hud/sound/weapons/marker.wav"* &&
-       "$wrong" == *"hud/pics/ch18.png"* && "$wrong" == *"hud/pics/marker.png"* &&
+       "$wrong" == *"hud/pics/ch18.png"* && "$wrong" == *"hud/pics/ch27.svg"* && "$wrong" == *"hud/pics/marker.png"* &&
        "$wrong" == *"hud/pics/w_bfg.png"* && "$wrong" == *"hud/pics/inventory.png"* ]]
     print -r -- "bad" >"$mock_app/Contents/MacOS/libglmt.dylib"
     bad_wrong=$(release_check "$mock_app")

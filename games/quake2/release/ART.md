@@ -62,11 +62,30 @@ both the digits and the character sheet. The original files come from Google Fon
 The app includes all five notices in `Contents/Resources/Licenses`.
 Classic loads the player's own game data. No game fonts are distributed.
 
-The same generator draws all eighteen crosshairs (`ch1.png` through `ch18.png`) and
+The same generator draws the first eighteen crosshairs (`ch1.png` through `ch18.png`) and
 the hit marker (`marker.png`) from original geometric shapes. Each 128×128 image
 has a tintable white core and a dark outline. No pixels come from game assets or
 third-party images. The six Q4-inspired shapes use only procedural geometry.
 The halo around the last dot uses 30% white opacity.
+
+Nine more crosshairs (`ch19.svg` through `ch27.svg`) are original geometric SVGs
+dedicated to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each has a 256×256
+view box, white (`#ffffff`) shapes that take the crosshair color and black (`#000000`)
+outlines. They contain only circles, rectangles, lines and paths, and no pixels or
+paths from other games.
+
+| File | Shape |
+|---|---|
+| `ch19.svg` | Ring dot |
+| `ch20.svg` | Disc dot, with a 45% white disc |
+| `ch21.svg` | Short cross |
+| `ch22.svg` | Long cross |
+| `ch23.svg` | Solid plus |
+| `ch24.svg` | Square dot |
+| `ch25.svg` | Diagonal X |
+| `ch26.svg` | Arc dot |
+| `ch27.svg` | Arc plus |
 
 The 27 health, armor, ammo, weapon and powerup icons are original vector
 drawings. The generator draws polygons, lines and rounded rectangles at

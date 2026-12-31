@@ -2283,7 +2283,7 @@ sync_shared_hud() {
   local root=$1 dest=$2
   [[ ! -L "$dest/sound" ]] || die "unsafe HUD directory: $dest/sound"
   sync_hud_files "$root/sound/weapons" "$dest/sound/weapons" marker.wav
-  sync_hud_files "$root/pics" "$dest/pics" ch{1..18}.png marker.png \
+  sync_hud_files "$root/pics" "$dest/pics" ch{1..18}.png ch{19..27}.svg marker.png \
     i_{health,jacketarmor,combatarmor,bodyarmor,powerscreen,powershield}.png \
     a_{shells,bullets,grenades,rockets,cells,slugs}.png \
     w_{blaster,shotgun,sshotgun,machinegun,chaingun,glauncher,rlauncher,hyperblaster,railgun,bfg}.png \
@@ -2319,7 +2319,7 @@ stage_hud() {
 
 sync_home_hud() {
   local hud="$Q2M_APP_RES/hud"
-  [[ -d "$hud/pics" && -d "$hud/themes" && -s "$hud/sound/weapons/marker.wav" ]] || hud="$ROOT/assets/q2-hud"
+  [[ -d "$hud/pics" && -d "$hud/themes" && -s "$hud/sound/weapons/marker.wav" && -s "$hud/pics/ch27.svg" ]] || hud="$ROOT/assets/q2-hud"
   sync_hud "$hud" "$Q2M_HOME/baseq2/pics"
   local menu="$Q2M_APP_RES/q2pro.menu"
   [[ -f "$menu" ]] || menu="$Q2M_SRC/src/client/ui/q2pro.menu"

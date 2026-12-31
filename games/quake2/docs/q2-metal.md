@@ -339,6 +339,7 @@ Run `zsh scripts/q2-metal.zsh demo` followed by `zsh scripts/q2-metal.zsh bot-ch
 | `patches/q2pro-metal/0021-aspect-ratio-and-hud-stretch.patch` | Stretched aspect ratios at native resolution and an optional HUD stretch |
 | `patches/q2pro-metal/0022-persist-config-aliases.patch` | Save user aliases in `config.cfg` and add `tempalias` for session-only ones |
 | `patches/q2pro-metal/0023-client-view-and-gun-bob-toggles.patch` | Turn off view bob and weapon sway on any server |
+| `patches/q2pro-metal/0024-svg-crosshairs-and-quetoo-scale.patch` | SVG image loader, nine vector crosshairs, pixel-exact crosshair sizing and 5% scale steps |
 | `scripts/q2-metal.zsh` | `verify`, `fetch`, `build`, `install`, `bundle`, `bundle-conf`, `home`, `audit`, `shadercheck`, `smoke`, `demo`, `source`, `use`, `import extras`, `check folder`, `remove-depot-download`, `prefs`, `import-config`, `apply-defaults`, `collect-logs`, `daily-check`, `play`, `debug`, `stop`, `ab`, `shot`, `pacing-check`, `fog-check`, `entity-check`, `bot-check`, `alias-check`, `feature-check`, `restart-test`, `timedemo`, `soak`, `status`, `logs` |
 | `app/Q2Native{Main,OnboardingModel,OnboardingViews,Updates}.swift` | Swift 6 FirstStart window, depot watcher, fast-path skip-launcher, and Sparkle update helper |
 | `app/{build,test-handover}.zsh` | Swift 6 FirstStart build + renderer and headless handover + e2e test suite |
@@ -775,12 +776,41 @@ Local damage to living opponents and hostile monsters triggers Q2PRO's
 Self damage and hits on corpses do not. Online play requires a server that
 sends the same event. The tick plays on a separate local sound channel.
 
-Choose none or one of eighteen crosshairs and set the scale to 0.5×, 0.75×,
-1×, 1.5× or 2×. The 128×128 pictures use original geometry with white
-cores and dark outlines. Q2PRO keeps the stock 8×8 logical size when a PCX
-supplies it. Larger crosshairs and markers fit inside 16×16 logical pixels
-before `ch_scale` applies, preserving aspect ratio. At `scr_scale 4` and
-`ch_scale 1`, the rail cross (`crosshair 9`) occupies a 64×64 box.
+Choose none or one of 27 crosshairs. All use original geometry with white
+cores and dark outlines. Numbers 1-18 are 128×128 PNGs and 19-27 are SVGs.
+
+**Crosshair scale** (`ch_scale`) runs from 10% to 250% in 5% steps, like Quetoo.
+The console accepts 0.1 to 4. **Opacity** (`ch_alpha`) runs from 10% to 100% in
+5% steps. Each slider shows its value in percent and applies at once. A value
+set in the console while the menu is open stays after you close it.
+
+Q2PRO keeps the stock 8×8 logical size when a PCX supplies it. Larger crosshairs
+and markers fit inside 16×16 HUD units before `ch_scale` applies, preserving
+aspect ratio. The result is rounded to whole screen pixels and centered to within
+half a pixel. With automatic HUD scale:
+
+| `ch_scale` | 1920×1080 | 3840×2160 |
+|---|---|---|
+| 1 | 32×32 | 64×64 |
+| 1.5 | 48×48 | 96×96 |
+| 2.5 | 80×80 | 160×160 |
+| 4 | 128×128 | 256×256 |
+
+With `cl_aspect_hud 1`, `cl_aspect` widens the crosshair by the same factor as the HUD.
+
+#### SVG pictures
+
+The image loader reads `pics/<name>.svg` before `.png`, so a file such as
+`$Q2M_HOME/baseq2/pics/ch28.svg` works as `crosshair 28`. Crosshairs are drawn
+again from the SVG at the exact size on screen whenever the scale, resolution
+or stretch changes. Other pictures use the size in the file, up to 1024 pixels.
+
+`src/refresh/svg.c` supports `svg`, `g`, `circle`, `ellipse`, `rect`, `line`,
+`polyline`, `polygon` and `path` with solid fills, strokes, opacity and
+transforms. It skips text, gradients, clipping, CSS classes and embedded images, and never
+opens other files or URLs. Files over 256 KiB, invalid numbers or sizes, broken
+markup and drawings that are too complex are rejected with a console warning.
+Set `r_texture_formats "png tga"` to ignore SVGs.
 
 Turn on **Per-weapon crosshairs** (`ch_weapon 1`, off by default) and open
 **Per-weapon setup** to choose a shape for each weapon. **Inherit** (`-1`)
@@ -793,10 +823,12 @@ choices, whether or not per-weapon overrides are enabled.
 
 Rail cross (9) keeps its center dot and matches the arm weight of gap cross (8).
 The six new shapes are target ring (13), split ring (14), chevron X (15),
-claw brackets (16), small dot (17) and halo dot (18).
-Use numbers from 19 up for custom pictures, e.g. `ch_rail 38` for `pics/ch38.png`.
-Move any custom loose files numbered 13–18 before updating, as setup refreshes
-those slots.
+claw brackets (16), small dot (17) and halo dot (18). The SVG shapes are
+ring dot (19), disc dot (20), short cross (21), long cross (22), solid plus (23),
+square dot (24), diag x (25), arc dot (26) and arc plus (27).
+Use numbers from 28 up for custom pictures, e.g. `ch_rail 38` for `pics/ch38.png`.
+Move any custom loose files numbered 13-27 before updating. Setup refreshes
+13-18, and the bundled SVGs take priority over custom PNGs numbered 19-27.
 
 | Weapon | Setting | Default |
 |---|---|---|

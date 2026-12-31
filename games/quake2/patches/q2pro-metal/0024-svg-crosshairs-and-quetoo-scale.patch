@@ -1,0 +1,1707 @@
+diff --git a/inc/client/client.h b/inc/client/client.h
+index 1ff329c..2bd0618 100644
+--- a/inc/client/client.h
++++ b/inc/client/client.h
+@@ -101,7 +101,7 @@ float SCR_HudScale(void);
+ void SCR_HudNumber(int x, int y, int width, int value);
+ void SCR_ReloadHud(void);
+ const char *SCR_CustomHud(void);
+-bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit);
++bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit, float scale);
+ 
+ #define U32_BLACK   MakeColor(  0,   0,   0, 255)
+ #define U32_RED     MakeColor(255,   0,   0, 255)
+diff --git a/inc/refresh/refresh.h b/inc/refresh/refresh.h
+index f595595..039a59c 100644
+--- a/inc/refresh/refresh.h
++++ b/inc/refresh/refresh.h
+@@ -170,6 +170,7 @@ typedef enum {
+     IF_DEFAULT_FLARE    = BIT(9),   // default flare hack
+     IF_CUBEMAP          = BIT(10),  // cubemap (or part of it)
+     IF_CLASSIC_SKY      = BIT(11),  // split in two halves
++    IF_VECTOR           = BIT(12),
+ 
+     // these flags only affect R_RegisterImage() behavior,
+     // and are not stored in image
+@@ -237,6 +238,7 @@ int     R_DrawString(int x, int y, int flags, size_t maxChars,
+ bool    R_GetPicSize(int *w, int *h, qhandle_t pic);   // returns transparency bit
+ void    R_DrawPic(int x, int y, qhandle_t pic);
+ void    R_DrawStretchPic(int x, int y, int w, int h, qhandle_t pic);
++void    R_DrawExactPic(int x, int y, int w, int h, qhandle_t pic);
+ void    R_DrawKeepAspectPic(int x, int y, int w, int h, qhandle_t pic);
+ void    R_DrawStretchRaw(int x, int y, int w, int h);
+ void    R_UpdateRawPic(int pic_w, int pic_h, const uint32_t *pic);
+diff --git a/meson.build b/meson.build
+index 949dee4..10d2bd0 100644
+--- a/meson.build
++++ b/meson.build
+@@ -92,6 +92,7 @@ refresh_src = [
+   'src/refresh/sky.c',
+   'src/refresh/state.c',
+   'src/refresh/surf.c',
++  'src/refresh/svg.c',
+   'src/refresh/tess.c',
+   'src/refresh/texture.c',
+   'src/refresh/world.c',
+@@ -254,7 +255,7 @@ add_project_link_arguments(common_link_args, language: 'c')
+ 
+ config = configuration_data()
+ 
+-texture_formats = []
++texture_formats = [ 'svg' ]
+ 
+ fallback_opt = ['default_library=static']
+ 
+@@ -467,6 +468,7 @@ if metal_use
+     'src/refresh/models.c',
+     'src/refresh/sky.c',
+     'src/refresh/surf.c',
++    'src/refresh/svg.c',
+     'src/refresh/world.c',
+   ]
+ 
+@@ -578,6 +580,7 @@ config.set10('USE_ICMP',          get_option('icmp-errors').require(win32 or cc.
+ config.set10('USE_MD3',           get_option('md3'))
+ config.set10('USE_MD5',           get_option('md5'))
+ config.set10('USE_PACKETDUP',     get_option('packetdup-hack'))
++config.set10('USE_SVG',           true)
+ config.set10('USE_TGA',           get_option('tga'))
+ config.set10('USE_' + host_machine.endian().to_upper() + '_ENDIAN', true)
+ 
+diff --git a/src/client/screen.c b/src/client/screen.c
+index 3f357b2..cbe7b54 100644
+--- a/src/client/screen.c
++++ b/src/client/screen.c
+@@ -28,7 +28,6 @@ static struct {
+     color_t     crosshair_color, preview_color;
+ 
+     qhandle_t   hit_marker_pic;
+-    int         hit_marker_width, hit_marker_height;
+ 
+     qhandle_t   pause_pic;
+ 
+@@ -84,7 +83,6 @@ typedef struct {
+     const char *model, *name, *initial;
+     cvar_t *var;
+     qhandle_t pic;
+-    int width, height;
+ } crosshair_t;
+ 
+ static crosshair_t crosshairs[] = {
+@@ -1308,28 +1306,25 @@ static void SCR_TimeRefresh_f(void)
+ 
+ //============================================================================
+ 
+-static void ch_pic_size(qhandle_t pic, float scale, int *width, int *height)
++static float SCR_Stretch2D(float scale)
++{
++    int width = R_Width2D(scale);
++    return width == Q_rint(r_config.width * scale) ? 1 : r_config.width * scale / width;
++}
++
++static void ch_pic_size(qhandle_t pic, int *width, int *height)
+ {
+     int w, h;
+ 
+     R_GetPicSize(&w, &h, pic);
+-    int longest = max(w, h);
+-    if (longest > 16)
+-        scale *= 16.0f / longest;
+-    *width = Q_rint(w * scale);
+-    *height = Q_rint(h * scale);
++    float scale = 16.0f * ch_scale->value / (scr.hud_scale * max(16, max(w, h)));
++    *width = max(1, Q_rint(w * scale * SCR_Stretch2D(scr.hud_scale)));
++    *height = max(1, Q_rint(h * scale));
+ }
+ 
+ static void ch_scale_changed(cvar_t *self)
+ {
+-    float scale = Cvar_ClampValue(self, 0.1f, 9.0f);
+-
+-    for (size_t i = 0; i < q_countof(crosshairs); i++) {
+-        crosshair_t *ch = &crosshairs[i];
+-        if (ch->pic)
+-            ch_pic_size(ch->pic, scale, &ch->width, &ch->height);
+-    }
+-    ch_pic_size(scr.hit_marker_pic, scale, &scr.hit_marker_width, &scr.hit_marker_height);
++    Cvar_ClampValue(self, 0.1f, 4.0f);
+ }
+ 
+ static void ch_color_changed(cvar_t *self)
+@@ -1343,7 +1338,7 @@ static void ch_color_changed(cvar_t *self)
+         SCR_SetCrosshairColor();
+ }
+ 
+-bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit)
++bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit, float scale)
+ {
+     const crosshair_t *ch = crosshairs;
+     if (weapon && weapon->integer >= 0) {
+@@ -1357,15 +1352,19 @@ bool SCR_DrawCrosshairPreview(const cvar_t *weapon, int x, int y, int limit)
+     if (!ch->pic)
+         return false;
+ 
+-    int w = ch->width, h = ch->height;
+-    int longest = max(w, h);
+-    if (longest > limit) {
+-        w = max(1, w * limit / longest);
+-        h = max(1, h * limit / longest);
++    int w, h;
++    ch_pic_size(ch->pic, &w, &h);
++    float unit_x = SCR_Stretch2D(scale) / scale, unit_y = 1 / scale;
++    float fit = min(limit * unit_x / w, limit * unit_y / h);
++    if (fit < 1) {
++        w = max(1, Q_rint(w * fit));
++        h = max(1, Q_rint(h * fit));
+     }
++    R_SetScale(1.0f);
+     R_SetColor(scr.preview_color.u32);
+-    R_DrawStretchPic(x - w / 2, y - h / 2, w, h, ch->pic);
++    R_DrawExactPic(Q_rint(x * unit_x) - w / 2, Q_rint(y * unit_y) - h / 2, w, h, ch->pic);
+     R_ClearColor();
++    R_SetScale2D(scale);
+     return true;
+ }
+ 
+@@ -2429,6 +2428,15 @@ static void SCR_DrawLoading(void)
+     R_SetScale(1.0f);
+ }
+ 
++static void SCR_DrawReticle(qhandle_t pic)
++{
++    int w, h;
++
++    ch_pic_size(pic, &w, &h);
++    R_DrawExactPic((scr.hud_width - w) / 2 + Q_rint(ch_x->integer * SCR_Stretch2D(scr.hud_scale) / scr.hud_scale),
++                   (scr.hud_height - h) / 2 + Q_rint(ch_y->integer / scr.hud_scale), w, h, pic);
++}
++
+ static void SCR_DrawHitMarker(void)
+ {
+     if (!cl.hit_marker_count)
+@@ -2442,16 +2450,8 @@ static void SCR_DrawHitMarker(void)
+     float frac = (float)(cls.realtime - cl.hit_marker_time) / scr_hit_marker_time->integer;
+     float alpha = 1.0f - (frac * frac);
+ 
+-    int x = (scr.hud_width - scr.hit_marker_width) / 2;
+-    int y = (scr.hud_height - scr.hit_marker_height) / 2;
+-
+     R_SetColor(MakeColor(255, 0, 0, alpha * 255));
+-
+-    R_DrawStretchPic(x + ch_x->integer,
+-                     y + ch_y->integer,
+-                     scr.hit_marker_width,
+-                     scr.hit_marker_height,
+-                     scr.hit_marker_pic);
++    SCR_DrawReticle(scr.hit_marker_pic);
+ }
+ 
+ byte SCR_WeaponSlot(const char *model)
+@@ -2475,7 +2475,6 @@ static const crosshair_t *SCR_CurrentCrosshair(void)
+ 
+ static void SCR_DrawCrosshair(void)
+ {
+-    int x, y;
+     const crosshair_t *ch = SCR_CurrentCrosshair();
+ 
+     if (cl.frame.ps.stats[STAT_LAYOUTS] & (LAYOUTS_HIDE_HUD | LAYOUTS_HIDE_CROSSHAIR))
+@@ -2485,17 +2484,8 @@ static void SCR_DrawCrosshair(void)
+         return;
+     }
+ 
+-    x = (scr.hud_width - ch->width) / 2;
+-    y = (scr.hud_height - ch->height) / 2;
+-
+     R_SetColor(scr.crosshair_color.u32);
+-
+-    R_DrawStretchPic(x + ch_x->integer,
+-                     y + ch_y->integer,
+-                     ch->width,
+-                     ch->height,
+-                     ch->pic);
+-
++    SCR_DrawReticle(ch->pic);
+     SCR_DrawHitMarker();
+ }
+ 
+@@ -2636,14 +2626,14 @@ static void SCR_Draw2D(void)
+     if (cls.key_dest & KEY_MENU)
+         return;
+ 
++    // crosshair has its own color and alpha
++    SCR_DrawCrosshair();
++
+     R_SetScale2D(scr.hud_scale);
+ 
+     scr.hud_height = Q_rint(scr.hud_height * scr.hud_scale);
+     scr.hud_width = R_Width2D(scr.hud_scale);
+ 
+-    // crosshair has its own color and alpha
+-    SCR_DrawCrosshair();
+-
+     // the rest of 2D elements share common alpha
+     R_ClearColor();
+     R_SetAlpha(Cvar_ClampValue(scr_alpha, 0, 1));
+diff --git a/src/client/ui/menu.c b/src/client/ui/menu.c
+index 6f2c12d..62ddd49 100644
+--- a/src/client/ui/menu.c
++++ b/src/client/ui/menu.c
+@@ -1765,6 +1765,12 @@ static void Slider_Draw(menuSlider_t *s)
+ 
+     flags = s->generic.uiFlags & ~(UI_LEFT | UI_RIGHT);
+ 
++    if (CrosshairMenu(s->generic.parent)) {
++        s->curvalue = Q_circ_clipf(s->cvar->value, s->minvalue, s->maxvalue);
++        UI_DrawString(s->generic.x + RCOLUMN_OFFSET + (SLIDER_RANGE + 3) * CONCHAR_WIDTH, s->generic.y,
++                      flags | UI_LEFT, va("%d%%", (int)Q_rint(s->cvar->value * 100)));
++    }
++
+     if (s->generic.flags & QMF_HASFOCUS) {
+         if ((uis.realtime >> 8) & 1) {
+             UI_DrawChar(s->generic.x + RCOLUMN_OFFSET / 2, s->generic.y, s->generic.uiFlags | UI_RIGHT, 13);
+@@ -2286,7 +2292,7 @@ static void DrawCrosshairPreview(menuFrameWork_t *menu)
+     R_DrawFill32(x - 48, top, 96, PREVIEW_HEIGHT, MakeColor(106, 145, 152, 255));
+     R_DrawFill32(x - 47, top + 1, 47, PREVIEW_HEIGHT - 2, MakeColor(22, 30, 39, 255));
+     R_DrawFill32(x, top + 1, 47, PREVIEW_HEIGHT - 2, MakeColor(89, 105, 117, 255));
+-    if (!SCR_DrawCrosshairPreview(weapon, x, y, PREVIEW_HEIGHT - 8))
++    if (!SCR_DrawCrosshairPreview(weapon, x, y, PREVIEW_HEIGHT - 8, uis.scale))
+         UI_DrawString(x, y - CONCHAR_HEIGHT / 2, UI_CENTER, "none");
+ }
+ 
+@@ -2701,7 +2707,7 @@ void Menu_Pop(menuFrameWork_t *menu)
+ 
+     for (i = 0; i < menu->nitems; i++) {
+         item = menu->items[i];
+-        if (HudSetting(menu, item) || LiveSetting(item))
++        if (CrosshairMenu(menu) || HudSetting(menu, item) || LiveSetting(item))
+             continue;
+ 
+         switch (((menuCommon_t *)item)->type) {
+diff --git a/src/client/ui/q2pro.menu b/src/client/ui/q2pro.menu
+index ef1dd97..dc33ce8 100644
+--- a/src/client/ui/q2pro.menu
++++ b/src/client/ui/q2pro.menu
+@@ -150,33 +150,33 @@ end
+ begin crosshair
+     background #00000070
+     title "Crosshair Setup"
+-    values "crosshair type" crosshair none cross dot angle "circle dot" "small cross" pinpoint ring "gap cross" "rail cross" "ring cross" "x-cross" brackets "target ring" "split ring" "chevron x" "claw brackets" "small dot" "halo dot"
++    values "crosshair type" crosshair none cross dot angle "circle dot" "small cross" pinpoint ring "gap cross" "rail cross" "ring cross" "x-cross" brackets "target ring" "split ring" "chevron x" "claw brackets" "small dot" "halo dot" "ring dot" "disc dot" "short cross" "long cross" "solid plus" "square dot" "diag x" "arc dot" "arc plus"
+     toggle "per-weapon crosshairs" ch_weapon
+     action --align "per-weapon setup..." pushmenu crosshair_weapons
+-    pairs "crosshair scale" ch_scale 0.5x 0.5 0.75x 0.75 1x 1 1.5x 1.5 2x 2
++    range "crosshair scale" ch_scale 0.1 2.5 0.05
+     values "hit markers" cl_hit_markers off visual "visual + sound"
+     pairs "hit marker time" scr_hit_marker_time off 0 100ms 100 200ms 200 300ms 300
+     toggle "color by health" ch_health
+     range "red channel" ch_red 0 1
+     range "green channel" ch_green 0 1
+     range "blue channel" ch_blue 0 1
+-    range "alpha channel" ch_alpha 0 1
++    range "opacity" ch_alpha 0.1 1 0.05
+ end
+ 
+ begin crosshair_weapons
+     background #00000070
+     title "Per-weapon Crosshairs"
+-    pairs "blaster" ch_blaster inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "shotgun" ch_shotgun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "super shotgun" ch_ssg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "machinegun" ch_machinegun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "chaingun" ch_chaingun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "hand grenades" ch_grenades inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "grenade launcher" ch_gl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "rocket launcher" ch_rl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "hyperblaster" ch_hb inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "railgun" ch_rail inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
+-    pairs "BFG10K" ch_bfg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18
++    pairs "blaster" ch_blaster inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "shotgun" ch_shotgun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "super shotgun" ch_ssg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "machinegun" ch_machinegun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "chaingun" ch_chaingun inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "hand grenades" ch_grenades inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "grenade launcher" ch_gl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "rocket launcher" ch_rl inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "hyperblaster" ch_hb inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "railgun" ch_rail inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
++    pairs "BFG10K" ch_bfg inherit -1 none 0 cross 1 dot 2 angle 3 "circle dot" 4 "small cross" 5 pinpoint 6 ring 7 "gap cross" 8 "rail cross" 9 "ring cross" 10 "x-cross" 11 brackets 12 "target ring" 13 "split ring" 14 "chevron x" 15 "claw brackets" 16 "small dot" 17 "halo dot" 18 "ring dot" 19 "disc dot" 20 "short cross" 21 "long cross" 22 "solid plus" 23 "square dot" 24 "diag x" 25 "arc dot" 26 "arc plus" 27
+ end
+ 
+ begin gunmodel
+diff --git a/src/refresh/draw.c b/src/refresh/draw.c
+index 8e24d54..a66fc16 100644
+--- a/src/refresh/draw.c
++++ b/src/refresh/draw.c
+@@ -320,6 +320,13 @@ void R_DrawStretchPic(int x, int y, int w, int h, qhandle_t pic)
+                   draw.colors[0].u32, image);
+ }
+ 
++void R_DrawExactPic(int x, int y, int w, int h, qhandle_t pic)
++{
++    GL_Flush2D();
++    IMG_Rasterize(IMG_ForHandle(pic), w, h);
++    R_DrawStretchPic(x, y, w, h, pic);
++}
++
+ void R_DrawKeepAspectPic(int x, int y, int w, int h, qhandle_t pic)
+ {
+     const image_t *image = IMG_ForHandle(pic);
+diff --git a/src/refresh/images.c b/src/refresh/images.c
+index 047fa7a..fb4fee1 100644
+--- a/src/refresh/images.c
++++ b/src/refresh/images.c
+@@ -32,6 +32,7 @@ with this program; if not, write to the Free Software Foundation, Inc.,
+ #include "format/pcx.h"
+ #include "format/wal.h"
+ #include "images.h"
++#include "svg.h"
+ 
+ #if USE_PNG
+ #define PNG_SKIP_SETJMP_CHECK
+@@ -1437,6 +1438,35 @@ static void IMG_ScreenShotPNG_f(void)
+ }
+ #endif
+ 
++#if USE_SVG
++
++static int load_svg(const byte *rawdata, size_t rawlen, int width, int height,
++                    image_t *image, byte **pic)
++{
++    svgimage_t svg;
++    const char *error = SVG_Rasterize(rawdata, rawlen, width, height, &svg);
++
++    if (error) {
++        Com_SetLastError(error);
++        return Q_ERR_INVALID_FORMAT;
++    }
++
++    image->width = svg.width;
++    image->height = svg.height;
++    image->upload_width = svg.raster_width;
++    image->upload_height = svg.raster_height;
++    image->flags |= IF_VECTOR;
++    *pic = svg.pixels;
++    return Q_ERR_SUCCESS;
++}
++
++IMG_LOAD(SVG)
++{
++    return load_svg(rawdata, rawlen, 0, 0, image, pic);
++}
++
++#endif // USE_SVG
++
+ /*
+ =========================================================
+ 
+@@ -1467,11 +1497,14 @@ static const struct {
+     { "jpg", IMG_LoadJPG },
+ #endif
+ #if USE_PNG
+-    { "png", IMG_LoadPNG }
++    { "png", IMG_LoadPNG },
++#endif
++#if USE_SVG
++    { "svg", IMG_LoadSVG },
+ #endif
+ };
+ 
+-#if USE_PNG || USE_JPG || USE_TGA
++#if USE_PNG || USE_JPG || USE_TGA || USE_SVG
+ static imageformat_t    img_search[IM_MAX];
+ static int              img_total;
+ 
+@@ -1656,7 +1689,7 @@ static int try_image_format(imageformat_t fmt, image_t *image, byte **pic)
+     return ret < 0 ? ret : fmt;
+ }
+ 
+-#if USE_PNG || USE_JPG || USE_TGA
++#if USE_PNG || USE_JPG || USE_TGA || USE_SVG
+ 
+ static int try_replace_ext(imageformat_t fmt, image_t *image, byte **pic)
+ {
+@@ -1783,7 +1816,7 @@ static bool need_override_image(imagetype_t type, imageformat_t fmt)
+     return r_texture_overrides->integer & (1 << type);
+ }
+ 
+-#endif // USE_PNG || USE_JPG || USE_TGA
++#endif // USE_PNG || USE_JPG || USE_TGA || USE_SVG
+ 
+ static void print_error(const char *name, imageflags_t flags, int err)
+ {
+@@ -1820,7 +1853,7 @@ static int load_image_data(image_t *image, imageformat_t fmt, bool need_dimensio
+ {
+     int ret;
+ 
+-#if USE_PNG || USE_JPG || USE_TGA
++#if USE_PNG || USE_JPG || USE_TGA || USE_SVG
+     if (fmt == IM_MAX) {
+         // unknown extension, but give it a chance to load anyway
+         ret = try_other_formats(IM_MAX, image, pic);
+@@ -2064,6 +2097,41 @@ image_t *IMG_ForHandle(qhandle_t h)
+     return &r_images[h];
+ }
+ 
++void IMG_Rasterize(image_t *image, int width, int height)
++{
++#if USE_SVG
++    byte *data, *pic = NULL;
++    int ret;
++
++    if (!(image->flags & IF_VECTOR) || width < 1 || height < 1)
++        return;
++
++    float fit = (float)SVG_MAX_SIZE / max(width, height);
++    if (fit < 1) {
++        width = max(1, width * fit);
++        height = max(1, height * fit);
++    }
++    if (image->upload_width == width && image->upload_height == height)
++        return;
++
++    ret = FS_LoadFile(image->name, (void **)&data);
++    if (data) {
++        ret = load_svg(data, ret, width, height, image, &pic);
++        FS_FreeFile(data);
++    }
++    if (ret < 0) {
++        print_error(image->name, image->flags, ret);
++        image->flags &= ~IF_VECTOR;
++        return;
++    }
++
++    IMG_Unload(image);
++    image->flags &= ~IF_TRANSPARENT;
++    IMG_Load(image, pic);
++    Z_Free(pic);
++#endif
++}
++
+ /*
+ ===============
+ R_RegisterImage
+@@ -2241,7 +2309,7 @@ void IMG_Init(void)
+ 
+     Q_assert(!r_numImages);
+ 
+-#if USE_PNG || USE_JPG || USE_TGA
++#if USE_PNG || USE_JPG || USE_TGA || USE_SVG
+     r_override_textures = Cvar_Get("r_override_textures", "1", CVAR_FILES);
+     r_texture_formats = Cvar_Get("r_texture_formats", R_TEXTURE_FORMATS, 0);
+     r_texture_formats->changed = r_texture_formats_changed;
+@@ -2263,7 +2331,7 @@ void IMG_Init(void)
+     r_screenshot_compression = Cvar_Get("gl_screenshot_compression", "6", 0);
+ #endif
+     r_screenshot_template = Cvar_Get("gl_screenshot_template", "quakeXXX", 0);
+-#endif // USE_PNG || USE_JPG || USE_TGA
++#endif // USE_PNG || USE_JPG || USE_TGA || USE_SVG
+ 
+     r_glowmaps = Cvar_Get("r_glowmaps", "1", CVAR_FILES);
+ 
+diff --git a/src/refresh/images.h b/src/refresh/images.h
+index cd2d206..134f9a0 100644
+--- a/src/refresh/images.h
++++ b/src/refresh/images.h
+@@ -51,6 +51,9 @@ typedef enum {
+ #endif
+ #if USE_PNG
+     IM_PNG,
++#endif
++#if USE_SVG
++    IM_SVG,
+ #endif
+     IM_MAX
+ } imageformat_t;
+@@ -91,6 +94,7 @@ void IMG_Shutdown(void);
+ void IMG_GetPalette(void);
+ 
+ image_t *IMG_ForHandle(qhandle_t h);
++void IMG_Rasterize(image_t *image, int width, int height);
+ 
+ void IMG_Unload(image_t *image);
+ void IMG_Load(image_t *image, byte *pic);
+diff --git a/src/refresh/svg.c b/src/refresh/svg.c
+new file mode 100644
+index 0000000..c078a45
+--- /dev/null
++++ b/src/refresh/svg.c
+@@ -0,0 +1,1131 @@
++/*
++Copyright (C) 2026 QL on Mac contributors
++
++This program is free software; you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation; either version 2 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++GNU General Public License for more details.
++*/
++
++#include "shared/shared.h"
++#include "images.h"
++#include "svg.h"
++
++#define SVG_MAX_DEPTH   32
++#define SVG_MAX_ATTRS   64
++#define SVG_MAX_POINTS  16384
++#define SVG_MAX_EDGES   32768
++#define SVG_MAX_WORK    (1 << 25)
++#define SVG_MAX_NUMBER  1e6
++#define SVG_MAX_MATRIX  1e9
++#define SVG_SAMPLES     16
++#define SVG_SPACE       " \t\r\n"
++#define SVG_PI          3.14159265358979323846
++
++typedef struct { double x, y; } point_t;
++typedef struct { double a, b, c, d, e, f; } matrix_t;
++
++typedef enum { CAP_BUTT, CAP_ROUND, CAP_SQUARE } cap_t;
++typedef enum { JOIN_MITER, JOIN_ROUND, JOIN_BEVEL } join_t;
++
++typedef struct {
++    const char  *tag;
++    matrix_t    ctm;
++    int         fill, stroke;
++    double      opacity, fill_opacity, stroke_opacity;
++    double      stroke_width, miter_limit;
++    cap_t       cap;
++    join_t      join;
++    bool        evenodd, hidden;
++} style_t;
++
++typedef struct { int first, count; bool closed; } subpath_t;
++typedef struct { double x, y, slope; int first, last, winding; } edge_t;
++typedef struct { double x; int winding; } crossing_t;
++
++typedef struct {
++    const char  *error;
++    char        *cursor, *tag;
++    bool        closing, empty;
++    int         work, width, height;
++    int         num_attrs, num_points, num_subpaths, num_edges;
++    struct { const char *name; char *value; } attrs[SVG_MAX_ATTRS];
++    style_t     stack[SVG_MAX_DEPTH];
++    float       cover[SVG_MAX_SIZE + 2];
++    float       *canvas;
++    point_t     points[SVG_MAX_POINTS];
++    subpath_t   subpaths[SVG_MAX_POINTS];
++    edge_t      edges[SVG_MAX_EDGES];
++    int         active[SVG_MAX_EDGES];
++    crossing_t  crossings[SVG_MAX_EDGES];
++    char        text[];
++} svg_t;
++
++static void fail(svg_t *s, const char *error)
++{
++    if (!s->error)
++        s->error = error;
++}
++
++static bool charge(svg_t *s, int work)
++{
++    s->work -= work;
++    if (s->work < 0)
++        fail(s, "SVG is too complex");
++    return !s->error;
++}
++
++static bool parse_number(const char **text, double *out)
++{
++    const char *p = *text;
++    double sign = 1, value = 0, place = 1;
++    bool digits = false;
++
++    if (*p == '-' || *p == '+')
++        sign = *p++ == '-' ? -1 : 1;
++    for (; Q_isdigit(*p); p++, digits = true)
++        value = min(value * 10 + (*p - '0'), 1e30);
++    if (*p == '.') {
++        for (p++; Q_isdigit(*p); p++, digits = true) {
++            place *= 0.1;
++            value += (*p - '0') * place;
++        }
++    }
++    if (!digits)
++        return false;
++    if (*p == 'e' || *p == 'E') {
++        const char *e = p + 1;
++        bool negative = *e == '-';
++        if (*e == '-' || *e == '+')
++            e++;
++        if (Q_isdigit(*e)) {
++            int exponent = 0;
++            for (; Q_isdigit(*e); e++)
++                exponent = min(exponent * 10 + (*e - '0'), 99);
++            value *= pow(10, negative ? -exponent : exponent);
++            p = e;
++        }
++    }
++    if (value > SVG_MAX_NUMBER)
++        return false;
++
++    *out = value * sign;
++    *text = p;
++    return true;
++}
++
++static const char *skip_separators(const char *p)
++{
++    return p + strspn(p, SVG_SPACE ",");
++}
++
++static int parse_numbers(const char **text, double *out, int count)
++{
++    int i;
++    for (i = 0; i < count; i++) {
++        const char *p = skip_separators(*text);
++        if (!parse_number(&p, &out[i]))
++            break;
++        *text = p;
++    }
++    return i;
++}
++
++static const char *find_attr(const svg_t *s, const char *name)
++{
++    for (int i = 0; i < s->num_attrs; i++)
++        if (!strcmp(s->attrs[i].name, name))
++            return s->attrs[i].value;
++    return NULL;
++}
++
++static double get_length(svg_t *s, const char *name, double fallback)
++{
++    const char *p = find_attr(s, name);
++    double value;
++
++    if (!p)
++        return fallback;
++    p += strspn(p, SVG_SPACE);
++    if (!parse_number(&p, &value)) {
++        fail(s, "Invalid number in SVG");
++        return fallback;
++    }
++    while (Q_isalpha(*p))
++        p++;
++    if (p[strspn(p, SVG_SPACE)])
++        fail(s, "Invalid length in SVG");
++    return value;
++}
++
++static double get_size(svg_t *s, const char *name)
++{
++    double value = get_length(s, name, 0);
++    if (value < 0)
++        fail(s, "Negative size in SVG");
++    return value;
++}
++
++static matrix_t multiply(svg_t *s, matrix_t m, matrix_t n)
++{
++    matrix_t r = {
++        m.a * n.a + m.c * n.b, m.b * n.a + m.d * n.b,
++        m.a * n.c + m.c * n.d, m.b * n.c + m.d * n.d,
++        m.a * n.e + m.c * n.f + m.e, m.b * n.e + m.d * n.f + m.f
++    };
++    const double v[6] = { r.a, r.b, r.c, r.d, r.e, r.f };
++    for (int i = 0; i < 6; i++) {
++        if (!(fabs(v[i]) <= SVG_MAX_MATRIX)) {
++            fail(s, "SVG transform is out of range");
++            return m;
++        }
++    }
++    return r;
++}
++
++static matrix_t parse_transform(svg_t *s, const char *p, matrix_t m)
++{
++    static const struct { const char *name; byte least, most; } types[] = {
++        { "matrix", 6, 6 }, { "translate", 1, 2 }, { "scale", 1, 2 },
++        { "rotate", 1, 3 }, { "skewX", 1, 1 }, { "skewY", 1, 1 },
++    };
++
++    while (*(p = skip_separators(p)) && !s->error) {
++        size_t len = strcspn(p, SVG_SPACE "(");
++        double v[6] = { 0 };
++        int type, count;
++
++        for (type = 0; type < q_countof(types); type++)
++            if (strlen(types[type].name) == len && !strncmp(p, types[type].name, len))
++                break;
++        p += len;
++        p += strspn(p, SVG_SPACE);
++        if (type == q_countof(types) || *p++ != '(')
++            goto invalid;
++        count = parse_numbers(&p, v, types[type].most);
++        p += strspn(p, SVG_SPACE);
++        if (count < types[type].least || (type == 3 && count == 2) || *p++ != ')')
++            goto invalid;
++
++        double angle = v[0] * (SVG_PI / 180);
++        switch (type) {
++        case 0:
++            m = multiply(s, m, (matrix_t){ v[0], v[1], v[2], v[3], v[4], v[5] });
++            break;
++        case 1:
++            m = multiply(s, m, (matrix_t){ 1, 0, 0, 1, v[0], v[1] });
++            break;
++        case 2:
++            m = multiply(s, m, (matrix_t){ v[0], 0, 0, count > 1 ? v[1] : v[0], 0, 0 });
++            break;
++        case 3:
++            m = multiply(s, m, (matrix_t){ 1, 0, 0, 1, v[1], v[2] });
++            m = multiply(s, m, (matrix_t){ cos(angle), sin(angle), -sin(angle), cos(angle), 0, 0 });
++            m = multiply(s, m, (matrix_t){ 1, 0, 0, 1, -v[1], -v[2] });
++            break;
++        case 4:
++            m = multiply(s, m, (matrix_t){ 1, 0, tan(angle), 1, 0, 0 });
++            break;
++        case 5:
++            m = multiply(s, m, (matrix_t){ 1, tan(angle), 0, 1, 0, 0 });
++            break;
++        }
++    }
++    return m;
++
++invalid:
++    fail(s, "Invalid transform in SVG");
++    return m;
++}
++
++static void parse_color(svg_t *s, const char *p, int *color)
++{
++    static const struct { const char *name; int color; } names[] = {
++        { "none", -1 }, { "transparent", -1 }, { "currentColor", 0 },
++        { "black", 0 }, { "white", 0xffffff }, { "red", 0xff0000 },
++        { "lime", 0x00ff00 }, { "green", 0x008000 }, { "blue", 0x0000ff },
++        { "yellow", 0xffff00 }, { "cyan", 0x00ffff }, { "magenta", 0xff00ff },
++        { "orange", 0xffa500 }, { "gray", 0x808080 }, { "grey", 0x808080 },
++    };
++    double v[3];
++
++    if (*p == '#') {
++        size_t len = strspn(++p, "0123456789abcdefABCDEF");
++        if (p[len] || (len != 3 && len != 6)) {
++            fail(s, "Invalid color in SVG");
++            return;
++        }
++        int value = strtoul(p, NULL, 16);
++        if (len == 3)
++            value = ((value & 0xf00) << 8 | (value & 0xf0) << 4 | (value & 0xf)) * 0x11;
++        *color = value;
++        return;
++    }
++    if (!strncmp(p, "rgb(", 4)) {
++        p += 4;
++        if (parse_numbers(&p, v, 3) != 3 || p[strspn(p, SVG_SPACE)] != ')') {
++            fail(s, "Invalid color in SVG");
++            return;
++        }
++        *color = (int)Q_clipf(v[0], 0, 255) << 16 | (int)Q_clipf(v[1], 0, 255) << 8 | (int)Q_clipf(v[2], 0, 255);
++        return;
++    }
++    if (!strncmp(p, "url(", 4)) {
++        *color = -1;
++        return;
++    }
++    for (int i = 0; i < q_countof(names); i++) {
++        if (!Q_stricmp(p, names[i].name)) {
++            *color = names[i].color;
++            return;
++        }
++    }
++}
++
++static double parse_factor(svg_t *s, const char *p, double limit)
++{
++    double value;
++    if (!parse_number(&p, &value)) {
++        fail(s, "Invalid number in SVG");
++        return 0;
++    }
++    if (*p == '%')
++        value /= 100;
++    return Q_clipf(value, 0, limit);
++}
++
++static void set_property(svg_t *s, style_t *style, const char *name, const char *value)
++{
++    value += strspn(value, SVG_SPACE);
++    if (!strcmp(name, "fill"))
++        parse_color(s, value, &style->fill);
++    else if (!strcmp(name, "stroke"))
++        parse_color(s, value, &style->stroke);
++    else if (!strcmp(name, "opacity"))
++        style->opacity *= parse_factor(s, value, 1);
++    else if (!strcmp(name, "fill-opacity"))
++        style->fill_opacity = parse_factor(s, value, 1);
++    else if (!strcmp(name, "stroke-opacity"))
++        style->stroke_opacity = parse_factor(s, value, 1);
++    else if (!strcmp(name, "stroke-width"))
++        style->stroke_width = parse_factor(s, value, SVG_MAX_NUMBER);
++    else if (!strcmp(name, "stroke-miterlimit"))
++        style->miter_limit = parse_factor(s, value, SVG_MAX_NUMBER);
++    else if (!strcmp(name, "stroke-linecap"))
++        style->cap = !strcmp(value, "round") ? CAP_ROUND : !strcmp(value, "square") ? CAP_SQUARE : CAP_BUTT;
++    else if (!strcmp(name, "stroke-linejoin"))
++        style->join = !strcmp(value, "round") ? JOIN_ROUND : !strcmp(value, "bevel") ? JOIN_BEVEL : JOIN_MITER;
++    else if (!strcmp(name, "fill-rule"))
++        style->evenodd = !strcmp(value, "evenodd");
++    else if (!strcmp(name, "transform"))
++        style->ctm = parse_transform(s, value, style->ctm);
++}
++
++static void apply_style(svg_t *s, style_t *style)
++{
++    for (int i = 0; i < s->num_attrs && !s->error; i++)
++        set_property(s, style, s->attrs[i].name, s->attrs[i].value);
++
++    char *p = (char *)find_attr(s, "style");
++    while (p && *p && !s->error) {
++        char *name = p + strspn(p, SVG_SPACE ";");
++        char *end = name + strcspn(name, ";");
++        char *colon = name + strcspn(name, ":;");
++        p = *end ? end + 1 : end;
++        *end = 0;
++        if (colon < end) {
++            *colon = 0;
++            name[strcspn(name, SVG_SPACE)] = 0;
++            for (; end > colon + 1 && strchr(SVG_SPACE, end[-1]); end--)
++                end[-1] = 0;
++            set_property(s, style, name, colon + 1);
++        }
++    }
++}
++
++static bool next_tag(svg_t *s)
++{
++    char *p = s->cursor;
++
++    while ((p = strchr(p, '<'))) {
++        if (!strncmp(p, "<!--", 4))
++            p = strstr(p + 4, "-->");
++        else if (!strncmp(p, "<![CDATA[", 9))
++            p = strstr(p + 9, "]]>");
++        else if (p[1] == '?')
++            p = strstr(p + 2, "?>");
++        else if (p[1] == '!')
++            p = p[strcspn(p, "[>")] == '>' ? strchr(p, '>') : NULL;
++        else
++            break;
++        if (!p)
++            goto malformed;
++    }
++    if (!p)
++        return false;
++
++    s->closing = *++p == '/';
++    p += s->closing;
++    s->tag = p;
++    p += strcspn(p, SVG_SPACE "/>");
++    if (p == s->tag)
++        goto malformed;
++
++    char *tail = p;
++    s->num_attrs = 0;
++    s->empty = false;
++    while (1) {
++        p += strspn(p, SVG_SPACE);
++        if (*p == '>')
++            break;
++        if (*p == '/' && p[1] == '>') {
++            s->empty = true;
++            p++;
++            break;
++        }
++
++        char *name = p;
++        p += strcspn(p, SVG_SPACE "=/><\"'");
++        char *end = p;
++        p += strspn(p, SVG_SPACE);
++        if (end == name || *p != '=' || s->num_attrs == SVG_MAX_ATTRS)
++            goto malformed;
++        p++;
++        p += strspn(p, SVG_SPACE);
++        if (*p != '"' && *p != '\'')
++            goto malformed;
++        char *value = p + 1;
++        p = strchr(value, *p);
++        if (!p)
++            goto malformed;
++        *end = *p++ = 0;
++        s->attrs[s->num_attrs].name = name;
++        s->attrs[s->num_attrs++].value = value;
++    }
++    *tail = 0;
++    s->cursor = p + 1;
++    return true;
++
++malformed:
++    fail(s, "Malformed SVG markup");
++    return false;
++}
++
++static int compare_edges(const void *a, const void *b)
++{
++    return ((const edge_t *)a)->first - ((const edge_t *)b)->first;
++}
++
++static int compare_crossings(const void *a, const void *b)
++{
++    double x = ((const crossing_t *)a)->x, y = ((const crossing_t *)b)->x;
++    return (x > y) - (x < y);
++}
++
++static void cover_from(svg_t *s, double x, float sign)
++{
++    int i = x;
++    float part = x - i;
++    s->cover[i] += sign * (1 - part);
++    s->cover[i + 1] += sign * part;
++}
++
++static void blend_row(svg_t *s, int y, int left, int right, int color, float alpha)
++{
++    float *dst = s->canvas + ((size_t)y * s->width + left) * 4;
++    float rgb[3] = { (color >> 16) / 255.0f, (color >> 8 & 255) / 255.0f, (color & 255) / 255.0f };
++    float cover = 0;
++
++    for (int x = left; x < right; x++, dst += 4) {
++        cover += s->cover[x];
++        float a = min(cover * (1.0f / SVG_SAMPLES), 1) * alpha;
++        if (a < 1.0f / 1024)
++            continue;
++        for (int i = 0; i < 3; i++)
++            dst[i] = rgb[i] * a + dst[i] * (1 - a);
++        dst[3] = a + dst[3] * (1 - a);
++    }
++}
++
++static void fill_edges(svg_t *s, int color, double alpha, bool evenodd)
++{
++    int num_active = 0, next = 0;
++
++    if (s->error || !s->num_edges)
++        return;
++    qsort(s->edges, s->num_edges, sizeof(s->edges[0]), compare_edges);
++
++    for (int y = s->edges[0].first / SVG_SAMPLES; y < s->height; y++) {
++        double left = s->width, right = 0;
++
++        if (!num_active && next == s->num_edges)
++            break;
++        for (int sample = y * SVG_SAMPLES; sample < (y + 1) * SVG_SAMPLES; sample++) {
++            int count = 0;
++
++            while (next < s->num_edges && s->edges[next].first == sample)
++                s->active[num_active++] = next++;
++            for (int i = 0; i < num_active; i++) {
++                const edge_t *e = &s->edges[s->active[i]];
++                if (e->last < sample)
++                    continue;
++                s->active[count] = s->active[i];
++                double x = e->x + (sample + 0.5 - e->y) * e->slope;
++                s->crossings[count].x = x < 0 ? 0 : x > s->width ? s->width : x;
++                s->crossings[count++].winding = e->winding;
++            }
++            num_active = count;
++            if (!charge(s, count * 8))
++                return;
++            qsort(s->crossings, count, sizeof(s->crossings[0]), compare_crossings);
++
++            int winding = 0;
++            for (int i = 0; i < count; i++) {
++                bool inside = evenodd ? winding & 1 : winding;
++                winding += s->crossings[i].winding;
++                bool enters = evenodd ? winding & 1 : winding;
++                if (inside == enters)
++                    continue;
++                double x = s->crossings[i].x;
++                cover_from(s, x, enters ? 1 : -1);
++                left = min(left, x);
++                right = max(right, x);
++            }
++        }
++        if (right > left) {
++            int first = left, last = ceil(right);
++            if (!charge(s, last - first))
++                return;
++            blend_row(s, y, first, last, color, alpha);
++        }
++        memset(s->cover, 0, (s->width + 2) * sizeof(s->cover[0]));
++    }
++}
++
++static point_t transform_point(const matrix_t *m, point_t p)
++{
++    return (point_t){
++        m->a * p.x + m->c * p.y + m->e,
++        (m->b * p.x + m->d * p.y + m->f) * SVG_SAMPLES
++    };
++}
++
++static void add_edge(svg_t *s, point_t p, point_t q)
++{
++    int winding = 1;
++
++    if (!charge(s, 8))
++        return;
++    if (p.y > q.y) {
++        point_t t = p;
++        p = q;
++        q = t;
++        winding = -1;
++    }
++
++    double bottom = s->height * SVG_SAMPLES;
++    double first = max(ceil(p.y - 0.5), 0);
++    double last = min(ceil(q.y - 0.5), bottom);
++    if (first >= last)
++        return;
++    if (s->num_edges == SVG_MAX_EDGES) {
++        fail(s, "SVG is too complex");
++        return;
++    }
++    s->edges[s->num_edges++] = (edge_t){
++        .x = p.x, .y = p.y, .slope = (q.x - p.x) / (q.y - p.y),
++        .first = first, .last = last - 1, .winding = winding
++    };
++}
++
++static void add_piece(svg_t *s, const matrix_t *m, const point_t *points, int count)
++{
++    point_t p[4];
++    double area = 0;
++
++    for (int i = 0; i < count; i++)
++        p[i] = transform_point(m, points[i]);
++    for (int i = 1; i < count - 1; i++)
++        area += (p[i].x - p[0].x) * (p[i + 1].y - p[0].y) - (p[i + 1].x - p[0].x) * (p[i].y - p[0].y);
++    for (int i = 0; i < count; i++) {
++        int j = (i + 1) % count;
++        if (area > 0)
++            add_edge(s, p[i], p[j]);
++        else if (area < 0)
++            add_edge(s, p[j], p[i]);
++    }
++}
++
++static double matrix_scale(const matrix_t *m)
++{
++    return max(hypot(m->a, m->b), hypot(m->c, m->d));
++}
++
++static int arc_steps(double radius, double sweep)
++{
++    return Q_clipf(ceil(fabs(sweep) * sqrt(radius * 2.5)), 1, 512);
++}
++
++static void stroke_fan(svg_t *s, const style_t *style, point_t center, double start, double sweep)
++{
++    double radius = style->stroke_width * 0.5;
++    int steps = max(arc_steps(radius * matrix_scale(&style->ctm), sweep), ceil(fabs(sweep)));
++    point_t p[3] = { center, { center.x + radius * cos(start), center.y + radius * sin(start) } };
++
++    for (int i = 1; i <= steps && !s->error; i++) {
++        double angle = start + sweep * i / steps;
++        p[2] = (point_t){ center.x + radius * cos(angle), center.y + radius * sin(angle) };
++        add_piece(s, &style->ctm, p, 3);
++        p[1] = p[2];
++    }
++}
++
++static void stroke_cap(svg_t *s, const style_t *style, point_t p, point_t out)
++{
++    double r = style->stroke_width * 0.5;
++
++    if (style->cap == CAP_ROUND) {
++        stroke_fan(s, style, p, atan2(out.y, out.x) - SVG_PI / 2, SVG_PI);
++    } else if (style->cap == CAP_SQUARE) {
++        point_t n = { -out.y * r, out.x * r };
++        point_t quad[4] = {
++            { p.x + n.x, p.y + n.y }, { p.x + n.x + out.x * r, p.y + n.y + out.y * r },
++            { p.x - n.x + out.x * r, p.y - n.y + out.y * r }, { p.x - n.x, p.y - n.y }
++        };
++        add_piece(s, &style->ctm, quad, 4);
++    }
++}
++
++static void stroke_join(svg_t *s, const style_t *style, point_t p, point_t in, point_t out)
++{
++    double cross = in.x * out.y - in.y * out.x;
++    double dot = in.x * out.x + in.y * out.y;
++    double r = style->stroke_width * (cross > 0 ? -0.5 : 0.5);
++    point_t n0 = { -in.y * r, in.x * r }, n1 = { -out.y * r, out.x * r };
++
++    if (dot > 1 - 1e-12)
++        return;
++    if (style->join == JOIN_ROUND) {
++        stroke_fan(s, style, p, atan2(n0.y, n0.x), atan2(cross, dot));
++        return;
++    }
++
++    point_t piece[4] = { p, { p.x + n0.x, p.y + n0.y }, { p.x + n1.x, p.y + n1.y } };
++    int count = 3;
++    if (style->join == JOIN_MITER && 2 <= style->miter_limit * style->miter_limit * (1 + dot)) {
++        piece[3] = piece[2];
++        piece[2] = (point_t){ p.x + (n0.x + n1.x) / (1 + dot), p.y + (n0.y + n1.y) / (1 + dot) };
++        count = 4;
++    }
++    add_piece(s, &style->ctm, piece, count);
++}
++
++static bool get_direction(point_t p, point_t q, point_t *dir)
++{
++    double len = hypot(q.x - p.x, q.y - p.y);
++    if (len < 1e-9)
++        return false;
++    *dir = (point_t){ (q.x - p.x) / len, (q.y - p.y) / len };
++    return true;
++}
++
++static void stroke_subpath(svg_t *s, const style_t *style, const subpath_t *sub)
++{
++    const point_t *points = s->points + sub->first;
++    double r = style->stroke_width * 0.5;
++    int total = sub->closed ? sub->count + 1 : sub->count;
++    point_t p = points[0], dir, first, prev;
++    bool any = false;
++
++    for (int i = 1; i < total && !s->error; i++) {
++        point_t q = points[i % sub->count];
++        if (!get_direction(p, q, &dir))
++            continue;
++        if (any)
++            stroke_join(s, style, p, prev, dir);
++        else
++            first = dir;
++        any = true;
++
++        point_t n = { -dir.y * r, dir.x * r };
++        point_t quad[4] = {
++            { p.x + n.x, p.y + n.y }, { q.x + n.x, q.y + n.y },
++            { q.x - n.x, q.y - n.y }, { p.x - n.x, p.y - n.y }
++        };
++        add_piece(s, &style->ctm, quad, 4);
++        prev = dir;
++        p = q;
++    }
++
++    if (!any) {
++        stroke_cap(s, style, p, (point_t){ 1, 0 });
++        stroke_cap(s, style, p, (point_t){ -1, 0 });
++    } else if (sub->closed) {
++        stroke_join(s, style, points[0], prev, first);
++    } else {
++        stroke_cap(s, style, points[0], (point_t){ -first.x, -first.y });
++        stroke_cap(s, style, p, prev);
++    }
++}
++
++static void paint_path(svg_t *s, const style_t *style)
++{
++    double fill_alpha = style->opacity * style->fill_opacity;
++    double stroke_alpha = style->opacity * style->stroke_opacity;
++
++    if (style->fill >= 0 && fill_alpha > 0) {
++        s->num_edges = 0;
++        for (int i = 0; i < s->num_subpaths && !s->error; i++) {
++            const subpath_t *sub = &s->subpaths[i];
++            const point_t *points = s->points + sub->first;
++            point_t p = transform_point(&style->ctm, points[sub->count - 1]);
++            for (int j = 0; j < sub->count && !s->error; j++) {
++                point_t q = transform_point(&style->ctm, points[j]);
++                add_edge(s, p, q);
++                p = q;
++            }
++        }
++        fill_edges(s, style->fill, fill_alpha, style->evenodd);
++    }
++
++    if (style->stroke >= 0 && stroke_alpha > 0 && style->stroke_width > 0) {
++        s->num_edges = 0;
++        for (int i = 0; i < s->num_subpaths && !s->error; i++)
++            stroke_subpath(s, style, &s->subpaths[i]);
++        fill_edges(s, style->stroke, stroke_alpha, false);
++    }
++}
++
++static void add_point(svg_t *s, double x, double y)
++{
++    if (s->num_points == SVG_MAX_POINTS) {
++        fail(s, "SVG is too complex");
++        return;
++    }
++    s->points[s->num_points++] = (point_t){ x, y };
++    s->subpaths[s->num_subpaths - 1].count++;
++}
++
++static void begin_subpath(svg_t *s, double x, double y)
++{
++    if (s->num_points == SVG_MAX_POINTS) {
++        fail(s, "SVG is too complex");
++        return;
++    }
++    s->subpaths[s->num_subpaths++] = (subpath_t){ .first = s->num_points };
++    add_point(s, x, y);
++}
++
++static void close_subpath(svg_t *s)
++{
++    if (!s->error)
++        s->subpaths[s->num_subpaths - 1].closed = true;
++}
++
++static void add_arc(svg_t *s, double scale, point_t c, double rx, double ry, double phi, double start, double sweep)
++{
++    int steps = max(arc_steps(max(rx, ry) * scale, sweep), ceil(fabs(sweep) * 2));
++
++    for (int i = 1; i <= steps && !s->error; i++) {
++        double angle = start + sweep * i / steps;
++        double x = rx * cos(angle), y = ry * sin(angle);
++        add_point(s, c.x + x * cos(phi) - y * sin(phi), c.y + x * sin(phi) + y * cos(phi));
++    }
++}
++
++static void add_ellipse(svg_t *s, double scale, double cx, double cy, double rx, double ry)
++{
++    if (s->error || !rx || !ry)
++        return;
++    begin_subpath(s, cx + rx, cy);
++    for (int i = 0; i < 4 && !s->error; i++)
++        add_arc(s, scale, (point_t){ cx, cy }, rx, ry, 0, i * SVG_PI / 2, SVG_PI / 2);
++    close_subpath(s);
++}
++
++static void add_rect(svg_t *s, double scale)
++{
++    double x = get_length(s, "x", 0), y = get_length(s, "y", 0);
++    double w = get_size(s, "width"), h = get_size(s, "height");
++    double rx = get_size(s, "rx"), ry = get_size(s, "ry");
++
++    if (!find_attr(s, "rx"))
++        rx = ry;
++    if (!find_attr(s, "ry"))
++        ry = rx;
++    rx = min(rx, w * 0.5);
++    ry = min(ry, h * 0.5);
++    if (s->error || !w || !h)
++        return;
++
++    if (rx && ry) {
++        begin_subpath(s, x + w, y + h - ry);
++        add_arc(s, scale, (point_t){ x + w - rx, y + h - ry }, rx, ry, 0, 0, SVG_PI / 2);
++        add_point(s, x + rx, y + h);
++        add_arc(s, scale, (point_t){ x + rx, y + h - ry }, rx, ry, 0, SVG_PI / 2, SVG_PI / 2);
++        add_point(s, x, y + ry);
++        add_arc(s, scale, (point_t){ x + rx, y + ry }, rx, ry, 0, SVG_PI, SVG_PI / 2);
++        add_point(s, x + w - rx, y);
++        add_arc(s, scale, (point_t){ x + w - rx, y + ry }, rx, ry, 0, SVG_PI * 1.5, SVG_PI / 2);
++    } else {
++        begin_subpath(s, x, y);
++        add_point(s, x + w, y);
++        add_point(s, x + w, y + h);
++        add_point(s, x, y + h);
++    }
++    close_subpath(s);
++}
++
++static void add_polygon(svg_t *s, bool closed)
++{
++    const char *p = find_attr(s, "points");
++    double v[2];
++
++    if (!p)
++        return;
++    while (*(p = skip_separators(p)) && !s->error) {
++        if (parse_numbers(&p, v, 2) != 2)
++            fail(s, "Invalid points in SVG");
++        else if (s->num_points)
++            add_point(s, v[0], v[1]);
++        else
++            begin_subpath(s, v[0], v[1]);
++    }
++    if (closed && s->num_points)
++        close_subpath(s);
++}
++
++static void add_cubic(svg_t *s, double scale, point_t a, point_t b, point_t c, point_t d)
++{
++    double bend = max(hypot(a.x - 2 * b.x + c.x, a.y - 2 * b.y + c.y),
++                      hypot(b.x - 2 * c.x + d.x, b.y - 2 * c.y + d.y));
++    int steps = Q_clipf(ceil(sqrt(bend * scale * 15)), 1, 256);
++
++    for (int i = 1; i <= steps && !s->error; i++) {
++        double t = (double)i / steps, u = 1 - t;
++        double wa = u * u * u, wb = 3 * u * u * t, wc = 3 * u * t * t, wd = t * t * t;
++        add_point(s, wa * a.x + wb * b.x + wc * c.x + wd * d.x, wa * a.y + wb * b.y + wc * c.y + wd * d.y);
++    }
++}
++
++static void add_quadratic(svg_t *s, double scale, point_t a, point_t b, point_t c)
++{
++    point_t p = { a.x + (b.x - a.x) * 2 / 3, a.y + (b.y - a.y) * 2 / 3 };
++    point_t q = { c.x + (b.x - c.x) * 2 / 3, c.y + (b.y - c.y) * 2 / 3 };
++    add_cubic(s, scale, a, p, q, c);
++}
++
++static void add_path_arc(svg_t *s, double scale, point_t from, const double *v, point_t to)
++{
++    double rx = fabs(v[0]), ry = fabs(v[1]), phi = v[2] * (SVG_PI / 180);
++    double dx = (from.x - to.x) * 0.5, dy = (from.y - to.y) * 0.5;
++
++    if (rx < 1e-9 || ry < 1e-9 || hypot(dx, dy) < 1e-9) {
++        add_point(s, to.x, to.y);
++        return;
++    }
++
++    double x = (cos(phi) * dx + sin(phi) * dy) / rx, y = (-sin(phi) * dx + cos(phi) * dy) / ry;
++    double len = x * x + y * y;
++    double grow = max(sqrt(len), 1);
++    rx *= grow;
++    ry *= grow;
++    x /= grow;
++    y /= grow;
++    len = min(len, 1);
++    double k = sqrt((1 - len) / len) * (v[3] == v[4] ? -1 : 1);
++    double cx = k * y, cy = -k * x;
++    double start = atan2(y - cy, x - cx);
++    double sweep = atan2(-y - cy, -x - cx) - start;
++    if (v[4] && sweep < 0)
++        sweep += SVG_PI * 2;
++    else if (!v[4] && sweep > 0)
++        sweep -= SVG_PI * 2;
++
++    point_t center = {
++        cos(phi) * cx * rx - sin(phi) * cy * ry + (from.x + to.x) * 0.5,
++        sin(phi) * cx * rx + cos(phi) * cy * ry + (from.y + to.y) * 0.5
++    };
++    add_arc(s, scale, center, rx, ry, phi, start, sweep);
++}
++
++static bool parse_path_args(const char **text, int cmd, double *v)
++{
++    static const char commands[] = "MLHVCSQTA";
++    static const byte counts[] = { 2, 2, 1, 1, 6, 4, 4, 2, 7 };
++    const char *type = strchr(commands, cmd);
++
++    if (cmd != 'A')
++        return parse_numbers(text, v, counts[type - commands]) == counts[type - commands];
++    if (parse_numbers(text, v, 3) != 3)
++        return false;
++    for (int i = 3; i < 5; i++) {
++        const char *p = skip_separators(*text);
++        if (*p != '0' && *p != '1')
++            return false;
++        v[i] = *p - '0';
++        *text = p + 1;
++    }
++    return parse_numbers(text, v + 5, 2) == 2;
++}
++
++static void add_path(svg_t *s, double scale)
++{
++    const char *p = find_attr(s, "d");
++    point_t cur = { 0, 0 }, start = { 0, 0 }, ctrl = { 0, 0 };
++    bool open = false;
++    int cmd = 0, last = 0;
++
++    if (!p)
++        return;
++    while (*(p = skip_separators(p)) && !s->error) {
++        double v[7] = { 0 };
++
++        if (Q_isalpha(*p))
++            cmd = *p++;
++        else if (cmd == 'M' || cmd == 'm')
++            cmd = cmd == 'M' ? 'L' : 'l';
++        else if (Q_toupper(cmd) == 'Z')
++            cmd = 0;
++
++        int type = Q_toupper(cmd);
++        if (!type || !strchr("MLHVCSQTAZ", type) || (!last && type != 'M') ||
++            (type != 'Z' && !parse_path_args(&p, type, v))) {
++            fail(s, "Invalid path in SVG");
++            return;
++        }
++
++        point_t base = cmd == type ? (point_t){ 0, 0 } : cur;
++        if (type != 'M' && !open) {
++            begin_subpath(s, cur.x, cur.y);
++            open = true;
++            if (s->error)
++                return;
++        }
++
++        point_t a = { base.x + v[0], base.y + v[1] };
++        point_t b = { base.x + v[2], base.y + v[3] };
++        point_t c = { base.x + v[4], base.y + v[5] };
++        point_t mirror = { 2 * cur.x - ctrl.x, 2 * cur.y - ctrl.y };
++        point_t end = a;
++        switch (type) {
++        case 'M':
++            start = a;
++            open = false;
++            break;
++        case 'H':
++        case 'V':
++            end = type == 'H' ? (point_t){ base.x + v[0], cur.y } : (point_t){ cur.x, base.y + v[0] };
++            add_point(s, end.x, end.y);
++            break;
++        case 'L':
++            add_point(s, end.x, end.y);
++            break;
++        case 'C':
++            add_cubic(s, scale, cur, a, b, end = c);
++            ctrl = b;
++            break;
++        case 'S':
++            add_cubic(s, scale, cur, last == 'C' || last == 'S' ? mirror : cur, a, end = b);
++            ctrl = a;
++            break;
++        case 'Q':
++            add_quadratic(s, scale, cur, a, end = b);
++            ctrl = a;
++            break;
++        case 'T':
++            ctrl = last == 'Q' || last == 'T' ? mirror : cur;
++            add_quadratic(s, scale, cur, ctrl, a);
++            break;
++        case 'A':
++            end = (point_t){ base.x + v[5], base.y + v[6] };
++            add_path_arc(s, scale, cur, v, end);
++            break;
++        case 'Z':
++            close_subpath(s);
++            end = start;
++            open = false;
++            break;
++        }
++        cur = end;
++        last = type;
++    }
++}
++
++static void draw_shape(svg_t *s, const style_t *style)
++{
++    double scale = matrix_scale(&style->ctm);
++
++    s->num_points = s->num_subpaths = 0;
++    if (!strcmp(s->tag, "circle")) {
++        double r = get_size(s, "r");
++        add_ellipse(s, scale, get_length(s, "cx", 0), get_length(s, "cy", 0), r, r);
++    } else if (!strcmp(s->tag, "ellipse")) {
++        add_ellipse(s, scale, get_length(s, "cx", 0), get_length(s, "cy", 0), get_size(s, "rx"), get_size(s, "ry"));
++    } else if (!strcmp(s->tag, "rect")) {
++        add_rect(s, scale);
++    } else if (!strcmp(s->tag, "line")) {
++        begin_subpath(s, get_length(s, "x1", 0), get_length(s, "y1", 0));
++        add_point(s, get_length(s, "x2", 0), get_length(s, "y2", 0));
++    } else if (!strcmp(s->tag, "polygon")) {
++        add_polygon(s, true);
++    } else if (!strcmp(s->tag, "polyline")) {
++        add_polygon(s, false);
++    } else if (!strcmp(s->tag, "path")) {
++        add_path(s, scale);
++    }
++    if (!s->error)
++        paint_path(s, style);
++}
++
++static bool get_root_size(svg_t *s, const char *name, double *out)
++{
++    const char *value = find_attr(s, name);
++    if (!value || strchr(value, '%'))
++        return false;
++    *out = get_length(s, name, 0);
++    if (*out <= 0)
++        fail(s, "Invalid SVG dimensions");
++    return true;
++}
++
++static void open_root(svg_t *s, style_t *style, int width, int height, svgimage_t *out)
++{
++    const char *box = find_attr(s, "viewBox");
++    double v[4] = { 0 }, w = 0, h = 0;
++
++    if (box && (parse_numbers(&box, v, 4) != 4 || box[strspn(box, SVG_SPACE)] || v[2] <= 0 || v[3] <= 0))
++        fail(s, "Invalid SVG viewBox");
++    bool has_w = get_root_size(s, "width", &w);
++    bool has_h = get_root_size(s, "height", &h);
++    if (!box && (!has_w || !has_h))
++        fail(s, "Missing SVG dimensions");
++    if (s->error)
++        return;
++
++    if (!box) {
++        v[2] = w;
++        v[3] = h;
++    } else if (!has_w && !has_h) {
++        w = v[2];
++        h = v[3];
++    } else if (!has_w) {
++        w = h * v[2] / v[3];
++    } else if (!has_h) {
++        h = w * v[3] / v[2];
++    }
++    if (!(w > 0 && w <= SVG_MAX_NUMBER && h > 0 && h <= SVG_MAX_NUMBER)) {
++        fail(s, "Invalid SVG dimensions");
++        return;
++    }
++
++    double fit = min(SVG_MAX_SIZE / max(w, h), 1);
++    out->width = Q_clipf(rint(w * fit), 1, SVG_MAX_SIZE);
++    out->height = Q_clipf(rint(h * fit), 1, SVG_MAX_SIZE);
++    out->raster_width = s->width = width ? width : out->width;
++    out->raster_height = s->height = height ? height : out->height;
++
++    double zoom = min(w / v[2], h / v[3]);
++    style->ctm = multiply(s, (matrix_t){ s->width / w, 0, 0, s->height / h, 0, 0 },
++                          (matrix_t){ zoom, 0, 0, zoom, (w - v[2] * zoom) / 2 - v[0] * zoom,
++                                      (h - v[3] * zoom) / 2 - v[1] * zoom });
++    if (s->error)
++        return;
++
++    size_t size = (size_t)s->width * s->height * 4 * sizeof(float);
++    s->canvas = IMG_AllocPixels(size);
++    memset(s->canvas, 0, size);
++}
++
++static void draw_document(svg_t *s, int width, int height, svgimage_t *out)
++{
++    style_t style = {
++        .stroke = -1, .opacity = 1, .fill_opacity = 1, .stroke_opacity = 1,
++        .stroke_width = 1, .miter_limit = 4
++    };
++    int depth = 0;
++
++    while (next_tag(s)) {
++        if (s->closing) {
++            if (!depth || strcmp(s->stack[depth - 1].tag, s->tag)) {
++                fail(s, "Mismatched SVG tag");
++                return;
++            }
++            if (!--depth)
++                return;
++            continue;
++        }
++
++        if (depth)
++            style = s->stack[depth - 1];
++        style.tag = s->tag;
++        if (!depth) {
++            if (strcmp(s->tag, "svg")) {
++                fail(s, "Missing <svg> element");
++                return;
++            }
++            open_root(s, &style, width, height, out);
++            apply_style(s, &style);
++        } else if (!style.hidden) {
++            apply_style(s, &style);
++            if (strcmp(s->tag, "g")) {
++                style.hidden = true;
++                draw_shape(s, &style);
++            }
++        }
++        if (s->error)
++            return;
++        if (!s->empty) {
++            if (depth == SVG_MAX_DEPTH) {
++                fail(s, "SVG is nested too deeply");
++                return;
++            }
++            s->stack[depth++] = style;
++        } else if (!depth) {
++            return;
++        }
++    }
++    fail(s, depth ? "Unexpected end of SVG" : "Missing <svg> element");
++}
++
++const char *SVG_Rasterize(const byte *data, size_t len, int width, int height, svgimage_t *out)
++{
++    memset(out, 0, sizeof(*out));
++    if (len > SVG_MAX_BYTES)
++        return "SVG is larger than 256 KiB";
++    if (width < 0 || height < 0 || width > SVG_MAX_SIZE || height > SVG_MAX_SIZE || !width != !height)
++        return "Invalid SVG raster size";
++    if (!len || memchr(data, 0, len))
++        return "SVG is not text";
++
++    svg_t *s = IMG_AllocPixels(sizeof(*s) + len + 1);
++    memset(s, 0, offsetof(svg_t, points));
++    memcpy(s->text, data, len);
++    s->text[len] = 0;
++    s->cursor = s->text;
++    s->work = SVG_MAX_WORK;
++
++    draw_document(s, width, height, out);
++
++    const char *error = s->error;
++    if (!error) {
++        size_t count = (size_t)s->width * s->height;
++        out->pixels = IMG_AllocPixels(count * 4);
++        for (size_t i = 0; i < count; i++) {
++            const float *src = s->canvas + i * 4;
++            float scale = src[3] > 0 ? 255 / src[3] : 0;
++            for (int j = 0; j < 3; j++)
++                out->pixels[i * 4 + j] = min(src[j] * scale + 0.5f, 255);
++            out->pixels[i * 4 + 3] = min(src[3] * 255 + 0.5f, 255);
++        }
++    }
++    if (s->canvas)
++        IMG_FreePixels(s->canvas);
++    IMG_FreePixels(s);
++    return error;
++}
+diff --git a/src/refresh/svg.h b/src/refresh/svg.h
+new file mode 100644
+index 0000000..315857a
+--- /dev/null
++++ b/src/refresh/svg.h
+@@ -0,0 +1,28 @@
++/*
++Copyright (C) 2026 QL on Mac contributors
++
++This program is free software; you can redistribute it and/or modify
++it under the terms of the GNU General Public License as published by
++the Free Software Foundation; either version 2 of the License, or
++(at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++GNU General Public License for more details.
++*/
++
++#pragma once
++
++#include "shared/shared.h"
++
++#define SVG_MAX_SIZE    1024
++#define SVG_MAX_BYTES   (256 * 1024)
++
++typedef struct {
++    int     width, height;
++    int     raster_width, raster_height;
++    byte    *pixels;
++} svgimage_t;
++
++const char *SVG_Rasterize(const byte *data, size_t len, int width, int height, svgimage_t *out);
+diff --git a/src/refresh/texture.c b/src/refresh/texture.c
+index aa56096..5d919d9 100644
+--- a/src/refresh/texture.c
++++ b/src/refresh/texture.c
+@@ -842,7 +842,7 @@ void IMG_Load(image_t *image, byte *pic)
+     height = image->upload_height;
+ 
+     // load small pics onto the scrap
+-    if (image->type == IT_PIC && width < 64 && height < 64 &&
++    if (image->type == IT_PIC && !(image->flags & IF_VECTOR) && width < 64 && height < 64 &&
+         gl_noscrap->integer == 0 && Scrap_AllocBlock(width, height, &s, &t)) {
+         src = pic;
+         dst = &scrap_data[(t * SCRAP_BLOCK_WIDTH + s) * 4];
