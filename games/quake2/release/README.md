@@ -9,7 +9,7 @@ Play classic 1997 [Quake II](https://store.steampowered.com/app/2320/) natively 
 
 ## Install & Play
 
-- Download `Quake-II-Native-1.0.0.dmg` from [quake2.onmac.io](https://quake2.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases), drag **Quake II Native** to `/Applications`, and open it.
+- Download `Quake-II-Native-1.1.0.dmg` from [quake2.onmac.io](https://quake2.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases), drag **Quake II Native** to `/Applications`, and open it.
 - Choose a game source in the launcher:
   - **macOS Steam**: copies `download_depot 2320 2321`, opens the Steam console, and imports `baseq2` automatically (about 4 GB download, about 6 GB on disk; the remaster is skipped).
   - **Folder**: select any folder containing `baseq2` (or `baseq2` itself).

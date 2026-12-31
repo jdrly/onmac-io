@@ -13,7 +13,7 @@ Native Apple Silicon macOS port of 1997 Quake II combining [Q2PRO](https://githu
 
 ## Install & Setup
 
-- Download the signed DMG (`Quake-II-Native-1.0.0.dmg`) from [quake2.onmac.io](https://quake2.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) and drag **Quake II Native.app** to `/Applications`.
+- Download the signed DMG (`Quake-II-Native-1.1.0.dmg`) from [quake2.onmac.io](https://quake2.onmac.io) or [GitHub Releases](https://github.com/jdrly/onmac-io/releases) and drag **Quake II Native.app** to `/Applications`.
 - First run opens the launcher to import game data:
   - **macOS Steam**: copies `download_depot 2320 2321`, opens the Steam console, and watches for completed `baseq2` PAKs (about 4 GB download, about 6 GB on disk; the remaster is skipped).
   - **Folder**: imports any existing installation or CD directory containing `baseq2` (or a detected Steam install).

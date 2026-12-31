@@ -855,8 +855,8 @@ ok "Q2M_BUNDLE=app writes dist/Quake II Native.app with release Info.plist keys,
   [[ "$(pl CFBundleName "$app_plist")" == "Quake II Native" ]] &&
   [[ "$(pl CFBundleDisplayName "$app_plist")" == "Quake II Native" ]] &&
   [[ "$(pl CFBundleIdentifier "$app_plist")" == "cz.jandrly.quake2onmac" ]] &&
-  [[ "$(pl CFBundleShortVersionString "$app_plist")" == "1.0.0" ]] &&
-  [[ "$(pl CFBundleVersion "$app_plist")" == "1.0.0" ]] &&
+  [[ "$(pl CFBundleShortVersionString "$app_plist")" == "1.1.0" ]] &&
+  [[ "$(pl CFBundleVersion "$app_plist")" == "1.1.0" ]] &&
   [[ "$(pl LSMinimumSystemVersion "$app_plist")" == "15.0" ]] &&
   [[ "$(pl CFBundleDevelopmentRegion "$app_plist")" == "en" ]] &&
   grep -q "<key>LSArchitecturePriority</key><array><string>arm64</string></array>" "$app_plist" &&
@@ -875,7 +875,7 @@ ok "scripts/release/quake2-native.zsh sources cleanly and matches the release id
     [[ "$TAG_PREFIX" == "quake2-v" ]]
     [[ "$APP_NAME" == "Quake II Native" ]]
     [[ "$BUNDLE_ID" == "cz.jandrly.quake2onmac" ]]
-    [[ "$APP_VERSION" == "1.0.0" ]]
+    [[ "$APP_VERSION" == "1.1.0" ]]
     [[ "$FEED_URL" == "https://quake2.onmac.io/appcast.xml" ]]
     [[ "$MACOS_MIN" == "15.0" ]]
     [[ "$NEEDS_COMPONENTS" == "0" ]]
