@@ -1,8 +1,8 @@
 diff --git a/meson.build b/meson.build
-index 2874e89..fd0ec61 100644
+index 11231ac..22cc9e6 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -2736,9 +2736,9 @@ sdl3_dep = disabler()
+@@ -2839,9 +2839,9 @@ sdl3_dep = disabler()
  macos_graphics_bridge_dep = disabler()
  deps = []
  if build_engine
@@ -14,7 +14,7 @@ index 2874e89..fd0ec61 100644
      glew_dep = declare_dependency()
    elif host_system == 'linux' and use_sdl3_backend
      glew_sp = subproject('glew', default_options: glew_default_options)
-@@ -3025,11 +3025,15 @@ if renderer_module_only_client
+@@ -3134,11 +3134,15 @@ if renderer_module_only_client
    # the module-only client compiles against GLEW declarations (via qgl.h in
    # the precompiled header) but links no GL: the renderer-gl module carries
    # GLEW/opengl32/libGL itself
@@ -35,7 +35,7 @@ index 2874e89..fd0ec61 100644
    if host_system == 'windows'
      client_deps += [
        cc.find_library('Dbghelp', required: true),
-@@ -3290,8 +3294,13 @@ if build_engine and host_system == 'linux'
+@@ -3399,8 +3403,13 @@ if build_engine and host_system == 'linux'
    ]
  endif
  
@@ -52,7 +52,7 @@ index 2874e89..fd0ec61 100644
  shared_objc_args = []
  engine_link_args = []
 diff --git a/src/renderer/Image_load.cpp b/src/renderer/Image_load.cpp
-index a0a572a..b60dfe8 100644
+index 0f1e79e..150f5b9 100644
 --- a/src/renderer/Image_load.cpp
 +++ b/src/renderer/Image_load.cpp
 @@ -31,7 +31,20 @@ If you have questions concerning this license or the applicable additional terms
@@ -77,10 +77,10 @@ index a0a572a..b60dfe8 100644
  #include <chrono>
  
 diff --git a/src/renderer/RenderSystem_init.cpp b/src/renderer/RenderSystem_init.cpp
-index b8c0151..d967dca 100644
+index 4febe5e..990ba84 100644
 --- a/src/renderer/RenderSystem_init.cpp
 +++ b/src/renderer/RenderSystem_init.cpp
-@@ -34,7 +34,13 @@ If you have questions concerning this license or the applicable additional terms
+@@ -37,7 +37,13 @@ If you have questions concerning this license or the applicable additional terms
  #if !defined( OPENQ4_RENDERER_NONGL_MODULE ) && !defined( OPENQ4_RENDERER_GLES_MODULE )
  #include "draw_pbr.h"
  #endif
@@ -112,7 +112,7 @@ index 0039ee4..4f0a633 100644
  // optional-entry-point table; GLEW's loader is desktop GL only. See
  // GLES/qgl_gles.h for why the above-ES-3.0 entry points must stay NULL.
 diff --git a/src/sys/macos/macos_compat.mm b/src/sys/macos/macos_compat.mm
-index 2554930..92b5614 100644
+index 9d93a45..abd6f6d 100644
 --- a/src/sys/macos/macos_compat.mm
 +++ b/src/sys/macos/macos_compat.mm
 @@ -48,6 +48,8 @@ If you have questions concerning this license or the applicable additional terms

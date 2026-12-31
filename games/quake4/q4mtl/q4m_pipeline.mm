@@ -706,16 +706,16 @@ void q4m_pipeline_warmup( Q4MRuntime *m, uint32_t samples ) {
 		q4m_dss_key_t dssOutlineMaskAlways = dssOutlineMaskLe;
 		dssOutlineMaskAlways.depthFunc = Q4M_CMP_ALWAYS;
 
-		q4m_dss_key_t dssOutlineShellLess;
-		memset( &dssOutlineShellLess, 0, sizeof( dssOutlineShellLess ) );
-		dssOutlineShellLess.depthTest = 1u;
-		dssOutlineShellLess.depthFunc = Q4M_CMP_LESS;
-		dssOutlineShellLess.stencilTest = 1u;
-		dssOutlineShellLess.stencilFunc = Q4M_CMP_NOT_EQUAL;
-		dssOutlineShellLess.stencilPass = Q4M_STENCIL_REPLACE;
+		q4m_dss_key_t dssOutlineShellVisible;
+		memset( &dssOutlineShellVisible, 0, sizeof( dssOutlineShellVisible ) );
+		dssOutlineShellVisible.depthTest = 1u;
+		dssOutlineShellVisible.depthFunc = Q4M_CMP_LESS_EQUAL;
+		dssOutlineShellVisible.stencilTest = 1u;
+		dssOutlineShellVisible.stencilFunc = Q4M_CMP_NOT_EQUAL;
+		dssOutlineShellVisible.stencilPass = Q4M_STENCIL_REPLACE;
 
-		q4m_dss_key_t dssOutlineShellAlways = dssOutlineShellLess;
-		dssOutlineShellAlways.depthFunc = Q4M_CMP_ALWAYS;
+		q4m_dss_key_t dssOutlineShellOccluded = dssOutlineShellVisible;
+		dssOutlineShellOccluded.depthFunc = Q4M_CMP_GREATER;
 
 		const uint32_t commonDss[ 16 ] = {
 			q4m_dss_key_pack( q4m_state_dss_2d() ),
@@ -732,8 +732,8 @@ void q4m_pipeline_warmup( Q4MRuntime *m, uint32_t samples ) {
 			q4m_dss_key_pack( dssInterLeStencil ),
 			q4m_dss_key_pack( dssOutlineMaskLe ),
 			q4m_dss_key_pack( dssOutlineMaskAlways ),
-			q4m_dss_key_pack( dssOutlineShellLess ),
-			q4m_dss_key_pack( dssOutlineShellAlways ),
+			q4m_dss_key_pack( dssOutlineShellVisible ),
+			q4m_dss_key_pack( dssOutlineShellOccluded ),
 		};
 		for ( int i = 0; i < 16; ++i ) {
 			if ( s_pipeCache.dssCache.find( commonDss[ i ] ) == s_pipeCache.dssCache.end() ) {

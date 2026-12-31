@@ -1,176 +1,176 @@
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index 3e6318a..44b897c 100644
+index 285246c..e9dcaad 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Balanço e inclinação"
-+	"#str_234267"	"Ocultar cadáveres"
-+	"#str_234268"	"Move a câmera ao andar, desviar e aterrissar. A arma se move separadamente."
-+	"#str_234269"	"Oculta corpos só neste cliente. Aliados congelados continuam visíveis."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Balanço e inclinação"
++	"#str_600082"	"Ocultar cadáveres"
++	"#str_600083"	"Move a câmera ao andar, desviar e aterrissar. A arma se move separadamente."
++	"#str_600084"	"Oculta corpos só neste cliente. Aliados congelados continuam visíveis."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index 2ba25bb..74d05bf 100644
+index 0db3356..7791f96 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Pohupování a náklon kamery"
-+	"#str_234267"	"Skrýt těla hráčů"
-+	"#str_234268"	"Pohyb kamery při chůzi, úkrocích a dopadu. Pohyb zbraně se nastavuje zvlášť."
-+	"#str_234269"	"Skryje těla pouze u vás. Zmrazení spoluhráči zůstanou viditelní."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Pohupování a náklon kamery"
++	"#str_600082"	"Skrýt těla hráčů"
++	"#str_600083"	"Pohyb kamery při chůzi, úkrocích a dopadu. Pohyb zbraně se nastavuje zvlášť."
++	"#str_600084"	"Skryje těla pouze u vás. Zmrazení spoluhráči zůstanou viditelní."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index 14382ae..b2f3e9c 100644
+index 4278901..9a07f03 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Camera bob and tilt"
-+	"#str_234267"	"Hide player corpses"
-+	"#str_234268"	"Allow camera movement from walking, strafing and landing. Weapon bob is independent."
-+	"#str_234269"	"Hide dead players on this client. Frozen teammates remain visible."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Camera bob and tilt"
++	"#str_600082"	"Hide player corpses"
++	"#str_600083"	"Allow camera movement from walking, strafing and landing. Weapon bob is independent."
++	"#str_600084"	"Hide dead players on this client. Frozen teammates remain visible."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index edec192..d1620aa 100644
+index 626938d..3584377 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
-@@ -2757,5 +2757,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Balancement et inclinaison"
-+	"#str_234267"	"Masquer les corps"
-+	"#str_234268"	"Anime la caméra lors des déplacements et des réceptions, indépendamment de l’arme."
-+	"#str_234269"	"Masque les corps localement. Les alliés gelés restent visibles."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2862,5 +2862,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Balancement et inclinaison"
++	"#str_600082"	"Masquer les corps"
++	"#str_600083"	"Anime la caméra lors des déplacements et des réceptions, indépendamment de l’arme."
++	"#str_600084"	"Masque les corps localement. Les alliés gelés restent visibles."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index 29c1bfd..ecfe67c 100644
+index 177583e..09e1bc1 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Kamerawippen und Neigung"
-+	"#str_234267"	"Spielerleichen ausblenden"
-+	"#str_234268"	"Bewegt die Kamera beim Gehen, Ausweichen und Landen. Die Waffe bewegt sich unabhängig."
-+	"#str_234269"	"Blendet Leichen nur lokal aus. Eingefrorene Mitspieler bleiben sichtbar."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Kamerawippen und Neigung"
++	"#str_600082"	"Spielerleichen ausblenden"
++	"#str_600083"	"Bewegt die Kamera beim Gehen, Ausweichen und Landen. Die Waffe bewegt sich unabhängig."
++	"#str_600084"	"Blendet Leichen nur lokal aus. Eingefrorene Mitspieler bleiben sichtbar."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 15470ff..901744d 100644
+index 636c440..67c37ae 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Kamera ringása és dőlése"
-+	"#str_234267"	"Holttestek elrejtése"
-+	"#str_234268"	"Kameramozgás járáskor, oldalazáskor és földet éréskor. A fegyver külön mozog."
-+	"#str_234269"	"Csak helyben rejti el a testeket. A fagyott csapattársak láthatók maradnak."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Kamera ringása és dőlése"
++	"#str_600082"	"Holttestek elrejtése"
++	"#str_600083"	"Kameramozgás járáskor, oldalazáskor és földet éréskor. A fegyver külön mozog."
++	"#str_600084"	"Csak helyben rejti el a testeket. A fagyott csapattársak láthatók maradnak."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index 6d1d4e1..15d8277 100644
+index 3eff3cc..597c193 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
-@@ -2757,5 +2757,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Oscillazione e inclinazione"
-+	"#str_234267"	"Nascondi cadaveri"
-+	"#str_234268"	"Muove la visuale durante gli spostamenti e gli atterraggi, indipendentemente dall’arma."
-+	"#str_234269"	"Nasconde i corpi solo localmente. Gli alleati congelati restano visibili."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2862,5 +2862,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Oscillazione e inclinazione"
++	"#str_600082"	"Nascondi cadaveri"
++	"#str_600083"	"Muove la visuale durante gli spostamenti e gli atterraggi, indipendentemente dall’arma."
++	"#str_600084"	"Nasconde i corpi solo localmente. Gli alleati congelati restano visibili."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index 33b9d07..1dd7cb0 100644
+index cdac09f..9d31619 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
-@@ -2807,5 +2807,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Kołysanie i przechyły"
-+	"#str_234267"	"Ukryj zwłoki graczy"
-+	"#str_234268"	"Ruch kamery podczas chodzenia, uników i lądowania. Broń porusza się niezależnie."
-+	"#str_234269"	"Ukrywa zwłoki tylko lokalnie. Zamrożeni sojusznicy pozostają widoczni."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2912,5 +2912,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Kołysanie i przechyły"
++	"#str_600082"	"Ukryj zwłoki graczy"
++	"#str_600083"	"Ruch kamery podczas chodzenia, uników i lądowania. Broń porusza się niezależnie."
++	"#str_600084"	"Ukrywa zwłoki tylko lokalnie. Zamrożeni sojusznicy pozostają widoczni."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index d5b7358..36e4175 100644
+index 70c1f98..e39794b 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Качание и наклон камеры"
-+	"#str_234267"	"Скрыть тела игроков"
-+	"#str_234268"	"Движение камеры при ходьбе, уклонении и приземлении. Оружие движется отдельно."
-+	"#str_234269"	"Скрывает тела только у вас. Замороженные союзники остаются видимыми."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Качание и наклон камеры"
++	"#str_600082"	"Скрыть тела игроков"
++	"#str_600083"	"Движение камеры при ходьбе, уклонении и приземлении. Оружие движется отдельно."
++	"#str_600084"	"Скрывает тела только у вас. Замороженные союзники остаются видимыми."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index 7cc402f..c76be38 100644
+index 6668019..51ba5de 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Balanceo e inclinación"
-+	"#str_234267"	"Ocultar cadáveres"
-+	"#str_234268"	"Mueve la cámara al caminar, esquivar y aterrizar. El arma se mueve por separado."
-+	"#str_234269"	"Oculta los cuerpos solo aquí. Los aliados congelados siguen visibles."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Balanceo e inclinación"
++	"#str_600082"	"Ocultar cadáveres"
++	"#str_600083"	"Mueve la cámara al caminar, esquivar y aterrizar. El arma se mueve por separado."
++	"#str_600084"	"Oculta los cuerpos solo aquí. Los aliados congelados siguen visibles."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index cf9002a..8049fc3 100644
+index 4a27f33..86189be 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Kamera salınımı ve eğimi"
-+	"#str_234267"	"Cesetleri gizle"
-+	"#str_234268"	"Yürürken, yana giderken ve yere inerken kamera hareket eder. Silah bağımsızdır."
-+	"#str_234269"	"Cesetleri yalnızca burada gizler. Donmuş takım arkadaşları görünür kalır."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Kamera salınımı ve eğimi"
++	"#str_600082"	"Cesetleri gizle"
++	"#str_600083"	"Yürürken, yana giderken ve yere inerken kamera hareket eder. Silah bağımsızdır."
++	"#str_600084"	"Cesetleri yalnızca burada gizler. Donmuş takım arkadaşları görünür kalır."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index ca9a747..1e510a6 100644
+index 8e3c004..d6f0f8a 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-@@ -2743,5 +2743,9 @@
- 	"#str_234262"	"Double Vision"
- 	"#str_234263"	"Classic Dynamic Lights"
- 	"#str_234264"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
-+	"#str_234266"	"Хитання й нахил камери"
-+	"#str_234267"	"Сховати тіла гравців"
-+	"#str_234268"	"Рух камери під час ходьби, ухилення та приземлення. Зброя рухається окремо."
-+	"#str_234269"	"Приховує тіла лише у вас. Заморожені союзники залишаються видимими."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2848,5 +2848,9 @@
+ 	"#str_600077"	"Double Vision"
+ 	"#str_600078"	"Classic Dynamic Lights"
+ 	"#str_600079"	"Full-screen double-vision post-process on damage hits (off for clearer combat visibility and lower GPU cost)."
++	"#str_600081"	"Хитання й нахил камери"
++	"#str_600082"	"Сховати тіла гравців"
++	"#str_600083"	"Рух камери під час ходьби, ухилення та приземлення. Зброя рухається окремо."
++	"#str_600084"	"Приховує тіла лише у вас. Заморожені союзники залишаються видимими."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
  }
 diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
-index a3884c2..4ffcb8c 100644
+index 0b226e3..592c30a 100644
 --- a/src/framework/Session.cpp
 +++ b/src/framework/Session.cpp
-@@ -12075,6 +12075,9 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
+@@ -12218,6 +12218,9 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
  		{ "cl_player_brightskin_team_color",  "0.05 1 0.22", 0 },
  		{ "g_gunViewStyle",			"0",	CVAR_INTEGER | CVAR_NOCHEAT },
  		{ "g_weaponFovEffect",		"0",	CVAR_BOOL },
@@ -181,10 +181,10 @@ index a3884c2..4ffcb8c 100644
  		{ "g_doubleVision",			"1",	CVAR_BOOL },
  		{ "g_classicDynamicLights",	"1",	CVAR_BOOL }
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index 9b0e9cd..ea11fdb 100644
+index 3e09f91..c089df9 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
-@@ -10787,6 +10787,8 @@ static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setti
+@@ -10864,6 +10864,8 @@ static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setti
  				cvarSystem->SetCVarInteger( "si_fps", 240, CVAR_ARCHIVE );
  				cvarSystem->SetCVarInteger( "si_itemTimers", 1, CVAR_ARCHIVE );
  				cvarSystem->SetCVarBool( "g_doubleVision", false, CVAR_ARCHIVE );
@@ -268,7 +268,7 @@ index 0000000..d16ea25
 +	}
 +};
 diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
-index c4f2634..c4c8c9d 100644
+index 68caf46..511e627 100644
 --- a/src/game/Entity.cpp
 +++ b/src/game/Entity.cpp
 @@ -1298,7 +1298,7 @@ void idEntity::ThinkMatchPaused( int deltaMsec ) {
@@ -311,7 +311,7 @@ index c4f2634..c4c8c9d 100644
  	}
  	UpdatePresentationClientEntities( gameLocal.time );
  }
-@@ -7382,7 +7378,7 @@ void idAnimatedEntity::Restore( idRestoreGame *savefile ) {
+@@ -7390,7 +7386,7 @@ void idAnimatedEntity::Restore( idRestoreGame *savefile ) {
  		animator.GetJoints( &renderEntity.numJoints, &renderEntity.joints );
  		animator.GetBounds( gameLocal.time, renderEntity.bounds );
  		if ( modelDefHandle != -1 ) {
@@ -321,7 +321,7 @@ index c4f2634..c4c8c9d 100644
  	}
  }
 diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
-index e1ebbfe..daf9720 100644
+index 2b44edb..31850fa 100644
 --- a/src/game/Game_local.cpp
 +++ b/src/game/Game_local.cpp
 @@ -3,6 +3,7 @@
@@ -332,7 +332,7 @@ index e1ebbfe..daf9720 100644
  #include "physics/PhysicsTelemetry.h"
  
  #include "../idlib/NumericString.h"
-@@ -5299,6 +5300,7 @@ idGameLocal::RunFrame
+@@ -5309,6 +5310,7 @@ idGameLocal::RunFrame
  */
  // RAVEN BEGIN
  gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds, int activeEditors, bool lastCatchupFrame, int serverGameFrame ) {
@@ -340,7 +340,7 @@ index e1ebbfe..daf9720 100644
  	// openQ4: a skipped cinematic fast-forwards up to g_cinematicSkipFrameMsec of
  	// wall time in this call and continues in the next one, so the frames between
  	// present (the softened last picture, see Draw) instead of freezing on the
-@@ -6314,6 +6316,7 @@ makes rendering and sound system calls
+@@ -6324,6 +6326,7 @@ makes rendering and sound system calls
  ================
  */
  bool idGameLocal::Draw( int clientNum, bool menuPaused ) {
@@ -349,7 +349,7 @@ index e1ebbfe..daf9720 100644
  //	DisplayClipProfile( );
  //	ClearClipProfile( );
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 963db35..4de4efa 100644
+index f8faab9..4d8cbf3 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
 @@ -2,6 +2,7 @@
@@ -360,7 +360,7 @@ index 963db35..4de4efa 100644
  #include "physics/PhysicsTelemetry.h"
  // RAVEN BEGIN
  // bdube: client entities
-@@ -3749,6 +3750,7 @@ server demos: clientNum == MAX_CLIENTS
+@@ -3785,6 +3786,7 @@ server demos: clientNum == MAX_CLIENTS
  ================
  */
  gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clientCmds, bool lastPredictFrame, ClientStats_t *cs ) {
@@ -369,10 +369,10 @@ index 963db35..4de4efa 100644
  	OpenQ4Physics::GetTelemetry().FrameTick( framenum + 1 );
  	idEntity		*ent;
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index ef7a641..00c1a0a 100644
+index fa69539..99f54cf 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -5253,6 +5253,33 @@ static void Player_ApplyQ4MaxPMSkin( renderEntity_t *renderEnt, const char *skin
+@@ -5421,6 +5421,33 @@ static void Player_ApplyQ4MaxPMSkin( renderEntity_t *renderEnt, const char *skin
  	renderEnt->shaderParms[ SHADERPARM_DIVERSITY ] = 1.0f;
  }
  
@@ -406,7 +406,7 @@ index ef7a641..00c1a0a 100644
  /*
  ================
  idPlayer::UpdateMultiplayerVisibilityEffects
-@@ -5264,7 +5291,25 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+@@ -5432,7 +5459,25 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
  		weaponRenderEnt = weaponWorldModel->GetRenderEntity();
  	}
  
@@ -433,7 +433,7 @@ index ef7a641..00c1a0a 100644
  	const bool headOverrideSkin = ( powerUpSkin != NULL || influenceSkin != NULL );
  	Player_ClearQ4MaxPMSkin( &renderEntity, skin, bodyOverrideSkin );
  	Player_ClearQ4MaxPMSkin( headRenderEnt, headSkin, headOverrideSkin );
-@@ -5287,8 +5332,12 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+@@ -5455,8 +5500,12 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
  		Player_ReportVisibilityEffects( entityNumber, PVR_SPECTATING, "skipped: spectating, so there is no body to mark" );
  		return;
  	}
@@ -448,7 +448,7 @@ index ef7a641..00c1a0a 100644
  		return;
  	}
  
-@@ -5312,7 +5361,7 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+@@ -5480,7 +5529,7 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
  		Player_ReportVisibilityEffects( entityNumber, PVR_IS_VIEWER, "skipped: this is the viewer" );
  		return;
  	}
@@ -457,7 +457,7 @@ index ef7a641..00c1a0a 100644
  	// Instances partition a match into separate games. A spectator belongs to one
  	// even while flying free, so the test falls back to its own.
  	const idPlayer *instanceOwner = ( reference != NULL ) ? reference : localViewer;
-@@ -5362,6 +5411,15 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
+@@ -5536,6 +5585,15 @@ void idPlayer::UpdateMultiplayerVisibilityEffects( renderEntity_t *headRenderEnt
  		}
  	}
  
@@ -470,10 +470,10 @@ index ef7a641..00c1a0a 100644
 +		return;
 +	}
 +
- 	// An ally, and everyone once you are spectating, gets a ring wherever they are:
- 	// both are cases where knowing where people stand is the whole point, and
- 	// neither leaks anything the viewer is not entitled to. An opponent seen by a
-@@ -17654,8 +17712,23 @@ game time leave the endpoints intact and only advance the sampling fraction.
+ 	// An ally, and everyone once you are spectating, gets a ring wherever they are
+ 	// when cl_player_outline_through_walls allows it (1 = teammates and spectators,
+ 	// 2 = spectators only, 0 = line-of-sight only). An opponent seen by a live
+@@ -17898,8 +17956,23 @@ game time leave the endpoints intact and only advance the sampling fraction.
  ===============
  */
  void idPlayer::UpdatePresentationViewState( void ) {
@@ -499,7 +499,7 @@ index ef7a641..00c1a0a 100644
  	const float simFov = CalcFov( true );
  	const idAngles simLookAngles = viewAngles;
  	const idAngles simCmdAngles( SHORT2ANGLE( usercmd.angles[0] ), SHORT2ANGLE( usercmd.angles[1] ), SHORT2ANGLE( usercmd.angles[2] ) );
-@@ -21635,7 +21708,9 @@ void idPlayer::SetupHead( const char* headModel, idVec3 headOffset ) {
+@@ -21905,7 +21978,9 @@ void idPlayer::SetupHead( const char* headModel, idVec3 headOffset ) {
  			headEnt->GetRenderEntity()->noSelfShadow = true;
  
  			// Spawn might have parsed a skin from the spawnargs, save it for future use here.
@@ -511,7 +511,7 @@ index ef7a641..00c1a0a 100644
  			headSkin = NULL;
  		}
 diff --git a/src/game/Player.h b/src/game/Player.h
-index b3288c1..726fa5a 100644
+index a445cd7..b6e3d7b 100644
 --- a/src/game/Player.h
 +++ b/src/game/Player.h
 @@ -308,7 +308,11 @@ struct vrWristStatus_t;
@@ -527,7 +527,7 @@ index b3288c1..726fa5a 100644
   	enum {
   		EVENT_IMPULSE = idEntity::EVENT_MAXEVENTS,
 diff --git a/src/game/Projectile.cpp b/src/game/Projectile.cpp
-index 78a54f5..c6ebe68 100644
+index e5892ef..f03adb7 100644
 --- a/src/game/Projectile.cpp
 +++ b/src/game/Projectile.cpp
 @@ -324,6 +324,7 @@ void idProjectile::Create( idEntity* _owner, const idVec3 &start, const idVec3 &
@@ -606,10 +606,10 @@ index aecf597..39cb08b 100644
  		animator->ClearPresentationFrame();
  	}
 diff --git a/src/game/gamesys/RetainedViewEffects.inl b/src/game/gamesys/RetainedViewEffects.inl
-index 65c93eb..62bcbd3 100644
+index 7bfccc6..588f67b 100644
 --- a/src/game/gamesys/RetainedViewEffects.inl
 +++ b/src/game/gamesys/RetainedViewEffects.inl
-@@ -238,7 +238,10 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
+@@ -241,7 +241,10 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
  		death = dead ? idMath::ClampFloat( 0, 1, ( now - deathFxStart ) / 1800.0f ) : 0;
  		death = death * death * ( 3 - 2 * death );
  		const float elapsed = dead ? ( now - deathFxStart ) / 1000.0f : 0;
@@ -622,7 +622,7 @@ index 65c93eb..62bcbd3 100644
  			deathFallback = softFocusAvailable ? 0.0f : 1.0f;
  			deathFocusX = deathFocusScreenX;
 diff --git a/src/game/gamesys/SysCvar.cpp b/src/game/gamesys/SysCvar.cpp
-index 8903439..a387aac 100644
+index 3339acf..f8d0233 100644
 --- a/src/game/gamesys/SysCvar.cpp
 +++ b/src/game/gamesys/SysCvar.cpp
 @@ -792,10 +792,12 @@ idCVar g_gun_z(						"g_gunZ",					"-1",			CVAR_GAME | PC_CVAR_ARCHIVE | CVAR_FL
@@ -653,10 +653,10 @@ index f796557..c43ba57 100644
  extern idCVar	g_weaponFovEffect;
  extern idCVar	g_weaponMuzzleKick;
 diff --git a/src/renderer/RenderWorld.h b/src/renderer/RenderWorld.h
-index 8e32564..22c4a0a 100644
+index 59851be..3364b4c 100644
 --- a/src/renderer/RenderWorld.h
 +++ b/src/renderer/RenderWorld.h
-@@ -290,6 +290,7 @@ typedef struct renderLight_s {
+@@ -295,6 +295,7 @@ typedef struct renderLight_s {
  	bool					pointLight;			// otherwise a projection light (should probably invert the sense of this, because points are way more common)
  	bool					parallel;			// lightCenter gives the direction to the light at infinity
  	bool					globalLight;		// Whether this is a global light or not.
@@ -665,10 +665,10 @@ index 8e32564..22c4a0a 100644
  	idVec3					lightCenter;		// offset the lighting direction for shading and
  												// shadows, relative to origin
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index be7e9b0..c0a3b3f 100644
+index d897044..bd7ee45 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -497,7 +497,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+@@ -504,7 +504,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
  		{"cl_gunfov",{0,0,179,false}},{"cl_gunfov_adjust",{0,0,1,true,{},{0,1}}},
  		{"cl_gun_x",{0,-5,5,false}},{"cl_gun_y",{0,-5,5,false}},{"cl_gun_z",{0,-5,5,false}},{"g_weaponMuzzleKick",{1}},{"g_viewKick",{0,0,1,false}},
  		{"g_gunViewStyle",{0,0,1,true,{},{0,1}}},{"g_weaponFovEffect",{1}},{"cl_gunBob",{0,0,1,false}},
@@ -769,18 +769,18 @@ index 0e55153..4b0cbc9 100644
   gameLocal.isMultiplayer=false;p.health=100;v.RequestViewDepthOfField(true,flat,none);v.DrawRetainedViewEffects();
   idCamera camera;gameLocal.camera=&camera;
 diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
-index 3e5c10d..d2150bc 100644
+index 135b8eb..e97a0a4 100644
 --- a/tools/ui/retained_game.py
 +++ b/tools/ui/retained_game.py
-@@ -108,6 +108,7 @@ SECTIONS = (
+@@ -109,6 +109,7 @@ SECTIONS = (
          slider("game_gunbob", "#str_234256", "cl_gunBob", 0, 1, 0.1, 1),
      )),
      ("motion", "#str_232543", (
-+        toggle("game_viewbob", "#str_234266", "cl_viewBob"),
++        toggle("game_viewbob", "#str_600081", "cl_viewBob"),
          slider("game_viewkick", "#str_231773", "g_viewKick", 0, 1, 0.1, 1),
          slider("game_screenshake", "#str_231774", "g_screenShake", 0, 1, 0.1, 1),
          slider("game_cinematicshake", "#str_230157", "ui_cinematicShake", 0, 1, 0.1, 1),
-@@ -275,7 +276,7 @@ def dependencies() -> dict:
+@@ -276,7 +277,7 @@ def dependencies() -> dict:
  # holds the gun in VR) and stereoscopic 3D, with its heading (the VR tab's
  # second column: its rows, then the section's heading at that place).
  DESKTOP_ONLY = ("game_gunposition", "game_gunx", "game_guny", "game_gunz", "game_gunfov", "game_gunfovadjust",
@@ -790,27 +790,27 @@ index 3e5c10d..d2150bc 100644
  # (its id counts the rows before it in that column: a VR row added moves it)
  STEREO_HEADING = "game-vr-head-1-9"
 diff --git a/tools/ui/retained_mp_preferences.py b/tools/ui/retained_mp_preferences.py
-index 5d420a1..ec739ed 100644
+index 5d420a1..8601644 100644
 --- a/tools/ui/retained_mp_preferences.py
 +++ b/tools/ui/retained_mp_preferences.py
 @@ -63,6 +63,7 @@ SECTIONS = (
      ("combat", "#str_234005", (
          ("weapon_order", "mpprefs_weaponorder", WEAPON_ORDER_LABEL, "weaponOrderShow", None),
          toggle("mpprefs_autojoin", "#str_234015", "ui_autoJoin"),
-+        toggle("mpprefs_hidecorpses", "#str_234267", "cl_hideCorpses"),
++        toggle("mpprefs_hidecorpses", "#str_600082", "cl_hideCorpses"),
          toggle("mpprefs_deathcamera", "#str_234016", "g_deathCamera"),
          slider("mpprefs_playerlean", "#str_234017", "g_playerLean", 0, 1, 0.1, 1),
          toggle("mpprefs_predictswitch", "#str_234018", "net_clientPredictWeaponSwitch"),
 diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
-index c1f372c..90ec8c6 100644
+index 1bd5bff..fd39bb2 100644
 --- a/tools/ui/retained_tooltips.py
 +++ b/tools/ui/retained_tooltips.py
-@@ -101,6 +101,8 @@ TOOLTIPS = {
+@@ -102,6 +102,8 @@ TOOLTIPS = {
      "game_weaponfoveffect": "#str_234258",
      "game_gunviewstyle": "#str_234257",
      "game_weaponkick": "#str_233043",
-+    "game_viewbob": "#str_234268",
-+    "mpprefs_hidecorpses": "#str_234269",
++    "game_viewbob": "#str_600083",
++    "mpprefs_hidecorpses": "#str_600084",
      "game_gunbob": "#str_234259",
      "game_viewkick": "#str_233044",
      "game_screenshake": "#str_233045",

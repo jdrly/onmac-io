@@ -531,7 +531,7 @@ int main() {{
         self.assertTrue(languages)
         for lang_path in languages:
             text = lang_path.read_text(encoding="utf-8")
-            for sid in ("#str_234262", "#str_234263", "#str_234264", "#str_234265"):
+            for sid in ("#str_600077", "#str_600078", "#str_600079", "#str_600080"):
                 self.assertIn(f'"{sid}"', text, f"{sid} missing from {lang_path.name}")
 
 

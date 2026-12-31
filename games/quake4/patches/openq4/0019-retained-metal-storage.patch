@@ -1,8 +1,8 @@
 diff --git a/content/baseoq4/pak0/guis/mainmenu.gui b/content/baseoq4/pak0/guis/mainmenu.gui
-index 5f04904..d0ea834 100644
+index 483fa79..f124bf4 100644
 --- a/content/baseoq4/pak0/guis/mainmenu.gui
 +++ b/content/baseoq4/pak0/guis/mainmenu.gui
-@@ -16854,45 +16854,6 @@ windowDef Desktop
+@@ -16790,45 +16790,6 @@ windowDef Desktop
  			set "set_game_cl_gun_z_hover::visible" "1" ;
  			set "set_game_weaponkick::visible" "1" ;
  			set "set_game_weaponkick_hover::visible" "1" ;
@@ -48,7 +48,7 @@ index 5f04904..d0ea834 100644
  			set "set_game_video::visible" "1" ;
  			set "set_game_videoformat::visible" "1" ;
  			set "set_game_videoformat_hover::visible" "1" ;
-@@ -16906,15 +16867,6 @@ windowDef Desktop
+@@ -16842,15 +16803,6 @@ windowDef Desktop
  			set "set_game_videoaudio_hover::visible" "1" ;
  			set "set_game_videotiming::visible" "1" ;
  			set "set_game_videotiming_hover::visible" "1" ;
@@ -64,16 +64,17 @@ index 5f04904..d0ea834 100644
  			set "set_game_screenshotnaming::visible" "1" ;
  			set "set_game_screenshotnaming_hover::visible" "1" ;
  			set "set_game_screenshotclipboard::visible" "1" ;
-@@ -16923,8 +16875,6 @@ windowDef Desktop
+@@ -16859,9 +16811,7 @@ windowDef Desktop
  			set "set_game_screenshotnotice_hover::visible" "1" ;
  			set "set_game_screenshotsound::visible" "1" ;
  			set "set_game_screenshotsound_hover::visible" "1" ;
 -			set "set_game_vr_separateconfig::visible" "1" ;
+ 			set "set_game_skiplogos::visible" "1" ;
 -			set "set_game_vr_separateconfig_hover::visible" "1" ;
+ 			set "set_game_skiplogos_hover::visible" "1" ;
  			set "set_game_freelook_value::noevents" "0" ;
  			set "set_game_autoreload::noevents" "0" ;
- 			set "set_game_autoswitch::noevents" "0" ;
-@@ -16996,40 +16946,16 @@ windowDef Desktop
+@@ -16934,40 +16884,16 @@ windowDef Desktop
  			set "set_game_cl_gun_y::noevents" "0" ;
  			set "set_game_cl_gun_z::noevents" "0" ;
  			set "set_game_weaponkick::noevents" "0" ;
@@ -111,10 +112,10 @@ index 5f04904..d0ea834 100644
  			set "set_game_screenshotnotice::noevents" "0" ;
  			set "set_game_screenshotsound::noevents" "0" ;
 -			set "set_game_vr_separateconfig::noevents" "0" ;
+ 			set "set_game_skiplogos::noevents" "0" ;
  	
  
- 		}
-@@ -17185,45 +17111,6 @@ windowDef Desktop
+@@ -17124,45 +17050,6 @@ windowDef Desktop
  			set "set_game_cl_gun_z_hover::visible" "0" ;
  			set "set_game_weaponkick::visible" "0" ;
  			set "set_game_weaponkick_hover::visible" "0" ;
@@ -160,7 +161,7 @@ index 5f04904..d0ea834 100644
  			set "set_game_video::visible" "0" ;
  			set "set_game_videoformat::visible" "0" ;
  			set "set_game_videoformat_hover::visible" "0" ;
-@@ -17237,15 +17124,6 @@ windowDef Desktop
+@@ -17176,15 +17063,6 @@ windowDef Desktop
  			set "set_game_videoaudio_hover::visible" "0" ;
  			set "set_game_videotiming::visible" "0" ;
  			set "set_game_videotiming_hover::visible" "0" ;
@@ -176,16 +177,17 @@ index 5f04904..d0ea834 100644
  			set "set_game_screenshotnaming::visible" "0" ;
  			set "set_game_screenshotnaming_hover::visible" "0" ;
  			set "set_game_screenshotclipboard::visible" "0" ;
-@@ -17254,8 +17132,6 @@ windowDef Desktop
+@@ -17193,9 +17071,7 @@ windowDef Desktop
  			set "set_game_screenshotnotice_hover::visible" "0" ;
  			set "set_game_screenshotsound::visible" "0" ;
  			set "set_game_screenshotsound_hover::visible" "0" ;
 -			set "set_game_vr_separateconfig::visible" "0" ;
+ 			set "set_game_skiplogos::visible" "0" ;
 -			set "set_game_vr_separateconfig_hover::visible" "0" ;
+ 			set "set_game_skiplogos_hover::visible" "0" ;
  			set "set_game_freelook_value::noevents" "1" ;
  			set "set_game_autoreload::noevents" "1" ;
- 			set "set_game_autoswitch::noevents" "1" ;
-@@ -17327,40 +17203,16 @@ windowDef Desktop
+@@ -17268,40 +17144,16 @@ windowDef Desktop
  			set "set_game_cl_gun_y::noevents" "1" ;
  			set "set_game_cl_gun_z::noevents" "1" ;
  			set "set_game_weaponkick::noevents" "1" ;
@@ -223,10 +225,10 @@ index 5f04904..d0ea834 100644
  			set "set_game_screenshotnotice::noevents" "1" ;
  			set "set_game_screenshotsound::noevents" "1" ;
 -			set "set_game_vr_separateconfig::noevents" "1" ;
+ 			set "set_game_skiplogos::noevents" "1" ;
  			set "set_game_scroll_thumb::visible" "0" ;
  			set "set_game_scroll_thumb::noevents" "1" ;
- 		}
-@@ -17441,7 +17293,6 @@ windowDef Desktop
+@@ -17383,7 +17235,6 @@ windowDef Desktop
  			set "set_sys_window_height_val::noevents" "0" ;
  			set "set_sys_custom_width_val::noevents" "0" ;
  			set "set_sys_custom_height_val::noevents" "0" ;
@@ -234,7 +236,7 @@ index 5f04904..d0ea834 100644
  			set "gui::gui_set_sys_scroll" "0" ;
  			set "cmd" "applySettingsScroll system" ;
  			if ( "gui::r_forceAmbientOn" == 1 ) {
-@@ -17545,7 +17396,6 @@ windowDef Desktop
+@@ -17487,7 +17338,6 @@ windowDef Desktop
  			set "set_sys_window_height_val::noevents" "1" ;
  			set "set_sys_custom_width_val::noevents" "1" ;
  			set "set_sys_custom_height_val::noevents" "1" ;
@@ -242,7 +244,7 @@ index 5f04904..d0ea834 100644
  			set "set_sys_scroll_thumb::visible" "0" ;
  			set "set_sys_scroll_thumb::noevents" "1" ;
  		}
-@@ -17669,8 +17519,6 @@ windowDef Desktop
+@@ -17611,8 +17461,6 @@ windowDef Desktop
  			set "set_sys_custom_height::rect" "259,932,172,18" ;
  			set "set_sys_custom_height_val::rect" "468,932,160,18" ;
  			set "set_sys_b32::rect" "228,952,377,25" ;
@@ -251,7 +253,7 @@ index 5f04904..d0ea834 100644
  			set "set_sys_preload_bg::rect" "228,666,377,25" ;
  			set "set_sys_preload::rect" "259,668,205,18" ;
  			set "set_sys_preload_val::rect" "468,668,137,15" ;
-@@ -17751,8 +17599,6 @@ windowDef Desktop
+@@ -17693,8 +17541,6 @@ windowDef Desktop
  			set "set_sys_custom_height::rect" "259,868,172,18" ;
  			set "set_sys_custom_height_val::rect" "468,868,160,18" ;
  			set "set_sys_b32::rect" "228,888,377,25" ;
@@ -260,7 +262,7 @@ index 5f04904..d0ea834 100644
  			set "set_sys_preload_bg::rect" "228,602,377,25" ;
  			set "set_sys_preload::rect" "259,604,205,18" ;
  			set "set_sys_preload_val::rect" "468,604,137,15" ;
-@@ -19603,40 +19449,16 @@ windowDef Desktop
+@@ -19545,40 +19391,16 @@ windowDef Desktop
  				set "set_game_cl_gun_y_background::matcolor_w" "0.4" ;
  				set "set_game_cl_gun_z_background::matcolor_w" "0.4" ;
  				set "set_game_weaponkick_background::matcolor_w" "0.4" ;
@@ -298,11 +300,11 @@ index 5f04904..d0ea834 100644
  				set "set_game_screenshotnotice_background::matcolor_w" "0.4" ;
  				set "set_game_screenshotsound_background::matcolor_w" "0.4" ;
 -				set "set_game_vr_separateconfig_background::matcolor_w" "0.4" ;
+ 				set "set_game_skiplogos_background::matcolor_w" "0.4" ;
  				if ( "gui::g_crosshairCustom" == 1 ) {
  					set "set_game_previewxhair_background::matcolor" "$desktop::corner" ;
- 					set "set_game_previewxhair_description::forecolor" "$desktop::white_8" ;				
 diff --git a/content/baseoq4/pak0/guis/menu/settings/game.gui b/content/baseoq4/pak0/guis/menu/settings/game.gui
-index 584ad05..82ce1d4 100644
+index 738e6af..db24928 100644
 --- a/content/baseoq4/pak0/guis/menu/settings/game.gui
 +++ b/content/baseoq4/pak0/guis/menu/settings/game.gui
 @@ -44,7 +44,7 @@
@@ -403,7 +405,7 @@ index 584ad05..82ce1d4 100644
  							choiceType	1
  
  							onAction {
-@@ -4081,218 +4075,105 @@
+@@ -4081,174 +4075,105 @@
  					}
  				}
  	//==============================================================//
@@ -562,53 +564,10 @@ index 584ad05..82ce1d4 100644
 -							onAction {
 -								set "cmd" "play main_menu_selection" ;
 -							}
--					}
--				}
--	//==============================================================//
--
--	//==============================================================//
--	// Settings->Game Options->Snap Turn Angle
--	//==============================================================//
--
--				windowDef set_game_vr_snapturnangle
--				{
--					rect	228,2003,403,25
--					visible	1
--
--					windowDef set_game_vr_snapturnangle_background
--					{
--						rect	0,0,377,25
--						visible	1
--						background	"gfx/guis/mainmenu/b3_light"
--						matcolor	0.545,0.588,0.294,0.4
--					}
--					windowDef set_game_vr_snapturnangle_description
--					{
--						rect	31,3,210,18
--						visible	1
--						forecolor	1,1,1,0.8
--						text	"#str_230128"
--						textscale	0.24
--						font	"fonts/lowpixel"
--					}
--					choiceDef set_game_vr_snapturnangle_value
--					{
--							rect	240,3,162,18
--							visible	1
--							forecolor	1,0.745,0.137,0.8
--							cvar	vr_snapTurnAngle
--							textscale	0.24
--							font	"fonts/lowpixel"
--							choices	"#str_230129"
--							values	"30;45;60;90"
--							choiceType	1
 +						onEnter {
 +							setfocus "set_b_back" ;
 +						}
- 
--							onAction {
--								set "cmd" "play main_menu_selection" ;
--							}
++
 +						onAction {
 +							set "cmd" "play main_menu_selection" ;
 +						}
@@ -617,18 +576,18 @@ index 584ad05..82ce1d4 100644
  	//==============================================================//
 -
 -	//==============================================================//
--	// Settings->Game Options->Walk Direction
+-	// Settings->Game Options->Snap Turn Angle
 +	// Settings->Game Options->Video Frame Rate
  	//==============================================================//
  
--				windowDef set_game_vr_movedirection
+-				windowDef set_game_vr_snapturnangle
 +				windowDef set_game_videofps
  				{
--					rect	228,2027,403,25
+-					rect	228,2003,403,25
 +					rect	228,1955,403,25
  					visible	1
  
--					windowDef set_game_vr_movedirection_background
+-					windowDef set_game_vr_snapturnangle_background
 +					windowDef set_game_videofps_background
  					{
  						rect	0,0,377,25
@@ -636,52 +595,52 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_movedirection_description
+-					windowDef set_game_vr_snapturnangle_description
 +					windowDef set_game_videofps_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_230130"
+-						text	"#str_230128"
 +						text	"#str_232906"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
--					choiceDef set_game_vr_movedirection_value
+-					choiceDef set_game_vr_snapturnangle_value
 +					choiceDef set_game_videofps_value
  					{
  							rect	240,3,162,18
  							visible	1
  							forecolor	1,0.745,0.137,0.8
--							cvar	vr_moveDirection
+-							cvar	vr_snapTurnAngle
 +							cvar	com_videoFPS
  							textscale	0.24
  							font	"fonts/lowpixel"
--							choices	"#str_230131"
--							values	"0;1"
+-							choices	"#str_230129"
+-							values	"30;45;60;90"
 +							choices	"#str_232907"
 +							values	"24;30;60;120"
  							choiceType	1
  
  							onAction {
-@@ -4301,42 +4182,40 @@
+@@ -4257,42 +4182,40 @@
  					}
  				}
  	//==============================================================//
 -
 -	//==============================================================//
--	// Settings->Game Options->Room Scale
+-	// Settings->Game Options->Walk Direction
 +	// Settings->Game Options->Video Resolution
  	//==============================================================//
  
--				windowDef set_game_vr_roomscale
+-				windowDef set_game_vr_movedirection
 +				windowDef set_game_videoheight
  				{
--					rect	228,2051,403,25
+-					rect	228,2027,403,25
 +					rect	228,1979,403,25
  					visible	1
  
--					windowDef set_game_vr_roomscale_background
+-					windowDef set_game_vr_movedirection_background
 +					windowDef set_game_videoheight_background
  					{
  						rect	0,0,377,25
@@ -689,52 +648,52 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_roomscale_description
+-					windowDef set_game_vr_movedirection_description
 +					windowDef set_game_videoheight_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_230132"
+-						text	"#str_230130"
 +						text	"#str_232908"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
--					choiceDef set_game_vr_roomscale_value
+-					choiceDef set_game_vr_movedirection_value
 +					choiceDef set_game_videoheight_value
  					{
  							rect	240,3,162,18
  							visible	1
  							forecolor	1,0.745,0.137,0.8
--							cvar	vr_roomScale
+-							cvar	vr_moveDirection
 +							cvar	com_videoHeight
  							textscale	0.24
  							font	"fonts/lowpixel"
--							choices	"#str_200246"
+-							choices	"#str_230131"
 -							values	"0;1"
 +							choices	"#str_232909"
 +							values	"0;480;720;1080;1440;2160"
  							choiceType	1
  
  							onAction {
-@@ -4345,42 +4224,40 @@
+@@ -4301,41 +4224,39 @@
  					}
  				}
  	//==============================================================//
 -
 -	//==============================================================//
--	// Settings->Game Options->Laser Sight
+-	// Settings->Game Options->Room Scale
 +	// Settings->Game Options->Record Sound
  	//==============================================================//
  
--				windowDef set_game_vr_aimlaser
+-				windowDef set_game_vr_roomscale
 +				windowDef set_game_videoaudio
  				{
--					rect	228,2075,403,25
+-					rect	228,2051,403,25
 +					rect	228,2003,403,25
  					visible	1
  
--					windowDef set_game_vr_aimlaser_background
+-					windowDef set_game_vr_roomscale_background
 +					windowDef set_game_videoaudio_background
  					{
  						rect	0,0,377,25
@@ -742,52 +701,50 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_aimlaser_description
+-					windowDef set_game_vr_roomscale_description
 +					windowDef set_game_videoaudio_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_230133"
+-						text	"#str_230132"
 +						text	"#str_232910"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
--					choiceDef set_game_vr_aimlaser_value
+-					choiceDef set_game_vr_roomscale_value
 +					choiceDef set_game_videoaudio_value
  					{
  							rect	240,3,162,18
  							visible	1
  							forecolor	1,0.745,0.137,0.8
--							cvar	vr_aimLaser
+-							cvar	vr_roomScale
 +							cvar	com_videoAudio
  							textscale	0.24
  							font	"fonts/lowpixel"
--							choices	"#str_230134"
--							values	"0;1;2"
+-							choices	"#str_200246"
 +							choices	"#str_200059"
-+							values	"0;1"
+ 							values	"0;1"
  							choiceType	1
  
- 							onAction {
-@@ -4389,42 +4266,40 @@
+@@ -4345,42 +4266,40 @@
  					}
  				}
  	//==============================================================//
 -
 -	//==============================================================//
--	// Settings->Game Options->Vibration
+-	// Settings->Game Options->Laser Sight
 +	// Settings->Game Options->Video Timing
  	//==============================================================//
  
--				windowDef set_game_vr_hapticstrength
+-				windowDef set_game_vr_aimlaser
 +				windowDef set_game_videotiming
  				{
--					rect	228,2099,403,25
+-					rect	228,2075,403,25
 +					rect	228,2027,403,25
  					visible	1
  
--					windowDef set_game_vr_hapticstrength_background
+-					windowDef set_game_vr_aimlaser_background
 +					windowDef set_game_videotiming_background
  					{
  						rect	0,0,377,25
@@ -795,52 +752,52 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_hapticstrength_description
+-					windowDef set_game_vr_aimlaser_description
 +					windowDef set_game_videotiming_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_230135"
+-						text	"#str_230133"
 +						text	"#str_232911"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
--					choiceDef set_game_vr_hapticstrength_value
+-					choiceDef set_game_vr_aimlaser_value
 +					choiceDef set_game_videotiming_value
  					{
  							rect	240,3,162,18
  							visible	1
  							forecolor	1,0.745,0.137,0.8
--							cvar	vr_hapticStrength
+-							cvar	vr_aimLaser
 +							cvar	com_videoTiming
  							textscale	0.24
  							font	"fonts/lowpixel"
--							choices	"#str_230136"
--							values	"0;0.5;1"
+-							choices	"#str_230134"
+-							values	"0;1;2"
 +							choices	"#str_232912"
 +							values	"auto;fixed;realtime"
  							choiceType	1
  
  							onAction {
-@@ -4433,41 +4308,39 @@
+@@ -4389,42 +4308,40 @@
  					}
  				}
  	//==============================================================//
 -
 -	//==============================================================//
--	// Settings->Game Options->Two-Handed Grip
+-	// Settings->Game Options->Vibration
 +	// Settings->Game Options->Screenshot Naming
  	//==============================================================//
  
--				windowDef set_game_vr_twohanded
+-				windowDef set_game_vr_hapticstrength
 +				windowDef set_game_screenshotnaming
  				{
--					rect	228,2123,403,25
+-					rect	228,2099,403,25
 +					rect	228,2051,403,25
  					visible	1
  
--					windowDef set_game_vr_twohanded_background
+-					windowDef set_game_vr_hapticstrength_background
 +					windowDef set_game_screenshotnaming_background
  					{
  						rect	0,0,377,25
@@ -848,50 +805,52 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_twohanded_description
+-					windowDef set_game_vr_hapticstrength_description
 +					windowDef set_game_screenshotnaming_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_230137"
+-						text	"#str_230135"
 +						text	"#str_234201"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
--					choiceDef set_game_vr_twohanded_value
+-					choiceDef set_game_vr_hapticstrength_value
 +					choiceDef set_game_screenshotnaming_value
  					{
  							rect	240,3,162,18
  							visible	1
  							forecolor	1,0.745,0.137,0.8
--							cvar	vr_twoHanded
+-							cvar	vr_hapticStrength
 +							cvar	r_screenshotNaming
  							textscale	0.24
  							font	"fonts/lowpixel"
--							choices	"#str_200246"
+-							choices	"#str_230136"
+-							values	"0;0.5;1"
 +							choices	"#str_234202"
- 							values	"0;1"
++							values	"0;1"
  							choiceType	1
  
-@@ -4477,42 +4350,40 @@
+ 							onAction {
+@@ -4433,41 +4350,39 @@
  					}
  				}
  	//==============================================================//
 -
 -	//==============================================================//
--	// Settings->Game Options->Comfort Vignette
+-	// Settings->Game Options->Two-Handed Grip
 +	// Settings->Game Options->Copy to Clipboard
  	//==============================================================//
  
--				windowDef set_game_vr_vignette
+-				windowDef set_game_vr_twohanded
 +				windowDef set_game_screenshotclipboard
  				{
--					rect	228,2147,403,25
+-					rect	228,2123,403,25
 +					rect	228,2075,403,25
  					visible	1
  
--					windowDef set_game_vr_vignette_background
+-					windowDef set_game_vr_twohanded_background
 +					windowDef set_game_screenshotclipboard_background
  					{
  						rect	0,0,377,25
@@ -899,25 +858,76 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_vignette_description
+-					windowDef set_game_vr_twohanded_description
 +					windowDef set_game_screenshotclipboard_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_230138"
+-						text	"#str_230137"
 +						text	"#str_234203"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
--					choiceDef set_game_vr_vignette_value
+-					choiceDef set_game_vr_twohanded_value
 +					choiceDef set_game_screenshotclipboard_value
  					{
  							rect	240,3,162,18
  							visible	1
  							forecolor	1,0.745,0.137,0.8
--							cvar	vr_comfortVignette
+-							cvar	vr_twoHanded
 +							cvar	r_screenshotCopyClipboard
+ 							textscale	0.24
+ 							font	"fonts/lowpixel"
+-							choices	"#str_200246"
++							choices	"#str_200059"
+ 							values	"0;1"
+ 							choiceType	1
+ 
+@@ -4477,42 +4392,40 @@
+ 					}
+ 				}
+ 	//==============================================================//
+-
+-	//==============================================================//
+-	// Settings->Game Options->Comfort Vignette
++	// Settings->Game Options->Capture Save Notice
+ 	//==============================================================//
+ 
+-				windowDef set_game_vr_vignette
++				windowDef set_game_screenshotnotice
+ 				{
+-					rect	228,2147,403,25
++					rect	228,2099,403,25
+ 					visible	1
+ 
+-					windowDef set_game_vr_vignette_background
++					windowDef set_game_screenshotnotice_background
+ 					{
+ 						rect	0,0,377,25
+ 						visible	1
+ 						background	"gfx/guis/mainmenu/b3_light"
+ 						matcolor	0.545,0.588,0.294,0.4
+ 					}
+-					windowDef set_game_vr_vignette_description
++					windowDef set_game_screenshotnotice_description
+ 					{
+ 						rect	31,3,210,18
+ 						visible	1
+ 						forecolor	1,1,1,0.8
+-						text	"#str_230138"
++						text	"#str_234204"
+ 						textscale	0.24
+ 						font	"fonts/lowpixel"
+ 					}
+-					choiceDef set_game_vr_vignette_value
++					choiceDef set_game_screenshotnotice_value
+ 					{
+ 							rect	240,3,162,18
+ 							visible	1
+ 							forecolor	1,0.745,0.137,0.8
+-							cvar	vr_comfortVignette
++							cvar	r_screenshotNotice
  							textscale	0.24
  							font	"fonts/lowpixel"
 -							choices	"#str_230136"
@@ -927,73 +937,24 @@ index 584ad05..82ce1d4 100644
  							choiceType	1
  
  							onAction {
-@@ -4521,41 +4392,39 @@
+@@ -4521,41 +4434,39 @@
  					}
  				}
  	//==============================================================//
 -
 -	//==============================================================//
 -	// Settings->Game Options->Physical Crouch
-+	// Settings->Game Options->Capture Save Notice
- 	//==============================================================//
- 
--				windowDef set_game_vr_physicalcrouch
-+				windowDef set_game_screenshotnotice
- 				{
--					rect	228,2171,403,25
-+					rect	228,2099,403,25
- 					visible	1
- 
--					windowDef set_game_vr_physicalcrouch_background
-+					windowDef set_game_screenshotnotice_background
- 					{
- 						rect	0,0,377,25
- 						visible	1
- 						background	"gfx/guis/mainmenu/b3_light"
- 						matcolor	0.545,0.588,0.294,0.4
- 					}
--					windowDef set_game_vr_physicalcrouch_description
-+					windowDef set_game_screenshotnotice_description
- 					{
- 						rect	31,3,210,18
- 						visible	1
- 						forecolor	1,1,1,0.8
--						text	"#str_230139"
-+						text	"#str_234204"
- 						textscale	0.24
- 						font	"fonts/lowpixel"
- 					}
--					choiceDef set_game_vr_physicalcrouch_value
-+					choiceDef set_game_screenshotnotice_value
- 					{
- 							rect	240,3,162,18
- 							visible	1
- 							forecolor	1,0.745,0.137,0.8
--							cvar	vr_physicalCrouch
-+							cvar	r_screenshotNotice
- 							textscale	0.24
- 							font	"fonts/lowpixel"
--							choices	"#str_200246"
-+							choices	"#str_200059"
- 							values	"0;1"
- 							choiceType	1
- 
-@@ -4565,1039 +4434,31 @@
- 					}
- 				}
- 	//==============================================================//
--	// Settings->Game Options->Play Space
 +	// Settings->Game Options->Capture Save Sound
  	//==============================================================//
  
--				windowDef set_game_vr_playspace
+-				windowDef set_game_vr_physicalcrouch
 +				windowDef set_game_screenshotsound
  				{
--					rect	228,2195,403,25
+-					rect	228,2171,403,25
 +					rect	228,2123,403,25
  					visible	1
  
--					windowDef set_game_vr_playspace_background
+-					windowDef set_game_vr_physicalcrouch_background
 +					windowDef set_game_screenshotsound_background
  					{
  						rect	0,0,377,25
@@ -1001,17 +962,62 @@ index 584ad05..82ce1d4 100644
  						background	"gfx/guis/mainmenu/b3_light"
  						matcolor	0.545,0.588,0.294,0.4
  					}
--					windowDef set_game_vr_playspace_description
+-					windowDef set_game_vr_physicalcrouch_description
 +					windowDef set_game_screenshotsound_description
  					{
  						rect	31,3,210,18
  						visible	1
  						forecolor	1,1,1,0.8
--						text	"#str_231760"
+-						text	"#str_230139"
 +						text	"#str_234205"
  						textscale	0.24
  						font	"fonts/lowpixel"
  					}
+-					choiceDef set_game_vr_physicalcrouch_value
++					choiceDef set_game_screenshotsound_value
+ 					{
+ 							rect	240,3,162,18
+ 							visible	1
+ 							forecolor	1,0.745,0.137,0.8
+-							cvar	vr_physicalCrouch
++							cvar	r_screenshotSound
+ 							textscale	0.24
+ 							font	"fonts/lowpixel"
+-							choices	"#str_200246"
++							choices	"#str_200059"
+ 							values	"0;1"
+ 							choiceType	1
+ 
+@@ -4565,1104 +4476,12 @@
+ 					}
+ 				}
+ 	//==============================================================//
+-	// Settings->Game Options->Play Space
++	// Settings->Game Options->Skip Startup Logos
+ 	//==============================================================//
+ 
+-				windowDef set_game_vr_playspace
++				windowDef set_game_skiplogos
+ 				{
+-					rect	228,2195,403,25
+-					visible	1
+-
+-					windowDef set_game_vr_playspace_background
+-					{
+-						rect	0,0,377,25
+-						visible	1
+-						background	"gfx/guis/mainmenu/b3_light"
+-						matcolor	0.545,0.588,0.294,0.4
+-					}
+-					windowDef set_game_vr_playspace_description
+-					{
+-						rect	31,3,210,18
+-						visible	1
+-						forecolor	1,1,1,0.8
+-						text	"#str_231760"
+-						textscale	0.24
+-						font	"fonts/lowpixel"
+-					}
 -					choiceDef set_game_vr_playspace_value
 -					{
 -							rect	240,3,162,18
@@ -2021,14 +2027,23 @@ index 584ad05..82ce1d4 100644
 -						font	"fonts/lowpixel"
 -					}
 -					choiceDef set_game_screenshotsound_value
-+					choiceDef set_game_screenshotsound_value
- 					{
- 							rect	240,3,162,18
- 							visible	1
-@@ -5615,48 +4476,6 @@
- 					}
- 				}
- 	//==============================================================//
+-					{
+-							rect	240,3,162,18
+-							visible	1
+-							forecolor	1,0.745,0.137,0.8
+-							cvar	r_screenshotSound
+-							textscale	0.24
+-							font	"fonts/lowpixel"
+-							choices	"#str_200059"
+-							values	"0;1"
+-							choiceType	1
+-
+-							onAction {
+-								set "cmd" "play main_menu_selection" ;
+-							}
+-					}
+-				}
+-	//==============================================================//
 -	// Settings->Game Options->Separate VR Profile
 -	//==============================================================//
 -
@@ -2071,10 +2086,17 @@ index 584ad05..82ce1d4 100644
 -					}
 -				}
 -	//==============================================================//
- 				#include "guis/menu/settings/game_hovers.gui"
- 					}
- 				}
-@@ -5668,7 +4487,7 @@
+-	// Settings->Game Options->Skip Startup Logos
+-	//==============================================================//
+-
+-				windowDef set_game_skiplogos
+-				{
+-					rect	228,2771,403,25
++					rect	228,2147,403,25
+ 					visible	1
+ 
+ 					windowDef set_game_skiplogos_background
+@@ -5710,7 +4529,7 @@
  					forecolor	1,1,1,0.8
  					matcolor	1,1,1,0.4
  					low	0
@@ -2084,7 +2106,7 @@ index 584ad05..82ce1d4 100644
  					vertical	1
  					scrollbar	1
 diff --git a/content/baseoq4/pak0/guis/menu/settings/game_hovers.gui b/content/baseoq4/pak0/guis/menu/settings/game_hovers.gui
-index e03271b..6d92711 100644
+index 9f2de4e..e692369 100644
 --- a/content/baseoq4/pak0/guis/menu/settings/game_hovers.gui
 +++ b/content/baseoq4/pak0/guis/menu/settings/game_hovers.gui
 @@ -1599,371 +1599,10 @@
@@ -2619,7 +2641,7 @@ index e03271b..6d92711 100644
  			visible	0
  
  			onMouseEnter {
-@@ -2227,23 +1790,4 @@
+@@ -2227,28 +1790,9 @@
  				}
  			}
  		}
@@ -2642,9 +2664,15 @@ index e03271b..6d92711 100644
 -				}
 -			}
 -		}
- 	//==============================================================//
+ 		windowDef set_game_skiplogos_hover
+ 		{
+-			rect	245,2773,361,20
++			rect	245,2149,361,20
+ 			visible	0
+ 
+ 			onMouseEnter {
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index 44b897c..ac40504 100644
+index e9dcaad..6ba2e3d 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2657,7 +2685,7 @@ index 44b897c..ac40504 100644
  	"#str_229962"	"DISPOSITIVOS"
  	"#str_229963"	"EFEITOS"
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index 74d05bf..f659b73 100644
+index 7791f96..bc00e6c 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2670,7 +2698,7 @@ index 74d05bf..f659b73 100644
  	"#str_229962"	"ZAŘÍZENÍ"
  	"#str_229963"	"EFEKTY"
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index b2f3e9c..0e0fa77 100644
+index 9a07f03..19962ed 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2683,7 +2711,7 @@ index b2f3e9c..0e0fa77 100644
  	"#str_229962"	"DEVICES"
  	"#str_229963"	"EFFECTS"
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index d1620aa..29ab523 100644
+index 3584377..c7c0630 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2696,7 +2724,7 @@ index d1620aa..29ab523 100644
  	"#str_229962"	"PERIPHERIQUES"
  	"#str_229963"	"EFFETS"
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index ecfe67c..70118b4 100644
+index 09e1bc1..4cfdaf6 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2709,7 +2737,7 @@ index ecfe67c..70118b4 100644
  	"#str_229962"	"GERÄTE"
  	"#str_229963"	"EFFEKTE"
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 901744d..bdc55b3 100644
+index 67c37ae..ed691c7 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2722,7 +2750,7 @@ index 901744d..bdc55b3 100644
  	"#str_229962"	"ESZKÖZÖK"
  	"#str_229963"	"EFFEKTEK"
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index 15d8277..7aa7564 100644
+index 597c193..49bd818 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2735,7 +2763,7 @@ index 15d8277..7aa7564 100644
  	"#str_229962"	"DISPOSITIVI"
  	"#str_229963"	"EFFETTI"
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index 1dd7cb0..be7ed48 100644
+index 9d31619..cdb42b8 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
 @@ -132,7 +132,7 @@
@@ -2748,7 +2776,7 @@ index 1dd7cb0..be7ed48 100644
  	"#str_229962"	"URZĄDZENIA"
  	"#str_229963"	"EFEKTY"
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 36e4175..20666ec 100644
+index e39794b..f2db225 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2761,7 +2789,7 @@ index 36e4175..20666ec 100644
  	"#str_229962"	"УСТРОЙСТВА"
  	"#str_229963"	"ЭФФЕКТЫ"
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index c76be38..12466c8 100644
+index 51ba5de..f6240a5 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2774,7 +2802,7 @@ index c76be38..12466c8 100644
  	"#str_229962"	"DISPOSITIVOS"
  	"#str_229963"	"EFECTOS"
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index 8049fc3..e41c91f 100644
+index 86189be..f258756 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2787,7 +2815,7 @@ index 8049fc3..e41c91f 100644
  	"#str_229962"	"AYGITLAR"
  	"#str_229963"	"EFEKTLER"
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index 1e510a6..48de9ef 100644
+index d6f0f8a..ebedb1b 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 @@ -120,7 +120,7 @@
@@ -2800,7 +2828,7 @@ index 1e510a6..48de9ef 100644
  	"#str_229962"	"ПРИСТРОЇ"
  	"#str_229963"	"ЕФЕКТИ"
 diff --git a/docs/dev/settings-menu-registry.json b/docs/dev/settings-menu-registry.json
-index d98e3c9..d0b4437 100644
+index 48f6263..b876e61 100644
 --- a/docs/dev/settings-menu-registry.json
 +++ b/docs/dev/settings-menu-registry.json
 @@ -1686,50 +1686,6 @@
@@ -2854,7 +2882,7 @@ index d98e3c9..d0b4437 100644
      {
        "id": "system.rendering_restart",
        "pane": "System",
-@@ -4226,472 +4182,6 @@
+@@ -4249,472 +4205,6 @@
        "restart_required": false,
        "accessibility": "Standard focusable choiceDef row."
      },
@@ -3327,7 +3355,7 @@ index d98e3c9..d0b4437 100644
      {
        "id": "game.videoformat",
        "pane": "Game Options",
-@@ -4852,126 +4342,6 @@
+@@ -4875,126 +4365,6 @@
        "restart_required": false,
        "accessibility": "Focusable choiceDef row. Automatic records frame-exact offline and in real time online; Frame-Exact slows the game if encoding falls behind."
      },
@@ -3454,7 +3482,7 @@ index d98e3c9..d0b4437 100644
      {
        "id": "game.screenshotnaming",
        "pane": "Game Options",
-@@ -5064,29 +4434,6 @@
+@@ -5087,29 +4457,6 @@
        "default": "1",
        "accessibility": "Focusable choiceDef row. Plays a subtle cue when a screenshot or video is saved."
      },
@@ -3485,7 +3513,7 @@ index d98e3c9..d0b4437 100644
        "id": "audio.subtitles",
        "pane": "Audio",
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index c5c550d..ac8d762 100644
+index c089df9..9270862 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
 @@ -96,7 +96,7 @@ idCVar gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "
@@ -3497,7 +3525,7 @@ index c5c550d..ac8d762 100644
  // The opt-ins are unarchived, so each lasts until the player quits, and
  // CVAR_NOCHEAT, because the engine counts any other unarchived CVar as a
  // cheat: joining or hosting a server without cheats resets it to its default,
-@@ -6059,10 +6059,10 @@ static const mainMenuSettingsScrollPage_t MAINMENU_SETTINGS_SCROLL_PAGES[] = {
+@@ -6085,10 +6085,10 @@ static const mainMenuSettingsScrollPage_t MAINMENU_SETTINGS_SCROLL_PAGES[] = {
  		"game_section_choice",
  		21,
  		0,
@@ -3510,7 +3538,7 @@ index c5c550d..ac8d762 100644
  		24.0f
  	}
  };
-@@ -6110,13 +6110,7 @@ static int MainMenuSettingsSectionChoiceForScroll( const mainMenuSettingsScrollP
+@@ -6136,13 +6136,7 @@ static int MainMenuSettingsSectionChoiceForScroll( const mainMenuSettingsScrollP
  		if ( scrollValue < 75 ) {
  			return 6;
  		}
@@ -3654,10 +3682,10 @@ index 473e2bb..1827a2d 100644
  	values["settings.render.gles"]=!Desktop();
  	values["settings.render.notice"]=std::string(overrideDevice?"#str_230151":pending?
 diff --git a/tools/tests/async_rcon_verify_contract.py b/tools/tests/async_rcon_verify_contract.py
-index 0567557..6a6d191 100644
+index ea54b9f..a872203 100644
 --- a/tools/tests/async_rcon_verify_contract.py
 +++ b/tools/tests/async_rcon_verify_contract.py
-@@ -130,6 +130,9 @@ struct idAsyncClient {
+@@ -139,6 +139,9 @@ struct idAsyncClient {
  		void SendPacket( const netadr_t &, const byte *, int ) { ++sent; }
  	} clientPort;
  	bool active = true, portWorks = true;
@@ -3668,10 +3696,10 @@ index 0567557..6a6d191 100644
  	netadr_t serverAddress{}, lastRconAddress{};
  	int lastRconTime = 0;
 diff --git a/tools/tests/native/UiChoiceScrollRuntimeTest.cpp b/tools/tests/native/UiChoiceScrollRuntimeTest.cpp
-index d3c6044..aad2b84 100644
+index 855b705..d59a8f9 100644
 --- a/tools/tests/native/UiChoiceScrollRuntimeTest.cpp
 +++ b/tools/tests/native/UiChoiceScrollRuntimeTest.cpp
-@@ -244,7 +244,7 @@ static void SystemCandidate(const std::string& source) {
+@@ -242,7 +242,7 @@ static void SystemCandidate(const std::string& source) {
              "SYSTEM editing state and display lists");frame();
          auto* document=Rml::GetContext(0)->GetDocument(0);
          unsigned scrolled=0;
@@ -3681,7 +3709,7 @@ index d3c6044..aad2b84 100644
                              "settings_postaa","settings_resolution_scale","settings_framecap","settings_anisotropy"}) {
              // A row acts only while its tab is current: run the tab_<id> event of the page holding it.
 diff --git a/tools/tests/native/UiRetainedScreensTest.cpp b/tools/tests/native/UiRetainedScreensTest.cpp
-index 9a58be8..b8daf74 100644
+index 7880900..1738de2 100644
 --- a/tools/tests/native/UiRetainedScreensTest.cpp
 +++ b/tools/tests/native/UiRetainedScreensTest.cpp
 @@ -68,11 +68,7 @@ struct ScreenHost final : Host {
@@ -3697,10 +3725,10 @@ index 9a58be8..b8daf74 100644
  	bool ReadCVar(const std::string& name, size_t type, StateValue& value) override {
  		if (type == 2 && name == "sys_lang") { value = language; return true; }
  		if (const auto found = cvars.find(name); found != cvars.end()) {
-@@ -354,13 +350,10 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
+@@ -357,13 +353,10 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
  	"ui_reducedFlashing","ui_retainedOpaqueBacking","ui_tooltips",
  	// openQ4: ACCESSIBILITY's SUBTITLES section
- 	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
+ 	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","com_skipLogoVideos","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
 -	"cl_gun_y","cl_gun_z","g_weaponMuzzleKick","g_viewKick","vr_enable","vr_separateConfig","vr_aimMode","vr_leftHanded","vr_turnMode","vr_snapTurnAngle",
 -	"vr_moveDirection","vr_roomScale","vr_aimLaser","vr_hapticStrength","vr_twoHanded","vr_comfortVignette","vr_physicalCrouch",
 -	"vr_playSpace","vr_body","vr_hudMode","vr_hrtf","vr_weaponPitch","vr_weaponYaw","vr_hudWidth",
@@ -3713,7 +3741,7 @@ index 9a58be8..b8daf74 100644
  	// openQ4 (PAD): the Controller and Aim tabs
  	"in_aimAssist","in_alwaysRun","in_gyroActivation","in_gyroDeadZone","in_gyroInvertPitch","in_gyroInvertYaw","in_gyroMenuPointer","in_gyroPitchRatio","in_gyroSpace","in_gyroYawRatio","in_joystickAdaptiveTriggers","in_joystickContextActions","in_joystickDevicePin","in_joystickDirectionalRumble","in_joystickLayout","in_joystickLight","in_joystickLookDeadZone","in_joystickLookOuterDeadZone","in_joystickLowBatteryNotice","in_joystickMoveCurve","in_joystickMoveDeadZone","in_joystickMoveDeadZoneAxial","in_joystickMoveOuterDeadZone","in_joystickPitchSpeed","in_joystickPlayerLight","in_joystickResponse","in_joystickTriggerRumble","in_joystickTurnBoost","in_joystickYawSpeed","in_toggleCrouch"};
  
-@@ -5457,7 +5450,7 @@ static void CheckConsole(ScreenHost& host, const char* path) {
+@@ -5494,7 +5487,7 @@ static void CheckConsole(ScreenHost& host, const char* path) {
  		"the notify lines show at the head while the panel is away");
  }
  
@@ -3722,7 +3750,7 @@ index 9a58be8..b8daf74 100644
  // at most two columns (GENERAL, HUD, VIEW WEAPON, ACCESSIBILITY, VIRTUAL
  // REALITY), the mouse and controller rows now on CONTROLS; a row naming a CVar reads it back and sets it with
  // settings.player.set; the rows the stock page computes ask the session; the
-@@ -5471,13 +5464,12 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
+@@ -5508,13 +5501,12 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
  	CheckSessionActions(document);
  	CheckCvarRows(document,{{"game_autoreload","ui_autoReload"},{"game_gunfov","cl_gunfov"},{"game_weaponkick","g_weaponMuzzleKick"},
  		{"game_crosshaircolor","g_crosshairColor"},{"game_hudscale","ui_hudScale"},{"game_console","con_allowConsole"},
@@ -3738,7 +3766,7 @@ index 9a58be8..b8daf74 100644
  		{"game_subtitlebackground","ui_subtitleBackground"},{"game_subtitlespeakers","ui_subtitleSpeakers"},
  		{"game_subtitleuntranscribed","ui_subtitleUntranscribed"}});
  	for (const char* moved : {"game_freelook","game_togglezoom","game_scopesensitivity","game_msensitivity","game_controller","game_promptstyle"})
-@@ -5573,7 +5565,7 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
+@@ -5615,7 +5607,7 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
  	// ACCESSIBILITY: the motion settings beside the visibility ones.
  	Check(runtime.RunEvent("onTabNext",1.635,effects,error),"the next tab");
  	runtime.Frame(viewport,1.636);
@@ -3747,7 +3775,7 @@ index 9a58be8..b8daf74 100644
  	const auto kick = bounds("game_viewkick"), flashing = bounds("game_reducedflashing");
  	Check(flashing.x > kick.x+kick.width && bounds("game_cinematicshake").y > kick.y,"MOTION and VISIBILITY stand in two columns");
  	const auto subtitles = bounds("game_subtitles"), untranscribed = bounds("game_subtitleuntranscribed");
-@@ -5582,12 +5574,6 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
+@@ -5624,12 +5616,6 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
  	Check(runtime.FocusControl("game_subtitles",1.637),"focus Dialogue Subtitles");
  	press(MenuInput::Accept,1.638);
  	Check(std::get<std::string>(taken("set.ui_subtitles").arguments.at("cvar")) == "ui_subtitles","Dialogue Subtitles sets its CVar");
@@ -3760,7 +3788,7 @@ index 9a58be8..b8daf74 100644
  	// Corpse Time shows Custom but never offers it.
  	Check(runtime.RunEvent("tab_general",1.65,effects,error),"back to GENERAL");
  	runtime.Frame(viewport,1.66);
-@@ -5598,7 +5584,7 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
+@@ -5640,7 +5626,7 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
  	press(MenuInput::Back,1.9); runtime.Frame(viewport,1.95); runtime.TakeActions();
  	// The language reload re-activates the page, which the session marks:
  	// the page returns to GENERAL, focused on Language, from any tab.
@@ -3769,7 +3797,7 @@ index 9a58be8..b8daf74 100644
  	runtime.Frame(viewport,1.958);
  	Check(runtime.SetState({{"game.languageReloaded",true}},error,1.96) && runtime.RunEvent("onActivate",1.97,effects,error),"reload");
  	runtime.Frame(viewport,1.98);
-@@ -5649,40 +5635,6 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
+@@ -5691,40 +5677,6 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
  	}
  	runtime.Frame(viewport,2.55); runtime.Frame(viewport,2.90); runtime.Frame(viewport,2.95);
  	Check(runtime.PresentedValue("storageModal","display")->text == "none","Back closes Files & Storage modal");
@@ -3810,7 +3838,7 @@ index 9a58be8..b8daf74 100644
  	runtime.Frame(viewport,4.22); runtime.Frame(viewport,4.48);
  	const auto portrait = SettingsViewport(document,540,960);
  	runtime.Frame(portrait,4.6);
-@@ -6615,10 +6567,6 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
+@@ -6721,10 +6673,6 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
  		{"storage_screenshotmode","storage_screenshotbrowse","storage_videomode","storage_videobrowse",
  		"storage_clearcache","storage_openscreenshots","storage_opencrashes","storageModal_close"}),
  		"Game Options' Files & Storage modal controls take the pointer");
@@ -3822,23 +3850,23 @@ index 9a58be8..b8daf74 100644
  		{"audio","audio_back"},{"controls","controls_back"},{"game","game_back"},{"system","settings_back"},{"mp_preferences","mpprefs_back"}}) {
  		const std::string rel = std::string("touch/")+page+".rui";
 diff --git a/tools/tests/native/UiSystemPresetRuntimeTest.cpp b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
-index 02f89e2..709afc4 100644
+index c887015..4e97704 100644
 --- a/tools/tests/native/UiSystemPresetRuntimeTest.cpp
 +++ b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
-@@ -22,12 +22,7 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
+@@ -22,12 +22,8 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
  struct TestHost final:Host,SettingsHost {
   StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
   bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
 - double hdrOutput=0.,hdrCalibration=0.;
   bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
--  // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
+   if(name=="r_vrr"&&type==1){value=false;return true;}
 -  if(name=="r_hdrOutput"&&type==0){value=hdrOutput;return true;}
 -  if(name=="r_hdrOutputCalibration"&&type==0){value=hdrCalibration;return true;}
 -  if((name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite"||name=="r_hdrOutputSDRCurve")&&type==0){value=0.;return true;}
    // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
    if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}if(name=="r_md5Subdivision"&&type==0){value=0.;return true;}
   
-@@ -65,7 +60,7 @@ struct View {
+@@ -65,7 +61,7 @@ struct View {
    Check(doc["canvas"]["height"].asDouble()==720&&doc["canvas"]["minWidth"].asDouble()==960,"the page lays out on the 4:3 canvas");
    viewport.canvasHeight=doc["canvas"]["height"].asFloat();viewport.canvasMinWidth=doc["canvas"]["minWidth"].asFloat();runtime.SetReducedMotion(true,time);Sync();Frame();
   }
@@ -3847,7 +3875,7 @@ index 02f89e2..709afc4 100644
   void Frame(){time+=.02;++host.frame;runtime.Frame(viewport,time);Check(!host.errors,"no runtime diagnostics");}void Key(MenuInput k){runtime.MenuAction(k,true,time);runtime.MenuAction(k,false,time);}
   WidgetViewState Widget(){auto w=runtime.GetWidgetState("settings_preset");Check(w.has_value(),"preset widget exists");return *w;}std::string Alias(const char* id){std::string s;Check(runtime.GetPresentationAlias(id,s),id);return s;}
   Rml::Element* Element(const char* id){auto* c=Rml::GetContext(0);Check(c!=nullptr,"actual Rml context");auto* e=c->GetDocument(0)->GetElementById(id);Check(e!=nullptr,id);return e;}Bounds Box(const char* id){Bounds b;Check(runtime.GetBounds(id,b),id);return b;}
-@@ -96,13 +91,12 @@ struct View {
+@@ -96,14 +92,12 @@ struct View {
  // only while a renderer change waits for it (Tabs checks it there).
  struct PageTab { const char* id; std::vector<const char*> order; };
  static const PageTab PageTabs[]={
@@ -3858,12 +3886,13 @@ index 02f89e2..709afc4 100644
   // Expand Across Displays' check box for a borderless or desktop-fullscreen one.
 - // HDR Output's levels and calibration pattern wait for HDR Output (r_hdrOutput).
   {"screen",{"settings_display_device","settings_window_mode","settings_vsync",
--  "settings_framecap","settings_hdr","settings_window_width","settings_window_height"}},
-+  "settings_framecap","settings_window_width","settings_window_height"}},
+-  "settings_framecap","settings_vrr","settings_hdr","settings_window_width","settings_window_height",
+-  "settings_low_latency"}},
++  "settings_framecap","settings_vrr","settings_window_width","settings_window_height"}},
   {"image",{"settings_brightness","settings_brightness_number","settings_resolution_scale","settings_msaa","settings_postaa","settings_anisotropy","settings_specular",
    "settings_bump","settings_sky","settings_ambient_enabled","settings_ambient","settings_ambient_number"}},
   // Character Self-Shadows waits for a shadow-map level of Shadows; the host
-@@ -246,10 +240,10 @@ static void RowTextFits(View& v,const char* id){if(v.host.expansion==1)TextFits(
+@@ -250,10 +244,10 @@ static void RowTextFits(View& v,const char* id){if(v.host.expansion==1)TextFits(
  static void Opening(View& v,float density,int width,int height,bool wholeFirstSetting){
   v.viewport.width=width;v.viewport.height=height;v.viewport.displayScale=density;
   Check(v.tx.Edit(View::Owner,{{"com_performancePreset",std::string("balanced")}}).code==SettingsCode::Ok,"opening default draft");v.Sync();v.Frame();
@@ -3876,7 +3905,7 @@ index 02f89e2..709afc4 100644
   if(!inside(body,screen))std::fprintf(stderr,"body=%g,%g %gx%g viewport=%dx%d density=%g\n",body.x,body.y,body.width,body.height,width,height,density);
   Check(inside(body,screen),"the pages' bounds stay inside the viewport");
   // APPLY CHANGES and the message stand under the tab's rows, which scroll in
-@@ -268,27 +262,10 @@ static void Opening(View& v,float density,int width,int height,bool wholeFirstSe
+@@ -272,27 +266,10 @@ static void Opening(View& v,float density,int width,int height,bool wholeFirstSe
   for(auto* id:{"title","settings-message","settings_back-label","settings_apply-label"})TextFits(v,id);
   if(wholeFirstSetting){
    if(!inside(first,body)){std::fprintf(stderr,"opening first=%g,%g body=%g,%g density=%g\n",first.y,first.height,body.y,body.height,density);for(auto* id:{"settings-footer","settings-message","settings-actions","settings_back","settings_apply"}){auto b=v.Box(id);std::fprintf(stderr,"%s %g,%g %gx%g\n",id,b.x,b.y,b.width,b.height);}}
@@ -3906,7 +3935,7 @@ index 02f89e2..709afc4 100644
   Check(v.runtime.SetState({{"settings.render.autoDetect",false},{"settings.render.pending",true},{"settings.render.canRestart",false}},v.error,v.time),"pending hardware state");v.Frame();
   Check(!v.runtime.CanActivateControl("settings_autodetect",v.time)&&!v.runtime.CanActivateControl("settings_restart_renderer",v.time),"hardware pending blocks wrong-GPU detection and premature restart");
   Check(v.runtime.SetState({{"settings.render.selected",-1.0},{"settings.render.pending",false}},v.error,v.time),"restore hardware selection");v.Sync();v.Frame();
-@@ -364,39 +341,9 @@ static void PendingNumberAcrossTabs(const std::string& source,const std::string&
+@@ -368,39 +345,9 @@ static void PendingNumberAcrossTabs(const std::string& source,const std::string&
    v.Show("settings_brightness_number");
   }
   Check(v.runtime.DiscardNumberDrafts(d.barrier,v.error,v.time),"discard the typed number");Check(v.host.writes==0,"no setting written");}
@@ -3960,10 +3989,10 @@ index 795d230..6589272 100644
    Inside(v.Box(RendererRow),v.Box("settings-body"),"the focused renderer row stays in the pages' bounds");
    Inside(v.Box(RendererRow),{0,0,float(c.width),float(c.height)},"the renderer row stays inside the physical viewport");
 diff --git a/tools/tests/settings_menu_coverage.py b/tools/tests/settings_menu_coverage.py
-index e988c25..a901fdc 100644
+index e400a61..ffb89e6 100644
 --- a/tools/tests/settings_menu_coverage.py
 +++ b/tools/tests/settings_menu_coverage.py
-@@ -1247,35 +1247,12 @@ def main() -> None:
+@@ -1298,35 +1298,12 @@ def main() -> None:
          "cl_gun_y",
          "cl_gun_z",
          "g_weaponMuzzleKick",
@@ -3999,7 +4028,7 @@ index e988c25..a901fdc 100644
      ]
      for cvar in game_cvars:
          require(game_gui, cvar, "Game Options settings")
-@@ -1294,26 +1271,6 @@ def main() -> None:
+@@ -1346,26 +1323,6 @@ def main() -> None:
          "set_game_cl_gun_y",
          "set_game_cl_gun_z",
          "set_game_weaponkick",
@@ -4026,7 +4055,7 @@ index e988c25..a901fdc 100644
          "set_game_video",
          "set_game_videoformat",
          "set_game_videoquality",
-@@ -1321,35 +1278,25 @@ def main() -> None:
+@@ -1373,35 +1330,25 @@ def main() -> None:
          "set_game_videoheight",
          "set_game_videoaudio",
          "set_game_videotiming",
@@ -4067,7 +4096,7 @@ index e988c25..a901fdc 100644
      ):
          start = mainmenu.find(f"onNamedEvent {layout} {{")
          if start < 0:
-@@ -1357,8 +1304,6 @@ def main() -> None:
+@@ -1409,8 +1356,6 @@ def main() -> None:
          event = mainmenu[start:mainmenu.index("\n\t\t}", start)]
          for row in rows:
              require(event, row, f"System {layout} rows")
@@ -4076,7 +4105,7 @@ index e988c25..a901fdc 100644
      for token in (
          "windowDef set_sys_section",
          "choiceDef set_sys_section_choice",
-@@ -1380,11 +1325,11 @@ def main() -> None:
+@@ -1432,11 +1377,11 @@ def main() -> None:
      for token in (
          "rect\t204,104,377,16",
          "rect\t0,128,640,256",
@@ -4091,7 +4120,7 @@ index e988c25..a901fdc 100644
      ):
          require(game_gui + mainmenu, token, "Game Options scroll coverage")
      for token in (
-@@ -1401,8 +1346,6 @@ def main() -> None:
+@@ -1453,8 +1398,6 @@ def main() -> None:
          'set "gui::gui_set_game_scroll" "61"',
          'set "gui::gui_set_game_scroll" "69"',
          'set "gui::gui_set_game_scroll" "76"',
@@ -4100,7 +4129,7 @@ index e988c25..a901fdc 100644
          'set "cmd" "applySettingsScroll game"',
          "set_game_section_choice::noevents",
      ):
-@@ -1415,7 +1358,7 @@ def main() -> None:
+@@ -1467,7 +1410,7 @@ def main() -> None:
      reject(audio_gui + mainmenu, "set gui_set_audio_scroll", "Audio scroll cvar command")
      for token in (
          'gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "display menu scroll step", 0, 29 )',
@@ -4123,10 +4152,10 @@ index 58d69e7..ea0455a 100644
   CHECK(hardware.Backend("best",patch,error));CHECK(!hardware.Backend("vulkan",patch,error));
   std::printf("Rendering settings: %d checks passed\n",checks);
 diff --git a/tools/tests/ui_retained_gate.py b/tools/tests/ui_retained_gate.py
-index 51a139a..40c2322 100644
+index 87081a0..4fbd6e3 100644
 --- a/tools/tests/ui_retained_gate.py
 +++ b/tools/tests/ui_retained_gate.py
-@@ -545,6 +545,7 @@ struct ServerInfo : idDict {
+@@ -616,6 +616,7 @@ struct ServerInfo : idDict {
  };
  struct networkServer_t { netadr_t adr; ServerInfo serverInfo; int ping = 0, clients = 0; };
  struct idServerScan {
@@ -4134,7 +4163,7 @@ index 51a139a..40c2322 100644
      enum scan_state_t { IDLE, WAIT_ON_INIT, LAN_SCAN, NET_SCAN };
      std::vector<networkServer_t> servers; std::vector<int> visible; std::set<std::string> favorites;
      serverSort_t sort = SORT_PING; bool ascending = true; int revision = 0; scan_state_t state = IDLE;
-@@ -1954,10 +1955,10 @@ int main() {
+@@ -2093,10 +2094,10 @@ int main() {
          // The rows in the list's order, the servers' text read as players'
          // text: a nameless server by its address, a negative ping as 0, the
          // players capped, the game type named.
@@ -4148,16 +4177,16 @@ index 51a139a..40c2322 100644
                join->state["join.row2.lock"] == "1" && join->state["join.row2.type"] == "Freeze Tag" && join->state["join.row3.name"] == "" &&
                join->state["join.row3.lock"] == "0");
          // Network quality (section 13.13) beside each ping: 85 ms three bars,
-@@ -2103,7 +2104,7 @@ int main() {
-         scan.players[scan.servers[scan.visible[1]].adr.address] = {"^1Grunt", "Kane"};
+@@ -2257,7 +2258,7 @@ int main() {
          join->state["join.detail"] = "1"; s.UpdateRetainedJoinGame();
-         CHECK(join->state["join.detail.row"] == "1" && join->state["join.detail.address"] == scan.servers[scan.visible[1]].adr.address &&
+         CHECK(join->state["join.detail.valid"] == "1" && join->state["join.detail.locked"] == "0" &&
+               join->state["join.detail.row"] == "1" && join->state["join.detail.address"] == scan.servers[scan.visible[1]].adr.address &&
 -              join->state["join.detail.name"] == "^2Refinement ^7Arena" &&
 +              join->state["join.detail.name"] == "[openQ4] ^2Refinement ^7Arena" &&
                join->state["join.detail.player0"] == "^1Grunt" && join->state["join.detail.player1"] == "Kane" && join->state["join.detail.player2"] == "" &&
                join->state["join.detail.setting0"].rfind("Map: ", 0) == 0 && join->state["join.detail.setting1"] == "");
          int detailChanges = join->stateChanges; s.UpdateRetainedJoinGame(); CHECK(join->stateChanges == detailChanges);   // unchanged
-@@ -2151,7 +2152,7 @@ int main() {
+@@ -2306,7 +2307,7 @@ int main() {
          join->state["join.pick"] = "1"; s.HandleRetainedSessionRequest(join, "joinPick");
          CHECK(join->state["join.selected"] == "1" && join->state["join.shot"] == "gfx/guis/loadscreens/q4dm5");
          scan.visible = {0, 1, 2}; ++scan.revision; s.UpdateRetainedJoinGame();
@@ -4166,7 +4195,7 @@ index 51a139a..40c2322 100644
          int changes = join->stateChanges; s.UpdateRetainedJoinGame(); CHECK(join->stateChanges == changes);
          // A heading sorts by its column, and again the other way; CLEAR
          // SORTING lists the servers as they answered.
-@@ -2225,20 +2226,20 @@ int main() {
+@@ -2396,20 +2397,20 @@ int main() {
              scan.servers.push_back(server("10.0.1." + std::to_string(i) + ":28004", "Server " + std::to_string(i), i, 0)); scan.visible.push_back(i);
          }
          ++scan.revision; s.UpdateRetainedJoinGame();
@@ -4192,7 +4221,7 @@ index 51a139a..40c2322 100644
          s.HandleRetainedSessionRequest(join, "joinOlder"); CHECK(s.retainedJoinFirst == 64);
          join->state["join.pick"] = "5"; s.HandleRetainedSessionRequest(join, "joinPick"); CHECK(join->state["join.selected"] == "69");
          // JOIN SERVER connects to the chosen server by the address the session
-@@ -3992,8 +3993,8 @@ def combined_effects() -> set[str]:
+@@ -4170,8 +4171,8 @@ def combined_effects() -> set[str]:
  # statement's behaviour). Any other form is a reason the control is incomplete.
  RENDERER_LIMITED_STATES = {'settings.msaaAvailable': ('src/ui/SettingsDisplayService.cpp',
                                                        'bool EngineSettingsDisplayHost::SupportsMultisampling() const {',
@@ -4203,7 +4232,7 @@ index 51a139a..40c2322 100644
  # The engine reaches a Number field's text through the native text owner;
  # while no engine code constructs one, typed characters never arrive.
  NATIVE_TEXT_OWNER = ('src/ui/application/ManagedNativeTextOwner.h', 'src/ui/application/ManagedNativeTextOwner.cpp')
-@@ -4479,9 +4480,18 @@ def check_server_card(compiler: str, directory: Path) -> None:
+@@ -4657,9 +4658,18 @@ def check_server_card(compiler: str, directory: Path) -> None:
      assert gameinit.index('sessLocal.NoteRetainedLoadingPlayer( sessLocal.mapSpawnData.userInfo[ slot ] );') < \
          gameinit.index('InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );') < gameinit.index('sessLocal.ExecuteMapChange();')
      response = function_body(client, 'void idAsyncClient::ProcessConnectResponseMessage(')
@@ -4225,7 +4254,7 @@ index 51a139a..40c2322 100644
      # A fresh connection learns the players from an optional block after the
      # server info: the server writes it before sending, and the client reads
      # it only behind its tag and length, so neither side breaks the other.
-@@ -5841,7 +5851,7 @@ def main() -> int:
+@@ -6029,7 +6039,7 @@ def main() -> int:
      assert 'guiMsgRetained = FindRetainedGui( RETAINED_MSGBOX_GUI, true, false );' in select_box
      assert 'guiMsg = guiMsgStock;' in select_box
      assert 'SelectMessageBox( true );' in function_body(menu, 'const char* idSessionLocal::MessageBox(')
@@ -4234,7 +4263,7 @@ index 51a139a..40c2322 100644
      # Every retained document loads through FindRetainedGui, which falls back to
      # the stock screen; the SYSTEM page and the campaign selectors fall back too.
      assert not re.search(r'uiManager->FindGui\(\s*(?:RETAINED_|"[^"]+\.rui")', menu + session), 'retained documents load only through FindRetainedGui'
-@@ -5994,6 +6004,7 @@ def main() -> int:
+@@ -6182,6 +6192,7 @@ def main() -> int:
      for cvar in sorted(SUBTITLE_SETTINGS):
          assert re.search(rf'cvar\s+"?{cvar}\b', stock_audio), f'{cvar} has no stock AUDIO row: drop its exemption'
      assert SUBTITLE_SETTINGS <= {cvar for cvar, _kind, _extra in retained_game.setting_rows()}, 'a subtitle setting names no retained row'
@@ -4242,7 +4271,7 @@ index 51a139a..40c2322 100644
      controls_document = json.loads(re.sub(r'^\s*//.*$', '', (ROOT / 'content/baseoq4/pak0/guis/menu/settings/controls.rui').read_text(encoding='utf-8'), flags=re.M))
      # The stock page's mouse and controller rows, with Free Look, Toggle Zoom
      # and Scope Sensitivity, stand on the CONTROLS page's device tabs (issue
-@@ -6014,7 +6025,7 @@ def main() -> int:
+@@ -6202,7 +6213,7 @@ def main() -> int:
                  assert action['operation'] == 'settings.player.set' and action['arguments'] == {'cvar': cvar, 'value': {'input': 'value'}}, cvar
                  assert cvar in rules and (kind != 'choice' or not isinstance(extra[1][0], str) or rules[cvar] == list(extra[1])), cvar
              assert cvar in RETAINED_ONLY_GAME_SETTINGS or cvar in RETAINED_DOCUMENT_SETTINGS or cvar in STOCK_ROWS_PENDING or \
@@ -4252,10 +4281,10 @@ index 51a139a..40c2322 100644
      # The CONTROLS page: the button's and the multiplayer menu's routes as
      # GAME OPTIONS'; its rows are the stock page's bindings in its order, the
 diff --git a/tools/ui/build_retained_screens.py b/tools/ui/build_retained_screens.py
-index 66f8735..acab9d2 100644
+index 3f2b86c..1c1e91e 100644
 --- a/tools/ui/build_retained_screens.py
 +++ b/tools/ui/build_retained_screens.py
-@@ -3229,8 +3229,6 @@ def title_document() -> dict:
+@@ -3240,8 +3240,6 @@ def title_document() -> dict:
      exit_modal = confirmation(doc, "exitModal", "#str_200169", "#str_200170", "quit", frame_leave_ms=200,
                                dim=(("wordmark", "image-color", colour([1, 1, 1, 1]), colour([0.4, 0.4, 0.4, 1])),))
      mods_dialog = mods_modal(doc)
@@ -4264,7 +4293,7 @@ index 66f8735..acab9d2 100644
      doc.events["onBack"] = [{"op": "call", "event": "exitModalShow"}]
  
      # The message line at 44,364 u explains the focused item (section 13.7):
-@@ -3287,7 +3285,6 @@ def title_document() -> dict:
+@@ -3298,7 +3296,6 @@ def title_document() -> dict:
      ])
      tall_title(doc, stage, content["children"][0], nav, base, [row[3] for row in rows])
      tall_dialog(doc, exit_modal)
@@ -4272,7 +4301,7 @@ index 66f8735..acab9d2 100644
      field = lit_field("field", 0.7)
      root = group("screen", {**FULL, "background-color": colour([0, 0, 0, 1]), "font-family": font("marine"),
                              "font-size": length(16), "color": colour([1, 1, 1, 0.8])}, [
-@@ -3310,7 +3307,6 @@ def title_document() -> dict:
+@@ -3321,7 +3318,6 @@ def title_document() -> dict:
                            ("multiplayer", "#str_200002", 272.2), ("settings", "#str_200009", 302.2)], continue_rows=True),
          exit_modal,
          mods_dialog,
@@ -4280,7 +4309,7 @@ index 66f8735..acab9d2 100644
          group("fade", {**FULL, "background-color": colour([0, 0, 0, 0]), "pointer-events": keyword("none")}),
      ])
      band_motion(doc, "band", "home", [("wordmark", "image-color", colour([1, 1, 1, 1]), colour([1, 1, 1, 0])),
-@@ -4862,34 +4858,20 @@ def pause_document(strogg: bool = False) -> dict:
+@@ -4873,34 +4869,20 @@ def pause_document(strogg: bool = False) -> dict:
          plates = [navigation_plate(doc, ident, key, action=action, event=event) for ident, key, action, event in items]
      nav = group("nav", {**absolute(left=0, top=U * 182.2, width=U * 413), "display": keyword("flex"),
                          "flex-direction": keyword("column")}, plates)
@@ -4318,7 +4347,7 @@ index 66f8735..acab9d2 100644
      # GAME PAUSED is the screen's title; the level block's details grow.
      fixed_text(doc, home_parts[0])
      reflow_level_block(doc, home_parts[2], strogg)
-@@ -4899,7 +4881,7 @@ def pause_document(strogg: bool = False) -> dict:
+@@ -4910,7 +4892,7 @@ def pause_document(strogg: bool = False) -> dict:
      ])
      # A tall view stands the title, actions, EXIT and level block in one column.
      tall_pause(doc, content["children"][0], *home_parts)
@@ -4327,7 +4356,7 @@ index 66f8735..acab9d2 100644
          tall_dialog(doc, modal)
      # The paused view, softened and never dimmed (sections 9 and 13.7). The
      # specification gives scene softening no values of its own, so the pause
-@@ -4909,11 +4891,10 @@ def pause_document(strogg: bool = False) -> dict:
+@@ -4920,11 +4902,10 @@ def pause_document(strogg: bool = False) -> dict:
      doc.state["soft_focus"] = {"type": "boolean", "initial": False, "cvar": "ui_retainedSoftFocus"}
      softened = group("scene-softfocus", {**FULL, "display": keyword("none"), "backdrop-blur": length(SOFT_FOCUS_BLUR),
                                           "backdrop-saturate": number(SOFT_FOCUS_SATURATION)})
@@ -4341,7 +4370,7 @@ index 66f8735..acab9d2 100644
      scrim = vector("scrim", {**FULL, "display": keyword("block"), "opacity": number(1)}, [
          path("dim", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})], fill=solid([0, 0, 0, 0.45])),
          path("lead", [(0, 0), (vx(413), 0), (vx(413), {"fraction": 1}), (0, {"fraction": 1})],
-@@ -4940,33 +4921,16 @@ def pause_document(strogg: bool = False) -> dict:
+@@ -4951,33 +4932,16 @@ def pause_document(strogg: bool = False) -> dict:
      # Everything but the softened view and its stand-in: returning to the
      # game hides it at once (section 8), while the backdrop releases.
      doc.state["pause.released"] = {"type": "boolean", "initial": False}
@@ -4375,7 +4404,7 @@ index 66f8735..acab9d2 100644
          group("fade", {**FULL, "background-color": colour([0, 0, 0, 0]), "pointer-events": keyword("none")}),
      ])
      doc.bind("chrome.display", "chrome", "display", {"op": "select", "args": [{"state": "pause.released"}, "none", "block"]})
-@@ -4994,8 +4958,7 @@ def pause_document(strogg: bool = False) -> dict:
+@@ -5005,8 +4969,7 @@ def pause_document(strogg: bool = False) -> dict:
      reset = {"op": "setState", "values": {"objectives.visible": False, "objectives.leaving": False, "pause.released": False}}
      # Each opening focuses RESUME, the primary action (section 13.4); a page's
      # Back (returnHome) keeps the focus on the item that led there.
@@ -4386,7 +4415,7 @@ index 66f8735..acab9d2 100644
      # Returning to the game closes the screen at once (section 8), but the
      # softened view, or the scrim standing in for it, releases over 250 ms as
 diff --git a/tools/ui/capture_retained_screens.py b/tools/ui/capture_retained_screens.py
-index 2bbc45a..bd23223 100644
+index c57bd40..34f997e 100644
 --- a/tools/ui/capture_retained_screens.py
 +++ b/tools/ui/capture_retained_screens.py
 @@ -1325,27 +1325,6 @@ SCENARIOS = {
@@ -4440,7 +4469,7 @@ index 2bbc45a..bd23223 100644
          'openq4_retainedGui event onBack', 'waitMsec 150', 'screenshot "screenshots/subpages-game-back.tga"', 'waitMsec 1200',
          'openq4_retainedGui report', 'screenshot "screenshots/subpages-returned.tga"',
 diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
-index d2150bc..2db416f 100644
+index e97a0a4..0336414 100644
 --- a/tools/ui/retained_game.py
 +++ b/tools/ui/retained_game.py
 @@ -1,14 +1,11 @@
@@ -4469,7 +4498,7 @@ index d2150bc..2db416f 100644
  from retained_storage import SHOW as STORAGE_SHOW, storage_modal
  
  PREFIX = "game"
-@@ -132,46 +128,6 @@ SECTIONS = (
+@@ -133,46 +129,6 @@ SECTIONS = (
      )),
      # On and off settings are toggles here as everywhere else; the stock
      # page listed them as Disabled and Enabled.
@@ -4516,7 +4545,7 @@ index d2150bc..2db416f 100644
      # Video capture (recordVideo, docs/user/video-capture.md), on GENERAL
      # under Screenshot Format's column: the strip has no room for a sixth tab
      # in every language. The codec, bitrates, encoder and FFmpeg's path stay
-@@ -212,7 +168,6 @@ TABS = (
+@@ -213,7 +169,6 @@ TABS = (
      ("hud", "#str_231235", (("hud",), ("crosshair",))),
      ("viewweapon", "#str_229952", (("viewweapon", 0, VIEW_PLACE), ("viewweapon", VIEW_PLACE, None))),
      ("accessibility", "#str_232542", (("motion",), ("visibility", "subtitles"))),
@@ -4524,7 +4553,7 @@ index d2150bc..2db416f 100644
  )
  
  
-@@ -236,11 +191,7 @@ def dependencies() -> dict:
+@@ -237,11 +192,7 @@ def dependencies() -> dict:
        leaves them out;
      - Weapon FOV with Show Gun off (the view weapon is not drawn), and
        Weapon FOV Aspect while Weapon FOV is 0 too (it adjusts only a set FOV);
@@ -4536,7 +4565,7 @@ index d2150bc..2db416f 100644
      - the subtitle options with Dialogue Subtitles off (the game draws no
        subtitle, Subtitles.inl).
      The gun's offsets, position and kick stay: they still move the hidden
-@@ -249,39 +200,17 @@ def dependencies() -> dict:
+@@ -250,39 +201,17 @@ def dependencies() -> dict:
      remastered = {"op": "!=", "args": [layout, 0]}
      trimmed = _all(remastered, {"op": "!=", "args": [layout, 2]})
      shown = _cvar("ui_showGun")
@@ -4576,7 +4605,7 @@ index d2150bc..2db416f 100644
  def crosshair_row(doc: Document, ident: str, label: str, verb: str, value_x: float) -> dict:
      """The custom crosshair: a slider over the crosshairs, its number and the
      crosshair it names, which the session publishes (game.crosshairImage);
-@@ -311,15 +240,8 @@ def game_row(doc: Document, row: tuple, value_x: float) -> dict:
+@@ -312,15 +241,8 @@ def game_row(doc: Document, row: tuple, value_x: float) -> dict:
          return setting_row(doc, ident, label, "choice", value_x, value={"state": state}, action=binding, entries=entries)
      if kind == "crosshair":
          return crosshair_row(doc, ident, label, binding, value_x)
@@ -4592,7 +4621,7 @@ index d2150bc..2db416f 100644
      return cvar_row(doc, row, value_x)
  
  
-@@ -339,11 +261,6 @@ def game_document(touch: bool = False) -> dict:
+@@ -340,11 +262,6 @@ def game_document(touch: bool = False) -> dict:
      built = {row[1]: game_row(doc, row, value_x) for _section, _heading, rows in SECTIONS for row in rows}
      for ident, condition in dependencies().items():
          requires(doc, built[ident], condition)
@@ -4604,7 +4633,7 @@ index d2150bc..2db416f 100644
      tabs = []
      for ident, key, columns in TABS:
          laid = []
-@@ -368,14 +285,10 @@ def game_document(touch: bool = False) -> dict:
+@@ -369,14 +286,10 @@ def game_document(touch: bool = False) -> dict:
      # ReloadGuis); the session marks it, so the page returns to Language.
      language_tab = next(index for index, (_ident, _key, laid) in enumerate(tabs)
                          if any(isinstance(node, dict) and node["id"] == "game_language" for column in laid for node in column))
@@ -4675,7 +4704,7 @@ index f05a694..79d45a0 100644
                              stretch=tuple(scrollers), activate=activate(steps) if activate else steps,
                              backing_node=settings_backing(f"{prefix}-backing"))
 diff --git a/tools/ui/retained_system.py b/tools/ui/retained_system.py
-index f246f39..2e2e034 100644
+index 9b19892..ede7e39 100644
 --- a/tools/ui/retained_system.py
 +++ b/tools/ui/retained_system.py
 @@ -6,7 +6,7 @@ rendering back end | interface sizes), SCREEN (display and frame pacing |
@@ -4887,7 +4916,7 @@ index f246f39..2e2e034 100644
      ui_scale = choice(doc, "settings_ui_scale", "#str_230015", x, edit("ui_retainedScale"), draft("ui_retainedScale"),
                        [(("#str_229998", index), value) for index, value in ((3, 0.75), (5, 1), (6, 1.25), (7, 1.5), (8, 2))])
      gate(doc, "settings_ui_scale", QUIET, None)
-@@ -1037,62 +881,15 @@ def system_document(touch: bool = False) -> dict:
+@@ -1037,67 +881,19 @@ def system_document(touch: bool = False) -> dict:
      framecap = choice(doc, "settings_framecap", "#str_232548", x, edit("com_maxfps"), draft("com_maxfps"),
                        listed("#str_232549", (30, 60, 75, 90, 120, 144, 165, 240, 360, 0)))
      gate(doc, "settings_framecap", EDITABLE)
@@ -4905,7 +4934,10 @@ index f246f39..2e2e034 100644
 -    hdr_paper_cvar = live_setting("r_hdrOutputPaperWhite", "number")
 -    hdr_sdr_curve_cvar = live_setting("r_hdrOutputSDRCurve", "number")
 -    hdr_pattern = live_setting("r_hdrOutputCalibration", "number")
+-    vrr_cvar = live_setting("r_vrr", "boolean")
 -    doc.actions.update({
+-        "set.r_vrr": {"operation": "settings.player.set", "input": "boolean",
+-                      "arguments": {"cvar": "r_vrr", "value": {"input": "value"}}},
 -        # The check box covers Off and Automatic; 2, any HDR surface whatever the display reports, is console-only.
 -        "set.r_hdrOutput": {"operation": "settings.player.set", "input": "boolean",
 -                            "arguments": {"cvar": "r_hdrOutput", "value": op("select", {"input": "value"}, 1, 0)}},
@@ -4917,6 +4949,11 @@ index f246f39..2e2e034 100644
 -           for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite", "r_hdrOutputSDRCurve")},
 -        **{f"set.{cvar}": {"operation": "settings.player.set", "input": "number", "arguments": {"cvar": cvar, "value": {"input": "value"}}}
 -           for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite", "r_hdrOutputSDRCurve")}})
+-    vrr = row(doc, "settings_vrr", "#str_234349", "toggle", x, value=vrr_cvar, action="set.r_vrr")
++    doc.actions["set.r_vrr"] = {"operation": "settings.player.set", "input": "boolean",
++                                "arguments": {"cvar": "r_vrr", "value": {"input": "value"}}}
++    vrr = row(doc, "settings_vrr", "#str_234349", "toggle", x, value=live_setting("r_vrr", "boolean"), action="set.r_vrr")
+     gate(doc, "settings_vrr", LIVE)
 -    hdr = row(doc, "settings_hdr", "#str_233574", "toggle", x, value=op("!=", hdr_request, 0), action="set.r_hdrOutput")
 -    # Levels in nits; the first entry, 0, leaves the level to the display or
 -    # the operating system. A level the list lacks (set in the console) shows none.
@@ -4951,7 +4988,7 @@ index f246f39..2e2e034 100644
      # the adapter's player settings and read back from their CVars, never
      # drafted: no preset sets them, and Apply, Auto-Detect and the reset marks
      # leave them alone. Each CVar is registered by every renderer module, so
-@@ -1233,11 +1030,10 @@ def system_document(touch: bool = False) -> dict:
+@@ -1238,11 +1034,10 @@ def system_document(touch: bool = False) -> dict:
  
      tabs = [
          ("graphics", "#str_41098", [
@@ -4959,13 +4996,13 @@ index f246f39..2e2e034 100644
 +            [heading("#str_41098"), preset, autodetect, renderer, renderer_status, restart, active],
              [heading("#str_230018"), ui_scale, text_scale, aspect, reset, fit]]),
          ("screen", "#str_41099", [
--            [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap, hdr, hdr_peak, hdr_paper,
+-            [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap, vrr, hdr, hdr_peak, hdr_paper,
 -             hdr_calibration],
-+            [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap],
++            [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap, vrr],
              [heading("#str_229943"), width, height, mode, hint, custom_w, custom_h, refresh]]),
          ("image", "#str_41101", [
              [heading("#str_41101"), brightness, scale, msaa, msaa_help, msaa_status, postaa, anisotropy],
-@@ -1305,7 +1101,7 @@ def system_document(touch: bool = False) -> dict:
+@@ -1310,7 +1105,7 @@ def system_document(touch: bool = False) -> dict:
          from retained_touch import touch_subpage as frame
      else:
          frame = settings_subpage
@@ -4975,11 +5012,11 @@ index f246f39..2e2e034 100644
      # Hide desktop-only SCREEN sections and unit wrappers on phones and tablets.
      built.setdefault("bindings", []).append({"id": "settings-screen-head-1.display", "node": "settings-screen-head-1",
 diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
-index 90ec8c6..29d1f39 100644
+index fd39bb2..bd8f6bf 100644
 --- a/tools/ui/retained_tooltips.py
 +++ b/tools/ui/retained_tooltips.py
-@@ -111,41 +111,8 @@ TOOLTIPS = {
-     "game_classicdynamiclights": "#str_234265",
+@@ -112,41 +112,8 @@ TOOLTIPS = {
+     "game_classicdynamiclights": "#str_600080",
      "game_reducedflashing": "#str_233047",
      "game_opaquebacking": "#str_233048",
 -    "game_vr": "#str_233049",
@@ -5020,10 +5057,10 @@ index 90ec8c6..29d1f39 100644
      "settings_renderer": "#str_233071",
      "settings_restart_renderer": "#str_233072",
      "settings_ui_scale": "#str_233073",
-@@ -157,14 +124,6 @@ TOOLTIPS = {
-     "settings_window_mode": "#str_233079",
+@@ -159,14 +126,6 @@ TOOLTIPS = {
      "settings_vsync": "#str_233080",
      "settings_framecap": "#str_233081",
+     "settings_vrr": "#str_234350",
 -    "settings_hdr": "#str_233578",
 -    "settings_hdr_peak": "#str_233579",
 -    "settings_hdr_paper": "#str_233580",

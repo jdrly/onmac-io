@@ -1,5 +1,5 @@
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index 475e254..8414e6c 100644
+index 7a52f51..ad6ed00 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
 @@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
@@ -10,7 +10,7 @@ index 475e254..8414e6c 100644
  
  #include "../ArenaCampaign.h"
  #include "../GameDirPolicy.h"
-@@ -523,6 +524,7 @@ void idAsyncClient::Clear( void ) {
+@@ -529,6 +530,7 @@ void idAsyncClient::Clear( void ) {
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
  	retail285Mode = false;
@@ -18,7 +18,7 @@ index 475e254..8414e6c 100644
  	retailAuthPending = false;
  	retailGameAuthSent = false;
  	retailAuthWaitStartTime = -1;
-@@ -831,23 +833,21 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -839,23 +841,21 @@ void idAsyncClient::DisconnectFromServer( void ) {
  			game->ResetRconGuiStatus();
  		}
  
@@ -56,7 +56,7 @@ index 475e254..8414e6c 100644
  	}
  
  	if ( clientState != CS_PURERESTART ) {
-@@ -875,6 +875,7 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -883,6 +883,7 @@ void idAsyncClient::DisconnectFromServer( void ) {
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
  	retail285Mode = false;
@@ -64,7 +64,7 @@ index 475e254..8414e6c 100644
  	retailAuthPending = false;
  	retailGameAuthSent = false;
  	retailAuthWaitStartTime = -1;
-@@ -1529,7 +1530,7 @@ void idAsyncClient::DuplicateUsercmds( int frame, int time ) {
+@@ -1541,7 +1542,7 @@ void idAsyncClient::DuplicateUsercmds( int frame, int time ) {
  idAsyncClient::SendUserInfoToServer
  ==================
  */
@@ -73,7 +73,7 @@ index 475e254..8414e6c 100644
  	idBitMsg	msg;
  	byte		msgBuf[MAX_MESSAGE_SIZE];
  	idDict		info;
-@@ -1543,7 +1544,7 @@ void idAsyncClient::SendUserInfoToServer( void ) {
+@@ -1555,7 +1556,7 @@ void idAsyncClient::SendUserInfoToServer( void ) {
  	// send reliable client info to server
  	msg.Init( msgBuf, sizeof( msgBuf ) );
  	msg.WriteByte( CLIENT_RELIABLE_MESSAGE_CLIENTINFO );
@@ -82,7 +82,7 @@ index 475e254..8414e6c 100644
  
  	// openQ4: a full reliable queue is backpressure, not a programming error, so it
  	// must not bring the whole process down through common->Error.  Warn and take the
-@@ -1573,10 +1574,6 @@ void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
+@@ -1585,10 +1586,6 @@ void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
  	idBitMsg	msg;
  	byte		msgBuf[MAX_MESSAGE_SIZE];
  
@@ -93,7 +93,7 @@ index 475e254..8414e6c 100644
  	if ( lastEmptyTime > realTime ) {
  		lastEmptyTime = realTime;
  	}
-@@ -1655,7 +1652,9 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
+@@ -1667,7 +1664,9 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
  	userCmds[index][clientNum].gameFrame = gameFrame;
  	userCmds[index][clientNum].gameTime = gameTime;
  	// openQ4 MP-22: the command a recording of this view replays its prediction with
@@ -104,7 +104,7 @@ index 475e254..8414e6c 100644
  
  	// send the user commands to the server
  	msg.Init( msgBuf, sizeof( msgBuf ) );
-@@ -1675,7 +1674,11 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
+@@ -1687,7 +1686,11 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
  	msg.WriteByte( numUsercmds );
  	for ( last = NULL, i = gameFrame - numUsercmds + 1; i <= gameFrame; i++ ) {
  		index = i & ( MAX_USERCMD_BACKUP - 1 );
@@ -117,7 +117,7 @@ index 475e254..8414e6c 100644
  		last = &userCmds[index][clientNum];
  	}
  
-@@ -1686,7 +1689,7 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
+@@ -1698,7 +1701,7 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
  }
  
  bool idAsyncClient::SendVoiceMessage( const idBitMsg &payload ) {
@@ -126,7 +126,7 @@ index 475e254..8414e6c 100644
  		!channel.CanSendUnfragmented( clientTime, 13 + payload.GetSize() ) ) return false;
  	byte buffer[397];
  	idBitMsg msg;
-@@ -1740,6 +1743,9 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+@@ -1752,6 +1755,9 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
  	// openQ4 MP-22: where the message starts, after the channel's own header
  	const int messageStart = msg.GetReadCount();
  
@@ -136,7 +136,7 @@ index 475e254..8414e6c 100644
  	if ( msg.GetRemainingReadBits() < 32 + 8 ) {
  		common->Warning( "server sent a truncated unreliable message; disconnecting safely" );
  		AsyncClient_StopAfterProtocolError();
-@@ -1748,6 +1754,10 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+@@ -1760,6 +1766,10 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
  	serverGameInitId = msg.ReadLong();
  
  	id = msg.ReadByte();
@@ -147,7 +147,7 @@ index 475e254..8414e6c 100644
  	switch( id ) {
  		case SERVER_UNRELIABLE_MESSAGE_VOICE: {
  			const byte* batch = msg.GetReadData();
-@@ -2038,6 +2048,125 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
+@@ -2050,6 +2060,125 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
  	}
  }
  
@@ -273,7 +273,7 @@ index 475e254..8414e6c 100644
  /*
  ==================
  idAsyncClient::ProcessReliableMessagePure
-@@ -2065,6 +2194,28 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
+@@ -2077,6 +2206,28 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
  		return;
  	}
  
@@ -302,7 +302,7 @@ index 475e254..8414e6c 100644
  	if ( !ValidatePureServerChecksums( serverAddress, msg ) ) {
  		
  		return;
-@@ -2138,6 +2289,10 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
+@@ -2150,6 +2301,10 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
  			AsyncClient_StopAfterProtocolError();
  			return;
  		}
@@ -313,7 +313,7 @@ index 475e254..8414e6c 100644
  		switch( id ) {
  			case SERVER_RELIABLE_MESSAGE_CLIENTINFO: {
  				int clientNum;
-@@ -2302,6 +2457,159 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
+@@ -2320,6 +2475,159 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
  	}
  }
  
@@ -473,7 +473,7 @@ index 475e254..8414e6c 100644
  /*
  ==================
  idAsyncClient::ProcessChallengeResponseMessage
-@@ -2538,13 +2846,23 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+@@ -2559,13 +2867,23 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
  		common->Printf( "received retail 2.85 connect response from %s (clientNum=%d, gameInitId=%d, frame=%d, time=%d, map=%s)\n",
  			Sys_NetAdrToString( from ), serverClientNum, serverGameInitId, serverGameFrame, serverGameTime,
  			serverSI.GetString( "si_map" ) );
@@ -500,7 +500,7 @@ index 475e254..8414e6c 100644
  		if ( guiNetMenu != NULL ) {
  			guiNetMenu->SetStateString( "status", va( "Connected to retail 2.85 server %s", Sys_NetAdrToString( from ) ) );
  		}
-@@ -3562,10 +3880,7 @@ void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
+@@ -3588,10 +3906,7 @@ void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
  			common->DPrintf( "%s: sequenced retail 2.85 server packet without connection\n", Sys_NetAdrToString( from ) );
  			return;
  		}
@@ -512,7 +512,7 @@ index 475e254..8414e6c 100644
  		common->DPrintf( "%s: sequenced server packet without connection\n", Sys_NetAdrToString( from ) );
  		return;
  	}
-@@ -3878,16 +4193,24 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -3917,16 +4232,24 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  
  	// check for user info changes
  	if ( cvarSystem->GetModifiedFlags() & CVAR_USERINFO ) {
@@ -541,7 +541,7 @@ index 475e254..8414e6c 100644
  
  	if ( gameTimeResidual + clientPredictTime >= AsyncClient_NextGameFrameMsec( gameFrame ) ) {
  		lastFrameDelta = 0;
-@@ -3903,6 +4226,13 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -3942,6 +4265,13 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  
  		// update time
  		gameFrame++;
@@ -555,7 +555,7 @@ index 475e254..8414e6c 100644
  		// openQ4: keep the client's game clock on the same ladder the game itself
  		// uses (see idAsyncServer::RunFrame) so replicated timestamps compare
  		// against a clock that means the same thing on both ends.
-@@ -3930,6 +4260,10 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -3969,6 +4299,10 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  		}
  	}
  
@@ -567,10 +567,10 @@ index 475e254..8414e6c 100644
  	// every rendered frame, and a snapshot puts the game on the server's frame: the
  	// game clock steps back by the whole prediction lead and every entity, the local
 diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
-index 86b942a..a2bc5ed 100644
+index 1102277..8699c26 100644
 --- a/src/framework/async/AsyncClient.h
 +++ b/src/framework/async/AsyncClient.h
-@@ -174,6 +174,7 @@ private:
+@@ -178,6 +178,7 @@ private:
  	bool				connectProtocolKnown;		// it answered with our protocol
  	bool				connectChallengeDeferred;	// a challenge answer awaits that
  	bool				retail285Mode;
@@ -578,7 +578,7 @@ index 86b942a..a2bc5ed 100644
  	bool				retailAuthPending;
  	bool				retailGameAuthSent;
  	int					retailAuthWaitStartTime;
-@@ -238,13 +239,15 @@ private:
+@@ -242,13 +243,15 @@ private:
  	void				Clear( void );
  	void				ClearPendingPackets( void );
  	void				DuplicateUsercmds( int frame, int time );
@@ -596,10 +596,10 @@ index 86b942a..a2bc5ed 100644
  	void				ProcessConnectResponseMessage( const netadr_t from, const idBitMsg &msg );
  	void				ProcessDisconnectMessage( const netadr_t from, const idBitMsg &msg );
 diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
-index 71234c3..5332a73 100644
+index 3dd6550..0cd8bd1 100644
 --- a/src/framework/async/AsyncNetwork.cpp
 +++ b/src/framework/async/AsyncNetwork.cpp
-@@ -423,6 +423,42 @@ void idAsyncNetwork::WriteUserCmdDelta( idBitMsg &msg, const usercmd_t &cmd, con
+@@ -429,6 +429,42 @@ void idAsyncNetwork::WriteUserCmdDelta( idBitMsg &msg, const usercmd_t &cmd, con
  	msg.WriteShort( cmd.angles[2] );
  }
  
@@ -643,7 +643,7 @@ index 71234c3..5332a73 100644
  ==================
  idAsyncNetwork::ReadUserCmdDelta
 diff --git a/src/framework/async/AsyncNetwork.h b/src/framework/async/AsyncNetwork.h
-index 9c9cc06..1a689f7 100644
+index 79e2b48..bbecad2 100644
 --- a/src/framework/async/AsyncNetwork.h
 +++ b/src/framework/async/AsyncNetwork.h
 @@ -169,6 +169,7 @@ public:

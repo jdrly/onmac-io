@@ -1,5 +1,5 @@
 diff --git a/src/framework/DeclManager.cpp b/src/framework/DeclManager.cpp
-index 1194e95..53d8f64 100644
+index f280789..386e642 100644
 --- a/src/framework/DeclManager.cpp
 +++ b/src/framework/DeclManager.cpp
 @@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
@@ -48,7 +48,7 @@ index 1194e95..53d8f64 100644
  private:
  	void						RegisterEngineDeclFolders( void );
  	void						RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType, bool unique, bool norecurse );
-@@ -566,6 +577,10 @@ bool DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, in
+@@ -569,6 +580,10 @@ bool DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, in
  	return declManagerLocal.ShadowedSource( type, index, fileName, line );
  }
  
@@ -59,7 +59,7 @@ index 1194e95..53d8f64 100644
  bool idDeclManagerLocal::ShadowedSource( declType_t type, int index, idStr &fileName, int &line ) const {
  	const int typeIndex = static_cast<int>( type );
  	if ( typeIndex < 0 || typeIndex >= DECL_MAX_TYPES || index < 0 || index >= linearLists[ typeIndex ].Num() ) {
-@@ -597,8 +612,38 @@ static void DeclManager_SetGuide( rvDeclGuide *guide ) {
+@@ -600,8 +615,38 @@ static void DeclManager_SetGuide( rvDeclGuide *guide ) {
  	declManagerLocal.guideTable.Set( guide->GetName(), storedGuide );
  }
  
@@ -98,7 +98,7 @@ index 1194e95..53d8f64 100644
  }
  
  /*
-@@ -1255,7 +1300,17 @@ int idDeclFile::LoadAndParse( bool unique ) {
+@@ -1258,7 +1303,17 @@ int idDeclFile::LoadAndParse( bool unique ) {
  		} else {
  			src.ParseBracedSectionExact( declDefinition, -1 );
  		}
@@ -117,7 +117,7 @@ index 1194e95..53d8f64 100644
  		size = src.GetFileOffset() - startMarker;
  
  		// look it up, possibly getting a newly created default decl
-@@ -1285,6 +1340,10 @@ int idDeclFile::LoadAndParse( bool unique ) {
+@@ -1288,6 +1343,10 @@ int idDeclFile::LoadAndParse( bool unique ) {
  				if ( DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) && newDecl->shadowedFileName.IsEmpty() ) {
  					newDecl->shadowedFileName = fileName;
  					newDecl->shadowedLine = sourceLine;
@@ -128,7 +128,7 @@ index 1194e95..53d8f64 100644
  				}
  				if ( !shadowedByLayerAbove && !DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) &&
  						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, newDecl->sourceFile, this ) ) {
-@@ -1308,11 +1367,14 @@ int idDeclFile::LoadAndParse( bool unique ) {
+@@ -1311,11 +1370,14 @@ int idDeclFile::LoadAndParse( bool unique ) {
  		}
  
  		newDecl->SetTextLocal( declDefinition.c_str(), declDefinition.Length() );
@@ -143,7 +143,7 @@ index 1194e95..53d8f64 100644
  
  		// if it is currently in use, or the program-image writer needs every material parsed, reparse it immediately
  		if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
-@@ -1354,6 +1416,7 @@ int idDeclFile::LoadAndParse( bool unique ) {
+@@ -1357,6 +1419,7 @@ int idDeclFile::LoadAndParse( bool unique ) {
  				aliasDecl->sourceTextLength = size;
  				aliasDecl->sourceLine = sourceLine;
  				aliasDecl->declState = DS_UNPARSED;
@@ -151,7 +151,7 @@ index 1194e95..53d8f64 100644
  
  				if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
  					aliasDecl->ParseLocal();
-@@ -1394,18 +1457,7 @@ static bool DeclManager_EvaluateGuideWorker( idLexer *src, idStr &definition ) {
+@@ -1397,18 +1460,7 @@ static bool DeclManager_EvaluateGuideWorker( idLexer *src, idStr &definition ) {
  	return guide->Evaluate( src, definition );
  }
  
@@ -171,7 +171,7 @@ index 1194e95..53d8f64 100644
  	idStr store = definition;
  	idLexer lexer;
  	if ( !lexer.LoadMemory( store.c_str(), store.Length(), name.c_str() ) ) {
-@@ -1429,7 +1481,9 @@ static bool DeclManager_EvaluateInlineGuideWorker( const idStr &name, idStr &def
+@@ -1432,7 +1484,9 @@ static bool DeclManager_EvaluateInlineGuideWorker( const idStr &name, idStr &def
  			return false;
  		}
  
@@ -182,7 +182,7 @@ index 1194e95..53d8f64 100644
  		if ( !guide ) {
  			return false;
  		}
-@@ -1541,7 +1595,17 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool
+@@ -1548,7 +1602,17 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool
  		} else {
  			src.ParseBracedSectionExact( declDefinition, -1 );
  		}
@@ -201,7 +201,7 @@ index 1194e95..53d8f64 100644
  			out.needsSerialFallback = true;
  			return;
  		}
-@@ -1556,6 +1620,10 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool
+@@ -1563,6 +1627,10 @@ void idDeclFile::PreParseFromMemoryWorker( const char *buffer, int length, bool
  		entry.sourceLine = sourceLine;
  		entry.uniqueNameMismatch = uniqueNameMismatch;
  		const int rawLen = declDefinition.Length();
@@ -212,7 +212,7 @@ index 1194e95..53d8f64 100644
  		entry.definitionLength = rawLen;
  		entry.textChecksum = MD5_BlockChecksum( declDefinition.c_str(), rawLen );
  #ifdef USE_COMPRESSED_DECLS
-@@ -1623,6 +1691,8 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+@@ -1632,6 +1700,8 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
  				if ( DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) && newDecl->shadowedFileName.IsEmpty() ) {
  					newDecl->shadowedFileName = fileName;
  					newDecl->shadowedLine = entry.sourceLine;
@@ -221,7 +221,7 @@ index 1194e95..53d8f64 100644
  				}
  				if ( !shadowedByLayerAbove && !DeclManager_IsopenQ4OverrideDeclFile( newDecl->sourceFile ) &&
  						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, newDecl->sourceFile, this ) ) {
-@@ -1653,9 +1723,12 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+@@ -1662,9 +1732,12 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
  			entry.compressed.empty() ? NULL : entry.compressed.data(),
  			static_cast<int>( entry.compressed.size() ) );
  		newDecl->sourceFile = this;
@@ -234,7 +234,7 @@ index 1194e95..53d8f64 100644
  		newDecl->declState = DS_UNPARSED;
  
  		if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
-@@ -1701,6 +1774,7 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
+@@ -1710,6 +1783,7 @@ int idDeclFile::AdoptPreParsed( preParsedDeclFile_t &parsed ) {
  				aliasDecl->sourceTextOffset = entry.startMarker;
  				aliasDecl->sourceTextLength = entry.size;
  				aliasDecl->sourceLine = entry.sourceLine;
@@ -242,7 +242,7 @@ index 1194e95..53d8f64 100644
  				aliasDecl->declState = DS_UNPARSED;
  
  				if ( referencedThisLevel || DeclManager_WriteProgramImagesEnabled() ) {
-@@ -1853,7 +1927,17 @@ int idDeclFile::LoadAndParse( idFile *file ) {
+@@ -1862,7 +1936,17 @@ int idDeclFile::LoadAndParse( idFile *file ) {
  		} else {
  			src.ParseBracedSectionExact( declDefinition, -1 );
  		}
@@ -261,7 +261,7 @@ index 1194e95..53d8f64 100644
  		int sourceTextLength = src.GetFileOffset() - startMarker;
  
  		idDeclLocal *decl = declManagerLocal.FindTypeWithoutParsing( identifiedType, name, false );
-@@ -1863,6 +1947,10 @@ int idDeclFile::LoadAndParse( idFile *file ) {
+@@ -1872,6 +1956,10 @@ int idDeclFile::LoadAndParse( idFile *file ) {
  						decl->sourceFile != this ) {
  					decl->shadowedFileName = fileName;
  					decl->shadowedLine = sourceLine;
@@ -272,7 +272,7 @@ index 1194e95..53d8f64 100644
  				}
  				if ( !DeclManager_IsopenQ4OverrideDeclFile( decl->sourceFile ) &&
  						!DeclManager_IsStockMaterialRedeclaration( identifiedType, name, decl->sourceFile, this ) ) {
-@@ -1892,6 +1980,8 @@ int idDeclFile::LoadAndParse( idFile *file ) {
+@@ -1901,6 +1989,8 @@ int idDeclFile::LoadAndParse( idFile *file ) {
  
  		if ( !decl->needsPrecache ) {
  			decl->SetTextLocal( declDefinition.c_str(), declDefinition.Length() );
@@ -281,7 +281,7 @@ index 1194e95..53d8f64 100644
  			decl->sourceFile = this;
  			decl->sourceTextOffset = startMarker;
  			decl->sourceTextLength = sourceTextLength;
-@@ -1999,6 +2089,7 @@ void idDeclManagerLocal::Init( void ) {
+@@ -2017,6 +2107,7 @@ void idDeclManagerLocal::Init( void ) {
  
  	cmdSystem->AddCommand( "reloadDecls", ReloadDecls_f, CMD_FL_SYSTEM, "reloads decls" );
  	cmdSystem->AddCommand( "openq4_declFingerprint", DeclManager_Fingerprint_f, CMD_FL_SYSTEM, "writes every file-defined decl (type, name, file, line, text checksum) to a file under fs_savepath" );
@@ -289,7 +289,7 @@ index 1194e95..53d8f64 100644
  	cmdSystem->AddCommand( "reloadFile", ReloadFile_f, CMD_FL_SYSTEM, "reloads a single decl file" );
  	cmdSystem->AddCommand( "resaveDecl", ResaveDecl_f, CMD_FL_SYSTEM, "resaves one decl or every decl of a type" );
  	cmdSystem->AddCommand( "touch", TouchDecl_f, CMD_FL_SYSTEM, "touches a decl" );
-@@ -2146,6 +2237,9 @@ void idDeclManagerLocal::ParseGuides(void) {
+@@ -2165,6 +2256,9 @@ void idDeclManagerLocal::ParseGuides(void) {
  			if ( token.Icmp( "inlineGuide" ) == 0 ) {
  				rvDeclGuide *guide = GetNewGuide( &src, fullPath );
  				if ( guide != NULL ) {
@@ -299,7 +299,7 @@ index 1194e95..53d8f64 100644
  					guide->RemoveOuterBracing();
  					DeclManager_SetGuide( guide );
  				}
-@@ -2254,6 +2348,18 @@ void rvDeclGuide::RemoveOuterBracing( void ) {
+@@ -2273,6 +2367,18 @@ void rvDeclGuide::RemoveOuterBracing( void ) {
  	}
  }
  
@@ -318,7 +318,7 @@ index 1194e95..53d8f64 100644
  /*
  =========================
  rvDeclGuide::Evaluate
-@@ -2339,21 +2445,13 @@ bool idDeclManagerLocal::EvaluateGuide( idStr &name, idLexer *src, idStr &defini
+@@ -2358,21 +2464,13 @@ bool idDeclManagerLocal::EvaluateGuide( idStr &name, idLexer *src, idStr &defini
  }
  
  bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
@@ -344,7 +344,7 @@ index 1194e95..53d8f64 100644
  	idStr store = definition;
  	idLexer lexer;
  	if ( !lexer.LoadMemory( store.c_str(), store.Length(), name.c_str() ) ) {
-@@ -2377,7 +2475,9 @@ bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
+@@ -2396,7 +2494,9 @@ bool idDeclManagerLocal::EvaluateInlineGuide( idStr &name, idStr &definition ) {
  			return false;
  		}
  
@@ -355,7 +355,7 @@ index 1194e95..53d8f64 100644
  		if ( !guide ) {
  			return false;
  		}
-@@ -2510,6 +2610,13 @@ void idDeclManagerLocal::BeginRemount( void ) {
+@@ -2532,6 +2632,13 @@ void idDeclManagerLocal::BeginRemount( void ) {
  			decl->nextInFile = NULL;
  			decl->redefinedInReload = false;
  			decl->remountState = DECL_REMOUNT_ORPHAN;
@@ -369,7 +369,7 @@ index 1194e95..53d8f64 100644
  		}
  	}
  
-@@ -2637,6 +2744,14 @@ void idDeclManagerLocal::SetModeSwitchReuse( bool active ) {
+@@ -2660,6 +2767,14 @@ void idDeclManagerLocal::SetModeSwitchReuse( bool active ) {
  	}
  }
  
@@ -384,7 +384,7 @@ index 1194e95..53d8f64 100644
  void DeclManager_ReleaseModuleDecls( void ) {
  	declManagerLocal.ReleaseModuleDecls();
  }
-@@ -3455,6 +3570,130 @@ int idDeclManagerLocal::GetChecksum( void ) const {
+@@ -3507,6 +3622,130 @@ int idDeclManagerLocal::GetChecksum( void ) const {
  	return MD5_BlockChecksum( checksumData, total * 2 * sizeof( int ) );
  }
  
@@ -515,7 +515,7 @@ index 1194e95..53d8f64 100644
  /*
  ===================
  idDeclManagerLocal::GetNumDeclTypes
-@@ -4605,6 +4844,11 @@ idDeclLocal::idDeclLocal( void ) {
+@@ -4659,6 +4898,11 @@ idDeclLocal::idDeclLocal( void ) {
  	remountLive = false;
  	remountRemoved = false;
  	shadowedLine = 0;
@@ -527,7 +527,7 @@ index 1194e95..53d8f64 100644
  }
  
  /*
-@@ -4761,6 +5005,8 @@ void idDeclLocal::SetTextLocal( const char *text, const int length ) {
+@@ -4815,6 +5059,8 @@ void idDeclLocal::SetTextLocal( const char *text, const int length ) {
  	Mem_Free( textSource );
  
  	checksum = MD5_BlockChecksum( text, length );
@@ -536,7 +536,7 @@ index 1194e95..53d8f64 100644
  
  #ifdef GET_HUFFMAN_FREQUENCIES
  	for( int i = 0; i < length; i++ ) {
-@@ -4790,6 +5036,8 @@ void idDeclLocal::SetTextLocalPrecomputed( const char *text, const int length, i
+@@ -4844,6 +5090,8 @@ void idDeclLocal::SetTextLocalPrecomputed( const char *text, const int length, i
  	Mem_Free( textSource );
  
  	checksum = precomputedChecksum;
@@ -545,7 +545,7 @@ index 1194e95..53d8f64 100644
  
  #ifdef GET_HUFFMAN_FREQUENCIES
  	for ( int i = 0; i < length; i++ ) {
-@@ -5094,6 +5342,8 @@ void idDeclLocal::ParseLocal( bool noCaching ) {
+@@ -5148,6 +5396,8 @@ void idDeclLocal::ParseLocal( bool noCaching ) {
  		// checksum here would make the network checksum depend on process role and
  		// startup order rather than installed content.
  		const int packedStubChecksum = checksum;
@@ -554,7 +554,7 @@ index 1194e95..53d8f64 100644
  		idLexer stubLexer;
  		stubLexer.LoadMemory( parseText, parseTextLength, GetFileName(), GetLineNum() );
  		stubLexer.SetFlags( DECL_LEXER_FLAGS );
-@@ -5145,6 +5395,8 @@ void idDeclLocal::ParseLocal( bool noCaching ) {
+@@ -5199,6 +5449,8 @@ void idDeclLocal::ParseLocal( bool noCaching ) {
  
  					SetTextLocal( definition.c_str(), definition.Length() );
  					checksum = packedStubChecksum;
@@ -564,7 +564,7 @@ index 1194e95..53d8f64 100644
  					parseTextLength = expandedStubText.Length();
  					parseText = const_cast<char *>( expandedStubText.c_str() );
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index 17612af..ad899d9 100644
+index 0907be2..6018cb8 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
 @@ -1388,6 +1388,7 @@ typedef struct {
@@ -573,9 +573,9 @@ index 17612af..ad899d9 100644
  	pureStatus_t		pureStatus;
 +	bool				pureStatusRetail285;
  	bool				isNew;						// for downloaded paks
+ 	bool				trustedCommands;		// verified game packs only
  	fileInPack_t		*hashTable[FILE_HASH_SIZE];
- 	fileInPack_t		*buildBuffer;
-@@ -1574,6 +1575,10 @@ public:
+@@ -1579,6 +1580,10 @@ public:
  	bool					IsShippedPack( const pack_t *pak ) const;
  	void					ListLoadedPacks( idStrList &entries ) const;	// FS_ListLoadedPacks
  	bool					FilePack( const char *relativePath, int &checksum, idStr &gameDir );	// FS_FilePack
@@ -586,7 +586,7 @@ index 17612af..ad899d9 100644
  	virtual idFile *		GetNewFileMemory( void );
  	virtual idFile *		GetNewFilePermanent( void );
  	virtual idFile *		OpenFileReadFlags( const char *relativePath, int searchFlags, pack_t **foundInPak = NULL, bool allowCopyFiles = true, const char* gamedir = NULL );
-@@ -1668,6 +1673,7 @@ private:
+@@ -1674,6 +1679,7 @@ private:
  	int						restartGamePakChecksum;
  	int						gameDLLChecksum;		// the checksum of the last loaded game DLL
  	int						gamePakChecksum;		// the checksum of the pak holding the loaded game DLL
@@ -594,7 +594,7 @@ index 17612af..ad899d9 100644
  	gameModuleOrigin_t		gameModuleOrigin;		// trusted root and active-mod provenance
  	bool					isFileLoadingAllowed;
  	idStr					currentAssetLog;
-@@ -1827,6 +1833,7 @@ idFileSystemLocal::idFileSystemLocal( void ) {
+@@ -1850,6 +1856,7 @@ idFileSystemLocal::idFileSystemLocal( void ) {
  	restartGamePakChecksum = 0;
  	gameDLLChecksum = 0;
  	gamePakChecksum = 0;
@@ -602,7 +602,7 @@ index 17612af..ad899d9 100644
  	gameModuleOrigin = GAME_MODULE_ORIGIN_NONE;
  	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
  	isFileLoadingAllowed = false;
-@@ -3693,6 +3700,7 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
+@@ -3780,6 +3787,7 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
  	pack->addon_search = false;
  	pack->addon_info = NULL;
  	pack->pureStatus = PURE_UNKNOWN;
@@ -610,7 +610,7 @@ index 17612af..ad899d9 100644
  	pack->isNew = false;
  
  	pack->length = fileLength;
-@@ -6686,6 +6694,18 @@ bool FS_FilePack( const char *relativePath, int &checksum, idStr &gameDir ) {
+@@ -6783,6 +6791,18 @@ bool FS_FilePack( const char *relativePath, int &checksum, idStr &gameDir ) {
  	return fileSystemLocal.FilePack( relativePath, checksum, gameDir );
  }
  
@@ -629,7 +629,7 @@ index 17612af..ad899d9 100644
  void FS_RaiseDeferredContentPackFailure( void ) {
  	fs_openQ4PackProblemsMayRaise = true;
  	if ( fs_openQ4PackProblems.Num() == 0 ) {
-@@ -7522,9 +7542,241 @@ void idFileSystemLocal::ClearPureChecksums( void ) {
+@@ -7621,9 +7641,241 @@ void idFileSystemLocal::ClearPureChecksums( void ) {
  	serverPaks.Clear();
  	cachedContentKeyValid = false;
  	pureImageCacheEvictionPending = false;
@@ -871,7 +871,7 @@ index 17612af..ad899d9 100644
  /*
  =====================
  idFileSystemLocal::SetPureServerChecksums
-@@ -8069,6 +8321,7 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+@@ -8166,6 +8418,7 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
  	pureImageCacheEvictionPending = false;
  	gameDLLChecksum = 0;
  	gamePakChecksum = 0;
@@ -879,7 +879,7 @@ index 17612af..ad899d9 100644
  	gameModuleOrigin = GAME_MODULE_ORIGIN_NONE;
  	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
  
-@@ -8277,9 +8530,16 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+@@ -8374,9 +8627,16 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
  	idStr			name;
  	const officialPk4Info_t *officialInfo;
  
@@ -897,7 +897,7 @@ index 17612af..ad899d9 100644
  
  	// Keep openQ4's canonical runtime pack in the pure list no matter its content mix.
  	pak->pakFilename.ExtractFileName( name );
-@@ -8294,10 +8554,12 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+@@ -8391,10 +8651,12 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
  	}
  
  	// Keep the stock Quake 4 base media in the pure list no matter their contents.
@@ -929,7 +929,7 @@ index 9c04029..dfb19b6 100644
  /*
  ================================================
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index d36e3da..475e254 100644
+index a1097c6..7a52f51 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
 @@ -45,7 +45,6 @@ If you have questions concerning this license or the applicable additional terms
@@ -940,7 +940,7 @@ index d36e3da..475e254 100644
  static const int RETAIL_285_MIN_FRAME_MSEC = 4;
  static const int RETAIL_285_MAX_FRAME_MSEC = 34;
  static const int RETAIL_285_MAX_KEY_FILE_BYTES = 4096;
-@@ -726,8 +725,12 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+@@ -733,8 +732,12 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
  	}
  
  	// calculate a checksum on some of the essential data used
@@ -955,7 +955,7 @@ index d36e3da..475e254 100644
  
  	// start challenging the server
  	clientState = CS_CHALLENGING;
-@@ -2428,6 +2431,7 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2449,6 +2452,7 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  	}
  
  	if ( retail285Mode ) {
@@ -963,7 +963,7 @@ index d36e3da..475e254 100644
  		common->Printf( "received retail 2.85 challenge response from %s (fs_game='%s', serverId=%d)\n",
  			Sys_NetAdrToString( from ), serverGame, serverId );
  	} else {
-@@ -2729,6 +2733,7 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
+@@ -2751,6 +2755,7 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
  		AsyncClient_SetRetail285CVar( true );
  		connectProtocolKnown = true;
  		if ( newlyEntered ) {
@@ -971,7 +971,7 @@ index d36e3da..475e254 100644
  			common->Printf( "server %s uses retail protocol %d.%d - entering retail285 mode\n",
  				Sys_NetAdrToString( from ), protocol >> 16, protocol & 0xffff );
  		}
-@@ -3037,9 +3042,18 @@ bool idAsyncClient::SendRetailGameAuth( void ) {
+@@ -3063,9 +3068,18 @@ bool idAsyncClient::SendRetailGameAuth( void ) {
  	return true;
  }
  
@@ -991,7 +991,7 @@ index d36e3da..475e254 100644
  	char pathBuf[ MAX_STRING_CHARS ];
  	while ( true ) {
  		if ( msg.GetRemainingReadBits() < 32 ) {
-@@ -3053,11 +3067,19 @@ bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakC
+@@ -3079,11 +3093,19 @@ bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakC
  		if ( msg.IsReadOverflowed() || pathBuf[ 0 ] == '\0' ) {
  			return false;
  		}
@@ -1013,7 +1013,7 @@ index d36e3da..475e254 100644
  	while ( true ) {
  		if ( msg.GetRemainingReadBits() < 32 ) {
  			return false;
-@@ -3066,14 +3088,92 @@ bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakC
+@@ -3092,14 +3114,92 @@ bool idAsyncClient::ParseRetailPureServerMessage( const idBitMsg &msg, int &pakC
  		if ( gp == 0 ) {
  			break;
  		}
@@ -1108,7 +1108,7 @@ index d36e3da..475e254 100644
  /*
  ==================
  idAsyncClient::ProcessVersionMessage
-@@ -3254,16 +3354,29 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
+@@ -3280,16 +3380,29 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
  	}
  
  	if ( retail285Mode ) {
@@ -1147,7 +1147,7 @@ index d36e3da..475e254 100644
  		return;
  	}
  
-@@ -3543,7 +3656,7 @@ void idAsyncClient::SetupConnection( void ) {
+@@ -3581,7 +3694,7 @@ void idAsyncClient::SetupConnection( void ) {
  			msg.WriteString( "connect" );
  			msg.WriteLong( ASYNC_PROTOCOL_RETAIL_VERSION );
  			msg.WriteShort( 0 );
@@ -1157,10 +1157,10 @@ index d36e3da..475e254 100644
  			msg.WriteShort( clientId );
  			msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
 diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
-index 53a261b..86b942a 100644
+index d042aff..1102277 100644
 --- a/src/framework/async/AsyncClient.h
 +++ b/src/framework/async/AsyncClient.h
-@@ -258,7 +258,9 @@ private:
+@@ -262,7 +262,9 @@ private:
  	void				ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg );
  	void				ProcessAuthRequiredMessage( const netadr_t from );
  	bool				SendRetailGameAuth( void );

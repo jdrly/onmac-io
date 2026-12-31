@@ -1,8 +1,8 @@
 diff --git a/src/framework/Common.cpp b/src/framework/Common.cpp
-index 6a04b7e..e5cb895 100644
+index 44f95c2..e8b18d9 100644
 --- a/src/framework/Common.cpp
 +++ b/src/framework/Common.cpp
-@@ -6664,6 +6664,66 @@ static void Common_LoadLanguageFileLayers( idLangDict &dict, const char *fileNam
+@@ -6882,6 +6882,66 @@ static void Common_LoadLanguageFileLayers( idLangDict &dict, const char *fileNam
  	dict.Load( fileName, false );
  }
  
@@ -69,7 +69,7 @@ index 6a04b7e..e5cb895 100644
  void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLanguageSelect ) {
  	idStr fileName;
  	languageDict.Clear();
-@@ -6740,7 +6800,19 @@ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLa
+@@ -6958,7 +7018,19 @@ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLa
  	// codepages. Polish selects Windows-1250; everything else Windows-1252.
  	LangDict_SetActiveCodePage( LangDict_CodePageForLanguage( langName.c_str() ) );
  
@@ -89,7 +89,7 @@ index 6a04b7e..e5cb895 100644
  		idStrList englishLangList = langList;
  		FilterLangList( &englishLangList, "english" );
  		for ( int i = 0; i < englishLangList.Num(); i++ ) {
-@@ -6748,6 +6820,14 @@ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLa
+@@ -6966,6 +7038,14 @@ void idCommonLocal::InitLanguageDict( bool applyStartupSysLang, bool allowAutoLa
  		}
  	}
  
@@ -105,10 +105,10 @@ index 6a04b7e..e5cb895 100644
  		Common_LoadLanguageFileLayers( languageDict, currentLangList[i] );
  	}
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index 009454d..b262d62 100644
+index 77c2a83..91d22a5 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
-@@ -1397,6 +1397,9 @@ typedef struct {
+@@ -1414,6 +1414,9 @@ typedef struct {
  	bool				pureStatusOpenQ4242;
  	bool				pureCompat;
  	bool				pureCompatActive;
@@ -116,9 +116,9 @@ index 009454d..b262d62 100644
 +	bool				dlCacheActive;
 +	idStr				dlCacheGameDir;
  	bool				isNew;						// for downloaded paks
+ 	bool				trustedCommands;		// verified game packs only
  	fileInPack_t		*hashTable[FILE_HASH_SIZE];
- 	fileInPack_t		*buildBuffer;
-@@ -1588,6 +1591,9 @@ public:
+@@ -1610,6 +1613,9 @@ public:
  	fsPureReply_t			SetRetailPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum, int missingChecksums[ MAX_PURE_PAKS ], int *missingGamePakChecksum );
  	void					GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
  	bool					HasActivePureCompatPaks( void ) const { return activePureCompatMounted; }
@@ -128,7 +128,7 @@ index 009454d..b262d62 100644
  	virtual idFile *		GetNewFileMemory( void );
  	virtual idFile *		GetNewFilePermanent( void );
  	virtual idFile *		OpenFileReadFlags( const char *relativePath, int searchFlags, pack_t **foundInPak = NULL, bool allowCopyFiles = true, const char* gamedir = NULL );
-@@ -1612,10 +1618,11 @@ public:
+@@ -1634,10 +1640,11 @@ public:
  	virtual idFile *		MakeTemporaryFile( void );
  	virtual int				AddZipFile( const char *path );
  	int						AddZipFileVerified( const char *path, int expectedChecksum );
@@ -142,7 +142,7 @@ index 009454d..b262d62 100644
  	bool					HasAllPureChecksumsMounted( const int pureChecksums[ MAX_PURE_PAKS ] ) const;
  	virtual findFile_t		FindFile( const char *path, bool scheduleAddons );
  	virtual int				GetNumMaps();
-@@ -1648,6 +1655,8 @@ private:
+@@ -1670,6 +1677,8 @@ private:
  	searchpath_t			*addonPaks;			// not loaded up, but we saw them
  	searchpath_t			*pureCompatPaks;
  	bool					activePureCompatMounted;
@@ -151,7 +151,7 @@ index 009454d..b262d62 100644
  
  	idDict					mapDict;			// for GetMapDecl
  
-@@ -1748,6 +1757,8 @@ private:
+@@ -1771,6 +1780,8 @@ private:
  	pack_t *				LoadZipFile( const char *zipfile );
  	void					AddGameDirectory( const char *path, const char *dir );
  	void					LoadPureCompatPaks( void );
@@ -160,7 +160,7 @@ index 009454d..b262d62 100644
  	void					SetupGameDirectories( const char *gameName );
  	bool					IsGameDirPack( const pack_t *pak, const char *gameDir ) const;
  	bool					IsBaseGamePack( const pack_t *pak ) const;
-@@ -1836,6 +1847,8 @@ idFileSystemLocal::idFileSystemLocal( void ) {
+@@ -1876,6 +1887,8 @@ idFileSystemLocal::idFileSystemLocal( void ) {
  	addonPaks = NULL;
  	pureCompatPaks = NULL;
  	activePureCompatMounted = false;
@@ -169,7 +169,7 @@ index 009454d..b262d62 100644
  	fileSystemMainThread = std::this_thread::get_id();
  	readCount.store( 0, std::memory_order_relaxed );
  	readCountPacifierBytes.store( 0, std::memory_order_relaxed );
-@@ -3724,6 +3737,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
+@@ -3828,6 +3841,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
  	pack->pureStatusOpenQ4242 = false;
  	pack->pureCompat = false;
  	pack->pureCompatActive = false;
@@ -179,7 +179,7 @@ index 009454d..b262d62 100644
  	pack->isNew = false;
  
  	pack->length = fileLength;
-@@ -4067,11 +4083,81 @@ bool FS_PakExistsInAnySearchRoot( const char *relativePath ) {
+@@ -4179,11 +4195,81 @@ bool FS_PakExistsInAnySearchRoot( const char *relativePath ) {
  	return fileSystemLocal.PakExistsInAnySearchRoot( relativePath );
  }
  
@@ -262,7 +262,7 @@ index 009454d..b262d62 100644
  	outError.Clear();
  	if ( outFile == NULL ) {
  		outError = "invalid staged file output";
-@@ -4083,10 +4169,18 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+@@ -4195,10 +4281,18 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
  		outError = va( "refusing unsafe or protected download path '%s'", relativePath ? relativePath : "" );
  		return false;
  	}
@@ -283,7 +283,7 @@ index 009454d..b262d62 100644
  	const char *saveRoot = fs_savepath.GetString();
  	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
  		saveRoot = fs_homepath.GetString();
-@@ -4106,46 +4200,31 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+@@ -4218,46 +4312,31 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
  	dirNoSlash.StripTrailing( '/' );
  	dirNoSlash.StripTrailing( '\\' );
  #ifndef WIN32
@@ -350,7 +350,7 @@ index 009454d..b262d62 100644
  	struct stat finalStat;
  	if ( lstat( finalPath.c_str(), &finalStat ) == 0 ) {
  		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
-@@ -4160,7 +4239,9 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+@@ -4272,7 +4351,9 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
  			return false;
  		}
  		idStr tempName = va( ".q4dl-%016llx.tmp", static_cast<unsigned long long>( token ) );
@@ -361,7 +361,7 @@ index 009454d..b262d62 100644
  		fd = open( tempPath.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600 );
  		if ( fd >= 0 ) {
  			break;
-@@ -4197,11 +4278,11 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
+@@ -4309,11 +4390,11 @@ bool idFileSystemLocal::OpenStagedDownloadFile( const char *relativePath, idFile
  #endif
  }
  
@@ -376,7 +376,7 @@ index 009454d..b262d62 100644
  	outActualChecksum = 0;
  	outError.Clear();
  	if ( tempOSPath == NULL || tempOSPath[ 0 ] == '\0' || expectedChecksum == 0 ) {
-@@ -4248,7 +4329,7 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+@@ -4360,7 +4441,7 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
  			relativePath, static_cast<unsigned int>( outActualChecksum ), static_cast<unsigned int>( expectedChecksum ) );
  		return false;
  	}
@@ -385,7 +385,7 @@ index 009454d..b262d62 100644
  		outError = va( "refusing to overwrite or shadow existing pak '%s'", relativePath );
  		return false;
  	}
-@@ -4276,7 +4357,22 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+@@ -4388,7 +4469,22 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
  		outError = va( "target directory '%s' is not a real directory", dirNoSlash.c_str() );
  		return false;
  	}
@@ -409,7 +409,7 @@ index 009454d..b262d62 100644
  	struct stat finalStat;
  	if ( lstat( finalPath.c_str(), &finalStat ) == 0 ) {
  		outError = va( "refusing to overwrite existing destination '%s'", finalPath.c_str() );
-@@ -4302,7 +4398,9 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+@@ -4414,7 +4510,9 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
  	}
  	ClearDirCache();
  	ForgetOSListingFor( finalPath.c_str() );
@@ -420,7 +420,7 @@ index 009454d..b262d62 100644
  	if ( mountedChecksum == 0 || mountedChecksum != expectedChecksum ) {
  		RemoveExplicitFile( finalPath.c_str() );
  		outError = va( "failed to mount verified pak '%s' (got 0x%08x, expected 0x%08x)",
-@@ -4316,8 +4414,8 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
+@@ -4428,8 +4526,8 @@ bool idFileSystemLocal::VerifyAndCommitDownloadedPak( const char *tempOSPath, co
  #endif
  }
  
@@ -431,7 +431,7 @@ index 009454d..b262d62 100644
  }
  
  #ifndef WIN32
-@@ -4339,6 +4437,34 @@ static bool FS_IsStagedDownloadTempName( const char *name ) {
+@@ -4451,6 +4549,34 @@ static bool FS_IsStagedDownloadTempName( const char *name ) {
  	return true;
  }
  
@@ -466,7 +466,7 @@ index 009454d..b262d62 100644
  static void FS_SweepStaleStagedDownloads( const char *saveRoot ) {
  	if ( saveRoot == NULL || saveRoot[ 0 ] == '\0' ) {
  		return;
-@@ -4365,29 +4491,11 @@ static void FS_SweepStaleStagedDownloads( const char *saveRoot ) {
+@@ -4477,29 +4603,11 @@ static void FS_SweepStaleStagedDownloads( const char *saveRoot ) {
  		idStr subPath = rootNoSlash;
  		subPath.Append( PATHSEPERATOR_CHAR );
  		subPath.Append( ent->d_name );
@@ -501,7 +501,7 @@ index 009454d..b262d62 100644
  	}
  	closedir( rootDir );
  	if ( removed > 0 ) {
-@@ -6727,6 +6835,9 @@ bool idFileSystemLocal::IsGameDirPack( const pack_t *pak, const char *gameDir )
+@@ -6841,6 +6949,9 @@ bool idFileSystemLocal::IsGameDirPack( const pack_t *pak, const char *gameDir )
  	if ( !pak || !gameDir || !gameDir[ 0 ] ) {
  		return false;
  	}
@@ -511,7 +511,7 @@ index 009454d..b262d62 100644
  
  	path = pak->pakFilename;
  	path.BackSlashesToSlashes();
-@@ -7278,6 +7389,94 @@ bool FS_HasActivePureCompatPaks( void ) {
+@@ -7392,6 +7503,94 @@ bool FS_HasActivePureCompatPaks( void ) {
  	return fileSystemLocal.HasActivePureCompatPaks();
  }
  
@@ -606,7 +606,7 @@ index 009454d..b262d62 100644
  void FS_RaiseDeferredContentPackFailure( void ) {
  	fs_openQ4PackProblemsMayRaise = true;
  	if ( fs_openQ4PackProblems.Num() == 0 ) {
-@@ -7817,6 +8016,7 @@ void idFileSystemLocal::Startup( void ) {
+@@ -7933,6 +8132,7 @@ void idFileSystemLocal::Startup( void ) {
  	addonChecksums.Clear();	// just in case
  
  	LoadPureCompatPaks();
@@ -614,7 +614,7 @@ index 009454d..b262d62 100644
  
  	if ( restartChecksums.Num() ) {
  		searchpath_t **compatLink = &pureCompatPaks;
-@@ -7834,6 +8034,21 @@ void idFileSystemLocal::Startup( void ) {
+@@ -7950,6 +8150,21 @@ void idFileSystemLocal::Startup( void ) {
  			}
  			compatLink = &( compatSp->next );
  		}
@@ -636,7 +636,7 @@ index 009454d..b262d62 100644
  		search = &searchPaths;
  		while ( *search ) {
  			if ( !( *search )->pack ) {
-@@ -8056,6 +8271,11 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
+@@ -8172,6 +8387,11 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
  				return search->pack;
  			}
  		}
@@ -648,7 +648,7 @@ index 009454d..b262d62 100644
  	}
  	return NULL;
  }
-@@ -8209,6 +8429,100 @@ void idFileSystemLocal::LoadPureCompatPaks( void ) {
+@@ -8330,6 +8550,100 @@ void idFileSystemLocal::LoadPureCompatPaks( void ) {
  	}
  }
  
@@ -749,7 +749,7 @@ index 009454d..b262d62 100644
  static bool FS_IsRetail285UIProtected( void ) {
  	if ( FS_IsRetail285PureMode() ) {
  		return true;
-@@ -8458,6 +8772,9 @@ fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChe
+@@ -8579,6 +8893,9 @@ fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChe
  			if ( pack != NULL && pack->addon && !pack->addon_search ) {
  				success = false;
  			}
@@ -759,7 +759,7 @@ index 009454d..b262d62 100644
  			if ( pack != NULL && pack->isNew ) {
  				success = false;
  			}
-@@ -8583,6 +8900,12 @@ fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums
+@@ -8704,6 +9021,12 @@ fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums
  				}
  				success = false;
  			}
@@ -772,7 +772,7 @@ index 009454d..b262d62 100644
  			if ( pack && pack->isNew ) {
  				// that's a downloaded pack, we will need to restart
  				if ( fs_debug.GetBool() ) {
-@@ -8752,6 +9075,10 @@ bool idFileSystemLocal::FilePack( const char *relativePath, int &checksum, idStr
+@@ -8873,6 +9196,10 @@ bool idFileSystemLocal::FilePack( const char *relativePath, int &checksum, idStr
  		gameDir = OPENQ4_GAMEDIR;
  		return true;
  	}
@@ -783,7 +783,7 @@ index 009454d..b262d62 100644
  	idStr directory = pak->pakFilename;
  	directory.BackSlashesToSlashes();
  	directory.StripFilename();
-@@ -9089,9 +9416,9 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+@@ -9208,9 +9535,9 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
  	osListingCache.Clear();
  	ClearDirCache();
  
@@ -796,7 +796,7 @@ index 009454d..b262d62 100644
  		for ( sp = lists[ listIndex ]; sp; sp = next ) {
  			next = sp->next;
  
-@@ -9110,6 +9437,8 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
+@@ -9229,6 +9556,8 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
  	addonPaks = NULL;
  	pureCompatPaks = NULL;
  	activePureCompatMounted = false;
@@ -805,7 +805,7 @@ index 009454d..b262d62 100644
  	cachedContentKeyValid = false;
  
  	cmdSystem->RemoveCommand( "path" );
-@@ -9307,7 +9636,7 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
+@@ -9426,7 +9755,7 @@ pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
  		return PURE_NEVER;
  	}
  
@@ -839,10 +839,40 @@ index c56d0fb..608428e 100644
  /*
  ================================================
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index fff543a..daa7588 100644
+index 4c38f13..91c325b 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
-@@ -858,6 +858,15 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+@@ -513,6 +513,7 @@ idAsyncClient::idAsyncClient( void ) {
+ 	memset( &pendingOpenQ4242Address, 0, sizeof( pendingOpenQ4242Address ) );
+ 	pendingPureCompatReconnect = false;
+ 	memset( &pendingPureCompatAddress, 0, sizeof( pendingPureCompatAddress ) );
++	joinPasswordHeld = false;
+ 	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
+ 	retailDlNegotiating = false;
+ 	retailDlActive = false;
+@@ -614,6 +615,9 @@ idAsyncClient::ForgetJoinPassword
+ ==================
+ */
+ void idAsyncClient::ForgetJoinPassword( void ) {
++	if ( joinPasswordHeld || retail285Reloading || openQ4242Reloading ) {
++		return;
++	}
+ 	idCrypto::SecureZero( joinPassword, sizeof( joinPassword ) );
+ 	memset( &joinPasswordAddress, 0, sizeof( joinPasswordAddress ) );
+ }
+@@ -846,6 +850,11 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+ 		pendingPureCompatReconnect = false;
+ 		memset( &pendingPureCompatAddress, 0, sizeof( pendingPureCompatAddress ) );
+ 	}
++	struct joinPasswordGuard_t {
++		bool &flag;
++		joinPasswordGuard_t( bool &f, bool held ) : flag( f ) { flag = held; }
++		~joinPasswordGuard_t() { flag = false; }
++	} joinPasswordGuard( joinPasswordHeld, resumeRetail285 || resumeOpenQ4242 || resumePureCompat );
+ 
+ 	// shutdown any current game. that includes network disconnect
+ 	// A console connect/reconnect can arrive during Arena's pre-server entrance,
+@@ -865,6 +874,15 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
  		} reloadGuard( openQ4242Reloading );
  		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
  	}
@@ -858,7 +888,7 @@ index fff543a..daa7588 100644
  
  	if ( !InitPort() ) {
  		return;
-@@ -1125,7 +1134,8 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+@@ -1133,7 +1151,8 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
  		return false;
  	}
  	const bool needsPureCompatRestore = FS_HasActivePureCompatPaks();
@@ -868,7 +898,7 @@ index fff543a..daa7588 100644
  		return false;
  	}
  	const char *curGame = cvarSystem->GetCVarString( "fs_game" );
-@@ -1134,7 +1144,7 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+@@ -1142,7 +1161,7 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
  		( curGame != NULL && curGame[ 0 ] != '\0' && idStr::Icmp( curGame, OPENQ4_GAMEDIR ) != 0 ) ||
  		( curBase != NULL && curBase[ 0 ] != '\0' ) );
  	retail285AutoSwitchedMod = false;
@@ -877,7 +907,7 @@ index fff543a..daa7588 100644
  		return false;
  	}
  	if ( needsModRestore ) {
-@@ -1146,6 +1156,9 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
+@@ -1154,6 +1173,9 @@ bool idAsyncClient::RestoreRetail285ModOnMenuReturn( void ) {
  	if ( needsPureCompatRestore ) {
  		common->Printf( "Restoring default baseoq4 packs after pure-compat disconnect\n" );
  	}
@@ -887,7 +917,7 @@ index fff543a..daa7588 100644
  	AsyncClient_SetRetail285CVar( false );
  	AsyncClient_SetOpenQ4242CVar( false );
  	struct restoreReloadGuard_t {
-@@ -3596,7 +3609,7 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+@@ -3621,7 +3643,7 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
  			pendingOpenQ4242Reconnect = true;
  			pendingOpenQ4242Address = serverAddress;
  		}
@@ -896,7 +926,7 @@ index fff543a..daa7588 100644
  			pendingPureCompatReconnect = true;
  			pendingPureCompatAddress = serverAddress;
  		}
-@@ -4683,7 +4696,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -4722,7 +4744,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  	}
  
  	if ( clientState == CS_DISCONNECTED ) {
@@ -905,7 +935,7 @@ index fff543a..daa7588 100644
  			RestoreRetail285ModOnMenuReturn();
  		}
  		usercmdGen->GetDirectUsercmd();
-@@ -4879,8 +4892,9 @@ void idAsyncClient::HandleDownloads( void ) {
+@@ -4918,8 +4940,9 @@ void idAsyncClient::HandleDownloads( void ) {
  
  				idFile *stagedFile = NULL;
  				idStr tempOSPath;
@@ -916,7 +946,7 @@ index fff543a..daa7588 100644
  					common->Warning( "refused staged download for '%s': %s", dlList[ 0 ].filename.c_str(), stageError.c_str() );
  					if ( wasRetailDl ) {
  						AbortRetailDownload( "Download Failed", stageError.c_str() );
-@@ -4938,6 +4952,7 @@ void idAsyncClient::HandleDownloads( void ) {
+@@ -4977,6 +5000,7 @@ void idAsyncClient::HandleDownloads( void ) {
  							dlList[ 0 ].checksum,
  							dlList[ 0 ].size,
  							FS_GetDownloadMaxBytes(),
@@ -924,7 +954,15 @@ index fff543a..daa7588 100644
  							actualChecksum,
  							verifyError ) ) {
  						FS_RemoveStagedDownloadFile( tempOSPath.c_str() );
-@@ -5090,14 +5105,17 @@ void idAsyncClient::StartRetailDownloadNegotiation(
+@@ -5093,6 +5117,7 @@ void idAsyncClient::AbortRetailDownload( const char *title, const char *message
+ 		ClearPendingPackets();
+ 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+ 	} else {
++		ForgetJoinPassword();
+ 		AsyncClient_SetRetail285CVar( false );
+ 		RestoreRetail285ModOnMenuReturn();
+ 	}
+@@ -5129,14 +5154,17 @@ void idAsyncClient::StartRetailDownloadNegotiation(
  		}
  		if ( !AsyncClient_IsAllowedRetailDownloadPath( path, fsGame, fsGameBase ) ||
  			 FS_IsProtectedDownloadPakPath( path ) ||
@@ -946,7 +984,7 @@ index fff543a..daa7588 100644
  		for ( int j = 0; j < i; j++ ) {
  			if ( retailDlPendingPaths[ j ].Icmp( path ) == 0 ) {
  				common->Warning( "retail 2.85 server listed duplicate missing pak path '%s'", path );
-@@ -5301,7 +5319,6 @@ void idAsyncClient::ProcessRetailDownloadInfoMessage( const netadr_t from, const
+@@ -5340,7 +5368,6 @@ void idAsyncClient::ProcessRetailDownloadInfoMessage( const netadr_t from, const
  			if ( !AsyncClient_IsAllowedRetailDownloadPath( fileBuf, fsGame, fsGameBase ) ||
  				 FS_IsProtectedDownloadPakPath( fileBuf ) ||
  				 FS_IsProtectedDownloadPakChecksum( expectedChecksum ) ||
@@ -954,3 +992,23 @@ index fff543a..daa7588 100644
  				 idStr::Icmp( fileBuf, expectedPath.c_str() ) != 0 ) {
  				common->Warning( "retail 2.85 server %s sent unsafe or mismatched download path '%s' (expected '%s')",
  					Sys_NetAdrToString( from ), fileBuf, expectedPath.c_str() );
+@@ -5498,6 +5525,7 @@ void idAsyncClient::ProcessRetailDownloadInfoMessage( const netadr_t from, const
+ 			readyDownloads.Num() == 1 ? "pak" : "paks",
+ 			sizeStr.c_str() );
+ 		if ( !AsyncClient_Answered( session->MessageBox( MSG_YESNO, prompt.c_str(), "Download Required Files", true, "yes" ) ) ) {
++			ForgetJoinPassword();
+ 			ClearRetailDownloadState();
+ 			AsyncClient_SetRetail285CVar( false );
+ 			RestoreRetail285ModOnMenuReturn();
+diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
+index 44fa2cc..dfaeab4 100644
+--- a/src/framework/async/AsyncClient.h
++++ b/src/framework/async/AsyncClient.h
+@@ -164,6 +164,7 @@ private:
+ 	// Only the current challenge and retries to this exact endpoint may use it.
+ 	char				joinPassword[MAX_STRING_CHARS];
+ 	netadr_t			joinPasswordAddress;
++	bool				joinPasswordHeld;
+ 	void				ForgetJoinPassword( void );
+ 	// openQ4: every address a typed host name resolved to, in the order they are
+ 	// tried. While challenges go unanswered SetupConnection moves through them,

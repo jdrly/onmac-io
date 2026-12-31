@@ -1,8 +1,8 @@
 diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
-index 0df0acf..36e2d10 100644
+index 78bee60..f5af100 100644
 --- a/src/framework/async/MultiViewDemo.cpp
 +++ b/src/framework/async/MultiViewDemo.cpp
-@@ -3632,6 +3632,9 @@ bool idMultiViewDemo::ApplyPlaybackNetworkState( const record_t &networkState, c
+@@ -3649,6 +3649,9 @@ bool idMultiViewDemo::ApplyPlaybackNetworkState( const record_t &networkState, c
  
  	cvarSystem->SetCVarsFromDictByFlags( sessLocal.mapSpawnData.syncedCVars, CVAR_NETWORKSYNC );
  	sessLocal.ExecuteMapChange();

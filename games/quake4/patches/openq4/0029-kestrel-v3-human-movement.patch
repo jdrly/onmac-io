@@ -1,8 +1,8 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index edd7e5f..9a6e719 100644
+index f20cefa..f063875 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -148,7 +148,7 @@ static const float	BOT_SCAN_HALF_ANGLE		= 55.0f;	// degrees either side of its f
+@@ -150,7 +150,7 @@ static const float	BOT_SCAN_HALF_ANGLE		= 55.0f;	// degrees either side of its f
  static const float	BOT_SCAN_PERIOD_SEC		= 7.0f;		// one sweep out and back
  static const float	BOT_COMBAT_STEER_DOT	= 0.85f;	// combat owns the feet once it bends the route past ~30 degrees
  
@@ -11,7 +11,7 @@ index edd7e5f..9a6e719 100644
  static bool BotBrakeForTransport( idPlayer *self, idVec3 &moveDir, int plannedEntityNum );
  
  // The aim point is biased up the target's own bounding box rather than by a
-@@ -1071,6 +1071,7 @@ void rvBot::OnSpawn( void ) {
+@@ -1075,6 +1075,7 @@ void rvBot::OnSpawn( void ) {
  	ResolveTraits();
  	if ( ProDuel() ) {
  		traits.turnSpeed = Min( traits.turnSpeed, duelTuning.slew );
@@ -19,7 +19,7 @@ index edd7e5f..9a6e719 100644
  		duel.cursor = duel.head;
  		duel.target = -1;
  		duel.confidence = 0;
-@@ -4995,6 +4996,7 @@ void rvBot::TryDodgeJump( idPlayer *self, const idVec3 &direction, usercmd_t &cm
+@@ -5026,6 +5027,7 @@ void rvBot::TryDodgeJump( idPlayer *self, const idVec3 &direction, usercmd_t &cm
  }
  
  void rvBot::ResetStrafeJump( void ) {
@@ -27,7 +27,7 @@ index edd7e5f..9a6e719 100644
  	strafeJumpActive = false;
  	strafeJumpAirborne = false;
  	strafeJumpStartTime = 0;
-@@ -5103,9 +5105,12 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5134,9 +5136,12 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  
  	// Require running speed (or an already-chained hop) before launching, and
  	// cap speed smoothly by bot skill so lower-skill bots move naturally.
@@ -42,7 +42,7 @@ index edd7e5f..9a6e719 100644
  		return false;
  	}
  
-@@ -5125,18 +5130,26 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5156,18 +5161,26 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  			runwayFrom = path[i].origin;
  			continue;
  		}
@@ -72,7 +72,7 @@ index edd7e5f..9a6e719 100644
  		return false;
  	}
  
-@@ -5156,6 +5169,51 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5187,6 +5200,51 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
  	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
  		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
@@ -124,7 +124,7 @@ index edd7e5f..9a6e719 100644
  	float chosenSide = 0.0f;
  	for ( int attempt = 0; attempt < 2; attempt++ ) {
  		const float side = ( attempt == 0 ) ? primarySide : -primarySide;
-@@ -5168,7 +5226,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5199,7 +5257,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	if ( chosenSide == 0.0f ) {
  		// Narrow corridor, low ceiling, or obstacle ahead: back off before
  		// paying for another two-sided hull sweep simulation.
@@ -133,7 +133,7 @@ index edd7e5f..9a6e719 100644
  		return false;
  	}
  
-@@ -5213,11 +5271,14 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5244,11 +5302,14 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	const float flatSpeed = flatVel.Normalize();
  	const float runSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
  	const float align = flatVel * moveDir;
@@ -149,7 +149,7 @@ index edd7e5f..9a6e719 100644
  	if ( slideDir.Normalize() <= 0.0f ) {
  		slideDir = flatVel;
  	}
-@@ -5229,9 +5290,9 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5260,9 +5321,9 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	}
  	if ( crouchSlideActive ) {
  		const bool linedUp = ProDuel() ? align >= 0.985f &&
@@ -161,7 +161,7 @@ index edd7e5f..9a6e719 100644
  			if ( ProDuel() && align >= 0.90f ) {
  				duel.exitHop = gameLocal.time + 80;
  				strafeJumpCheckTime = 0;
-@@ -5245,17 +5306,16 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5276,17 +5337,16 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  			crouchSlideActive = false;
  			return false;
  		}
@@ -182,7 +182,7 @@ index edd7e5f..9a6e719 100644
  		 ( !landing && align > ( pro ? 0.97f : 0.85f ) ) ) {
  		return false;
  	}
-@@ -5269,9 +5329,10 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5300,9 +5360,10 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	}
  
  	crouchSlideActive = true;
@@ -194,7 +194,7 @@ index edd7e5f..9a6e719 100644
  	cmd.upmove = -127;
  	if ( bot_debug.GetInteger() >= 2 ) {
  		gameLocal.Printf( "bot %s: crouch slide at %s speed %.0f align %.2f slideTime %d\n",
-@@ -5791,6 +5852,12 @@ void rvBot::UpdateStrafeRhythm( void ) {
+@@ -5823,6 +5884,12 @@ void rvBot::UpdateStrafeRhythm( void ) {
  		return;
  	}
  
@@ -207,7 +207,7 @@ index edd7e5f..9a6e719 100644
  	const int rhythm = Max( 1, (int)traits.strafeRhythmMsec );
  	const int variance = Max( 1, (int)traits.strafeRhythmVarianceMsec );
  
-@@ -5883,7 +5950,7 @@ static bool BotDeadlyDropAt( idPlayer *self, const idVec3 &point ) {
+@@ -5921,7 +5988,7 @@ static bool BotDeadlyDropAt( idPlayer *self, const idVec3 &point ) {
  
  // Recovery has no route to vouch for its direction. It must use the same
  // momentum lookahead as ordinary WALK steering, including when wandering.
@@ -216,7 +216,7 @@ index edd7e5f..9a6e719 100644
  	if ( !self->pfl.onGround ) {
  		return false;
  	}
-@@ -5898,7 +5965,7 @@ static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
+@@ -5936,7 +6003,7 @@ static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
  	// line (CTF6's base walkways). Creep sideways only along continuously
  	// supported ground; fast drift and friction-free knocks still brake first.
  	const idVec3 flat( velocity.x, velocity.y, 0.0f );
@@ -225,8 +225,8 @@ index edd7e5f..9a6e719 100644
  		static_cast<idPhysics_Player *>( self->GetPlayerPhysics() )->GetKnockBack() <= 0 ) {
  		idVec3 wish = moveDir;
  		wish.z = 0.0f;
-@@ -5916,6 +5983,9 @@ static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
- 				return true;
+@@ -5989,6 +6056,9 @@ static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir ) {
+ 				}
  			}
  		}
 +		if ( retry && magnitude > 0.0f ) {
@@ -235,16 +235,16 @@ index edd7e5f..9a6e719 100644
  	}
  	moveDir.Set( -velocity.x, -velocity.y, 0.0f );
  	const float speed = moveDir.Normalize();
-@@ -7808,7 +7878,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
- 		// walking guard cancel it when the live drop trajectory is still safe;
- 		// the graph's old takeoff is insufficient after a sideways displacement.
+@@ -7958,7 +8028,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		// when the short 0.15s edge probe sits over solid lower floor, because
+ 		// a fast walk-off can still overshoot onto a neighbouring pad.
  		idVec3 edgeMove = moveDir;
--		if ( BotBrakeAtEdge( self, edgeMove ) ) {
-+		if ( BotBrakeAtEdge( self, edgeMove, ProDuel() ? &duel.retryInward : NULL ) ) {
- 			if ( corner.travelType != NAVTRAVEL_DROP || knockSliding ) {
- 				moveDir = edgeMove;
- 				edgeBraked = true;
-@@ -7908,7 +7978,28 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+-		const bool edgeHit = BotBrakeAtEdge( self, edgeMove );
++		const bool edgeHit = BotBrakeAtEdge( self, edgeMove, ProDuel() ? &duel.retryInward : NULL );
+ 		const bool dropNearLip = ( corner.travelType == NAVTRAVEL_DROP && !knockSliding &&
+ 			!traversalStarted && ( corner.origin - origin ).ToVec2().LengthSqr() <= Square( 96.0f ) );
+ 		if ( edgeHit || dropNearLip ) {
+@@ -8089,7 +8159,28 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  				gameLocal.time - combatSteeringTime > ( ProDuel() ? 120 : 300 ) &&
  				( moveDir - routeDir ).LengthSqr() <= 0.02f ) {
  		if ( ( ProDuel() && duel.exitHop > gameLocal.time ) || !TryCrouchSlide( self, moveDir, cmd ) ) {
@@ -274,7 +274,7 @@ index edd7e5f..9a6e719 100644
  		}
  	} else {
  		crouchSlideActive = false;
-@@ -8602,7 +8693,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8810,7 +8901,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  		}
  		aimPointValid = true;
  	} else {
@@ -283,7 +283,7 @@ index edd7e5f..9a6e719 100644
  		if ( ProDuel() && duel.confidence && gameLocal.time - duel.lastEvidence < 900 ) {
  			const idVec3 exit = duel.threat + idVec3( 0, 0, 44 );
  			if ( DuelClear( self, eye, exit ) ) {
-@@ -8681,7 +8772,8 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8889,7 +8980,8 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  	// Damped second order slew.  turnAccel over turnSpeed is the natural
  	// frequency, which keeps the two knobs consistent: raising the cap without
  	// raising the acceleration makes a bot that is quick but sloppy.
@@ -293,7 +293,7 @@ index edd7e5f..9a6e719 100644
  
  	// See BOT_TURN_STABLE_WN: content can ask for a frequency this explicit
  	// integrator cannot represent, and the failure mode is a spinning view.
-@@ -8698,9 +8790,10 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8906,9 +8998,10 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  
  	for ( int i = 0; i < 2; i++ ) {
  		const float err		= idMath::AngleDelta( desired[i], aimAngles[i] );
@@ -306,7 +306,7 @@ index edd7e5f..9a6e719 100644
  		aimAngles[i]	= idMath::AngleNormalize180( aimAngles[i] + aimRate[i] * dt );
  	}
  
-@@ -8941,6 +9034,13 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9152,6 +9245,13 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// keeps the rail, a rusher the shotgun, and a baseline bot the rocket
  	// launcher or the lightning gun, which is what a player carries.
  	float		range	= traits.combatRange;
@@ -320,7 +320,7 @@ index edd7e5f..9a6e719 100644
  
  	if ( foe ) {
  		range = ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).Length();
-@@ -10236,6 +10336,10 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10447,6 +10547,10 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  		SHIFT_BOT_TIME( duel.nextHold );
  		SHIFT_BOT_TIME( duel.cueTime );
  		SHIFT_BOT_TIME( duel.exitHop );
@@ -331,7 +331,7 @@ index edd7e5f..9a6e719 100644
  		SHIFT_BOT_TIME( duel.lastEvidence );
  		SHIFT_BOT_TIME( duel.lastHit );
  		for ( DuelSound &sound : duel.sounds ) {
-@@ -10451,7 +10555,11 @@ void rvBot::Think( usercmd_t &cmd ) {
+@@ -10664,7 +10768,11 @@ void rvBot::Think( usercmd_t &cmd ) {
  	// Movement is resolved against the view angles in this same command.  Aim
  	// first so a sharp turn cannot rotate the world-space route input away from
  	// a narrow takeoff or landing during the frame it matters most.
@@ -343,7 +343,7 @@ index edd7e5f..9a6e719 100644
  	if ( ProDuel() && cmd.upmove >= 0 ) {
  		crouchSlideActive = false;
  	}
-@@ -13057,11 +13165,13 @@ void rvBotManager::Think( void ) {
+@@ -13310,11 +13418,13 @@ void rvBotManager::Think( void ) {
  				idPlayer *p = bots[i].GetPlayer();
  				if ( p && !p->spectating && p->health > 0 && gameLocal.mpGame.GetGameState() &&
  					 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON ) {
@@ -360,7 +360,7 @@ index edd7e5f..9a6e719 100644
  			}
  		}
 diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
-index 3662f81..524acbc 100644
+index 6613587..eaa736a 100644
 --- a/src/game/bots/Bot.h
 +++ b/src/game/bots/Bot.h
 @@ -160,6 +160,7 @@ private:
@@ -707,10 +707,10 @@ index 76f6169..772196f 100644
 +  }
 +};
 diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
-index 0e1300b..510fe52 100644
+index 1c7d7fe..ed56fa7 100644
 --- a/src/game/bots/NavMesh.cpp
 +++ b/src/game/bots/NavMesh.cpp
-@@ -1507,6 +1507,14 @@ bool rvNavMesh::KnockSlideLandingSafe( const idVec3 &origin, const idVec3 &veloc
+@@ -1582,6 +1582,14 @@ bool rvNavMesh::KnockSlideLandingSafe( const idVec3 &origin, const idVec3 &veloc
  	return false;
  }
  
@@ -725,7 +725,7 @@ index 0e1300b..510fe52 100644
  bool rvNavMesh::LandingContinuationClear( const idVec3 &origin, const idVec3 &next ) const {
  	const float step = pm_stepsize.GetFloat();
  	const idVec3 points[2] = { origin, next };
-@@ -2820,20 +2828,23 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -2969,20 +2977,23 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  		idPhysics_Player::AdjustVertically( ground.c.normal, velocity, 0 ) : velocity;
  	speed.z = Max( 0.0f, speed.z ) + jumpImpulse;
  
@@ -751,7 +751,7 @@ index 0e1300b..510fe52 100644
  	for ( int step = 0; step < steps; step++ ) {
  		const int elapsed = step * idMath::Ftoi( dt * 1000 + 0.5f );
  		const float scale = pro ? ( elapsed < DUEL_PULSE_MSEC ? DuelLaunchSpeed( 1 ) : 1 ) : ( step ? 1 : 0.75f );
-@@ -2846,19 +2857,40 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -2995,19 +3006,40 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  		}
  		const idVec3 next = position + speed * dt -
  			idVec3( 0.0f, 0.0f, 0.5f * gravity * dt * dt );
@@ -793,7 +793,7 @@ index 0e1300b..510fe52 100644
  			}
  			if ( maxImpactDelta < NAV_UNREACHED &&
  				 NavLandingImpactDelta( trace, speed, gravityVec ) > maxImpactDelta ) {
-@@ -2877,8 +2909,16 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -3026,8 +3058,16 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  				 ( delta - dir * ahead ).LengthSqr() > Square( NAV_STRAFE_CORRIDOR_WIDTH ) ) {
  				return false;
  			}
@@ -812,14 +812,14 @@ index 0e1300b..510fe52 100644
  				   TransportOnMove( trace.endpos, runout, -1 ) < 0;
  		}
 diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
-index 980f92e..4dd5edf 100644
+index d79fd39..05098d1 100644
 --- a/src/game/bots/NavMesh.h
 +++ b/src/game/bots/NavMesh.h
-@@ -367,6 +367,7 @@ public:
+@@ -372,6 +372,7 @@ public:
  	// touch of a pad, when steering for the old walking route would brake it.
  	bool					NaturalPadLanding( int padEntityNum, idVec3 &landing ) const;
  	bool					LandingSurvivable( const idVec3 &from, const navCorner_t &corner, float maxImpactDelta ) const;
 +	bool					StrafeRunClear( const idVec3 &origin, const idVec3 &ahead ) const;
  	bool					LandingContinuationClear( const idVec3 &origin, const idVec3 &next ) const;
- 	// A planned drop must cross its source rim. Recheck the live pose, momentum
- 	// and ground input before overriding the ordinary walking edge brake.
+ 	// Whether the lookahead segment from origin to ahead either climbs solid
+ 	// stairs/ramps above the flat edge probe or stops cleanly against a vertical

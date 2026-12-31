@@ -1,16 +1,16 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 9bde47a..71965f2 100644
+index 358a46e..7adf4f2 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -152,6 +152,7 @@ static const float	BOT_COMBAT_STEER_DOT	= 0.85f;	// combat owns the feet once it
+@@ -154,6 +154,7 @@ static const float	BOT_COMBAT_STEER_DOT	= 0.85f;	// combat owns the feet once it
  
  static bool BotBrakeAtEdge( idPlayer *self, idVec3 &moveDir, int *side );
  static bool BotBrakeForTransport( idPlayer *self, idVec3 &moveDir, int plannedEntityNum );
-+static bool BotMoveDirectionSafe( idPlayer *self, const idVec3 &direction );
++static bool BotMoveDirectionSafe( idPlayer *self, const idVec3 &direction, float probeDistance = 72.0f );
  
  // The aim point is biased up the target's own bounding box rather than by a
  // fixed number of units, so it lands in the same place on any player model.  A
-@@ -1088,6 +1089,12 @@ void rvBot::OnSpawn( void ) {
+@@ -1092,6 +1093,12 @@ void rvBot::OnSpawn( void ) {
  		duel.repathOnLand = false;
  		duel.staging = false;
  		duel.enemyVisible = false;
@@ -23,7 +23,7 @@ index 9bde47a..71965f2 100644
  		duel.projEvadeUntil = 0;
  		duel.projThreatEnt = -1;
  		duel.combatSlideUntil = 0;
-@@ -3020,7 +3027,27 @@ bool rvBot::RecoverToNavMesh( idPlayer *self, usercmd_t &cmd ) {
+@@ -3031,7 +3038,27 @@ bool rvBot::RecoverToNavMesh( idPlayer *self, usercmd_t &cmd ) {
  	// looks broken and it cannot relocate anything.
  	if ( gameLocal.time >= recoverWanderUntil ) {
  		recoverWanderUntil	= gameLocal.time + BOT_RECOVER_WANDER_MSEC;
@@ -52,7 +52,7 @@ index 9bde47a..71965f2 100644
  	}
  
  	const float maxTurn	= BOT_RECOVER_TURN_RATE * MS2SEC( gameLocal.GetMSec() );
-@@ -4448,7 +4475,22 @@ static bool BotTouchesTravelVolume( idPlayer *self, const navCorner_t &corner )
+@@ -4479,7 +4506,22 @@ static bool BotTouchesTravelVolume( idPlayer *self, const navCorner_t &corner )
  
  	activationBounds.ExpandSelf( BOT_TRAVEL_ENTRY_REACH );
  
@@ -76,7 +76,16 @@ index 9bde47a..71965f2 100644
  }
  
  /*
-@@ -8063,8 +8105,13 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -5698,7 +5740,7 @@ walkable floor beyond it.  If it fails, the caller keeps the original route
+ direction instead of strafing off a ledge or into a wall.
+ ================
+ */
+-static bool BotMoveDirectionSafe( idPlayer *self, const idVec3 &direction, float probeDistance = 72.0f ) {
++static bool BotMoveDirectionSafe( idPlayer *self, const idVec3 &direction, float probeDistance ) {
+ 	idVec3 dir = direction;
+ 	dir.z = 0.0f;
+ 	if ( dir.Normalize() <= 0.0f ) {
+@@ -8245,8 +8287,13 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  
  			// Two failures in a row means the route itself is bad.
  			if ( stuckChecks >= 2 && path.Num() > 0 ) {
@@ -92,7 +101,7 @@ index 9bde47a..71965f2 100644
  					duel.nextPlan = 0;
  				}
  				if ( bot_debug.GetBool() ) {
-@@ -10330,6 +10377,10 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10538,6 +10585,10 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  		SHIFT_BOT_TIME( duel.reconsider );
  		SHIFT_BOT_TIME( duel.lastSight );
  		SHIFT_BOT_TIME( duel.lastHitTime );
@@ -759,10 +768,10 @@ index 3ca684e..92fd52c 100644
  		}
  	}
 diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
-index 5da9972..a9804cc 100644
+index 5551bff..efaba00 100644
 --- a/src/game/bots/NavMesh.cpp
 +++ b/src/game/bots/NavMesh.cpp
-@@ -4418,6 +4418,19 @@ rather than treated as leaving, because the bot asking is still on the
+@@ -4809,6 +4809,19 @@ rather than treated as leaving, because the bot asking is still on the
  ground and the next frame of contact launches it.
  ================
  */
@@ -782,7 +791,7 @@ index 5da9972..a9804cc 100644
  int rvNavMesh::TransportOnMove( const idVec3 &from, const idVec3 &to, int ignoreEntityNum ) const {
  	if ( transports.Num() == 0 ) {
  		return -1;
-@@ -4436,7 +4449,10 @@ int rvNavMesh::TransportOnMove( const idVec3 &from, const idVec3 &to, int ignore
+@@ -4827,7 +4840,10 @@ int rvNavMesh::TransportOnMove( const idVec3 &from, const idVec3 &to, int ignore
  
  	for ( int t = 0; t < transports.Num(); t++ ) {
  		const navTransport_t &transport = transports[t];

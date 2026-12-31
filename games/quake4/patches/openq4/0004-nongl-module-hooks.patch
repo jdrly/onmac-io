@@ -1,5 +1,5 @@
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index 5c4b419..4ff89e5 100644
+index 4c94849..9a2bea0 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
 @@ -82,7 +82,7 @@ static void Session_OpenAndroidSetup( int page = 0 ) {
@@ -12,10 +12,10 @@ index 5c4b419..4ff89e5 100644
  #else
  extern glconfig_t glConfig;
 diff --git a/src/renderer/ImageManager.cpp b/src/renderer/ImageManager.cpp
-index 6ec83ca..99d958c 100644
+index a12116a..c21b515 100644
 --- a/src/renderer/ImageManager.cpp
 +++ b/src/renderer/ImageManager.cpp
-@@ -2477,6 +2477,9 @@ static bool R_ImageHeldBelowRequest( idImage *image ) {
+@@ -2529,6 +2529,9 @@ static bool R_ImageHeldBelowRequest( idImage *image ) {
  #ifdef OPENQ4_RENDERER_VK_MODULE
  	const vkImageEntry_t *entry = VK_Image_GetEntry( image->GetDeviceHandle() );
  	return entry != NULL && entry->droppedLevels > 0;
@@ -47,10 +47,10 @@ index 36a3af9..b24f6e9 100644
  	}
  	static int clockFrame = -1;
 diff --git a/src/renderer/Material.cpp b/src/renderer/Material.cpp
-index adcdd5e..35711f2 100644
+index f5c761c..fb3bf9c 100644
 --- a/src/renderer/Material.cpp
 +++ b/src/renderer/Material.cpp
-@@ -93,7 +93,7 @@ static void R_ResetSpecularProbeMaterialInfo( specularProbeMaterialInfo_t &info
+@@ -92,7 +92,7 @@ static void R_ResetSpecularProbeMaterialInfo( specularProbeMaterialInfo_t &info
  // post-processing and modern-feature surface. Vulkan implements the stock
  // material-program families natively without claiming those unrelated paths.
  static bool R_MaterialGLSLProgramsAvailable() {
@@ -59,7 +59,7 @@ index adcdd5e..35711f2 100644
  	return true;
  #else
  	return glConfig.GLSLProgramAvailable;
-@@ -105,7 +105,7 @@ static bool R_MaterialGLSLProgramsAvailable() {
+@@ -104,7 +104,7 @@ static bool R_MaterialGLSLProgramsAvailable() {
  // families, so declarations must select their programmable branch even
  // though no OpenGL ARB program capability is advertised by this backend.
  static bool R_MaterialFragmentProgramsAvailable() {
@@ -69,10 +69,10 @@ index adcdd5e..35711f2 100644
  #else
  	return glConfig.ARBFragmentProgramAvailable;
 diff --git a/src/renderer/ModelDecal.cpp b/src/renderer/ModelDecal.cpp
-index e5cc41c..46961fd 100644
+index 11a7282..4050027 100644
 --- a/src/renderer/ModelDecal.cpp
 +++ b/src/renderer/ModelDecal.cpp
-@@ -848,9 +848,9 @@ void idRenderModelDecal::AddDecalDrawSurf( viewEntity_t *space ) {
+@@ -880,9 +880,9 @@ void idRenderModelDecal::AddDecalDrawSurf( viewEntity_t *space ) {
  	if ( newTri->ambientCache == NULL ) {
  		return;
  	}
@@ -86,7 +86,7 @@ index e5cc41c..46961fd 100644
  #else
  	newTri->indexCache = vertexCache.AllocFrameTemp( newTri->indexes, newTri->numIndexes * sizeof( newTri->indexes[0] ), true );
 diff --git a/src/renderer/Model_md5r.cpp b/src/renderer/Model_md5r.cpp
-index be4150e..d38c176 100644
+index 0e76366..1b31176 100644
 --- a/src/renderer/Model_md5r.cpp
 +++ b/src/renderer/Model_md5r.cpp
 @@ -50,7 +50,7 @@ OpenGL keeps the native packed path.
@@ -108,7 +108,7 @@ index be4150e..d38c176 100644
  #else
  	return r_useDeferredTangents.GetBool();
 diff --git a/src/renderer/ModernClusteredLighting.cpp b/src/renderer/ModernClusteredLighting.cpp
-index f23a923..d8dfbef 100644
+index 153dcdc..a1ce749 100644
 --- a/src/renderer/ModernClusteredLighting.cpp
 +++ b/src/renderer/ModernClusteredLighting.cpp
 @@ -367,7 +367,7 @@ static int rg_clusteredLightingBoundGridIndex = -1;
@@ -161,10 +161,10 @@ index d6b3d41..9f189af 100644
  		// classic receiver requested and obtained a hardware comparison cube.
  		// Preserve its storage-quantization floor as well as the shared
 diff --git a/src/renderer/RenderSystem.cpp b/src/renderer/RenderSystem.cpp
-index d67cbd1..9cea8c4 100644
+index b2d944f..7df36bb 100644
 --- a/src/renderer/RenderSystem.cpp
 +++ b/src/renderer/RenderSystem.cpp
-@@ -3011,7 +3011,7 @@ static bool R_ValidateSMAALookupImage( const idImage *image, const char *imageNa
+@@ -3077,7 +3077,7 @@ static bool R_ValidateSMAALookupImage( const idImage *image, const char *imageNa
  }
  
  bool idRenderSystemLocal::ValidateSMAALookupTextures( void ) {
@@ -174,10 +174,10 @@ index d67cbd1..9cea8c4 100644
  		return false;
  	}
 diff --git a/src/renderer/RenderSystem.h b/src/renderer/RenderSystem.h
-index 90122de..b1c732f 100644
+index af09861..16e5c66 100644
 --- a/src/renderer/RenderSystem.h
 +++ b/src/renderer/RenderSystem.h
-@@ -145,7 +145,8 @@ typedef struct glconfig_s {
+@@ -163,7 +163,8 @@ typedef struct glconfig_s {
  // outside of TR since it shouldn't be cleared during ref re-init; the window
  // layer and GUI code read (and, until the renderer-module window seam lands,
  // write) the vid/viewport fields through this public declaration
@@ -188,19 +188,19 @@ index 90122de..b1c732f 100644
  #else
  extern glconfig_t glConfig;
 diff --git a/src/renderer/RenderSystem_init.cpp b/src/renderer/RenderSystem_init.cpp
-index b65a5fc..b8c0151 100644
+index 2d35314..4febe5e 100644
 --- a/src/renderer/RenderSystem_init.cpp
 +++ b/src/renderer/RenderSystem_init.cpp
-@@ -31,7 +31,7 @@ If you have questions concerning this license or the applicable additional terms
- 
- #include "tr_local.h"
+@@ -34,7 +34,7 @@ If you have questions concerning this license or the applicable additional terms
+ #include "MaterialLightingHelpers.h"
+ #include "RasterSmoke.h"
  #include "VolumetricLighting.h"
 -#if !defined( OPENQ4_RENDERER_VK_MODULE ) && !defined( OPENQ4_RENDERER_GLES_MODULE )
 +#if !defined( OPENQ4_RENDERER_NONGL_MODULE ) && !defined( OPENQ4_RENDERER_GLES_MODULE )
  #include "draw_pbr.h"
  #endif
  #include "OpenGL/FramebufferSamples.h"
-@@ -292,7 +292,7 @@ static bool R_CanUseGLSLPrograms() {
+@@ -296,7 +296,7 @@ static bool R_CanUseGLSLPrograms() {
  	return true;
  }
  
@@ -209,7 +209,7 @@ index b65a5fc..b8c0151 100644
  thread_local glconfig_t glConfig;
  #else
  glconfig_t	glConfig;
-@@ -2978,9 +2978,9 @@ static int R_BenchmarkPercentileIndex( int count, int percentile ) {
+@@ -3306,9 +3306,9 @@ static int R_BenchmarkPercentileIndex( int count, int percentile ) {
  // Each benchmark sample must include its GPU work. glFinish is an inert stub
  // in the Vulkan module, so that backend waits for its submitted frames.
  static void R_BenchmarkFinish( void ) {
@@ -222,7 +222,7 @@ index b65a5fc..b8c0151 100644
  #else
  	glFinish();
  #endif
-@@ -3138,9 +3138,9 @@ captures responsible for their own scissor rects, which they are not.
+@@ -3466,9 +3466,9 @@ captures responsible for their own scissor rects, which they are not.
  idCVar r_screenshotKeepScissor( "r_screenshotKeepScissor", "0", CVAR_RENDERER | CVAR_BOOL,
  		"screenshots re-render with the scissor left as the frame loop set it, so scissor-dependent faults are visible in a capture" );
  
@@ -235,7 +235,7 @@ index b65a5fc..b8c0151 100644
  #endif
  
  /*
-@@ -3247,8 +3247,8 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
+@@ -3575,8 +3575,8 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
  	byte	*temp = (byte *)R_StaticAlloc( rgbTempBytes );
  	memset( temp, 0, rgbTempBytes );
  	bool	captured = true;
@@ -246,7 +246,7 @@ index b65a5fc..b8c0151 100644
  #endif
  
  	// OpenGL ES guarantees exactly one glReadPixels format for the default
-@@ -3339,8 +3339,8 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
+@@ -3667,8 +3667,8 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
  			// work is forced to complete first -- which is why ES screenshots
  			// came out uniformly black while the frame on screen was correct.
  			glReadPixels( 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgbaTemp );
@@ -257,7 +257,7 @@ index b65a5fc..b8c0151 100644
  				captured = false;
  				memset( rgbaTemp, 0, rgbaTempBytes );
  			}
-@@ -3367,13 +3367,13 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
+@@ -3695,13 +3695,13 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
  		}
  	}
  
@@ -276,7 +276,7 @@ index b65a5fc..b8c0151 100644
  			&& ( drawableWidth != oldWidth || drawableHeight != oldHeight ) ) {
  		common->Warning( "screenshot: the window changed from %dx%d to %dx%d during the capture",
  				oldWidth, oldHeight, drawableWidth, drawableHeight );
-@@ -5284,7 +5284,7 @@ static int R_GfxInfoGLMaxSamples( bool &available ) {
+@@ -5612,7 +5612,7 @@ static int R_GfxInfoGLMaxSamples( bool &available ) {
  	return maxSamples;
  }
  
@@ -285,7 +285,7 @@ index b65a5fc..b8c0151 100644
  /*
  ================
  R_GfxInfoObservedMSAA
-@@ -5348,7 +5348,7 @@ static void R_GfxInfoPrintAAState( void ) {
+@@ -5676,7 +5676,7 @@ static void R_GfxInfoPrintAAState( void ) {
  	// A rejected modern transaction leaves the native renderer in charge,
  	// including its multisample target and post AA. Report the frame that was
  	// actually presented, not the requested owner or its discarded sidecar.
@@ -294,7 +294,7 @@ index b65a5fc..b8c0151 100644
  	const bool modernVisiblePost = R_ModernGLExecutor_ModernVisibleRequestedForPost()
  		&& R_ModernGLExecutor_Stats().modernVisibleExecuted;
  	// The test idImage::AllocImage makes before it allocates a multisample
-@@ -5364,18 +5364,18 @@ static void R_GfxInfoPrintAAState( void ) {
+@@ -5692,18 +5692,18 @@ static void R_GfxInfoPrintAAState( void ) {
  	// Once a main scene has drawn in this context, report the samples of the
  	// target it drew into. Before that (startup self-tests) predict them.
  	bool mainSceneObserved = false;
@@ -320,7 +320,7 @@ index b65a5fc..b8c0151 100644
  #else
  		if ( modernVisiblePost ) {
  			const modernGLExecutorStats_t &modern = R_ModernGLExecutor_Stats();
-@@ -5413,7 +5413,7 @@ static void R_GfxInfoPrintAAState( void ) {
+@@ -5741,7 +5741,7 @@ static void R_GfxInfoPrintAAState( void ) {
  	} else if ( r_skipPostProcess.GetBool() ) {
  		postAAEffective = false;
  		postAAReason = "r_skipPostProcess";
@@ -329,7 +329,7 @@ index b65a5fc..b8c0151 100644
  	// Vulkan embeds its native SMAA programs and has no OpenGL GLSL context.
  	} else if ( !glConfig.GLSLProgramAvailable ) {
  		postAAEffective = false;
-@@ -5631,7 +5631,7 @@ void GfxInfo_f( const idCmdArgs &args ) {
+@@ -5980,7 +5980,7 @@ void GfxInfo_f( const idCmdArgs &args ) {
  	R_RenderGraphResources_PrintGfxInfo();
  	R_MaterialResourceTable_PrintGfxInfo();
  	R_Parallax_PrintInfo();
@@ -338,7 +338,7 @@ index b65a5fc..b8c0151 100644
  	RB_GLPBR_PrintInfo();
  #endif
  	{
-@@ -6204,7 +6204,7 @@ void GfxInfo_f( const idCmdArgs &args ) {
+@@ -6553,7 +6553,7 @@ void GfxInfo_f( const idCmdArgs &args ) {
  		r_pbrDebug.GetInteger() );
  	R_Volumetric_PrintStatus();
  	R_ModernGLExecutor_PrintGfxInfo();
@@ -347,7 +347,7 @@ index b65a5fc..b8c0151 100644
  	RB_HDRPrintGfxInfo();
  	// HDR display output is the Vulkan renderer's (VK-08); say so here rather
  	// than leave a request silently without effect.
-@@ -6449,7 +6449,7 @@ static bool R_TryFullVidRestartInternal( const renderWindowRequest_t *request, b
+@@ -6811,7 +6811,7 @@ static bool R_TryFullVidRestartInternal( const renderWindowRequest_t *request, b
  			R_ClearActiveRenderTextures();
  			R_InitFreeType();
  			R_RefreshConsoleFontAtlas();
@@ -356,7 +356,7 @@ index b65a5fc..b8c0151 100644
  			if ( !GLimp_EnsureActiveContext( "recoverable renderer resource reload" ) || glGetError() != GL_NO_ERROR )
  				R_RejectRecoverableRendererRestart( "OpenGL context or font resource reload failed" );
  #endif
-@@ -7374,22 +7374,26 @@ static bool R_InitRendererDevice( bool legacyPolicy, bool forceWindow, char *err
+@@ -7748,22 +7748,26 @@ static bool R_InitRendererDevice( bool legacyPolicy, bool forceWindow, char *err
  	}
  	// if the device isn't started, start it now
  	if ( !glConfig.isInitialized ) {
@@ -389,7 +389,7 @@ index b65a5fc..b8c0151 100644
  		}
  		// The Vulkan module does not run the OpenGL tier/bootstrap tail that
  		// normally initializes shared scene resources.  The classic-GUI domain
-@@ -7493,9 +7497,9 @@ void idRenderSystemLocal::ShutdownOpenGL( void ) {
+@@ -7867,9 +7871,9 @@ void idRenderSystemLocal::ShutdownOpenGL( void ) {
  	R_ClassicInteractionDomain_ResetFrame();
  	R_ClassicFogBlendDomain_ResetFrame();
  	R_ClassicSubviewDomain_ResetFrame();
@@ -453,10 +453,10 @@ index 688d109..778b2b2 100644
      const uint64_t through = issuedGL;
      GL_CheckErrors();
 diff --git a/src/renderer/RendererGLModule.cpp b/src/renderer/RendererGLModule.cpp
-index c770f6d..02567bc 100644
+index be93e4e..09c0261 100644
 --- a/src/renderer/RendererGLModule.cpp
 +++ b/src/renderer/RendererGLModule.cpp
-@@ -561,15 +561,15 @@ void QGL_Shutdown( void ) {
+@@ -564,15 +564,15 @@ void QGL_Shutdown( void ) {
  GetRenderAPI
  ====================
  */
@@ -479,7 +479,7 @@ index c770f6d..02567bc 100644
  #endif
  
  static void RGM_SyncConfiguration( void ) {
-@@ -577,8 +577,8 @@ static void RGM_SyncConfiguration( void ) {
+@@ -580,8 +580,8 @@ static void RGM_SyncConfiguration( void ) {
  }
  
  static void RGM_Shutdown( void ) {
@@ -490,7 +490,7 @@ index c770f6d..02567bc 100644
  #endif
  #ifndef OPENQ4_RENDERER_MODULE_STATIC
  	// Dynamic renderer modules own a private copy of idlib/SIMD. Statically
-@@ -613,8 +613,8 @@ renderExport_t *GetRenderAPI( renderImport_t *moduleImport ) {
+@@ -616,8 +616,8 @@ renderExport_t *GetRenderAPI( renderImport_t *moduleImport ) {
  	rgm_services = moduleImport->services;
  	rgm_windowServices = moduleImport->windowServices;
  
@@ -501,7 +501,7 @@ index c770f6d..02567bc 100644
  #endif
  
  #ifndef OPENQ4_RENDERER_MODULE_STATIC
-@@ -665,12 +665,12 @@ renderExport_t *GetRenderAPI( renderImport_t *moduleImport ) {
+@@ -668,12 +668,12 @@ renderExport_t *GetRenderAPI( renderImport_t *moduleImport ) {
      rgm_export.PrepareColdImagePolicyRecovery=R_PrepareColdImagePolicyRecovery;
      rgm_export.CancelImagePolicyRecovery=R_CancelPreparedImagePolicyRecovery;
      rgm_export.ReleaseImagePolicyRecovery=R_ReleaseCompletedImagePolicyRecovery;
@@ -659,10 +659,10 @@ index 1841d4d..a113bb6 100644
  // before the desktop mirror is drawn (OpenGL). Vulkan's VR presentation reads
  // its eye image through VK_QueueSavePreviewFromImage instead.
 diff --git a/src/renderer/TemporalPresentation.cpp b/src/renderer/TemporalPresentation.cpp
-index eefda19..9d16e9e 100644
+index 5c73079..af760cb 100644
 --- a/src/renderer/TemporalPresentation.cpp
 +++ b/src/renderer/TemporalPresentation.cpp
-@@ -951,7 +951,7 @@ static bool R_TemporalPresentation_AutomaticTemporalAAWanted( void ) {
+@@ -955,7 +955,7 @@ static bool R_TemporalPresentation_AutomaticTemporalAAWanted( void ) {
  #if defined( OPENQ4_RENDERER_GLES_MODULE )
  	return false;
  #else
@@ -672,7 +672,7 @@ index eefda19..9d16e9e 100644
  		return false;
  	}
 diff --git a/src/renderer/VertexCache.cpp b/src/renderer/VertexCache.cpp
-index 0f400f6..1c28e2f 100644
+index 817ec56..b881af1 100644
 --- a/src/renderer/VertexCache.cpp
 +++ b/src/renderer/VertexCache.cpp
 @@ -37,7 +37,7 @@ If you have questions concerning this license or the applicable additional terms
@@ -707,17 +707,17 @@ index 0f400f6..1c28e2f 100644
  #else
  		common->Printf( "WARNING: vertex array range in virtual memory (SLOW)\n" );
  #endif
-@@ -818,7 +818,7 @@ void idVertexCache::EndFrame() {
+@@ -821,7 +821,7 @@ void idVertexCache::EndFrame() {
  	// Always finish the frame with client-memory-safe bindings. Mixed upload
  	// paths can bind a buffer even while the legacy vertex cache is virtual,
  	// and redundant-state filtering makes the zero-bind free when already set.
 -#ifndef OPENQ4_RENDERER_VK_MODULE
 +#ifndef OPENQ4_RENDERER_NONGL_MODULE
  	BindArrayBuffer( 0 );
- 	BindIndexBuffer( 0 );
- #endif
+ 	// Core contexts cannot use client indices and have no default VAO.
+ 	if ( glConfig.backendCaps.profile != RENDERER_CONTEXT_PROFILE_CORE ) {
 diff --git a/src/renderer/tr_light.cpp b/src/renderer/tr_light.cpp
-index 4189859..f2eb7c8 100644
+index ee5ccd4..69dc964 100644
 --- a/src/renderer/tr_light.cpp
 +++ b/src/renderer/tr_light.cpp
 @@ -443,9 +443,9 @@ static srfTriangles_t *R_CreateFrameSubmitTri( srfTriangles_t *tri, bool needsLi
@@ -734,10 +734,10 @@ index 4189859..f2eb7c8 100644
  	glIndex_t *submitIndexes = (glIndex_t *)R_FrameAlloc( tri->numIndexes * sizeof( sourceIndexes[0] ) );
  	memcpy( submitIndexes, sourceIndexes, tri->numIndexes * sizeof( sourceIndexes[0] ) );
 diff --git a/src/renderer/tr_local.h b/src/renderer/tr_local.h
-index 6466c8b..d492d84 100644
+index bcdea51..284d36c 100644
 --- a/src/renderer/tr_local.h
 +++ b/src/renderer/tr_local.h
-@@ -1404,7 +1404,7 @@ window takes the offset. Ordinary frames have a zero offset.
+@@ -1415,7 +1415,7 @@ window takes the offset. Ordinary frames have a zero offset.
  */
  ID_INLINE int RB_TileOffsetX( void ) { return backEnd.renderTexture == NULL ? tr.viewportOffset[0] : 0; }
  ID_INLINE int RB_TileOffsetY( void ) { return backEnd.renderTexture == NULL ? tr.viewportOffset[1] : 0; }
@@ -746,7 +746,7 @@ index 6466c8b..d492d84 100644
  extern thread_local glconfig_t glConfig;
  #else
  extern glconfig_t			glConfig;		// outside of TR since it shouldn't be cleared during ref re-init
-@@ -2934,10 +2934,10 @@ void RB_ShutdownDebugTools( void );
+@@ -3026,10 +3026,10 @@ void RB_ShutdownDebugTools( void );
  // Vulkan module draws those tools through a fixed-function emulation
  // (Vulkan/vk_DebugTools.cpp) that has to see which image is bound; OpenGL
  // binds it as usual.
@@ -762,7 +762,7 @@ index 6466c8b..d492d84 100644
  #define RB_BindDebugImage( image )	( image )->Bind()
  #define RB_BindNullDebugImage()		globalImages->BindNull()
 diff --git a/src/renderer/tr_rendertools.cpp b/src/renderer/tr_rendertools.cpp
-index 12497ad..4457e44 100644
+index 5187ade..9e02ead 100644
 --- a/src/renderer/tr_rendertools.cpp
 +++ b/src/renderer/tr_rendertools.cpp
 @@ -81,9 +81,9 @@ int				rb_debugPolygonTime = 0;
@@ -805,7 +805,7 @@ index 12497ad..4457e44 100644
  void RB_CountStencilBuffer( void ) {
  	double	count;
  	int		i;
-@@ -1185,7 +1185,7 @@ The greatest of the rgb values at each pixel will be used, with
+@@ -1253,7 +1253,7 @@ The greatest of the rgb values at each pixel will be used, with
  the resulting color shading from red at 0 to green at 128 to blue at 255
  ===================
  */
@@ -814,7 +814,7 @@ index 12497ad..4457e44 100644
  void RB_ShowIntensity( void ) {
  	byte	*colorReadback;
  	int		i, j, c;
-@@ -1251,7 +1251,7 @@ RB_ShowDepthBuffer
+@@ -1319,7 +1319,7 @@ RB_ShowDepthBuffer
  Draw the depth buffer as colors
  ===================
  */
@@ -823,7 +823,7 @@ index 12497ad..4457e44 100644
  void RB_ShowDepthBuffer( void ) {
  	void	*depthReadback;
  
-@@ -3192,7 +3192,7 @@ Vulkan module the GL calls below are stubs, and LevelShotDepth.h promises that
+@@ -3260,7 +3260,7 @@ Vulkan module the GL calls below are stubs, and LevelShotDepth.h promises that
  only the GL backend fills the capture.
  =================
  */
@@ -832,7 +832,7 @@ index 12497ad..4457e44 100644
  static void RB_CaptureLevelshotDepth( void ) {
  	levelshotDepthCapture_t &capture = tr_levelshotDepthCapture;
  	if ( capture.linearDepth == NULL || capture.captured ) {
-@@ -3269,7 +3269,7 @@ void RB_RenderDebugTools( drawSurf_t **drawSurfs, int numDrawSurfs ) {
+@@ -3337,7 +3337,7 @@ void RB_RenderDebugTools( drawSurf_t **drawSurfs, int numDrawSurfs ) {
  		return;
  	}
  
@@ -841,7 +841,7 @@ index 12497ad..4457e44 100644
  	RB_CaptureLevelshotDepth();
  #endif
  
-@@ -3332,7 +3332,7 @@ void RB_ShutdownDebugTools( void ) {
+@@ -3401,7 +3401,7 @@ void RB_ShutdownDebugTools( void ) {
  	for ( int i = 0; i < MAX_DEBUG_POLYGONS; i++ ) {
  		rb_debugPolygons[i].winding.Clear();
  	}

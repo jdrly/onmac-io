@@ -3022,7 +3022,7 @@ static bool Q4M_PlayerVisIsSeeThrough( const renderEntity_t &ent ) {
 
 static void Q4M_DrawPlayerVisOutlineDraw( const viewDef_t *viewDef, const drawSurf_t *surf,
                                           int vpW, int vpH, uint32_t effSamples, uint8_t indexFlags,
-                                          const float color[ 4 ], float width, q4m_cull_t cull,
+                                          const float color[ 4 ], float width, bool distFade, q4m_cull_t cull,
                                           q4m_pso_key_t key, uint32_t packedDss, uint16_t stencilRef ) {
 	uint32_t vbOff = 0u, ibOff = 0u;
 	uint8_t geoFlags = 0u;
@@ -3042,7 +3042,7 @@ static void Q4M_DrawPlayerVisOutlineDraw( const viewDef_t *viewDef, const drawSu
 	drawData.b.x = width;
 	drawData.b.y = 2.0f / static_cast<float>( Max( 1, vpW ) );
 	drawData.b.z = 2.0f / static_cast<float>( Max( 1, vpH ) );
-	drawData.b.w = 0.0f;
+	drawData.b.w = distFade ? 1.0f : 0.0f;
 
 	uint32_t uboOff = 0u;
 	void *uboDst = Q4M_Backend_AllocDynamic( sizeof( Q4MDraw ), 16u, &uboOff );
@@ -3075,17 +3075,54 @@ static void Q4M_DrawPlayerVisOutlineDraw( const viewDef_t *viewDef, const drawSu
 	Q4M_EmitDrawCmd( cmd, key );
 }
 
-static void Q4M_DrawPlayerVisOutlineGroup( const viewDef_t *viewDef, int processed,
-                                           int fbW, int fbH, int vpW, int vpH,
-                                           uint32_t effSamples, uint8_t indexFlags,
-                                           bool seeThroughGroup ) {
-	drawSurf_t **outlineOnly = NULL;
-	int numOutlineOnly = 0;
-	if ( seeThroughGroup && viewDef->outlineDrawSurfs != NULL && viewDef->numOutlineDrawSurfs > 0 ) {
-		outlineOnly = viewDef->outlineDrawSurfs;
-		numOutlineOnly = viewDef->numOutlineDrawSurfs;
+static void Q4M_MaskPlayerVisOutlines( const viewDef_t *viewDef, drawSurf_t *const *surfs, int count,
+                                       int vpW, int vpH, uint32_t effSamples, uint8_t indexFlags,
+                                       bool seeThroughOnly, const q4m_pso_key_t &key, uint32_t packedDss ) {
+	static const float kZeroColor[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	for ( int i = 0; i < count; ++i ) {
+		const drawSurf_t *surf = surfs[ i ];
+		if ( !Q4M_PlayerVisSurfaceAllowed( surf ) ) {
+			continue;
+		}
+		const renderEntity_t &ent = surf->space->entityDef->parms;
+		if ( !Q4M_PlayerVisHasOutline( ent ) || ( seeThroughOnly && !Q4M_PlayerVisIsSeeThrough( ent ) ) ) {
+			continue;
+		}
+		Q4M_DrawPlayerVisOutlineDraw( viewDef, surf, vpW, vpH, effSamples, indexFlags,
+			kZeroColor, 0.0f, false, Q4M_CULL_NONE, key, packedDss, Q4M_OUTLINE_STENCIL_REF );
 	}
+}
 
+static void Q4M_DrawPlayerVisOutlineShells( const viewDef_t *viewDef, drawSurf_t *const *surfs, int count,
+                                            int vpW, int vpH, uint32_t effSamples, uint8_t indexFlags,
+                                            bool seeThrough, float alphaScale,
+                                            const q4m_pso_key_t &key, uint32_t packedDss ) {
+	for ( int i = 0; i < count; ++i ) {
+		const drawSurf_t *surf = surfs[ i ];
+		if ( !Q4M_PlayerVisSurfaceAllowed( surf ) ) {
+			continue;
+		}
+		const renderEntity_t &ent = surf->space->entityDef->parms;
+		if ( !Q4M_PlayerVisHasOutline( ent ) || Q4M_PlayerVisIsSeeThrough( ent ) != seeThrough ) {
+			continue;
+		}
+		const float color[ 4 ] = { ent.outlineColor[ 0 ], ent.outlineColor[ 1 ], ent.outlineColor[ 2 ],
+			idMath::ClampFloat( 0.0f, 1.0f, ent.outlineColor[ 3 ] * alphaScale ) };
+		if ( color[ 3 ] <= 0.001f ) {
+			continue;
+		}
+		const float width = idMath::ClampFloat(
+			Q4M_PLAYER_OUTLINE_MIN_WIDTH, Q4M_PLAYER_OUTLINE_MAX_WIDTH, ent.outlineWidth );
+		Q4M_DrawPlayerVisOutlineDraw( viewDef, surf, vpW, vpH, effSamples, indexFlags,
+			color, width, ( ent.outlineFlags & REF_OUTLINE_DIST_FADE ) != 0, Q4M_CULL_NONE, key,
+			packedDss, Q4M_OUTLINE_STENCIL_REF );
+	}
+}
+
+static void Q4M_DrawPlayerVisOutlines( const viewDef_t *viewDef, int processed,
+                                       int fbW, int fbH, int vpW, int vpH,
+                                       uint32_t effSamples, uint8_t indexFlags,
+                                       bool depthTested, bool seeThrough ) {
 	idScreenRect clearRect = viewDef->scissor;
 	if ( clearRect.IsEmpty() ) {
 		clearRect.x1 = 0;
@@ -3104,83 +3141,54 @@ static void Q4M_DrawPlayerVisOutlineGroup( const viewDef_t *viewDef, int process
 	maskKey.blend     = Q4M_BLEND_OPAQUE;
 	maskKey.colorMask = 0x0u;
 
-	q4m_dss_key_t dssMaskLe;
-	std::memset( &dssMaskLe, 0, sizeof( dssMaskLe ) );
-	dssMaskLe.depthTest   = 1u;
-	dssMaskLe.depthWrite  = 0u;
-	dssMaskLe.depthFunc   = Q4M_CMP_LESS_EQUAL;
-	dssMaskLe.stencilTest = 1u;
-	dssMaskLe.stencilFunc = Q4M_CMP_ALWAYS;
-	dssMaskLe.stencilPass = Q4M_STENCIL_REPLACE;
-	const uint32_t packedMaskLe = q4m_dss_key_pack( dssMaskLe );
+	q4m_pso_key_t shellKey = maskKey;
+	shellKey.fs        = Q4M_FS_PLAYER_OUTLINE;
+	shellKey.blend     = Q4M_BLEND_ALPHA;
+	shellKey.colorMask = 0x7u;
 
-	q4m_dss_key_t dssMaskAlways = dssMaskLe;
-	dssMaskAlways.depthFunc = Q4M_CMP_ALWAYS;
-	const uint32_t packedMaskAlways = q4m_dss_key_pack( dssMaskAlways );
+	q4m_dss_key_t dss;
+	std::memset( &dss, 0, sizeof( dss ) );
+	dss.depthTest   = 1u;
+	dss.depthFunc   = Q4M_CMP_LESS_EQUAL;
+	dss.stencilTest = 1u;
+	dss.stencilFunc = Q4M_CMP_ALWAYS;
+	dss.stencilPass = Q4M_STENCIL_REPLACE;
+	const uint32_t maskVisible = q4m_dss_key_pack( dss );
+	dss.depthFunc   = Q4M_CMP_ALWAYS;
+	const uint32_t maskAll = q4m_dss_key_pack( dss );
+	dss.stencilFunc = Q4M_CMP_NOT_EQUAL;
+	dss.depthFunc   = Q4M_CMP_LESS_EQUAL;
+	const uint32_t shellVisible = q4m_dss_key_pack( dss );
+	dss.depthFunc   = Q4M_CMP_GREATER;
+	const uint32_t shellOccluded = q4m_dss_key_pack( dss );
 
-	static const float kZeroColor[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	for ( int list = 0; list < 2; ++list ) {
-		drawSurf_t *const *surfs = ( list == 0 ) ? viewDef->drawSurfs : outlineOnly;
-		const int count = ( list == 0 ) ? processed : numOutlineOnly;
-		for ( int i = 0; i < count; ++i ) {
-			const drawSurf_t *surf = surfs[ i ];
-			if ( !Q4M_PlayerVisSurfaceAllowed( surf ) ) {
-				continue;
-			}
-			const renderEntity_t &ent = surf->space->entityDef->parms;
-			const bool isSeeThrough = Q4M_PlayerVisIsSeeThrough( ent );
-			if ( !Q4M_PlayerVisHasOutline( ent ) || ( !seeThroughGroup && isSeeThrough ) ) {
-				continue;
-			}
-			const q4m_cull_t cull = Q4M_ResolveCull( surf->material->GetCullType(), viewDef->isMirror );
-			Q4M_DrawPlayerVisOutlineDraw( viewDef, surf, vpW, vpH, effSamples, indexFlags,
-				kZeroColor, 0.0f, cull, maskKey,
-				isSeeThrough ? packedMaskAlways : packedMaskLe, Q4M_OUTLINE_STENCIL_REF );
-		}
+	drawSurf_t *const *surfs = viewDef->drawSurfs;
+	Q4M_MaskPlayerVisOutlines( viewDef, surfs, processed, vpW, vpH, effSamples, indexFlags,
+		false, maskKey, maskVisible );
+	if ( depthTested ) {
+		Q4M_DrawPlayerVisOutlineShells( viewDef, surfs, processed, vpW, vpH, effSamples, indexFlags,
+			false, 1.0f, shellKey, shellVisible );
+	}
+	if ( !seeThrough ) {
+		return;
 	}
 
-	q4m_pso_key_t shellKey;
-	std::memset( &shellKey, 0, sizeof( shellKey ) );
-	shellKey.vs        = Q4M_VS_PLAYER_OUTLINE;
-	shellKey.fs        = Q4M_FS_PLAYER_OUTLINE;
-	shellKey.layout    = Q4M_LAYOUT_DRAWVERT;
-	shellKey.blend     = Q4M_BLEND_ALPHA;
-	shellKey.colorMask = 0xFu;
+	drawSurf_t *const *outlineOnly = viewDef->outlineDrawSurfs;
+	const int numOutlineOnly = outlineOnly != NULL ? viewDef->numOutlineDrawSurfs : 0;
+	Q4M_MaskPlayerVisOutlines( viewDef, surfs, processed, vpW, vpH, effSamples, indexFlags,
+		true, maskKey, maskAll );
+	Q4M_MaskPlayerVisOutlines( viewDef, outlineOnly, numOutlineOnly, vpW, vpH, effSamples, indexFlags,
+		true, maskKey, maskAll );
 
-	q4m_dss_key_t dssShellLess;
-	std::memset( &dssShellLess, 0, sizeof( dssShellLess ) );
-	dssShellLess.depthTest   = 1u;
-	dssShellLess.depthWrite  = 0u;
-	dssShellLess.depthFunc   = Q4M_CMP_LESS;
-	dssShellLess.stencilTest = 1u;
-	dssShellLess.stencilFunc = Q4M_CMP_NOT_EQUAL;
-	dssShellLess.stencilPass = Q4M_STENCIL_REPLACE;
-	const uint32_t packedShellLess = q4m_dss_key_pack( dssShellLess );
-
-	q4m_dss_key_t dssShellAlways = dssShellLess;
-	dssShellAlways.depthFunc = Q4M_CMP_ALWAYS;
-	const uint32_t packedShellAlways = q4m_dss_key_pack( dssShellAlways );
-
-	const q4m_cull_t shellCull = Q4M_ResolveCull( CT_BACK_SIDED, viewDef->isMirror );
-	for ( int list = 0; list < 2; ++list ) {
-		drawSurf_t *const *surfs = ( list == 0 ) ? viewDef->drawSurfs : outlineOnly;
-		const int count = ( list == 0 ) ? processed : numOutlineOnly;
-		for ( int i = 0; i < count; ++i ) {
-			const drawSurf_t *surf = surfs[ i ];
-			if ( !Q4M_PlayerVisSurfaceAllowed( surf ) ) {
-				continue;
-			}
-			const renderEntity_t &ent = surf->space->entityDef->parms;
-			const bool isSeeThrough = Q4M_PlayerVisIsSeeThrough( ent );
-			if ( !Q4M_PlayerVisHasOutline( ent ) || isSeeThrough != seeThroughGroup ) {
-				continue;
-			}
-			const float width = idMath::ClampFloat(
-				Q4M_PLAYER_OUTLINE_MIN_WIDTH, Q4M_PLAYER_OUTLINE_MAX_WIDTH, ent.outlineWidth );
-			Q4M_DrawPlayerVisOutlineDraw( viewDef, surf, vpW, vpH, effSamples, indexFlags,
-				ent.outlineColor.ToFloatPtr(), width, shellCull, shellKey,
-				isSeeThrough ? packedShellAlways : packedShellLess, Q4M_OUTLINE_STENCIL_REF );
-		}
+	const float occludedAlpha = idMath::ClampFloat( RB_PLAYER_OUTLINE_MIN_OCCLUDED_ALPHA,
+		RB_PLAYER_OUTLINE_MAX_OCCLUDED_ALPHA, r_playerOutlineOccludedAlpha.GetFloat() );
+	for ( int stage = 0; stage < 2; ++stage ) {
+		const float alphaScale = stage == 0 ? 1.0f : occludedAlpha;
+		const uint32_t packedDss = stage == 0 ? shellVisible : shellOccluded;
+		Q4M_DrawPlayerVisOutlineShells( viewDef, surfs, processed, vpW, vpH, effSamples, indexFlags,
+			true, alphaScale, shellKey, packedDss );
+		Q4M_DrawPlayerVisOutlineShells( viewDef, outlineOnly, numOutlineOnly, vpW, vpH, effSamples, indexFlags,
+			true, alphaScale, shellKey, packedDss );
 	}
 }
 
@@ -3384,8 +3392,8 @@ static void Q4M_DrawPlayerVisibilityEffects( const viewDef_t *viewDef, int fbW, 
 		key.vs          = Q4M_VS_PLAYER_RIMLIGHT;
 		key.fs          = Q4M_FS_PLAYER_RIMLIGHT;
 		key.layout      = Q4M_LAYOUT_DRAWVERT;
-		key.blend       = Q4M_BLEND_ADD;
-		key.colorMask   = 0xFu;
+		key.blend       = Q4M_BLEND_PREMUL;
+		key.colorMask   = 0x7u;
 		key.colorFormat = s_activeTarget.colorFormat;
 		key.depthFormat = Q4M_DEPTH_FMT_D32S8;
 		key.samples     = effSamples;
@@ -3458,11 +3466,9 @@ static void Q4M_DrawPlayerVisibilityEffects( const viewDef_t *viewDef, int fbW, 
 		}
 	}
 
-	if ( hasOutlineDepth ) {
-		Q4M_DrawPlayerVisOutlineGroup( viewDef, processed, fbW, fbH, vpW, vpH, effSamples, indexFlags, false );
-	}
-	if ( hasOutlineSeeThrough ) {
-		Q4M_DrawPlayerVisOutlineGroup( viewDef, processed, fbW, fbH, vpW, vpH, effSamples, indexFlags, true );
+	if ( hasOutlineDepth || hasOutlineSeeThrough ) {
+		Q4M_DrawPlayerVisOutlines( viewDef, processed, fbW, fbH, vpW, vpH, effSamples, indexFlags,
+			hasOutlineDepth, hasOutlineSeeThrough );
 	}
 }
 

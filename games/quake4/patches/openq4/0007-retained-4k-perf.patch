@@ -547,7 +547,7 @@ index e93bfe0..dca17db 100644
  	}
  	void ReleaseSlot(std::uint32_t id) {
 diff --git a/src/ui/retained/Runtime.h b/src/ui/retained/Runtime.h
-index ef9513f..c66e382 100644
+index 691e073..2e3216c 100644
 --- a/src/ui/retained/Runtime.h
 +++ b/src/ui/retained/Runtime.h
 @@ -182,6 +182,10 @@ public:
@@ -561,7 +561,7 @@ index ef9513f..c66e382 100644
  	// Optional pressure relief for an unleased target from an older host frame.
  	// Discard its pixels/storage without changing the current drawing target.
  	virtual bool TrimLayer(std::uint32_t id) { return false; }
-@@ -227,6 +231,7 @@ public:
+@@ -230,6 +234,7 @@ public:
  	// opaque within `region`. `destination` is left bound. False means
  	// unsupported: the runtime leaves the layer transparent and counts it, and
  	// the document's scrim fallback stands in.
@@ -569,15 +569,3 @@ index ef9513f..c66e382 100644
  	virtual bool SoftenBackdrop(std::uint32_t destination, float sigma, float saturation, const Bounds& region) { return false; }
  	// A settled, opaque full-view backdrop can finish directly on the base
  	// surface. The read-only query guarantees its resources are already ready;
-diff --git a/src/ui/retained/VectorElement.cpp b/src/ui/retained/VectorElement.cpp
-index 6d3927e..eef1e38 100644
---- a/src/ui/retained/VectorElement.cpp
-+++ b/src/ui/retained/VectorElement.cpp
-@@ -14,6 +14,7 @@
- #include <algorithm>
- #include <chrono>
- #include <cmath>
-+#include <cstring>
- #include <limits>
- #include <mutex>
- 

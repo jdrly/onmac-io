@@ -506,8 +506,8 @@ static void Q4M_Null_ValidateCmdList( const q4m_cmd_list_t *list ) {
 				} else if ( key.vs == Q4M_VS_PLAYER_OUTLINE && key.fs == Q4M_FS_PLAYER_OUTLINE ) {
 					const bool okShell = ( key.blend == Q4M_BLEND_ALPHA && dss.stencilTest != 0u
 							&& dss.stencilFunc == Q4M_CMP_NOT_EQUAL && dss.stencilPass == Q4M_STENCIL_REPLACE
-							&& ( dss.depthFunc == Q4M_CMP_LESS || dss.depthFunc == Q4M_CMP_ALWAYS ) );
-					if ( key.colorMask != 0xFu || !okShell ) {
+							&& ( dss.depthFunc == Q4M_CMP_LESS_EQUAL || dss.depthFunc == Q4M_CMP_GREATER ) );
+					if ( key.colorMask != 0x7u || !okShell ) {
 						q4m_null.errors++;
 					}
 				} else if ( key.vs == Q4M_VS_PLAYER_BRIGHTSKIN && key.fs == Q4M_FS_PLAYER_BRIGHTSKIN ) {
@@ -519,7 +519,7 @@ static void Q4M_Null_ValidateCmdList( const q4m_cmd_list_t *list ) {
 						q4m_null.errors++;
 					}
 				} else if ( key.vs == Q4M_VS_PLAYER_RIMLIGHT && key.fs == Q4M_FS_PLAYER_RIMLIGHT ) {
-					if ( key.colorMask != 0xFu || key.blend != Q4M_BLEND_ADD
+					if ( key.colorMask != 0x7u || key.blend != Q4M_BLEND_PREMUL
 							|| ( c.flags & Q4M_DRAW_FLAG_UBO_STAGE ) == 0u || dss.stencilTest != 0u
 							|| dss.depthTest == 0u || dss.depthFunc != Q4M_CMP_LESS_EQUAL ) {
 						q4m_null.errors++;

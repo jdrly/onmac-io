@@ -1,8 +1,8 @@
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index 5d0f4b3..17612af 100644
+index 92d7373..0907be2 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
-@@ -5362,6 +5362,9 @@ bool idFileSystemLocal::ValidateConfiguredGameDir( const char *gameDir, idStr *r
+@@ -5457,6 +5457,9 @@ bool idFileSystemLocal::ValidateConfiguredGameDir( const char *gameDir, idStr *r
          if ( reason && !info.ready ) *reason = "incomplete Awakening campaign: " + info.missing;
          return info.ready;
      }
@@ -13,12 +13,12 @@ index 5d0f4b3..17612af 100644
      return GetModInfo( gameDir, modInfo, reason );
  }
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index 4ff89e5..11ca1df 100644
+index 9a2bea0..763f1bb 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
-@@ -11510,10 +11510,11 @@ void idSessionLocal::PublishRetainedJoinGame( idUserInterface *gui ) {
- 		retainedJoinRowAddresses[ row ] = server != NULL ? Sys_NetAdrToString( server->adr ) : "";
- 		idStr name, ping, players, type, map;
+@@ -12640,10 +12640,11 @@ void idSessionLocal::PublishRetainedJoinGame( idUserInterface *gui ) {
+ 		int curPlayers = 0, maxPlayers = 0, occ = 0;
+ 		float fill = 0.0f;
  		if ( server != NULL ) {
 -			name = Session_RetainedColoredText( server->serverInfo.GetString( "si_name" ), 96, 1 );
 -			if ( name.Length() == 0 ) {
@@ -29,29 +29,18 @@ index 4ff89e5..11ca1df 100644
  			}
 +			name = va( "[%s] %s", idServerScan::ProtocolTag( *server ), baseName.c_str() );
  			ping = va( "%d", Max( 0, server->ping ) );
- 			players = va( "%d/%d", idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server->clients ),
- 				idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server->serverInfo.GetInt( "si_maxPlayers" ) ) );
-@@ -12516,8 +12517,16 @@ void idSessionLocal::PublishRetainedJoinDetail( idUserInterface *gui ) {
- 	gui->SetStateInt( "join.detail.row", described ? row : -1 );
- 	gui->SetStateString( "join.detail.address", Session_RetainedPlayerText( address.c_str(), 64, 1 ).c_str() );
- 	// The server's name in full, which its row cuts (section 13.13).
--	gui->SetStateString( "join.detail.name", described ?
--		Session_RetainedColoredText( idAsyncNetwork::client.serverList[ index ].serverInfo.GetString( "si_name" ), 96, 1 ).c_str() : "" );
-+	idStr detailName;
-+	if ( described ) {
-+		const networkServer_t &detailServer = idAsyncNetwork::client.serverList[ index ];
-+		idStr rawName = Session_RetainedColoredText( detailServer.serverInfo.GetString( "si_name" ), 96, 1 );
-+		if ( rawName.Length() == 0 ) {
-+			rawName = Sys_NetAdrToString( detailServer.adr );
-+		}
-+		detailName = va( "[%s] %s", idServerScan::ProtocolTag( detailServer ), rawName.c_str() );
-+	}
-+	gui->SetStateString( "join.detail.name", detailName.c_str() );
- 	for ( int i = 0; i < RETAINED_JOIN_DETAIL_PLAYERS; ++i ) {
- 		const idStr player = i < players.Num() ? Session_RetainedColoredText( players[ i ].c_str(), 64, 1 ) : idStr();
- 		gui->SetStateString( va( "join.detail.player%d", i ), player.c_str() );
+ 			curPlayers = idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server->clients );
+ 			maxPlayers = idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server->serverInfo.GetInt( "si_maxPlayers" ) );
+@@ -13690,6 +13691,7 @@ void idSessionLocal::PublishRetainedJoinDetail( idUserInterface *gui ) {
+ 		if ( name.Length() == 0 ) {
+ 			name = address;
+ 		}
++		name = va( "[%s] %s", idServerScan::ProtocolTag( server ), name.c_str() );
+ 		map = Session_RetainedPlayerText( server.serverInfo.GetString( "si_mapName" ), 64, 1 );
+ 		type = Session_RetainedPlayerText( idServerScan::MatchTypeName( server.serverInfo ).c_str(), 64, 1 );
+ 		ping = va( "%d", Max( 0, server.ping ) );
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index 9264e06..d36e3da 100644
+index b8f89b8..a1097c6 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
 @@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
@@ -193,7 +182,7 @@ index 9264e06..d36e3da 100644
  	Clear();
  }
  
-@@ -412,6 +523,14 @@ void idAsyncClient::Clear( void ) {
+@@ -418,6 +529,14 @@ void idAsyncClient::Clear( void ) {
  	connectInfoRequests = 0;
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
@@ -208,15 +197,15 @@ index 9264e06..d36e3da 100644
  	deferredServerInfo = false;
  	serverId = 0;
  	serverChallenge = 0;
-@@ -473,6 +592,7 @@ idAsyncClient::Shutdown
- */
+@@ -480,6 +599,7 @@ idAsyncClient::Shutdown
  void idAsyncClient::Shutdown( void ) {
+ 	ForgetJoinPassword();
  	RestoreSyncedCVars();
 +	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
  	guiNetMenu = NULL;
  	backgroundDownload.url.url.Clear();
  	dlList.Clear();
-@@ -587,6 +707,18 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
+@@ -594,6 +714,18 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
  
@@ -235,7 +224,7 @@ index 9264e06..d36e3da 100644
  	// Keep the legacy 15-bit wire field but remove the predictable clock seed.
  	if ( !AsyncClient_SecureConnectionId( clientId ) ) {
  		common->Warning( "OS secure random unavailable; connection attempt cancelled" );
-@@ -696,21 +828,23 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -704,21 +836,23 @@ void idAsyncClient::DisconnectFromServer( void ) {
  			game->ResetRconGuiStatus();
  		}
  
@@ -272,7 +261,7 @@ index 9264e06..d36e3da 100644
  	}
  
  	if ( clientState != CS_PURERESTART ) {
-@@ -737,6 +871,16 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -745,6 +879,16 @@ void idAsyncClient::DisconnectFromServer( void ) {
  	connectInfoRequests = 0;
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
@@ -289,7 +278,7 @@ index 9264e06..d36e3da 100644
  	deferredServerInfo = false;
  	serverId = 0;
  	serverChallenge = 0;
-@@ -894,6 +1038,17 @@ void idAsyncClient::GetNETServers( void ) {
+@@ -902,6 +1046,17 @@ void idAsyncClient::GetNETServers( void ) {
  	msg.WriteBits( 0, 2 );
  	msg.WriteBits( 0, 2 );
  
@@ -307,7 +296,7 @@ index 9264e06..d36e3da 100644
  	// openQ4 MP-19: the HTTPS list as well, where the player has one; the two merge
  	serverListFallback.Start( cvarSystem->GetCVarString( "net_serverListUrl" ) );
  
-@@ -901,6 +1056,8 @@ void idAsyncClient::GetNETServers( void ) {
+@@ -909,6 +1064,8 @@ void idAsyncClient::GetNETServers( void ) {
  	// only the server's heartbeats, so a player could add a master but never
  	// see its list (found by openQ4-ios). IsServerListMaster accepts the
  	// replies; duplicate addresses merge in the list.
@@ -316,7 +305,7 @@ index 9264e06..d36e3da 100644
  	for ( int masterIndex = 0; masterIndex < MAX_MASTER_SERVERS; masterIndex++ ) {
  		netadr_t adr;
  		if ( !idAsyncNetwork::GetMasterAddress( masterIndex, adr ) ) {
-@@ -923,6 +1080,34 @@ void idAsyncClient::GetNETServers( void ) {
+@@ -931,6 +1088,34 @@ void idAsyncClient::GetNETServers( void ) {
  		extMsg.WriteBits( 0, 2 );
  		extMsg.WriteBits( 0, 2 );
  		clientPort.SendPacket( adr, extMsg.GetData(), extMsg.GetSize() );
@@ -351,7 +340,7 @@ index 9264e06..d36e3da 100644
  	}
  }
  
-@@ -935,7 +1120,7 @@ void idAsyncClient::ListServers( void ) {
+@@ -943,7 +1128,7 @@ void idAsyncClient::ListServers( void ) {
  	int i;
  
  	for ( i = 0; i < serverList.Num(); i++ ) {
@@ -360,7 +349,7 @@ index 9264e06..d36e3da 100644
  	}
  }
  
-@@ -1385,6 +1570,10 @@ void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
+@@ -1397,6 +1582,10 @@ void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
  	idBitMsg	msg;
  	byte		msgBuf[MAX_MESSAGE_SIZE];
  
@@ -371,12 +360,10 @@ index 9264e06..d36e3da 100644
  	if ( lastEmptyTime > realTime ) {
  		lastEmptyTime = realTime;
  	}
-@@ -2138,8 +2327,15 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2156,6 +2345,13 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  	serverChallenge = incomingChallenge;
  	serverId = incomingServerId;
  
--	const bool otherGameDirectory = idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
--		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame );
 +	const bool serverTargetsRetailBase = retail285Mode &&
 +		( serverGameBase[ 0 ] == '\0' || !idStr::Icmp( serverGameBase, BASE_GAMEDIR ) ) &&
 +		( serverGame[ 0 ] == '\0' || !idStr::Icmp( serverGame, BASE_GAMEDIR ) );
@@ -384,12 +371,10 @@ index 9264e06..d36e3da 100644
 +		serverGameBase[ 0 ] = '\0';
 +		idStr::Copynz( serverGame, OPENQ4_GAMEDIR, sizeof( serverGame ) );
 +	}
-+	const bool otherGameDirectory = idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
-+		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame );
+ 	const bool otherGameDirectory = idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
+ 		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame );
  	// Do not follow a server into its game directory before its protocol is
- 	// known. A Quake 4 1.4.x server names q4mp here, which would be refused as
- 	// a missing mod and hide the real reason (CheckConnectServerProtocol). A
-@@ -2156,6 +2349,32 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2174,6 +2370,32 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  	// NOTE: we could read the pure list from the server at the same time and set it up for the restart
  	// ( if the client can restart directly with the right pak order, then we avoid an extra reloadEngine later.. )
  	if ( otherGameDirectory ) {
@@ -422,7 +407,7 @@ index 9264e06..d36e3da 100644
  		// openQ4 MP-26: a Horde server that runs over The Awakening shares its
  		// decls, entity numbering and pure packs with every client, so a client
  		// without The Awakening cannot follow it. Refuse with the reason, as
-@@ -2208,7 +2427,12 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2226,7 +2448,12 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  		return;
  	}
  
@@ -436,7 +421,7 @@ index 9264e06..d36e3da 100644
  
  	// start sending connect packets instead of challenge request packets
  	clientState = CS_CONNECTING;
-@@ -2217,6 +2441,10 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2235,6 +2462,10 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  	// take this address as the new server address.  This allows
  	// a server proxy to hand off connections to multiple servers
  	serverAddress = from;
@@ -447,7 +432,7 @@ index 9264e06..d36e3da 100644
  }
  
  /*
-@@ -2294,12 +2522,30 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+@@ -2312,12 +2543,30 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
  
  	// openQ4: this wire value ends up indexing userInfo and userCmds for the whole
  	// session, so refuse the connection outright rather than accept a bad slot.
@@ -480,7 +465,7 @@ index 9264e06..d36e3da 100644
  	common->Printf( "received connect response from %s\n", Sys_NetAdrToString( from ) );
  	// Nothing from the last server shows: the card lists the players this
  	// server names, or none.
-@@ -2388,15 +2634,25 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+@@ -2407,15 +2656,25 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
  		verbose = true;
  	}
  
@@ -508,7 +493,7 @@ index 9264e06..d36e3da 100644
  		return;
  	}
  	msg.ReadDeltaDict( serverInfo.serverInfo, NULL );
-@@ -2423,6 +2679,21 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+@@ -2442,6 +2701,21 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
  		common->DPrintf( "server %s ignored - truncated info response\n", Sys_NetAdrToString( from ) );
  		return;
  	}
@@ -530,7 +515,7 @@ index 9264e06..d36e3da 100644
  	index = serverList.InfoResponse( serverInfo );
  
  	common->Printf( "%d: server %s - protocol %d.%d - %s\n", index, Sys_NetAdrToString( serverInfo.adr ), protocol >> 16, protocol & 0xffff, serverInfo.serverInfo.GetString( "si_name" ) );
-@@ -2443,9 +2714,25 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
+@@ -2462,9 +2736,25 @@ bool idAsyncClient::CheckConnectServerProtocol( const netadr_t from, int challen
  		return false;
  	}
  	if ( protocol == ASYNC_PROTOCOL_VERSION ) {
@@ -558,7 +543,7 @@ index 9264e06..d36e3da 100644
  			connectChallengeDeferred = false;
  			lastConnectTime = -9999;
  		}
-@@ -2479,6 +2766,23 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+@@ -2498,6 +2788,23 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
  		game_opcode = msg.ReadLong();
  	}
  	msg.ReadString( raw, sizeof( raw ) );
@@ -582,7 +567,7 @@ index 9264e06..d36e3da 100644
  	// look up localized string. if the message is not an #str_ format, we'll just get it back unchanged
  	idStr::Copynz( string, common->GetLanguageDict()->GetString( raw ), sizeof( string ) );
  	common->Printf( "%s\n", string );
-@@ -2537,6 +2838,10 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
+@@ -2556,6 +2863,10 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
  		}
  		// ALLOW_NOTYET just keeps running as usual. The GUI has an abort button
  	} else if ( opcode == SERVER_PRINT_BADCHALLENGE && clientState == CS_CONNECTING ) {
@@ -593,7 +578,7 @@ index 9264e06..d36e3da 100644
  		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reconnect" );
  	}
  }
-@@ -2643,9 +2948,131 @@ idAsyncClient::ProcessAuthKeyMessage
+@@ -2662,9 +2973,131 @@ idAsyncClient::ProcessAuthKeyMessage
  ==================
  */
  void idAsyncClient::ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg ) {
@@ -728,7 +713,7 @@ index 9264e06..d36e3da 100644
  }
  
  /*
-@@ -2827,6 +3253,20 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
+@@ -2846,6 +3279,20 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
  		return;
  	}
  
@@ -749,7 +734,7 @@ index 9264e06..d36e3da 100644
  	if ( !ValidatePureServerChecksums( from, msg ) ) {
  		return;
  	}
-@@ -2965,6 +3405,11 @@ void idAsyncClient::ConnectionlessMessage( const netadr_t from, const idBitMsg &
+@@ -2984,6 +3431,11 @@ void idAsyncClient::ConnectionlessMessage( const netadr_t from, const idBitMsg &
  		return;
  	}
  
@@ -761,7 +746,7 @@ index 9264e06..d36e3da 100644
  	if ( idStr::Icmp( string, "downloadInfo" ) == 0 ) {
  		ProcessDownloadInfoMessage( from, msg );
  		return;
-@@ -2999,6 +3444,14 @@ void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
+@@ -3018,6 +3470,14 @@ void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
  	}
  
  	// is this a packet from the server
@@ -776,7 +761,7 @@ index 9264e06..d36e3da 100644
  	if ( !Sys_CompareNetAdrBase( from, channel.GetRemoteAddress() ) || id != serverId ) {
  		common->DPrintf( "%s: sequenced server packet without connection\n", Sys_NetAdrToString( from ) );
  		return;
-@@ -3067,6 +3520,10 @@ void idAsyncClient::SetupConnection( void ) {
+@@ -3086,6 +3546,10 @@ void idAsyncClient::SetupConnection( void ) {
  			msg.WriteLong( clientId );
  			clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
  			connectInfoRequests++;
@@ -787,7 +772,7 @@ index 9264e06..d36e3da 100644
  		}
  
  		common->Printf( "sending challenge to %s\n", Sys_NetAdrToString( serverAddress ) );
-@@ -3074,32 +3531,53 @@ void idAsyncClient::SetupConnection( void ) {
+@@ -3093,24 +3557,11 @@ void idAsyncClient::SetupConnection( void ) {
  		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
  		msg.WriteString( "challenge" );
  		msg.WriteLong( clientId );
@@ -801,6 +786,33 @@ index 9264e06..d36e3da 100644
 -		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
 -		msg.WriteString( "connect" );
 -		msg.WriteLong( ASYNC_PROTOCOL_VERSION );
+-#if ID_FAKE_PURE
+-		// fake win32 OS - might need to adapt depending on the case
+-		msg.WriteShort( 0 );
+-#else
+-		msg.WriteShort( BUILD_OS_ID );
+-#endif
+-		msg.WriteLong( clientDataChecksum );
+-		msg.WriteLong( serverChallenge );
+-		msg.WriteShort( clientId );
+-		msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
+-		msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
+ 		// Consume an explicitly supplied password once. Prompt answers never
+ 		// enter a process-wide CVar, and even retries are endpoint-bound.
+ 		const char *provided = cvarSystem->GetCVarString( "password" );
+@@ -3123,15 +3574,49 @@ void idAsyncClient::SetupConnection( void ) {
+ 		if ( joinPassword[0] && !AsyncClient_SameEndpoint( serverAddress, joinPasswordAddress ) ) {
+ 			ForgetJoinPassword();
+ 		}
+-		msg.WriteString( joinPassword, -1 );
+-		// do not make the protocol depend on PB
+-		msg.WriteShort( 0 );
+-		// openQ4: what this client can take (OutOfBandReply.h); servers that do
+-		// not know the tag stop reading before it.
+-		msg.WriteLong( idOutOfBandReply::CAPABILITY_TAG );
+-		msg.WriteLong( idOutOfBandReply::CAPABILITIES );
+-		clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
+-		idCrypto::SecureZero( msgBuf, sizeof( msgBuf ) );
 +		if ( retail285Mode ) {
 +			common->DPrintf( "sending retail 2.85 connect request to %s\n", Sys_NetAdrToString( serverAddress ) );
 +			msg.Init( msgBuf, sizeof( msgBuf ) );
@@ -813,7 +825,7 @@ index 9264e06..d36e3da 100644
 +			msg.WriteShort( clientId );
 +			msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
 +			msg.WriteString( retailAuthGuid[ 0 ] != '\0' ? retailAuthGuid : cvarSystem->GetCVarString( "com_guid" ) );
-+			msg.WriteString( cvarSystem->GetCVarString( "password" ), -1 );
++			msg.WriteString( joinPassword, -1 );
 +			msg.WriteShort( 0 );
 +			clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
 +			idCrypto::SecureZero( msgBuf, sizeof( msgBuf ) );
@@ -823,34 +835,18 @@ index 9264e06..d36e3da 100644
 +			msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
 +			msg.WriteString( "connect" );
 +			msg.WriteLong( ASYNC_PROTOCOL_VERSION );
- #if ID_FAKE_PURE
--		// fake win32 OS - might need to adapt depending on the case
--		msg.WriteShort( 0 );
++#if ID_FAKE_PURE
 +			// fake win32 OS - might need to adapt depending on the case
 +			msg.WriteShort( 0 );
- #else
--		msg.WriteShort( BUILD_OS_ID );
++#else
 +			msg.WriteShort( BUILD_OS_ID );
- #endif
--		msg.WriteLong( clientDataChecksum );
--		msg.WriteLong( serverChallenge );
--		msg.WriteShort( clientId );
--		msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
--		msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
--		msg.WriteString( cvarSystem->GetCVarString( "password" ), -1 );
--		// do not make the protocol depend on PB
--		msg.WriteShort( 0 );
--		// openQ4: what this client can take (OutOfBandReply.h); servers that do
--		// not know the tag stop reading before it.
--		msg.WriteLong( idOutOfBandReply::CAPABILITY_TAG );
--		msg.WriteLong( idOutOfBandReply::CAPABILITIES );
--		clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
++#endif
 +			msg.WriteLong( clientDataChecksum );
 +			msg.WriteLong( serverChallenge );
 +			msg.WriteShort( clientId );
 +			msg.WriteLong( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
 +			msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
-+			msg.WriteString( cvarSystem->GetCVarString( "password" ), -1 );
++			msg.WriteString( joinPassword, -1 );
 +			// do not make the protocol depend on PB
 +			msg.WriteShort( 0 );
 +			// openQ4: what this client can take (OutOfBandReply.h); servers that do
@@ -858,12 +854,13 @@ index 9264e06..d36e3da 100644
 +			msg.WriteLong( idOutOfBandReply::CAPABILITY_TAG );
 +			msg.WriteLong( idOutOfBandReply::CAPABILITIES );
 +			clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
++			idCrypto::SecureZero( msgBuf, sizeof( msgBuf ) );
 +		}
  		
  		if ( idAsyncNetwork::LANServer.GetBool() ) {
  			common->Printf( "net_LANServer is set, connecting in LAN mode\n" );
 diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
-index 54a1bf5..53a261b 100644
+index 124f224..d042aff 100644
 --- a/src/framework/async/AsyncClient.h
 +++ b/src/framework/async/AsyncClient.h
 @@ -122,6 +122,7 @@ public:
@@ -874,7 +871,7 @@ index 54a1bf5..53a261b 100644
  	int					GetClientNum( void ) const { return clientNum; }
  	int					GetGameFrame( void ) const { return gameFrame; }
  	int					GetGameTime( void ) const { return gameTime; }
-@@ -172,6 +173,14 @@ private:
+@@ -176,6 +177,14 @@ private:
  	int					connectInfoRequests;		// getInfo requests sent to it so far
  	bool				connectProtocolKnown;		// it answered with our protocol
  	bool				connectChallengeDeferred;	// a challenge answer awaits that
@@ -889,7 +886,7 @@ index 54a1bf5..53a261b 100644
  	bool				deferredServerInfo;			// connected; the game-init message brings the server info
  	int					serverId;					// server identification
  	int					serverChallenge;			// challenge from server
-@@ -247,6 +256,9 @@ private:
+@@ -251,6 +260,9 @@ private:
  	void				ProcessServersListMessage( const netadr_t from, const idBitMsg &msg );
  	void				ProcessServersListExtMessage( const netadr_t from, const idBitMsg &msg );
  	void				ProcessAuthKeyMessage( const netadr_t from, const idBitMsg &msg );
@@ -900,10 +897,10 @@ index 54a1bf5..53a261b 100644
  	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
  	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
 diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
-index 5cf99b7..0c4e4ab 100644
+index 65a493a..3dd6550 100644
 --- a/src/framework/async/AsyncNetwork.cpp
 +++ b/src/framework/async/AsyncNetwork.cpp
-@@ -97,6 +97,8 @@ idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE
+@@ -101,6 +101,8 @@ idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE
  idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
  idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE, "4th master server address" );
  idCVar				idAsyncNetwork::masterCustom( "net_masterCustom", OPENQ4_MASTER_HOST ":" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ARCHIVE, "community master server address, asked for the server list and sent heartbeats like net_master1-4 (empty to disable)" );
@@ -912,7 +909,7 @@ index 5cf99b7..0c4e4ab 100644
  idCVar				idAsyncNetwork::LANServer( "net_LANServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "config LAN games only - affects clients and servers" );
  idCVar				idAsyncNetwork::serverReloadEngine( "net_serverReloadEngine", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "perform a full reload on next map restart (including flushing referenced pak files) - decreased if > 0" );
  idCVar				idAsyncNetwork::serverAllowServerMod( "net_serverAllowServerMod", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "allow server-side mods" );
-@@ -105,6 +107,7 @@ idCVar				idAsyncNetwork::clientDownload( "net_clientDownload", "1", CVAR_SYSTEM
+@@ -109,6 +111,7 @@ idCVar				idAsyncNetwork::clientDownload( "net_clientDownload", "1", CVAR_SYSTEM
  
  int					idAsyncNetwork::realTime;
  master_t			idAsyncNetwork::masters[ MAX_MASTER_SERVERS ];
@@ -920,7 +917,7 @@ index 5cf99b7..0c4e4ab 100644
  bool				idAsyncNetwork::dedicatedSpawnDeferred = false;
  
  /*
-@@ -199,6 +202,8 @@ void idAsyncNetwork::Init( void ) {
+@@ -203,6 +206,8 @@ void idAsyncNetwork::Init( void ) {
  	masters[3].var = &master3;
  	masters[4].var = &master4;
  	masters[5].var = &masterCustom;
@@ -929,7 +926,7 @@ index 5cf99b7..0c4e4ab 100644
  
  #ifndef	ID_DEMO_BUILD
  	cmdSystem->AddCommand( "spawnServer", SpawnServer_f, CMD_FL_SYSTEM, "spawns a server", idCmdSystem::ArgCompletion_MapName );
-@@ -264,6 +269,30 @@ bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
+@@ -268,6 +273,30 @@ bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
  	return true;
  }
  
@@ -960,7 +957,7 @@ index 5cf99b7..0c4e4ab 100644
  /*
  ==================
  idAsyncNetwork::IsServerListMaster
-@@ -289,6 +318,12 @@ bool idAsyncNetwork::IsServerListMaster( const netadr_t from ) {
+@@ -293,6 +322,12 @@ bool idAsyncNetwork::IsServerListMaster( const netadr_t from ) {
  			return true;
  		}
  	}
@@ -973,7 +970,7 @@ index 5cf99b7..0c4e4ab 100644
  	return false;
  }
  
-@@ -307,6 +342,9 @@ void idAsyncNetwork::RetryMasterAddresses( void ) {
+@@ -311,6 +346,9 @@ void idAsyncNetwork::RetryMasterAddresses( void ) {
  			masters[ index ].resolved = false;
  		}
  	}
@@ -1022,10 +1019,10 @@ index 7f3647b..79e2b48 100644
  
  	static void				SpawnServer_f( const idCmdArgs &args );
 diff --git a/src/framework/async/ServerScan.cpp b/src/framework/async/ServerScan.cpp
-index c89f43a..4ad9200 100644
+index 550feed..95c148e 100644
 --- a/src/framework/async/ServerScan.cpp
 +++ b/src/framework/async/ServerScan.cpp
-@@ -779,7 +779,8 @@ void idServerScan::GUIUpdateSelected( void ) {
+@@ -780,7 +780,8 @@ void idServerScan::GUIUpdateSelected( void ) {
  	} else {
  		const int i = listGUI->GetSelection( NULL, 0 );
  		const networkServer_t &server = (*this)[i];
@@ -1035,7 +1032,7 @@ index c89f43a..4ad9200 100644
  		for ( int j = 0; j < 8; j++ ) {
  			if ( server.clients > j ) {
  				m_pGUI->SetStateString( va( "player%i", j + 1 ) , ServerBrowserText( server.nickname[j], MAX_NICKLEN - 1 ).c_str() );
-@@ -1093,6 +1094,9 @@ bool idServerScan::GetServerDetails( int index, idStr &address, idStrList &playe
+@@ -1094,6 +1095,9 @@ bool idServerScan::GetServerDetails( int index, idStr &address, idStrList &playe
  	if ( modifiers.Length() ) {
  		settings.Append( va( "%s: %s", common->GetLanguageDict()->GetString( "#str_231986" ), modifiers.c_str() ) );
  	}
@@ -1045,7 +1042,7 @@ index c89f43a..4ad9200 100644
  	return true;
  }
  
-@@ -1188,6 +1192,40 @@ idStr idServerScan::MatchTypeName( const idDict &serverInfo ) {
+@@ -1189,6 +1193,40 @@ idStr idServerScan::MatchTypeName( const idDict &serverInfo ) {
  	return ServerBrowserMatchType( serverInfo );
  }
  
@@ -1086,7 +1083,7 @@ index c89f43a..4ad9200 100644
  /*
  ================
  idServerScan::ValidMapPath
-@@ -1204,6 +1242,7 @@ idServerScan::GUIAdd
+@@ -1205,6 +1243,7 @@ idServerScan::GUIAdd
  */
  void idServerScan::GUIAdd( int id, const networkServer_t &server ) {
  	const idStr name = ServerBrowserText( server.serverInfo.GetString( "si_name" ) );
@@ -1094,7 +1091,7 @@ index c89f43a..4ad9200 100644
  	const idStr map = ServerBrowserText( server.serverInfo.GetString( "si_mapName" ), 64 );
  	const idStr type = ServerBrowserText( ServerBrowserMatchType( server.serverInfo ).c_str(), 64 );
  	const idStr row = va( "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d/%d\t%s\t%s",
-@@ -1211,7 +1250,7 @@ void idServerScan::GUIAdd( int id, const networkServer_t &server ) {
+@@ -1212,7 +1251,7 @@ void idServerScan::GUIAdd( int id, const networkServer_t &server ) {
  		server.serverInfo.GetBool( "si_usePass" ) ? "mtr_locked" : "",
  		server.serverInfo.GetInt( "net_serverDedicated" ) != 0 ? "mtr_dedicated" : "",
  		server.serverInfo.GetBool( "sv_punkbuster" ) ? "mtr_pb" : "",
@@ -1104,7 +1101,7 @@ index c89f43a..4ad9200 100644
  		idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server.clients ),
  		idMath::ClampInt( 0, MAX_ASYNC_CLIENTS, server.serverInfo.GetInt( "si_maxPlayers" ) ),
 diff --git a/src/framework/async/ServerScan.h b/src/framework/async/ServerScan.h
-index 7bd0de5..f44363d 100644
+index 5a43e56..f1b45e8 100644
 --- a/src/framework/async/ServerScan.h
 +++ b/src/framework/async/ServerScan.h
 @@ -58,6 +58,8 @@ typedef struct {
@@ -1116,7 +1113,7 @@ index 7bd0de5..f44363d 100644
  } networkServer_t;
  
  typedef enum {
-@@ -181,6 +183,9 @@ public:
+@@ -184,6 +186,9 @@ public:
  	// A server's si_gameType as the browser names it, in the player's language.
  	static const char *	GameTypeName( const char *type );
  	static idStr		MatchTypeName( const idDict &serverInfo );

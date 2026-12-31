@@ -89,6 +89,7 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_ALWAYS 0x0207
 #define GL_ARRAY_BUFFER_ARB 0x8892
 #define GL_BACK 0x0405
+#define GL_BACK_LEFT 0x0402
 #define GL_BLEND 0x0BE2
 #define GL_BLUE_BITS 0x0D54
 #define GL_BUFFER_SIZE 0x8764
@@ -108,6 +109,7 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_CULL_FACE 0x0B44
 #define GL_DECR 0x1E03
 #define GL_DECR_WRAP_EXT 0x8508
+#define GL_DEPTH 0x1801
 #define GL_DEPTH24_STENCIL8 0x88F0
 #define GL_DEPTH32F_STENCIL8 0x8CAD
 #define GL_DEPTH_ATTACHMENT 0x8D00
@@ -121,6 +123,7 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_DEPTH_STENCIL 0x84F9
 #define GL_DEPTH_STENCIL_ATTACHMENT 0x821A
 #define GL_DEPTH_TEST 0x0B71
+#define GL_DOUBLEBUFFER 0x0C32
 #define GL_DRAW_BUFFER 0x0C01
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
 #define GL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
@@ -136,12 +139,19 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_FRAGMENT_SHADER 0x8B30
 #define GL_FRAGMENT_SHADER_ARB 0x8B30
 #define GL_FRAMEBUFFER 0x8D40
+#define GL_FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE 0x8215
+#define GL_FRAMEBUFFER_ATTACHMENT_BLUE_SIZE 0x8214
+#define GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE 0x8216
+#define GL_FRAMEBUFFER_ATTACHMENT_GREEN_SIZE 0x8213
 #define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME 0x8CD1
 #define GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE 0x8CD0
+#define GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE 0x8212
+#define GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE 0x8217
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 #define GL_FRAMEBUFFER_SRGB 0x8DB9
 #define GL_FRONT 0x0404
 #define GL_FRONT_AND_BACK 0x0408
+#define GL_FRONT_LEFT 0x0400
 #define GL_GREATER 0x0204
 #define GL_GREEN_BITS 0x0D53
 #define GL_INCR 0x1E02
@@ -224,6 +234,7 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_STACK_OVERFLOW 0x0503
 #define GL_STACK_UNDERFLOW 0x0504
 #define GL_STATIC_DRAW_ARB 0x88E4
+#define GL_STENCIL 0x1802
 #define GL_STENCIL_ATTACHMENT 0x8D20
 #define GL_STENCIL_BITS 0x0D57
 #define GL_STENCIL_BUFFER_BIT 0x00000400
@@ -259,6 +270,7 @@ static_assert( sizeof( GLsync ) == sizeof( void * ), "GLsync ABI size mismatch" 
 #define GL_TIMESTAMP 0x8E28
 #define GL_TIME_ELAPSED 0x88BF
 #define GL_TRIANGLES 0x0004
+#define GL_TRIANGLE_FAN 0x0006
 #define GL_TRIANGLE_STRIP 0x0005
 #define GL_TRUE 1
 #define GL_UNIFORM_BUFFER 0x8A11

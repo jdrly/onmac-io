@@ -40,7 +40,7 @@ index 0000000..9a1ae09
 +
 +}
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index 3bf7886..7123e9d 100644
+index d0a173b..2d7ec66 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
 @@ -818,6 +818,8 @@
@@ -53,7 +53,7 @@ index 3bf7886..7123e9d 100644
  	"#str_42213"	"Treinamento;Novato;Veterano;Pesadelo;Impossível"
  	"#str_42220"	"Conjunto de regras"
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index cf1eeec..de4a223 100644
+index 9db09e3..9038616 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
 @@ -818,6 +818,8 @@
@@ -66,7 +66,7 @@ index cf1eeec..de4a223 100644
  	"#str_42213"	"Výcvik;Nováček;Veterán;Noční můra;Nemožné"
  	"#str_42220"	"Sada pravidel"
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index b066bbf..a6287b7 100644
+index 667df3b..ddba240 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
 @@ -818,6 +818,8 @@
@@ -79,7 +79,7 @@ index b066bbf..a6287b7 100644
  	"#str_42213"	"Training;Rookie;Veteran;Nightmare;Impossible"
  	"#str_42220"	"Ruleset"
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index 4210dff..214cbd7 100644
+index 163aa94..abeda32 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
 @@ -818,6 +818,8 @@
@@ -92,7 +92,7 @@ index 4210dff..214cbd7 100644
  	"#str_42213"	"Entraînement;Recrue;Vétéran;Cauchemar;Impossible"
  	"#str_42220"	"Jeu de règles"
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index 8213832..c163fec 100644
+index e22a8c1..f72a19c 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
 @@ -818,6 +818,8 @@
@@ -105,7 +105,7 @@ index 8213832..c163fec 100644
  	"#str_42213"	"Training;Rekrut;Veteran;Albtraum;Unmöglich"
  	"#str_42220"	"Regelwerk"
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 3a9f0f0..4732383 100644
+index 17b94d7..7a733a2 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
 @@ -818,6 +818,8 @@
@@ -118,7 +118,7 @@ index 3a9f0f0..4732383 100644
  	"#str_42213"	"Kiképzés;Újonc;Veterán;Rémálom;Lehetetlen"
  	"#str_42220"	"Szabályrendszer"
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index b54eed5..810984b 100644
+index 8f2a732..168109d 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
 @@ -818,6 +818,8 @@
@@ -131,7 +131,7 @@ index b54eed5..810984b 100644
  	"#str_42213"	"Allenamento;Recluta;Veterano;Incubo;Impossibile"
  	"#str_42220"	"Regolamento"
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index a703bd3..7d1d426 100644
+index c8c7dc1..270a656 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
 @@ -830,6 +830,8 @@
@@ -144,7 +144,7 @@ index a703bd3..7d1d426 100644
  	"#str_42213"	"Szkolenie;Żółtodziób;Weteran;Koszmar;Niemożliwe"
  	"#str_42220"	"Zestaw zasad"
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 6b6fd04..c9a732e 100644
+index 66e444d..a7c2340 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
 @@ -818,6 +818,8 @@
@@ -157,7 +157,7 @@ index 6b6fd04..c9a732e 100644
  	"#str_42213"	"Обучение;Новичок;Ветеран;Кошмар;Невозможно"
  	"#str_42220"	"Набор правил"
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index 9621113..2c239d8 100644
+index a4f0635..8b707be 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
 @@ -818,6 +818,8 @@
@@ -170,7 +170,7 @@ index 9621113..2c239d8 100644
  	"#str_42213"	"Entrenamiento;Novato;Veterano;Pesadilla;Imposible"
  	"#str_42220"	"Reglamento"
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index b6c5aee..1680bb9 100644
+index a8d1215..63267f0 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
 @@ -818,6 +818,8 @@
@@ -183,7 +183,7 @@ index b6c5aee..1680bb9 100644
  	"#str_42213"	"Eğitim;Acemi;Kıdemli;Kâbus;İmkânsız"
  	"#str_42220"	"Kural seti"
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index fbb2395..ded83ee 100644
+index dd47fa8..ab14edd 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 @@ -818,6 +818,8 @@
@@ -196,22 +196,22 @@ index fbb2395..ded83ee 100644
  	"#str_42213"	"Навчання;Новачок;Ветеран;Кошмар;Неможливий"
  	"#str_42220"	"Набір правил"
 diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
-index f8935b8..be23a9a 100644
+index 73b870e..0c8d7cf 100644
 --- a/src/framework/Session.cpp
 +++ b/src/framework/Session.cpp
-@@ -12041,6 +12041,7 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
+@@ -12182,6 +12182,7 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
  	// 20 November 2026), each with game_mp's default and kind.
  	static const menuGameCVar_t menuGameCVars[] = {
  		{ "bot_minPlayers",			"0",	CVAR_INTEGER },
 +		{ "bot_proDuel",			"0",	CVAR_BOOL | CVAR_ARCHIVE },
  		{ "bot_skill",				"3",	CVAR_INTEGER },
  		{ "g_mapRotation",			"1",	CVAR_INTEGER },
- 		{ "g_mapQueue",				"1",	CVAR_BOOL },
+ 		{ "g_mapCycleFile",			"",		0 },
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index d129f90..15ec35d 100644
+index 07fa6c4..c483858 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
-@@ -7262,6 +7262,7 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
+@@ -7329,6 +7329,7 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
  	{ "createVoice",		"voice",		"si_voiceChat",				0, 1,	true },
  	{ "createBuying",		"buying",		"si_isBuyingEnabled",		0, 2,	false },	// Session_RetainedCreateValue
  	{ "createBots",			"bots",			"bot_minPlayers",			0, 16,	false },
@@ -220,23 +220,23 @@ index d129f90..15ec35d 100644
  	{ "createAutoJoin",		"autojoin",		"si_autoJoin",				0, 1,	true },
  	{ "createOwnerAutoJoin",	"ownerautojoin",	"si_ownerAutoJoin",			0, 1,	true },
 diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
-index 5332a73..8f8981a 100644
+index 0cd8bd1..ac7b2c9 100644
 --- a/src/framework/async/AsyncNetwork.cpp
 +++ b/src/framework/async/AsyncNetwork.cpp
-@@ -649,7 +649,7 @@ static void Net_CaptureServerReloadCVars( bool preservePure ) {
+@@ -655,7 +655,7 @@ static void Net_CaptureServerReloadCVars( bool preservePure ) {
  	static const char *const extraHostCVars[] = {
  		"si_map", "si_gameType", "si_hordeWaves", "si_hordeStartWave",
  		"si_hordeDifficulty", "si_hordeLives", "si_hordeAwakening",
 -		"bot_minPlayers", "bot_skill", "g_matchProfile", "g_mapRotation",
 +		"bot_minPlayers", "bot_skill", "bot_proDuel", "g_matchProfile", "g_mapRotation",
- 		"g_mapQueue", "g_mapCycle", "g_allowVoting", "g_votePercent",
+ 		"g_mapQueue", "g_mapPick", "g_mapCycleFile", "g_mapCycle", "si_mapCycle",
+ 		"g_allowVoting", "g_votePercent",
  		"g_voteLimit", "g_spectatorChat", "g_casterAccess", "g_hitFeedback",
- 		"g_inactivity", "g_pauseOnDisconnect", "g_reconnectRestore",
 diff --git a/src/game/Actor.cpp b/src/game/Actor.cpp
-index 6eb98df..fcbccb2 100644
+index 7858ae2..24efd62 100644
 --- a/src/game/Actor.cpp
 +++ b/src/game/Actor.cpp
-@@ -3545,6 +3545,7 @@ void idActor::FootStep( void ) {
+@@ -3544,6 +3544,7 @@ void idActor::FootStep( void ) {
  				if ( g_debugLiquid.GetBool() ) {
  					gameLocal.Printf( "liquid: wade footstep %s, sound %s\n", name.c_str(), wadeShader->GetName() );
  				}
@@ -244,7 +244,7 @@ index 6eb98df..fcbccb2 100644
  				StartSoundShader( wadeShader, SND_CHANNEL_BODY, 0, false, NULL );
  				return;
  			}
-@@ -3566,7 +3567,9 @@ void idActor::FootStep( void ) {
+@@ -3565,7 +3566,9 @@ void idActor::FootStep( void ) {
  	
  	// If we have a sound then play it
  	if ( sound && *sound ) {
@@ -256,7 +256,7 @@ index 6eb98df..fcbccb2 100644
  }
  
 diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
-index c4c8c9d..47e9b15 100644
+index 511e627..3e75b1f 100644
 --- a/src/game/Entity.cpp
 +++ b/src/game/Entity.cpp
 @@ -2720,6 +2720,13 @@ bool idEntity::StartSound( const char *soundName, const s_channelType channel, i
@@ -309,7 +309,7 @@ index 3429cea..643cf11 100644
  		
  	// trigger our targets
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index eac84ae..1fd93f7 100644
+index bff1bd9..1a51e37 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
 @@ -24,6 +24,12 @@
@@ -325,7 +325,7 @@ index eac84ae..1fd93f7 100644
  rvBotManager				botManager;
  
  /*
-@@ -898,12 +904,14 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
+@@ -902,12 +908,14 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
  	// out unused characters first, so a full server is a cast rather than eight
  	// copies of the same opponent.  A NULL answer - no roster, or
  	// bot_characters 0 - is normal and leaves the bot on the plain skill curve.
@@ -341,7 +341,7 @@ index eac84ae..1fd93f7 100644
  			const rvBotCharacter *requestedCharacter = botCharacterManager.FindCharacter( this->name.c_str() );
  
  			if ( requestedCharacter && !requestedCharacter->IsInUse() ) {
-@@ -1059,6 +1067,13 @@ rvBot::OnSpawn
+@@ -1063,6 +1071,13 @@ rvBot::OnSpawn
  */
  void rvBot::OnSpawn( void ) {
  	ResolveTraits();
@@ -355,7 +355,7 @@ index eac84ae..1fd93f7 100644
  
  	path.Clear();
  	pathCorner			= 0;
-@@ -1218,7 +1233,7 @@ void rvBot::OnSpawn( void ) {
+@@ -1224,7 +1239,7 @@ void rvBot::OnSpawn( void ) {
  	// Whether this bot picks the best enemy or merely the nearest one is a
  	// property of the engagement, not of the frame, so it is rolled here and
  	// again on every fresh acquisition.
@@ -364,7 +364,7 @@ index eac84ae..1fd93f7 100644
  
  	// A pending chat line deliberately survives: a bot that dies one second
  	// after a frag should still get its line out.  The death line that would
-@@ -1542,6 +1557,9 @@ float rvBot::CombatAdvantage( idPlayer *self, idPlayer *foe ) const {
+@@ -1553,6 +1568,9 @@ float rvBot::CombatAdvantage( idPlayer *self, idPlayer *foe ) const {
  	const float ownHealth = (float)Max( 0, self->health ) +
  		(float)Max( 0, self->inventory.armor ) * BotArmorAbsorptionScale( self );
  
@@ -374,7 +374,7 @@ index eac84ae..1fd93f7 100644
  	const float foeActual = (float)Max( 0, foe->health ) +
  		(float)Max( 0, foe->inventory.armor ) * BotArmorAbsorptionScale( foe );
  	const float foePrior = (float)Max( 1, foe->inventory.maxHealth );
-@@ -1805,13 +1823,13 @@ long engagement is a sequence of chances to get something wrong rather than one.
+@@ -1816,13 +1834,13 @@ long engagement is a sequence of chances to get something wrong rather than one.
  void rvBot::RollMistake( void ) {
  	nextMistakeTime = gameLocal.time + (int)traits.mistakeMsec;
  
@@ -390,7 +390,7 @@ index eac84ae..1fd93f7 100644
  	mistakeEndTime	= gameLocal.time + (int)traits.mistakeMsec;
  }
  
-@@ -1858,7 +1876,7 @@ void rvBot::AcquireEnemy( idPlayer *self, idPlayer *foe, bool fresh ) {
+@@ -1869,7 +1887,7 @@ void rvBot::AcquireEnemy( idPlayer *self, idPlayer *foe, bool fresh ) {
  	const float periph	= traits.peripheralPenaltyMsec *
  						  idMath::ClampFloat( 0.0f, 1.0f, offAxis / Max( traits.peripheralAngle, 1.0f ) );
  	const float base	= fresh ? traits.reactionMsec : traits.reactionMsec * traits.reacquireFraction;
@@ -399,7 +399,7 @@ index eac84ae..1fd93f7 100644
  
  	// Initiative is taste, not competence, so it bends the reaction by a
  	// quarter at most: 0.75 at the eager end, 1.25 at the deliberate one.
-@@ -1881,10 +1899,10 @@ void rvBot::AcquireEnemy( idPlayer *self, idPlayer *foe, bool fresh ) {
+@@ -1892,10 +1910,10 @@ void rvBot::AcquireEnemy( idPlayer *self, idPlayer *foe, bool fresh ) {
  		aimAngVel		= 0.0f;
  	}
  	if ( fresh ) {
@@ -412,7 +412,7 @@ index eac84ae..1fd93f7 100644
  		RollMistake();
  	}
  
-@@ -2069,7 +2087,7 @@ void rvBot::UpdateEnemy( idPlayer *self ) {
+@@ -2080,7 +2098,7 @@ void rvBot::UpdateEnemy( idPlayer *self ) {
  		aimBeliefValid	= false;
  		aimTrackValid	= false;
  		onTargetTime	= 0;
@@ -421,7 +421,7 @@ index eac84ae..1fd93f7 100644
  	}
  }
  
-@@ -2146,7 +2164,7 @@ void rvBot::UpdateHearing( idPlayer *self ) {
+@@ -2157,7 +2175,7 @@ void rvBot::UpdateHearing( idPlayer *self ) {
  	// A noise is a direction and a rough distance, not a position fix.
  	const float distance = ( heardOrigin - origin ).Length();
  	const float spread = distance * 0.12f * idMath::ClampFloat( 0.2f, 1.5f, 1.4f - traits.hearing );
@@ -430,7 +430,7 @@ index eac84ae..1fd93f7 100644
  	error *= spread;
  
  	if ( heard == current && enemyLastSeenTime > 0 && gameLocal.time - enemyLastSeenTime < 600 ) {
-@@ -2446,7 +2464,7 @@ bool rvBot::HoldForPad( idPlayer *self, idVec3 &moveDir ) {
+@@ -2457,7 +2475,7 @@ bool rvBot::HoldForPad( idPlayer *self, idVec3 &moveDir ) {
  	padApproachLaunch = path[actionCorner - 1].origin;
  	padApproachLanding = path[actionCorner].origin;
  	// Published from BOT_PAD_APPROACH_REACH; braking only within hold reach.
@@ -439,7 +439,7 @@ index eac84ae..1fd93f7 100644
  		 !BotPadCorridorBusy( self, padApproachLaunch, padApproachLanding, padApproachSince ) ) {
  		padHoldSince = 0;
  		return false;
-@@ -2980,7 +2998,7 @@ bool rvBot::RecoverToNavMesh( idPlayer *self, usercmd_t &cmd ) {
+@@ -2991,7 +3009,7 @@ bool rvBot::RecoverToNavMesh( idPlayer *self, usercmd_t &cmd ) {
  	// looks broken and it cannot relocate anything.
  	if ( gameLocal.time >= recoverWanderUntil ) {
  		recoverWanderUntil	= gameLocal.time + BOT_RECOVER_WANDER_MSEC;
@@ -448,7 +448,7 @@ index eac84ae..1fd93f7 100644
  	}
  
  	const float maxTurn	= BOT_RECOVER_TURN_RATE * MS2SEC( gameLocal.GetMSec() );
-@@ -5008,7 +5026,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+@@ -5039,7 +5057,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
  	strafeJumpAirborne |= !self->pfl.onGround;
  
  	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
@@ -457,7 +457,7 @@ index eac84ae..1fd93f7 100644
  	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
  	idVec3 wish = NavStrafeJumpWish( velocity, strafeJumpRouteDir, strafeJumpSide, wishSpeed, dt );
  
-@@ -5099,7 +5117,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5130,7 +5148,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  			break;
  		}
  	}
@@ -466,7 +466,7 @@ index eac84ae..1fd93f7 100644
  	if ( clearRunway < requiredRunway ) {
  		return false;
  	}
-@@ -5117,14 +5135,14 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5148,14 +5166,14 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  
  	const float gravity = gameLocal.GetCurrentGravity( self ).Length();
  	const float maxFall = BotMaxSafeFallDelta( self );
@@ -483,7 +483,7 @@ index eac84ae..1fd93f7 100644
  			chosenSide = side;
  			break;
  		}
-@@ -5146,9 +5164,10 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5177,9 +5195,10 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	strafeJumpRouteDir = routeDir;
  	crouchSlideActive = false;
  
@@ -496,7 +496,7 @@ index eac84ae..1fd93f7 100644
  	if ( bot_debug.GetInteger() >= 2 ) {
  		gameLocal.Printf( "bot %s: strafe jump at %s speed %.0f side %+.0f runway %.0f (time %d)\n",
  			name.c_str(), origin.ToString( 0 ), flatSpeed, chosenSide, clearRunway, gameLocal.time );
-@@ -5185,6 +5204,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5216,6 +5235,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  		slideDir = flatVel;
  	}
  
@@ -508,7 +508,7 @@ index eac84ae..1fd93f7 100644
  	if ( crouchSlideActive ) {
  		if ( gameLocal.time >= crouchSlideEndTime || flatSpeed < runSpeed * 0.95f ||
  			 align >= 0.94f || align < -0.15f ) {
-@@ -5202,8 +5226,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5233,8 +5257,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  		return true;
  	}
  
@@ -522,7 +522,7 @@ index eac84ae..1fd93f7 100644
  		return false;
  	}
  
-@@ -5216,7 +5243,8 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5247,7 +5274,8 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	}
  
  	crouchSlideActive = true;
@@ -532,7 +532,7 @@ index eac84ae..1fd93f7 100644
  	ApplyMove( moveDir, cmd );
  	cmd.upmove = -127;
  	if ( bot_debug.GetInteger() >= 2 ) {
-@@ -5641,7 +5669,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
+@@ -5672,7 +5700,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
  
  	dodgeStartTime = gameLocal.time + Max( 0, delay );
  	dodgeEndTime = dodgeStartTime + BOT_DODGE_MSEC;
@@ -541,7 +541,7 @@ index eac84ae..1fd93f7 100644
  	dodgeFromProjectile = false;
  	dodgeFleeingPoint = false;
  	dodgeThreatEntity = -1;
-@@ -5676,7 +5704,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
+@@ -5708,7 +5736,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
  			travel.z = 0.0f;
  			if ( travel.Normalize() > 0.0f ) {
  				const idVec3 across( -travel.y, travel.x, 0.0f );
@@ -550,7 +550,7 @@ index eac84ae..1fd93f7 100644
  				bool sideDecided = false;
  				if ( threatPoint ) {
  					idVec3 away = self->GetPhysics()->GetOrigin() - *threatPoint;
-@@ -5724,7 +5752,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
+@@ -5756,7 +5784,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
  		}
  	}
  
@@ -559,7 +559,7 @@ index eac84ae..1fd93f7 100644
  }
  
  /*
-@@ -5740,7 +5768,7 @@ void rvBot::UpdateStrafeRhythm( void ) {
+@@ -5772,7 +5800,7 @@ void rvBot::UpdateStrafeRhythm( void ) {
  	const int rhythm = Max( 1, (int)traits.strafeRhythmMsec );
  	const int variance = Max( 1, (int)traits.strafeRhythmVarianceMsec );
  
@@ -568,7 +568,7 @@ index eac84ae..1fd93f7 100644
  	strafeSide		= -strafeSide;
  }
  
-@@ -5983,6 +6011,9 @@ actual pickup trigger, which can extend beyond the item's visual/physics model.
+@@ -6056,6 +6084,9 @@ actual pickup trigger, which can extend beyond the item's visual/physics model.
  ================
  */
  static int BotRecoveryHealthAt( idPlayer *self, const idVec3 &touchdown ) {
@@ -578,7 +578,7 @@ index eac84ae..1fd93f7 100644
  	idBounds body = self->GetPhysics()->GetBounds();
  	body.TranslateSelf( touchdown );
  	int health = 0;
-@@ -6860,7 +6891,7 @@ bool rvBot::UpdateHook( idPlayer *self, usercmd_t &cmd ) {
+@@ -6979,7 +7010,7 @@ bool rvBot::UpdateHook( idPlayer *self, usercmd_t &cmd ) {
  			// never in the middle of a jump, a pad or a dodge
  			const float use = carrier ? Max( traits.hookUse, BOT_HOOK_CARRIER_USE ) : traits.hookUse;
  			if ( ( foeInView && !urgent ) || !self->pfl.onGround || traversalStarted || IsDodging( self ) ||
@@ -587,7 +587,7 @@ index eac84ae..1fd93f7 100644
  				return false;
  			}
  			if ( FindHookShortcut( self, false, hookBite, hookLanding ) ) {
-@@ -7223,7 +7254,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7349,7 +7380,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		// its own way back onto the mesh through it - and a personality knob
  		// must not be able to starve it, which is why being stranded
  		// (repathFailures) cancels the hold outright.
@@ -596,7 +596,7 @@ index eac84ae..1fd93f7 100644
  			const int hold = (int)( Max( 0.0f, traits.patience - 0.5f ) * 2.0f * BOT_PATIENCE_HOLD_MSEC );
  
  			if ( hold > 0 ) {
-@@ -7655,6 +7686,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7802,6 +7833,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		const float sameFloorZ = pm_normalheight.GetFloat();
  		for ( int i = 0; i < gameLocal.numClients; i++ ) {
  			idPlayer *other = gameLocal.GetClientByNum( i );
@@ -606,7 +606,7 @@ index eac84ae..1fd93f7 100644
  			if ( !other || other == self || other->spectating || other->health <= 0 ||
  				 other->GetInstance() != self->GetInstance() ) {
  				continue;
-@@ -7895,10 +7929,14 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -8080,10 +8114,14 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  			// openQ4: where the Classic hook is allowed, a stall first tries it on the next corners
  			hookUnstickRequest = gameLocal.time;
  			unstickUntil	= gameLocal.time + BOT_UNSTICK_MSEC;
@@ -622,7 +622,7 @@ index eac84ae..1fd93f7 100644
  				if ( bot_debug.GetBool() ) {
  					static const char *travelNames[] = { "walk", "drop", "jump", "rampjump", "doublejump", "waterexit", "jumppad", "teleport" };
  					// The leg the bot could not finish, and whether the navmesh
-@@ -8532,8 +8570,17 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8740,8 +8778,17 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  		aimPointValid = true;
  	} else {
  		aimPoint = IdleAimPoint( self, eye );
@@ -640,7 +640,7 @@ index eac84ae..1fd93f7 100644
  	idVec3 dir = aimPoint - eye;
  	if ( dir.Normalize() <= 0.0f ) {
  		// Leave the view where it is.  rvBot::Think carries last frame's
-@@ -8871,7 +8918,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9082,7 +9129,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// weaponSkill is the chance the range-correct choice gets made at all.  A
  	// poor bot takes the first thing it can shoot with, which is exactly what
  	// the ordered profile table gives it.
@@ -649,7 +649,7 @@ index eac84ae..1fd93f7 100644
  	const bool instagib = gameLocal.mpGame.IsInstagib();
  	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.0f;
  	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
-@@ -8906,7 +8953,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9117,7 +9164,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// hitscan/sustained weapon rather than waiting out the full refire delay.
  	const bool comboFinish = traits.weaponSkill >= 0.65f && foe && gameLocal.time == enemyLastSeenTime &&
  		!instagib && self->weapon && ( self->weapon->GetNextAttackTime() - gameLocal.time > 600 ) &&
@@ -658,7 +658,7 @@ index eac84ae..1fd93f7 100644
  
  	int		bestSlot	= -1;
  	float	bestScore	= 0.0f;
-@@ -8980,6 +9027,23 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9191,6 +9238,23 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  			suitability *= 1.35f;
  		}
  
@@ -682,7 +682,7 @@ index eac84ae..1fd93f7 100644
  		const float score = suitability * rvBotCharacterManager::WeaponBias( traits, weaponName );
  		if ( slot == currentSlot ) {
  			currentScore = score;
-@@ -9051,7 +9115,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+@@ -9262,7 +9326,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
  	}
  
  	const int spread	= Max( 1, (int)( traits.burstMaxMsec - traits.burstMinMsec ) );
@@ -691,7 +691,7 @@ index eac84ae..1fd93f7 100644
  
  	burstEndTime	= gameLocal.time + length;
  	burstRestTime	= burstEndTime + (int)traits.burstPauseMsec;
-@@ -9060,7 +9124,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+@@ -9271,7 +9335,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
  	// front should keep missing in front until the bot lets go of the trigger
  	// and takes another look; re-rolling every frame would average out to a
  	// perfect lead over any burst long enough to matter.
@@ -700,7 +700,7 @@ index eac84ae..1fd93f7 100644
  
  	return true;
  }
-@@ -9246,8 +9310,8 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
+@@ -9457,8 +9521,8 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
  				onTargetTime = 0;
  				aimTrackValid = false;
  				aimAngVel = 0.0f;
@@ -711,7 +711,7 @@ index eac84ae..1fd93f7 100644
  			}
  			hordeTarget = best;
  			hordeTargetPoint = bestPoint;
-@@ -9354,7 +9418,7 @@ void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -9565,7 +9629,7 @@ void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
  	if ( singleShot ) {
  		nextSingleShotTime = gameLocal.time + Max( gameLocal.GetMSec(), (int)( effectiveFireRate * 1000.0f * 0.85f ) );
  		onTargetTime = 0;
@@ -720,7 +720,7 @@ index eac84ae..1fd93f7 100644
  	}
  	wasFiring = true;
  }
-@@ -9558,7 +9622,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -9769,7 +9833,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  	}
  	if ( singleShot ) {
  		onTargetTime = 0;
@@ -729,7 +729,7 @@ index eac84ae..1fd93f7 100644
  	}
  
  	wasFiring = true;
-@@ -9857,6 +9921,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+@@ -10068,6 +10132,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
  	idPlayer *self = GetPlayer();
  
  	killStreak++;
@@ -739,7 +739,7 @@ index eac84ae..1fd93f7 100644
  
  	idStr	weaponName;
  	bool	gauntlet = false;
-@@ -9953,6 +10020,14 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
+@@ -10164,6 +10231,14 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
  	if ( !IsEnemy( self, attacker ) ) {
  		return;
  	}
@@ -754,7 +754,7 @@ index eac84ae..1fd93f7 100644
  
  	lastAttacker = attacker;
  	lastAttackerTime = gameLocal.time;
-@@ -10044,7 +10119,7 @@ void rvBot::OnDamagedByMonster( idEntity *monster, int damage, const idVec3 &dir
+@@ -10255,7 +10330,7 @@ void rvBot::OnDamagedByMonster( idEntity *monster, int damage, const idVec3 &dir
  				onTargetTime = 0;
  				aimTrackValid = false;
  				aimAngVel = 0.0f;
@@ -763,7 +763,7 @@ index eac84ae..1fd93f7 100644
  				aimAtFeet = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
  			}
  			hordeTarget = monster;
-@@ -10106,6 +10181,23 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10317,6 +10392,23 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  #define SHIFT_BOT_TIME( value ) \
  	do { if ( ( value ) > 0 ) { ( value ) = ( value ) > maxInt - deltaMsec ? maxInt : ( value ) + deltaMsec; } } while ( 0 )
  
@@ -787,7 +787,7 @@ index eac84ae..1fd93f7 100644
  	// -- navigation --
  	SHIFT_BOT_TIME( pathTime );
  	SHIFT_BOT_TIME( goalGiveUpTime );
-@@ -10199,6 +10291,9 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10412,6 +10504,9 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  rvBot::Think
  ================
  */
@@ -797,7 +797,7 @@ index eac84ae..1fd93f7 100644
  void rvBot::Think( usercmd_t &cmd ) {
  	idPlayer *self = GetPlayer();
  
-@@ -10282,8 +10377,12 @@ void rvBot::Think( usercmd_t &cmd ) {
+@@ -10495,8 +10590,12 @@ void rvBot::Think( usercmd_t &cmd ) {
  		ReportProbeGrounding( self );
  		return;
  	}
@@ -812,7 +812,7 @@ index eac84ae..1fd93f7 100644
  	AdoptPadLaunch( self );
  	// When this flight began, for telling a knock's throw from the bot's own jump.
  	if ( self->pfl.onGround ) {
-@@ -10292,12 +10391,17 @@ void rvBot::Think( usercmd_t &cmd ) {
+@@ -10505,12 +10604,17 @@ void rvBot::Think( usercmd_t &cmd ) {
  		airborneSince = gameLocal.time;
  		airborneVoluntary = jumpPressTime && gameLocal.time - jumpPressTime <= BOT_AIR_RECOVER_PRESS_MSEC;
  	}
@@ -831,7 +831,7 @@ index eac84ae..1fd93f7 100644
  	UpdateBuying( self );
  	UpdateWeapon( self );
  	UpdateFire( self, cmd );
-@@ -10530,6 +10634,7 @@ void rvBotManager::OnMapShutdown( void ) {
+@@ -10775,6 +10879,7 @@ void rvBotManager::OnMapShutdown( void ) {
  			continue;
  		}
  
@@ -839,7 +839,7 @@ index eac84ae..1fd93f7 100644
  		// A queued line deliberately outlives a respawn, so OnSpawn keeps it.
  		// It must not outlive the map: its send time is on the old clock, which
  		// would pin the composing icon on and block every reply for the rest of
-@@ -10618,6 +10723,7 @@ void rvBotManager::OnMapRestart( int instance ) {
+@@ -10866,6 +10971,7 @@ void rvBotManager::OnMapRestart( int instance ) {
  			}
  			bots[i].killStreak = 0;
  			bots[i].revengeTarget = -1;
@@ -847,7 +847,7 @@ index eac84ae..1fd93f7 100644
  			bots[i].OnSpawn();
  		}
  	}
-@@ -11477,7 +11583,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
+@@ -11725,7 +11831,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
  			gameLocal.Printf( "addbot: exact character mode requires a name\n" );
  			return false;
  		}
@@ -856,7 +856,7 @@ index eac84ae..1fd93f7 100644
  			gameLocal.Printf( "addbot: exact character '%s' requires bot_characters 1\n", name );
  			return false;
  		}
-@@ -12165,7 +12271,7 @@ rvBotManager::OnPlayerDamaged
+@@ -12413,7 +12519,7 @@ rvBotManager::OnPlayerDamaged
  ================
  */
  void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int damage, const idVec3 &dir ) {
@@ -865,7 +865,7 @@ index eac84ae..1fd93f7 100644
  		return;
  	}
  
-@@ -12174,6 +12280,13 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
+@@ -12422,6 +12528,13 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
  		sourceEnt = static_cast<idProjectile *>( sourceEnt )->GetOwner();
  	}
  
@@ -879,7 +879,7 @@ index eac84ae..1fd93f7 100644
  	if ( sourceEnt && sourceEnt->IsType( idAI::GetClassType() ) ) {
  		bots[victim->entityNumber].OnDamagedByMonster( sourceEnt, damage, dir );
  		return;
-@@ -12385,7 +12498,8 @@ void rvBotManager::CheckMinPlayers( void ) {
+@@ -12633,7 +12746,8 @@ void rvBotManager::CheckMinPlayers( void ) {
  		// AddBot prints the reason itself.  Retrying on the ordinary two second
  		// tick would repeat that line for the rest of the match, so an autofill
  		// that is being refused backs off instead.
@@ -889,7 +889,7 @@ index eac84ae..1fd93f7 100644
  			nextMinPlayerCheck = gameLocal.time + BOT_MINPLAYERS_BACKOFF_MSEC;
  		}
  	} else if ( numBots > 0 && ( players > wanted || connected > maxAutoFill ) ) {
-@@ -12647,13 +12761,24 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
+@@ -12900,13 +13014,24 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
  		RecordNoise( player->entityNumber, origin, BOT_NOISE_PICKUP_RANGE );
  	}
  
@@ -915,7 +915,7 @@ index eac84ae..1fd93f7 100644
  			continue;
  		}
  		idPlayer *witness = bots[i].GetPlayer();
-@@ -12699,7 +12824,7 @@ void rvBotManager::OnItemRespawnScheduled( idItem *item, idPlayer *holder, float
+@@ -12952,7 +13077,7 @@ void rvBotManager::OnItemRespawnScheduled( idItem *item, idPlayer *holder, float
  	const bool holderKnown = holder && holder->GetPhysics();
  	const idVec3 holderOrigin = holderKnown ? holder->GetPhysics()->GetOrigin() : origin;
  	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
@@ -924,7 +924,7 @@ index eac84ae..1fd93f7 100644
  			continue;
  		}
  		idPlayer *witness = bots[i].GetPlayer();
-@@ -12867,7 +12992,21 @@ void rvBotManager::Think( void ) {
+@@ -13120,7 +13245,21 @@ void rvBotManager::Think( void ) {
  
  	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
  		if ( bots[i].IsActive() ) {
@@ -947,7 +947,7 @@ index eac84ae..1fd93f7 100644
  	}
  
 diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
-index 76f1763..3662f81 100644
+index 2ff8fd3..6613587 100644
 --- a/src/game/bots/Bot.h
 +++ b/src/game/bots/Bot.h
 @@ -32,6 +32,7 @@
@@ -975,7 +975,7 @@ index 76f1763..3662f81 100644
  
  	// Resolves the personality.  Called once per spawn, never per frame, so a
  	// mid-match bot_skill edit lands on the next respawn instead of retuning a
-@@ -596,6 +607,8 @@ typedef struct botOrder_s {
+@@ -598,6 +609,8 @@ typedef struct botOrder_s {
  
  class rvBotManager {
  public:
@@ -1468,10 +1468,10 @@ index 0000000..29dbcd3
 +	}
 +}
 diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
-index 04d531f..f20e7df 100644
+index 92ce9cc..9cc4a17 100644
 --- a/src/game/bots/NavMesh.cpp
 +++ b/src/game/bots/NavMesh.cpp
-@@ -2794,7 +2794,11 @@ corridor, drops off a cliff, or leaves insufficient grounded braking room.
+@@ -2943,7 +2943,11 @@ corridor, drops off a cliff, or leaves insufficient grounded braking room.
  bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, const idVec3 &routeDir,
  								 float strafeSide, float wishSpeed, float gravity,
  								 float maxImpactDelta, float maxAheadDist,
@@ -1484,7 +1484,7 @@ index 04d531f..f20e7df 100644
  	if ( gravity <= 1.0f || pm_jumpheight.GetFloat() <= 0.0f || maxAheadDist <= 48.0f ) {
  		return false;
  	}
-@@ -2817,7 +2821,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -2966,7 +2970,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  	speed.z = Max( 0.0f, speed.z ) + jumpImpulse;
  
  	const float flightSeconds = 2.0f * speed.z / gravity + 0.12f;
@@ -1493,7 +1493,7 @@ index 04d531f..f20e7df 100644
  	const float horizSpeed = Max( effectiveWish, idVec3( speed.x, speed.y, 0.0f ).Length() );
  	const float reach = ( horizSpeed + 128.0f ) * flightSeconds + 32.0f;
  
-@@ -2832,14 +2836,14 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -2981,14 +2985,14 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  	idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
  	for ( int step = 0; step < steps; step++ ) {
  		// Frame 0 carries upmove = 127 in CmdScale, reducing horizontal wishspeed.
@@ -1513,7 +1513,7 @@ index 04d531f..f20e7df 100644
  		if ( nearTransport && LineEntersTransport( position, next ) ) {
  			return false;
  		}
-@@ -2877,7 +2881,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -3026,7 +3030,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  				   TransportOnMove( trace.endpos, runout, -1 ) < 0;
  		}
  		position = next;
@@ -1523,7 +1523,7 @@ index 04d531f..f20e7df 100644
  	return false;
  }
 diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
-index 4ab81a3..6f5f246 100644
+index ae69d68..65b623b 100644
 --- a/src/game/bots/NavMesh.h
 +++ b/src/game/bots/NavMesh.h
 @@ -117,6 +117,11 @@ ID_INLINE bool NavAirSteer( const idVec3 &origin, const idVec3 &velocity, const
@@ -1538,7 +1538,7 @@ index 4ab81a3..6f5f246 100644
  ID_INLINE idVec3 NavStrafeJumpWish( const idVec3 &velocity, const idVec3 &routeDir,
  									float strafeSide, float wishSpeed, float dt,
  									float airAccel = 1.18f ) {
-@@ -418,7 +423,7 @@ public:
+@@ -427,7 +432,7 @@ public:
  	bool					StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, const idVec3 &routeDir,
  											 float strafeSide, float wishSpeed, float gravity,
  											 float maxImpactDelta, float maxAheadDist,
@@ -1548,10 +1548,10 @@ index 4ab81a3..6f5f246 100644
  	const navStats_t &		GetStats( void ) const { return stats; }
  	void					ResetStats( void ) const;
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index c9b5dd8..a47b593 100644
+index 1509de4..d5c7acb 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -371,7 +371,7 @@ bool SessionMenuValueCommand(const std::string& command) {
+@@ -373,7 +373,7 @@ bool SessionMenuValueCommand(const std::string& command) {
  		"createGameType","createLan","createDedicated","createAutoBalance","createFragLimit","createCaptureLimit","createControlTime",
  		"createTimeLimit","createMaxPlayers","createMinPlayers","createVoting","createTeamDamage","createTourneyLimit","createUsePass",
  		"createServerMods","createWeaponStay","createPure","createRate","createReady","createSpectators","createWarmup","createVoice",
@@ -1561,10 +1561,10 @@ index c9b5dd8..a47b593 100644
  		"createQuadHog","createVampiric","createFrenzy","createWeaponArena","createPowerups","createSelfDamage","createKnockback",
  		"createFallDamage","createWeaponRespawn","createPreset","createMapRotation","createMapQueue","createItemTimers",
 diff --git a/tools/ui/retained_create_server.py b/tools/ui/retained_create_server.py
-index 4bfb2ef..19180aa 100644
+index ae8aa3c..8e85dfd 100644
 --- a/tools/ui/retained_create_server.py
 +++ b/tools/ui/retained_create_server.py
-@@ -116,6 +116,7 @@ SETTINGS = (
+@@ -122,6 +122,7 @@ SETTINGS = (
      # Off, Quake 4's buy menu or The Awakening's (si_isBuyingEnabled and si_buyingRules).
      ("buying", "createBuying", "#str_231901", "choice", 0, 2, None),
      ("bots", "createBots", "#str_42210", "choice", 0, 16, None),
@@ -1572,7 +1572,7 @@ index 4bfb2ef..19180aa 100644
      ("botskill", "createBotSkill", "#str_42212", "choice", 1, 5, None),
      ("autojoin", "createAutoJoin", "#str_234124", "toggle", 0, 1, None),
      ("ownerautojoin", "createOwnerAutoJoin", "#str_234125", "toggle", 0, 1, None),
-@@ -232,7 +233,7 @@ CREATE_TABS = (
+@@ -238,7 +239,7 @@ CREATE_TABS = (
                                "create-roundtime", "create-hordewaves", "create-hordestartwave", "create-hordedifficulty",
                                "create-hordelives", "create-hordeawakening",
                                "head-players", "create-maxplayers", "create-minplayers", "create-bots",
@@ -1582,10 +1582,10 @@ index 4bfb2ef..19180aa 100644
                                "create-countdown", "head-after", "create-reviewtime", "create-maprotation", "create-mapcycle",
                                "create-mapqueue", "create-mappick", "create-announce")),
 diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
-index 8f32da7..55aca14 100644
+index 65e6750..51fd260 100644
 --- a/tools/ui/retained_tooltips.py
 +++ b/tools/ui/retained_tooltips.py
-@@ -274,6 +274,7 @@ TOOLTIPS = {
+@@ -276,6 +276,7 @@ TOOLTIPS = {
      "create-maxplayers": "#str_233909",
      "create-minplayers": "#str_233910",
      "create-bots": "#str_233911",

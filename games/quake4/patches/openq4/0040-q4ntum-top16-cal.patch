@@ -1,8 +1,8 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 71965f2..1bbbe8a 100644
+index 7adf4f2..c30e2c7 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -1080,6 +1080,10 @@ void rvBot::OnSpawn( void ) {
+@@ -1084,6 +1084,10 @@ void rvBot::OnSpawn( void ) {
  		duel.commitUntil = duel.boostUntil = duel.denyUntil = duel.crouchUntil = 0;
  		duel.shortcut = 0;
  		duel.progressTime = duel.escapeUntil = 0;
@@ -13,7 +13,7 @@ index 71965f2..1bbbe8a 100644
  		duel.windup = 0;
  		duel.cursor = duel.head;
  		duel.targetRow = -1;
-@@ -7919,6 +7923,67 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -8064,6 +8068,67 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  	// A strong knock's slide is not the planned departure: on q4dm8 a rocket
  	// slid a bot approaching its pad off the platform's far edge unbraked.
  	const bool knockSliding = knockbackTime && gameLocal.time - knockbackTime <= BOT_AIR_RECOVER_SLIDE_MSEC;
@@ -81,7 +81,7 @@ index 71965f2..1bbbe8a 100644
  	bool edgeBraked = false;
  	if ( hasMoveDir && self->pfl.onGround && !waterJumping && ( !leavesOnPurpose || knockSliding ) ) {
  		// A deliberate drop crosses a partly supported lip. Do not let the
-@@ -10377,12 +10442,17 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10585,12 +10650,17 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  		SHIFT_BOT_TIME( duel.reconsider );
  		SHIFT_BOT_TIME( duel.lastSight );
  		SHIFT_BOT_TIME( duel.lastHitTime );

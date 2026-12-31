@@ -1,5 +1,5 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 1fd93f7..edd7e5f 100644
+index 1a51e37..f20cefa 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
 @@ -28,7 +28,9 @@ static const DuelTuning duelTuning;
@@ -13,7 +13,7 @@ index 1fd93f7..edd7e5f 100644
  
  rvBotManager				botManager;
  
-@@ -5015,6 +5017,18 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+@@ -5046,6 +5048,18 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
  		return false;
  	}
  	if ( self->pfl.onGround && ( strafeJumpAirborne || elapsed >= BOT_STRAFE_LAUNCH_MSEC ) ) {
@@ -32,7 +32,7 @@ index 1fd93f7..edd7e5f 100644
  		// Release immediately on the first grounded frame with zero retry
  		// delay so TryStrafeJump can chain the next hop before WalkMove applies
  		// ground friction, or TryCrouchSlide can take a corner cleanly.
-@@ -5028,7 +5042,9 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+@@ -5059,7 +5073,9 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
  	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
  	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
  	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
@@ -43,7 +43,7 @@ index 1fd93f7..edd7e5f 100644
  
  	if ( strafeJumpAirborne && gameLocal.time >= strafeJumpCheckTime ) {
  		strafeJumpCheckTime = gameLocal.time + 96;
-@@ -5060,7 +5076,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+@@ -5091,7 +5107,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
  	}
  
  	ApplyMove( wish, cmd );
@@ -52,7 +52,7 @@ index 1fd93f7..edd7e5f 100644
  	stuckTime = gameLocal.time;
  	return true;
  }
-@@ -5074,7 +5090,8 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5105,7 +5121,8 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  		return false;
  	}
  	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
@@ -62,7 +62,7 @@ index 1fd93f7..edd7e5f 100644
  		return false;
  	}
  
-@@ -5088,7 +5105,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5119,7 +5136,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	// cap speed smoothly by bot skill so lower-skill bots move naturally.
  	const float speedCap = runSpeed * ( 1.0f + 0.35f * ( effectiveSkill - 2.0f ) );
  	const bool chaining = ( flatSpeed > runSpeed * 1.03f );
@@ -71,7 +71,7 @@ index 1fd93f7..edd7e5f 100644
  		return false;
  	}
  
-@@ -5117,7 +5134,8 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5148,7 +5165,8 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  			break;
  		}
  	}
@@ -81,7 +81,7 @@ index 1fd93f7..edd7e5f 100644
  	if ( clearRunway < requiredRunway ) {
  		return false;
  	}
-@@ -5150,7 +5168,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5181,7 +5199,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	if ( chosenSide == 0.0f ) {
  		// Narrow corridor, low ceiling, or obstacle ahead: back off before
  		// paying for another two-sided hull sweep simulation.
@@ -90,7 +90,7 @@ index 1fd93f7..edd7e5f 100644
  		return false;
  	}
  
-@@ -5210,8 +5228,14 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5241,8 +5259,14 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  		return false;
  	}
  	if ( crouchSlideActive ) {
@@ -106,7 +106,7 @@ index 1fd93f7..edd7e5f 100644
  			crouchSlideActive = false;
  			return false;
  		}
-@@ -5227,10 +5251,12 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5258,10 +5282,12 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	}
  
  	const bool pro = ProDuel();
@@ -121,7 +121,7 @@ index 1fd93f7..edd7e5f 100644
  		return false;
  	}
  
-@@ -7079,6 +7105,13 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7205,6 +7231,13 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  	// firing through the normal aim/weapon stages, and keep dodging and moving
  	// the feet, but only inside the scoring, thaw or defence volume the rules
  	// count: off-mesh recovery and route steering stay switched off.
@@ -135,7 +135,7 @@ index 1fd93f7..edd7e5f 100644
  	if ( AtObjectiveHoldPosition( self ) ) {
  		path.Clear();
  		pathCorner = 0;
-@@ -7872,9 +7905,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -8053,9 +8086,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		}
  	} else if ( hasMoveDir && !holdForPad && !committedTravel && !swimming && !edgeBraked &&
  				!transportBrake && !heldEdgeBrake && !knockSliding &&
@@ -147,7 +147,7 @@ index 1fd93f7..edd7e5f 100644
  			TryStrafeJump( self, routeDir, cmd );
  		}
  	} else {
-@@ -9031,7 +9064,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9242,7 +9275,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  			const int wait = slot == currentSlot && self->weapon ?
  				Max( 0, self->weapon->GetNextAttackTime() - gameLocal.time ) : int( traits.weaponSwitchMsec );
  			suitability /= 1 + 0.001f * wait;
@@ -156,7 +156,7 @@ index 1fd93f7..edd7e5f 100644
  				suitability *= duelTuning.rail;
  			} else if ( !idStr::Icmp( weaponName, "weapon_lightninggun" ) && !outOfReach ) {
  				suitability *= duelTuning.lightning;
-@@ -9073,7 +9106,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9284,7 +9317,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  		// empty/invalid current weapon (or one out of hard reach / in self-blast
  		// range) switches at once.
  		if ( currentScore > 0.0f && !currentUrgentSwitch &&
@@ -165,7 +165,7 @@ index 1fd93f7..edd7e5f 100644
  			return;
  		}
  		self->SelectWeapon( want, false );
-@@ -9115,7 +9148,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+@@ -9326,7 +9359,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
  	}
  
  	const int spread	= Max( 1, (int)( traits.burstMaxMsec - traits.burstMinMsec ) );
@@ -174,7 +174,7 @@ index 1fd93f7..edd7e5f 100644
  
  	burstEndTime	= gameLocal.time + length;
  	burstRestTime	= burstEndTime + (int)traits.burstPauseMsec;
-@@ -9923,6 +9956,10 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+@@ -10134,6 +10167,10 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
  	killStreak++;
  	if ( ProDuel() ) {
  		duel.estimate = 125;
@@ -185,7 +185,7 @@ index 1fd93f7..edd7e5f 100644
  	}
  
  	idStr	weaponName;
-@@ -9968,6 +10005,15 @@ void rvBot::OnKilledBy( idPlayer *killer, int methodOfDeath ) {
+@@ -10179,6 +10216,15 @@ void rvBot::OnKilledBy( idPlayer *killer, int methodOfDeath ) {
  	idPlayer *self = GetPlayer();
  
  	killStreak = 0;
@@ -201,7 +201,7 @@ index 1fd93f7..edd7e5f 100644
  
  	if ( !killer || killer == self ) {
  		// Nobody to blame: the map, a fall, or its own splash damage.  In Horde
-@@ -10183,6 +10229,13 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10394,6 +10440,13 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  
  	if ( ProDuel() ) {
  		SHIFT_BOT_TIME( duel.nextPlan );
@@ -215,7 +215,7 @@ index 1fd93f7..edd7e5f 100644
  		SHIFT_BOT_TIME( duel.lastEvidence );
  		SHIFT_BOT_TIME( duel.lastHit );
  		for ( DuelSound &sound : duel.sounds ) {
-@@ -12992,6 +13045,10 @@ void rvBotManager::Think( void ) {
+@@ -13245,6 +13298,10 @@ void rvBotManager::Think( void ) {
  
  	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
  		if ( bots[i].IsActive() ) {
@@ -226,7 +226,7 @@ index 1fd93f7..edd7e5f 100644
  			const bool stats = bot_duelStats.GetBool();
  			const double start = stats ? idLib::sys->GetClockTicks() : 0;
  			bots[i].Think( cmds[i] );
-@@ -13000,11 +13057,11 @@ void rvBotManager::Think( void ) {
+@@ -13253,11 +13310,11 @@ void rvBotManager::Think( void ) {
  				idPlayer *p = bots[i].GetPlayer();
  				if ( p && !p->spectating && p->health > 0 && gameLocal.mpGame.GetGameState() &&
  					 gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEON ) {
@@ -627,10 +627,10 @@ index 0000000..76f6169
 +}
 +static const OptionCModel duelModel = DuelBaseline();
 diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
-index f20e7df..0e1300b 100644
+index 9cc4a17..1c7d7fe 100644
 --- a/src/game/bots/NavMesh.cpp
 +++ b/src/game/bots/NavMesh.cpp
-@@ -2835,9 +2835,11 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -2984,9 +2984,11 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  
  	idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
  	for ( int step = 0; step < steps; step++ ) {
@@ -646,7 +646,7 @@ index f20e7df..0e1300b 100644
  		if ( add > 0.0f ) {
  			speed += wish * Min( add, NAV_PAD_AIR_ACCELERATE * dt * frameWishSpeed );
 diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
-index 6f5f246..980f92e 100644
+index 65b623b..d79fd39 100644
 --- a/src/game/bots/NavMesh.h
 +++ b/src/game/bots/NavMesh.h
 @@ -118,6 +118,10 @@ ID_INLINE bool NavAirSteer( const idVec3 &origin, const idVec3 &velocity, const

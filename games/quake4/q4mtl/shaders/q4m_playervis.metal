@@ -18,14 +18,20 @@ vertex PlayerOutlineOut player_outline_vs(
 {
 	PlayerOutlineOut out;
 	float4 clipPos = draw.mvp * float4(in.pos, 1.0f);
-	if (draw.b.x > 0.0f && draw.b.y > 0.0f && draw.b.z > 0.0f) {
-		float2 clipNormal = (draw.mvp * float4(in.normal, 0.0f)).xy;
+	if (draw.b.x > 0.0f && draw.b.y > 0.0f && draw.b.z > 0.0f && clipPos.w > 0.01f) {
+		float4 dclip = draw.mvp * float4(q4m_safe_normalize(in.normal), 0.0f);
+		float2 clipNormal = dclip.xy - clipPos.xy * (dclip.w / clipPos.w);
 		float2 pixelsPerClip = float2(1.0f / draw.b.y, 1.0f / draw.b.z);
 		float2 pixelNormal = clipNormal * pixelsPerClip;
 		float pixelLength = length(pixelNormal);
 		if (pixelLength > 0.0001f) {
+			float widthPx = draw.b.x;
+			if (draw.b.w > 0.5f) {
+				float fade = clamp((clipPos.w - 320.0f) / 1280.0f, 0.0f, 1.0f);
+				widthPx = mix(widthPx, min(widthPx, max(1.0f, widthPx * 0.45f)), fade);
+			}
 			float2 offset = (pixelNormal / pixelLength) * draw.b.yz;
-			clipPos.xy += offset * draw.b.x * max(clipPos.w, 0.001f);
+			clipPos.xy += offset * widthPx * clipPos.w;
 		}
 	}
 	out.position = clipPos;
@@ -72,11 +78,12 @@ fragment float4 player_rimlight_fs(
 {
 	float3 n = q4m_safe_normalize(in.worldNormal);
 	float3 viewDir = q4m_safe_normalize(st.extra[3].xyz - in.worldPos);
-	float rim = 1.0f - max(dot(n, viewDir), 0.0f);
-	rim = pow(max(rim, 0.0f), max(st.stageParams.x, 0.001f));
-	rim = clamp(rim + st.stageParams.z, 0.0f, 1.0f);
-	float contribution = clamp(st.stageColor.a * rim * st.stageParams.y, 0.0f, 1.0f);
-	return float4(st.stageColor.rgb * contribution, contribution);
+	float ndv = clamp(abs(dot(n, viewDir)), 0.0f, 1.0f);
+	float fresnel = pow(1.0f - ndv, max(st.stageParams.x, 0.001f));
+	float rim = mix(clamp(st.stageParams.z, 0.0f, 1.0f), 1.0f, fresnel);
+	float weight = clamp(st.stageColor.a * rim * st.stageParams.y, 0.0f, 1.0f);
+	float mixWeight = 0.72f * weight;
+	return float4(st.stageColor.rgb * (mixWeight + 0.45f * weight), mixWeight);
 }
 
 struct PlayerBrightSkinVert {

@@ -1371,10 +1371,7 @@ class MockServer285:
             else:
                 session.game_frame += 1
                 session.game_time = session.game_frame * session.tick_msec
-                ahead_ms = max(
-                    -32768,
-                    min(32767, max(session.tick_msec, (int(client_frame) - session.game_frame) * session.tick_msec)),
-                )
+                ahead_ms = min(32767, max(session.tick_msec, int(client_pred)))
                 snap = self._build_snapshot_for_session(session, ahead_ms=ahead_ms)
                 self._send_channel(session, out_rels, snap)
 

@@ -1,8 +1,8 @@
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index a48cc31..3bf7886 100644
+index c2e7b83..d0a173b 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Base esq."
  	"#str_600056"	"Base"
  	"#str_600057"	"Base dir."
@@ -12,10 +12,10 @@ index a48cc31..3bf7886 100644
  	"#str_600060"	"HUD ao vivo"
  	"#str_600061"	"Sobreposição"
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index b9e0b5b..cf1eeec 100644
+index 0b36949..9db09e3 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Vlevo dole"
  	"#str_600056"	"Dole"
  	"#str_600057"	"Vpravo dole"
@@ -25,10 +25,10 @@ index b9e0b5b..cf1eeec 100644
  	"#str_600060"	"Živý HUD"
  	"#str_600061"	"Překryv"
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index fe73750..b066bbf 100644
+index 3d450d5..667df3b 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Bottom left"
  	"#str_600056"	"Bottom"
  	"#str_600057"	"Bottom right"
@@ -38,10 +38,10 @@ index fe73750..b066bbf 100644
  	"#str_600060"	"Live HUD"
  	"#str_600061"	"Overlap"
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index 7f5c4ff..4210dff 100644
+index cfa8c39..163aa94 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
-@@ -2812,7 +2812,7 @@
+@@ -2917,7 +2917,7 @@
  	"#str_600055"	"Bas gauche"
  	"#str_600056"	"Bas"
  	"#str_600057"	"Bas droit"
@@ -51,10 +51,10 @@ index 7f5c4ff..4210dff 100644
  	"#str_600060"	"HUD réel"
  	"#str_600061"	"Chevauchement"
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index 594cd51..8213832 100644
+index a9187ef..e22a8c1 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Unten links"
  	"#str_600056"	"Unten"
  	"#str_600057"	"Unten rechts"
@@ -64,10 +64,10 @@ index 594cd51..8213832 100644
  	"#str_600060"	"Live-HUD"
  	"#str_600061"	"Überlappt"
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 14160cb..3a9f0f0 100644
+index 23dac39..17b94d7 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Bal lent"
  	"#str_600056"	"Lent"
  	"#str_600057"	"Jobb lent"
@@ -77,10 +77,10 @@ index 14160cb..3a9f0f0 100644
  	"#str_600060"	"Élő HUD"
  	"#str_600061"	"Átfedés"
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index 3df8b4c..b54eed5 100644
+index 666b779..8f2a732 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
-@@ -2812,7 +2812,7 @@
+@@ -2917,7 +2917,7 @@
  	"#str_600055"	"Basso sx"
  	"#str_600056"	"Basso"
  	"#str_600057"	"Basso dx"
@@ -90,10 +90,10 @@ index 3df8b4c..b54eed5 100644
  	"#str_600060"	"HUD reale"
  	"#str_600061"	"Sovrapposto"
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index b7a13e3..a703bd3 100644
+index ed64c24..c8c7dc1 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
-@@ -2862,7 +2862,7 @@
+@@ -2967,7 +2967,7 @@
  	"#str_600055"	"Dół lewy"
  	"#str_600056"	"Dół"
  	"#str_600057"	"Dół prawy"
@@ -103,10 +103,10 @@ index b7a13e3..a703bd3 100644
  	"#str_600060"	"HUD gry"
  	"#str_600061"	"Nakładanie"
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index d659001..6b6fd04 100644
+index 75cd00b..66e444d 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Слева внизу"
  	"#str_600056"	"Снизу"
  	"#str_600057"	"Справа внизу"
@@ -116,10 +116,10 @@ index d659001..6b6fd04 100644
  	"#str_600060"	"HUD игры"
  	"#str_600061"	"Перекрытие"
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index a5bc7ee..9621113 100644
+index 2525869..a4f0635 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Abajo izq."
  	"#str_600056"	"Abajo"
  	"#str_600057"	"Abajo der."
@@ -129,10 +129,10 @@ index a5bc7ee..9621113 100644
  	"#str_600060"	"HUD real"
  	"#str_600061"	"Superpuesto"
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index 612936d..b6c5aee 100644
+index 81e686a..a8d1215 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Sol alt"
  	"#str_600056"	"Alt"
  	"#str_600057"	"Sağ alt"
@@ -142,10 +142,10 @@ index 612936d..b6c5aee 100644
  	"#str_600060"	"Canlı HUD"
  	"#str_600061"	"Çakışma"
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index 9e5c3c9..fbb2395 100644
+index e4479ab..dd47fa8 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-@@ -2798,7 +2798,7 @@
+@@ -2903,7 +2903,7 @@
  	"#str_600055"	"Ліворуч внизу"
  	"#str_600056"	"Внизу"
  	"#str_600057"	"Праворуч внизу"

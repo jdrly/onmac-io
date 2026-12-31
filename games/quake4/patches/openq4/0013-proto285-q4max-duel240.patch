@@ -1,5 +1,5 @@
 diff --git a/src/framework/DeclManager.cpp b/src/framework/DeclManager.cpp
-index 53d8f64..c9041bd 100644
+index 386e642..55160e8 100644
 --- a/src/framework/DeclManager.cpp
 +++ b/src/framework/DeclManager.cpp
 @@ -370,6 +370,7 @@ public:
@@ -10,7 +10,7 @@ index 53d8f64..c9041bd 100644
  	int							GetRetailChecksum( const char *fsGame, const char *fsGameBase, int *outDeclCount ) const;
  
  	virtual const idDecl*		FindDeclWithoutParsing( declType_t type, const char *name, bool makeDefault = true );
-@@ -577,10 +578,26 @@ bool DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, in
+@@ -580,10 +581,26 @@ bool DeclManager_ShadowedSource( declType_t type, int index, idStr &fileName, in
  	return declManagerLocal.ShadowedSource( type, index, fileName, line );
  }
  
@@ -38,10 +38,10 @@ index 53d8f64..c9041bd 100644
  	const int typeIndex = static_cast<int>( type );
  	if ( typeIndex < 0 || typeIndex >= DECL_MAX_TYPES || index < 0 || index >= linearLists[ typeIndex ].Num() ) {
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index ad899d9..c55767a 100644
+index 6018cb8..3b5feb2 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
-@@ -7648,13 +7648,14 @@ bool idFileSystemLocal::ResolveRetailOS0GamePakChecksum( const int gamePakChecks
+@@ -7747,13 +7747,14 @@ bool idFileSystemLocal::ResolveRetailOS0GamePakChecksum( const int gamePakChecks
  		if ( search->dir == NULL || search->dir->gamedir.Icmp( OPENQ4_GAMEDIR ) == 0 ) {
  			continue;
  		}
@@ -58,7 +58,7 @@ index ad899d9..c55767a 100644
  			}
  			const char *fullPath = BuildOSPath( search->dir->path, search->dir->gamedir, pakFiles[ i ] );
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index d0a926a..70f93aa 100644
+index 638b487..2a468f9 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
 @@ -415,6 +415,8 @@ static void AsyncClient_CloseBackgroundDownloadFile( backgroundDownload_t &downl
@@ -70,7 +70,7 @@ index d0a926a..70f93aa 100644
  // getInfo requests a challenge answer naming another game directory waits for
  // before it is followed without knowing the server's protocol.
  const int CONNECT_PROTOCOL_INFO_REQUESTS	= 3;
-@@ -544,16 +546,18 @@ void idAsyncClient::Clear( void ) {
+@@ -550,16 +552,18 @@ void idAsyncClient::Clear( void ) {
  	connectInfoRequests = 0;
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
@@ -90,7 +90,7 @@ index d0a926a..70f93aa 100644
  		openq4_retail::ClearDeclRemap();
  	}
  	deferredServerInfo = false;
-@@ -620,7 +624,7 @@ void idAsyncClient::Shutdown( void ) {
+@@ -627,7 +631,7 @@ void idAsyncClient::Shutdown( void ) {
  	if ( !idAsyncNetwork::server.IsActive() ) {
  		Common_ResetUserCmdRate();
  	}
@@ -99,7 +99,7 @@ index d0a926a..70f93aa 100644
  		openq4_retail::ClearDeclRemap();
  	}
  	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
-@@ -907,10 +911,12 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -915,10 +919,12 @@ void idAsyncClient::DisconnectFromServer( void ) {
  	connectInfoRequests = 0;
  	connectProtocolKnown = false;
  	connectChallengeDeferred = false;
@@ -112,7 +112,7 @@ index d0a926a..70f93aa 100644
  	retailAuthWaitStartTime = -1;
  	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
  	if ( !retail285Reloading ) {
-@@ -918,7 +924,7 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -926,7 +932,7 @@ void idAsyncClient::DisconnectFromServer( void ) {
  		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
  		AsyncClient_SetRetail285CVar( false );
  	}
@@ -121,7 +121,7 @@ index d0a926a..70f93aa 100644
  		openq4_retail::ClearDeclRemap();
  	}
  	deferredServerInfo = false;
-@@ -2207,7 +2213,8 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+@@ -2219,7 +2225,8 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
  					break;
  				}
  				const int numUsercmds = msg.ReadByte();
@@ -131,7 +131,7 @@ index d0a926a..70f93aa 100644
  					common->Warning( "retail 2.85 snapshot %d contains an invalid user-command count for client %d; disconnecting safely",
  						snapshotSequence, otherClient );
  					AsyncClient_StopAfterMalformedSnapshot();
-@@ -2984,6 +2991,7 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+@@ -3005,6 +3012,7 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
  		clientState = CS_CONNECTED;
  		lastPacketTime = clientTime > 0 ? clientTime : 1;
  		retailAuthPending = false;
@@ -139,7 +139,7 @@ index d0a926a..70f93aa 100644
  		retailEnteredGame = false;
  		if ( serverGameInitId == GAME_INIT_ID_INVALID ) {
  			deferredServerInfo = true;
-@@ -3449,6 +3457,9 @@ void idAsyncClient::ProcessAuthRequiredMessage( const netadr_t from ) {
+@@ -3475,6 +3483,9 @@ void idAsyncClient::ProcessAuthRequiredMessage( const netadr_t from ) {
  			Sys_NetAdrToString( from ) );
  	}
  	retailAuthPending = true;
@@ -149,7 +149,7 @@ index d0a926a..70f93aa 100644
  	if ( retailAuthWaitStartTime < 0 ) {
  		retailAuthWaitStartTime = clientTime;
  	}
-@@ -3825,6 +3836,9 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
+@@ -3851,6 +3862,9 @@ void idAsyncClient::ProcessPureMessage( const netadr_t from, const idBitMsg &msg
  		outMsg.WriteLong( 0 );
  		outMsg.WriteLong( gamePakChecksum );
  		clientPort.SendPacket( from, outMsg.GetData(), outMsg.GetSize() );
@@ -159,7 +159,7 @@ index d0a926a..70f93aa 100644
  		common->Printf( "sent retail 2.85 pureClient to %s (%d paks, gamePak=0x%08x)\n",
  			Sys_NetAdrToString( from ), sentPaks, static_cast<unsigned int>( gamePakChecksum ) );
  		return;
-@@ -4043,7 +4057,11 @@ void idAsyncClient::SetupConnection( void ) {
+@@ -4069,7 +4083,11 @@ void idAsyncClient::SetupConnection( void ) {
  	idBitMsg	msg;
  	byte		msgBuf[MAX_MESSAGE_SIZE];
  
@@ -173,10 +173,10 @@ index d0a926a..70f93aa 100644
  	}
  
 diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
-index a2bc5ed..151df46 100644
+index 8699c26..7979181 100644
 --- a/src/framework/async/AsyncClient.h
 +++ b/src/framework/async/AsyncClient.h
-@@ -177,6 +177,7 @@ private:
+@@ -181,6 +181,7 @@ private:
  	bool				retailEnteredGame;
  	bool				retailAuthPending;
  	bool				retailGameAuthSent;
@@ -185,10 +185,10 @@ index a2bc5ed..151df46 100644
  	bool				retail285Reloading;
  	bool				pendingRetail285Reconnect;
 diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
-index 848122d..0be6037 100644
+index 6669a16..e95d6c3 100644
 --- a/src/framework/async/MultiViewDemo.cpp
 +++ b/src/framework/async/MultiViewDemo.cpp
-@@ -931,6 +931,9 @@ void idMultiViewDemo::ClearState() {
+@@ -949,6 +949,9 @@ void idMultiViewDemo::ClearState() {
  	lastMarkerIndex = -1;
  	nextPlaybackMarker = 0;
  	keyframeWritesDisabled = false;
@@ -198,7 +198,7 @@ index 848122d..0be6037 100644
  	retailSource = false;
  	retailEntityDefs = 0;
  	retailStream.Clear();
-@@ -3850,7 +3853,9 @@ bool idMultiViewDemo::ProcessClientPlaybackRecord( const record_t &record, bool
+@@ -3867,7 +3870,9 @@ bool idMultiViewDemo::ProcessClientPlaybackRecord( const record_t &record, bool
  				break;
  			}
  			const int count = msg.ReadByte();
@@ -209,7 +209,7 @@ index 848122d..0be6037 100644
  			if ( msg.IsReadOverflowed() || count < ( retailSource ? 0 : 1 ) || count > maxCount ) {
  				lastError = va( "MVD client snapshot %d has an invalid command count", sequence );
  				return false;
-@@ -6254,16 +6259,26 @@ bool idMultiViewDemo::OpenRetailNetDemo() {
+@@ -6270,16 +6275,26 @@ bool idMultiViewDemo::OpenRetailNetDemo() {
  		return false;
  	}
  	const int fps = demo.serverInfo.GetInt( "si_fps", "60" );
@@ -238,7 +238,7 @@ index 848122d..0be6037 100644
  		return false;
  	}
  
-@@ -6272,6 +6287,9 @@ bool idMultiViewDemo::OpenRetailNetDemo() {
+@@ -6288,6 +6303,9 @@ bool idMultiViewDemo::OpenRetailNetDemo() {
  	idFile_Memory stream( "retail network demo" );
  	if ( !BuildRetailStream( demo, stream ) ) {
  		openq4_retail::ClearDeclRemap();
@@ -296,10 +296,10 @@ index e124c6a..1199bda 100644
  
  // Engine only: a campaign remount (idCommonLocal::RemountCampaign) changes the
 diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
-index e023d24..e89e37b 100644
+index 4284658..416c320 100644
 --- a/src/game/Game_local.cpp
 +++ b/src/game/Game_local.cpp
-@@ -780,6 +780,7 @@ void idGameLocal::Clear( void ) {
+@@ -781,6 +781,7 @@ void idGameLocal::Clear( void ) {
  	localClientNum = 0;
  	isMultiplayer = false;
  	classicRuleset = false;
@@ -307,7 +307,7 @@ index e023d24..e89e37b 100644
  	isServer = false;
  	isClient = false;
  	enhancedPhysics = false;
-@@ -2095,6 +2096,16 @@ void idGameLocal::SetServerInfo( const idDict &_serverInfo ) {
+@@ -2096,6 +2097,16 @@ void idGameLocal::SetServerInfo( const idDict &_serverInfo ) {
  	}
  
  	serverInfo = _serverInfo;
@@ -324,7 +324,7 @@ index e023d24..e89e37b 100644
  
  	if ( timeLimitChanged ) {
  		mpGame.ClearAnnouncerSounds( );
-@@ -3217,6 +3228,12 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
+@@ -3220,6 +3231,12 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
  	// only: si_ruleset is archived and also reaches the single player server info.
  	if ( IsMultiplayerMode() ) {
  		classicRuleset = !RetailSnapshotFormat() && ( rvClassicRules::RulesetFromServerInfo( serverInfo ) == MP_RULESET_CLASSIC );
@@ -337,7 +337,7 @@ index e023d24..e89e37b 100644
  		rvClassicRules::ResetMatchState();
  		if ( classicRuleset ) {
  			rvClassicRules::ApplyDefinitions();
-@@ -3983,6 +4000,7 @@ void idGameLocal::MapShutdown( void ) {
+@@ -3987,6 +4004,7 @@ void idGameLocal::MapShutdown( void ) {
  	// openQ4: every entity built from the Classic overlay is gone; restore the shipped definitions.
  	rvClassicRules::RevertDefinitions();
  	classicRuleset = false;
@@ -345,7 +345,7 @@ index e023d24..e89e37b 100644
  
  // RAVEN BEGIN
  // mwhitlock: Dynamic memory consolidation
-@@ -7673,6 +7691,13 @@ bool idGameLocal::SpawnClientEntityDef( const idDict &args, rvClientEntity **cen
+@@ -7693,6 +7711,13 @@ bool idGameLocal::SpawnClientEntityDef( const idDict &args, rvClientEntity **cen
  	if ( spawn ) {
  
  		cls = idClassSubstitution::Resolve( idClass::GetClass( spawn ) );
@@ -360,10 +360,10 @@ index e023d24..e89e37b 100644
  			Warning( "Could not spawn '%s'.  Class '%s' not found%s.", classname, spawn, error.c_str() );
  			return false;
 diff --git a/src/game/Game_local.h b/src/game/Game_local.h
-index 38a705c..d33f8ab 100644
+index b05c7bd..36fb8c8 100644
 --- a/src/game/Game_local.h
 +++ b/src/game/Game_local.h
-@@ -787,6 +787,7 @@ public:
+@@ -788,6 +788,7 @@ public:
  	bool					IsMultiplayerMode( void ) const { return moduleMode == GAME_MODULE_MULTIPLAYER; }
  	void					SetModuleMode( gameModuleMode_t mode ) { moduleMode = mode; }
  	bool					classicRuleset;			// openQ4: si_ruleset 1, latched at map load (mp/ClassicRules.h)
@@ -371,7 +371,7 @@ index 38a705c..d33f8ab 100644
  	bool					isServer;				// set if the game is run for a dedicated or listen server
  	bool					isClient;				// set if the game is run for a client
  // openQ4: physics mode committed at map load from g_enhancedPhysics; multiplayer
-@@ -1794,6 +1795,9 @@ public:
+@@ -1795,6 +1796,9 @@ public:
  	bool					RetailSnapshotFormat( void ) const {
  		return RetailLiveConnection() || ( demoState == DEMO_PLAYING && demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL );
  	}
@@ -382,10 +382,10 @@ index 38a705c..d33f8ab 100644
  	int						NetworkDeclIndex( declType_t type, int index ) const {
  		return RetailSnapshotFormat() ? networkSystem->RetailDemoDeclIndex( type, index ) : index;
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 2d98ec2..963db35 100644
+index 8f97b04..f8faab9 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
-@@ -2104,7 +2104,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2124,7 +2124,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  
  #if ASYNC_WRITE_TAGS
  	idRandom tagRandom;
@@ -396,7 +396,7 @@ index 2d98ec2..963db35 100644
  #endif
  
  	ClientReadUnreliableMessages( msg );
-@@ -2115,7 +2117,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2135,7 +2137,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  	}
  
  #if ASYNC_WRITE_TAGS
@@ -405,7 +405,7 @@ index 2d98ec2..963db35 100644
  		common->Warning( "ClientReadSnapshot: unreliable-message tag mismatch" );
  		freePendingSnapshot();
  		return false;
-@@ -2243,6 +2245,15 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2268,6 +2270,15 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  					freePendingSnapshot();
  					return false;
  				}
@@ -421,7 +421,7 @@ index 2d98ec2..963db35 100644
  			}
  		}
  
-@@ -2254,16 +2265,18 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2279,16 +2290,18 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  		ent->snapshotBits = msg.GetNumBitsRead() - numBitsRead;
  
  #if ASYNC_WRITE_TAGS
@@ -450,7 +450,7 @@ index 2d98ec2..963db35 100644
  		}
  #endif
  	}
-@@ -2968,9 +2981,13 @@ void idGameLocal::ClientHitScan( const idBitMsg &msg ) {
+@@ -3003,9 +3016,13 @@ void idGameLocal::ClientHitScan( const idBitMsg &msg ) {
  	muzzleOrigin[0] = msg.ReadFloat();
  	muzzleOrigin[1] = msg.ReadFloat();
  	muzzleOrigin[2] = msg.ReadFloat();
@@ -467,7 +467,7 @@ index 2d98ec2..963db35 100644
  	if ( msg.IsReadOverflowed() ) {
  		common->Warning( "idGameLocal::ClientHitScan: truncated hit-scan origin" );
  		return;
-@@ -3110,12 +3127,21 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+@@ -3145,12 +3162,21 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
  		return;
  	}
  	id = msg.ReadByte();
@@ -490,7 +490,7 @@ index 2d98ec2..963db35 100644
  	if ( RetailSnapshotFormat() && id > GAME_RELIABLE_MESSAGE_EVENT_ACK ) {
  		common->Warning( "Ignoring unsupported retail 1.4.2 reliable game message %d", id );
  		return;
-@@ -3206,11 +3232,12 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+@@ -3241,11 +3267,12 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
  
  	switch( id ) {
  		case GAME_RELIABLE_MESSAGE_SPAWN_PLAYER: {
@@ -505,7 +505,7 @@ index 2d98ec2..963db35 100644
  			int spawnId = msg.ReadLong();
  			if ( client < 0 || client >= MAX_CLIENTS ) {
  				common->Warning( "Ignoring invalid spawn-player client %d in server demo", client );
-@@ -6410,6 +6437,48 @@ void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg ) {
+@@ -6451,6 +6478,48 @@ void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg ) {
  		return;
  	}
  	int type = msg.ReadByte();
@@ -554,7 +554,7 @@ index 2d98ec2..963db35 100644
  	if ( type < GAME_UNRELIABLE_MESSAGE_EVENT ||
  		 type >= GAME_UNRELIABLE_MESSAGE_COUNT ) {
  		common->Warning( "Ignoring invalid server-demo unreliable message %d", type );
-@@ -6819,6 +6888,10 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
+@@ -6861,6 +6930,10 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
  					if ( ent->IsType( idPlayer::GetClassType() ) ) {
  						static_cast< idPlayer * >( ent )->ReadPlayerStateFromSnapshot( deltaMsg );
  					}
@@ -566,10 +566,10 @@ index 2d98ec2..963db35 100644
  			}
  
 diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
-index 64f652e..38c3ffd 100644
+index bbafd5c..44478f9 100644
 --- a/src/game/MultiplayerGame.cpp
 +++ b/src/game/MultiplayerGame.cpp
-@@ -26362,6 +26362,9 @@ void idMultiplayerGame::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -26613,6 +26613,9 @@ void idMultiplayerGame::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  		}
  	}
  
@@ -579,7 +579,7 @@ index 64f652e..38c3ffd 100644
  	for ( i = 0; i < MAX_CLIENTS; i++ ) {
  		if ( decodedPlayerState[i].ingame ) {
  			decodedPlayerState[ i ].ping = msg.ReadBits( ASYNC_PLAYER_PING_BITS );
-@@ -26411,6 +26414,9 @@ void idMultiplayerGame::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -26662,6 +26665,9 @@ void idMultiplayerGame::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  			playerState[ i ].ping = decodedPlayerState[ i ].ping;
  		}
  	}
@@ -590,10 +590,10 @@ index 64f652e..38c3ffd 100644
  
  // RAVEN BEGIN
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index 2143652..f127680 100644
+index caea7f0..1cef177 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -19857,6 +19857,10 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -20117,6 +20117,10 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  	decodedDeltaViewAngles[2] = msg.ReadDeltaFloat( 0.0f );
  	decodedHealth = msg.ReadShort();
  	decodedArmor = msg.ReadByte();
@@ -604,7 +604,7 @@ index 2143652..f127680 100644
  	// openQ4 MP-22: Quake 4 1.4.2 had no classic ruleset fields
  	if ( gameLocal.IsClassicRuleset() && !gameLocal.RetailSnapshotFormat() ) {
  		decodedArmorTier = msg.ReadBits( CLASSIC_ARMOR_TIER_BITS );
-@@ -19904,13 +19908,23 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -20174,13 +20178,23 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  	decodedWeaponGone = msg.ReadBits( 1 ) != 0;
  	decodedIsLagged = msg.ReadBits( 1 ) != 0;
  	decodedIsChatting = msg.ReadBits( 1 ) != 0;
@@ -634,7 +634,7 @@ index 2143652..f127680 100644
  	decodedCash = msg.ReadLong();
  	if ( gameLocal.RetailSnapshotFormat() ) {
  		// openQ4 MP-22: nor weapon mods
-@@ -19971,6 +19985,9 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -20241,6 +20255,9 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  	classicHookDir = decodedHookDir;
  	classicHookFireTime = decodedHookFireTime;
  	lastDamageDef = decodedLastDamageDef;
@@ -644,7 +644,7 @@ index 2143652..f127680 100644
  	lastDamageDir = decodedLastDamageDir;
  	lastDamageLocation = decodedLastDamageLocation;
  	inventory.weapons = decodedWeapons;
-@@ -20353,21 +20370,30 @@ void idPlayer::ReadPlayerStateFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -20623,21 +20640,30 @@ void idPlayer::ReadPlayerStateFromSnapshot( const idBitMsgDelta &msg ) {
  	// openQ4 MP-22: Quake 4 1.4.2 had sixteen powerups, sent in a short
  	inventory.powerups = msg.ReadBits( gameLocal.RetailSnapshotFormat() ? 16 : POWERUP_MAX );
  
@@ -679,10 +679,10 @@ index 2143652..f127680 100644
  	while ( i < POWERUP_MAX ) {
  		inventory.powerupEndTime[ i ] = 0;
 diff --git a/src/game/Projectile.cpp b/src/game/Projectile.cpp
-index a13ad94..78a54f5 100644
+index 50a9c7b..e5892ef 100644
 --- a/src/game/Projectile.cpp
 +++ b/src/game/Projectile.cpp
-@@ -2264,7 +2264,10 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -2274,7 +2274,10 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  	}
  
  	newState = (projectileState_t) msg.ReadBits( 3 );
@@ -694,7 +694,7 @@ index a13ad94..78a54f5 100644
  		newLaunchTime = msg.ReadLong();
  		newLaunchOrig[ 0 ] = msg.ReadFloat();
  		newLaunchOrig[ 1 ] = msg.ReadFloat();
-@@ -2280,7 +2283,9 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -2290,7 +2293,9 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  			}
  		}
  
@@ -705,7 +705,7 @@ index a13ad94..78a54f5 100644
  	}
  	if ( msg.IsReadOverflowed() ) {
  		return;
-@@ -2301,10 +2306,31 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+@@ -2311,10 +2316,31 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
  	if ( syncPhysics ) {
  		physicsObj.ApplySnapshotState( newPhysicsState );
  	}

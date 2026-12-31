@@ -95,7 +95,7 @@ index 0000000..e186b5b
 +
 +}
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index 8e3553a..0d4158a 100644
+index cf76af3..4ae5382 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
 @@ -818,13 +818,13 @@
@@ -117,7 +117,7 @@ index 8e3553a..0d4158a 100644
  	"#str_42213"	"Treinamento;Novato;Veterano;Pesadelo;Impossível"
  	"#str_42220"	"Conjunto de regras"
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index d140ba5..9fe2f36 100644
+index 3e335d8..4a8b989 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
 @@ -818,13 +818,13 @@
@@ -139,7 +139,7 @@ index d140ba5..9fe2f36 100644
  	"#str_42213"	"Výcvik;Nováček;Veterán;Noční můra;Nemožné"
  	"#str_42220"	"Sada pravidel"
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index c86f215..0c016a9 100644
+index b0398ac..0cabe76 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
 @@ -818,13 +818,13 @@
@@ -161,7 +161,7 @@ index c86f215..0c016a9 100644
  	"#str_42213"	"Training;Rookie;Veteran;Nightmare;Impossible"
  	"#str_42220"	"Ruleset"
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index b2adad6..6edf71c 100644
+index b0164ab..c2c9c04 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
 @@ -818,13 +818,13 @@
@@ -183,7 +183,7 @@ index b2adad6..6edf71c 100644
  	"#str_42213"	"Entraînement;Recrue;Vétéran;Cauchemar;Impossible"
  	"#str_42220"	"Jeu de règles"
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index e40b5fa..b99ba0e 100644
+index f887f2c..2fc3357 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
 @@ -818,13 +818,13 @@
@@ -205,7 +205,7 @@ index e40b5fa..b99ba0e 100644
  	"#str_42213"	"Training;Rekrut;Veteran;Albtraum;Unmöglich"
  	"#str_42220"	"Regelwerk"
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 23f6cac..a7ea970 100644
+index 0963e4e..8b4bbe2 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
 @@ -818,13 +818,13 @@
@@ -227,7 +227,7 @@ index 23f6cac..a7ea970 100644
  	"#str_42213"	"Kiképzés;Újonc;Veterán;Rémálom;Lehetetlen"
  	"#str_42220"	"Szabályrendszer"
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index b8055b4..5b908a5 100644
+index 8855881..50612d7 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
 @@ -818,13 +818,13 @@
@@ -249,7 +249,7 @@ index b8055b4..5b908a5 100644
  	"#str_42213"	"Allenamento;Recluta;Veterano;Incubo;Impossibile"
  	"#str_42220"	"Regolamento"
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index 25d629b..04ec2b8 100644
+index 91a257e..bfbfbb3 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
 @@ -830,13 +830,13 @@
@@ -271,7 +271,7 @@ index 25d629b..04ec2b8 100644
  	"#str_42213"	"Szkolenie;Żółtodziób;Weteran;Koszmar;Niemożliwe"
  	"#str_42220"	"Zestaw zasad"
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 413e3ea..5f0aff2 100644
+index 687601a..11b623b 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
 @@ -818,13 +818,13 @@
@@ -293,7 +293,7 @@ index 413e3ea..5f0aff2 100644
  	"#str_42213"	"Обучение;Новичок;Ветеран;Кошмар;Невозможно"
  	"#str_42220"	"Набор правил"
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index 74bd549..105f456 100644
+index f608857..bb801c2 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
 @@ -818,13 +818,13 @@
@@ -315,7 +315,7 @@ index 74bd549..105f456 100644
  	"#str_42213"	"Entrenamiento;Novato;Veterano;Pesadilla;Imposible"
  	"#str_42220"	"Reglamento"
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index 424738c..8d056b8 100644
+index 4a0cdf0..da84aea 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
 @@ -818,13 +818,13 @@
@@ -337,7 +337,7 @@ index 424738c..8d056b8 100644
  	"#str_42213"	"Eğitim;Acemi;Kıdemli;Kâbus;İmkânsız"
  	"#str_42220"	"Kural seti"
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index d090454..e6b6c5c 100644
+index 429febc..74ebd00 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 @@ -818,13 +818,13 @@
@@ -359,7 +359,7 @@ index d090454..e6b6c5c 100644
  	"#str_42213"	"Навчання;Новачок;Ветеран;Кошмар;Неможливий"
  	"#str_42220"	"Набір правил"
 diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
-index b073a2a..2b39bb3 100644
+index 213ae07..8badd4f 100644
 --- a/src/game/Entity.cpp
 +++ b/src/game/Entity.cpp
 @@ -2756,12 +2756,17 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
@@ -387,7 +387,7 @@ index b073a2a..2b39bb3 100644
  		}
  	}
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 034c788..171b166 100644
+index c79cfcc..1daf246 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
 @@ -27,10 +27,12 @@
@@ -405,7 +405,7 @@ index 034c788..171b166 100644
  static idCVar bot_duelStats( "bot_duelStats", "0", CVAR_GAME | CVAR_INTEGER | CVAR_NOCHEAT, "1: ticks and stance, 2: include candidate groups", 0, 2 );
  static idCVar bot_proDuelVariety( "bot_proDuelVariety", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "vary openings and sample close routes" );
  static idCVar bot_proDuelRanker( "bot_proDuelRanker", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "add Option C residual to route scores" );
-@@ -916,7 +918,7 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
+@@ -920,7 +922,7 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
  			botCharacterManager.ReleaseCharacter( character );
  			character = NULL;
  		}
@@ -414,7 +414,7 @@ index 034c788..171b166 100644
  			const rvBotCharacter *requestedCharacter = botCharacterManager.FindCharacter( this->name.c_str() );
  
  			if ( requestedCharacter && !requestedCharacter->IsInUse() ) {
-@@ -1076,6 +1078,7 @@ void rvBot::OnSpawn( void ) {
+@@ -1080,6 +1082,7 @@ void rvBot::OnSpawn( void ) {
  		traits.turnSpeed = Min( traits.turnSpeed, duelTuning.slew );
  		duel.holdUntil = duel.commitUntil = duel.boostUntil = duel.denyUntil = duel.crouchUntil = 0;
  		duel.shortcut = duel.trackingTime = 0;
@@ -422,7 +422,7 @@ index 034c788..171b166 100644
  		duel.windup = 0;
  		duel.cursor = duel.head;
  		duel.target = -1;
-@@ -1284,7 +1287,8 @@ every user info update for a bot is topped up here instead.
+@@ -1290,7 +1293,8 @@ every user info update for a bot is topped up here instead.
  ================
  */
  void rvBot::FillUserInfo( idDict &info ) {
@@ -432,7 +432,7 @@ index 034c788..171b166 100644
  	info.SetBool( "ui_autoJoin", true );
  	info.SetBool( "ui_joined", true );
  	info.Set( "ui_spectate", "Play" );
-@@ -7208,6 +7212,11 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7334,6 +7338,11 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		 self->pfl.onGround && gameLocal.time >= dodgeEndTime && !traversalStarted &&
  		 !airRecovering && !strafeJumpActive && !crouchSlideActive && LiquidAtFeet() == 0 &&
  		 !navMesh.IsHazardous( self->GetPhysics()->GetOrigin(), true ) ) {
@@ -444,7 +444,7 @@ index 034c788..171b166 100644
  		stuckTime = gameLocal.time;
  		return;
  	}
-@@ -8735,6 +8744,16 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8943,6 +8952,16 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  		aimPoint = duel.denial;
  	} else if ( ProDuel() && !foe && duel.holdUntil > gameLocal.time ) {
  		aimPoint = duel.ambush;
@@ -461,7 +461,7 @@ index 034c788..171b166 100644
  	}
  	if ( ProDuel() && foe && !DuelClear( self, eye, aimPoint ) ) {
  		aimPoint = enemyVisiblePoint;
-@@ -8747,13 +8766,13 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8955,13 +8974,13 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  		}
  		duel.trackingTime = gameLocal.time;
  		const idVec3 change = duel.trackingVelocity - enemyLastSeenVelocity;
@@ -478,7 +478,7 @@ index 034c788..171b166 100644
  		aimPoint += side * ( drift + idMath::ClampFloat( -36, 36, side * duel.trackingError ) );
  		aimPoint.z += 6 * idMath::Sin( 9*t );
  	}
-@@ -9061,26 +9080,10 @@ static bool DuelUsing( const idPlayer *self, const char *name ) {
+@@ -9272,26 +9291,10 @@ static bool DuelUsing( const idPlayer *self, const char *name ) {
  	return slot >= 0 && slot < MAX_WEAPONS && BotWeaponSlotCache( self ).slotToTableIdx[slot] == BotWeaponTableIndex( name );
  }
  
@@ -507,7 +507,7 @@ index 034c788..171b166 100644
  		const bool boost = duel.shortcut == DUEL_ROCKET && duel.commitUntil > gameLocal.time && !duel.boostUntil;
  		const int request = boost ? BotWeaponSlotCache( self ).tableIdxToSlot[BotWeaponTableIndex( "weapon_rocketlauncher" )] :
  			duel.denyUntil > gameLocal.time && !enemy.GetEntity() ? duel.denySlot : -1;
-@@ -9091,8 +9094,9 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9302,8 +9305,9 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  			return;
  		}
  	}
@@ -519,7 +519,7 @@ index 034c788..171b166 100644
  		return;
  	}
  	nextWeaponTime = gameLocal.time + Max( 1, (int)traits.weaponSwitchMsec );
-@@ -9141,7 +9145,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9352,7 +9356,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// weaponSkill is the chance the range-correct choice gets made at all.  A
  	// poor bot takes the first thing it can shoot with, which is exactly what
  	// the ordered profile table gives it.
@@ -528,7 +528,7 @@ index 034c788..171b166 100644
  	const bool instagib = gameLocal.mpGame.IsInstagib();
  	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.0f;
  	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
-@@ -9251,10 +9255,15 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9462,10 +9466,15 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  		}
  
  		if ( ProDuel() ) {
@@ -546,7 +546,7 @@ index 034c788..171b166 100644
  				Max( 0, self->weapon->GetNextAttackTime() - gameLocal.time ) : int( traits.weaponSwitchMsec );
  			suitability /= 1 + 0.001f * wait;
  			if ( !idStr::Icmp( weaponName, "weapon_railgun" ) && ( range > 510 || duel.holdUntil > gameLocal.time || duel.retreat || duel.stance == SPLIT ) ) {
-@@ -9273,7 +9282,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9484,7 +9493,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  		const float score = suitability * rvBotCharacterManager::WeaponBias( traits, weaponName );
  		if ( slot == currentSlot ) {
  			currentScore = score;
@@ -555,7 +555,7 @@ index 034c788..171b166 100644
  				( ProDuel() && foe && range < 260 && !idStr::Icmp( weaponName, "weapon_railgun" ) );
  		}
  
-@@ -9299,10 +9308,17 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9510,10 +9519,17 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  		// Minimum dwell and a score margin stop range-boundary oscillation.  An
  		// empty/invalid current weapon (or one out of hard reach / in self-blast
  		// range) switches at once.
@@ -574,7 +574,7 @@ index 034c788..171b166 100644
  		self->SelectWeapon( want, false );
  		lastWeaponSwitchTime = gameLocal.time;
  		nextSingleShotTime = 0;
-@@ -9656,9 +9672,6 @@ rvBot::UpdateFire
+@@ -9867,9 +9883,6 @@ rvBot::UpdateFire
  ================
  */
  void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
@@ -584,7 +584,7 @@ index 034c788..171b166 100644
  	if ( ProDuel() && !enemy.GetEntity() && duel.denyUntil > gameLocal.time && self->weapon &&
  		 self->GetCurrentWeapon() == duel.denySlot && self->weapon->IsReady() &&
  		 gameLocal.time >= self->weapon->GetNextAttackTime() && gameLocal.mpGame.GetGameState() && !gameLocal.mpGame.GetGameState()->WeaponsLocked() ) {
-@@ -9675,7 +9688,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -9886,7 +9899,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  		return;
  	}
  	if ( ProDuel() && DuelUsing( self, "weapon_shotgun" ) &&
@@ -593,7 +593,7 @@ index 034c788..171b166 100644
  		return;
  	}
  	idPlayer *foe = enemy.GetEntity();
-@@ -9771,7 +9784,8 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -9982,7 +9995,8 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  
  	// Two gates, and the second one matters as much as the first: a view still
  	// swinging hard is not aimed at anything, it is passing over it.
@@ -603,7 +603,7 @@ index 034c788..171b166 100644
  		onTargetTime	= 0;
  		wasFiring		= false;
  		return;
-@@ -9783,7 +9797,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -9994,7 +10008,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  	// stopped moving, which is what a rattled player does.
  	const bool settled = ( onTargetTime >= settleMsec ) || MistakeActive( BOTMISTAKE_MISTIMEDSHOT );
  
@@ -612,7 +612,7 @@ index 034c788..171b166 100644
  		wasFiring = false;
  		return;
  	}
-@@ -9844,13 +9858,17 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -10055,13 +10069,17 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  	// rounds that are never fired - the window is wall clock, so it drains while
  	// the bot is refusing - and leaves the bot owing a pause and a full
  	// re-settle for an obstruction that may have lasted half a second.
@@ -631,7 +631,7 @@ index 034c788..171b166 100644
  	if ( singleShot ) {
  		const int cadence = Max( gameLocal.GetMSec(), (int)( effectiveFireRate * 1000.0f * 0.85f ) );
  		nextSingleShotTime = gameLocal.time + cadence;
-@@ -10171,7 +10189,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+@@ -10382,7 +10400,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
  
  	killStreak++;
  	if ( ProDuel() ) {
@@ -642,7 +642,7 @@ index 034c788..171b166 100644
  		duel.losses = 0;
  		duel.lastFrag = gameLocal.time;
  		duel.review = gameLocal.time;
-@@ -10401,6 +10421,11 @@ rvBot::OnMatchStart
+@@ -10612,6 +10632,11 @@ rvBot::OnMatchStart
  ================
  */
  void rvBot::OnMatchStart( void ) {
@@ -654,7 +654,7 @@ index 034c788..171b166 100644
  	killStreak		= 0;
  	revengeTarget	= -1;
  	nextBuyTime		= 0;
-@@ -10444,6 +10469,25 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10655,6 +10680,25 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  	do { if ( ( value ) > 0 ) { ( value ) = ( value ) > maxInt - deltaMsec ? maxInt : ( value ) + deltaMsec; } } while ( 0 )
  
  	if ( ProDuel() ) {
@@ -680,7 +680,7 @@ index 034c788..171b166 100644
  		SHIFT_BOT_TIME( duel.sampleTime );
  		SHIFT_BOT_TIME( duel.trackingTime );
  		SHIFT_BOT_TIME( duel.crouchUntil );
-@@ -10685,6 +10729,14 @@ void rvBot::Think( usercmd_t &cmd ) {
+@@ -10898,6 +10942,14 @@ void rvBot::Think( usercmd_t &cmd ) {
  	if ( !duel.keepWindup ) {
  		duel.windup = 0;
  	}
@@ -695,7 +695,7 @@ index 034c788..171b166 100644
  	if ( ProDuel() && cmd.upmove >= 0 ) {
  		crouchSlideActive = false;
  	}
-@@ -11875,7 +11927,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
+@@ -12106,7 +12158,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
  		return false;
  	}
  
@@ -704,7 +704,7 @@ index 034c788..171b166 100644
  		skillLevel = bot_duelTier.GetInteger();
  	}
  	if ( skillLevel != -1 && ( skillLevel < 1 || skillLevel > BOT_SKILL_LEVELS ) ) {
-@@ -11887,7 +11939,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
+@@ -12118,7 +12170,7 @@ bool rvBotManager::AddBot( const char *name, int skillLevel, bool requireExactCh
  			gameLocal.Printf( "addbot: exact character mode requires a name\n" );
  			return false;
  		}
@@ -713,7 +713,7 @@ index 034c788..171b166 100644
  			gameLocal.Printf( "addbot: exact character '%s' requires bot_characters 1\n", name );
  			return false;
  		}
-@@ -12584,10 +12636,6 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
+@@ -12815,10 +12867,6 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
  		sourceEnt = static_cast<idProjectile *>( sourceEnt )->GetOwner();
  	}
  
@@ -724,7 +724,7 @@ index 034c788..171b166 100644
  	if ( !IsBot( victim->entityNumber ) ) {
  		return;
  	}
-@@ -12803,7 +12851,7 @@ void rvBotManager::CheckMinPlayers( void ) {
+@@ -13034,7 +13082,7 @@ void rvBotManager::CheckMinPlayers( void ) {
  		// tick would repeat that line for the rest of the match, so an autofill
  		// that is being refused backs off instead.
  		const bool pro = !numBots && bot_proDuel.GetBool();
@@ -734,7 +734,7 @@ index 034c788..171b166 100644
  		}
  	} else if ( numBots > 0 && ( players > wanted || connected > maxAutoFill ) ) {
 diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
-index e486d9b..831c02e 100644
+index ea09430..d5dfebc 100644
 --- a/src/game/bots/Bot.h
 +++ b/src/game/bots/Bot.h
 @@ -157,9 +157,11 @@ public:
@@ -750,7 +750,7 @@ index e486d9b..831c02e 100644
  	idVec3 DuelLook( idPlayer *self, const idVec3 &eye );
  	void ObserveStops( idPlayer *self, const DuelObservation &obs );
  	bool DuelMove( idPlayer *self, usercmd_t &cmd );
-@@ -610,6 +612,7 @@ typedef struct botOrder_s {
+@@ -612,6 +614,7 @@ typedef struct botOrder_s {
  class rvBotManager {
  public:
  	bool IsPro( int client ) const { return IsBot( client ) && bots[client].ProDuel(); }

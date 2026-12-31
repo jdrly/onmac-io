@@ -1,8 +1,8 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 1bbbe8a..161ef44 100644
+index c30e2c7..e276028 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -1077,14 +1077,17 @@ rvBot::OnSpawn
+@@ -1081,14 +1081,17 @@ rvBot::OnSpawn
  void rvBot::OnSpawn( void ) {
  	ResolveTraits();
  	if ( ProDuel() ) {
@@ -21,7 +21,7 @@ index 1bbbe8a..161ef44 100644
  		duel.cursor = duel.head;
  		duel.targetRow = -1;
  		duel.targetNode = -1;
-@@ -1103,7 +1106,9 @@ void rvBot::OnSpawn( void ) {
+@@ -1107,7 +1110,9 @@ void rvBot::OnSpawn( void ) {
  		duel.projThreatEnt = -1;
  		duel.combatSlideUntil = 0;
  		duel.confidence = 0;
@@ -31,7 +31,7 @@ index 1bbbe8a..161ef44 100644
  	}
  
  	path.Clear();
-@@ -5175,9 +5180,11 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5206,9 +5211,11 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	}
  	const float speedCap = runSpeed * ( 1.0f + ( pro ? 0.52f : 0.35f ) * ( effectiveSkill - 2.0f ) );
  	const bool chaining = ( flatSpeed > runSpeed * 1.03f );
@@ -45,7 +45,7 @@ index 1bbbe8a..161ef44 100644
  		return false;
  	}
  
-@@ -5234,7 +5241,49 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5265,7 +5272,49 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
  	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
  		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
@@ -96,7 +96,7 @@ index 1bbbe8a..161ef44 100644
  		return false;
  	}
  	const float sweepRunway = pro ? Max( clearRunway, 420.0f ) : clearRunway;
-@@ -10148,6 +10197,7 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+@@ -10356,6 +10405,7 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
  	killStreak++;
  	if ( ProDuel() ) {
  		duel.policy.resetEnemy( gameLocal.time );
@@ -104,7 +104,7 @@ index 1bbbe8a..161ef44 100644
  		duel.estimate = 100;
  		duel.lastFrag = gameLocal.time;
  		duel.enemyVisible = false;
-@@ -10262,6 +10312,11 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
+@@ -10470,6 +10520,11 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
  	if ( ProDuel() ) {
  		duel.lastHitTime = gameLocal.time;
  		duel.lastHitDir = dir;
@@ -116,7 +116,7 @@ index 1bbbe8a..161ef44 100644
  		if ( !duel.enemyVisible && dir.LengthSqr() > 0.f ) {
  			duel.threat = self->GetPhysics()->GetOrigin() - dir * 384.f;
  			duel.lastEvidence = gameLocal.time;
-@@ -10469,7 +10524,15 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10677,7 +10732,15 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  			SHIFT_BOT_TIME( m.missingAt );
  			SHIFT_BOT_TIME( m.avoidUntil );
  			SHIFT_BOT_TIME( m.touched );
@@ -134,7 +134,7 @@ index 1bbbe8a..161ef44 100644
  		SHIFT_BOT_TIME( duel.boostUntil );
  		SHIFT_BOT_TIME( duel.boostCooldown );
 diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
-index 6dd126e..55d9c6b 100644
+index af09647..642ae9c 100644
 --- a/src/game/bots/Bot.h
 +++ b/src/game/bots/Bot.h
 @@ -168,6 +168,7 @@ private:

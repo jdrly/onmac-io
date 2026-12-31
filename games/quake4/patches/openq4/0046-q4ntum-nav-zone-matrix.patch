@@ -262,7 +262,7 @@ index 0000000..507a265
 +	fclose( f );
 +}
 diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
-index a9804cc..d111dd9 100644
+index efaba00..b7cd9f1 100644
 --- a/src/game/bots/NavMesh.cpp
 +++ b/src/game/bots/NavMesh.cpp
 @@ -12,6 +12,8 @@
@@ -274,7 +274,7 @@ index a9804cc..d111dd9 100644
  rvNavMesh					navMesh;
  
  /*
-@@ -728,6 +730,7 @@ rvNavMesh::Clear
+@@ -802,6 +804,7 @@ rvNavMesh::Clear
  ================
  */
  void rvNavMesh::Clear( void ) {
@@ -282,7 +282,7 @@ index a9804cc..d111dd9 100644
  	nodes.Clear();
  	links.Clear();
  	nodeHash.Clear();
-@@ -4701,6 +4704,7 @@ bool rvNavMesh::Build( void ) {
+@@ -5093,6 +5096,7 @@ bool rvNavMesh::Build( void ) {
  	rejectSerial = 0;
  
  	BuildLandmarks();
@@ -290,7 +290,7 @@ index a9804cc..d111dd9 100644
  	// BuildLandmarks runs full-map Dijkstra searches that can grow heap to tens
  	// of thousands of entries; reset to a compact runtime working buffer.
  	heap.Clear();
-@@ -7320,3 +7324,4 @@ void rvNavMesh::DebugDraw( const idVec3 &viewOrigin, float radius ) const {
+@@ -7718,3 +7722,4 @@ void rvNavMesh::DebugDraw( const idVec3 &viewOrigin, float radius ) const {
  		}
  	}
  }

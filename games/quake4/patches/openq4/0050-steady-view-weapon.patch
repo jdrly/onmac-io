@@ -1,8 +1,8 @@
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index 9260e1f..7590516 100644
+index a5c7489..1b96a6a 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -15332,6 +15332,11 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis, const idVec
+@@ -15485,6 +15485,11 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis, const idVec
  	int			delta;
  
  	// CalculateRenderView must have been called first
@@ -14,7 +14,7 @@ index 9260e1f..7590516 100644
  	const idVec3 &viewOrigin = ( viewOriginOverride != NULL ) ? *viewOriginOverride : firstPersonViewOrigin;
  	const idMat3 &viewAxis = ( viewAxisOverride != NULL ) ? *viewAxisOverride : firstPersonViewAxis;
  
-@@ -18135,12 +18140,19 @@ same place in front of that eye once late look has turned it.
+@@ -18288,12 +18293,19 @@ same place in front of that eye once late look has turned it.
  ===============
  */
  void idPlayer::ApplyPresentationLookToEyeAttachment( const idVec3 &eyeOrigin, const idMat3 &eyeAxis, idVec3 &origin, idMat3 &axis ) const {
@@ -40,7 +40,7 @@ index 9260e1f..7590516 100644
  	origin = drawnEyeOrigin + ( ( origin - eyeOrigin ) * worldToEye ) * drawnEyeAxis;
  	axis = axis * worldToEye * drawnEyeAxis;
 diff --git a/src/game/Player.h b/src/game/Player.h
-index 58e7e7c..7cdcbba 100644
+index 55fe391..c20c0c9 100644
 --- a/src/game/Player.h
 +++ b/src/game/Player.h
 @@ -743,6 +743,7 @@ public:

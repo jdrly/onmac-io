@@ -1,8 +1,8 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 00708cc..263aa56 100644
+index 0dcbb1b..8bf8f05 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -1103,6 +1103,7 @@ void rvBot::OnSpawn( void ) {
+@@ -1107,6 +1107,7 @@ void rvBot::OnSpawn( void ) {
  		duel.chosenRoute = -1;
  		duel.chosenWeapon = -1;
  		duel.repathOnLand = false;
