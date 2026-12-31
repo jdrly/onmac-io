@@ -54,3 +54,22 @@ index 91d22a59..a93f6bda 100644
  		return &mapDict;
  	}
  	idecl -= numdecls;
+diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
+index 82a8c281..78604d91 100644
+--- a/src/game/MultiplayerGame.cpp
++++ b/src/game/MultiplayerGame.cpp
+@@ -551,7 +551,13 @@ const idDict *MultiplayerResolveMapDecl( const char *mapPath ) {
+ 
+ 	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_MAPDEF, normalizedPath.c_str(), false ) );
+ 	if ( mapDef != NULL ) {
+-		return &mapDef->dict;
++		for ( int type = GAME_SP + 1; type < NUM_GAME_TYPES; type++ ) {
++			if ( MPMapSupportsGameType( &mapDef->dict, type ) ) {
++				return &mapDef->dict;
++			}
++		}
++		const idDict *listed = mpMapHost.DeclForPath( normalizedPath.c_str() );
++		return listed != NULL ? listed : &mapDef->dict;
+ 	}
+ 
+ 	// openQ4: a map with no mapDef of that name (an addon pack's map) is found

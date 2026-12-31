@@ -1579,6 +1579,8 @@ cmd_fixture() {
 run_headless_client() {
   local name="$1" api="$2" expect_ok="$3" cfg_name="$4" timeout_secs="$5" trace_file="${6:-}" keylog_file="${7:-}" extra_env="${8:-}" game_module="${9:-}"
   local save_dir="$Q4M_WORK/smoke-save/$name"
+  local -a module_args=()
+  [[ -z "$game_module" ]] || module_args=(+set com_nextGameModule "$game_module")
   local log_file="$Q4M_LOGS/${name}.log"
   rm -rf "$save_dir"
   mkdir -p "$save_dir" "$Q4M_LOGS"
@@ -1620,7 +1622,7 @@ run_headless_client() {
         +set com_skipIntroVideos 1 \
         +set com_skipLogoVideos 1 \
         +set s_noSound 1 \
-        ${game_module:+"+set" "com_nextGameModule" "$game_module"} \
+        "${module_args[@]}" \
         +exec "$cfg_name"
   ) >"$log_file" 2>&1 || rc=$?
 
@@ -1710,6 +1712,7 @@ cmd_smoke() {
   say "smoke: multiplayer map list"
   run_headless_client smoke-maps metal ok q4m_maps.cfg 120 "" "" "" game_mp
   log="$Q4M_LOGS/smoke-maps.log"
+  grep -qF "Selected game module: logical='game_mp'" "$log" || die "smoke[maps]: the multiplayer game module did not start"
   grep -Eq 'mp/q4m_unflagged .* dm tourney duel( |$)' "$log" \
     || die "smoke[maps]: a map without game type flags is missing from the Duel list"
   grep -Eq 'mp/q4m_flagged .* ctf' "$log" || die "smoke[maps]: missing the flagged CTF map"
@@ -4925,7 +4928,8 @@ q4m_check_map_pk4() {
     }')" || { print -r -- "${reason:-its file list cannot be checked}"; return 1; }
   unzip -tqq "$file" </dev/null >/dev/null 2>&1 || { print -r -- "it failed the archive integrity check"; return 1; }
   mkdir "$scratch" || { print -r -- "it could not be unpacked for checking"; return 1; }
-  unzip -qq -o "$file" -d "$scratch" </dev/null >/dev/null 2>&1 || { print -r -- "it could not be unpacked for checking"; return 1; }
+  unzip -qq -o "$file" -d "$scratch" </dev/null >/dev/null 2>&1 && chmod -R u+rwX "$scratch" \
+    || { print -r -- "it could not be unpacked for checking"; return 1; }
   for f in "$scratch"/**/*(ND.); do
     magic=""
     sysread -s 4 magic <"$f" || [[ ! -s "$f" ]] || { print -r -- "it could not be unpacked for checking"; return 1; }
@@ -4947,7 +4951,7 @@ q4m_retail_pk4_name() { [[ "${(L)1}" == (pak[0-9]*|zpak*|q4cmp_*|game[0-9]*).pk4
 typeset -g Q4M_MAPS_STAGE="" Q4M_MAPS_LOCKED=0
 
 q4m_maps_begin() {
-  local step=$1 dst="$Q4M_HOME/q4base"
+  local step=$1 dst="$Q4M_HOME/q4base" stale
   q4m_client_running && die "Quake 4 is running. Close the game before adding maps."
   [[ ! -L "$Q4M_HOME" && ! -L "$dst" && ( ! -e "$dst" || -d "$dst" ) ]] || die "Cannot add maps to $dst safely."
   [[ -z "$(q4m_busy_now)" ]] || die "Another operation is still running. Wait for it to finish first."
@@ -4955,13 +4959,19 @@ q4m_maps_begin() {
   ( setopt noclobber; print -r -- "$step $$" >"$Q4M_BUSY" ) 2>/dev/null \
     || die "Another operation is still running. Wait for it to finish first."
   Q4M_MAPS_LOCKED=1
-  rm -rf "$dst"/.maps.*(N/)
+  for stale in "$dst"/.maps.*(N/); do
+    chmod -R u+rwX "$stale" 2>/dev/null || true
+    rm -rf "$stale" || die "Could not prepare the maps folder."
+  done
   Q4M_MAPS_STAGE="$(mktemp -d "$dst/.maps.XXXXXXXX")" || die "Could not prepare the maps folder."
   mkdir "$Q4M_MAPS_STAGE/ready" || die "Could not prepare the maps folder."
 }
 
 q4m_maps_end() {
-  [[ -z "$Q4M_MAPS_STAGE" ]] || rm -rf "$Q4M_MAPS_STAGE"
+  if [[ -n "$Q4M_MAPS_STAGE" ]]; then
+    chmod -R u+rwX "$Q4M_MAPS_STAGE" 2>/dev/null || true
+    rm -rf "$Q4M_MAPS_STAGE" || true
+  fi
   (( ! Q4M_MAPS_LOCKED )) || rm -f "$Q4M_BUSY"
   Q4M_MAPS_STAGE="" Q4M_MAPS_LOCKED=0
 }
@@ -4974,9 +4984,10 @@ q4m_maps_check_staged() {
 
 q4m_maps_place() {
   local dst="$Q4M_HOME/q4base" file old backup=""
-  local -a ready=("$Q4M_MAPS_STAGE"/ready/*(N.)) olds=()
+  local -a ready=("$Q4M_MAPS_STAGE"/ready/*(N.))
+  local -aU olds=()
   for file in "${ready[@]}"; do
-    olds+=("$dst"/(#i)${(b)file:t}(ND))
+    olds+=("$dst"/(#i)"${file:t}"(ND))
   done
   for old in "${olds[@]}"; do
     [[ -f "$old" && ! -L "$old" ]] || die "Cannot replace ${old:t} safely."

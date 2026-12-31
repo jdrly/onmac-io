@@ -581,6 +581,8 @@ def pak(rel, extra=(), maps=("maps/mp/test.map",)):
 for i in (1, 2):
     pak(f"pack/map_pack{i}.pk4", [("textures/t.tga", b"\0" * 64)])
 pak("map_one.pk4", [("def/", b"", stat.S_IFDIR | 0o755), ("def/test.def", "mapDef mp/test {}")])
+pak("map (1).pk4")
+pak("read_only.pk4", [("textures/", "", stat.S_IFDIR | 0o755), ("textures/r/", "", stat.S_IFDIR | 0o555), ("textures/r/a.tga", b"x")])
 pak("folder/map_a.pk4")
 pak("folder/Map B.PK4")
 pak("nested/q4base/map_c.pk4")
@@ -603,6 +605,7 @@ bad = {
     "fat": [("textures/c.tga", b"\xca\xfe\xba\xbe\0\0\0\x02")],
     "pe": [("textures/d.tga", b"MZ\x90\0")],
     "shebang": [("textures/e.txt", "#!/bin/sh\n")],
+    "hidden_exec": [("textures/h/", "", stat.S_IFDIR | 0o300), ("textures/h/a.tga", b"\xcf\xfa\xed\xfe")],
     "duplicate": [("maps/mp/TEST.map", "x")],
 }
 for name, extra in bad.items():
@@ -693,9 +696,22 @@ ok "folder import adds only the custom maps" eval '[[ -f "$home/map_a.pk4" && -f
 ok "import-maps finds q4base inside a folder" eval 'q import-maps "$maps/nested" && [[ -f "$home/map_c.pk4" ]]'
 ok "importing the same maps again changes nothing" eval 'has "$(q import-maps "$maps/folder")" "imported 0 map file(s)"'
 
+ok "a pack with read-only folders imports and leaves no stage or lock" eval '
+  q import-maps "$maps/read_only.pk4" && cmp "$maps/read_only.pk4" "$home/read_only.pk4" &&
+  [[ -z "$(ls -Ad "$home"/.maps.* 2>/dev/null)" && ! -e "$store/busy" ]]'
+print -r -- older >"$home/map (1).pk4"
+ok "a replaced map with parentheses in its name is backed up" eval '
+  q import-maps "$maps/map (1).pk4" && cmp "$maps/map (1).pk4" "$home/map (1).pk4" &&
+  [[ "$(cat "$QL_WORK"/q4m/backups/maps-*/"map (1).pk4")" == older ]]'
+rm "$home/map (1).pk4"
+ln -s "$maps/map_one.pk4" "$home/map (1).pk4"
+ok "a symlink with parentheses in its name is never replaced" eval 'has "$(q import-maps "$maps/map (1).pk4")" "Cannot replace" && [[ -L "$home/map (1).pk4" ]]'
+rm "$home/map (1).pk4"
+
 before_home="$(tree_of "$home")"
 for name in "$maps"/bad/*.pk4; do
   out="$(q import-maps "$name")"
+  [[ "${name:t}" != hidden_exec.pk4 ]] || ok "an executable in an unreadable folder is found" has "$out" "contains an executable file"
   ok "import-maps rejects ${name:t}" eval '[[ "$out" == *"${name:t} was rejected:"* && "$(tree_of "$home")" == "$before_home" ]]'
 done
 ln -s "$maps/map_one.pk4" "$maps/bad/linked.pk4"
