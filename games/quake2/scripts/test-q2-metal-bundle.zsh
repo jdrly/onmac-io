@@ -287,6 +287,7 @@ build = work / "build/q2pro"
 base = home / "baseq2"
 shutil.copytree(repo / "assets/q2-hud/pics", base / "pics")
 shutil.copy(base / "pics/ch9.png", base / "pics/ch19.png")
+shutil.copy(base / "pics/ch20.svg", base / "pics/ch1.svg")
 (base / "pics/ch28.svg").write_text('<svg viewBox="0 0 0 0"/>')
 shutil.copy(work / "src/q2pro/src/client/ui/q2pro.menu", base)
 commands = ["cvarlist ch_scale", "map demo1", "wait 15", "set cl_allow_vid_restart 1"]
@@ -297,6 +298,7 @@ def show(width, height):
     sizes.append((width, height))
 for i in range(19, 28):
     commands += [f"crosshair {i}", "ch_scale 1.5", "wait 3", f"imagelist -p *ch{i}*"]
+commands += ["crosshair 1", "ch_scale 1", "wait 5", "imagelist -p *ch1.*"]
 commands += ["echo SIZES", "crosshair 19"]
 for command, size in steps:
     commands.append(command)
@@ -326,6 +328,7 @@ assert 'ch_scale "4"' in start and "Couldn't load pics/ch" not in start + good, 
 assert "Couldn't load pics/ch28.svg: Invalid SVG viewBox" in broken, broken
 for i in range(19, 28):
     assert re.search(rf"PT \* +96 +96 RGB: pics/ch{i}\.svg", start), (i, console)
+assert re.search(r"PT \* +32 +32 RGB: pics/ch1\.svg", start), re.findall(r".*pics/ch1\..*", start)
 drawn = [(int(w), int(h)) for w, h in re.findall(r"PT \* +(\d+) +(\d+) RGB: pics/ch19\.svg", good)]
 assert drawn == sizes, (drawn, sizes)
 assert 'ch_scale "1.35"' in good, good

@@ -348,7 +348,7 @@ index 8e24d54..a66fc16 100644
  {
      const image_t *image = IMG_ForHandle(pic);
 diff --git a/src/refresh/images.c b/src/refresh/images.c
-index 047fa7a..fb4fee1 100644
+index 047fa7a..947aa35 100644
 --- a/src/refresh/images.c
 +++ b/src/refresh/images.c
 @@ -32,6 +32,7 @@ with this program; if not, write to the Free Software Foundation, Inc.,
@@ -359,7 +359,7 @@ index 047fa7a..fb4fee1 100644
  
  #if USE_PNG
  #define PNG_SKIP_SETJMP_CHECK
-@@ -1437,6 +1438,35 @@ static void IMG_ScreenShotPNG_f(void)
+@@ -1437,6 +1438,37 @@ static void IMG_ScreenShotPNG_f(void)
  }
  #endif
  
@@ -376,8 +376,10 @@ index 047fa7a..fb4fee1 100644
 +        return Q_ERR_INVALID_FORMAT;
 +    }
 +
-+    image->width = svg.width;
-+    image->height = svg.height;
++    if (!width) {
++        image->width = svg.width;
++        image->height = svg.height;
++    }
 +    image->upload_width = svg.raster_width;
 +    image->upload_height = svg.raster_height;
 +    image->flags |= IF_VECTOR;
@@ -395,7 +397,7 @@ index 047fa7a..fb4fee1 100644
  /*
  =========================================================
  
-@@ -1467,11 +1497,14 @@ static const struct {
+@@ -1467,11 +1499,14 @@ static const struct {
      { "jpg", IMG_LoadJPG },
  #endif
  #if USE_PNG
@@ -412,7 +414,7 @@ index 047fa7a..fb4fee1 100644
  static imageformat_t    img_search[IM_MAX];
  static int              img_total;
  
-@@ -1656,7 +1689,7 @@ static int try_image_format(imageformat_t fmt, image_t *image, byte **pic)
+@@ -1656,7 +1691,7 @@ static int try_image_format(imageformat_t fmt, image_t *image, byte **pic)
      return ret < 0 ? ret : fmt;
  }
  
@@ -421,7 +423,7 @@ index 047fa7a..fb4fee1 100644
  
  static int try_replace_ext(imageformat_t fmt, image_t *image, byte **pic)
  {
-@@ -1783,7 +1816,7 @@ static bool need_override_image(imagetype_t type, imageformat_t fmt)
+@@ -1783,7 +1818,7 @@ static bool need_override_image(imagetype_t type, imageformat_t fmt)
      return r_texture_overrides->integer & (1 << type);
  }
  
@@ -430,7 +432,7 @@ index 047fa7a..fb4fee1 100644
  
  static void print_error(const char *name, imageflags_t flags, int err)
  {
-@@ -1820,7 +1853,7 @@ static int load_image_data(image_t *image, imageformat_t fmt, bool need_dimensio
+@@ -1820,7 +1855,7 @@ static int load_image_data(image_t *image, imageformat_t fmt, bool need_dimensio
  {
      int ret;
  
@@ -439,7 +441,7 @@ index 047fa7a..fb4fee1 100644
      if (fmt == IM_MAX) {
          // unknown extension, but give it a chance to load anyway
          ret = try_other_formats(IM_MAX, image, pic);
-@@ -2064,6 +2097,41 @@ image_t *IMG_ForHandle(qhandle_t h)
+@@ -2064,6 +2099,41 @@ image_t *IMG_ForHandle(qhandle_t h)
      return &r_images[h];
  }
  
@@ -481,7 +483,7 @@ index 047fa7a..fb4fee1 100644
  /*
  ===============
  R_RegisterImage
-@@ -2241,7 +2309,7 @@ void IMG_Init(void)
+@@ -2241,7 +2311,7 @@ void IMG_Init(void)
  
      Q_assert(!r_numImages);
  
@@ -490,7 +492,7 @@ index 047fa7a..fb4fee1 100644
      r_override_textures = Cvar_Get("r_override_textures", "1", CVAR_FILES);
      r_texture_formats = Cvar_Get("r_texture_formats", R_TEXTURE_FORMATS, 0);
      r_texture_formats->changed = r_texture_formats_changed;
-@@ -2263,7 +2331,7 @@ void IMG_Init(void)
+@@ -2263,7 +2333,7 @@ void IMG_Init(void)
      r_screenshot_compression = Cvar_Get("gl_screenshot_compression", "6", 0);
  #endif
      r_screenshot_template = Cvar_Get("gl_screenshot_template", "quakeXXX", 0);
