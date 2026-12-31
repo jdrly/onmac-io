@@ -2230,6 +2230,7 @@ write_cfg() {
   fi
   zfov=$Q2M_ZOOM_FOV
   (( fov > zfov )) || zfov=$(printf '%.0f' $(( fov * 75.0 / 110.0 )))
+  rm -f "$home/baseq2/quakeonmac.cfg.new"
   {
     print -r -- "// written by scripts/q2-metal.zsh before every start, and executed at every start: not to be edited"
     if (( first )); then
@@ -2324,14 +2325,18 @@ sync_home_hud() {
   local menu="$Q2M_APP_RES/q2pro.menu"
   [[ -f "$menu" ]] || menu="$Q2M_SRC/src/client/ui/q2pro.menu"
   [[ ! -f "$menu" ]] || sync_hud_files "${menu:h}" "$Q2M_HOME/baseq2" q2pro.menu
+  local zoom_cfg="$Q2M_HOME/baseq2/quakeonmac.cfg"
+  if [[ -f "$zoom_cfg" && ! -L "$zoom_cfg" && "$(head -n 1 "$zoom_cfg")" == '// written by scripts/q2-metal.zsh '* ]]; then
+    write_cfg "$Q2M_HOME"
+  fi
 }
 
 prepare_home() {
   mkdir -p "$Q2M_HOME/baseq2" "$Q2M_LOG_DIR"
+  sync_home_hud
   write_cfg "$Q2M_HOME"
   local cfg="$Q2M_HOME/baseq2/config.cfg"
   [[ -e "$cfg" || -L "$cfg" ]] || write_defaults seed
-  sync_home_hud
 }
 
 bundle_defaults() {
