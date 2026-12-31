@@ -563,6 +563,189 @@ ok "import-config after Starter Config clears starter_config_applied" eval '
 ok "FirstStart backend commands invoked zero python3, perl, or shasum" eval '[[ ! -s "$box/forbidden-tools.calls" ]]'
 }
 
+make_map_paks() {
+  python3 - "$1" <<'PY'
+import pathlib, stat, sys, zipfile
+out = pathlib.Path(sys.argv[1])
+for sub in ("pack", "folder", "nested/q4base", "bad"):
+    (out / sub).mkdir(parents=True, exist_ok=True)
+def pak(rel, extra=(), maps=("maps/mp/test.map",)):
+    with zipfile.ZipFile(out / rel, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name in maps:
+            zf.writestr(name, "Version 3\n" + rel)
+        for name, data, *mode in extra:
+            info = zipfile.ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = (mode[0] if mode else stat.S_IFREG | 0o755) << 16
+            zf.writestr(info, data)
+for i in (1, 2):
+    pak(f"pack/map_pack{i}.pk4", [("textures/t.tga", b"\0" * 64)])
+pak("map_one.pk4", [("def/", b"", stat.S_IFDIR | 0o755), ("def/test.def", "mapDef mp/test {}")])
+pak("map (1).pk4")
+pak("read_only.pk4", [("textures/", "", stat.S_IFDIR | 0o755), ("textures/r/", "", stat.S_IFDIR | 0o555), ("textures/r/a.tga", b"x")])
+pak("folder/map_a.pk4")
+pak("folder/Map B.PK4")
+pak("nested/q4base/map_c.pk4")
+for name in ("pak001.pk4", "zpak_english.pk4", "q4cmp_pak001.pk4"):
+    pak(f"folder/{name}")
+pak("folder/textures_only.pk4", [("textures/t.tga", b"x")], ())
+bad = {
+    "symlink": [("maps/mp/link.map", "/etc/passwd", stat.S_IFLNK | 0o777)],
+    "fifo": [("maps/mp/fifo", "", stat.S_IFIFO | 0o644)],
+    "traversal": [("../../evil.cfg", "x")],
+    "absolute": [("/tmp/evil.cfg", "x")],
+    "backslash": [("maps\\..\\evil.cfg", "x")],
+    "drive": [("C:/evil.cfg", "x")],
+    "dylib": [("gamex86.dylib", "x")],
+    "dll": [("bin/GAMEX86.DLL", "x")],
+    "appdir": [("Fun.app/Contents/Info.plist", "x")],
+    "script": [("maps/run.sh", "x")],
+    "elf": [("textures/a.tga", b"\x7fELF\x02\x01")],
+    "macho": [("textures/b.tga", b"\xcf\xfa\xed\xfe\x07\0\0\x01")],
+    "fat": [("textures/c.tga", b"\xca\xfe\xba\xbe\0\0\0\x02")],
+    "pe": [("textures/d.tga", b"MZ\x90\0")],
+    "shebang": [("textures/e.txt", "#!/bin/sh\n")],
+    "hidden_exec": [("textures/h/", "", stat.S_IFDIR | 0o300), ("textures/h/a.tga", b"\xcf\xfa\xed\xfe")],
+    "duplicate": [("maps/mp/TEST.map", "x")],
+}
+for name, extra in bad.items():
+    pak(f"bad/{name}.pk4", extra)
+pak("no_map.pk4", [("textures/t.tga", b"x")], ())
+data = bytearray((out / "map_one.pk4").read_bytes())
+data[45] ^= 0xFF
+(out / "bad/corrupt.pk4").write_bytes(data)
+(out / "bad/truncated.pk4").write_bytes((out / "map_one.pk4").read_bytes()[:-30])
+(out / "bad/not_zip.pk4").write_text("<html>404</html>")
+PY
+}
+
+map_pack() (
+  export PATH="$box/map-curl:$RUNTIME_PATH"
+  zsh -c '
+    script=$1 pack=$2; shift 2
+    source "$script" status >/dev/null
+    Q4M_MAP_PACK=()
+    for f in "$pack"/*.pk4; do
+      Q4M_MAP_PACK+=("${f:t}|$(q4m_file_size "$f")|$(q4m_sha256 "$f")|https://maps.invalid/${f:t}")
+    done
+    "$@"
+  ' map-pack "$here/q4-metal.zsh" "$maps/pack" "$@" 2>&1
+)
+tree_of() { (cd "$1" && find . \( -type f -o -type l \) -exec cksum {} + | LC_ALL=C sort); }
+
+test_maps() {
+local maps="$box/maps" served="$box/served" home="$QL_WORK/q4m/home/q4base" store="$QL_WORK/q4m/data" app="$box/maps.app" out before name
+make_map_paks "$maps"
+mkdir -p "$served" "$box/map-curl" "$box/maps-ps" "$store/depot/q4base" "$home"
+print -r -- retail >"$store/depot/q4base/pak001.pk4"
+cp "$maps/pack/"*.pk4 "$served/"
+cat >"$box/map-curl/curl" <<SH
+#!/bin/sh
+while [ \$# -gt 0 ]; do
+  case "\$1" in -o) out=\$2; shift ;; https://maps.invalid/*) url=\$1 ;; esac
+  shift
+done
+echo "\$url" >>"$box/map-curl.calls"
+cp "$served/\${url##*/}" "\$out" 2>/dev/null || exit 22
+SH
+printf '#!/bin/sh\necho "%s/Contents/MacOS/%s +map q4dm1"\n' "$app" "$EXE" >"$box/maps-ps/ps"
+chmod +x "$box/map-curl/curl" "$box/maps-ps/ps"
+before="$(tree_of "$store")"
+
+ok "every pinned map has a file name, size, SHA-256 and URL" zsh -c '
+  source "$1" status >/dev/null
+  (( $#Q4M_MAP_PACK == 7 )) || exit 1
+  for entry in "${Q4M_MAP_PACK[@]}"; do
+    [[ "$entry" == map_[A-Za-z0-9_]##.pk4\|[1-9][0-9]#\|[0-9a-f](#c64)\|https://?* ]] || exit 1
+  done' pins "$here/q4-metal.zsh"
+
+print -r -- tampered >"$served/map_pack2.pk4"
+out="$(map_pack cmd_install_map_pack)"
+ok "map pack fails closed on a bad checksum" has "$out" "map_pack2.pk4 does not match its expected checksum"
+is "a bad checksum installs no maps and leaves no stage or lock" "$(ls -A "$home"; ls "$store")" "depot"
+cp "$maps/pack/map_pack2.pk4" "$served/"
+python3 - "$served/map_pack2.pk4" <<'PY'
+import sys
+data = bytearray(open(sys.argv[1], "rb").read())
+data[40] ^= 1
+open(sys.argv[1], "wb").write(data)
+PY
+ok "map pack fails closed on a same-size file with a changed byte" eval 'has "$(map_pack cmd_install_map_pack)" "does not match its expected checksum" && [[ -z "$(ls -A "$home")" ]]'
+rm "$served/map_pack2.pk4"
+ok "map pack fails closed when a download fails" eval 'has "$(map_pack cmd_install_map_pack)" "could not be downloaded" && [[ -z "$(ls -A "$home")" ]]'
+cp "$maps/bad/elf.pk4" "$maps/pack/map_pack3.pk4"
+cp "$maps/pack/"*.pk4 "$served/"
+ok "map pack rejects an executable even when the checksum matches" eval 'has "$(map_pack cmd_install_map_pack)" "contains an executable file" && [[ -z "$(ls -A "$home")" ]]'
+rm "$maps/pack/map_pack3.pk4"
+
+print -r -- older >"$home/map_pack1.pk4"
+ok "map pack installs verified maps" map_pack cmd_install_map_pack
+ok "installed maps match the source files" eval 'cmp "$maps/pack/map_pack1.pk4" "$home/map_pack1.pk4" && cmp "$maps/pack/map_pack2.pk4" "$home/map_pack2.pk4"'
+ok "a different map with the same name is backed up" eval '[[ "$(cat "$QL_WORK"/q4m/backups/maps-*/map_pack1.pk4)" == older ]]'
+is "status counts the installed pack" "$(map_pack cmd_source | grep '^map_pack')" $'map_pack_installed=2\nmap_pack_total=2'
+: >"$box/map-curl.calls"
+ok "reinstalling the pack downloads nothing" eval 'has "$(map_pack cmd_install_map_pack)" "already installed" && [[ ! -s "$box/map-curl.calls" ]]'
+snap
+is "status reports the pinned pack as not installed" "$(value map_pack_installed)/$(value map_pack_total)" "0/7"
+
+ok "import-maps imports one .pk4" q import-maps "$maps/map_one.pk4"
+ok "the imported file is identical" cmp "$maps/map_one.pk4" "$home/map_one.pk4"
+out="$(q import-maps "$maps/folder")"
+ok "import-maps imports a folder and names what it skipped" eval 'has "$out" "imported 2 map file(s)" && has "$out" "pak001.pk4" && has "$out" "zpak_english.pk4" && has "$out" "q4cmp_pak001.pk4" && has "$out" "textures_only.pk4"'
+ok "folder import adds only the custom maps" eval '[[ -f "$home/map_a.pk4" && -f "$home/Map B.PK4" && ! -e "$home/pak001.pk4" && ! -e "$home/zpak_english.pk4" && ! -e "$home/textures_only.pk4" ]]'
+ok "import-maps finds q4base inside a folder" eval 'q import-maps "$maps/nested" && [[ -f "$home/map_c.pk4" ]]'
+ok "importing the same maps again changes nothing" eval 'has "$(q import-maps "$maps/folder")" "imported 0 map file(s)"'
+
+ok "a pack with read-only folders imports and leaves no stage or lock" eval '
+  q import-maps "$maps/read_only.pk4" && cmp "$maps/read_only.pk4" "$home/read_only.pk4" &&
+  [[ -z "$(ls -Ad "$home"/.maps.* 2>/dev/null)" && ! -e "$store/busy" ]]'
+print -r -- older >"$home/map (1).pk4"
+ok "a replaced map with parentheses in its name is backed up" eval '
+  q import-maps "$maps/map (1).pk4" && cmp "$maps/map (1).pk4" "$home/map (1).pk4" &&
+  [[ "$(cat "$QL_WORK"/q4m/backups/maps-*/"map (1).pk4")" == older ]]'
+rm "$home/map (1).pk4"
+ln -s "$maps/map_one.pk4" "$home/map (1).pk4"
+ok "a symlink with parentheses in its name is never replaced" eval 'has "$(q import-maps "$maps/map (1).pk4")" "Cannot replace" && [[ -L "$home/map (1).pk4" ]]'
+rm "$home/map (1).pk4"
+
+before_home="$(tree_of "$home")"
+for name in "$maps"/bad/*.pk4; do
+  out="$(q import-maps "$name")"
+  [[ "${name:t}" != hidden_exec.pk4 ]] || ok "an executable in an unreadable folder is found" has "$out" "contains an executable file"
+  ok "import-maps rejects ${name:t}" eval '[[ "$out" == *"${name:t} was rejected:"* && "$(tree_of "$home")" == "$before_home" ]]'
+done
+ln -s "$maps/map_one.pk4" "$maps/bad/linked.pk4"
+ok "import-maps rejects a symlinked file" eval 'has "$(q import-maps "$maps/bad/linked.pk4")" "symlink" && [[ ! -e "$home/linked.pk4" ]]'
+mkdir "$maps/mixed"
+cp "$maps/map_one.pk4" "$maps/mixed/a_good.pk4"; cp "$maps/bad/dll.pk4" "$maps/mixed/z_bad.pk4"
+ok "one bad file in a folder imports nothing" eval 'has "$(q import-maps "$maps/mixed")" "z_bad.pk4 was rejected" && [[ "$(tree_of "$home")" == "$before_home" ]]'
+ok "import-maps refuses a retail pak, a pack without a map, other files and missing paths" eval '
+  has "$(q import-maps "$maps/folder/pak001.pk4")" "is a game file" &&
+  has "$(q import-maps "$maps/no_map.pk4")" "does not contain a Quake 4 map" &&
+  has "$(q import-maps "$here/q4-metal.zsh")" "Choose a .pk4" &&
+  has "$(q import-maps "$maps/missing")" "does not exist" &&
+  ! q import-maps &&
+  [[ "$(tree_of "$home")" == "$before_home" ]]'
+
+ok "map commands refuse while Quake 4 is running" eval '
+  has "$(PATH="$box/maps-ps:$RUNTIME_PATH" Q4M_APP="$app" "$here/q4-metal.zsh" import-maps "$maps/bad/../map_one.pk4" 2>&1)" "Quake 4 is running" &&
+  has "$(PATH="$box/maps-ps:$RUNTIME_PATH" Q4M_APP="$app" "$here/q4-metal.zsh" install-map-pack 2>&1)" "Quake 4 is running"'
+print -r -- "use-depot $$" >"$store/busy"
+ok "map commands refuse during another operation and keep its lock" eval '
+  has "$(q import-maps "$maps/map_one.pk4")" "Another operation" && has "$(q install-map-pack)" "Another operation" && [[ -f "$store/busy" ]]'
+rm "$store/busy"
+mkdir -p "$box/linked-home" "$box/link-target"
+ln -s "$box/link-target" "$box/linked-home/q4base"
+ok "map commands refuse a symlinked maps folder" eval '
+  has "$(Q4M_HOME="$box/linked-home" q import-maps "$maps/map_one.pk4")" "safely" && [[ -z "$(ls -A "$box/link-target")" ]]'
+rm "$home/map_one.pk4"; print -r -- keep >"$box/link-target/file"; ln -s "$box/link-target/file" "$home/map_one.pk4"
+ok "import-maps never replaces a symlink" eval 'has "$(q import-maps "$maps/map_one.pk4")" "Cannot replace" && [[ "$(cat "$box/link-target/file")" == keep ]]'
+
+is "map commands leave the retail store untouched, so si_pure 1 servers see the same paks" "$(tree_of "$store")" "$before"
+ok "map commands leave no stage behind" eval '[[ -z "$(ls -Ad "$home"/.maps.* 2>/dev/null)" ]]'
+ok "map commands invoked zero python3, perl, or shasum" eval '[[ ! -s "$box/forbidden-tools.calls" ]]'
+}
+
 test_release_layout() {
 ok "release_check --dry passes" zsh "$repo/scripts/release/quake4-native.zsh" release_check --dry
 
@@ -959,6 +1142,8 @@ if (( platform_only )); then
   test_launch
   test_collect_logs
 else
+  test_maps
+  rm -rf "$QL_WORK"
   test_prefs
   test_app
   test_depot

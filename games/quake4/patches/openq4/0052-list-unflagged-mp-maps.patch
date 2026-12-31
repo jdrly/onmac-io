@@ -1,0 +1,75 @@
+diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
+index 91d22a59..a93f6bda 100644
+--- a/src/framework/FileSystem.cpp
++++ b/src/framework/FileSystem.cpp
+@@ -1809,6 +1809,7 @@ private:
+ 	int						GetFileChecksum( idFile *file );
+ 	pureStatus_t			GetPackStatus( pack_t *pak );
+ 	addonInfo_t *			ParseAddonDef( const char *buf, const int len );
++	void					InferMapGameTypes( idDict &dict ) const;
+ 	void					FollowAddonDependencies( pack_t *pak );
+ 	modManifestStatus_t		ReadModManifestFromSearchPath( const char *searchPath, const char *modDir, idModInfo &modInfo, idStr *reason = NULL );
+ 	modManifestStatus_t		ReadModManifestFile( const char *manifestPath, idModInfo &modInfo, idStr *reason = NULL );
+@@ -11509,6 +11510,35 @@ int idFileSystemLocal::GetNumMaps() {
+ 	return ret;
+ }
+ 
++void idFileSystemLocal::InferMapGameTypes( idDict &dict ) const {
++	static const char *const gameTypeKeys[] = {
++		"DM", "Team DM", "TeamDM", "Tourney", "CTF", "Arena CTF", "ArenaCTF", "DeadZone"
++	};
++	const char *path = dict.GetString( "path" );
++	if ( idStr::Icmpn( path, "mp/", 3 ) != 0 ) {
++		return;
++	}
++	for ( const char *key : gameTypeKeys ) {
++		if ( dict.FindKey( key ) != NULL ) {
++			return;
++		}
++	}
++	for ( const searchpath_t *list : { searchPaths, addonPaks } ) {
++		for ( const searchpath_t *search = list; search != NULL; search = search->next ) {
++			if ( search->pack == NULL || !search->pack->addon || search->pack->addon_info == NULL ) {
++				continue;
++			}
++			for ( int i = 0; i < search->pack->addon_info->mapDecls.Num(); i++ ) {
++				if ( !idStr::Icmp( search->pack->addon_info->mapDecls[ i ]->GetString( "path" ), path ) ) {
++					return;
++				}
++			}
++		}
++	}
++	dict.SetBool( "DM", true );
++	dict.SetBool( "Tourney", true );
++}
++
+ /*
+ ===============
+ idFileSystemLocal::GetMapDecl
+@@ -11530,6 +11560,7 @@ const idDict * idFileSystemLocal::GetMapDecl( int idecl ) {
+ 		}
+ 		mapDict = mapDef->dict;
+ 		mapDict.Set( "path", mapDef->GetName() );
++		InferMapGameTypes( mapDict );
+ 		return &mapDict;
+ 	}
+ 	idecl -= numdecls;
+diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
+index 82a8c281..78604d91 100644
+--- a/src/game/MultiplayerGame.cpp
++++ b/src/game/MultiplayerGame.cpp
+@@ -551,7 +551,13 @@ const idDict *MultiplayerResolveMapDecl( const char *mapPath ) {
+ 
+ 	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_MAPDEF, normalizedPath.c_str(), false ) );
+ 	if ( mapDef != NULL ) {
+-		return &mapDef->dict;
++		for ( int type = GAME_SP + 1; type < NUM_GAME_TYPES; type++ ) {
++			if ( MPMapSupportsGameType( &mapDef->dict, type ) ) {
++				return &mapDef->dict;
++			}
++		}
++		const idDict *listed = mpMapHost.DeclForPath( normalizedPath.c_str() );
++		return listed != NULL ? listed : &mapDef->dict;
+ 	}
+ 
+ 	// openQ4: a map with no mapDef of that name (an addon pack's map) is found

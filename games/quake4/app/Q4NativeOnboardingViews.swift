@@ -86,7 +86,7 @@ struct Q4NativeOnboardingWindow: View {
   }
 
   private var busy: Bool {
-    model.fetching || model.playing != nil || model.checkingFolder || model.configAction != nil
+    model.fetching || model.playing != nil || model.checkingFolder || model.configAction != nil || model.mapAction != nil
   }
   private var source: String? {
     switch model.readyOn {
@@ -155,6 +155,11 @@ struct Q4NativeOnboardingWindow: View {
         bodyTone: model.problem == nil ? .muted : .danger
       )
       return (stage, .init(primary: model.hasScript ? .busy("Checking…") : .button("Quit") { NSApp.terminate(nil) }))
+    }
+    if let action = model.mapAction {
+      let label = action == .installingPack ? "Downloading maps" : "Importing maps"
+      return (.init(status: .init(indicator: .spinner, label: "Quake 4"), header: .heading(label)),
+              .init(primary: .busy("\(label)…")))
     }
     if model.checkingFolder || model.configAction != nil {
       let label = model.checkingFolder
@@ -358,6 +363,26 @@ struct Q4NativeOnboardingWindow: View {
         .init(id: "data", title: "Quake 4 data",
               kind: .action(labels: .init(idle: "Open Folder"), phase: model.resolvedBasePath == nil ? .disabled : phase) {
           if let path = model.resolvedBasePath { _ = model.revealFolder(URL(fileURLWithPath: path)) }
+        }),
+      ]),
+      .init(id: "maps", title: "Maps", rows: [
+        .init(id: "map-pack", title: "Competitive 1v1 Map Pack",
+              subtitle: "Aerowalk, Galang, L4DM4, Monsoon, Phrantic, Placebo Effect and Torment. 22 MB download.",
+              error: model.mapPackProblem,
+              kind: .action(labels: .init(idle: "Download", busy: "Downloading…", applied: "Installed"),
+                            phase: model.mapAction == .installingPack ? .busy : model.mapPackInstalled ? .applied : phase) {
+          model.installMapPack { ok in
+            if ok { showSavedNotice("Map pack installed") }
+          }
+        }),
+        .init(id: "import-maps", title: "Import custom maps",
+              subtitle: "Choose a .pk4 map file or a folder of maps.",
+              error: model.mapImportProblem,
+              kind: .action(labels: .init(idle: "Choose…", busy: "Importing…"),
+                            phase: model.mapAction == .importing ? .busy : phase) {
+          model.chooseMaps { ok in
+            if ok { showSavedNotice("Maps imported") }
+          }
         }),
       ]),
       .init(id: "engine", title: "Engine", rows: [

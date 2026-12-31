@@ -965,6 +965,16 @@ int main( int argc, char **argv ) {
 	entries.push_back( { "glprogs/bumpyEnvironment.vfp", MakeTextBytes( "!!ARBvp1.0\nEND\n" ) } );
 	entries.push_back( { "glprogs/monochrome.vfp", MakeTextBytes( "!!ARBfp1.0\nEND\n" ) } );
 
+	const std::string mapDefs =
+		"mapDef mp/q4m_unflagged\n{\n\t\"name\" \"Q4M Unflagged\"\n}\n"
+		"mapDef mp/q4m_hidden\n{\n\t\"name\" \"Q4M Hidden\"\n\t\"DM\" \"0\"\n}\n"
+		"mapDef mp/q4m_flagged\n{\n\t\"name\" \"Q4M Flagged\"\n\t\"CTF\" \"1\"\n}\n"
+		"mapDef game/q4m_campaign\n{\n\t\"name\" \"Q4M Campaign\"\n}\n";
+	entries.push_back( { "def/q4m_maps.def", MakeTextBytes( mapDefs ) } );
+	for ( const char *map : { "mp/q4m_unflagged", "mp/q4m_hidden", "mp/q4m_flagged", "game/q4m_campaign" } ) {
+		entries.push_back( { std::string( "maps/" ) + map + ".map", MakeTextBytes( "Version 3\n" ) } );
+	}
+
 	const fs::path fixturePk4 = q4baseDir / "zz_q4mfixture.pk4";
 	if ( !WriteStoredZip( fixturePk4, entries ) ) {
 		return 1;
@@ -980,6 +990,11 @@ int main( int argc, char **argv ) {
 		"testGUI guis/q4m_test.gui\n"
 		"wait 180\n"
 		"quit\n" ) ) {
+		return 1;
+	}
+
+	const fs::path mapsCfgPath = q4baseDir / "q4m_maps.cfg";
+	if ( !WriteTextFile( mapsCfgPath, "mapdb list\nlistMaps\nwait 10\nquit\n" ) ) {
 		return 1;
 	}
 

@@ -32,6 +32,10 @@ q4_script = pathlib.Path(sys.argv[3])
 pin = sys.argv[4]
 
 DECLARED_PATCHES = {
+    "0052-list-unflagged-mp-maps.patch": {
+        "src/framework/FileSystem.cpp",
+        "src/game/MultiplayerGame.cpp",
+    },
     "0051-mvd-seek-weapon.patch": {
         "src/framework/async/MultiViewDemo.cpp",
         "src/game/Game_network.cpp",

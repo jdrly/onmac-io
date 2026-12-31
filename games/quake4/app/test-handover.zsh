@@ -57,6 +57,8 @@ case "\${1:-}" in
     print -r -- "detected_config_count=2"
     print -r -- "imported_config_from=\$imported"
     print -r -- "starter_config_applied=\$starter"
+    print -r -- "map_pack_installed=\$([[ -f "$box/q4m-map-pack" ]] && print 7 || print 0)"
+    print -r -- "map_pack_total=7"
     print -r -- "pref_metal_hud=\$hud"
     print -r -- "pref_fps=\$fps"
     print -r -- "pref_skip_launcher=\$skip"
@@ -108,6 +110,19 @@ case "\${1:-}" in
     rm -f "$box/q4m-starter-cfg"
     print -r -- "\$src" >"$box/q4m-imported-cfg"
     print -r -- "[q4-metal] imported 2 config file(s) from \$src" ;;
+  install-map-pack)
+    if [[ -f "$box/q4m-maps-fail" ]]; then
+      print -r -- "[q4-metal] map_q4aero.pk4 does not match its expected checksum. No maps were changed."
+      exit 1
+    fi
+    : >"$box/q4m-map-pack"
+    print -r -- "[q4-metal] installed 7 Competitive 1v1 Map Pack map(s)" ;;
+  import-maps)
+    if [[ -f "$box/q4m-maps-fail" ]]; then
+      print -r -- "[q4-metal] Quake 4 is running. Close the game before adding maps."
+      exit 1
+    fi
+    print -r -- "[q4-metal] imported 1 map file(s)" ;;
   collect-logs)
     print -r -- "\${Q4M_SCREEN_LIMIT:-}" >"$box/q4m-screen-limit"
     print -r -- "zip" >"$box/q4m-collected.zip"
@@ -116,7 +131,7 @@ esac
 Q4MSCRIPT
 chmod +x "$box/q4m-script"
 q4m_reset() {
-  rm -f "$box/handed" "$box/q4m-ready" "$box/q4m-hud" "$box/q4m-fps" "$box/q4m-skip" "$box/q4m-dbg" "$box/q4m-imported-cfg" "$box/q4m-starter-cfg" "$box/q4m-starter-fails" "$box/q4m-screen-limit" "$box/q4m-collected.zip"
+  rm -f "$box/handed" "$box/q4m-ready" "$box/q4m-hud" "$box/q4m-fps" "$box/q4m-skip" "$box/q4m-dbg" "$box/q4m-imported-cfg" "$box/q4m-starter-cfg" "$box/q4m-starter-fails" "$box/q4m-screen-limit" "$box/q4m-collected.zip" "$box/q4m-map-pack" "$box/q4m-maps-fail"
   rm -rf "$box/q4m-logs" "$box/q4m-depot"
   : >"$box/q4m-calls"
 }
@@ -170,6 +185,16 @@ q4m_reset
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" FIRSTSTART_CONFIG_PATH="$box/q4m-explicit/q4max.cfg" q4m_drive config-import >"$box/out22b" 2>&1 || code=$?
 ok "q4-native config-import: explicit FIRSTSTART_CONFIG_PATH succeeds (exit 0)" test "$code" = 0
 ok "q4-native config-import: import-config called once with explicit file path" eval '[[ "$(grep -c "^import-config $box/q4m-explicit/q4max.cfg$" "$box/q4m-calls")" == 1 ]]'
+
+q4m_reset
+code=0; FIRSTSTART_MAPS_PATH="$box/my maps/map_one.pk4" q4m_drive maps >"$box/out-maps" 2>&1 || code=$?
+ok "q4-native maps: pack install and custom import succeed (exit 0)" test "$code" = 0
+ok "q4-native maps: each map command called once" eval '[[ "$(grep -cx install-map-pack "$box/q4m-calls")" == 1 && "$(grep -cx "import-maps $box/my maps/map_one.pk4" "$box/q4m-calls")" == 1 ]]'
+
+q4m_reset
+: >"$box/q4m-maps-fail"
+code=0; FIRSTSTART_MAPS_FAIL=1 FIRSTSTART_MAPS_PATH="$box/map_one.pk4" q4m_drive maps >"$box/out-maps-fail" 2>&1 || code=$?
+ok "q4-native maps: checksum and running-game failures are shown (exit 0)" test "$code" = 0
 
 q4m_reset
 code=0; APPLAUNCHER_EXECUTABLE="$box/launcher" q4m_drive collect-logs >"$box/out20" 2>&1 || code=$?
