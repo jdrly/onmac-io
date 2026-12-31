@@ -198,6 +198,8 @@ enum FirstStartRender {
       "home_config_present": "no",
       "home_config_dir": homeCfg,
       "starter_config_applied": "0",
+      "map_pack_installed": "0",
+      "map_pack_total": "7",
       "openq4_commit": "a7de5978",
       "bundle_source_dir": "/Applications/Quake 4 Native.app/Contents/Resources/source",
       "pref_metal_hud": "0",
@@ -277,6 +279,8 @@ enum FirstStartRender {
       ("social", .init(model: ready, navigation: .init(activeDrawer: .social))),
       ("offer", .init(model: ready, releases: notes)),
       ("notes", .init(model: ready, navigation: .init(activeDrawer: .patchNotes), releases: notes)),
+      ("maps-installed", .init(model: Q4(status: readyDebug.merging(["map_pack_installed": "7"]) { $1 }),
+                               navigation: .init(activeDrawer: .settings, selectedSettingsTabID: "game"))),
       ("starter", .init(model: Q4(status: readyStarter), navigation: .init(activeDrawer: .settings, selectedSettingsTabID: "config"))),
     ]
     for tab in ["graphics", "config", "game", "updates", "recovery"] {
@@ -582,6 +586,45 @@ enum FirstStartDrive {
       exit(failures == 0 ? 0 : 5)
     }
 
+    if mode == "maps" {
+      var failures = 0
+      func check(_ what: String, _ holds: Bool) {
+        print((holds ? "ok    " : "FAIL  ") + what)
+        if !holds { failures += 1 }
+      }
+      let path = ProcessInfo.processInfo.environment["FIRSTSTART_MAPS_PATH"] ?? ""
+      let expectFailure = ProcessInfo.processInfo.environment["FIRSTSTART_MAPS_FAIL"] == "1"
+      var packOK: Bool?
+      model.installMapPack { packOK = $0 }
+      check("map pack download is in progress", model.mapAction == .installingPack)
+      model.importMaps(from: path) { ok in check("concurrent map import refused", !ok) }
+      model.applyStarterConfig { ok in check("concurrent Starter Config refused", !ok) }
+      _ = wait(15, until: { packOK != nil })
+      if expectFailure {
+        check("a failed download shows the backend reason and releases controls",
+              packOK == false && model.mapAction == nil && !model.mapPackInstalled &&
+                (model.mapPackProblem ?? "").contains("expected checksum") && model.mapImportProblem == nil)
+      } else {
+        check("map pack is installed and controls are released",
+              packOK == true && model.mapAction == nil && model.mapPackInstalled && model.mapPackProblem == nil)
+      }
+      var importOK: Bool?
+      model.importMaps(from: path) { importOK = $0 }
+      check("map import is in progress and clears the earlier error",
+            model.mapAction == .importing && model.mapPackProblem == nil)
+      _ = wait(15, until: { importOK != nil })
+      if expectFailure {
+        check("a failed import shows the backend reason and releases controls",
+              importOK == false && model.mapAction == nil &&
+                (model.mapImportProblem ?? "").contains("Quake 4 is running") && model.mapPackProblem == nil)
+      } else {
+        check("map import succeeds and releases controls",
+              importOK == true && model.mapAction == nil && model.mapImportProblem == nil)
+      }
+      print(failures == 0 ? "q4-native maps: all hold" : "q4-native maps: \(failures) FAILED")
+      exit(failures == 0 ? 0 : 5)
+    }
+
     if mode == "collect-logs" {
       var failures = 0
       func check(_ what: String, _ holds: Bool) {
@@ -620,7 +663,7 @@ enum FirstStartDrive {
       print("not handed over: \(model.problem ?? "nothing happened in 30 s")")
       exit(3)
     }
-    print("q4-native drive mode is watch, launch-options, config-import, collect-logs, skip-launcher, or play")
+    print("q4-native drive mode is watch, launch-options, config-import, maps, collect-logs, skip-launcher, or play")
     exit(64)
   }
 

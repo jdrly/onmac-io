@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -65,6 +66,14 @@ def _stage_retail_q4base(retail_dir: Path, dest_q4base: Path) -> None:
         os.symlink(zpak, dest_q4base / zpak.name)
 
 
+def _stage_custom_map(cli_save: Path) -> None:
+    dest = cli_save / "q4base"
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(dest / "map_e2e_custom.pk4", "w") as pk4:
+        pk4.writestr("def/e2e_custom.def", 'mapDef mp/e2e_custom\n{\n\t"name" "E2E Custom"\n}\n')
+        pk4.writestr("maps/mp/e2e_custom.map", "Version 3\n")
+
+
 def _wait_for_log(log_path: Path, predicate, timeout_secs: float, proc: subprocess.Popen) -> str:
     deadline = time.monotonic() + timeout_secs
     text = ""
@@ -110,6 +119,7 @@ def _run_pure_ded_session(
         cli_save = root / "cli-save"
         cli_save.mkdir(parents=True, exist_ok=True)
         _stage_retail_q4base(retail_dir, cli_base / "q4base")
+        _stage_custom_map(cli_save)
 
         ded_log = root / "ded.log"
         ded_cmd = [
@@ -189,6 +199,7 @@ def _run_pure_ded_session(
                 "waitMsec 2500",
                 "net_clientOpenQ4242",
                 "dir botfiles/characters .bot",
+                "mapdb list",
                 "quit",
             ])
             h.write_cfg(cli_save, "e2e_pure.cfg", cfg_lines)
@@ -313,6 +324,10 @@ def _run_pure_ded_session(
             )
             assert "q4ntum.bot" in cli_log, (
                 f"[{label}] default 0.16.0 q4ntum.bot not visible after pure-compat restore:\n{cli_log[-2000:]}"
+            )
+
+            assert re.search(r"mp/e2e_custom .* duel", cli_log.rsplit("Restoring default baseoq4 packs", 1)[1]), (
+                f"[{label}] custom map from the home q4base is not offered for Duel after the pure session:\n{cli_log[-2000:]}"
             )
 
             _check_no_wire_errors(f"{label} client", cli_log)

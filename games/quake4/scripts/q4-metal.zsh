@@ -11,6 +11,7 @@ else
 fi
 setopt extendedglob
 zmodload -F zsh/stat b:zstat 2>/dev/null || true
+zmodload zsh/system
 
 OPENQ4_URL="https://github.com/themuffinator/openQ4.git"
 OPENQ4_COMMIT="a7de5978281600b10821c805e38d9af1ff769cb9"
@@ -1576,7 +1577,7 @@ cmd_fixture() {
 }
 
 run_headless_client() {
-  local name="$1" api="$2" expect_ok="$3" cfg_name="$4" timeout_secs="$5" trace_file="${6:-}" keylog_file="${7:-}" extra_env="${8:-}"
+  local name="$1" api="$2" expect_ok="$3" cfg_name="$4" timeout_secs="$5" trace_file="${6:-}" keylog_file="${7:-}" extra_env="${8:-}" game_module="${9:-}"
   local save_dir="$Q4M_WORK/smoke-save/$name"
   local log_file="$Q4M_LOGS/${name}.log"
   rm -rf "$save_dir"
@@ -1619,6 +1620,7 @@ run_headless_client() {
         +set com_skipIntroVideos 1 \
         +set com_skipLogoVideos 1 \
         +set s_noSound 1 \
+        ${game_module:+"+set" "com_nextGameModule" "$game_module"} \
         +exec "$cfg_name"
   ) >"$log_file" 2>&1 || rc=$?
 
@@ -1650,7 +1652,7 @@ q4m_check_stats() {
 
 cmd_smoke() {
   [[ -x "$Q4M_BUILD/openQ4-client_${Q4M_ARCH_TAG}" ]] || die "missing build; run scripts/q4-metal.zsh build first"
-  [[ -f "$Q4M_FIXTURE/q4base/autoexec_q4m.cfg" && -f "$Q4M_FIXTURE/q4base/q4m_soak.cfg" && -f "$Q4M_FIXTURE/q4base/zz_q4mfixture.pk4" && -f "$Q4M_FIXTURE/q4base/pak001.pk4" ]] || cmd_fixture
+  [[ -f "$Q4M_FIXTURE/q4base/autoexec_q4m.cfg" && -f "$Q4M_FIXTURE/q4base/q4m_soak.cfg" && -f "$Q4M_FIXTURE/q4base/q4m_maps.cfg" && -f "$Q4M_FIXTURE/q4base/zz_q4mfixture.pk4" && -f "$Q4M_FIXTURE/q4base/pak001.pk4" ]] || cmd_fixture
 
   local trace_file="$Q4M_LOGS/smoke-flip-trace.txt"
   local keylog_file="$Q4M_LOGS/smoke-keylog.txt"
@@ -1704,6 +1706,17 @@ cmd_smoke() {
   grep -qF "Renderer API: metal (module)" "$log" \
     || die "smoke[best]: missing 'Renderer API: metal (module)'"
   say "smoke[best] ok"
+
+  say "smoke: multiplayer map list"
+  run_headless_client smoke-maps metal ok q4m_maps.cfg 120 "" "" "" game_mp
+  log="$Q4M_LOGS/smoke-maps.log"
+  grep -Eq 'mp/q4m_unflagged .* dm tourney duel( |$)' "$log" \
+    || die "smoke[maps]: a map without game type flags is missing from the Duel list"
+  grep -Eq 'mp/q4m_flagged .* ctf' "$log" || die "smoke[maps]: missing the flagged CTF map"
+  if grep -Eq 'mp/q4m_flagged .* duel|(mp/q4m_hidden|game/q4m_campaign) .* duel' "$log"; then
+    die "smoke[maps]: a map with explicit flags or a campaign map was offered for Duel"
+  fi
+  say "smoke[maps] ok (unflagged map offered for Duel, explicit flags kept)"
 
   say "smoke: r_renderApi gl (expect clean fatal)"
   run_headless_client smoke-gl gl fail autoexec_q4m.cfg 120
@@ -4650,19 +4663,24 @@ q4m_translate_cfg_file() {
   mv -f "$dst.new" "$dst"
 }
 
+q4m_new_backup_dir() {
+  local kind=$1 stamp backup
+  local -i suffix=0
+  stamp=$(date +%Y-%m-%d-%H%M%S) || die "could not date $kind backup"
+  backup="$Q4M_WORK/backups/$kind-$stamp"
+  mkdir -p "$Q4M_WORK/backups" || die "could not create $kind backup folder"
+  until mkdir "$backup" 2>/dev/null; do
+    [[ -e "$backup" || -L "$backup" ]] || die "could not create $backup"
+    backup="$Q4M_WORK/backups/$kind-$stamp-$(( ++suffix ))"
+  done
+  print -r -- "$backup"
+}
+
 q4m_backup_config() {
-  local dst="$1"
+  local dst="$1" backup
   local -a existing=("$dst"/*.(#i)cfg(ND-.))
   if (( $#existing )); then
-    local stamp backup
-    local -i suffix=0
-    stamp=$(date +%Y-%m-%d-%H%M%S) || die "could not date config backup"
-    backup="$Q4M_WORK/backups/config-$stamp"
-    mkdir -p "$Q4M_WORK/backups" || die "could not create config backup folder"
-    until mkdir "$backup" 2>/dev/null; do
-      [[ -e "$backup" || -L "$backup" ]] || die "could not create $backup"
-      backup="$Q4M_WORK/backups/config-$stamp-$(( ++suffix ))"
-    done
+    backup="$(q4m_new_backup_dir config)" || exit 1
     cp -RpH "${existing[@]}" "$backup/" || die "could not back up config to $backup"
     say "backed up existing config to $backup"
   fi
@@ -4856,6 +4874,212 @@ cmd_import_config() {
   say "imported $(( $#startup + $#extras )) config file(s) from $src_record"
 }
 
+typeset -ga Q4M_MAP_PACK=(
+  "map_ktonq4dm2_final.pk4|5172241|48ef07030e0c7a6d26f8833ccf7b64dadea9c38f026c9ba8cc1fa6d154dcc44f|https://db.quake4.net/q4base/map_ktonq4dm2_final.pk4"
+  "map_l4dm1_2.pk4|1411178|6a06e08ec230b41510fe0732509879f8cd5cf642966f532fd2a2e29256d81d29|https://db.quake4.net/q4base/map_l4dm1_2.pk4"
+  "map_l4dm2_1.pk4|3810642|286a221e5e11eb49d81c566322dd60659b78eccc62f2dc10a2f7860eaf96834a|https://db.quake4.net/q4base/map_l4dm2_1.pk4"
+  "map_l4dm4.pk4|1767945|fdf5c94d2589f71bb367fb95f478a94c09e356b025fc4ab98dc375583804b65e|https://db.quake4.net/q4base/map_l4dm4.pk4"
+  "map_q4aero.pk4|5891542|d09cdb0c571ccca9a5f61c5569e331e6b63240162329a6baece65863552d9cbf|https://db.quake4.net/q4base/map_q4aero.pk4"
+  "map_swq4dm1_final.pk4|1009332|3117a8fe97c1e4e3612e80744e69af491d398e873d86e1cf3f68500633b9e79c|https://db.quake4.net/q4base/map_swq4dm1_final.pk4"
+  "map_wvwq4dm1.pk4|2888862|5f62457e5452fea86f4bf24042befd47dceb8c31c3b1835d326be5c91cd199b7|https://www.quake4.fr/fichier/stuff/quake4/maps/map_wvwq4dm1.pk4"
+)
+
+q4m_sha256() { openssl dgst -sha256 -r <"$1" 2>/dev/null | cut -d' ' -f1; }
+
+q4m_check_map_pk4() {
+  local file=$1 scratch=$2 listing reason f magic
+  local -x LC_ALL=C
+  [[ -f "$file" && ! -L "$file" ]] || { print -r -- "it is not a regular file"; return 1; }
+  q4m_zip_complete "$file" || { print -r -- "it is not a complete .pk4 archive"; return 1; }
+  listing="$(unzip -Z -T "$file" </dev/null 2>/dev/null)" || { print -r -- "its file list cannot be read"; return 1; }
+  reason="$(print -r -- "$listing" | awk '
+    function fail(msg) { print msg; failed = 1; exit 1 }
+    NR == 2 {
+      if (match($0, /number of entries: [0-9]+/)) expected = substr($0, RSTART + 19, RLENGTH - 19) + 0
+      next
+    }
+    NR < 3 || /^[0-9]+ files?, [0-9]+ bytes uncompressed/ { next }
+    {
+      if (!match($0, /^[A-Za-z?-][^ \t]*[ \t]+[0-9]+\.[0-9]+[ \t]+[A-Za-z0-9_]+[ \t]+[0-9]+[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+[0-9]+\.[0-9]+ /)) fail("its file list has an unexpected format")
+      name = substr($0, RLENGTH + 1)
+      type = substr($0, 1, 1)
+      if (type == "l") fail("it contains a symlink: " name)
+      if (type != "-" && type != "d" && type != "?") fail("it contains a special file: " name)
+      bytes += $4
+      if (bytes > 1073741824) fail("it unpacks to more than 1 GB")
+      if (name == "" || name ~ /[\001-\037\177]/) fail("it contains an unsafe file name")
+      if (name ~ /^\// || name ~ /^[A-Za-z]:/ || index(name, "\\")) fail("it contains an unsafe path: " name)
+      clean = tolower(name)
+      sub(/\/$/, "", clean)
+      n = split(clean, part, "/")
+      for (i = 1; i <= n; i++) {
+        if (part[i] == "" || part[i] == "." || part[i] == "..") fail("it contains an unsafe path: " name)
+        if (part[i] ~ /\.(app|bundle|framework|kext|dylib|so|so\.[0-9.]+|dll|exe|com|bat|cmd|msi|scr|ps1|vbs|sh|bash|zsh|command|tool|pkg|dmg|jar|py|pl|rb|scpt|workflow)$/) fail("it contains an executable file: " name)
+      }
+      if (seen[clean]++) fail("it contains a duplicate file: " name)
+      count++
+    }
+    END {
+      if (failed) exit 1
+      if (count < 1 || count > 20000 || count != expected) { print "its file list is incomplete"; exit 1 }
+    }')" || { print -r -- "${reason:-its file list cannot be checked}"; return 1; }
+  unzip -tqq "$file" </dev/null >/dev/null 2>&1 || { print -r -- "it failed the archive integrity check"; return 1; }
+  mkdir "$scratch" || { print -r -- "it could not be unpacked for checking"; return 1; }
+  unzip -qq -o "$file" -d "$scratch" </dev/null >/dev/null 2>&1 || { print -r -- "it could not be unpacked for checking"; return 1; }
+  for f in "$scratch"/**/*(ND.); do
+    magic=""
+    sysread -s 4 magic <"$f" || [[ ! -s "$f" ]] || { print -r -- "it could not be unpacked for checking"; return 1; }
+    case "$magic" in
+      $'\x7fELF'|MZ*|'#!'*|$'\xca\xfe\xba\xbe'|$'\xca\xfe\xba\xbf'|$'\xfe\xed\xfa\xce'|$'\xfe\xed\xfa\xcf'|$'\xce\xfa\xed\xfe'|$'\xcf\xfa\xed\xfe')
+        print -r -- "it contains an executable file: ${f#$scratch/}"; return 1 ;;
+    esac
+  done
+}
+
+q4m_pk4_has_map() {
+  local names
+  names="$(LC_ALL=C unzip -Z -1 "$1" </dev/null 2>/dev/null)" || return 1
+  LC_ALL=C grep -qiE '^maps/.+\.(map|proc)$' <<<"$names"
+}
+
+q4m_retail_pk4_name() { [[ "${(L)1}" == (pak[0-9]*|zpak*|q4cmp_*|game[0-9]*).pk4 ]]; }
+
+typeset -g Q4M_MAPS_STAGE="" Q4M_MAPS_LOCKED=0
+
+q4m_maps_begin() {
+  local step=$1 dst="$Q4M_HOME/q4base"
+  q4m_client_running && die "Quake 4 is running. Close the game before adding maps."
+  [[ ! -L "$Q4M_HOME" && ! -L "$dst" && ( ! -e "$dst" || -d "$dst" ) ]] || die "Cannot add maps to $dst safely."
+  [[ -z "$(q4m_busy_now)" ]] || die "Another operation is still running. Wait for it to finish first."
+  mkdir -p "$dst" "$Q4M_STORE" || die "Could not create the maps folder."
+  ( setopt noclobber; print -r -- "$step $$" >"$Q4M_BUSY" ) 2>/dev/null \
+    || die "Another operation is still running. Wait for it to finish first."
+  Q4M_MAPS_LOCKED=1
+  rm -rf "$dst"/.maps.*(N/)
+  Q4M_MAPS_STAGE="$(mktemp -d "$dst/.maps.XXXXXXXX")" || die "Could not prepare the maps folder."
+  mkdir "$Q4M_MAPS_STAGE/ready" || die "Could not prepare the maps folder."
+}
+
+q4m_maps_end() {
+  [[ -z "$Q4M_MAPS_STAGE" ]] || rm -rf "$Q4M_MAPS_STAGE"
+  (( ! Q4M_MAPS_LOCKED )) || rm -f "$Q4M_BUSY"
+  Q4M_MAPS_STAGE="" Q4M_MAPS_LOCKED=0
+}
+
+q4m_maps_check_staged() {
+  local file=$1 reason
+  reason="$(q4m_check_map_pk4 "$file" "$Q4M_MAPS_STAGE/scratch")" || die "${file:t} was rejected: $reason."
+  rm -rf "$Q4M_MAPS_STAGE/scratch"
+}
+
+q4m_maps_place() {
+  local dst="$Q4M_HOME/q4base" file old backup=""
+  local -a ready=("$Q4M_MAPS_STAGE"/ready/*(N.)) olds=()
+  for file in "${ready[@]}"; do
+    olds+=("$dst"/(#i)${(b)file:t}(ND))
+  done
+  for old in "${olds[@]}"; do
+    [[ -f "$old" && ! -L "$old" ]] || die "Cannot replace ${old:t} safely."
+  done
+  q4m_client_running && die "Quake 4 is running. Close the game before adding maps."
+  if (( $#olds )); then
+    backup="$(q4m_new_backup_dir maps)" || exit 1
+    mv "${olds[@]}" "$backup/" || die "Could not back up the maps being replaced."
+    say "moved $#olds replaced map file(s) to $backup"
+  fi
+  for file in "${ready[@]}"; do
+    chmod 0644 "$file" && mv -f "$file" "$dst/${file:t}" || die "Could not add ${file:t}."
+  done
+}
+
+q4m_map_pack_count() {
+  local entry; local -a part; local -i n=0
+  for entry in "${Q4M_MAP_PACK[@]}"; do
+    part=("${(@s:|:)entry}")
+    [[ "$(q4m_file_size "$Q4M_HOME/q4base/$part[1]")" != "$part[2]" ]] || n+=1
+  done
+  print "$n"
+}
+
+cmd_install_map_pack() {
+  (( $# == 0 )) || die "usage: q4-metal.zsh install-map-pack"
+  local entry file dst="$Q4M_HOME/q4base"
+  local -a part
+  local -i added=0
+  trap q4m_maps_end EXIT
+  trap 'exit 143' INT TERM HUP
+  q4m_maps_begin map-pack
+  for entry in "${Q4M_MAP_PACK[@]}"; do
+    part=("${(@s:|:)entry}")
+    file="$Q4M_MAPS_STAGE/ready/$part[1]"
+    [[ ! -f "$dst/$part[1]" || -L "$dst/$part[1]" || "$(q4m_sha256 "$dst/$part[1]")" != "$part[3]" ]] || continue
+    say "downloading $part[1]"
+    curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 --connect-timeout 20 --max-time 300 \
+      --max-filesize "$part[2]" -o "$file" "$part[4]" </dev/null 2>/dev/null \
+      || die "$part[1] could not be downloaded. No maps were changed. Check your connection and try again."
+    [[ "$(q4m_file_size "$file")" == "$part[2]" && "$(q4m_sha256 "$file")" == "$part[3]" ]] \
+      || die "$part[1] does not match its expected checksum. No maps were changed."
+    q4m_maps_check_staged "$file"
+    added+=1
+  done
+  q4m_maps_place
+  if (( added )); then
+    say "installed $added Competitive 1v1 Map Pack map(s) into $dst"
+  else
+    say "the Competitive 1v1 Map Pack is already installed"
+  fi
+}
+
+cmd_import_maps() {
+  (( $# == 1 )) && [[ -n "$1" ]] || die "usage: q4-metal.zsh import-maps <file.pk4|folder>"
+  local raw=$1 dst="$Q4M_HOME/q4base" src file single=0
+  local -a sources=() skipped=()
+  local -i added=0 present=0
+  if [[ -d "$raw" ]]; then
+    raw="${raw:A}"
+    sources=("$raw"/*.(#i)pk4(N))
+    (( $#sources )) || sources=("$raw"/(#i)q4base/*.(#i)pk4(N))
+    (( $#sources )) || die "No .pk4 map files were found in $raw."
+  elif [[ -e "$raw" || -L "$raw" ]]; then
+    [[ "${(L)raw:e}" == pk4 ]] || die "Choose a .pk4 map file or a folder of .pk4 maps."
+    sources=("${raw:a}")
+    single=1
+  else
+    die "Map file or folder does not exist: $raw"
+  fi
+  [[ "${sources[1]:h:A}" != "${dst:A}" ]] || die "These maps are already in the Quake 4 maps folder."
+  trap q4m_maps_end EXIT
+  trap 'exit 143' INT TERM HUP
+  q4m_maps_begin import-maps
+  for src in "${sources[@]}"; do
+    if q4m_retail_pk4_name "${src:t}"; then
+      (( ! single )) || die "${src:t} is a game file, not a custom map."
+      skipped+=("${src:t}")
+      continue
+    fi
+    [[ -f "$src" && ! -L "$src" ]] || die "${src:t} was rejected: it is a symlink or not a regular file."
+    [[ "${src:t}" == [A-Za-z0-9][A-Za-z0-9._+\(\)\ -]#.(#i)pk4 ]] \
+      || die "${src:t} was rejected: rename it to use only letters, numbers, spaces, dots, dashes and underscores."
+    file="$Q4M_MAPS_STAGE/ready/${src:t}"
+    q4m_copy_in "$src" "$file" || die "${src:t} could not be copied."
+    q4m_maps_check_staged "$file"
+    if ! q4m_pk4_has_map "$file"; then
+      (( ! single )) || die "${src:t} does not contain a Quake 4 map."
+      skipped+=("${src:t}")
+      rm -f "$file"
+    elif [[ -f "$dst/${src:t}" && ! -L "$dst/${src:t}" ]] && cmp -s "$file" "$dst/${src:t}"; then
+      present+=1
+      rm -f "$file"
+    else
+      added+=1
+    fi
+  done
+  (( added + present )) || die "No custom maps were found in $raw."
+  q4m_maps_place
+  (( ! $#skipped )) || say "skipped $#skipped .pk4 file(s) that are not custom maps: ${(j:, :)skipped}"
+  say "imported $added map file(s) into $dst ($present already there)"
+}
+
 cmd_source() {
   q4m_cleanup_legacy_preset
   local chosen="$(q4m_conf_get source)" folder="$(q4m_conf_get folder)" busy="$(q4m_busy_now)"
@@ -4960,6 +5184,8 @@ cmd_source() {
   print -r -- "detected_config_count=$DETECTED_CONFIG_COUNT"
   print -r -- "imported_config_from=$(q4m_kv_get "$Q4M_CONFIG_CONF" config_source)"
   print -r -- "starter_config_applied=$starter_applied"
+  print -r -- "map_pack_installed=$(q4m_map_pack_count)"
+  print -r -- "map_pack_total=$#Q4M_MAP_PACK"
   print -r -- "pref_metal_hud=$(q4m_pref_get metal_hud)"
   print -r -- "pref_fps=$(q4m_pref_get fps)"
   print -r -- "pref_skip_launcher=$(q4m_pref_get skip_launcher)"
@@ -6942,6 +7168,8 @@ case "$subcmd" in
     cmd_collect_logs "${1:-}" ;;
   apply-defaults) cmd_apply_defaults "$@" ;;
   import-config) cmd_import_config "$@" ;;
+  install-map-pack) cmd_install_map_pack "$@" ;;
+  import-maps)   cmd_import_maps "$@" ;;
   bundle)        cmd_bundle "$@" ;;
   bundle-dry)    cmd_bundle_dry "$@" ;;
   play)          cmd_play "$@" ;;
@@ -6949,7 +7177,7 @@ case "$subcmd" in
   status)        cmd_status "$@" ;;
   logs)          cmd_logs "$@" ;;
   *)
-    print -r -- "usage: scripts/q4-metal.zsh {verify|verify-mac|metal-probe|fetch|deps|gen-gltypes|build|audit|shadercheck|fixture|smoke|soak|soak-long|focus-check|shot|ab|arbscan|source|check|use|prefs|collect-logs|apply-defaults|import-config|bundle|bundle-dry|play|stop|status|logs}" >&2
+    print -r -- "usage: scripts/q4-metal.zsh {verify|verify-mac|metal-probe|fetch|deps|gen-gltypes|build|audit|shadercheck|fixture|smoke|soak|soak-long|focus-check|shot|ab|arbscan|source|check|use|prefs|collect-logs|apply-defaults|import-config|install-map-pack|import-maps|bundle|bundle-dry|play|stop|status|logs}" >&2
     exit 2
     ;;
 esac

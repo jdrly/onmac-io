@@ -367,6 +367,10 @@ final class Q4NativeOnboardingModel: ObservableObject {
   @Published var configProblem: String?
   enum ConfigAction { case importing, applyingStarter }
   @Published private(set) var configAction: ConfigAction?
+  enum MapAction { case installingPack, importing }
+  @Published private(set) var mapAction: MapAction?
+  @Published var mapPackProblem: String?
+  @Published var mapImportProblem: String?
   @Published private(set) var checkingFolder = false
   @Published private(set) var using = false
   @Published private(set) var autoCloned = false
@@ -638,6 +642,10 @@ final class Q4NativeOnboardingModel: ObservableObject {
   var detectedConfigCount: Int { Int(status["detected_config_count"] ?? "") ?? 0 }
   var importedConfigFrom: String? { nonEmpty(status["imported_config_from"]) }
   var starterConfigApplied: Bool { status["starter_config_applied"] == "1" }
+  var mapPackInstalled: Bool {
+    guard let total = Int(status["map_pack_total"] ?? ""), total > 0 else { return false }
+    return status["map_pack_installed"] == String(total)
+  }
 
   func start() {
     guard !preview else { return }
@@ -917,7 +925,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func chooseConfigFile() {
-    guard !preview, configAction == nil, !fetching, playing == nil else { return }
+    guard !preview, configAction == nil, mapAction == nil, !fetching, playing == nil else { return }
     let panel = NSOpenPanel()
     panel.canChooseFiles = true
     panel.canChooseDirectories = true
@@ -945,7 +953,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   private func updateConfig(importing sourcePath: String?, completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
-    guard !preview, configAction == nil, !fetching, playing == nil, let script else {
+    guard !preview, configAction == nil, mapAction == nil, !fetching, playing == nil, let script else {
       completion(false)
       return
     }
@@ -968,15 +976,64 @@ final class Q4NativeOnboardingModel: ObservableObject {
     }
   }
 
+  func installMapPack(completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    updateMaps(importing: nil, completion: completion)
+  }
+
+  func chooseMaps(completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    guard !preview, configAction == nil, mapAction == nil, !fetching, playing == nil else { return }
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.message = "Choose a Quake 4 .pk4 map file or a folder of maps."
+    panel.prompt = "Import"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    updateMaps(importing: url.path, completion: completion)
+  }
+
+  func importMaps(from path: String, completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    updateMaps(importing: path, completion: completion)
+  }
+
+  private func updateMaps(importing path: String?, completion: @escaping @MainActor (Bool) -> Void) {
+    guard !preview, configAction == nil, mapAction == nil, !fetching, playing == nil, let script else {
+      completion(false)
+      return
+    }
+    mapPackProblem = nil
+    mapImportProblem = nil
+    mapAction = path == nil ? .installingPack : .importing
+    let arguments = path.map { ["import-maps", $0] } ?? ["install-map-pack"]
+    let env = ProcessInfo.processInfo.environment
+    Task {
+      let result = await Backend.run(script: script, arguments: arguments, environment: env)
+      let ok = result.code == 0
+      if !ok {
+        let reason = Backend.reason(in: result.output)
+        if path == nil {
+          mapPackProblem = reason ?? "The map pack could not be installed."
+        } else {
+          mapImportProblem = reason ?? "The maps could not be imported."
+        }
+      }
+      let generation = prefsGeneration
+      let values = Backend.values(await Backend.capture(script: script, arguments: ["source"], environment: env))
+      applyStatus(values, generation: generation)
+      mapAction = nil
+      completion(ok)
+    }
+  }
+
   func select(_ source: Source) {
-    guard playing == nil, !fetching else { return }
+    guard playing == nil, !fetching, mapAction == nil else { return }
     choice = source
     problem = nil
     if source == readyOn { looked = nil }
   }
 
   func chooseFolder() {
-    guard playing == nil, !fetching else { return }
+    guard playing == nil, !fetching, mapAction == nil else { return }
     let panel = NSOpenPanel()
     panel.canChooseFiles = true
     panel.canChooseDirectories = true
@@ -1008,7 +1065,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func startSteamDepotGuide() {
-    guard !fetching, configAction == nil, playing == nil else { return }
+    guard !fetching, configAction == nil, mapAction == nil, playing == nil else { return }
     problem = nil
     choice = .depot
     autoCloned = false
@@ -1114,7 +1171,7 @@ final class Q4NativeOnboardingModel: ObservableObject {
   }
 
   func play() {
-    guard playing == nil, !fetching, configAction == nil, canPlaySelected else { return }
+    guard playing == nil, !fetching, configAction == nil, mapAction == nil, canPlaySelected else { return }
     problem = nil
     if playsAtOnce {
       becomeTheGame()
