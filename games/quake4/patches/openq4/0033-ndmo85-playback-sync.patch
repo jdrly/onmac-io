@@ -1,8 +1,8 @@
 diff --git a/src/framework/VideoCapture.cpp b/src/framework/VideoCapture.cpp
-index 89fa20d..42d691f 100644
+index e7cea06..301dfb8 100644
 --- a/src/framework/VideoCapture.cpp
 +++ b/src/framework/VideoCapture.cpp
-@@ -896,13 +896,14 @@ bool VideoCapture_Start( const char *name, int fixedTics ) {
+@@ -897,13 +897,14 @@ bool VideoCapture_Start( const char *name, int fixedTics ) {
  			fps = 30;
  		}
  		const bool divides = fps > 0 && hz % fps == 0;
@@ -20,7 +20,7 @@ index 89fa20d..42d691f 100644
  	}
  	settings.fps = fps;
  	settings.quality = com_videoQuality.GetInteger();
-@@ -1011,6 +1012,10 @@ bool VideoCapture_Active( void ) {
+@@ -1012,6 +1013,10 @@ bool VideoCapture_Active( void ) {
  	return videoCapture.state == VIDEO_CAPTURE_WAITING_FOR_SOUND || videoCapture.state == VIDEO_CAPTURE_RECORDING;
  }
  
@@ -31,7 +31,7 @@ index 89fa20d..42d691f 100644
  int VideoCapture_FixedTicsPerFrame( void ) {
  	return videoCapture.state == VIDEO_CAPTURE_RECORDING && videoCapture.fixed ? videoCapture.fixedTics : 0;
  }
-@@ -1167,6 +1172,7 @@ void VideoCapture_Shutdown( void ) {}
+@@ -1173,6 +1178,7 @@ void VideoCapture_Shutdown( void ) {}
  bool VideoCapture_Start( const char *, int ) { return false; }
  void VideoCapture_Stop( void ) {}
  bool VideoCapture_Active( void ) { return false; }
@@ -52,10 +52,10 @@ index 787db7c..dc387d9 100644
  void	VideoCapture_BeforePresent( void );
  void	VideoCapture_AfterPresent( void );
 diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
-index d0b5523..0df0acf 100644
+index cfa1e54..78bee60 100644
 --- a/src/framework/async/MultiViewDemo.cpp
 +++ b/src/framework/async/MultiViewDemo.cpp
-@@ -4887,10 +4887,10 @@ void idMultiViewDemo::RunPlaybackFrame() {
+@@ -4904,10 +4904,10 @@ void idMultiViewDemo::RunPlaybackFrame() {
  	// openQ4: a fixed-rate video capture records every frame as one exact step
  	// of the match, scaled by demoSpeed, however long the frame took to draw
  	// and encode; on the wall clock a slow frame would skip match time.
@@ -69,7 +69,7 @@ index d0b5523..0df0acf 100644
  		} else {
  			playbackGameTime += elapsed * ( timeDemo || exporting ? 1.0f : GetPlaybackScale() );
  		}
-@@ -4901,7 +4901,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
+@@ -4918,7 +4918,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
  	int processedRecords = 0;
  	while ( state == MVD_PLAYING &&
  		 processedRecords < MVD_MAX_RECORDS_PER_FRAME &&

@@ -581,7 +581,8 @@ static void Q4M_SubmitInteraction( drawInteraction_t *din, uint32_t vbOff, uint3
 	if ( din->diffuseImage == NULL || r_skipDiffuse.GetBool() ) {
 		din->diffuseImage = globalImages->blackImage;
 	}
-	if ( din->specularImage == NULL || r_skipSpecular.GetBool() || din->ambientLight ) {
+	if ( din->specularImage == NULL || r_skipSpecular.GetBool() || din->ambientLight
+			|| ( backEnd.vLight != NULL && backEnd.vLight->noSpecular ) ) {
 		din->specularImage = globalImages->blackImage;
 	}
 	if ( r_skipBump.GetBool() ) {

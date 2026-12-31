@@ -1,8 +1,8 @@
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index bcf5f38..7f2067f 100644
+index 94798c8..45fde4a 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Acima do status;Esquerda;Direita"
  	"#str_600016"	"Sempre mostra armas e tiros disponíveis no multijogador. No modo solo, os dois modos ativos mostram as armas ao trocar."
  	"#str_600017"	"Coloque a barra fixa acima do status ou na lateral."
@@ -54,10 +54,10 @@ index bcf5f38..7f2067f 100644
 +	"#str_600063"	"Falha ao salvar. Tente aplicar de novo."
  }
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index 761e75f..407976c 100644
+index 51370b6..4900434 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Nad stavem;Vlevo;Vpravo"
  	"#str_600016"	"Vždy zobrazí zbraně a počet výstřelů ve hře více hráčů. Ve hře jednoho hráče oba režimy ukážou zbraně při změně."
  	"#str_600017"	"Umístění stálé lišty zbraní nad stavový panel nebo na stranu."
@@ -109,10 +109,10 @@ index 761e75f..407976c 100644
 +	"#str_600063"	"Uložení selhalo. Zkuste to znovu."
  }
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index 0d730cf..5de5cf3 100644
+index 5a61bc8..1ae8dcf 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Above Status;Left Side;Right Side"
  	"#str_600016"	"Always shows weapons and remaining shots in multiplayer. In single player both enabled modes show weapons on switch."
  	"#str_600017"	"Place the persistent multiplayer strip above the status bar or along either side."
@@ -164,10 +164,10 @@ index 0d730cf..5de5cf3 100644
 +	"#str_600063"	"Save failed. Apply again to retry."
  }
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index de03127..cae255d 100644
+index 77eaa51..19af72e 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
-@@ -2772,4 +2772,50 @@
+@@ -2877,4 +2877,50 @@
  	"#str_600015"	"Au-dessus;À gauche;À droite"
  	"#str_600016"	"Toujours affiche les armes et les tirs restants en multijoueur. En solo, les deux modes actifs affichent les armes au changement."
  	"#str_600017"	"Place la barre permanente au-dessus du statut ou sur le côté."
@@ -219,10 +219,10 @@ index de03127..cae255d 100644
 +	"#str_600063"	"Échec de sauvegarde. Réessayez."
  }
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index dba8750..48ad732 100644
+index d12963d..1211b62 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Über Status;Links;Rechts"
  	"#str_600016"	"Immer zeigt Waffen und verbleibende Schüsse im Mehrspieler an. Im Einzelspieler zeigen beide aktiven Modi die Waffen beim Wechsel."
  	"#str_600017"	"Platziert die dauerhafte Waffenleiste über der Statusleiste oder seitlich."
@@ -274,10 +274,10 @@ index dba8750..48ad732 100644
 +	"#str_600063"	"Speichern fehlgeschlagen. Erneut anwenden."
  }
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index a14d95f..2901b45 100644
+index 4a5eedf..1638c14 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Állapot felett;Balra;Jobbra"
  	"#str_600016"	"A Mindig többjátékos módban mutatja a fegyvereket és a lövések számát. Egyjátékos módban mindkét aktív mód váltáskor mutatja a fegyvereket."
  	"#str_600017"	"Az állandó fegyversáv az állapotsáv fölé vagy oldalra kerül."
@@ -329,10 +329,10 @@ index a14d95f..2901b45 100644
 +	"#str_600063"	"Sikertelen mentés. Próbáld újra."
  }
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index 91262e6..f692dc2 100644
+index 89be41f..b75de49 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
-@@ -2772,4 +2772,50 @@
+@@ -2877,4 +2877,50 @@
  	"#str_600015"	"Sopra lo stato;Sinistra;Destra"
  	"#str_600016"	"Sempre mostra armi e colpi rimasti in multigiocatore. In singolo entrambe le modalità attive mostrano le armi al cambio."
  	"#str_600017"	"Colloca la barra fissa sopra lo stato o di lato."
@@ -384,10 +384,10 @@ index 91262e6..f692dc2 100644
 +	"#str_600063"	"Salvataggio non riuscito. Riprova."
  }
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index bcf9eb7..34ec443 100644
+index 9064510..d579a9d 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
-@@ -2822,4 +2822,50 @@
+@@ -2927,4 +2927,50 @@
  	"#str_600015"	"Nad stanem;Z lewej;Z prawej"
  	"#str_600016"	"Zawsze pokazuje broń i liczbę strzałów w grze wieloosobowej. W grze solo oba aktywne tryby pokazują broń przy zmianie."
  	"#str_600017"	"Umieść stały pasek broni nad paskiem stanu lub z boku."
@@ -439,10 +439,10 @@ index bcf9eb7..34ec443 100644
 +	"#str_600063"	"Zapis nie powiódł się. Spróbuj ponownie."
  }
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 9d0bec9..215dd65 100644
+index 5cda4d9..b4415b6 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Над статусом;Слева;Справа"
  	"#str_600016"	"Всегда показывает оружие и остаток выстрелов в сетевой игре. В одиночной игре оба активных режима показывают оружие при смене."
  	"#str_600017"	"Разместить постоянную панель над статусом или сбоку."
@@ -494,10 +494,10 @@ index 9d0bec9..215dd65 100644
 +	"#str_600063"	"Сохранить не удалось. Повторите попытку."
  }
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index e1f1cf7..f829b68 100644
+index df2611b..8391136 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Sobre el estado;Izquierda;Derecha"
  	"#str_600016"	"Siempre muestra armas y disparos restantes en multijugador. En solitario, ambos modos activos muestran las armas al cambiar."
  	"#str_600017"	"Coloca la barra fija sobre el estado o a un lado."
@@ -549,10 +549,10 @@ index e1f1cf7..f829b68 100644
 +	"#str_600063"	"No se pudo guardar. Vuelve a intentarlo."
  }
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index b586891..b6654a5 100644
+index d5ddaf6..9112d35 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Durum üstü;Sol;Sağ"
  	"#str_600016"	"Her zaman çok oyunculu oyunda silahları ve kalan atışları gösterir. Tek oyunculu oyunda iki etkin mod da değişimde gösterir."
  	"#str_600017"	"Sabit çubuğu durum çubuğunun üstüne veya yana yerleştirir."
@@ -604,10 +604,10 @@ index b586891..b6654a5 100644
 +	"#str_600063"	"Kaydedilemedi. Tekrar dene."
  }
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index c34b765..f8cc154 100644
+index 50c9ee5..9122c8b 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-@@ -2758,4 +2758,50 @@
+@@ -2863,4 +2863,50 @@
  	"#str_600015"	"Над станом;Ліворуч;Праворуч"
  	"#str_600016"	"Завжди показує зброю й решту пострілів у мережевій грі. В одиночній грі обидва активні режими показують зброю при зміні."
  	"#str_600017"	"Розміщення постійної панелі над станом або збоку."
@@ -659,7 +659,7 @@ index c34b765..f8cc154 100644
 +	"#str_600063"	"Не вдалося зберегти. Спробуйте ще раз."
  }
 diff --git a/src/framework/Session.cpp b/src/framework/Session.cpp
-index 4ffcb8c..f8935b8 100644
+index 592c30a..73b870e 100644
 --- a/src/framework/Session.cpp
 +++ b/src/framework/Session.cpp
 @@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
@@ -670,7 +670,7 @@ index 4ffcb8c..f8935b8 100644
  #include "NativeInputPublications.h"
  #include "ArenaCampaign.h"
  #include "async/RetailNetDemo.h"
-@@ -4779,6 +4780,9 @@ level resources once the outermost teardown completes.
+@@ -4823,6 +4824,9 @@ level resources once the outermost teardown completes.
  ===============
  */
  void idSessionLocal::StopInternal( bool preserveWipe, bool forShutdown ) {
@@ -680,7 +680,7 @@ index 4ffcb8c..f8935b8 100644
  	const bool outermostStop = stopDepth == 0;
  	if ( outermostStop ) {
  		preserveWipeDuringStop = preserveWipe;
-@@ -5628,6 +5632,24 @@ static void Session_RetainedGui_f( const idCmdArgs &args ) {
+@@ -5672,6 +5676,24 @@ static void Session_RetainedGui_f( const idCmdArgs &args ) {
  	} else if ( sessLocal.RetainedMultiplayerCovers() ) {
  		gui = sessLocal.guiRetainedMultiplayer;
  	}
@@ -705,7 +705,7 @@ index 4ffcb8c..f8935b8 100644
  	// The right stick held at x,y for the given milliseconds: the session turns
  	// Player Setup's preview here, and the view scrolls its detail area below.
  	if ( args.Argc() == 5 && !idStr::Cmp( args.Argv( 1 ), "stick" ) ) {
-@@ -10577,6 +10599,12 @@ bool idSessionLocal::IsGUIActive() const {
+@@ -10707,6 +10729,12 @@ bool Session_IsLoadingOrInitScreen( void ) {
  
  bool idSessionLocal::ProcessEvent( const sysEvent_t *event ) {
      if (!NativeInput_SessionCurrent()) return false;
@@ -718,10 +718,10 @@ index 4ffcb8c..f8935b8 100644
  	if ( event->evType == SE_RETAINED_UI ) return RetainedUI_ProcessEvent( event );
  	// openQ4 (PAD-05): the on-screen keyboard over the console takes the
  	// controller, Menu included, and the pointer over its panel first
-@@ -11267,6 +11295,16 @@ void idSessionLocal::Draw() {
- 			renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
- 		}
- 		guiTest->Redraw( presentationTime );
+@@ -11402,6 +11430,16 @@ void idSessionLocal::Draw() {
+ 	} else if ( playingLogo ) {
+ 		// The menu fade starts on the first frame after the last logo.
+ 		DrawStartupLogo();
 +#ifndef ID_DEDICATED
 +	} else if (HudEditor::Active(guiActive)) {
 +		bool focused=true;
@@ -736,7 +736,7 @@ index 4ffcb8c..f8935b8 100644
  		// A screen that took input this frame presents at the pointer.
  		CarryMenuPointer();
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index 247b6a8..d129f90 100644
+index 9270862..07fa6c4 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
 @@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
@@ -747,17 +747,17 @@ index 247b6a8..d129f90 100644
  #include "UserStorage.h"
  #include "VRConfigProfile.h"
  #include "SessionPresetCheck.h"
-@@ -2482,6 +2483,9 @@ idSessionLocal::SetGUI
- =================
+@@ -2486,6 +2487,9 @@ idSessionLocal::SetGUI
  */
  void idSessionLocal::SetGUI( idUserInterface *gui, HandleGuiCommand_t handle ) {
+ 	if ( gui != guiMainMenu ) StopStartupLogo();
 +#ifndef ID_DEDICATED
 +	HudEditor::Close();
 +#endif
  	if ( RetainedUI_IsOpen() ) RetainedUI_Close();
  	if ( gui != NULL ) {
  		// A GUI opened over a game start ends its start-up view: it shows.
-@@ -6529,6 +6533,12 @@ void idSessionLocal::GuiFrameEvents() {
+@@ -6596,6 +6600,12 @@ void idSessionLocal::GuiFrameEvents() {
  	} else {
  		usercmdGen->InhibitUsercmd( INHIBIT_SESSION, false );
  	}
@@ -770,7 +770,7 @@ index 247b6a8..d129f90 100644
  	if ( RetainedUI_IsOpen() ) {
  		RetainedUI_FrameInput();
  		ClearMenuControllerRepeatState();
-@@ -8717,6 +8727,11 @@ void idSessionLocal::ShowSaveRestoreFailure( const char *saveName ) {
+@@ -8793,6 +8803,11 @@ void idSessionLocal::ShowSaveRestoreFailure( const char *saveName ) {
  
  void idSessionLocal::HandleRetainedSessionRequest( idUserInterface *gui, const char *request ) {
  #ifndef ID_DEDICATED
@@ -783,10 +783,10 @@ index 247b6a8..d129f90 100644
  	if ( request != NULL && gui != NULL && gui == guiOnScreenKeyboard ) {
  		HandleOnScreenKeyboardRequest( request, gui->State().GetInt( "osk.pick", "-1" ) );
 diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
-index 218cb91..c110f82 100644
+index 31850fa..3bbcbe1 100644
 --- a/src/game/Game_local.cpp
 +++ b/src/game/Game_local.cpp
-@@ -6313,7 +6313,9 @@ bool idGameLocal::Draw( int clientNum, bool menuPaused ) {
+@@ -6333,7 +6333,9 @@ bool idGameLocal::Draw( int clientNum, bool menuPaused ) {
  
  	if ( isMultiplayer ) {
  		G_UpdateClassicLights();
@@ -798,10 +798,10 @@ index 218cb91..c110f82 100644
  			CheckAutoExecAfterMapLoad();
  		}
 diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
-index 07f13df..09fe4ca 100644
+index 5579da4..f799493 100644
 --- a/src/game/MultiplayerGame.cpp
 +++ b/src/game/MultiplayerGame.cpp
-@@ -24610,7 +24610,7 @@ idMultiplayerGame::Draw
+@@ -24860,7 +24860,7 @@ idMultiplayerGame::Draw
  server demo: clientNum == MAX_CLIENTS
  ================
  */
@@ -810,7 +810,7 @@ index 07f13df..09fe4ca 100644
  	idPlayer *player, *viewPlayer;
  	idUserInterface *hud = NULL;
  
-@@ -24649,8 +24649,13 @@ bool idMultiplayerGame::Draw( int clientNum ) {
+@@ -24899,8 +24899,13 @@ bool idMultiplayerGame::Draw( int clientNum ) {
  	if ( !hud ) {
  		hud = player->hud;
  	}
@@ -825,7 +825,7 @@ index 07f13df..09fe4ca 100644
  	// allow force scoreboard to overwrite a fullscreen menu
  	if ( currentMenu ) { 
 diff --git a/src/game/MultiplayerGame.h b/src/game/MultiplayerGame.h
-index 848efdd..b9e98df 100644
+index 2bfcdad..85d336e 100644
 --- a/src/game/MultiplayerGame.h
 +++ b/src/game/MultiplayerGame.h
 @@ -530,7 +530,8 @@ public:
@@ -838,7 +838,7 @@ index 848efdd..b9e98df 100644
  	
  
  	// updates a player vote
-@@ -1751,6 +1752,7 @@ private:
+@@ -1752,6 +1753,7 @@ private:
  	bool			joinScreenPending;
  	// The session's retained card covers mainGui; the header texts last
  	// published to it, and the revision that tells the session they changed.
@@ -847,10 +847,10 @@ index 848efdd..b9e98df 100644
  	bool			retainedMenuWelcome;
  	bool			retainedMenuDirty;
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index a5fa685..4fef8b4 100644
+index 5cdd780..2e3b2df 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -4834,9 +4834,10 @@ void idPlayer::CacheHudInventory( idUserInterface *target ) {
+@@ -4982,9 +4982,10 @@ void idPlayer::CacheHudInventory( idUserInterface *target ) {
  }
  
  void idPlayer::UpdateHudInventory( idUserInterface *target, bool live ) {
@@ -864,7 +864,7 @@ index a5fa685..4fef8b4 100644
  	if ( layout != 1 && layout != 3 ) {
  		if ( target->GetStateBool( "oq4_inv_valid" ) ) {
  			target->SetStateBool( "oq4_inv_valid", false );
-@@ -5647,7 +5648,7 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
+@@ -5846,7 +5847,7 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
  		}
  	}		
  
@@ -1386,7 +1386,7 @@ index 002477f..09b97be 100644
  		using namespace openq4::ui;
  		HudAmmoReadout current;
 diff --git a/src/ui/RetainedUI.cpp b/src/ui/RetainedUI.cpp
-index fddf9a2..5bbe4f4 100644
+index 0b5d4ce..61a3c16 100644
 --- a/src/ui/RetainedUI.cpp
 +++ b/src/ui/RetainedUI.cpp
 @@ -1,5 +1,6 @@
@@ -1409,18 +1409,18 @@ index fddf9a2..5bbe4f4 100644
  		if (!cvar) return false;
  		if (type == 2) { value = std::string(cvar->GetString()); return true; }
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index 2227586..c9b5dd8 100644
+index e656c32..a07353e 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -280,7 +280,7 @@ bool SessionMenuCommand(const std::string& command) {
-         "joinConnect","joinSearch","joinSearchClear","joinSortNext",
+@@ -282,7 +282,7 @@ bool SessionMenuCommand(const std::string& command) {
+         "joinConnect","joinSearch","joinSearchClear","joinSortNext","joinSortReverse","joinCopyIp",
          "mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction",
          "mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction","mpVoteYes","mpVoteNo","mpCallVote",
 -        "mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","mpSettingsPreferences","weaponOrderOpen","weaponOrderPick",
 +        "hudEditor","mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","mpSettingsPreferences","weaponOrderOpen","weaponOrderPick",
  		"weaponOrderReset","mpMatch","mpMatchSelect","mpSummaryChat",
          "mpAdminPass","mpAdminSelect","mpAdminKick","mpAdminBan","mpAdminSwitch","mpAdminBans","mpAdminBanPick","mpAdminUnban",
-         "mpAdminApply","mpAdminConsole","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy",
+         "mpAdminApply","mpAdminConsole","mpAdminNextMap","mpQueueMap","mpQueueClear","mpSummaryPick","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy",
 diff --git a/src/ui/retained/HudPlacement.h b/src/ui/retained/HudPlacement.h
 new file mode 100644
 index 0000000..76e7774
@@ -1519,10 +1519,10 @@ index 0000000..76e7774
 +};
 +}
 diff --git a/src/ui/retained/Runtime.cpp b/src/ui/retained/Runtime.cpp
-index b2797df..cb580d9 100644
+index 78c2586..f29cfbb 100644
 --- a/src/ui/retained/Runtime.cpp
 +++ b/src/ui/retained/Runtime.cpp
-@@ -2598,7 +2598,7 @@ struct Runtime::Impl {
+@@ -2766,7 +2766,7 @@ struct Runtime::Impl {
  		if (!AppendCanonical(*document,model.root,elements)) { document->Close(); return nullptr; }
  		return document;
  	}
@@ -1531,7 +1531,7 @@ index b2797df..cb580d9 100644
  		auto& templates = services->inlineProperties;
  		static const Rml::String nodeTag = "q4-node", vectorTag = "q4-vector";
  		static const Value one = [] { Value value; value.type = ValueType::Number; value.data[0] = 1; return value; }();
-@@ -2610,7 +2610,10 @@ struct Runtime::Impl {
+@@ -2778,7 +2778,10 @@ struct Runtime::Impl {
  		// Canonical opacity isolates the complete node subtree. RmlUi's ordinary
  		// opacity is an inherited primitive tint; its filter supplies the needed
  		// stacking/render boundary without changing the editable source format.
@@ -1543,7 +1543,7 @@ index b2797df..cb580d9 100644
  		// Button parts (focus rail, marker, label) use the button's local box even
  		// when the button itself participates in normal document flow.
  		if (node.control) templates.Declare(properties,"position",relative);
-@@ -2634,7 +2637,7 @@ struct Runtime::Impl {
+@@ -2802,7 +2805,7 @@ struct Runtime::Impl {
  		for (const auto& [id,property] : properties.GetProperties()) element->SetProperty(id,property);
  		auto* appended = parent.AppendChild(std::move(element));
  		elements.emplace(node.id,appended);
@@ -1552,7 +1552,7 @@ index b2797df..cb580d9 100644
  		return true;
  	}
  	bool initialized = false;
-@@ -3878,6 +3881,14 @@ struct Runtime::Impl {
+@@ -4046,6 +4049,14 @@ struct Runtime::Impl {
  			// their ordinary style/layout update and filter preparation; widgets
  			// in a closed dialog are not shown, as frame replay also finds.
  			auto* opacityElement=opacity ? (input.element ? input.element : CanonicalElement(key.first)) : nullptr;
@@ -1627,10 +1627,10 @@ index f823a52..279267e 100644
  		runtime.Frame(view,54);
  		Check(pushes == runtime.Statistics().layerPushes && composites == runtime.Statistics().layerComposites,
 diff --git a/tools/tests/native/UiRetainedScreensTest.cpp b/tools/tests/native/UiRetainedScreensTest.cpp
-index 81178d5..3309ba2 100644
+index b1805f6..dd5d730 100644
 --- a/tools/tests/native/UiRetainedScreensTest.cpp
 +++ b/tools/tests/native/UiRetainedScreensTest.cpp
-@@ -302,7 +302,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
+@@ -304,7 +304,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
  	"storageBrowseScreenshots","storageBrowseVideos","storageClearCache","storageOpenScreenshots","storageOpenVideos","storageOpenSaves","storageOpenDemos","storageOpenConfig","storageOpenLogs","storageOpenCrashes","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
  	"oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel","oskComplete","oskOlder","oskNewer","oskPageUp","oskPageDown","controlsClear","controlsBack","controlsTouchLayout","settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults","joinConnect","joinSearch","joinSearchClear","joinSortNext",
  	"mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction","mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction",
@@ -1638,7 +1638,7 @@ index 81178d5..3309ba2 100644
 +	"mpVoteYes","mpVoteNo","mpCallVote","hudEditor","mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","mpSettingsPreferences","weaponOrderOpen","weaponOrderPick",
  		"weaponOrderReset","mpMatch","mpMatchSelect",
  	"mpSummaryChat","mpAdminPass","mpAdminSelect","mpAdminKick","mpAdminBan","mpAdminSwitch","mpAdminBans","mpAdminBanPick","mpAdminUnban",
- 	"mpAdminApply","mpAdminConsole","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy"};
+ 	"mpAdminApply","mpAdminConsole","mpAdminNextMap","mpQueueMap","mpQueueClear","mpSummaryPick","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy"};
 diff --git a/tools/ui/build_remastered_hud.py b/tools/ui/build_remastered_hud.py
 index 66fca5a..578141e 100644
 --- a/tools/ui/build_remastered_hud.py
@@ -1801,10 +1801,10 @@ index 3a97b6c..39f61ae 100644
  
  def weapon_strip(doc: HudDocument, *, strogg: bool = False, awakening: bool = False, y: float = 350.0) -> dict:
 diff --git a/tools/ui/remastered_hud_mp.py b/tools/ui/remastered_hud_mp.py
-index 799d948..61b2288 100644
+index 8ca6841..3dc581f 100644
 --- a/tools/ui/remastered_hud_mp.py
 +++ b/tools/ui/remastered_hud_mp.py
-@@ -2199,7 +2199,8 @@ def mp_document() -> dict:
+@@ -2233,7 +2233,8 @@ def mp_document() -> dict:
      doc = HudDocument("openq4.hud.remastered.mp")
      layout_state(doc)
      doc.number("gametype", 1)
@@ -1814,7 +1814,7 @@ index 799d948..61b2288 100644
      stand = standing(doc)
      teams = team_panels(doc)
      clock = timer(doc)
-@@ -2240,11 +2241,11 @@ def mp_document() -> dict:
+@@ -2274,11 +2275,11 @@ def mp_document() -> dict:
          return node
      root = gameplay_root(doc, "mp-root", [
          chrome("tags-shot", [beyond_minimal(doc, "tags-full", [tags])]),
@@ -1831,10 +1831,10 @@ index 799d948..61b2288 100644
          anchor(doc, "cc", [chrome("cc-shot", [beyond_minimal(doc, "cc-full", [aim]), ammo])]),
          anchor(doc, "cl", [chrome("cl-shot", [ballot])]),
 diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
-index 1bda839..48fa764 100644
+index 487bac0..e92c74f 100644
 --- a/tools/ui/retained_game.py
 +++ b/tools/ui/retained_game.py
-@@ -80,6 +80,7 @@ SECTIONS = (
+@@ -81,6 +81,7 @@ SECTIONS = (
          toggle("game_damagedirection", "#str_231271", "ui_hudDamageDirection"),
          toggle("game_pickups", "#str_231272", "ui_hudPickups"),
          choice("game_weaponstrip", "#str_600012", "weaponStripMode", "#str_600013", (0, 1, 2)),
@@ -1842,7 +1842,7 @@ index 1bda839..48fa764 100644
          choice("game_stripposition", "#str_600014", "ui_hudWeaponStripPosition", "#str_600015", (0, 1, 2)),
      )),
      ("crosshair", "#str_231543", (
-@@ -234,6 +235,9 @@ def crosshair_row(doc: Document, ident: str, label: str, verb: str, value_x: flo
+@@ -235,6 +236,9 @@ def crosshair_row(doc: Document, ident: str, label: str, verb: str, value_x: flo
  def game_row(doc: Document, row: tuple, value_x: float) -> dict:
      """One of SECTIONS' rows as a setting row."""
      kind, ident, label, binding, extra = row
@@ -1853,7 +1853,7 @@ index 1bda839..48fa764 100644
          key, count, enabled = extra
          state = {"gameGunPosition": "game.gunPosition", "gameCorpseTime": "game.corpseTime", "gameLanguage": "game.language"}[binding]
 diff --git a/tools/ui/retained_mp_preferences.py b/tools/ui/retained_mp_preferences.py
-index 51b6270..b0e6256 100644
+index e5f464f..eabc3d1 100644
 --- a/tools/ui/retained_mp_preferences.py
 +++ b/tools/ui/retained_mp_preferences.py
 @@ -109,6 +109,7 @@ SECTIONS = (
@@ -1884,10 +1884,10 @@ index 51b6270..b0e6256 100644
          doc.session("weaponOrderOpen", "weaponOrderOpen")
          doc.events["weaponOrderShow"] = [{"op": "action", "action": "weaponOrderOpen"}, {"op": "call", "event": "weaponOrderModalShow"}]
 diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
-index 62a27db..8f32da7 100644
+index 795b296..65e6750 100644
 --- a/tools/ui/retained_tooltips.py
 +++ b/tools/ui/retained_tooltips.py
-@@ -85,6 +85,8 @@ TOOLTIPS = {
+@@ -86,6 +86,8 @@ TOOLTIPS = {
      "game_damagedirection": "#str_233027",
      "game_pickups": "#str_233028",
      "game_weaponstrip": "#str_600016",

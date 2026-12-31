@@ -1,6 +1,6 @@
 # Quake 4 Native for macOS
 
-Play [Quake 4](https://store.steampowered.com/app/2210/) natively on Apple Silicon Macs running `macOS 15.0+` with pinned [openQ4](https://github.com/themuffinator/openQ4) (`846507f8`), the direct Metal 3 renderer [`q4mtl`](../q4mtl/README.md) with MetalFX upscaling, and a unified SwiftUI launcher. Zero OpenGL, `glmt`, Vulkan, MoltenVK, ANGLE, Wine, or Rosetta.
+Play [Quake 4](https://store.steampowered.com/app/2210/) natively on Apple Silicon Macs running `macOS 15.0+` with pinned [openQ4](https://github.com/themuffinator/openQ4) (`a7de5978`), the direct Metal 3 renderer [`q4mtl`](../q4mtl/README.md) with MetalFX upscaling, and a unified SwiftUI launcher. Zero OpenGL, `glmt`, Vulkan, MoltenVK, ANGLE, Wine, or Rosetta.
 
 ![Quake 4](../docs/design-assets/q4-steam-library-hero.jpg)
 

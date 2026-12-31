@@ -1,6 +1,6 @@
 # q4mtl
 
-Native Apple Silicon Metal 3 renderer overlay (`renderer-mtl_<arch>`) for pinned [openQ4](https://github.com/themuffinator/openQ4) (`846507f844ec6df2b13b8b62cc8a5c8091fc2e57`), synced into `src/renderer/Metal/` by `scripts/q4-metal.zsh fetch` and paired with a recording and validating null backend for Linux and macOS CI.
+Native Apple Silicon Metal 3 renderer overlay (`renderer-mtl_<arch>`) for pinned [openQ4](https://github.com/themuffinator/openQ4) (`a7de5978281600b10821c805e38d9af1ff769cb9`), synced into `src/renderer/Metal/` by `scripts/q4-metal.zsh fetch` and paired with a recording and validating null backend for Linux and macOS CI.
 
 ## Architecture
 
@@ -9,7 +9,7 @@ Native Apple Silicon Metal 3 renderer overlay (`renderer-mtl_<arch>`) for pinned
 - **Uncapped command queue:** uses `[dev newCommandQueue]` only (never `newCommandQueueWithMaxCommandBufferCount`).
 - **Reuse tiers:**
   - **Tier A (upstream untouched):** shared `openQ4` renderer front end under `src/renderer/`.
-  - **Tier B (minimal patches):** `patches/openq4/0001..0006` (`RenderModuleAPI.h` v43, `RendererBackendHooks.h`, Metal SDL3 surface, GL-free Meson build).
+  - **Tier B (minimal patches):** `patches/openq4/0001..0006` (`RenderModuleAPI.h` v45, `RendererBackendHooks.h`, Metal SDL3 surface, GL-free Meson build).
   - **Tier C (this overlay):** `q4mtl/` synced into `work/q4m/src/src/renderer/Metal/`.
 - **Record, schedule, then encode:** draws, state transitions, copies, and hoisted uploads record into 64-byte `q4m_cmd_t` records (`q4m_cmdlist.cpp`), pass through dependency-preserving off-screen pass hoisting and attachment liveness planning (`q4m_sched.h`, `q4m_encode.mm`), and execute with per-slot dynamic/upload rings, Private static GPU buffers, in-place Apple Silicon tile gamma, 2x/4x MSAA, and MetalFX spatial upscaling (`q4m_post.mm`).
 - **License:** GPL-3.0-or-later (matches upstream `openQ4`).
@@ -17,7 +17,7 @@ Native Apple Silicon Metal 3 renderer overlay (`renderer-mtl_<arch>`) for pinned
 ## Files
 
 - `q4m_abi.h`, `q4m_backend.{h,cpp}`, `q4m_metal.h`: C ABI and backend dispatch shared between the null and Metal backends.
-- `q4m_module.cpp`, `q4m_hooks.cpp`, `q4m_frontend_glue.cpp`, `q4m_glimp.cpp`, `q4m_glcompat.cpp`, `compat/q4m_gltypes.h`: `RenderModuleAPI` v43 entry points, backend hooks, window/surface lifecycle, and GL-free compatibility shims.
+- `q4m_module.cpp`, `q4m_hooks.cpp`, `q4m_frontend_glue.cpp`, `q4m_glimp.cpp`, `q4m_glcompat.cpp`, `compat/q4m_gltypes.h`: `RenderModuleAPI` v45 entry points, backend hooks, window/surface lifecycle, and GL-free compatibility shims.
 - `q4m_cmd.h`, `q4m_cmdlist.cpp`, `q4m_state.{h,cpp}`, `q4m_image.cpp`, `q4m_interaction.cpp`, `q4m_sched.h`: 64-byte command recorder, 3D depth/shadow/interaction/ambient/fog/blend/mirror/GUI pass builder, image manager, and pass hazard scheduler.
 - `q4m_variants.{h,cpp}`, `q4m_programs.{h,cpp}`: 64-bit PSO key encoding, 3-tier (`core`, `material`, `post`) 56-function manifest, and canonical/SHA-256 ARB + GLSL material program dispatch.
 - `q4m_device.mm`, `q4m_buffers.mm`, `q4m_texture.mm`, `q4m_pipeline.mm`, `q4m_rendertarget.mm`, `q4m_post.mm`, `q4m_encode.mm`, `q4m_present.mm`: Apple Silicon Metal 3 runtime (`MTLDevice`, `MTLBinaryArchive`, dynamic/upload/static buffers, textures, render targets, MetalFX + tile gamma, encoder, async DMA-blit presenter).

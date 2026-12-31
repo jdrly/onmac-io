@@ -1,7 +1,8 @@
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
+index e276028..1701b42 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -1087,6 +1087,7 @@
+@@ -1091,6 +1091,7 @@ void rvBot::OnSpawn( void ) {
  		duel.windup = 0;
  		duel.nextCircle = 0;
  		duel.chipPeekUntil = 0;
@@ -9,7 +10,7 @@ diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
  		duel.lastStack = 0;
  		duel.cursor = duel.head;
  		duel.targetRow = -1;
-@@ -10198,6 +10199,9 @@
+@@ -10406,6 +10407,9 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
  	if ( ProDuel() ) {
  		duel.policy.resetEnemy( gameLocal.time );
  		DuelClearEnemyLifeNotes( duel );
@@ -19,7 +20,7 @@ diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
  		duel.estimate = 100;
  		duel.lastFrag = gameLocal.time;
  		duel.enemyVisible = false;
-@@ -10313,6 +10317,8 @@
+@@ -10521,6 +10525,8 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
  		duel.lastHitTime = gameLocal.time;
  		duel.lastHitDir = dir;
  		duel.chipPeekUntil = 0;
@@ -28,7 +29,7 @@ diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
  		if ( ( duel.enemyVisible || ( duel.lastSight > 0 && gameLocal.time - duel.lastSight < 1200 ) ) &&
  			 duel.enemyWeapon >= 0 && duel.enemyWeapon < 8 ) {
  			duel.enemyWeaponHits[duel.enemyWeapon] += 1.f;
-@@ -10533,6 +10539,11 @@
+@@ -10741,6 +10747,11 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  		SHIFT_BOT_TIME( duel.chipPeekUntil );
  		SHIFT_BOT_TIME( duel.chipPeekCooldown );
  		SHIFT_BOT_TIME( duel.spawnTime );
@@ -41,9 +42,10 @@ diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
  		SHIFT_BOT_TIME( duel.boostUntil );
  		SHIFT_BOT_TIME( duel.boostCooldown );
 diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
+index 642ae9c..a106720 100644
 --- a/src/game/bots/Bot.h
 +++ b/src/game/bots/Bot.h
-@@ -166,6 +166,11 @@
+@@ -166,6 +166,11 @@ private:
  	void ObserveDuel( idPlayer *self );
  	void Decide( idPlayer *self, idPlayer *visible, const DuelObservation &obs );
  	void BuildStageCache( idPlayer *self );
@@ -56,9 +58,10 @@ diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
  	void UpdateChokeZone( idPlayer *self, const DuelObservation &obs );
  	void UpdateChipPeek( idPlayer *self, const DuelObservation &obs );
 diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index 1d361ff..0a3970f 100644
 --- a/src/game/bots/Duel.h
 +++ b/src/game/bots/Duel.h
-@@ -41,6 +41,23 @@
+@@ -41,6 +41,23 @@ struct DuelItemStage {
  	DuelStagePerch perches[4] = {};
  };
  
@@ -82,7 +85,7 @@ diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
  struct DuelObservation {
  	int now, stack, margin, remaining;
  	idVec3 origin;
-@@ -52,6 +69,8 @@
+@@ -52,6 +69,8 @@ struct DuelMemory {
  	std::vector<DuelNodeMeta> meta;
  	std::vector<DuelItemStage> stageCache;
  	bool stageCacheBuilt = false;
@@ -91,7 +94,7 @@ diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
  
  	int decision = 0;
  	int mode = q4ntum::Contest;
-@@ -89,6 +108,22 @@
+@@ -89,6 +108,22 @@ struct DuelMemory {
  	idVec3 chipPeekPoint = vec3_zero;
  	idVec3 chipPeekVantage = vec3_zero;
  	int spawnTime = 0;
@@ -114,7 +117,7 @@ diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
  
  	int progressTime = 0, escapeUntil = 0;
  	idVec3 progress = vec3_zero, escape = vec3_zero;
-@@ -148,3 +183,20 @@
+@@ -148,3 +183,20 @@ inline void DuelClearEnemyLifeNotes( DuelMemory &d ) {
  	d.lastDealHitTime = 0;
  	d.chipPeekUntil = 0;
  }
@@ -136,9 +139,10 @@ diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
 +	d.spawnCheckedMask = 0;
 +}
 diff --git a/src/game/bots/DuelCombat.inc b/src/game/bots/DuelCombat.inc
+index dbac14a..52a65d5 100644
 --- a/src/game/bots/DuelCombat.inc
 +++ b/src/game/bots/DuelCombat.inc
-@@ -228,6 +228,15 @@
+@@ -228,6 +228,15 @@ void rvBot::DuelUpdateWeapon( idPlayer *self ) {
  	const bool boost = duel.shortcut == DUEL_ROCKET && duel.commitUntil > now && !duel.boostUntil;
  	int forcedSlot = boost ? self->GetWeaponIndex( "weapon_rocketlauncher" ) :
  		( !foe && duel.denyUntil > now ? duel.denySlot : -1 );
@@ -155,9 +159,10 @@ diff --git a/src/game/bots/DuelCombat.inc b/src/game/bots/DuelCombat.inc
  		const float peekDist = ( duel.chipPeekPoint - self->GetPhysics()->GetOrigin() ).Length();
  		auto pickPoke = [&]( const char *gunName, int minAmmo ) {
 diff --git a/src/game/bots/DuelMovement.inc b/src/game/bots/DuelMovement.inc
+index da9fea5..3cbbda4 100644
 --- a/src/game/bots/DuelMovement.inc
 +++ b/src/game/bots/DuelMovement.inc
-@@ -33,6 +33,11 @@
+@@ -33,6 +33,11 @@ idVec3 rvBot::DuelLook( idPlayer *self, const idVec3 &eye ) {
  	if ( gameLocal.time < duel.escapeUntil && duel.escape.LengthSqr() > 0.5f ) {
  		return DuelOpenLookPoint( self, eye, duel.escape );
  	}
@@ -169,7 +174,7 @@ diff --git a/src/game/bots/DuelMovement.inc b/src/game/bots/DuelMovement.inc
  	if ( gameLocal.time < duel.chipPeekUntil && duel.chipPeekPoint.LengthSqr() > 0.f &&
  		 DuelMapClear( self, eye, duel.chipPeekPoint ) ) {
  		duel.expectedRange = ( duel.chipPeekPoint - eye ).Length();
-@@ -209,11 +214,43 @@
+@@ -209,11 +214,43 @@ bool rvBot::DuelMove( idPlayer *self, usercmd_t &cmd ) {
  			duel.ledgeEscapeUntil = now + 750;
  			duel.staging = false;
  			duel.chipPeekUntil = 0;
@@ -214,9 +219,10 @@ diff --git a/src/game/bots/DuelMovement.inc b/src/game/bots/DuelMovement.inc
  		 !traversalStarted && !airRecovering && LiquidAtFeet() == 0 && !duel.commitUntil ) {
  		const idVec3 origin = self->GetPhysics()->GetOrigin();
 diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
+index 110d0a0..5e26549 100644
 --- a/src/game/bots/DuelPerception.inc
 +++ b/src/game/bots/DuelPerception.inc
-@@ -146,6 +146,9 @@
+@@ -146,6 +146,9 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
  	const int now = gameLocal.time;
  	int evidence = self == player ? 3 : 2;
  	int number = item->entityNumber;
@@ -226,7 +232,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  	if ( self != player && !InView( self, pos + idVec3( 0, 0, 12 ) ) ) {
  		const char *name = item->spawnArgs.GetString( "snd_acquire" );
  		if ( !name[0] || !gameLocal.isNewFrame || item->spawnArgs.GetBool( "globalAcquireSound" ) ) return;
-@@ -158,6 +161,9 @@
+@@ -158,6 +161,9 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
  		};
  		int sector, range;
  		if ( !hear( pos, sector, range ) ) return;
@@ -236,7 +242,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  		memory.pickup = { now, 0, -1, sector, range };
  		int count = 0;
  		for ( int pass = 0; pass < 2 && !count; ++pass ) {
-@@ -186,6 +192,7 @@
+@@ -186,6 +192,7 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
  						}
  					}
  				}
@@ -244,7 +250,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  				return;
  			}
  		}
-@@ -220,6 +227,7 @@
+@@ -220,6 +227,7 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
  					duel.decision = Min( duel.decision, now );
  				}
  			}
@@ -252,7 +258,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  			return;
  		}
  		evidence = 1;
-@@ -280,6 +288,9 @@
+@@ -280,6 +288,9 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
  					 node.kind == q4ntum::SmallHealth || node.kind == q4ntum::Shard ) {
  					duel.lastEnemyPickupGainTime = now;
  				}
@@ -262,7 +268,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  			}
  			break;
  		}
-@@ -313,6 +324,7 @@
+@@ -313,6 +324,7 @@ void rvBot::ObserveStops( idPlayer *self, const DuelObservation &obs ) {
  		}
  		duel.policy.layout();
  		BuildStageCache( self );
@@ -270,7 +276,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  	}
  	for ( int i = 0; i < int( duel.meta.size() ); ++i ) {
  		DuelNodeMeta &meta = duel.meta[i];
-@@ -400,6 +412,7 @@
+@@ -400,6 +412,7 @@ void rvBot::ObserveDuel( idPlayer *self ) {
  		duel.denyUntil = 0;
  		duel.staging = false;
  		duel.chipPeekUntil = 0;
@@ -278,7 +284,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  		if ( duel.shortcut == DUEL_ROCKET ) duel.shortcut = duel.commitUntil = 0;
  		const idVec3 newOrigin = visible->GetPhysics()->GetOrigin();
  		const idVec3 newVel = visible->GetPhysics()->GetLinearVelocity();
-@@ -467,6 +480,9 @@
+@@ -467,6 +480,9 @@ void rvBot::ObserveDuel( idPlayer *self ) {
  		if ( obs.now - duel.lastEvidence > 2400 ) {
  			duel.confidence = 0.f;
  		}
@@ -288,7 +294,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  	}
  	while ( duel.cursor != duel.head ) {
  		const DuelSound &cue = duel.sounds[duel.cursor++ % DuelMemory::capacity];
-@@ -483,10 +499,15 @@
+@@ -483,10 +499,15 @@ void rvBot::ObserveDuel( idPlayer *self ) {
  		duel.cueTime = cue.time;
  		duel.cuePoint = duel.threat;
  		obs.heard = true;
@@ -304,7 +310,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  		duel.nextPlan = 0;
  	}
  	duel.lastStack = obs.stack;
-@@ -494,6 +515,7 @@
+@@ -494,6 +515,7 @@ void rvBot::ObserveDuel( idPlayer *self ) {
  	if ( live && !duel.live ) {
  		duel.lastDeath = duel.lastFrag = 0;
  		DuelClearEnemyLifeNotes( duel );
@@ -312,7 +318,7 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  		duel.lastObsEnemyFireTime = 0;
  		duel.chipPeekCooldown = 0;
  		for ( int g = 0; g < 8; ++g ) {
-@@ -523,6 +545,7 @@
+@@ -523,6 +545,7 @@ void rvBot::ObserveDuel( idPlayer *self ) {
  	if ( obs.now >= duel.decision ) {
  		const bool padLaunching = !self->pfl.onGround && self->GetPhysics()->GetLinearVelocity().z > 400.f;
  		if ( obs.contact || padLaunching || duel.commitUntil > obs.now || duel.staging ||
@@ -321,9 +327,10 @@ diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
  			duel.progressTime = obs.now;
  			duel.progress = obs.origin;
 diff --git a/src/game/bots/DuelTactics.inc b/src/game/bots/DuelTactics.inc
+index 6817f2f..23c7f6b 100644
 --- a/src/game/bots/DuelTactics.inc
 +++ b/src/game/bots/DuelTactics.inc
-@@ -84,6 +84,281 @@
+@@ -84,6 +84,281 @@ void rvBot::BuildStageCache( idPlayer *self ) {
  	}
  }
  
@@ -605,7 +612,7 @@ diff --git a/src/game/bots/DuelTactics.inc b/src/game/bots/DuelTactics.inc
  bool rvBot::DuelFindStageCandidate( idPlayer *self, const DuelObservation &obs, int onlyNode,
  		int &outStageIdx, int &outPerchIdx ) const {
  	outStageIdx = -1;
-@@ -263,11 +538,58 @@
+@@ -263,11 +538,58 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
  				idMath::Fabs( dest.z - obs.origin.z ) < 48.f;
  		}
  	} else if ( row == 9 ) {
@@ -668,7 +675,7 @@ diff --git a/src/game/bots/DuelTactics.inc b/src/game/bots/DuelTactics.inc
  		}
  	} else if ( nodeIdx >= 0 ) {
  		const auto &node = duel.policy.nodes[nodeIdx];
-@@ -388,6 +710,26 @@
+@@ -388,6 +710,26 @@ void rvBot::PlanDuel( idPlayer *self, const DuelObservation &obs ) {
  			return;
  		}
  		if ( nodeIdx >= 0 ) duel.meta[nodeIdx].avoidUntil = obs.now + 5000;
@@ -696,9 +703,10 @@ diff --git a/src/game/bots/DuelTactics.inc b/src/game/bots/DuelTactics.inc
  }
  
 diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
+index 9fbd343..8a62933 100644
 --- a/src/game/bots/LivePolicy.inc
 +++ b/src/game/bots/LivePolicy.inc
-@@ -417,6 +417,9 @@
+@@ -417,6 +417,9 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
  	}
  	if ( m.marginKnown && s.margin > m.lastMargin ) {
  		DuelClearEnemyLifeNotes( duel );
@@ -708,7 +716,7 @@ diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
  	}
  	const Input input = m.encode( s );
  	duel.estimate = int( input.obs[36] * 400.f );
-@@ -549,6 +552,123 @@
+@@ -549,6 +552,123 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
  			++feasibleRoutes;
  		}
  	}
@@ -832,7 +840,7 @@ diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
  	int stageItemIdx = -1, stagePerchIdx = -1;
  	if ( !warmup && !m.weak && !naked && !criticallyWeak && !obs.contact &&
  		 DuelFindStageCandidate( self, obs, -1, stageItemIdx, stagePerchIdx ) ) {
-@@ -678,8 +798,29 @@
+@@ -678,8 +798,29 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
  					sc += ( ( n.kind == Bubble || n.kind == LargeHealth || n.kind == Yellow ) ? 1.3f : 0.8f ) / ( 1.f + eta * 0.45f );
  				}
  			}
@@ -864,7 +872,7 @@ diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
  		}
  		if ( i == duel.targetRow && pathCorner < path.Num() ) sc += 0.35f;
  		if ( sc > bestRouteScore ) {
-@@ -688,6 +829,13 @@
+@@ -688,6 +829,13 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
  		}
  	}
  	duel.chosenRoute = bestRoute;
@@ -878,7 +886,7 @@ diff --git a/src/game/bots/LivePolicy.inc b/src/game/bots/LivePolicy.inc
  
  	bool airborneOpen = false;
  	const bool hasPunishGun = wMask[6] || ( wMask[7] && range <= 740.f );
-@@ -702,10 +850,20 @@
+@@ -702,10 +850,20 @@ void rvBot::Decide( idPlayer *self, idPlayer *visible, const DuelObservation &ob
  	const bool hasCoreUsable = wMask[5] || wMask[6] || wMask[7];
  	int bestGun = -1;
  	float bestGunScore = -1e30f;

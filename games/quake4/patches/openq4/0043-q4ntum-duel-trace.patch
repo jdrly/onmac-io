@@ -1,8 +1,8 @@
 diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
-index 66576e4..fec624e 100644
+index 49cc9ef..e4b1d54 100644
 --- a/src/framework/async/MultiViewDemo.cpp
 +++ b/src/framework/async/MultiViewDemo.cpp
-@@ -3414,6 +3414,9 @@ bool idMultiViewDemo::StartPlayback( const idCmdArgs &args ) {
+@@ -3431,6 +3431,9 @@ bool idMultiViewDemo::StartPlayback( const idCmdArgs &args ) {
  		Clear();
  		return false;
  	}
@@ -12,7 +12,7 @@ index 66576e4..fec624e 100644
  	if ( header.usercmdHz != static_cast<unsigned int>( common->GetUserCmdHz() ) ) {
  		common->Warning( "MVD simulation rate %u Hz is incompatible with the current %d Hz",
  			header.usercmdHz, common->GetUserCmdHz() );
-@@ -4545,7 +4548,7 @@ void idMultiViewDemo::FinishPlayback( const char *reason, bool warning ) {
+@@ -4562,7 +4565,7 @@ void idMultiViewDemo::FinishPlayback( const char *reason, bool warning ) {
  		common->Warning( "MVD playback stopped: %s", reason ? reason : "stream error" );
  	}
  #if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
@@ -21,7 +21,7 @@ index 66576e4..fec624e 100644
  		printf( "\nQ5END %d\n", !warning && reason && !idStr::Cmp( reason, "complete" ) );
  		cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "quit\n" );
  	}
-@@ -4900,7 +4903,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
+@@ -4917,7 +4920,7 @@ void idMultiViewDemo::RunPlaybackFrame() {
  	// of the match, scaled by demoSpeed, however long the frame took to draw
  	// and encode; on the wall clock a slow frame would skip match time.
  #if defined(__linux__) && defined(Q4_BOT_TELEMETRY)
@@ -120,10 +120,10 @@ index 944e239..02075c5 100644
 +	fprintf( f, "}]}\n" );
 +}
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 57baf20..7335b60 100644
+index debb285..64fd131 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
-@@ -2543,6 +2543,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2574,6 +2574,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  
  	// process entity events
  	ClientProcessEntityNetworkEventQueue();
@@ -134,10 +134,10 @@ index 57baf20..7335b60 100644
  	return true;
  }
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 8f0100d..912b8d6 100644
+index 1701b42..73a3f9c 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
-@@ -13148,6 +13148,9 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
+@@ -13381,6 +13381,9 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
  	const int number = item->entityNumber;
  	itemTimerSpawnId[number] = gameLocal.spawnIds[number];
  	itemPickupAt[number] = gameLocal.time;
@@ -147,7 +147,7 @@ index 8f0100d..912b8d6 100644
  	itemRespawnAt[number] = ( respawnSeconds > 0.0f ) ? gameLocal.time + SEC2MS( respawnSeconds ) : 0;
  	itemTimerKnownBy[number] = 0;
  
-@@ -13395,6 +13398,10 @@ void rvBotManager::Think( void ) {
+@@ -13627,6 +13630,10 @@ void rvBotManager::Think( void ) {
  			const bool stats = bot_duelStats.GetBool();
  			const double start = stats ? idLib::sys->GetClockTicks() : 0;
  			bots[i].Think( cmds[i] );

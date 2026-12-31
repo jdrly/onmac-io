@@ -20,6 +20,8 @@ import e2e_client_285 as h
 
 PROTOCOL_242 = (2 << 16) + 42
 PROTOCOL_243 = (2 << 16) + 43
+JOIN_PASSWORD = "pure-e2e-pass"
+KEEP_EMPTY_SERVER_RUNNING = "e2e_unused.cfg"
 
 ERROR_PATTERNS = (
     r"malformed",
@@ -120,7 +122,10 @@ def _run_pure_ded_session(
             "+set", "net_ip", "127.0.0.1",
             "+set", "net_port", str(port),
             "+set", "si_pure", "1",
+            "+set", "g_autoExecAfterMapLoad", KEEP_EMPTY_SERVER_RUNNING,
             "+set", "si_name", f"Real {label} Pure",
+            "+set", "si_usePass", "1",
+            "+set", "g_password", JOIN_PASSWORD,
             "+set", "si_map", "mp/q4dm1",
             "+set", "si_autoJoin", "1",
             "+set", "si_gameType", "DM",
@@ -175,7 +180,7 @@ def _run_pure_ded_session(
                 "-attack",
                 "-moveleft",
                 "testid #str_41487",
-                "testid #str_234260",
+                "testid #str_600075",
                 "waitMsec 500",
                 "openq4_reportMPState",
                 "disconnect",
@@ -197,6 +202,7 @@ def _run_pure_ded_session(
                     "net_master0": "127.0.0.1:1",
                     "net_masterCustom": f"127.0.0.1:{master.address[1]}",
                     "net_retailMaster": "",
+                    "password": JOIN_PASSWORD,
                     "com_nextGameModule": "game_mp",
                     "com_hiddenWindowCap": "0",
                     "r_swapInterval": "0",
@@ -285,9 +291,9 @@ def _run_pure_ded_session(
                 f"[{label}] #str_41487 did not resolve to 'Waiting for 1 more player':\n{cli_log[-3000:]}"
             )
             assert "Q4Max 240 (Bots OK)" in cli_log, (
-                f"[{label}] #str_234260 did not resolve to 'Q4Max 240 (Bots OK)':\n{cli_log[-3000:]}"
+                f"[{label}] #str_600075 did not resolve to 'Q4Max 240 (Bots OK)':\n{cli_log[-3000:]}"
             )
-            for raw_id in ("#str_41487", "#str_234260"):
+            for raw_id in ("#str_41487", "#str_600075"):
                 leaked = [
                     line for line in cli_log.splitlines()
                     if raw_id in line and "testid " not in line
@@ -424,6 +430,7 @@ def _run_direct_and_badprotocol_fallback(
             "+set", "net_ip", "127.0.0.1",
             "+set", "net_port", str(port),
             "+set", "si_pure", "1",
+            "+set", "g_autoExecAfterMapLoad", KEEP_EMPTY_SERVER_RUNNING,
             "+set", "si_name", "Real v0.15.0 Fallback",
             "+set", "si_map", "mp/q4dm1",
             "+set", "si_autoJoin", "1",
@@ -566,6 +573,7 @@ def _run_direct_getinfo_and_server_switch(
                     "+set", "net_ip", "127.0.0.1",
                     "+set", "net_port", str(port),
                     "+set", "si_pure", "1",
+                    "+set", "g_autoExecAfterMapLoad", KEEP_EMPTY_SERVER_RUNNING,
                     "+set", "si_name", name,
                     "+set", "si_map", "mp/q4dm1",
                     "+set", "si_autoJoin", "1",

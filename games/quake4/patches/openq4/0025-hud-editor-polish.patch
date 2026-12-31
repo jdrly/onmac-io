@@ -1,8 +1,8 @@
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index 7f2067f..a48cc31 100644
+index 45fde4a..c2e7b83 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"Editar HUD…"
  	"#str_600019"	"Mova e redimensione elementos do HUD multijogador."
  	"#str_600020"	"Estado"
@@ -11,7 +11,7 @@ index 7f2067f..a48cc31 100644
  	"#str_600022"	"Coletas"
  	"#str_600023"	"Poderes"
  	"#str_600024"	"Posição / Tempo"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Padrão remasterizado"
  	"#str_600028"	"Competitivo central"
  	"#str_600029"	"Q4Max compacto"
@@ -20,7 +20,7 @@ index 7f2067f..a48cc31 100644
  	"#str_600031"	"Partida em curso"
  	"#str_600032"	"Prévia"
  	"#str_600033"	"Inspetor"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Sobreposição"
  	"#str_600062"	"Vida"
  	"#str_600063"	"Falha ao salvar. Tente aplicar de novo."
@@ -36,7 +36,7 @@ index 7f2067f..a48cc31 100644
 +	"#str_600073"	"Sim"
  }
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index 407976c..b9e0b5b 100644
+index 4900434..0b36949 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
 @@ -1579,7 +1579,7 @@
@@ -48,7 +48,7 @@ index 407976c..b9e0b5b 100644
  	"#str_231274"	"Omezit záblesky"
  	"#str_231280"	"KAPITOLY"
  	"#str_231281"	"ÚROVEŇ"
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"Upravit HUD…"
  	"#str_600019"	"Přesuňte prvky HUD pro více hráčů a změňte jejich velikost."
  	"#str_600020"	"Stav"
@@ -57,7 +57,7 @@ index 407976c..b9e0b5b 100644
  	"#str_600022"	"Sebrané věci"
  	"#str_600023"	"Bonusy"
  	"#str_600024"	"Pořadí / Čas"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Výchozí Remastered"
  	"#str_600028"	"Soutěžní střed"
  	"#str_600029"	"Q4Max kompaktní"
@@ -66,7 +66,7 @@ index 407976c..b9e0b5b 100644
  	"#str_600031"	"Zápas běží"
  	"#str_600032"	"Náhled"
  	"#str_600033"	"Vlastnosti"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Překryv"
  	"#str_600062"	"Zdraví"
  	"#str_600063"	"Uložení selhalo. Zkuste to znovu."
@@ -82,7 +82,7 @@ index 407976c..b9e0b5b 100644
 +	"#str_600073"	"Ano"
  }
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index 5de5cf3..fe73750 100644
+index 1ae8dcf..3d450d5 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
 @@ -1579,7 +1579,7 @@
@@ -94,7 +94,7 @@ index 5de5cf3..fe73750 100644
  	"#str_231274"	"Reduced Flashing"
  	"#str_231280"	"CHAPTERS"
  	"#str_231281"	"LEVEL"
-@@ -2752,16 +2752,16 @@
+@@ -2857,16 +2857,16 @@
  	"#str_600009"	"HITS"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -115,7 +115,7 @@ index 5de5cf3..fe73750 100644
  	"#str_600022"	"Pickups"
  	"#str_600023"	"Powerups"
  	"#str_600024"	"Standing / Clock"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Default Remastered"
  	"#str_600028"	"Competitive Centered"
  	"#str_600029"	"Q4Max Compact"
@@ -124,7 +124,7 @@ index 5de5cf3..fe73750 100644
  	"#str_600031"	"Match continues"
  	"#str_600032"	"Sample preview"
  	"#str_600033"	"Inspector"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Overlap"
  	"#str_600062"	"Health"
  	"#str_600063"	"Save failed. Apply again to retry."
@@ -140,7 +140,7 @@ index 5de5cf3..fe73750 100644
 +	"#str_600073"	"On"
  }
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index cae255d..7f5c4ff 100644
+index 19af72e..cfa8c39 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
 @@ -1588,7 +1588,7 @@
@@ -152,7 +152,7 @@ index cae255d..7f5c4ff 100644
  	"#str_231274"	"Réduire les flashs"
  	"#str_231280"	"CHAPITRES"
  	"#str_231281"	"NIVEAU"
-@@ -2775,7 +2775,7 @@
+@@ -2880,7 +2880,7 @@
  	"#str_600018"	"Modifier le HUD…"
  	"#str_600019"	"Déplacez et redimensionnez les éléments du HUD multijoueur."
  	"#str_600020"	"État"
@@ -161,7 +161,7 @@ index cae255d..7f5c4ff 100644
  	"#str_600022"	"Ramassages"
  	"#str_600023"	"Bonus"
  	"#str_600024"	"Rang / Temps"
-@@ -2784,7 +2784,7 @@
+@@ -2889,7 +2889,7 @@
  	"#str_600027"	"Remasterisé"
  	"#str_600028"	"Compétition centré"
  	"#str_600029"	"Q4Max compact"
@@ -170,7 +170,7 @@ index cae255d..7f5c4ff 100644
  	"#str_600031"	"Match en cours"
  	"#str_600032"	"Aperçu"
  	"#str_600033"	"Inspecteur"
-@@ -2818,4 +2818,14 @@
+@@ -2923,4 +2923,14 @@
  	"#str_600061"	"Chevauchement"
  	"#str_600062"	"Santé"
  	"#str_600063"	"Échec de sauvegarde. Réessayez."
@@ -186,10 +186,10 @@ index cae255d..7f5c4ff 100644
 +	"#str_600073"	"Oui"
  }
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index 48ad732..594cd51 100644
+index 1211b62..a9187ef 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"HUD bearbeiten…"
  	"#str_600019"	"Mehrspieler-HUD verschieben und skalieren."
  	"#str_600020"	"Status"
@@ -198,7 +198,7 @@ index 48ad732..594cd51 100644
  	"#str_600022"	"Aufnahmen"
  	"#str_600023"	"Powerups"
  	"#str_600024"	"Rang / Zeit"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Remastered"
  	"#str_600028"	"Wettkampf mittig"
  	"#str_600029"	"Q4Max kompakt"
@@ -207,7 +207,7 @@ index 48ad732..594cd51 100644
  	"#str_600031"	"Spiel läuft"
  	"#str_600032"	"Vorschau"
  	"#str_600033"	"Inspektor"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Überlappt"
  	"#str_600062"	"Gesundheit"
  	"#str_600063"	"Speichern fehlgeschlagen. Erneut anwenden."
@@ -223,10 +223,10 @@ index 48ad732..594cd51 100644
 +	"#str_600073"	"An"
  }
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 2901b45..14160cb 100644
+index 1638c14..23dac39 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"HUD szerkesztése…"
  	"#str_600019"	"A többjátékos HUD elemeinek mozgatása és méretezése."
  	"#str_600020"	"Állapot"
@@ -235,7 +235,7 @@ index 2901b45..14160cb 100644
  	"#str_600022"	"Felvételek"
  	"#str_600023"	"Erősítők"
  	"#str_600024"	"Helyezés / Idő"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Alap Remastered"
  	"#str_600028"	"Verseny középen"
  	"#str_600029"	"Q4Max kompakt"
@@ -244,7 +244,7 @@ index 2901b45..14160cb 100644
  	"#str_600031"	"A meccs zajlik"
  	"#str_600032"	"Előnézet"
  	"#str_600033"	"Beállítás"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Átfedés"
  	"#str_600062"	"Élet"
  	"#str_600063"	"Sikertelen mentés. Próbáld újra."
@@ -260,10 +260,10 @@ index 2901b45..14160cb 100644
 +	"#str_600073"	"Be"
  }
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index f692dc2..3df8b4c 100644
+index b75de49..666b779 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
-@@ -2775,7 +2775,7 @@
+@@ -2880,7 +2880,7 @@
  	"#str_600018"	"Modifica HUD…"
  	"#str_600019"	"Sposta e ridimensiona gli elementi dell’HUD multigiocatore."
  	"#str_600020"	"Stato"
@@ -272,7 +272,7 @@ index f692dc2..3df8b4c 100644
  	"#str_600022"	"Raccolte"
  	"#str_600023"	"Potenziamenti"
  	"#str_600024"	"Posizione / Ora"
-@@ -2784,7 +2784,7 @@
+@@ -2889,7 +2889,7 @@
  	"#str_600027"	"Remastered"
  	"#str_600028"	"Gara al centro"
  	"#str_600029"	"Q4Max compatto"
@@ -281,7 +281,7 @@ index f692dc2..3df8b4c 100644
  	"#str_600031"	"Gara in corso"
  	"#str_600032"	"Anteprima"
  	"#str_600033"	"Proprietà"
-@@ -2818,4 +2818,14 @@
+@@ -2923,4 +2923,14 @@
  	"#str_600061"	"Sovrapposto"
  	"#str_600062"	"Salute"
  	"#str_600063"	"Salvataggio non riuscito. Riprova."
@@ -297,10 +297,10 @@ index f692dc2..3df8b4c 100644
 +	"#str_600073"	"Sì"
  }
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index 34ec443..b7a13e3 100644
+index d579a9d..ed64c24 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
-@@ -2825,7 +2825,7 @@
+@@ -2930,7 +2930,7 @@
  	"#str_600018"	"Edytuj HUD…"
  	"#str_600019"	"Przenieś i skaluj elementy HUD w grze wieloosobowej."
  	"#str_600020"	"Stan"
@@ -309,7 +309,7 @@ index 34ec443..b7a13e3 100644
  	"#str_600022"	"Przedmioty"
  	"#str_600023"	"Wzmocnienia"
  	"#str_600024"	"Pozycja / Czas"
-@@ -2834,7 +2834,7 @@
+@@ -2939,7 +2939,7 @@
  	"#str_600027"	"Domyślny"
  	"#str_600028"	"Turniejowy środek"
  	"#str_600029"	"Q4Max zwarty"
@@ -318,7 +318,7 @@ index 34ec443..b7a13e3 100644
  	"#str_600031"	"Mecz trwa"
  	"#str_600032"	"Podgląd"
  	"#str_600033"	"Inspektor"
-@@ -2868,4 +2868,14 @@
+@@ -2973,4 +2973,14 @@
  	"#str_600061"	"Nakładanie"
  	"#str_600062"	"Zdrowie"
  	"#str_600063"	"Zapis nie powiódł się. Spróbuj ponownie."
@@ -334,7 +334,7 @@ index 34ec443..b7a13e3 100644
 +	"#str_600073"	"Tak"
  }
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 215dd65..d659001 100644
+index b4415b6..75cd00b 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
 @@ -1579,7 +1579,7 @@
@@ -346,7 +346,7 @@ index 215dd65..d659001 100644
  	"#str_231274"	"Уменьшение вспышек"
  	"#str_231280"	"ГЛАВЫ"
  	"#str_231281"	"УРОВЕНЬ"
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"Изменить HUD…"
  	"#str_600019"	"Перемещайте элементы сетевого HUD и меняйте их размер."
  	"#str_600020"	"Состояние"
@@ -355,7 +355,7 @@ index 215dd65..d659001 100644
  	"#str_600022"	"Подбор"
  	"#str_600023"	"Усиления"
  	"#str_600024"	"Место / Время"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Стандартный"
  	"#str_600028"	"Турнирный центр"
  	"#str_600029"	"Q4Max компактный"
@@ -364,7 +364,7 @@ index 215dd65..d659001 100644
  	"#str_600031"	"Матч идёт"
  	"#str_600032"	"Пример"
  	"#str_600033"	"Свойства"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Перекрытие"
  	"#str_600062"	"Здоровье"
  	"#str_600063"	"Сохранить не удалось. Повторите попытку."
@@ -380,10 +380,10 @@ index 215dd65..d659001 100644
 +	"#str_600073"	"Вкл"
  }
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index f829b68..a5bc7ee 100644
+index 8391136..2525869 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"Editar HUD…"
  	"#str_600019"	"Mueve y cambia el tamaño de los elementos del HUD multijugador."
  	"#str_600020"	"Estado"
@@ -392,7 +392,7 @@ index f829b68..a5bc7ee 100644
  	"#str_600022"	"Recogidas"
  	"#str_600023"	"Potenciadores"
  	"#str_600024"	"Puesto / Reloj"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Remasterizado"
  	"#str_600028"	"Competitivo central"
  	"#str_600029"	"Q4Max compacto"
@@ -401,7 +401,7 @@ index f829b68..a5bc7ee 100644
  	"#str_600031"	"Sigue la partida"
  	"#str_600032"	"Vista previa"
  	"#str_600033"	"Inspector"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Superpuesto"
  	"#str_600062"	"Salud"
  	"#str_600063"	"No se pudo guardar. Vuelve a intentarlo."
@@ -417,7 +417,7 @@ index f829b68..a5bc7ee 100644
 +	"#str_600073"	"Sí"
  }
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index b6654a5..612936d 100644
+index 9112d35..81e686a 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
 @@ -1579,7 +1579,7 @@
@@ -429,7 +429,7 @@ index b6654a5..612936d 100644
  	"#str_231274"	"Azaltılmış Parlama"
  	"#str_231280"	"BÖLÜMLER"
  	"#str_231281"	"SEVİYE"
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"HUD düzenle…"
  	"#str_600019"	"Çok oyunculu HUD öğelerini taşı ve boyutlandır."
  	"#str_600020"	"Durum"
@@ -438,7 +438,7 @@ index b6654a5..612936d 100644
  	"#str_600022"	"Alınanlar"
  	"#str_600023"	"Güçler"
  	"#str_600024"	"Sıra / Saat"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Varsayılan"
  	"#str_600028"	"Rekabetçi orta"
  	"#str_600029"	"Q4Max kompakt"
@@ -447,7 +447,7 @@ index b6654a5..612936d 100644
  	"#str_600031"	"Maç sürüyor"
  	"#str_600032"	"Önizleme"
  	"#str_600033"	"Denetçi"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Çakışma"
  	"#str_600062"	"Sağlık"
  	"#str_600063"	"Kaydedilemedi. Tekrar dene."
@@ -463,7 +463,7 @@ index b6654a5..612936d 100644
 +	"#str_600073"	"Açık"
  }
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index f8cc154..9e5c3c9 100644
+index 9122c8b..e4479ab 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 @@ -1579,7 +1579,7 @@
@@ -475,7 +475,7 @@ index f8cc154..9e5c3c9 100644
  	"#str_231274"	"Зменшення спалахів"
  	"#str_231280"	"РОЗДІЛИ"
  	"#str_231281"	"РІВЕНЬ"
-@@ -2761,7 +2761,7 @@
+@@ -2866,7 +2866,7 @@
  	"#str_600018"	"Змінити HUD…"
  	"#str_600019"	"Переміщуйте елементи мережевого HUD і змінюйте їх розмір."
  	"#str_600020"	"Стан"
@@ -484,7 +484,7 @@ index f8cc154..9e5c3c9 100644
  	"#str_600022"	"Знахідки"
  	"#str_600023"	"Підсилення"
  	"#str_600024"	"Місце / Час"
-@@ -2770,7 +2770,7 @@
+@@ -2875,7 +2875,7 @@
  	"#str_600027"	"Стандартний"
  	"#str_600028"	"Турнірний центр"
  	"#str_600029"	"Q4Max компактний"
@@ -493,7 +493,7 @@ index f8cc154..9e5c3c9 100644
  	"#str_600031"	"Матч триває"
  	"#str_600032"	"Приклад"
  	"#str_600033"	"Властивості"
-@@ -2804,4 +2804,14 @@
+@@ -2909,4 +2909,14 @@
  	"#str_600061"	"Перекриття"
  	"#str_600062"	"Здоров’я"
  	"#str_600063"	"Не вдалося зберегти. Спробуйте ще раз."
@@ -1048,7 +1048,7 @@ index 39f61ae..452b706 100644
                               "opacity": num(1), "flex-direction": ui.keyword("row"), "justify-content": ui.keyword("center")},
                         [content])
 diff --git a/tools/ui/remastered_hud_mp.py b/tools/ui/remastered_hud_mp.py
-index 61b2288..086e632 100644
+index 3dc581f..3095c47 100644
 --- a/tools/ui/remastered_hud_mp.py
 +++ b/tools/ui/remastered_hud_mp.py
 @@ -833,16 +833,16 @@ def timer_row(doc: HudDocument, prefix: str) -> dict:

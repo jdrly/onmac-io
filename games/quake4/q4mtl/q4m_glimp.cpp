@@ -30,7 +30,7 @@ static int Q4M_ResolveSwapInterval( void ) {
 			return request->swapInterval > 0 ? 1 : 0;
 		}
 	}
-	return r_swapInterval.GetInteger() > 0 ? 1 : 0;
+	return r_vrr.GetBool() || r_swapInterval.GetInteger() > 0 ? 1 : 0;
 }
 
 static bool Q4M_ApplyRequestedScreenParms( const renderWindowParms_t &parms ) {

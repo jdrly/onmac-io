@@ -1,5 +1,5 @@
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index c11b4a5..4aede9d 100644
+index d302883..cb7fd87 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
 @@ -69,7 +69,12 @@ If you have questions concerning this license or the applicable additional terms
@@ -15,7 +15,7 @@ index c11b4a5..4aede9d 100644
  #endif
  
  #if ID_ENABLE_CURL
-@@ -1603,6 +1608,11 @@ public:
+@@ -1608,6 +1613,11 @@ public:
  	virtual idFile *		MakeTemporaryFile( void );
  	virtual int				AddZipFile( const char *path );
  	int						AddZipFileVerified( const char *path, int expectedChecksum );
@@ -27,7 +27,7 @@ index c11b4a5..4aede9d 100644
  	virtual findFile_t		FindFile( const char *path, bool scheduleAddons );
  	virtual int				GetNumMaps();
  	virtual const idDict *	GetMapDecl( int i );
-@@ -3812,7 +3822,11 @@ int idFileSystemLocal::AddZipFile( const char *path ) {
+@@ -3907,7 +3917,11 @@ int idFileSystemLocal::AddZipFile( const char *path ) {
  }
  
  int idFileSystemLocal::AddZipFileVerified( const char *path, int expectedChecksum ) {
@@ -40,7 +40,7 @@ index c11b4a5..4aede9d 100644
  	pack_t			*pak;
  	searchpath_t	*search, *last;
  
-@@ -3851,6 +3865,547 @@ int FS_AddVerifiedZipFile( const char *path, int expectedChecksum ) {
+@@ -3946,6 +3960,547 @@ int FS_AddVerifiedZipFile( const char *path, int expectedChecksum ) {
  	return fileSystemLocal.AddZipFileVerified( path, expectedChecksum );
  }
  
@@ -588,7 +588,7 @@ index c11b4a5..4aede9d 100644
  /*
  ===============
  idFileSystemLocal::AddUnique
-@@ -7769,6 +8324,7 @@ fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChe
+@@ -7868,6 +8423,7 @@ fsPureReply_t idFileSystemLocal::SetRetailPureServerChecksums( const int pureChe
  		*missingGamePakChecksum = gamePakChecksums[ 0 ];
  		return PURE_NODLL;
  	}
@@ -596,7 +596,7 @@ index c11b4a5..4aede9d 100644
  
  	if ( pureChecksums[ 0 ] == 0 ) {
  		ClearPureChecksums();
-@@ -8297,6 +8853,18 @@ void idFileSystemLocal::Init( void ) {
+@@ -8394,6 +8950,18 @@ void idFileSystemLocal::Init( void ) {
  		fs_game.GetString(),
  		fs_game_base.GetString() );
  
@@ -615,7 +615,7 @@ index c11b4a5..4aede9d 100644
  	// try to start up normally
  	Startup( );
  
-@@ -8799,7 +9367,7 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
+@@ -8900,7 +9468,7 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
          ( !idStr::Icmp( relativePath, "default.cfg" ) || !idStr::Icmp( relativePath, "guis/mainmenu.gui" ) ||
            !idStr::Icmp( relativePath, "guis/arena_menu.gui" ) || !idStr::Icmp( relativePath, "guis/campaign_menu.gui" ) ||
            !idStr::Icmpn( relativePath, "guis/menu/", 10 ) );
@@ -624,7 +624,7 @@ index c11b4a5..4aede9d 100644
  	for ( search = searchPaths; search; search = search->next ) {
          if ( protectCampaignNavigation &&
               ( (search->dir && !search->dir->gamedir.Icmp( "q4xbase" )) ||
-@@ -9491,7 +10059,127 @@ dword BackgroundDownloadThread( void *parms ) {
+@@ -9594,7 +10162,127 @@ dword BackgroundDownloadThread( void *parms ) {
  			}
  			bgl->completed = true;
  		} else if ( bgl->opcode == DLTYPE_URL ) {
@@ -773,10 +773,10 @@ index dfb19b6..064695c 100644
  void						FS_GetRetailPureChecksums( int checksums[ MAX_PURE_PAKS ], int *gamePakChecksum );
  bool						FS_ResolveRetailOS0GamePakChecksum( const int gamePakChecksums[ MAX_PURE_PAKS ], int *matchedGamePakChecksum );
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index e097be2..d19aa30 100644
+index 5d31581..d4b481b 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
-@@ -2393,7 +2393,7 @@ void idSessionLocal::StartMenu( bool playIntro ) {
+@@ -2396,7 +2396,7 @@ void idSessionLocal::StartMenu( bool playIntro ) {
  		SetGUI( NULL, NULL );
  		return;
  	}
@@ -785,7 +785,7 @@ index e097be2..d19aa30 100644
  			idAsyncNetwork::client.RestoreRetail285ModOnMenuReturn() ) {
  		return;
  	}
-@@ -6858,7 +6858,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+@@ -6925,7 +6925,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
  		}
  		return;
  	}
@@ -794,7 +794,7 @@ index e097be2..d19aa30 100644
  
  	guiMsg->SetStateString( "visible_msgbox", "1" );
  	guiMsg->SetStateString( "visible_waitbox", "0" );
-@@ -6874,9 +6874,12 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+@@ -6941,9 +6941,12 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
  	guiMsg->SetStateString( "title", title );
  	guiMsg->SetStateString( "message", "Connecting.." );
  
@@ -807,7 +807,7 @@ index e097be2..d19aa30 100644
  	msgRunning = true;
  
  	while ( 1 ) {
-@@ -6886,6 +6889,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+@@ -6953,6 +6956,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
  				openq4::NativeInputBeforeSessionChange();
  				guiActive = guiMsgRestore;
  				guiMsgRestore = NULL;
@@ -815,7 +815,7 @@ index e097be2..d19aa30 100644
  				return;
  			} else if ( bgl->url.dltotal != dltotal || bgl->url.dlnow != dlnow ) {
  				dltotal = bgl->url.dltotal;
-@@ -6898,25 +6902,17 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+@@ -6965,25 +6969,17 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
  					sBW = "-- KB/s";
  				}
  				if ( dltotal ) {
@@ -844,7 +844,7 @@ index e097be2..d19aa30 100644
  					}
  				} else {
  					if ( lapsed < 2000 ) {
-@@ -6944,6 +6940,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
+@@ -7011,6 +7007,7 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char
  		guiMsgRestore = guiActive;
  		openq4::NativeInputBeforeSessionChange();
  		guiActive = guiMsg;
@@ -853,7 +853,7 @@ index e097be2..d19aa30 100644
  	}
  }
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index 3aef666..b4b6132 100644
+index d5da415..038c294 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
 @@ -41,14 +41,23 @@ If you have questions concerning this license or the applicable additional terms
@@ -955,7 +955,7 @@ index 3aef666..b4b6132 100644
  	Clear();
  }
  
-@@ -597,6 +667,27 @@ void idAsyncClient::Clear( void ) {
+@@ -603,6 +673,27 @@ void idAsyncClient::Clear( void ) {
  	memset( dlChecksums, 0, sizeof( int ) * MAX_PURE_PAKS );
  	currentDlSize = 0;
  	totalDlSize = 0;
@@ -983,7 +983,7 @@ index 3aef666..b4b6132 100644
  }
  
  /*
-@@ -635,6 +726,7 @@ void idAsyncClient::Shutdown( void ) {
+@@ -642,6 +733,7 @@ void idAsyncClient::Shutdown( void ) {
  	guiNetMenu = NULL;
  	backgroundDownload.url.url.Clear();
  	dlList.Clear();
@@ -991,7 +991,7 @@ index 3aef666..b4b6132 100644
  }
  
  /*
-@@ -956,12 +1048,14 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -964,12 +1056,14 @@ void idAsyncClient::DisconnectFromServer( void ) {
  	memset( dlChecksums, 0, sizeof( int ) * MAX_PURE_PAKS );
  	currentDlSize = 0;
  	totalDlSize = 0;
@@ -1007,7 +1007,7 @@ index 3aef666..b4b6132 100644
  		return false;
  	}
  	if ( idAsyncNetwork::multiViewDemo.IsPlaying() || idAsyncNetwork::server.IsActive() ) {
-@@ -3693,10 +3787,29 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
+@@ -3719,10 +3813,29 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
  			if ( missingCount > maxListedInPopup ) {
  				popupMsg += va( " (+%d more)", missingCount - maxListedInPopup );
  			}
@@ -1041,7 +1041,7 @@ index 3aef666..b4b6132 100644
  			return false;
  		}
  		case PURE_NODLL:
-@@ -4142,6 +4255,10 @@ void idAsyncClient::SetupConnection( void ) {
+@@ -4168,6 +4281,10 @@ void idAsyncClient::SetupConnection( void ) {
  	byte		msgBuf[MAX_MESSAGE_SIZE];
  
  	int resendTime = SETUP_CONNECTION_RESEND_TIME;
@@ -1052,7 +1052,7 @@ index 3aef666..b4b6132 100644
  	if ( retail285Mode && clientState == CS_CONNECTING && retailAuthPending && retailAuthGuid[ 0 ] == '\0' ) {
  		resendTime = ( retailAuthRetries <= 1 ) ? RETAIL_AUTH_INITIAL_RETRY_MSEC : RETAIL_AUTH_BACKOFF_RETRY_MSEC;
  	}
-@@ -4557,6 +4674,22 @@ void idAsyncClient::HandleDownloads( void ) {
+@@ -4596,6 +4713,22 @@ void idAsyncClient::HandleDownloads( void ) {
  	if ( backgroundDownload.completed ) {
  		// only enter these if the download slot is free
  		if ( dlList.Num() ) {
@@ -1075,7 +1075,7 @@ index 3aef666..b4b6132 100644
  
  			int numPaks = dlList.Num();
  			int pakCount = 1;
-@@ -4570,27 +4703,34 @@ void idAsyncClient::HandleDownloads( void ) {
+@@ -4609,27 +4742,34 @@ void idAsyncClient::HandleDownloads( void ) {
  					dlList.RemoveIndex( 0 );
  					continue;
  				}
@@ -1120,7 +1120,7 @@ index 3aef666..b4b6132 100644
  				const char *downloadPlaceholder = strstr( downloadFormat, "%s" );
  				if ( downloadPlaceholder != NULL ) {
  					dltitle.Append( downloadFormat, static_cast<int>( downloadPlaceholder - downloadFormat ) );
-@@ -4604,121 +4744,97 @@ void idAsyncClient::HandleDownloads( void ) {
+@@ -4643,121 +4783,97 @@ void idAsyncClient::HandleDownloads( void ) {
  				if ( numPaks > 1 ) {
  					dltitle += va( " (%d/%d)", pakCount, numPaks );
  				}
@@ -1311,7 +1311,7 @@ index 3aef666..b4b6132 100644
  			// all downloads successful - do the dew
  			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
  		}
-@@ -4752,6 +4868,441 @@ bool idAsyncClient::CheckTimeout( void ) {
+@@ -4791,6 +4907,441 @@ bool idAsyncClient::CheckTimeout( void ) {
  	return false;
  }
  
@@ -1753,7 +1753,7 @@ index 3aef666..b4b6132 100644
  /*
  ===============
  idAsyncClient::ProcessDownloadInfoMessage
-@@ -4765,6 +5316,18 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
+@@ -4804,6 +5355,18 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
  	}
  	int				srvDlRequest = msg.ReadLong();
  	int				infoType = msg.ReadByte();
@@ -1772,7 +1772,7 @@ index 3aef666..b4b6132 100644
  	int				pakDl;
  	int				pakIndex;
  	
-@@ -4958,7 +5521,7 @@ int idAsyncClient::GetDownloadRequest( const int checksums[ MAX_PURE_PAKS ], int
+@@ -4997,7 +5560,7 @@ int idAsyncClient::GetDownloadRequest( const int checksums[ MAX_PURE_PAKS ], int
  	if ( count != storedChecksumCount ) {
  		common->Warning( "download request checksum count %d exceeds storage capacity %d", count, storedChecksumCount );
  	}
@@ -1782,10 +1782,10 @@ index 3aef666..b4b6132 100644
  		dlChecksums[ 0 ] = gamePakChecksum;
  		memcpy( dlChecksums + 1, checksums, sizeof( int ) * storedChecksumCount );
 diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
-index f8786bb..293f79e 100644
+index 1383ccb..6192347 100644
 --- a/src/framework/async/AsyncClient.h
 +++ b/src/framework/async/AsyncClient.h
-@@ -232,8 +232,23 @@ private:
+@@ -236,8 +236,23 @@ private:
  	int					dlChecksums[ MAX_PURE_PAKS ]; // 0-terminated, first element is the game pak checksum or 0
  	int					dlCount;		// download-info slots expected: game pak slot plus asset paks
  	idList<pakDlEntry_t>dlList;			// list of paks to download, with url and name
@@ -1811,7 +1811,7 @@ index f8786bb..293f79e 100644
  
  	idDict				savedSyncedCVars;
  	bool				hasSavedSyncedCVars;
-@@ -285,6 +300,13 @@ private:
+@@ -289,6 +304,13 @@ private:
  	void				ResumeReconnect( const char *reason );
  	bool				StaleDisconnectAfterResume( void ) const;
  	void				ProcessDownloadInfoMessage( const netadr_t from, const idBitMsg &msg );
@@ -1826,7 +1826,7 @@ index f8786bb..293f79e 100644
  	void				ClearRemoteConsoleRequest( void );
  	void				SendRemoteConsole2Challenge( void );
 diff --git a/src/sys/posix/posix_update.cpp b/src/sys/posix/posix_update.cpp
-index c42c924..30b007b 100644
+index 0f25004..307a553 100644
 --- a/src/sys/posix/posix_update.cpp
 +++ b/src/sys/posix/posix_update.cpp
 @@ -16,6 +16,7 @@ version.
@@ -1837,7 +1837,7 @@ index c42c924..30b007b 100644
  
  #include <cerrno>
  #include <cstdlib>
-@@ -69,10 +70,12 @@ static constexpr int CURLOPT_WRITEDATA = 10001;
+@@ -70,10 +71,12 @@ static constexpr int CURLOPT_WRITEDATA = 10001;
  static constexpr int CURLOPT_URL = 10002;
  static constexpr int CURLOPT_ERRORBUFFER = 10010;
  static constexpr int CURLOPT_USERAGENT = 10018;
@@ -1850,7 +1850,7 @@ index c42c924..30b007b 100644
  static constexpr int CURLOPT_FOLLOWLOCATION = 52;
  static constexpr int CURLOPT_XFERINFODATA = 10057;
  static constexpr int CURLOPT_SSL_VERIFYPEER = 64;
-@@ -87,6 +90,7 @@ static constexpr int CURLOPT_XFERINFOFUNCTION = 20219;
+@@ -88,6 +91,7 @@ static constexpr int CURLOPT_XFERINFOFUNCTION = 20219;
  static constexpr int CURLOPT_PROTOCOLS_STR = 10318;
  static constexpr int CURLOPT_REDIR_PROTOCOLS_STR = 10319;
  static constexpr int CURLINFO_RESPONSE_CODE = 0x200002;
@@ -1858,7 +1858,7 @@ index c42c924..30b007b 100644
  static constexpr long CURLPROTO_HTTPS = 1 << 1;
  static constexpr long CURL_SSLVERSION_TLSv1_2 = 6;
  static constexpr int CURLE_OK = 0;
-@@ -291,6 +295,88 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
+@@ -292,6 +296,88 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
  	return result;
  }
  

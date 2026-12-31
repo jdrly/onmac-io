@@ -13,7 +13,7 @@ setopt extendedglob
 zmodload -F zsh/stat b:zstat 2>/dev/null || true
 
 OPENQ4_URL="https://github.com/themuffinator/openQ4.git"
-OPENQ4_COMMIT="846507f844ec6df2b13b8b62cc8a5c8091fc2e57"
+OPENQ4_COMMIT="a7de5978281600b10821c805e38d9af1ff769cb9"
 
 SDL3_VER="3.4.18"
 SDL3_URL="https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VER}/SDL3-${SDL3_VER}.tar.gz"
@@ -284,7 +284,6 @@ typeset -a Q4M_PATCH_ALLOWLIST=(
   src/ui/SettingsDisplayService.cpp
   src/ui/UserInterfaceRetained.cpp
   src/ui/retained/Runtime.cpp
-  src/ui/retained/VectorElement.cpp
   src/ui/retained/Runtime.h
   tools/build/meson_sources.py
   tools/tests/fatal_error_startup_safety.py

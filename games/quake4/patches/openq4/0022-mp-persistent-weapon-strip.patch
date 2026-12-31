@@ -1,8 +1,8 @@
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index 40e6d9d..bcf5f38 100644
+index 0a12aac..94798c8 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"ACERTOS"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -14,10 +14,10 @@ index 40e6d9d..bcf5f38 100644
 +	"#str_600017"	"Coloque a barra fixa acima do status ou na lateral."
  }
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index 651631b..761e75f 100644
+index e3d7537..51370b6 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"ZÁSAHY"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -29,10 +29,10 @@ index 651631b..761e75f 100644
 +	"#str_600017"	"Umístění stálé lišty zbraní nad stavový panel nebo na stranu."
  }
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index 348e9b1..0d730cf 100644
+index 30f44d9..5a61bc8 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"HITS"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -44,10 +44,10 @@ index 348e9b1..0d730cf 100644
 +	"#str_600017"	"Place the persistent multiplayer strip above the status bar or along either side."
  }
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index c6001cd..de03127 100644
+index ac35a23..77eaa51 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
-@@ -2766,4 +2766,10 @@
+@@ -2871,4 +2871,10 @@
  	"#str_600009"	"TOUCHES"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -59,10 +59,10 @@ index c6001cd..de03127 100644
 +	"#str_600017"	"Place la barre permanente au-dessus du statut ou sur le côté."
  }
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index 9b13a15..dba8750 100644
+index 53577ba..d12963d 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"TREFFER"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -74,10 +74,10 @@ index 9b13a15..dba8750 100644
 +	"#str_600017"	"Platziert die dauerhafte Waffenleiste über der Statusleiste oder seitlich."
  }
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index 876c5a4..a14d95f 100644
+index a0aab8b..4a5eedf 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"TALÁLATOK"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -89,10 +89,10 @@ index 876c5a4..a14d95f 100644
 +	"#str_600017"	"Az állandó fegyversáv az állapotsáv fölé vagy oldalra kerül."
  }
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index b198de6..91262e6 100644
+index 12fc104..89be41f 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
-@@ -2766,4 +2766,10 @@
+@@ -2871,4 +2871,10 @@
  	"#str_600009"	"COLPI"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -104,10 +104,10 @@ index b198de6..91262e6 100644
 +	"#str_600017"	"Colloca la barra fissa sopra lo stato o di lato."
  }
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index 6098849..bcf9eb7 100644
+index 23d8ec8..9064510 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
-@@ -2816,4 +2816,10 @@
+@@ -2921,4 +2921,10 @@
  	"#str_600009"	"TRAFIENIA"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -119,10 +119,10 @@ index 6098849..bcf9eb7 100644
 +	"#str_600017"	"Umieść stały pasek broni nad paskiem stanu lub z boku."
  }
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 40e5611..9d0bec9 100644
+index 938afd9..5cda4d9 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"ПОПАДАНИЯ"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -134,10 +134,10 @@ index 40e5611..9d0bec9 100644
 +	"#str_600017"	"Разместить постоянную панель над статусом или сбоку."
  }
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index 90078ef..e1f1cf7 100644
+index edd63a3..df2611b 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"IMPACTOS"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -149,10 +149,10 @@ index 90078ef..e1f1cf7 100644
 +	"#str_600017"	"Coloca la barra fija sobre el estado o a un lado."
  }
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index 4bffeee..b586891 100644
+index 7ef5767..d5ddaf6 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"İSABET"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -164,10 +164,10 @@ index 4bffeee..b586891 100644
 +	"#str_600017"	"Sabit çubuğu durum çubuğunun üstüne veya yana yerleştirir."
  }
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index 2bf48a8..c34b765 100644
+index f7f927c..50c9ee5 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-@@ -2752,4 +2752,10 @@
+@@ -2857,4 +2857,10 @@
  	"#str_600009"	"ВЛУЧАННЯ"
  	"#str_600010"	"ACC %"
  	"#str_600011"	"VS"
@@ -203,18 +203,18 @@ index 7a138fd..4152feb 100644
  	virtual size_t			Size( void ) const override;
  	virtual const char *	DefaultDefinition() const override;
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index 00c1a0a..a5fa685 100644
+index 99f54cf..5cdd780 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -7,6 +7,7 @@
- #pragma hdrstop
+@@ -8,6 +8,7 @@
  
  #include "Game_local.h"
+ #include "awakening/ContentRepairs.h"
 +#include "../idlib/NumericString.h"
  #include "gamesys/HudPrimitives.h"
  #include "VRWristDisplay.h"
  
-@@ -2089,6 +2090,7 @@ idPlayer::Init
+@@ -2230,6 +2231,7 @@ idPlayer::Init
  ==============
  */
  void idPlayer::Init( void ) {
@@ -222,7 +222,7 @@ index 00c1a0a..a5fa685 100644
  	ResetWeaponWheel( true );
  	ResetQuickChat();
  	const char			*value;
-@@ -4783,6 +4785,115 @@ void idPlayer::UpdateHudAmmo( idUserInterface *_hud ) {
+@@ -4931,6 +4933,115 @@ void idPlayer::UpdateHudAmmo( idUserInterface *_hud ) {
  	_hud->SetStateBool( "player_ammo_empty", ( ammoamount == 0 ) );
  }
  
@@ -338,7 +338,7 @@ index 00c1a0a..a5fa685 100644
  /*
  ===============
  idPlayer::UpdateHudStats
-@@ -5716,6 +5827,13 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
+@@ -5935,6 +6046,13 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
  	const bool arenaPresentation = gameLocal.isMultiplayer &&
  		gameLocal.mpGame.ArenaCampaignPresentationActive();
  
@@ -353,10 +353,10 @@ index 00c1a0a..a5fa685 100644
  	if ( !spectating && !arenaPresentation && !gameDebug.IsHudActive( DBGHUD_ANY ) ) {
  		// weapon targeting crosshair; a third-person, chase or death camera is
 diff --git a/src/game/Player.h b/src/game/Player.h
-index 726fa5a..85424d0 100644
+index b6e3d7b..55fe391 100644
 --- a/src/game/Player.h
 +++ b/src/game/Player.h
-@@ -1062,6 +1062,22 @@ public:
+@@ -1063,6 +1063,22 @@ public:
  #ifdef _XENON
  	void					ResetHUDWeaponSwitch( void );
  #endif
@@ -395,10 +395,10 @@ index 4095bb1..002477f 100644
  // layout caps the damage direction indicator and the vehicle hit glow at 0.40,
  // and the game dims its full-screen white flashes and drops the death
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index c0a3b3f..2227586 100644
+index 6243897..e656c32 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -485,6 +485,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+@@ -492,6 +492,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
  		{"hud_hitMarker",{1}},{"hud_crosshairAnimated",{1}},{"ui_hudLayout",{0,0,3,true,{},{0,1,2,3}}},{"ui_hudScale",{0,0.5,2,false}},
  		{"ui_hudWidth",{0,0,2,true,{},{0,1,2}}},{"ui_hudSafeInset",{0,0,10,false}},{"g_objectivesToggle",{1}},
  		{"ui_hudOpacity",{0,0.25,1,false}},{"ui_hudDamageDirection",{1}},{"ui_hudPickups",{1}},{"ui_hudWeaponStrip",{1}},
@@ -406,7 +406,7 @@ index c0a3b3f..2227586 100644
  		{"ui_reducedFlashing",{1}},{"ui_retainedOpaqueBacking",{1}},{"ui_tooltips",{1}},
  		// ACCESSIBILITY's SUBTITLES section (AUD-07), once the AUDIO page's.
  		{"ui_subtitles",{1}},{"ui_subtitleScale",{0,1,2,false}},{"ui_subtitleBackground",{0,0,1,false}},
-@@ -2261,7 +2262,14 @@ bool idUserInterfaceRetained::DispatchApplicationActions(const char* command, bo
+@@ -2274,7 +2275,14 @@ bool idUserInterfaceRetained::DispatchApplicationActions(const char* command, bo
  			const auto& value = invocation.arguments.at("value");
  			const auto* setting = FindPlayerSetting(cvar);
  			bool accepted = setting && PlayerSettingValue(cvar,value);
@@ -516,7 +516,7 @@ index 6fb750c..f823a52 100644
  	runtime.Shutdown();
  	CheckWeaponStripMotion(host,source,strogg);
 diff --git a/tools/tests/native/UiRetainedScreensTest.cpp b/tools/tests/native/UiRetainedScreensTest.cpp
-index b8daf74..81178d5 100644
+index 1738de2..b1805f6 100644
 --- a/tools/tests/native/UiRetainedScreensTest.cpp
 +++ b/tools/tests/native/UiRetainedScreensTest.cpp
 @@ -57,6 +57,7 @@ struct ScreenHost final : Host {
@@ -527,7 +527,7 @@ index b8daf74..81178d5 100644
  		{"ui_reducedFlashing",false},
  		// Menu tooltips (TooltipSpec), on by default.
  		{"ui_tooltips",true},
-@@ -346,7 +347,7 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
+@@ -349,7 +350,7 @@ static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity"
  	"in_touchscreen","in_joystickLowBatteryRumbleThreshold","in_joystickLowBatteryRumbleScale","in_promptStyle","in_swapConfirmBack",
  	"in_touchControls","in_touchLayoutPreset","in_touchControlsScale","in_touchLookSensitivity",
  	"g_crosshairCustom","g_crosshairSize","g_crosshairColor","hud_hitMarker","hud_crosshairAnimated","ui_hudLayout","ui_hudScale","ui_hudWidth",
@@ -535,8 +535,8 @@ index b8daf74..81178d5 100644
 +	"ui_hudSafeInset","g_objectivesToggle","ui_hudOpacity","ui_hudDamageDirection","ui_hudPickups","ui_hudWeaponStrip","weaponStripMode","ui_hudWeaponStripPosition",
  	"ui_reducedFlashing","ui_retainedOpaqueBacking","ui_tooltips",
  	// openQ4: ACCESSIBILITY's SUBTITLES section
- 	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
-@@ -4334,6 +4335,7 @@ static void CheckTextScaleCase(ScreenHost& host, const TextScaleCase& c, const T
+ 	"ui_subtitles","ui_subtitleScale","ui_subtitleBackground","ui_subtitleSpeakers","ui_subtitleUntranscribed","g_corpseSink","con_allowConsole","r_screenshotFormat","r_screenshotNaming","r_screenshotCopyClipboard","r_screenshotNotice","r_screenshotSound","g_autoSkipCinematics","com_skipLogoVideos","ui_cinematicShake","g_screenShake","g_enhancedPhysics","cl_gunfov","cl_gunfov_adjust","cl_gun_x",
+@@ -4371,6 +4372,7 @@ static void CheckTextScaleCase(ScreenHost& host, const TextScaleCase& c, const T
  	const auto view = [&](int width, int height, float text) {
  		Viewport result; result.canvasHeight = document.Model().canvasHeight; result.canvasMinWidth = document.Model().canvasMinWidth;
  		result.width = width; result.height = height; result.textScale = text;
@@ -544,7 +544,7 @@ index b8daf74..81178d5 100644
  		runtime.Frame(result,time += .01); runtime.Frame(result,time += 1);
  		return result;
  	};
-@@ -4445,6 +4447,7 @@ static void CheckPageTextScale(ScreenHost& host, const char* path, const char* n
+@@ -4482,6 +4484,7 @@ static void CheckPageTextScale(ScreenHost& host, const char* path, const char* n
  	const auto view = [&](int width, int height, float text) {
  		Viewport result; result.canvasHeight = document.Model().canvasHeight; result.canvasMinWidth = document.Model().canvasMinWidth;
  		result.width = width; result.height = height; result.textScale = text;
@@ -552,7 +552,7 @@ index b8daf74..81178d5 100644
  		runtime.Frame(result,time += .01); runtime.Frame(result,time += 1);
  		return result;
  	};
-@@ -4853,6 +4856,7 @@ static void CheckSettingsTextScale(ScreenHost& host, Runtime& runtime, const Doc
+@@ -4890,6 +4893,7 @@ static void CheckSettingsTextScale(ScreenHost& host, Runtime& runtime, const Doc
  	double time = at;
  	for (const float text : {1.5f,2.f}) for (const auto& [width,height] : {std::pair{1280,720},std::pair{960,720},std::pair{540,960}}) {
  		view = SettingsViewport(document,width,height); view.textScale = text;
@@ -739,10 +739,10 @@ index 181679a..3a97b6c 100644
      doc.on("stripClose", play(closing))
      doc.on("stripDone", set_state(**{"oq4.strip": False}))
 diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
-index 0791836..1bda839 100644
+index 7fa8784..487bac0 100644
 --- a/tools/ui/retained_game.py
 +++ b/tools/ui/retained_game.py
-@@ -79,7 +79,8 @@ SECTIONS = (
+@@ -80,7 +80,8 @@ SECTIONS = (
          toggle("game_objectives", "#str_231247", "g_objectivesToggle"),
          toggle("game_damagedirection", "#str_231271", "ui_hudDamageDirection"),
          toggle("game_pickups", "#str_231272", "ui_hudPickups"),
@@ -752,7 +752,7 @@ index 0791836..1bda839 100644
      )),
      ("crosshair", "#str_231543", (
          choice("game_customcrosshair", "#str_200307", "g_crosshairCustom", "#str_200296", ("0", "1")),
-@@ -202,7 +203,7 @@ def dependencies() -> dict:
+@@ -203,7 +204,7 @@ def dependencies() -> dict:
      shown = _cvar("ui_showGun")
      return {
          **{ident: remastered for ident in ("game_hudscale", "game_hudwidth", "game_hudinset", "game_hudopacity")},
@@ -762,7 +762,7 @@ index 0791836..1bda839 100644
          "game_gunfovadjust": _all(shown, {"op": ">", "args": [_cvar("cl_gunfov"), 0]}),
          "game_videoaudio": {"op": "!=", "args": [_cvar("com_videoFormat"), "gif"]},
 diff --git a/tools/ui/retained_mp_preferences.py b/tools/ui/retained_mp_preferences.py
-index ec739ed..51b6270 100644
+index 8601644..e5f464f 100644
 --- a/tools/ui/retained_mp_preferences.py
 +++ b/tools/ui/retained_mp_preferences.py
 @@ -109,6 +109,8 @@ SECTIONS = (
@@ -794,10 +794,10 @@ index 79d45a0..71b9511 100644
                             entries=[((key, index), value) for index, value in enumerate(values)])
      raise SystemExit(f"{ident}: a {kind} row names no CVar")
 diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
-index 29d1f39..62a27db 100644
+index bd8f6bf..795b296 100644
 --- a/tools/ui/retained_tooltips.py
 +++ b/tools/ui/retained_tooltips.py
-@@ -84,7 +84,8 @@ TOOLTIPS = {
+@@ -85,7 +85,8 @@ TOOLTIPS = {
      "game_objectives": "#str_233026",
      "game_damagedirection": "#str_233027",
      "game_pickups": "#str_233028",
@@ -807,7 +807,7 @@ index 29d1f39..62a27db 100644
      "game_customcrosshair": "#str_233030",
      "game_crosshair": "#str_233031",
      "game_crosshairsize": "#str_233032",
-@@ -385,6 +386,8 @@ TOOLTIPS = {
+@@ -404,6 +405,8 @@ TOOLTIPS = {
      "mpprefs_localclock": "#str_234087",
      "mpprefs_showspeed": "#str_234088",
      "mpprefs_showinput": "#str_234089",

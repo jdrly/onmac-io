@@ -1,8 +1,8 @@
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index ce8f190..d0a926a 100644
+index 681bb61..638b487 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
-@@ -553,6 +553,9 @@ void idAsyncClient::Clear( void ) {
+@@ -559,6 +559,9 @@ void idAsyncClient::Clear( void ) {
  	if ( !retail285Reloading ) {
  		AsyncClient_SetRetail285CVar( false );
  	}
@@ -12,7 +12,7 @@ index ce8f190..d0a926a 100644
  	deferredServerInfo = false;
  	serverId = 0;
  	serverChallenge = 0;
-@@ -617,6 +620,9 @@ void idAsyncClient::Shutdown( void ) {
+@@ -624,6 +627,9 @@ void idAsyncClient::Shutdown( void ) {
  	if ( !idAsyncNetwork::server.IsActive() ) {
  		Common_ResetUserCmdRate();
  	}
@@ -22,7 +22,7 @@ index ce8f190..d0a926a 100644
  	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
  	guiNetMenu = NULL;
  	backgroundDownload.url.url.Clear();
-@@ -912,6 +918,9 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -920,6 +926,9 @@ void idAsyncClient::DisconnectFromServer( void ) {
  		memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
  		AsyncClient_SetRetail285CVar( false );
  	}
@@ -32,7 +32,7 @@ index ce8f190..d0a926a 100644
  	deferredServerInfo = false;
  	serverId = 0;
  	serverChallenge = 0;
-@@ -1744,6 +1753,11 @@ idAsyncClient::InitGame
+@@ -1756,6 +1765,11 @@ idAsyncClient::InitGame
  */
  void idAsyncClient::InitGame( int serverGameInitId, int serverGameFrame, int serverGameTime, const idDict &serverSI ) {
  	Common_SetUserCmdRate( serverSI.GetInt( "si_fps", "60" ), retail285Mode );
@@ -44,7 +44,7 @@ index ce8f190..d0a926a 100644
  	gameInitId = serverGameInitId;
  	gameFrame = snapshotGameFrame = serverGameFrame;
  	gameTime = snapshotGameTime = serverGameTime;
-@@ -2111,13 +2125,33 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+@@ -2123,13 +2137,33 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
  				AsyncClient_StopAfterProtocolError();
  				return;
  			}
@@ -78,7 +78,7 @@ index ce8f190..d0a926a 100644
  			break;
  		}
  		case openq4_retail::RETAIL_UNRELIABLE_SNAPSHOT: {
-@@ -2140,7 +2174,6 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+@@ -2152,7 +2186,6 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
  			const int receivedSnapshotGameTime = msg.ReadLong();
  			const int numDuplicatedUsercmds = msg.ReadByte();
  			const int aheadOfServer = msg.ReadShort();
@@ -86,7 +86,7 @@ index ce8f190..d0a926a 100644
  			if ( msg.IsReadOverflowed() ||
  				 !AsyncClient_ValidRetailNetworkTiming( receivedSnapshotGameFrame, receivedSnapshotGameTime ) ) {
  				common->Warning( "retail 2.85 server sent invalid snapshot timing; disconnecting safely" );
-@@ -2151,11 +2184,60 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
+@@ -2163,11 +2196,60 @@ void idAsyncClient::ProcessUnreliableRetailServerMessage( int serverGameInitId,
  			snapshotGameFrame = receivedSnapshotGameFrame;
  			snapshotGameTime = receivedSnapshotGameTime;
  
@@ -149,7 +149,7 @@ index ce8f190..d0a926a 100644
  			}
  
  			const int maximumPredictionMsec = AsyncClient_MaxPredictionMsec();
-@@ -2228,6 +2310,10 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
+@@ -2240,6 +2322,10 @@ void idAsyncClient::ProcessReliableMessagePure( const idBitMsg &msg ) {
  		if ( !ValidateRetailPureServerChecksums( serverAddress, msg, matchedGamePak ) ) {
  			return;
  		}
@@ -160,7 +160,7 @@ index ce8f190..d0a926a 100644
  		FS_GetRetailPureChecksums( inChecksums, &gamePakChecksum );
  		outMsg.Init( msgBuf, sizeof( msgBuf ) );
  		outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_PURE );
-@@ -2499,7 +2585,7 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
+@@ -2517,7 +2603,7 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
  			if ( idAsyncNetwork::verbose.GetBool() ) {
  				common->Printf( "got retail 2.85 MESSAGE_RELOAD from server\n" );
  			}
@@ -169,7 +169,7 @@ index ce8f190..d0a926a 100644
  			break;
  		}
  		case openq4_retail::RETAIL_RELIABLE_CLIENTINFO: {
-@@ -2605,11 +2691,19 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
+@@ -2623,11 +2709,19 @@ void idAsyncClient::ProcessReliableRetailServerMessage( byte id, const idBitMsg
  				return;
  			}
  			const int sequence = msg.ReadLong();
@@ -191,7 +191,7 @@ index ce8f190..d0a926a 100644
  			break;
  		}
  		case openq4_retail::RETAIL_RELIABLE_ENTERGAME: {
-@@ -2719,7 +2813,7 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2740,7 +2834,7 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  				~retailReloadGuard_t() { flag = false; }
  			} reloadGuard( retail285Reloading );
  			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
@@ -200,7 +200,7 @@ index ce8f190..d0a926a 100644
  			return;
  		}
  		// openQ4 MP-26: a Horde server that runs over The Awakening shares its
-@@ -2884,6 +2978,7 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+@@ -2905,6 +2999,7 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
  		common->Printf( "received retail 2.85 connect response from %s (clientNum=%d, gameInitId=%d, frame=%d, time=%d, map=%s)\n",
  			Sys_NetAdrToString( from ), serverClientNum, serverGameInitId, serverGameFrame, serverGameTime,
  			serverSI.GetString( "si_map" ) );
@@ -208,7 +208,7 @@ index ce8f190..d0a926a 100644
  		channel.Init( from, clientId, serverChallenge, true );
  		clientNum = serverClientNum;
  		clientState = CS_CONNECTED;
-@@ -2895,15 +2990,14 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
+@@ -2916,15 +3011,14 @@ void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const id
  			gameInitId = GAME_INIT_ID_INVALID;
  		} else {
  			InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
@@ -226,7 +226,7 @@ index ce8f190..d0a926a 100644
  		return;
  	}
  	common->Printf( "received connect response from %s\n", Sys_NetAdrToString( from ) );
-@@ -4070,6 +4164,13 @@ void idAsyncClient::SendReliableGameMessage( const idBitMsg &msg ) {
+@@ -4109,6 +4203,13 @@ void idAsyncClient::SendReliableGameMessage( const idBitMsg &msg ) {
  	if ( clientState < CS_INGAME || msg.GetSize() < 0 || msg.GetSize() > MAX_MESSAGE_SIZE - 1 ) {
  		return;
  	}
@@ -240,7 +240,7 @@ index ce8f190..d0a926a 100644
  
  	outMsg.Init( msgBuf, sizeof( msgBuf ) );
  	outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_GAME );
-@@ -4231,9 +4332,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -4270,9 +4371,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  
  	// check for user info changes
  	if ( cvarSystem->GetModifiedFlags() & CVAR_USERINFO ) {
@@ -251,7 +251,7 @@ index ce8f190..d0a926a 100644
  		SendUserInfoToServer( );
  		if ( game != NULL ) {
  			game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true );
-@@ -4246,9 +4345,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -4285,9 +4384,7 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  
  	// Quake 4 services client work once per presentation frame, including
  	// reliable referee challenges and UI updates, even without a prediction tic.
@@ -262,7 +262,7 @@ index ce8f190..d0a926a 100644
  
  	if ( gameTimeResidual + clientPredictTime >= AsyncClient_NextGameFrameMsec( gameFrame ) ) {
  		lastFrameDelta = 0;
-@@ -4264,13 +4361,6 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -4303,13 +4400,6 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  
  		// update time
  		gameFrame++;
@@ -276,7 +276,7 @@ index ce8f190..d0a926a 100644
  		// openQ4: keep the client's game clock on the same ladder the game itself
  		// uses (see idAsyncServer::RunFrame) so replicated timestamps compare
  		// against a clock that means the same thing on both ends.
-@@ -4298,10 +4388,6 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
+@@ -4337,10 +4427,6 @@ void idAsyncClient::RunFrame( bool allowBlocking ) {
  		}
  	}
  
@@ -471,10 +471,10 @@ index 78750ea..6f753a9 100644
  
  }
 diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
-index 372771d..e023d24 100644
+index c10086d..4284658 100644
 --- a/src/game/Game_local.cpp
 +++ b/src/game/Game_local.cpp
-@@ -2147,7 +2147,7 @@ setting is.
+@@ -2148,7 +2148,7 @@ setting is.
  */
  void idGameLocal::LatchPhysicsMode( void ) {
  	if ( isClient ) {
@@ -483,7 +483,7 @@ index 372771d..e023d24 100644
  	} else {
  		enhancedPhysics = g_enhancedPhysics.GetBool();
  		// SaveGame writes serverInfo verbatim, so the single player game never publishes the mode
-@@ -3216,7 +3216,7 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
+@@ -3219,7 +3219,7 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
  	// anything is precached or spawned.  MapShutdown takes it back off.  Multiplayer
  	// only: si_ruleset is archived and also reaches the single player server info.
  	if ( IsMultiplayerMode() ) {
@@ -493,10 +493,10 @@ index 372771d..e023d24 100644
  		if ( classicRuleset ) {
  			rvClassicRules::ApplyDefinitions();
 diff --git a/src/game/Game_local.h b/src/game/Game_local.h
-index fe19157..38a705c 100644
+index a65b681..b05c7bd 100644
 --- a/src/game/Game_local.h
 +++ b/src/game/Game_local.h
-@@ -1343,7 +1343,7 @@ public:
+@@ -1344,7 +1344,7 @@ public:
  	// openQ4: these were three overlapping hard-coded lists that disagreed with
  	// each other (One Flag CTF counted as a team game in one and not the other).
  	// They now read the single gametype descriptor table.
@@ -505,7 +505,7 @@ index fe19157..38a705c 100644
  	bool					IsFlagGameType( void ) { return MPGameTypeHasAny( gameType, GTF_FLAG ); }
  	bool					IsTeamGameType( void ) { return MPGameTypeHasAny( gameType, GTF_TEAM ); }
  	bool					IsRoundGameType( void ) { return MPGameTypeHasAny( gameType, GTF_ROUND ); }
-@@ -1780,18 +1780,27 @@ public:
+@@ -1781,18 +1781,27 @@ public:
  	// the older layout. Nothing is ever written in it.
  	// openQ4 MP-22: a retail Quake 4 1.4.2 network demo reads the same way, as 1.4.2's
  	// layout is the 2.41 one where 2.42 changed it.
@@ -539,7 +539,7 @@ index fe19157..38a705c 100644
  	// how many decls of a type the network numbering covers
  	int						NetworkDeclCount( declType_t type ) const {
  		return RetailSnapshotFormat() ? networkSystem->RetailDemoDeclCount( type ) : declManager->GetNumDecls( type );
-@@ -1868,7 +1877,11 @@ ID_INLINE void idGameLocal::WriteDecl( idBitMsg &msg, const idDecl *decl ) {
+@@ -1869,7 +1878,11 @@ ID_INLINE void idGameLocal::WriteDecl( idBitMsg &msg, const idDecl *decl ) {
  			gameLocal.Warning( "WriteDecl: %s decl %s ( index %d ) is implicit", declManager->GetDeclNameFromType( decl->GetType() ), decl->GetName(), decl->Index() );
  		}
  	}
@@ -552,7 +552,7 @@ index fe19157..38a705c 100644
  }
  
  ID_INLINE const idDecl* idGameLocal::ReadDecl( const idBitMsg &msg, declType_t type ) {
-@@ -1892,7 +1905,11 @@ ID_INLINE void idGameLocal::WriteDecl( idBitMsgDelta &msg, const idDecl *decl )
+@@ -1893,7 +1906,11 @@ ID_INLINE void idGameLocal::WriteDecl( idBitMsgDelta &msg, const idDecl *decl )
  	if ( decl->IsImplicit() ) {
  		gameLocal.Error( "WriteDecl: %s decl %s ( index %d ) is implicit", declManager->GetDeclNameFromType( decl->GetType() ), decl->GetName(), decl->Index() );
  	}
@@ -566,10 +566,10 @@ index fe19157..38a705c 100644
  
  ID_INLINE const idDecl* idGameLocal::ReadDecl( const idBitMsgDelta &msg, declType_t type ) {
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index ddde6ed..2d98ec2 100644
+index 810081e..8f97b04 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
-@@ -91,7 +91,7 @@ void idGameLocal::InitAsyncNetwork( void ) {
+@@ -97,7 +97,7 @@ void idGameLocal::InitAsyncNetwork( void ) {
  	eventQueue.Init();
  
  	// we used to have some special case -1 value, but we don't anymore so this is always >= 0 now
@@ -578,7 +578,7 @@ index ddde6ed..2d98ec2 100644
  	// The campaign never sends entity defs, but its saves record the value the
  	// single-player library stored: Doom 3's negated (signed-bits) form.
  	if ( !IsMultiplayerMode() ) {
-@@ -3115,6 +3115,11 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
+@@ -3150,6 +3150,11 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
  		common->Warning( "Ignoring invalid reliable game message %d", id );
  		return;
  	}
@@ -590,7 +590,7 @@ index ddde6ed..2d98ec2 100644
  
  	if ( isRepeater ) {
  		bool		inhibitRepeater = false;
-@@ -5248,7 +5253,7 @@ refused, or that this connection is not logged in as an admin.
+@@ -5289,7 +5294,7 @@ refused, or that this connection is not logged in as an admin.
  ================
  */
  bool idGameLocal::ClientModerationRequest( int verb, int clientNum, mpModTime_t seconds, const char *reason ) {
@@ -600,10 +600,10 @@ index ddde6ed..2d98ec2 100644
  	}
  	int identity = 0;
 diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
-index ab2513a..64f652e 100644
+index 33b1ded..bbafd5c 100644
 --- a/src/game/MultiplayerGame.cpp
 +++ b/src/game/MultiplayerGame.cpp
-@@ -7440,6 +7440,10 @@ bool idMultiplayerGame::SubmitMatchOperation( mpMatchOperationRequest_t &request
+@@ -7414,6 +7414,10 @@ bool idMultiplayerGame::SubmitMatchOperation( mpMatchOperationRequest_t &request
  		MPRefereeAuthSecureZero( encodedBytes, sizeof( encodedBytes ) );
  		return true;
  	}
@@ -614,7 +614,7 @@ index ab2513a..64f652e 100644
  	idBitMsg message;
  	byte messageBytes[ MP_MATCH_PROTOCOL_MAX_MESSAGE_BYTES + 1 ];
  	message.Init( messageBytes, sizeof( messageBytes ) );
-@@ -14820,6 +14824,11 @@ void idMultiplayerGame::CheckVote( void ) {
+@@ -14805,6 +14809,11 @@ void idMultiplayerGame::CheckVote( void ) {
  // Kick requests carry an identity in addition to the slot. Ordinary console
  // calls capture now; retained/classic menu drafts pass their captured subject.
  static bool PrepareVoteKickTarget( int client, int &identity ) {
@@ -626,7 +626,7 @@ index ab2513a..64f652e 100644
  	if ( gameLocal.isClient && gameLocal.serverInfo.GetInt( "si_uiTargetProtocol" ) < 2 ) return false;
  	if ( !IsValidVotePlayerSlot( client ) ) return false;
  	if ( identity == 0 ) identity = gameLocal.GetSpawnId( gameLocal.entities[ client ] );
-@@ -15052,58 +15061,73 @@ void idMultiplayerGame::ClientCallPackedVote( const voteStruct_t &voteData, int
+@@ -15037,58 +15046,73 @@ void idMultiplayerGame::ClientCallPackedVote( const voteStruct_t &voteData, int
  	byte		msgBuf[ MAX_GAME_MESSAGE_SIZE ];
  
  	assert( 0 != voteData.m_fieldFlags );
@@ -716,7 +716,7 @@ index ab2513a..64f652e 100644
  	networkSystem->ClientSendReliableMessage( outMsg );
  }
  
-@@ -27854,6 +27878,9 @@ void idMultiplayerGame::SendReviewAdvance( void ) {
+@@ -28105,6 +28129,9 @@ void idMultiplayerGame::SendReviewAdvance( void ) {
  	}
  	mp.localReviewAdvanceSent = true;
  	if ( gameLocal.isClient ) {
@@ -726,7 +726,7 @@ index ab2513a..64f652e 100644
  		idBitMsg outMsg;
  		byte msgBuf[ 32 ];
  		outMsg.Init( msgBuf, sizeof( msgBuf ) );
-@@ -27995,6 +28022,9 @@ void idMultiplayerGame::SendReady( bool isReady ) {
+@@ -28246,6 +28273,9 @@ void idMultiplayerGame::SendReady( bool isReady ) {
  	}
  
  	cvarSystem->SetCVarString( "ui_ready", isReady ? "Ready" : "Not Ready" );
@@ -736,7 +736,7 @@ index ab2513a..64f652e 100644
  	// This intent travels through the ready operation's own rate limit. Do
  	// not let the legacy five-second userinfo throttle undo its UI mirror.
  	gameLocal.mpGame.switchThrottle[ 1 ] = 0;
-@@ -28810,7 +28840,7 @@ void idMultiplayerGame::ClientCallVote( vote_flags_t voteIndex, const char *vote
+@@ -29061,7 +29091,7 @@ void idMultiplayerGame::ClientCallVote( vote_flags_t voteIndex, const char *vote
  	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_CALLVOTE );
  	outMsg.WriteByte( voteIndex );
  	outMsg.WriteString( voteValue );
@@ -745,7 +745,7 @@ index ab2513a..64f652e 100644
  	networkSystem->ClientSendReliableMessage( outMsg );
  }
  
-@@ -30243,7 +30273,7 @@ void idMultiplayerGame::ClientVoiceMute( int muteClient, bool mute ) {
+@@ -30495,7 +30525,7 @@ void idMultiplayerGame::ClientVoiceMute( int muteClient, bool mute ) {
  	gameLocal.GetLocalPlayer()->MutePlayer( muteClient, mute );
  
  	// tell the server
@@ -754,7 +754,7 @@ index ab2513a..64f652e 100644
  		idBitMsg outMsg;
  		byte msgBuf[128];
  		outMsg.Init( msgBuf, sizeof( msgBuf ) );
-@@ -31996,7 +32026,13 @@ idMultiplayerGame::LatchModifiers
+@@ -32256,7 +32286,13 @@ idMultiplayerGame::LatchModifiers
  ================
  */
  void idMultiplayerGame::LatchModifiers( void ) {
@@ -770,10 +770,10 @@ index ab2513a..64f652e 100644
  	ResetQuadHog();
  
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index 1e989df..2143652 100644
+index 1a34e0d..caea7f0 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -8825,7 +8825,7 @@ void idPlayer::RequestSpectatorFollow( spectatorFollow_t operation, int targetSl
+@@ -9056,7 +9056,7 @@ void idPlayer::RequestSpectatorFollow( spectatorFollow_t operation, int targetSl
  	}
  	if ( gameLocal.isServer ) {
  		ServerSpectatorFollow( operation, targetSlot, targetSpawnId );
@@ -806,10 +806,10 @@ index d07cf7a..4b78020 100644
  		return;
  	}
 diff --git a/src/game/mp/MapDatabaseHost.cpp b/src/game/mp/MapDatabaseHost.cpp
-index eb75ee2..6b22232 100644
+index 289c9f1..c95ee55 100644
 --- a/src/game/mp/MapDatabaseHost.cpp
 +++ b/src/game/mp/MapDatabaseHost.cpp
-@@ -1026,6 +1026,9 @@ void mpMapDatabaseHost::ServerReceiveRequest( int clientNum, const idBitMsg &msg
+@@ -1612,6 +1612,9 @@ void mpMapDatabaseHost::ServerReceiveRequest( int clientNum, const idBitMsg &msg
  */
  
  static void MapDbSendRequest( int request, const char *text, int value ) {

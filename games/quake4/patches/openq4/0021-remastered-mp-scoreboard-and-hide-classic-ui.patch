@@ -1,5 +1,5 @@
 diff --git a/content/baseoq4/pak0/strings/brazilian_openq4.lang b/content/baseoq4/pak0/strings/brazilian_openq4.lang
-index ac40504..40e6d9d 100644
+index 6ba2e3d..0a12aac 100644
 --- a/content/baseoq4/pak0/strings/brazilian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/brazilian_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -11,17 +11,17 @@ index ac40504..40e6d9d 100644
  	"#str_233022"	"O tamanho da HUD, separado do dos menus."
  	"#str_233023"	"Até onde a HUD se estende em telas largas: dentro de 16:9 ou 21:9, ou em toda a largura."
  	"#str_233024"	"Afasta a HUD das bordas da tela, para TVs que cortam a margem."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Move a câmera ao andar, desviar e aterrissar. A arma se move separadamente."
- 	"#str_234269"	"Oculta corpos só neste cliente. Aliados congelados continuam visíveis."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Move a câmera ao andar, desviar e aterrissar. A arma se move separadamente."
+ 	"#str_600084"	"Oculta corpos só neste cliente. Aliados congelados continuam visíveis."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Remasterizado;Mínimo;Competitivo"
 +	"#str_600009"	"ACERTOS"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/czech_openq4.lang b/content/baseoq4/pak0/strings/czech_openq4.lang
-index f659b73..651631b 100644
+index bc00e6c..e3d7537 100644
 --- a/content/baseoq4/pak0/strings/czech_openq4.lang
 +++ b/content/baseoq4/pak0/strings/czech_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -33,17 +33,17 @@ index f659b73..651631b 100644
  	"#str_233022"	"Velikost HUD, nezávislá na nabídkách."
  	"#str_233023"	"Jak široce se HUD roztáhne na širokém displeji: v rámci 16:9 nebo 21:9, nebo na celou šířku."
  	"#str_233024"	"Odsune HUD od okrajů obrazovky, pro televizory, které okraje ořezávají."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Pohyb kamery při chůzi, úkrocích a dopadu. Pohyb zbraně se nastavuje zvlášť."
- 	"#str_234269"	"Skryje těla pouze u vás. Zmrazení spoluhráči zůstanou viditelní."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Pohyb kamery při chůzi, úkrocích a dopadu. Pohyb zbraně se nastavuje zvlášť."
+ 	"#str_600084"	"Skryje těla pouze u vás. Zmrazení spoluhráči zůstanou viditelní."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Remasterované;Minimální;Soutěžní"
 +	"#str_600009"	"ZÁSAHY"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/english_openq4.lang b/content/baseoq4/pak0/strings/english_openq4.lang
-index 0e0fa77..348e9b1 100644
+index 19962ed..30f44d9 100644
 --- a/content/baseoq4/pak0/strings/english_openq4.lang
 +++ b/content/baseoq4/pak0/strings/english_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -55,17 +55,17 @@ index 0e0fa77..348e9b1 100644
  	"#str_233022"	"The size of the HUD, separate from the menus."
  	"#str_233023"	"How far the HUD spreads out on a wide screen: kept within 16:9 or 21:9, or out to the full width."
  	"#str_233024"	"Moves the HUD in from the screen's edges, for TVs that cut off the border."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Allow camera movement from walking, strafing and landing. Weapon bob is independent."
- 	"#str_234269"	"Hide dead players on this client. Frozen teammates remain visible."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Allow camera movement from walking, strafing and landing. Weapon bob is independent."
+ 	"#str_600084"	"Hide dead players on this client. Frozen teammates remain visible."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Remastered;Minimal;Competitive"
 +	"#str_600009"	"HITS"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/french_openq4.lang b/content/baseoq4/pak0/strings/french_openq4.lang
-index 29ab523..c6001cd 100644
+index c7c0630..ac35a23 100644
 --- a/content/baseoq4/pak0/strings/french_openq4.lang
 +++ b/content/baseoq4/pak0/strings/french_openq4.lang
 @@ -2105,7 +2105,7 @@
@@ -77,17 +77,17 @@ index 29ab523..c6001cd 100644
  	"#str_233022"	"La taille du HUD, indépendante de celle des menus."
  	"#str_233023"	"Jusqu'où le HUD s'étale sur un écran large : contenu dans du 16:9 ou du 21:9, ou sur toute la largeur."
  	"#str_233024"	"Rapproche le HUD des bords de l'écran, pour les téléviseurs qui rognent la bordure."
-@@ -2762,4 +2762,8 @@
- 	"#str_234268"	"Anime la caméra lors des déplacements et des réceptions, indépendamment de l’arme."
- 	"#str_234269"	"Masque les corps localement. Les alliés gelés restent visibles."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2867,4 +2867,8 @@
+ 	"#str_600083"	"Anime la caméra lors des déplacements et des réceptions, indépendamment de l’arme."
+ 	"#str_600084"	"Masque les corps localement. Les alliés gelés restent visibles."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Remasterisé;Minimal;Compétitif"
 +	"#str_600009"	"TOUCHES"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/german_openq4.lang b/content/baseoq4/pak0/strings/german_openq4.lang
-index 70118b4..9b13a15 100644
+index 4cfdaf6..53577ba 100644
 --- a/content/baseoq4/pak0/strings/german_openq4.lang
 +++ b/content/baseoq4/pak0/strings/german_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -99,17 +99,17 @@ index 70118b4..9b13a15 100644
  	"#str_233022"	"Die Größe des HUDs, getrennt von den Menüs."
  	"#str_233023"	"Wie weit sich das HUD auf einem Breitbildschirm ausbreitet: innerhalb von 16:9 oder 21:9 oder über die volle Breite."
  	"#str_233024"	"Rückt das HUD von den Bildschirmrändern nach innen, für Fernseher, die den Rand abschneiden."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Bewegt die Kamera beim Gehen, Ausweichen und Landen. Die Waffe bewegt sich unabhängig."
- 	"#str_234269"	"Blendet Leichen nur lokal aus. Eingefrorene Mitspieler bleiben sichtbar."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Bewegt die Kamera beim Gehen, Ausweichen und Landen. Die Waffe bewegt sich unabhängig."
+ 	"#str_600084"	"Blendet Leichen nur lokal aus. Eingefrorene Mitspieler bleiben sichtbar."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Remastered;Minimal;Kompetitiv"
 +	"#str_600009"	"TREFFER"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/hungarian_openq4.lang b/content/baseoq4/pak0/strings/hungarian_openq4.lang
-index bdc55b3..876c5a4 100644
+index ed691c7..a0aab8b 100644
 --- a/content/baseoq4/pak0/strings/hungarian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/hungarian_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -121,17 +121,17 @@ index bdc55b3..876c5a4 100644
  	"#str_233022"	"A HUD mérete, a menüktől függetlenül."
  	"#str_233023"	"Mennyire terül szét a HUD széles képernyőn: 16:9 vagy 21:9 határán belül, vagy a teljes szélességig."
  	"#str_233024"	"Beljebb húzza a HUD-ot a képernyő széleitől, a keretet levágó tévékhez."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Kameramozgás járáskor, oldalazáskor és földet éréskor. A fegyver külön mozog."
- 	"#str_234269"	"Csak helyben rejti el a testeket. A fagyott csapattársak láthatók maradnak."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Kameramozgás járáskor, oldalazáskor és földet éréskor. A fegyver külön mozog."
+ 	"#str_600084"	"Csak helyben rejti el a testeket. A fagyott csapattársak láthatók maradnak."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Felújított;Minimális;Versenyző"
 +	"#str_600009"	"TALÁLATOK"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/italian_openq4.lang b/content/baseoq4/pak0/strings/italian_openq4.lang
-index 7aa7564..b198de6 100644
+index 49bd818..12fc104 100644
 --- a/content/baseoq4/pak0/strings/italian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/italian_openq4.lang
 @@ -2105,7 +2105,7 @@
@@ -143,17 +143,17 @@ index 7aa7564..b198de6 100644
  	"#str_233022"	"La dimensione dell'HUD, separata da quella dei menu."
  	"#str_233023"	"Quanto si estende l'HUD su uno schermo largo: contenuto in 16:9 o 21:9, oppure a tutta larghezza."
  	"#str_233024"	"Sposta l'HUD verso l'interno dai bordi dello schermo, per i televisori che tagliano il bordo."
-@@ -2762,4 +2762,8 @@
- 	"#str_234268"	"Muove la visuale durante gli spostamenti e gli atterraggi, indipendentemente dall’arma."
- 	"#str_234269"	"Nasconde i corpi solo localmente. Gli alleati congelati restano visibili."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2867,4 +2867,8 @@
+ 	"#str_600083"	"Muove la visuale durante gli spostamenti e gli atterraggi, indipendentemente dall’arma."
+ 	"#str_600084"	"Nasconde i corpi solo localmente. Gli alleati congelati restano visibili."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Rimasterizzato;Minimo;Competitivo"
 +	"#str_600009"	"COLPI"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/polish_openq4.lang b/content/baseoq4/pak0/strings/polish_openq4.lang
-index be7ed48..6098849 100644
+index cdb42b8..23d8ec8 100644
 --- a/content/baseoq4/pak0/strings/polish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/polish_openq4.lang
 @@ -2160,7 +2160,7 @@
@@ -165,17 +165,17 @@ index be7ed48..6098849 100644
  	"#str_233022"	"Rozmiar HUD-u, niezależny od menu."
  	"#str_233023"	"Jak szeroko rozciąga się HUD na szerokim ekranie: w obrębie 16:9 lub 21:9 albo na całą szerokość."
  	"#str_233024"	"Odsuwa HUD od krawędzi ekranu, dla telewizorów, które ucinają obrzeża."
-@@ -2812,4 +2812,8 @@
- 	"#str_234268"	"Ruch kamery podczas chodzenia, uników i lądowania. Broń porusza się niezależnie."
- 	"#str_234269"	"Ukrywa zwłoki tylko lokalnie. Zamrożeni sojusznicy pozostają widoczni."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2917,4 +2917,8 @@
+ 	"#str_600083"	"Ruch kamery podczas chodzenia, uników i lądowania. Broń porusza się niezależnie."
+ 	"#str_600084"	"Ukrywa zwłoki tylko lokalnie. Zamrożeni sojusznicy pozostają widoczni."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Odnowiony;Minimalny;Turniejowy"
 +	"#str_600009"	"TRAFIENIA"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/russian_openq4.lang b/content/baseoq4/pak0/strings/russian_openq4.lang
-index 20666ec..40e5611 100644
+index f2db225..938afd9 100644
 --- a/content/baseoq4/pak0/strings/russian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/russian_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -187,17 +187,17 @@ index 20666ec..40e5611 100644
  	"#str_233022"	"Размер HUD отдельно от меню."
  	"#str_233023"	"Насколько HUD раздвигается на широком экране: в пределах 16:9 или 21:9 либо на всю ширину."
  	"#str_233024"	"Сдвигает HUD от краёв экрана для телевизоров, которые обрезают границы изображения."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Движение камеры при ходьбе, уклонении и приземлении. Оружие движется отдельно."
- 	"#str_234269"	"Скрывает тела только у вас. Замороженные союзники остаются видимыми."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Движение камеры при ходьбе, уклонении и приземлении. Оружие движется отдельно."
+ 	"#str_600084"	"Скрывает тела только у вас. Замороженные союзники остаются видимыми."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Ремастер;Минимальный;Соревновательный"
 +	"#str_600009"	"ПОПАДАНИЯ"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/spanish_openq4.lang b/content/baseoq4/pak0/strings/spanish_openq4.lang
-index 12466c8..90078ef 100644
+index f6240a5..edd63a3 100644
 --- a/content/baseoq4/pak0/strings/spanish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/spanish_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -209,17 +209,17 @@ index 12466c8..90078ef 100644
  	"#str_233022"	"El tamaño del HUD, independiente del de los menús."
  	"#str_233023"	"Hasta dónde se extiende el HUD en pantallas anchas: dentro de 16:9 o 21:9, o a todo el ancho."
  	"#str_233024"	"Aleja el HUD de los bordes de la pantalla, para televisores que recortan el margen."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Mueve la cámara al caminar, esquivar y aterrizar. El arma se mueve por separado."
- 	"#str_234269"	"Oculta los cuerpos solo aquí. Los aliados congelados siguen visibles."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Mueve la cámara al caminar, esquivar y aterrizar. El arma se mueve por separado."
+ 	"#str_600084"	"Oculta los cuerpos solo aquí. Los aliados congelados siguen visibles."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Remasterizado;Mínimo;Competitivo"
 +	"#str_600009"	"IMPACTOS"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/turkish_openq4.lang b/content/baseoq4/pak0/strings/turkish_openq4.lang
-index e41c91f..4bffeee 100644
+index f258756..7ef5767 100644
 --- a/content/baseoq4/pak0/strings/turkish_openq4.lang
 +++ b/content/baseoq4/pak0/strings/turkish_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -231,17 +231,17 @@ index e41c91f..4bffeee 100644
  	"#str_233022"	"HUD boyutu. Menülerden ayrıdır."
  	"#str_233023"	"HUD'un geniş ekranda ne kadar yayılacağı: 16:9 veya 21:9 içinde tutulur, ya da tam genişliğe uzanır."
  	"#str_233024"	"HUD'u ekran kenarlarından içeri alır. Kenarı kesen televizyonlar için."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Yürürken, yana giderken ve yere inerken kamera hareket eder. Silah bağımsızdır."
- 	"#str_234269"	"Cesetleri yalnızca burada gizler. Donmuş takım arkadaşları görünür kalır."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Yürürken, yana giderken ve yere inerken kamera hareket eder. Silah bağımsızdır."
+ 	"#str_600084"	"Cesetleri yalnızca burada gizler. Donmuş takım arkadaşları görünür kalır."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Yenilenmiş;Minimal;Rekabetçi"
 +	"#str_600009"	"İSABET"
 +	"#str_600010"	"ACC %"
 +	"#str_600011"	"VS"
  }
 diff --git a/content/baseoq4/pak0/strings/ukrainian_openq4.lang b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
-index 48de9ef..2bf48a8 100644
+index ebedb1b..f7f927c 100644
 --- a/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 +++ b/content/baseoq4/pak0/strings/ukrainian_openq4.lang
 @@ -2096,7 +2096,7 @@
@@ -253,10 +253,10 @@ index 48de9ef..2bf48a8 100644
  	"#str_233022"	"Розмір HUD окремо від меню."
  	"#str_233023"	"Наскільки HUD розсувається на широкому екрані: у межах 16:9 або 21:9 чи на всю ширину."
  	"#str_233024"	"Зсуває HUD від країв екрана для телевізорів, які обрізають межі зображення."
-@@ -2748,4 +2748,8 @@
- 	"#str_234268"	"Рух камери під час ходьби, ухилення та приземлення. Зброя рухається окремо."
- 	"#str_234269"	"Приховує тіла лише у вас. Заморожені союзники залишаються видимими."
- 	"#str_234265"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
+@@ -2853,4 +2853,8 @@
+ 	"#str_600083"	"Рух камери під час ходьби, ухилення та приземлення. Зброя рухається окремо."
+ 	"#str_600084"	"Приховує тіла лише у вас. Заморожені союзники залишаються видимими."
+ 	"#str_600080"	"Draws classic dynamic lights for plasma, lightning, and rocket shots (turn off for steadier frame pacing)."
 +	"#str_600008"	"Ремастер;Мінімальний;Змагальний"
 +	"#str_600009"	"ВЛУЧАННЯ"
 +	"#str_600010"	"ACC %"
@@ -288,10 +288,10 @@ index 0fb6548..3429cea 100644
  	}
  
 diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
-index d42217b..07f13df 100644
+index 32f8a8b..5579da4 100644
 --- a/src/game/MultiplayerGame.cpp
 +++ b/src/game/MultiplayerGame.cpp
-@@ -11556,6 +11556,8 @@ void idMultiplayerGame::Clear() {
+@@ -11537,6 +11537,8 @@ void idMultiplayerGame::Clear() {
  	ResetRetainedPublishCache();
  	retainedMenuWelcome = false;
  	retainedAccuracyWeaponIdxValid = false;
@@ -300,7 +300,7 @@ index d42217b..07f13df 100644
  	memset( retainedAccuracyWeaponIdx, 0, sizeof( retainedAccuracyWeaponIdx ) );
  	retainedCachedCrosshairs.Clear();
  	retainedCachedCrosshairsValid = false;
-@@ -12310,6 +12312,22 @@ void idMultiplayerGame::UpdateScoreboard( idUserInterface *scoreBoard ) {
+@@ -12291,6 +12293,22 @@ void idMultiplayerGame::UpdateScoreboard( idUserInterface *scoreBoard ) {
  	scoreBoard->SetStateInt( "spectator_scores_you", state.GetInt( "spectator_scores_sel_0", "-1" ) + 1 );
  }
  
@@ -323,7 +323,7 @@ index d42217b..07f13df 100644
  /*
  ================
  idMultiplayerGame::PublishRemasteredScoreboard
-@@ -12380,10 +12398,59 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12361,10 +12379,59 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  		}
  	}
  
@@ -385,7 +385,7 @@ index d42217b..07f13df 100644
  	// card keeps its height and the rows scroll by whole rows, each panel
  	// heading the rows it shows, over the count of the rows below. Your team's
  	// panel and the other team's show while the lists fit, the spectators'
-@@ -12392,11 +12459,12 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12373,11 +12440,12 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  	static const int ROW_PITCH = 16;
  	static const int ROW_DP = 24;
  	static const int PANEL_FRAME = 28;
@@ -400,7 +400,7 @@ index d42217b..07f13df 100644
  	}
  	const bool scrolls = height > view;
  	// The rows that fit from the scroll's first row, in the board's order.
-@@ -12422,18 +12490,18 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12403,18 +12471,18 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  		}
  		return shown;
  	};
@@ -425,7 +425,7 @@ index d42217b..07f13df 100644
  		}
  		shown = rowsShown( first );
  	} else if ( scoreBoard == this->scoreBoard ) {
-@@ -12442,7 +12510,8 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12423,7 +12491,8 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  	}
  
  	int counts[ 3 ] = { 0, 0, 0 };
@@ -435,7 +435,7 @@ index d42217b..07f13df 100644
  		const int panel = panelOf( i );
  		const scoreRow_t &entry = rows[ panel ][ i - offset[ panel ] ];
  		if ( counts[ panel ] >= panelRows[ panel ] ) {
-@@ -12451,7 +12520,14 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12432,7 +12501,14 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  		const int r = counts[ panel ]++;
  		idPlayer *row = entry.player;
  		const int client = row->entityNumber;
@@ -451,7 +451,7 @@ index d42217b..07f13df 100644
  		int flags = 0;
  		flags |= row == player ? 1 : 0;
  		flags |= ( panel != 2 && !row->spectating && row->health <= 0 ) ? 2 : 0;
-@@ -12462,11 +12538,12 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12443,11 +12519,12 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  		flags |= player->IsPlayerMuted( row ) ? 64 : 0;
  		flags |= ( team && row->PowerUpActive( row->team ? POWERUP_CTF_MARINEFLAG : POWERUP_CTF_STROGGFLAG ) ) ? 128 : 0;
  		flags |= player->IsFriend( row ) ? 256 : 0;
@@ -468,7 +468,7 @@ index d42217b..07f13df 100644
  		scoreBoard->SetStateInt( va( "oq4_sb%d_%d_time", panel, r ), GetPlayerTime( row ) );
  		scoreBoard->SetStateInt( va( "oq4_sb%d_%d_ping", panel, r ), playerState[ client ].ping );
  		scoreBoard->SetStateInt( va( "oq4_sb%d_%d_flags", panel, r ), flags );
-@@ -12480,7 +12557,7 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
+@@ -12461,7 +12538,7 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
  		scoreBoard->SetStateString( "oq4_sb0_score", va( "%d", GetTeamScore( firstTeam ) ) );
  		scoreBoard->SetStateString( "oq4_sb1_score", va( "%d", GetTeamScore( firstTeam == TEAM_STROGG ? TEAM_MARINE : TEAM_STROGG ) ) );
  	} else {
@@ -477,7 +477,7 @@ index d42217b..07f13df 100644
  		scoreBoard->SetStateInt( "oq4_sb1_kind", -1 );
  		scoreBoard->SetStateString( "oq4_sb0_score", "" );
  		scoreBoard->SetStateString( "oq4_sb1_score", "" );
-@@ -19958,11 +20035,6 @@ idStr idMultiplayerGame::RetainedPlayerIdentity( int client ) const {
+@@ -19943,11 +20020,6 @@ idStr idMultiplayerGame::RetainedPlayerIdentity( int client ) const {
  	return va( "%u", static_cast<unsigned int>( gameLocal.GetSpawnId( entity ) ) );
  }
  
@@ -490,10 +490,10 @@ index d42217b..07f13df 100644
  // (tools/ui/retained_mp_menus.py AWARDS).
  static const inGameAward_t RETAINED_AWARDS[] = { IGA_EXCELLENT, IGA_IMPRESSIVE, IGA_HUMILIATION, IGA_COMBO_KILL, IGA_RAMPAGE,
 diff --git a/src/game/MultiplayerGame.h b/src/game/MultiplayerGame.h
-index 8d8db59..848efdd 100644
+index ab77022..2bfcdad 100644
 --- a/src/game/MultiplayerGame.h
 +++ b/src/game/MultiplayerGame.h
-@@ -2125,6 +2125,8 @@ private:
+@@ -2132,6 +2132,8 @@ private:
  	int				hudZonePulseTime;
  	// the held Remastered scoreboard's scroll in rows, the most it scrolls, and
  	// whether ui_scoreboardScrolls last said it does
@@ -793,10 +793,10 @@ index 12154af..525f9f6 100644
      doc.bind("sb-card.top", "sb-card", "top", op("-", u(240), op("/", height, 2)))
      doc.bind("sb-card.width", "sb-card", "width", width)
 diff --git a/tools/ui/retained_game.py b/tools/ui/retained_game.py
-index 2db416f..0791836 100644
+index 0336414..7fa8784 100644
 --- a/tools/ui/retained_game.py
 +++ b/tools/ui/retained_game.py
-@@ -71,7 +71,7 @@ SECTIONS = (
+@@ -72,7 +72,7 @@ SECTIONS = (
          choice("game_screenshotformat", "#str_231775", "r_screenshotFormat", "#str_231776", (0, 1, 2)),
      )),
      ("hud", "#str_231235", (

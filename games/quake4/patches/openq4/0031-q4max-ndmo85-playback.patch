@@ -1,8 +1,8 @@
 diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
-index 8d9065a..d0b5523 100644
+index eef4a67..cfa1e54 100644
 --- a/src/framework/async/MultiViewDemo.cpp
 +++ b/src/framework/async/MultiViewDemo.cpp
-@@ -6235,6 +6235,20 @@ static bool MVD_RetailContentMissing( const openq4_retail::retailNetDemo_t &demo
+@@ -6251,6 +6251,20 @@ static bool MVD_RetailContentMissing( const openq4_retail::retailNetDemo_t &demo
  		missing = map;
  		return true;
  	}
@@ -23,7 +23,7 @@ index 8d9065a..d0b5523 100644
  	if ( count ) common->Warning( "Playing without recorded server paks: %s", missing.c_str() );
  	return false;
  }
-@@ -6396,8 +6410,17 @@ bool idMultiViewDemo::BuildRetailStream( openq4_retail::retailNetDemo_t &demo, i
+@@ -6412,8 +6426,17 @@ bool idMultiViewDemo::BuildRetailStream( openq4_retail::retailNetDemo_t &demo, i
  	mapState.WriteUnsignedInt( MAX_ASYNC_CLIENTS );
  	serverInfo.WriteToFileHandle( &mapState );
  	synced.WriteToFileHandle( &mapState );
@@ -42,7 +42,7 @@ index 8d9065a..d0b5523 100644
  	}
  	if ( !WriteRecord( MVD_RECORD_MAP_STATE, 1, MVD_RECORD_FLAG_REQUIRED, mapState.GetDataPtr(), mapState.Length(), false ) ) {
  		return finish( false );
-@@ -6525,7 +6548,7 @@ bool idMultiViewDemo::BuildRetailStream( openq4_retail::retailNetDemo_t &demo, i
+@@ -6541,7 +6564,7 @@ bool idMultiViewDemo::BuildRetailStream( openq4_retail::retailNetDemo_t &demo, i
  				}
  				type = MVD_RECORD_USERINFO;
  				payload.WriteUnsignedChar( static_cast<unsigned char>( event.client ) );
@@ -159,10 +159,10 @@ index 6f753a9..6ccb188 100644
  
  	// filled in by Decode
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 897e001..2e63ea0 100644
+index 4d8cbf3..b025493 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
-@@ -2464,6 +2464,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
+@@ -2483,6 +2483,9 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
  		spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
  		entityDefNumber = NetworkDeclIndex( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
  		if ( deltaMsg.IsReadOverflowed() || spawnId != spawnIds[ ent->entityNumber ] || entityDefNumber != ent->entityDefNumber ) {

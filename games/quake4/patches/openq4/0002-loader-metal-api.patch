@@ -1,8 +1,8 @@
 diff --git a/src/framework/Common.cpp b/src/framework/Common.cpp
-index 5f9d0dd..5acd3c4 100644
+index 516608c..dae1290 100644
 --- a/src/framework/Common.cpp
 +++ b/src/framework/Common.cpp
-@@ -4019,15 +4019,17 @@ bool Common_CapturePerformancePresetSignals(openq4::PerformancePresetSignals& ou
+@@ -4237,15 +4237,17 @@ bool Common_CapturePerformancePresetSignals(openq4::PerformancePresetSignals& ou
   signals.drawableWidth=config.vidWidth;signals.drawableHeight=config.vidHeight;
   // The retired GetCardCaps reports false unconditionally; observe the actual
   // live backend instead. Vulkan does not populate GL-specific capability bits.
@@ -25,7 +25,7 @@ index 5f9d0dd..5acd3c4 100644
   signals.logicalCpus=SDL_GetNumLogicalCPUCores();
   // The display the window is on, so a detected start can match its rate.
 diff --git a/src/renderer/RendererModule.cpp b/src/renderer/RendererModule.cpp
-index 25ee9d9..3a6802a 100644
+index b38a3a7..54ad961 100644
 --- a/src/renderer/RendererModule.cpp
 +++ b/src/renderer/RendererModule.cpp
 @@ -29,8 +29,11 @@
@@ -123,7 +123,7 @@ index 25ee9d9..3a6802a 100644
  	// archived r_renderApi to "gl".
  	return false;
  #else
-@@ -1975,6 +1996,14 @@ bool RendererModule_RunSelfTest( void ) {
+@@ -1980,6 +2001,14 @@ bool RendererModule_RunSelfTest( void ) {
  			common->Warning( "rendererModuleSelfTest: parse 'vk' alias failed" );
  			numFailures++;
  		}
@@ -138,7 +138,7 @@ index 25ee9d9..3a6802a 100644
  		if ( !R_RendererModule_ParseApi( "best", api ) || api != rm_platformDefaultApi ) {
  			common->Warning( "rendererModuleSelfTest: 'best' must resolve to the platform default" );
  			numFailures++;
-@@ -2000,6 +2029,12 @@ bool RendererModule_RunSelfTest( void ) {
+@@ -2005,6 +2034,12 @@ bool RendererModule_RunSelfTest( void ) {
  			common->Warning( "rendererModuleSelfTest: gl module name '%s', expected '%s'", name, expected.c_str() );
  			numFailures++;
  		}
@@ -151,7 +151,7 @@ index 25ee9d9..3a6802a 100644
  
  		// a universal2 macOS package carries one two-slice module, so both
  		// executable slices must be able to name it
-@@ -2013,7 +2048,13 @@ bool RendererModule_RunSelfTest( void ) {
+@@ -2018,7 +2053,13 @@ bool RendererModule_RunSelfTest( void ) {
  	// fallback ladder composition
  	{
  		rendererModuleApi_t ladder[ RENDER_MODULE_API_COUNT ];
@@ -179,10 +179,10 @@ index 01a66c9..eb9bb65 100644
  } rendererModuleApi_t;
  
 diff --git a/src/sys/posix/posix_syscon.cpp b/src/sys/posix/posix_syscon.cpp
-index 930cc45..0f0ab9d 100644
+index 58d1f50..241cce6 100644
 --- a/src/sys/posix/posix_syscon.cpp
 +++ b/src/sys/posix/posix_syscon.cpp
-@@ -344,6 +344,10 @@ gone, so every support-window operation hands the binding back as it found it.
+@@ -347,6 +347,10 @@ gone, so every support-window operation hands the binding back as it found it.
  */
  class Posix_SupportGLBindingScope {
  public:
@@ -193,7 +193,7 @@ index 930cc45..0f0ab9d 100644
  	Posix_SupportGLBindingScope() :
  		window( Posix_SplashVideoReady() ? SDL_GL_GetCurrentWindow() : NULL ),
  		context( Posix_SplashVideoReady() ? SDL_GL_GetCurrentContext() : NULL ),
-@@ -364,15 +368,18 @@ public:
+@@ -374,15 +378,18 @@ public:
  			(void)SDL_GL_MakeCurrent( window, context );
  		}
  	}

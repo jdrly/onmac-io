@@ -5,7 +5,7 @@ ROOT="${0:A:h:h}"
 SHARED="${ROOT:h}/shared"
 source "$SHARED/scripts/common.zsh"
 
-OPENQ4_COMMIT="846507f844ec6df2b13b8b62cc8a5c8091fc2e57"
+OPENQ4_COMMIT="a7de5978281600b10821c805e38d9af1ff769cb9"
 Q4M_WORK="${Q4M_WORK:-$WORK/q4m}"
 Q4M_SRC="${Q4M_SRC:-$Q4M_WORK/src}"
 Q4M_PATCH_DIR="$ROOT/patches/openq4"
@@ -59,6 +59,7 @@ DECLARED_PATCHES = {
         "src/framework/FileSystem.cpp",
         "src/framework/FileSystem.h",
         "src/framework/async/AsyncClient.cpp",
+        "src/framework/async/AsyncClient.h",
     },
     "0047-openq4-master-proto242.patch": {
         "src/framework/DeclManager.cpp",
@@ -326,7 +327,6 @@ DECLARED_PATCHES = {
     "0007-retained-4k-perf.patch": {
         "src/ui/RetainedUI.cpp",
         "src/ui/retained/Runtime.cpp",
-        "src/ui/retained/VectorElement.cpp",
         "src/ui/retained/Runtime.h",
     },
     "0008-proto285-browser-connect.patch": {
@@ -906,7 +906,7 @@ unstaged = run_git(src, "diff", "--name-only", "--", ".", ":(exclude)src/rendere
 if unstaged:
     fail(f"{src} has unstaged changes (rerun scripts/q4-metal.zsh fetch): {unstaged}")
 
-unsupported = re.compile(rb"vr_|vrProfile|vrSetup|game_vr|-vr-profile-badge|rayTracing|r_hdrOutput|settings_hdr|hdrCalibration|vulkan|settings_backend|r_vk", re.I)
+unsupported = re.compile(rb"vr_|vrProfile|vrSetup|game_vr|-vr-profile-badge|rayTracing|r_hdrOutput|settings_hdr|hdrCalibration|vulkan|settings_backend|r_vk|r_lowLatency|r_contactShadows|r_skinSubsurface|r_decalLitHighlights|r_decalSurfaceResponse", re.I)
 for screen in (src / "content").rglob("*"):
     if screen.suffix not in (".rui", ".gui"):
         continue

@@ -1,8 +1,8 @@
 diff --git a/src/framework/FileSystem.cpp b/src/framework/FileSystem.cpp
-index c55767a..c11b4a5 100644
+index 3b5feb2..d302883 100644
 --- a/src/framework/FileSystem.cpp
 +++ b/src/framework/FileSystem.cpp
-@@ -7550,6 +7550,81 @@ static bool FS_IsRetail285PureMode( void ) {
+@@ -7649,6 +7649,81 @@ static bool FS_IsRetail285PureMode( void ) {
  	return cvarSystem != NULL && cvarSystem->IsInitialized() && cvarSystem->GetCVarBool( "net_clientRetail285" );
  }
  
@@ -84,7 +84,7 @@ index c55767a..c11b4a5 100644
  bool idFileSystemLocal::PackContainsWindowsGameDLL( const pack_t *pak ) const {
  	if ( pak == NULL ) {
  		return false;
-@@ -8724,10 +8799,19 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
+@@ -8825,10 +8900,19 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
          ( !idStr::Icmp( relativePath, "default.cfg" ) || !idStr::Icmp( relativePath, "guis/mainmenu.gui" ) ||
            !idStr::Icmp( relativePath, "guis/arena_menu.gui" ) || !idStr::Icmp( relativePath, "guis/campaign_menu.gui" ) ||
            !idStr::Icmpn( relativePath, "guis/menu/", 10 ) );
@@ -104,7 +104,7 @@ index c55767a..c11b4a5 100644
  		if ( search->dir && ( searchFlags & FSFLAG_SEARCH_DIRS ) ) {
  			// check a file in the directory tree
  
-@@ -8930,6 +9014,12 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
+@@ -9033,6 +9117,12 @@ idFile *idFileSystemLocal::OpenFileReadSearch( const char *relativePath, int sea
  	if ( searchFlags & FSFLAG_SEARCH_ADDONS ) {
  		for ( search = addonPaks; search; search = search->next ) {
  			assert( search->pack );
@@ -118,10 +118,10 @@ index c55767a..c11b4a5 100644
  			pak = search->pack;
  			for ( pakFile = pak->hashTable[hash]; pakFile; pakFile = pakFile->next ) {
 diff --git a/src/framework/Session_menu.cpp b/src/framework/Session_menu.cpp
-index 330e8cc..e097be2 100644
+index b178e13..5d31581 100644
 --- a/src/framework/Session_menu.cpp
 +++ b/src/framework/Session_menu.cpp
-@@ -2393,6 +2393,10 @@ void idSessionLocal::StartMenu( bool playIntro ) {
+@@ -2396,6 +2396,10 @@ void idSessionLocal::StartMenu( bool playIntro ) {
  		SetGUI( NULL, NULL );
  		return;
  	}
@@ -132,7 +132,7 @@ index 330e8cc..e097be2 100644
  	const bool shouldPlayIntro = playIntro && !com_skipLogoVideos.GetBool();
  	if ( menuStartWipeHeld ) {
  		// The server Create Server faded out for never started: the menu
-@@ -13035,11 +13039,14 @@ void idSessionLocal::HandleRetainedDemosRequest( idUserInterface *gui, const cha
+@@ -14335,11 +14339,14 @@ void idSessionLocal::HandleRetainedDemosRequest( idUserInterface *gui, const cha
  // not from openQ4, the stock game or the Awakening, whose stock screens the
  // retained one replaces.
  static bool Session_ModSuppliesFile( const char *path ) {
@@ -149,7 +149,7 @@ index 330e8cc..e097be2 100644
  		}
  		idFile *file = fileSystem->OpenFileRead( path, false, mod );
 diff --git a/src/framework/async/AsyncClient.cpp b/src/framework/async/AsyncClient.cpp
-index 70f93aa..3aef666 100644
+index 2a468f9..d5da415 100644
 --- a/src/framework/async/AsyncClient.cpp
 +++ b/src/framework/async/AsyncClient.cpp
 @@ -439,6 +439,7 @@ idAsyncClient::idAsyncClient( void ) {
@@ -160,7 +160,7 @@ index 70f93aa..3aef666 100644
  	pendingRetail285Reconnect = false;
  	memset( &pendingRetail285Address, 0, sizeof( pendingRetail285Address ) );
  	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
-@@ -628,6 +629,9 @@ void idAsyncClient::Shutdown( void ) {
+@@ -635,6 +636,9 @@ void idAsyncClient::Shutdown( void ) {
  		openq4_retail::ClearDeclRemap();
  	}
  	idCrypto::SecureZero( retailAuthGuid, sizeof( retailAuthGuid ) );
@@ -170,7 +170,7 @@ index 70f93aa..3aef666 100644
  	guiNetMenu = NULL;
  	backgroundDownload.url.url.Clear();
  	dlList.Clear();
-@@ -955,6 +959,41 @@ void idAsyncClient::DisconnectFromServer( void ) {
+@@ -963,6 +967,41 @@ void idAsyncClient::DisconnectFromServer( void ) {
  	guiNetMenu = NULL;
  }
  
@@ -212,7 +212,7 @@ index 70f93aa..3aef666 100644
  /*
  ==================
  idAsyncClient::GetServerInfo
-@@ -2811,6 +2850,9 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
+@@ -2832,6 +2871,9 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const
  			cvarSystem->SetCVarString( "com_nextGameModule", "game_mp" );
  			cvarSystem->SetCVarString( "fs_game_base", serverGameBase );
  			cvarSystem->SetCVarString( "fs_game", serverGame );
@@ -222,7 +222,7 @@ index 70f93aa..3aef666 100644
  			pendingRetail285Reconnect = true;
  			pendingRetail285Address = from;
  			AsyncClient_SetRetail285CVar( true );
-@@ -3124,6 +3166,10 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+@@ -3146,6 +3188,10 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
  		serverInfo.serverInfo.Print();
  	}
  	for ( i = msg.ReadByte(); i < MAX_ASYNC_CLIENTS; i = msg.ReadByte() ) {
@@ -233,7 +233,7 @@ index 70f93aa..3aef666 100644
  		if ( serverInfo.clients >= MAX_ASYNC_CLIENTS ) {
  			common->Printf( "server %s ignored - too many clients in info response\n", Sys_NetAdrToString( serverInfo.adr ) );
  			return;
-@@ -3131,6 +3177,14 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
+@@ -3153,6 +3199,14 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
  		serverInfo.pings[ serverInfo.clients ] = msg.ReadShort();
  		serverInfo.rate[ serverInfo.clients ] = msg.ReadLong();
  		msg.ReadString( serverInfo.nickname[ serverInfo.clients ], MAX_NICKLEN );
@@ -248,7 +248,7 @@ index 70f93aa..3aef666 100644
  		if ( verbose ) {
  			common->Printf( "client %2d: %s, ping = %d, rate = %d\n", i, serverInfo.nickname[ serverInfo.clients ], serverInfo.pings[ serverInfo.clients ], serverInfo.rate[ serverInfo.clients ] );
  		}
-@@ -3609,6 +3663,9 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
+@@ -3635,6 +3689,9 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
  		}
  		case PURE_MISSING: {
  			idStr missingList;
@@ -258,7 +258,7 @@ index 70f93aa..3aef666 100644
  			for ( int i = 0; i < MAX_PURE_PAKS && missingChecksums[ i ] != 0; i++ ) {
  				const char *pathLabel = "";
  				for ( int m = 0; m < pakCount; m++ ) {
-@@ -3618,20 +3675,47 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
+@@ -3644,20 +3701,47 @@ bool idAsyncClient::ValidateRetailPureServerChecksums( const netadr_t from, cons
  					}
  				}
  				missingList += va( "%s%s(0x%08x)", i ? ", " : "", pathLabel, static_cast<unsigned int>( missingChecksums[ i ] ) );
@@ -308,7 +308,7 @@ index 70f93aa..3aef666 100644
  }
  
 diff --git a/src/framework/async/AsyncClient.h b/src/framework/async/AsyncClient.h
-index 151df46..f8786bb 100644
+index 7979181..1383ccb 100644
 --- a/src/framework/async/AsyncClient.h
 +++ b/src/framework/async/AsyncClient.h
 @@ -123,6 +123,7 @@ public:
@@ -319,7 +319,7 @@ index 151df46..f8786bb 100644
  	int					GetClientNum( void ) const { return clientNum; }
  	int					GetGameFrame( void ) const { return gameFrame; }
  	int					GetGameTime( void ) const { return gameTime; }
-@@ -180,6 +181,7 @@ private:
+@@ -184,6 +185,7 @@ private:
  	int					retailAuthRetries;
  	int					retailAuthWaitStartTime;
  	bool				retail285Reloading;
@@ -328,10 +328,10 @@ index 151df46..f8786bb 100644
  	netadr_t			pendingRetail285Address;
  	char				retailAuthGuid[ 16 ];
 diff --git a/src/game/MultiplayerGame.cpp b/src/game/MultiplayerGame.cpp
-index 38c3ffd..d42217b 100644
+index 44478f9..32f8a8b 100644
 --- a/src/game/MultiplayerGame.cpp
 +++ b/src/game/MultiplayerGame.cpp
-@@ -20960,7 +20960,7 @@ const char *idMultiplayerGame::RetainedVoteRefusal( bool refreshChoices ) {
+@@ -21013,7 +21013,7 @@ const char *idMultiplayerGame::RetainedVoteRefusal( bool refreshChoices ) {
  		RetainedVoteChoices();
  	}
  	if ( retainedVoteKickStale ) return "#str_231578";

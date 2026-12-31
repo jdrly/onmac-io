@@ -1,8 +1,8 @@
 diff --git a/src/framework/async/AsyncNetwork.cpp b/src/framework/async/AsyncNetwork.cpp
-index 89e1404..81664c4 100644
+index 55931c2..fd2f42a 100644
 --- a/src/framework/async/AsyncNetwork.cpp
 +++ b/src/framework/async/AsyncNetwork.cpp
-@@ -382,6 +382,11 @@ void idAsyncNetwork::RunFrame( void ) {
+@@ -388,6 +388,11 @@ void idAsyncNetwork::RunFrame( void ) {
  	multiViewDemo.ServiceThumbnail();
  	if ( multiViewDemo.IsPlaying() ) {
  		multiViewDemo.RunPlaybackFrame();
@@ -15,7 +15,7 @@ index 89e1404..81664c4 100644
  	}
  	client.RunFrame( allowBlocking );
 diff --git a/src/framework/async/MultiViewDemo.cpp b/src/framework/async/MultiViewDemo.cpp
-index 36e2d10..66576e4 100644
+index f5af100..49cc9ef 100644
 --- a/src/framework/async/MultiViewDemo.cpp
 +++ b/src/framework/async/MultiViewDemo.cpp
 @@ -215,6 +215,9 @@ idCVar mvd_scale(
@@ -28,7 +28,7 @@ index 36e2d10..66576e4 100644
  idCVar mvd_paused(
  	"mvd_paused", "0",
  	CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT,
-@@ -4541,6 +4544,12 @@ void idMultiViewDemo::FinishPlayback( const char *reason, bool warning ) {
+@@ -4558,6 +4561,12 @@ void idMultiViewDemo::FinishPlayback( const char *reason, bool warning ) {
  	if ( warning ) {
  		common->Warning( "MVD playback stopped: %s", reason ? reason : "stream error" );
  	}
@@ -41,7 +41,7 @@ index 36e2d10..66576e4 100644
  	const bool timed = timeDemo || exporting;
  	const bool quitAfter = timeDemoQuit;
  	if ( exporting ) {
-@@ -4890,7 +4899,14 @@ void idMultiViewDemo::RunPlaybackFrame() {
+@@ -4907,7 +4916,14 @@ void idMultiViewDemo::RunPlaybackFrame() {
  	// openQ4: a fixed-rate video capture records every frame as one exact step
  	// of the match, scaled by demoSpeed, however long the frame took to draw
  	// and encode; on the wall clock a slow frame would skip match time.
@@ -209,7 +209,7 @@ index 0000000..944e239
 +	printf( " %d\n", state && ( state->GetMPGameState() == GAMEON || state->GetMPGameState() == SUDDENDEATH ) );
 +}
 diff --git a/src/game/Entity.cpp b/src/game/Entity.cpp
-index 47e9b15..b073a2a 100644
+index 3e75b1f..213ae07 100644
 --- a/src/game/Entity.cpp
 +++ b/src/game/Entity.cpp
 @@ -2751,6 +2751,11 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
@@ -225,7 +225,7 @@ index 47e9b15..b073a2a 100644
  		for ( int i = 0; i < gameLocal.numClients; ++i ) {
  			idPlayer *p = gameLocal.GetClientByNum( i );
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 0f212b2..57baf20 100644
+index b025493..debb285 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
 @@ -31,6 +31,9 @@ const int SNAPSHOT_ENTITY_TAG_MASK = ( 1 << SNAPSHOT_ENTITY_TAG_BITS ) - 1;
@@ -238,7 +238,7 @@ index 0f212b2..57baf20 100644
  idCVar net_clientShowSnapshot( "net_clientShowSnapshot", "0", CVAR_GAME | CVAR_INTEGER, "", 0, 3, idCmdSystem::ArgCompletion_Integer<0,3> );
  idCVar net_clientShowSnapshotRadius( "net_clientShowSnapshotRadius", "128", CVAR_GAME | CVAR_FLOAT, "" );
  idCVar net_clientMaxPrediction( "net_clientMaxPrediction", "1000", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "maximum number of milliseconds a client can predict ahead of server." );
-@@ -3952,6 +3955,9 @@ gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clie
+@@ -3988,6 +3991,9 @@ gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clie
  
  	if ( clientNum == localClientNum && isNewFrame && lastPredictFrame ) {
  		CheckAutoExecAfterMapLoad();

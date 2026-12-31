@@ -326,8 +326,8 @@ if os.path.isdir(vk_shdir):
           f"vk={glsl_sampler_sets('blend_light.frag')} msl={bl_tex}")
 
     sp_tex = sorted(int(x) for x in re.findall(r"\[\[\s*texture\s*\(\s*(\d+)\s*\)\s*\]\]", msl_texts["q4m_softparticle.metal"]))
-    check("softparticle_fs textures match openQ4 soft_particle.frag sets 0..1",
-          glsl_sampler_sets("soft_particle.frag") == sp_tex,
+    check("softparticle_fs textures match openQ4 soft_particle.frag sets 0..1 (set 2 is r_smokeLighting only)",
+          glsl_sampler_sets("soft_particle.frag") == [*sp_tex, 2] and sp_tex == [0, 1],
           f"vk={glsl_sampler_sets('soft_particle.frag')} msl={sp_tex}")
 
     vk_inter_v = strip_comments(open(os.path.join(vk_shdir, "interaction.vert"), encoding="utf-8").read())

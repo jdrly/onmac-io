@@ -61,7 +61,7 @@ index e186b5b..e961cdc 100644
 +	weapon	"weapon_machinegun"	1.00
  }
 diff --git a/src/game/bots/Bot.cpp b/src/game/bots/Bot.cpp
-index 1bd3eb2..a70bd5d 100644
+index 7cc2172..358a46e 100644
 --- a/src/game/bots/Bot.cpp
 +++ b/src/game/bots/Bot.cpp
 @@ -25,9 +25,7 @@
@@ -82,7 +82,7 @@ index 1bd3eb2..a70bd5d 100644
  
  rvBotManager				botManager;
  
-@@ -913,6 +910,10 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
+@@ -916,6 +913,10 @@ void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requi
  	// copies of the same opponent.  A NULL answer - no roster, or
  	// bot_characters 0 - is normal and leaves the bot on the plain skill curve.
  	duel = DuelMemory();
@@ -93,7 +93,7 @@ index 1bd3eb2..a70bd5d 100644
  	duelRandom.SetSeed( 193 + clientNum );
  	if ( !rejoining ) {
  		if ( character ) {
-@@ -1076,13 +1077,21 @@ rvBot::OnSpawn
+@@ -1079,13 +1080,21 @@ rvBot::OnSpawn
  void rvBot::OnSpawn( void ) {
  	ResolveTraits();
  	if ( ProDuel() ) {
@@ -120,7 +120,7 @@ index 1bd3eb2..a70bd5d 100644
  		duel.confidence = 0;
  		duel.nextPlan = 0;
  	}
-@@ -5071,9 +5080,8 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+@@ -5085,9 +5094,8 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
  	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
  	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
  	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
@@ -131,7 +131,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	if ( strafeJumpAirborne && gameLocal.time >= strafeJumpCheckTime ) {
  		strafeJumpCheckTime = gameLocal.time + 96;
-@@ -5105,7 +5113,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+@@ -5119,7 +5127,7 @@ bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
  	}
  
  	ApplyMove( wish, cmd );
@@ -140,7 +140,7 @@ index 1bd3eb2..a70bd5d 100644
  	stuckTime = gameLocal.time;
  	return true;
  }
-@@ -5133,11 +5141,14 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5147,11 +5155,14 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	// Require running speed (or an already-chained hop) before launching, and
  	// cap speed smoothly by bot skill so lower-skill bots move naturally.
  	const bool pro = ProDuel();
@@ -158,7 +158,7 @@ index 1bd3eb2..a70bd5d 100644
  		return false;
  	}
  
-@@ -5157,7 +5168,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5171,7 +5182,7 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  			runwayFrom = path[i].origin;
  			continue;
  		}
@@ -167,7 +167,7 @@ index 1bd3eb2..a70bd5d 100644
  			 ( !pro && ( dz > 32.0f || dz < -64.0f ) ) ) {
  			break;
  		}
-@@ -5169,19 +5180,17 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5183,19 +5194,17 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	}
  	if ( pro && path[path.Num() - 1].travelType == NAVTRAVEL_WALK &&
  		 ( runwayFrom - path[path.Num() - 1].origin ).LengthSqr() < 1 ) {
@@ -189,7 +189,7 @@ index 1bd3eb2..a70bd5d 100644
  	const idVec3 routeLeft( -routeDir.y, routeDir.x, 0.0f );
  	const float lateralDrift = flatVel * routeLeft;
  	float primarySide = ( strafeJumpSide >= 0.0f ) ? -1.0f : 1.0f;
-@@ -5196,69 +5205,25 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5210,69 +5219,25 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	const float dt = ProDuel() ? DuelTick() : idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
  	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
  		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
@@ -263,7 +263,7 @@ index 1bd3eb2..a70bd5d 100644
  	strafeJumpActive = true;
  	strafeJumpAirborne = false;
  	strafeJumpSide = chosenSide;
-@@ -5267,10 +5232,9 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
+@@ -5281,10 +5246,9 @@ bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cm
  	strafeJumpRouteDir = routeDir;
  	crouchSlideActive = false;
  
@@ -276,7 +276,7 @@ index 1bd3eb2..a70bd5d 100644
  	if ( bot_debug.GetInteger() >= 2 ) {
  		gameLocal.Printf( "bot %s: strafe jump at %s speed %.0f side %+.0f runway %.0f (time %d)\n",
  			name.c_str(), origin.ToString( 0 ), flatSpeed, chosenSide, clearRunway, gameLocal.time );
-@@ -5317,11 +5281,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5331,11 +5295,11 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	}
  	if ( crouchSlideActive ) {
  		const bool linedUp = ProDuel() ? align >= 0.985f &&
@@ -290,7 +290,7 @@ index 1bd3eb2..a70bd5d 100644
  				strafeJumpCheckTime = 0;
  			}
  			crouchSlideActive = false;
-@@ -5338,12 +5302,10 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5352,12 +5316,10 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  		return true;
  	}
  
@@ -306,7 +306,7 @@ index 1bd3eb2..a70bd5d 100644
  		return false;
  	}
  
-@@ -5358,7 +5320,7 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
+@@ -5372,7 +5334,7 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
  	crouchSlideActive = true;
  	duel.slideStart = gameLocal.time;
  	crouchSlideEndTime = gameLocal.time + ( pro ?
@@ -315,7 +315,7 @@ index 1bd3eb2..a70bd5d 100644
  	ApplyMove( steer, cmd );
  	cmd.upmove = -127;
  	if ( bot_debug.GetInteger() >= 2 ) {
-@@ -5781,7 +5743,9 @@ void rvBot::TrackDamage( idPlayer *self ) {
+@@ -5795,7 +5757,9 @@ void rvBot::TrackDamage( idPlayer *self ) {
  	}
  
  	damageStamp = self->lastDmgTime;
@@ -326,7 +326,7 @@ index 1bd3eb2..a70bd5d 100644
  }
  
  /*
-@@ -5901,12 +5865,6 @@ void rvBot::UpdateStrafeRhythm( void ) {
+@@ -5915,12 +5879,6 @@ void rvBot::UpdateStrafeRhythm( void ) {
  		return;
  	}
  
@@ -339,7 +339,7 @@ index 1bd3eb2..a70bd5d 100644
  	const int rhythm = Max( 1, (int)traits.strafeRhythmMsec );
  	const int variance = Max( 1, (int)traits.strafeRhythmVarianceMsec );
  
-@@ -7188,63 +7146,43 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7289,63 +7247,43 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  	// runs before the objective hold, because a holding bot is the easiest
  	// target on the map and must still get out of the way.
  	if ( gameLocal.time >= nextThreatScanTime ) {
@@ -429,7 +429,7 @@ index 1bd3eb2..a70bd5d 100644
  	if ( AtObjectiveHoldPosition( self ) ) {
  		path.Clear();
  		pathCorner = 0;
-@@ -7323,6 +7261,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7424,6 +7362,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  	}
  
  	if ( !routing ) {
@@ -439,7 +439,7 @@ index 1bd3eb2..a70bd5d 100644
  		// Arrived, or never had a route.  UpdateGoal picks a new one next frame,
  		// unless routing itself keeps failing - then the bot is off the mesh and
  		// has to walk its own way back on.
-@@ -7485,8 +7426,23 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7586,8 +7527,23 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		// platform where start and goal collapse to one node and while a failed
  		// enemy path is cooling down.  Strafe relative to the enemy, not to an
  		// arbitrary old route direction.
@@ -464,9 +464,9 @@ index 1bd3eb2..a70bd5d 100644
  			idVec3 toFoe = foe->GetPhysics()->GetOrigin() - origin;
  			toFoe.z = 0.0f;
  			const float range = toFoe.Normalize();
-@@ -7717,7 +7673,15 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
- 	// closes more eagerly, but no longer tries to use every gun at knife range.
- 	idPlayer *foe = enemy.GetEntity();
+@@ -7838,7 +7794,15 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+ 		highGroundHoldSince = 0;
+ 	}
  
 -	if ( hasMoveDir && !holdForPad && !committedTravel && foe && gameLocal.time == enemyLastSeenTime ) {
 +	if ( ProDuel() && hasMoveDir && !holdForPad && !committedTravel ) {
@@ -481,7 +481,7 @@ index 1bd3eb2..a70bd5d 100644
  		idVec3 toFoe = foe->GetPhysics()->GetOrigin() - origin;
  		toFoe.z = 0.0f;
  
-@@ -7818,7 +7782,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -7940,7 +7904,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  	// its own path, with the route kept as a bias rather than abandoned.
  	bool directedDodge = false;
  	idVec3 dodgeStep;
@@ -490,7 +490,7 @@ index 1bd3eb2..a70bd5d 100644
  		 DodgeDirection( self, dodgeStep ) ) {
  		const idVec3 bias = routeDir * 0.35f;
  		moveDir = bias + dodgeStep;
-@@ -8027,7 +7991,8 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -8183,7 +8147,8 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		if ( !swimming ) {
  			PressJump( cmd );
  		}
@@ -500,7 +500,7 @@ index 1bd3eb2..a70bd5d 100644
  		// The climb window survives a short fall and can still be pending on
  		// touchdown. Its old target says nothing about the current momentum:
  		// CTF5 hopped west while sliding east off the walkway. Use the same
-@@ -8038,7 +8003,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -8194,7 +8159,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  		}
  	} else if ( hasMoveDir && !holdForPad && !committedTravel && !swimming && !edgeBraked &&
  				!transportBrake && !heldEdgeBrake && !knockSliding &&
@@ -509,7 +509,7 @@ index 1bd3eb2..a70bd5d 100644
  				( moveDir - routeDir ).LengthSqr() <= 0.02f ) {
  		if ( ( ProDuel() && duel.exitHop > gameLocal.time ) || !TryCrouchSlide( self, moveDir, cmd ) ) {
  			if ( TryStrafeJump( self, routeDir, cmd ) ) {
-@@ -8120,8 +8085,8 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
+@@ -8280,8 +8245,8 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
  
  			// Two failures in a row means the route itself is bad.
  			if ( stuckChecks >= 2 && path.Num() > 0 ) {
@@ -520,7 +520,7 @@ index 1bd3eb2..a70bd5d 100644
  					duel.nextPlan = 0;
  				}
  				if ( bot_debug.GetBool() ) {
-@@ -8536,6 +8501,10 @@ overshoot and hunting at low skill and the clean settle at high skill.
+@@ -8696,6 +8661,10 @@ overshoot and hunting at low skill and the clean settle at high skill.
  ================
  */
  void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
@@ -531,7 +531,7 @@ index 1bd3eb2..a70bd5d 100644
  	idVec3	eye;
  	idMat3	axis;
  
-@@ -8779,51 +8748,9 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8939,51 +8908,9 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  		}
  		aimPointValid = true;
  	} else {
@@ -585,7 +585,7 @@ index 1bd3eb2..a70bd5d 100644
  	idVec3 dir = aimPoint - eye;
  	if ( dir.Normalize() <= 0.0f ) {
  		// Leave the view where it is.  rvBot::Think carries last frame's
-@@ -8833,9 +8760,6 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -8993,9 +8920,6 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  	}
  
  	idAngles pointAngles = dir.ToAngles();
@@ -595,7 +595,7 @@ index 1bd3eb2..a70bd5d 100644
  	pointAngles.roll = 0.0f;
  
  	const bool trackingTarget = ( foe != NULL ) || ( hordeTargetVisible && hordeTarget.GetEntity() != NULL );
-@@ -8894,8 +8818,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -9054,8 +8978,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  	// Damped second order slew.  turnAccel over turnSpeed is the natural
  	// frequency, which keeps the two knobs consistent: raising the cap without
  	// raising the acceleration makes a bot that is quick but sloppy.
@@ -605,7 +605,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	// See BOT_TURN_STABLE_WN: content can ask for a frequency this explicit
  	// integrator cannot represent, and the failure mode is a spinning view.
-@@ -8912,10 +8835,9 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
+@@ -9072,10 +8995,9 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
  
  	for ( int i = 0; i < 2; i++ ) {
  		const float err		= idMath::AngleDelta( desired[i], aimAngles[i] );
@@ -618,7 +618,7 @@ index 1bd3eb2..a70bd5d 100644
  		aimAngles[i]	= idMath::AngleNormalize180( aimAngles[i] + aimRate[i] * dt );
  	}
  
-@@ -9133,28 +9055,15 @@ static bool DuelUsing( const idPlayer *self, const char *name ) {
+@@ -9293,28 +9215,15 @@ static bool DuelUsing( const idPlayer *self, const char *name ) {
  
  void rvBot::UpdateWeapon( idPlayer *self ) {
  	if ( ProDuel() ) {
@@ -651,7 +651,7 @@ index 1bd3eb2..a70bd5d 100644
  		return;
  	}
  
-@@ -9179,13 +9088,6 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9339,13 +9248,6 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// keeps the rail, a rusher the shotgun, and a baseline bot the rocket
  	// launcher or the lightning gun, which is what a player carries.
  	float		range	= traits.combatRange;
@@ -665,7 +665,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	if ( foe ) {
  		range = ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).Length();
-@@ -9196,7 +9098,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9356,7 +9258,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// weaponSkill is the chance the range-correct choice gets made at all.  A
  	// poor bot takes the first thing it can shoot with, which is exactly what
  	// the ordered profile table gives it.
@@ -674,7 +674,7 @@ index 1bd3eb2..a70bd5d 100644
  	const bool instagib = gameLocal.mpGame.IsInstagib();
  	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.0f;
  	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
-@@ -9231,7 +9133,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9391,7 +9293,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	// hitscan/sustained weapon rather than waiting out the full refire delay.
  	const bool comboFinish = traits.weaponSkill >= 0.65f && foe && gameLocal.time == enemyLastSeenTime &&
  		!instagib && self->weapon && ( self->weapon->GetNextAttackTime() - gameLocal.time > 600 ) &&
@@ -683,7 +683,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	int		bestSlot	= -1;
  	float	bestScore	= 0.0f;
-@@ -9305,36 +9207,10 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9465,36 +9367,10 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  			suitability *= 1.35f;
  		}
  
@@ -721,7 +721,7 @@ index 1bd3eb2..a70bd5d 100644
  		}
  
  		if ( score > bestScore ) {
-@@ -9344,9 +9220,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9504,9 +9380,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	}
  
  	int want = bestSlot;
@@ -732,7 +732,7 @@ index 1bd3eb2..a70bd5d 100644
  		want = currentSlot;
  	} else if ( want == -1 ) {
  		want = firstSlot;
-@@ -9356,20 +9230,10 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
+@@ -9516,20 +9390,10 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
  	}
  
  	if ( want != self->GetIdealWeapon() ) {
@@ -754,7 +754,7 @@ index 1bd3eb2..a70bd5d 100644
  		self->SelectWeapon( want, false );
  		lastWeaponSwitchTime = gameLocal.time;
  		nextSingleShotTime = 0;
-@@ -9409,7 +9273,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
+@@ -9569,7 +9433,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
  	}
  
  	const int spread	= Max( 1, (int)( traits.burstMaxMsec - traits.burstMinMsec ) );
@@ -763,7 +763,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	burstEndTime	= gameLocal.time + length;
  	burstRestTime	= burstEndTime + (int)traits.burstPauseMsec;
-@@ -9723,23 +9587,8 @@ rvBot::UpdateFire
+@@ -9883,23 +9747,8 @@ rvBot::UpdateFire
  ================
  */
  void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
@@ -789,7 +789,7 @@ index 1bd3eb2..a70bd5d 100644
  		return;
  	}
  	idPlayer *foe = enemy.GetEntity();
-@@ -9835,8 +9684,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -9995,8 +9844,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  
  	// Two gates, and the second one matters as much as the first: a view still
  	// swinging hard is not aimed at anything, it is passing over it.
@@ -799,7 +799,7 @@ index 1bd3eb2..a70bd5d 100644
  		onTargetTime	= 0;
  		wasFiring		= false;
  		return;
-@@ -9844,11 +9692,9 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -10004,11 +9852,9 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  
  	onTargetTime += gameLocal.GetMSec();
  
@@ -812,7 +812,7 @@ index 1bd3eb2..a70bd5d 100644
  		wasFiring = false;
  		return;
  	}
-@@ -9909,10 +9755,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
+@@ -10069,10 +9915,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
  	// rounds that are never fired - the window is wall clock, so it drains while
  	// the bot is refusing - and leaves the bot owing a pause and a full
  	// re-settle for an obstruction that may have lasted half a second.
@@ -824,7 +824,7 @@ index 1bd3eb2..a70bd5d 100644
  		wasFiring = false;
  		return;
  	}
-@@ -10240,12 +10083,12 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
+@@ -10400,12 +10243,12 @@ void rvBot::OnKilledEnemy( idPlayer *victim, int methodOfDeath ) {
  
  	killStreak++;
  	if ( ProDuel() ) {
@@ -841,7 +841,7 @@ index 1bd3eb2..a70bd5d 100644
  		duel.nextPlan = 0;
  	}
  
-@@ -10293,13 +10136,10 @@ void rvBot::OnKilledBy( idPlayer *killer, int methodOfDeath ) {
+@@ -10453,13 +10296,10 @@ void rvBot::OnKilledBy( idPlayer *killer, int methodOfDeath ) {
  
  	killStreak = 0;
  	if ( ProDuel() && self ) {
@@ -858,7 +858,7 @@ index 1bd3eb2..a70bd5d 100644
  	}
  
  	if ( !killer || killer == self ) {
-@@ -10343,7 +10183,9 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
+@@ -10503,7 +10343,9 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
  	}
  
  	damageStamp = self->lastDmgTime;
@@ -869,7 +869,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	if ( bot_debug.GetInteger() >= 2 ) {
  		gameLocal.Printf( "bot %s: hit by %s for %d at %s velocity %s direction %s (time %d)\n", name.c_str(),
-@@ -10354,8 +10196,10 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
+@@ -10514,8 +10356,10 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
  		return;
  	}
  	if ( ProDuel() ) {
@@ -882,7 +882,7 @@ index 1bd3eb2..a70bd5d 100644
  			duel.lastEvidence = gameLocal.time;
  			duel.confidence = 0.6f;
  		}
-@@ -10490,6 +10334,16 @@ rvBot::OnMatchEnd
+@@ -10650,6 +10494,16 @@ rvBot::OnMatchEnd
  ================
  */
  void rvBot::OnMatchEnd( bool won ) {
@@ -899,7 +899,7 @@ index 1bd3eb2..a70bd5d 100644
  	QueueChat( won ? BOTCHAT_MATCH_WIN : BOTCHAT_MATCH_LOSE, NULL, NULL, NULL );
  }
  
-@@ -10522,55 +10376,53 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
+@@ -10682,55 +10536,53 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
  	if ( ProDuel() ) {
  		SHIFT_BOT_TIME( duel.decision );
  		SHIFT_BOT_TIME( duel.reconsider );
@@ -971,7 +971,7 @@ index 1bd3eb2..a70bd5d 100644
  	}
  
  	// -- navigation --
-@@ -10691,6 +10543,7 @@ void rvBot::Think( usercmd_t &cmd ) {
+@@ -10852,6 +10704,7 @@ void rvBot::Think( usercmd_t &cmd ) {
  	// spectating: a bot that was fragged one second after its own kill should
  	// still get the line out.
  	UpdateChat( self );
@@ -979,7 +979,7 @@ index 1bd3eb2..a70bd5d 100644
  
  	if ( !self || bot_pause.GetBool() ) {
  		return;
-@@ -10781,14 +10634,6 @@ void rvBot::Think( usercmd_t &cmd ) {
+@@ -10942,14 +10795,6 @@ void rvBot::Think( usercmd_t &cmd ) {
  	if ( !duel.keepWindup ) {
  		duel.windup = 0;
  	}
@@ -995,7 +995,7 @@ index 1bd3eb2..a70bd5d 100644
  		crouchSlideActive = false;
  	}
 diff --git a/src/game/bots/Bot.h b/src/game/bots/Bot.h
-index 831c02e..6dd126e 100644
+index d5dfebc..af09647 100644
 --- a/src/game/bots/Bot.h
 +++ b/src/game/bots/Bot.h
 @@ -157,14 +157,26 @@ public:
@@ -5719,10 +5719,10 @@ index 0ab9925..3ca684e 100644
 +		clientNum, s.now, DuelModeName( duel.mode ), duel.mode, m.weak, duel.estimate, m.rows );
  }
 diff --git a/src/game/bots/NavMesh.cpp b/src/game/bots/NavMesh.cpp
-index 2917aab..5da9972 100644
+index 189cb28..5551bff 100644
 --- a/src/game/bots/NavMesh.cpp
 +++ b/src/game/bots/NavMesh.cpp
-@@ -2892,7 +2892,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
+@@ -3041,7 +3041,7 @@ bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, c
  	int rising = 0;
  	for ( int step = 0; step < steps; step++ ) {
  		const int elapsed = step * idMath::Ftoi( dt * 1000 + 0.5f );
@@ -5732,7 +5732,7 @@ index 2917aab..5da9972 100644
  		const float side = pro ? DuelSide( strafeSide, elapsed ) : strafeSide;
  		const idVec3 wish = NavStrafeJumpWish( speed, dir, side, frameWishSpeed, dt );
 diff --git a/src/game/bots/NavMesh.h b/src/game/bots/NavMesh.h
-index cf184a8..5341438 100644
+index fc81d9c..13b39eb 100644
 --- a/src/game/bots/NavMesh.h
 +++ b/src/game/bots/NavMesh.h
 @@ -117,14 +117,9 @@ ID_INLINE bool NavAirSteer( const idVec3 &origin, const idVec3 &velocity, const

@@ -42,10 +42,10 @@ index ecde7be..b0a21f9 100644
  					}
  				}
 diff --git a/src/game/Game_local.cpp b/src/game/Game_local.cpp
-index e89e37b..f1e4843 100644
+index 416c320..2b44edb 100644
 --- a/src/game/Game_local.cpp
 +++ b/src/game/Game_local.cpp
-@@ -1200,9 +1200,7 @@ void idGameLocal::Shutdown( void ) {
+@@ -1201,9 +1201,7 @@ void idGameLocal::Shutdown( void ) {
  	networkSystem->RemoveSortFunction( filterByMod );
  
  	mpGame.Shutdown();
@@ -56,7 +56,7 @@ index e89e37b..f1e4843 100644
  
  	MapShutdown();
  
-@@ -3210,8 +3208,9 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
+@@ -3213,8 +3211,9 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
  
  	gameRenderWorld = renderWorld;
  	if ( !gameLocal.IsMultiplayerMode() ) {
@@ -136,10 +136,10 @@ index 3bf9c1a..de59f72 100644
  		// _postProcessAlbedo0 before presenting it. Presenting the resolved scene
  		// material directly removes two full-screen passes without changing pixels.
 diff --git a/src/game/PlayerView.cpp b/src/game/PlayerView.cpp
-index 89eacd7..3e4f3d4 100644
+index f2a4e30..c95d3e0 100644
 --- a/src/game/PlayerView.cpp
 +++ b/src/game/PlayerView.cpp
-@@ -708,19 +708,7 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
+@@ -710,19 +710,7 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
  		}
  		RequestViewDepthOfField( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() && !gameCameraRig.IsActive(),
  			*view, sceneDof );
@@ -161,10 +161,10 @@ index 89eacd7..3e4f3d4 100644
  
  	if ( RF_NO_GUI & renderFlags ) {
 diff --git a/src/renderer/RenderSystem.cpp b/src/renderer/RenderSystem.cpp
-index 9cea8c4..d8fb51b 100644
+index 7df36bb..3943333 100644
 --- a/src/renderer/RenderSystem.cpp
 +++ b/src/renderer/RenderSystem.cpp
-@@ -2041,6 +2041,13 @@ Converts from SCREEN_WIDTH / SCREEN_HEIGHT coordinates to current cropped pixel
+@@ -2107,6 +2107,13 @@ Converts from SCREEN_WIDTH / SCREEN_HEIGHT coordinates to current cropped pixel
  */
  void idRenderSystemLocal::RenderViewToViewport( const renderView_t *renderView, idScreenRect *viewport ) {
  	renderCrop_t	*rc = &renderCrops[currentRenderCrop];
@@ -178,7 +178,7 @@ index 9cea8c4..d8fb51b 100644
  
  	float wRatio = (float)rc->width / SCREEN_WIDTH;
  	float hRatio = (float)rc->height / SCREEN_HEIGHT;
-@@ -2106,6 +2113,9 @@ bool idRenderSystemLocal::PushSceneResolutionScale( const renderView_t &renderVi
+@@ -2172,6 +2179,9 @@ bool idRenderSystemLocal::PushSceneResolutionScale( const renderView_t &renderVi
  		return false;
  	}
  
@@ -188,7 +188,7 @@ index 9cea8c4..d8fb51b 100644
  	const bool legacyCrop = r_resolutionScaleMode.GetInteger() == 0;
  	if ( legacyCrop ) {
  		// VR and the temporal paths own the scene extent themselves, and the
-@@ -3265,7 +3275,9 @@ latched single-sample scene extent.
+@@ -3331,7 +3341,9 @@ latched single-sample scene extent.
  bool idRenderSystemLocal::PresentScaledScene( idRenderTexture *sceneColorTarget ) {
  	const int mode = idMath::ClampInt( 0, 3, r_resolutionScaleMode.GetInteger() );
  	if ( sceneColorTarget == NULL || !glConfig.isInitialized
@@ -199,10 +199,10 @@ index 9cea8c4..d8fb51b 100644
  			|| tiledViewport[0] > glConfig.vidWidth || tiledViewport[1] > glConfig.vidHeight ) {
  		return false;
 diff --git a/src/renderer/RenderSystem.h b/src/renderer/RenderSystem.h
-index b1c732f..67880ce 100644
+index 16e5c66..fc814bc 100644
 --- a/src/renderer/RenderSystem.h
 +++ b/src/renderer/RenderSystem.h
-@@ -358,7 +358,8 @@ typedef enum
+@@ -376,7 +376,8 @@ typedef enum
  typedef enum {
  	RENDER_GPU_TIMING_BACKEND_NONE = 0,
  	RENDER_GPU_TIMING_BACKEND_OPENGL,
@@ -213,7 +213,7 @@ index b1c732f..67880ce 100644
  
  typedef struct renderGpuFrameTiming_s {
 diff --git a/src/renderer/TemporalPresentation.cpp b/src/renderer/TemporalPresentation.cpp
-index 9d16e9e..32d1baa 100644
+index af760cb..a727542 100644
 --- a/src/renderer/TemporalPresentation.cpp
 +++ b/src/renderer/TemporalPresentation.cpp
 @@ -16,7 +16,7 @@ idCVar r_dynamicResolutionMaxScale( "r_dynamicResolutionMaxScale", "100",
@@ -253,7 +253,7 @@ index 9d16e9e..32d1baa 100644
  	return TemporalResolutionCore_PercentOf( interval,
  		idMath::ClampInt( 50, 100, r_dynamicResolutionTargetUtilization.GetInteger() ) );
  }
-@@ -801,6 +789,10 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
+@@ -804,6 +792,10 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
  		rg_videoRestartCount = tr.videoRestartCount;
  	}
  
@@ -264,7 +264,7 @@ index 9d16e9e..32d1baa 100644
  	renderGpuFrameTiming_t gpuTiming;
  	R_RendererMetrics_GetGpuFrameTiming( gpuTiming );
  
-@@ -845,6 +837,10 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
+@@ -848,6 +840,10 @@ void R_TemporalPresentation_BeginFrame( int nativeWidth, int nativeHeight,
  	temporalResolutionOutput_t output = TemporalResolutionCore_Update(
  		rg_temporalResolutionState, config, sample,
  		nativeWidth, nativeHeight, captureFrame, forceNative );
@@ -275,7 +275,7 @@ index 9d16e9e..32d1baa 100644
  	if ( !dynamicResolutionRequested ) {
  		output.scalePercent = manualScalePercent;
  		output.width = Max( 1, static_cast<int>(
-@@ -972,6 +968,9 @@ static bool R_TemporalPresentation_AutomaticTemporalAAWanted( void ) {
+@@ -976,6 +972,9 @@ static bool R_TemporalPresentation_AutomaticTemporalAAWanted( void ) {
  }
  
  static bool R_TemporalPresentation_TemporalAAWanted( void ) {
@@ -286,10 +286,23 @@ index 9d16e9e..32d1baa 100644
  		case 1:
  			return true;
 diff --git a/src/ui/UserInterfaceRetained.cpp b/src/ui/UserInterfaceRetained.cpp
-index 8ed3c0e..be7e9b0 100644
+index 1c4272c..dc8ce0d 100644
 --- a/src/ui/UserInterfaceRetained.cpp
 +++ b/src/ui/UserInterfaceRetained.cpp
-@@ -476,7 +476,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+@@ -472,10 +472,9 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
+ 		{"in_gyroSmoothing",{0,0,0.2,false}},{"in_gyroMenuPointer",{1}},{"in_joystickTriggerRumble",{1}},
+ 		{"in_joystickAdaptiveTriggers",{1}},{"in_joystickDirectionalRumble",{1}},{"in_joystickLight",{1}},
+ 		{"in_joystickPlayerLight",{1}},{"in_joystickLowBatteryNotice",{0,0,100,true}},
+-		// SYSTEM's HDR Output, VRR, Low Latency and lighting-refinement rows (tools/ui/retained_system.py):
++		// SYSTEM's HDR Output and VRR rows (tools/ui/retained_system.py):
+ 		// applied live on the next frame without restarting or Keep/Revert confirmation.
+-		{"r_vrr",{1}},{"r_lowLatency",{0,0,2,true,{},{0,1,2}}},
+-		{"r_contactShadows",{1}},{"r_skinSubsurface",{1}},{"r_decalLitHighlights",{1}},{"r_decalSurfaceResponse",{1}},
++		{"r_vrr",{1}},
+ 		{"r_hdrOutput",{0,0,1,true,{},{0,1}}},{"r_hdrOutputPeak",{0,0,4000,true,{},{0,400,600,800,1000,1500,2000,4000}}},
+ 		{"r_hdrOutputPaperWhite",{0,0,400,true,{},{0,80,120,160,200,250,300,400}}},
+ 		{"r_hdrOutputSDRCurve",{0,0,1,true,{},{0,1}}},{"r_hdrOutputCalibration",{0,0,2,true,{},{0,1,2}}},
+@@ -484,7 +483,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
  		// reflections and bounce light, Vulkan ray tracing, dynamic resolution,
  		// GPU skinning, character mesh refinement).
  		{"r_rendererFroxelVolumetrics",{1}},{"r_volumetricResolution",{0,1,2,true,{},{2,1}}},{"r_rendererSSR",{1}},
@@ -299,18 +312,25 @@ index 8ed3c0e..be7e9b0 100644
  		{"r_gpuSkinning",{1}},{"r_md5Subdivision",{0,0,2,true,{},{0,1,2}}},
  		{"g_crosshairCustom",{2,0,0,false,{"0","1"}}},
 diff --git a/tools/tests/native/UiSystemPresetRuntimeTest.cpp b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
-index f19cab2..02f89e2 100644
+index c560108..bcefb3a 100644
 --- a/tools/tests/native/UiSystemPresetRuntimeTest.cpp
 +++ b/tools/tests/native/UiSystemPresetRuntimeTest.cpp
-@@ -22,7 +22,6 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
+@@ -22,21 +22,15 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
  struct TestHost final:Host,SettingsHost {
   StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
   bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
 - bool rtAvailable=true;std::string rtStatus="ready";
+- bool llAvailable=true;std::string llStatus="reflex";
   double hdrOutput=0.,hdrCalibration=0.;
   bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
-   // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
-@@ -30,7 +29,7 @@ struct TestHost final:Host,SettingsHost {
+-  // SYSTEM reads its VRR, Low Latency, HDR Output and live lighting-refinement rows from their CVars.
++  // SYSTEM reads its VRR and HDR Output rows from their CVars.
+   if(name=="r_vrr"&&type==1){value=false;return true;}
+-  if((name=="r_contactShadows"||name=="r_skinSubsurface"||name=="r_decalLitHighlights"||name=="r_decalSurfaceResponse")&&type==1){value=false;return true;}
+-  if(name=="r_lowLatency"&&type==0){value=0.;return true;}
+-  if(name=="r_lowLatencyAvailable"&&type==1){value=llAvailable;return true;}
+-  if(name=="r_lowLatencyStatus"&&type==2){value=llStatus;return true;}
+   if(name=="r_hdrOutput"&&type==0){value=hdrOutput;return true;}
    if(name=="r_hdrOutputCalibration"&&type==0){value=hdrCalibration;return true;}
    if((name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite"||name=="r_hdrOutputSDRCurve")&&type==0){value=0.;return true;}
    // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
@@ -319,7 +339,7 @@ index f19cab2..02f89e2 100644
   
    // Tooltips (ui_tooltips) stay off: this suite measures the page's rows.
    if(name=="ui_tooltips"&&type==1){value=false;return true;}if(name!="ui_retainedSoftFocus"||type!=1)return false;value=softFocus;return true;}
-@@ -112,7 +111,7 @@ static const PageTab PageTabs[]={
+@@ -119,7 +113,7 @@ static const PageTab PageTabs[]={
    "settings_depthoffield","settings_crt"}},
   // EXPERIMENTAL reads its previews from their CVars, all off: Volumetric
   // Detail waits for Volumetric Lighting and Lowest Resolution for Dynamic Resolution.
@@ -328,10 +348,34 @@ index f19cab2..02f89e2 100644
  static std::string PageDisplay(View& v,const PageTab& tab){auto shown=v.runtime.PresentedValue(("settings-page-"+std::string(tab.id)).c_str(),"display");Check(shown.has_value(),tab.id);return shown->text;}
  // The tabs: each tab_<id> event makes its tab current at once and focuses its
  // first row; Next and Down keep within the tab; a hidden tab's rows cannot act;
-@@ -146,15 +145,6 @@ static void Tabs(View& v){
+@@ -153,37 +147,9 @@ static void Tabs(View& v){
   Check(v.Event("onTabPrevious").actions.empty()&&v.Tab()==4,"onTabPrevious wraps from GRAPHICS to EXPERIMENTAL");v.Settle();
   Check(v.Event("onTabNext").actions.empty()&&v.Tab()==0,"onTabNext wraps from EXPERIMENTAL to GRAPHICS");v.Settle();
   Check(v.Event("tab_graphics").actions.empty()&&v.Tab()==0,"the current tab's event changes nothing");
+- // Low Latency reflects active Vulkan hardware capability (Reflex, Anti-Lag, Requires Vulkan, Unsupported).
++ // VRR is paced by the presentation cap, so it is active on every backend.
+  v.Event("tab_screen");v.Settle();
+  Check(v.runtime.CanActivateControl("settings_vrr",v.time),"VRR toggle is active on SCREEN");
+- Check(v.runtime.CanActivateControl("settings_low_latency",v.time)&&v.runtime.PresentedValue("settings_low_latency-status","text")->text=="#str_234355","low latency active with Reflex status");
+- v.host.llStatus="antilag";v.Frame();
+- Check(v.runtime.CanActivateControl("settings_low_latency",v.time)&&v.runtime.PresentedValue("settings_low_latency-status","text")->text=="#str_234356","low latency active with Anti-Lag status");
+- v.host.llAvailable=false;v.host.llStatus="requires_vulkan";v.Frame();
+- Check(!v.runtime.CanActivateControl("settings_low_latency",v.time)&&v.runtime.PresentedValue("settings_low_latency-status","text")->text=="#str_234357","low latency disabled with Vulkan notice on non-Vulkan backend");
+- v.host.llStatus="unsupported";v.Frame();
+- Check(!v.runtime.CanActivateControl("settings_low_latency",v.time)&&v.runtime.PresentedValue("settings_low_latency-status","text")->text=="#str_234358","low latency disabled with unsupported notice");
+- v.host.llAvailable=true;v.host.llStatus="reflex";v.Frame();
+- // Live lighting refinements on EFFECTS: active on desktop backends, while contact shadows and skin SSS wait on GLES.
+- v.Event("tab_effects");v.Settle();
+- Check(v.runtime.CanActivateControl("settings_contact_shadows",v.time),"contact shadows active on desktop");
+- Check(v.runtime.CanActivateControl("settings_skin_subsurface",v.time),"skin subsurface active on desktop");
+- Check(v.runtime.CanActivateControl("settings_decal_lit_highlights",v.time),"lit decal highlights active on desktop");
+- Check(v.runtime.CanActivateControl("settings_decal_surface_response",v.time),"reactive decals active on desktop");
+- Check(v.runtime.SetState({{"settings.render.backend",std::string("gles")}},v.error,v.time),v.error.c_str());v.Frame();
+- Check(!v.runtime.CanActivateControl("settings_contact_shadows",v.time),"contact shadows waits on GLES");
+- Check(!v.runtime.CanActivateControl("settings_skin_subsurface",v.time),"skin subsurface waits on GLES");
+- Check(v.runtime.CanActivateControl("settings_decal_lit_highlights",v.time),"lit decal highlights stays active on GLES");
+- Check(!v.runtime.CanActivateControl("settings_decal_surface_response",v.time),"reactive decals waits on GLES");
+- Check(v.runtime.SetState({{"settings.render.backend",std::string("best")}},v.error,v.time),v.error.c_str());v.Frame();
 - // Ray Tracing hides its unavailability note when ready, and disables + explains why when unavailable.
 - v.Event("tab_experimental");v.Settle();
 - Check(v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="none","ray tracing active when available");
@@ -340,10 +384,9 @@ index f19cab2..02f89e2 100644
 - v.host.rtStatus="requires_vulkan";v.Frame();
 - Check(!v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="block","ray tracing disabled with status note on non-Vulkan backend");
 - v.host.rtAvailable=true;v.host.rtStatus="ready";v.Frame();
-- v.Event("tab_graphics");v.Settle();
+  v.Event("tab_graphics");v.Settle();
   // Restart Renderer joins GRAPHICS while a renderer change waits for it.
   Check(v.runtime.SetState({{"settings.render.pending",true},{"settings.render.canRestart",true}},v.error,v.time),v.error.c_str());v.Frame();
-  Check(v.runtime.FocusControl("settings_renderer",v.time),"the renderer row focuses");
 diff --git a/tools/tests/ui_system_settings_host.py b/tools/tests/ui_system_settings_host.py
 index 3edd6e4..73dd43f 100644
 --- a/tools/tests/ui_system_settings_host.py
@@ -371,7 +414,7 @@ index 3edd6e4..73dd43f 100644
      assert len(preset_keys) == 55 and len(catalog) == 79
      renderer = (ROOT / 'src/renderer/RenderSystem_init.cpp').read_text(encoding='utf-8')
 diff --git a/tools/ui/capture_retained_screens.py b/tools/ui/capture_retained_screens.py
-index 092be5c..2bbc45a 100644
+index 0b17e10..c57bd40 100644
 --- a/tools/ui/capture_retained_screens.py
 +++ b/tools/ui/capture_retained_screens.py
 @@ -56,7 +56,7 @@ def prompt_style(style: int) -> list[str]:
@@ -384,18 +427,59 @@ index 092be5c..2bbc45a 100644
  # The video capture CVars the GAME OPTIONS page's VIDEO CAPTURE rows set, read back.
  VIDEO_SETTINGS = ['com_videoFormat', 'com_videoQuality', 'com_videoFPS', 'com_videoHeight', 'com_videoAudio', 'com_videoTiming']
 diff --git a/tools/ui/retained_system.py b/tools/ui/retained_system.py
-index d58a78f..f246f39 100644
+index 1208eef..9b19892 100644
 --- a/tools/ui/retained_system.py
 +++ b/tools/ui/retained_system.py
-@@ -116,7 +116,6 @@ HDR_PAPER_LEVELS = (0, 80, 120, 160, 200, 250, 300, 400)
+@@ -116,8 +116,6 @@ HDR_PAPER_LEVELS = (0, 80, 120, 160, 200, 250, 300, 400)
  EXPERIMENTAL_SWITCHES = ("r_rendererFroxelVolumetrics", "r_rendererSSR", "r_rendererSSGI", "r_rendererDynamicResolution",
                           "r_gpuSkinning")
  VOLUMETRIC_RESOLUTIONS = (2, 1)           # half resolution, upsampled; full
 -RAY_TRACING_MODES = (0, 1, 2)             # off, hybrid, path traced
+-LOW_LATENCY_MODES = (0, 1, 2)             # off, on, on + boost
  MD5_SUBDIVISION_LEVELS = (0, 1, 2)        # off, medium (4x tris), high (16x tris)
  DYNAMIC_MINIMUM_SCALES = (50, 60, 70, 75, 85)
  
-@@ -1103,12 +1102,10 @@ def system_document(touch: bool = False) -> dict:
+@@ -929,7 +927,7 @@ def system_document(touch: bool = False) -> dict:
+               "#str_223002", "#str_223003", "#str_41090", "#str_41107", "#str_42820", "#str_41103", "#str_232513", "#str_232548",
+               "#str_232550", "#str_232553", "#str_232914", "#str_233574", "#str_233575", "#str_233576", "#str_233577",
+               "#str_233587", "#str_233588", "#str_233590", "#str_233591", "#str_233592", "#str_233593", "#str_233595",
+-              "#str_234117", "#str_234128", "#str_234349", "#str_234352")
++              "#str_234117", "#str_234128", "#str_234349")
+     x = value_column(labels)
+     draft = lambda key: st(f"settings.draft.{key}")
+     edit = lambda key: f"edit.{key}"
+@@ -1054,14 +1052,9 @@ def system_document(touch: bool = False) -> dict:
+     hdr_sdr_curve_cvar = live_setting("r_hdrOutputSDRCurve", "number")
+     hdr_pattern = live_setting("r_hdrOutputCalibration", "number")
+     vrr_cvar = live_setting("r_vrr", "boolean")
+-    ll_mode_cvar = live_setting("r_lowLatency", "number")
+-    ll_available = live_setting("r_lowLatencyAvailable", "boolean")
+-    ll_status_cvar = live_setting("r_lowLatencyStatus", "string")
+     doc.actions.update({
+         "set.r_vrr": {"operation": "settings.player.set", "input": "boolean",
+                       "arguments": {"cvar": "r_vrr", "value": {"input": "value"}}},
+-        "set.r_lowLatency": {"operation": "settings.player.set", "input": "number",
+-                             "arguments": {"cvar": "r_lowLatency", "value": {"input": "value"}}},
+         # The check box covers Off and Automatic; 2, any HDR surface whatever the display reports, is console-only.
+         "set.r_hdrOutput": {"operation": "settings.player.set", "input": "boolean",
+                             "arguments": {"cvar": "r_hdrOutput", "value": op("select", {"input": "value"}, 1, 0)}},
+@@ -1075,15 +1068,6 @@ def system_document(touch: bool = False) -> dict:
+            for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite", "r_hdrOutputSDRCurve")}})
+     vrr = row(doc, "settings_vrr", "#str_234349", "toggle", x, value=vrr_cvar, action="set.r_vrr")
+     gate(doc, "settings_vrr", LIVE)
+-    ll_modes = listed("#str_234353", LOW_LATENCY_MODES)
+-    ll_modes[2] = (*ll_modes[2], op("==", ll_status_cvar, "reflex"))
+-    low_latency = choice(doc, "settings_low_latency", "#str_234352", x, "set.r_lowLatency", ll_mode_cvar, ll_modes)
+-    gate(doc, "settings_low_latency", both(LIVE, ll_available), opacity=dim(ll_available, 0.45))
+-    low_latency_status = note("settings_low_latency-status", "#str_234357", 2, tint=rgb(VALUE, 0.85))
+-    doc.bind("settings_low_latency-status.text", "settings_low_latency-status", "text",
+-             op("select", op("==", ll_status_cvar, "reflex"), "#str_234355",
+-                op("select", op("==", ll_status_cvar, "antilag"), "#str_234356",
+-                   op("select", op("==", ll_status_cvar, "requires_vulkan"), "#str_234357", "#str_234358"))))
+     hdr = row(doc, "settings_hdr", "#str_233574", "toggle", x, value=op("!=", hdr_request, 0), action="set.r_hdrOutput")
+     # Levels in nits; the first entry, 0, leaves the level to the display or
+     # the operating system. A level the list lacks (set in the console) shows none.
+@@ -1123,12 +1107,10 @@ def system_document(touch: bool = False) -> dict:
      for cvar in EXPERIMENTAL_SWITCHES:
          doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "boolean",
                                        "arguments": {"cvar": cvar, "value": {"input": "value"}}}
@@ -409,7 +493,7 @@ index d58a78f..f246f39 100644
      experimental_note = note("experimental-note", "#str_233596", 4)
      volumetrics = row(doc, "settings_volumetrics", "#str_233587", "toggle", x, value=switches["r_rendererFroxelVolumetrics"],
                        action="set.r_rendererFroxelVolumetrics")
-@@ -1116,16 +1113,6 @@ def system_document(touch: bool = False) -> dict:
+@@ -1136,16 +1118,6 @@ def system_document(touch: bool = False) -> dict:
                                 live_setting("r_volumetricResolution", "number"), listed("#str_233589", VOLUMETRIC_RESOLUTIONS))
      ssr = row(doc, "settings_ssr", "#str_233590", "toggle", x, value=switches["r_rendererSSR"], action="set.r_rendererSSR")
      ssgi = row(doc, "settings_ssgi", "#str_233591", "toggle", x, value=switches["r_rendererSSGI"], action="set.r_rendererSSGI")
@@ -426,7 +510,7 @@ index d58a78f..f246f39 100644
      dynamic = row(doc, "settings_dynamic_resolution", "#str_233592", "toggle", x, value=switches["r_rendererDynamicResolution"],
                    action="set.r_rendererDynamicResolution")
      dynamic_minimum = choice(doc, "settings_dynamic_minimum", "#str_233593", x, "set.r_dynamicResolutionMinScale",
-@@ -1138,7 +1125,6 @@ def system_document(touch: bool = False) -> dict:
+@@ -1158,7 +1130,6 @@ def system_document(touch: bool = False) -> dict:
          gate(doc, ident, both(LIVE, screen_lighting), opacity=dim(screen_lighting, 0.45))
      volumetrics_on = both(screen_lighting, switches["r_rendererFroxelVolumetrics"])
      gate(doc, "settings_volumetric_detail", both(LIVE, volumetrics_on), opacity=dim(volumetrics_on, 0.45))
@@ -434,7 +518,44 @@ index d58a78f..f246f39 100644
      gate(doc, "settings_dynamic_resolution", LIVE)
      gate(doc, "settings_dynamic_minimum", both(LIVE, switches["r_rendererDynamicResolution"]),
           opacity=dim(switches["r_rendererDynamicResolution"], 0.45))
-@@ -1262,7 +1248,7 @@ def system_document(touch: bool = False) -> dict:
+@@ -1222,22 +1193,6 @@ def system_document(touch: bool = False) -> dict:
+     # it means nothing while shadows or shadow maps are off.
+     self_shadow = row(doc, "settings_character_self_shadow", "#str_232513", "toggle", x,
+                       value=draft("r_shadowMapCharacterSelfShadow"), action=edit("r_shadowMapCharacterSelfShadow"))
+-    # Opt-in live lighting refinements (REN-19 contact shadows, REN-22 analytical skin SSS,
+-    # lit decal highlights, and REN-26 reactive decals): applied on the next frame and left alone by presets.
+-    for cvar in ("r_contactShadows", "r_skinSubsurface", "r_decalLitHighlights", "r_decalSurfaceResponse"):
+-        doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "boolean",
+-                                      "arguments": {"cvar": cvar, "value": {"input": "value"}}}
+-    contact_shadows = row(doc, "settings_contact_shadows", "#str_234359", "toggle", x,
+-                          value=live_setting("r_contactShadows", "boolean"), action="set.r_contactShadows")
+-    skin_subsurface = row(doc, "settings_skin_subsurface", "#str_234361", "toggle", x,
+-                          value=live_setting("r_skinSubsurface", "boolean"), action="set.r_skinSubsurface")
+-    decal_lit_highlights = row(doc, "settings_decal_lit_highlights", "#str_234363", "toggle", x,
+-                               value=live_setting("r_decalLitHighlights", "boolean"), action="set.r_decalLitHighlights")
+-    decal_surface_response = row(doc, "settings_decal_surface_response", "#str_234365", "toggle", x,
+-                                 value=live_setting("r_decalSurfaceResponse", "boolean"), action="set.r_decalSurfaceResponse")
+-    for ident in ("settings_contact_shadows", "settings_skin_subsurface", "settings_decal_surface_response"):
+-        gate(doc, ident, both(LIVE, screen_lighting), opacity=dim(screen_lighting, 0.45))
+-    gate(doc, "settings_decal_lit_highlights", LIVE)
+     anisotropy = choice(doc, "settings_anisotropy", "#str_232550", x, edit("image_anisotropy"), draft("image_anisotropy"),
+                         listed("#str_232551", (1, 2, 4, 8, 16)))
+     postaa = choice(doc, "settings_postaa", "#str_41094", x, edit("r_postAA"), draft("r_postAA"), listed("#str_41095", (0, 1, 2, 3, 4)))
+@@ -1288,18 +1243,17 @@ def system_document(touch: bool = False) -> dict:
+         ("screen", "#str_41099", [
+             [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap, vrr, hdr, hdr_peak, hdr_paper,
+              hdr_calibration],
+-            [heading("#str_229943"), width, height, mode, hint, custom_w, custom_h, refresh, heading("#str_234351"),
+-             low_latency, low_latency_status]]),
++            [heading("#str_229943"), width, height, mode, hint, custom_w, custom_h, refresh]]),
+         ("image", "#str_41101", [
+             [heading("#str_41101"), brightness, scale, msaa, msaa_help, msaa_status, postaa, anisotropy],
+             [heading("#str_41102"), toggles["settings_specular"], toggles["settings_bump"], toggles["settings_sky"], ambient_on, ambient]]),
+         ("effects", "#str_229963", [
+-            [heading("#str_232546"), toggles["settings_shadows"], self_shadow, contact_shadows, skin_subsurface,
+-             decal_lit_highlights, decal_surface_response, irradiance, preload, preload_help, preload_status],
++            [heading("#str_232546"), toggles["settings_shadows"], self_shadow, irradiance, preload,
++             preload_help, preload_status],
              [heading("#str_232547"), toggles["settings_bloom"], toggles["settings_ssao"], toggles["settings_tonemap"],
               toggles["settings_motionblur"], toggles["settings_depthoffield"], crt]]),
          ("experimental", "#str_233584", [
@@ -443,17 +564,18 @@ index d58a78f..f246f39 100644
              [heading("#str_233586"), dynamic, dynamic_minimum, skinning, md5_subdivision]]),
      ]
  
-@@ -1302,8 +1288,7 @@ def system_document(touch: bool = False) -> dict:
+@@ -1339,9 +1293,7 @@ def system_document(touch: bool = False) -> dict:
          check_system_text([("#str_230019", 2), ("#str_230024", 3), ("#str_230088", 2), ("#str_230089", 2), ("#str_42821", 3),
                             ("#str_230078", 2), ("#str_230079", 2), ("#str_230080", 2), ("#str_230081", 2), ("#str_230082", 2),
                             ("#str_230145", 3), ("#str_231768", 3), ("#str_231769", 2), ("#str_231770", 2), ("#str_231771", 2),
 -                           ("#str_231772", 2), ("#str_233596", 4), ("#str_234120", 2), ("#str_234121", 2),
--                           ("#str_234122", 2), ("#str_234123", 2)], U * apply_w, message_w)
+-                           ("#str_234122", 2), ("#str_234123", 2), ("#str_234355", 2), ("#str_234356", 2),
+-                           ("#str_234357", 2), ("#str_234358", 2)], U * apply_w, message_w)
 +                           ("#str_231772", 2), ("#str_233596", 4)], U * apply_w, message_w)
      doc.bind("settings-message.text", "settings-message", "text", message_text)
  
      # The pages' bounds hold every list the rows unfold.
-@@ -1419,12 +1404,12 @@ EXTENSIONS = {
+@@ -1457,12 +1409,12 @@ EXTENSIONS = {
                                            "and Refresh Rate are editable with Exclusive policy.",
                            "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the "
                                     "list token (display.mode, display.refresh)."},
@@ -470,10 +592,29 @@ index d58a78f..f246f39 100644
      "renderOptions": {"scope": "Preload Light Grids edits the draft; Apply completes it without Keep/Revert and the next map load "
                                 "uses it. The status line names what the loaded map does with its light grids.",
 diff --git a/tools/ui/retained_tooltips.py b/tools/ui/retained_tooltips.py
-index 2757824..c1f372c 100644
+index 5562bcd..1bd5bff 100644
 --- a/tools/ui/retained_tooltips.py
 +++ b/tools/ui/retained_tooltips.py
-@@ -209,7 +209,6 @@ TOOLTIPS = {
+@@ -157,7 +157,6 @@ TOOLTIPS = {
+     "settings_vsync": "#str_233080",
+     "settings_framecap": "#str_233081",
+     "settings_vrr": "#str_234350",
+-    "settings_low_latency": "#str_234354",
+     "settings_hdr": "#str_233578",
+     "settings_hdr_peak": "#str_233579",
+     "settings_hdr_paper": "#str_233580",
+@@ -200,10 +199,6 @@ TOOLTIPS = {
+     "settings_bump_reset": "#str_233099",
+     "settings_sky_reset": "#str_233099",
+     "settings_character_self_shadow": "#str_233100",
+-    "settings_contact_shadows": "#str_234360",
+-    "settings_skin_subsurface": "#str_234362",
+-    "settings_decal_lit_highlights": "#str_234364",
+-    "settings_decal_surface_response": "#str_234366",
+     "settings_irradiance": "#str_233101",
+     "settings_lightgrid_preload": "#str_233102",
+     "settings_bloom": "#str_233103",
+@@ -216,7 +211,6 @@ TOOLTIPS = {
      "settings_volumetric_detail": "#str_233598",
      "settings_ssr": "#str_233599",
      "settings_ssgi": "#str_233600",

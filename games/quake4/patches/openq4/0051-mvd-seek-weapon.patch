@@ -37,10 +37,10 @@ index e4b1d54..aeea96c 100644
  		RunClientPrediction();
  	} else if ( haveSnapshot ) {
 diff --git a/src/game/Game_network.cpp b/src/game/Game_network.cpp
-index 8082f8d..6b5638a 100644
+index e6c4439..40eb5c1 100644
 --- a/src/game/Game_network.cpp
 +++ b/src/game/Game_network.cpp
-@@ -3725,6 +3725,16 @@ Called once each client render frame (before any ClientPrediction frames have be
+@@ -3749,6 +3749,16 @@ Called once each client render frame (before any ClientPrediction frames have be
  ================
  */
  void idGameLocal::ClientRun( void ) {
@@ -58,10 +58,10 @@ index 8082f8d..6b5638a 100644
  		UpdateAdvertisedRemoteExtrapolation();
  		mpGame.ClientRun();
 diff --git a/src/game/Player.cpp b/src/game/Player.cpp
-index 7590516..bcd4bb5 100644
+index 1b96a6a..74854f5 100644
 --- a/src/game/Player.cpp
 +++ b/src/game/Player.cpp
-@@ -1992,6 +1992,14 @@ bool idPlayer::IsApplyingStartupLoadout( void ) const {
+@@ -2127,6 +2127,14 @@ bool idPlayer::IsApplyingStartupLoadout( void ) const {
  	return startupLoadoutDepth > 0;
  }
  
@@ -77,7 +77,7 @@ index 7590516..bcd4bb5 100644
  ==============
  idPlayer::SetCurrentWeaponReady
 diff --git a/src/game/Player.h b/src/game/Player.h
-index 7cdcbba..6c79386 100644
+index c20c0c9..bbb00fe 100644
 --- a/src/game/Player.h
 +++ b/src/game/Player.h
 @@ -919,6 +919,7 @@ public:
