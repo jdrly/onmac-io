@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   INDEX_ROBOTS_DIRECTIVE,
@@ -34,5 +37,23 @@ describe('robots parser', () => {
 
   it('throws when site robots.txt cannot be located', () => {
     assert.throws(() => readSiteRobotsMeta('nonexistent-site'), /Could not locate public\/robots\.txt/);
+  });
+
+  it('reads a standalone site robots.txt from the workspace root', () => {
+    const originalCwd = process.cwd();
+    const root = mkdtempSync(join(tmpdir(), 'onmac-robots-'));
+    try {
+      const publicDir = join(root, 'sites', 'swtor', 'public');
+      mkdirSync(publicDir, { recursive: true });
+      writeFileSync(
+        join(publicDir, 'robots.txt'),
+        'User-agent: *\nAllow: /\n\nSitemap: https://swtor.onmac.io/sitemap.xml\n',
+      );
+      process.chdir(root);
+      assert.equal(readSiteRobotsMeta('swtor'), INDEX_ROBOTS_DIRECTIVE);
+    } finally {
+      process.chdir(originalCwd);
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

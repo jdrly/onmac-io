@@ -20,4 +20,12 @@ describe('sitemap response', () => {
     assert.match(xml, /<loc>https:\/\/onmac\.io\/<\/loc>/);
     assert.doesNotMatch(xml, /<lastmod>/);
   });
+
+  it('lists the site root for standalone domains regardless of the configured path', async () => {
+    for (const host of ['gw2.onmac.io', 'swtor.onmac.io']) {
+      const xml = await createSitemapResponse(new URL(`https://${host}/llms.txt?x=1`)).text();
+      assert.deepEqual(xml.match(/<loc>.*<\/loc>/g), [`<loc>https://${host}/</loc>`]);
+      assert.doesNotMatch(xml, /<lastmod>/);
+    }
+  });
 });

@@ -23,6 +23,7 @@ export interface ParsedRelease {
   publishedAt: string;
   url: string;
   dmgUrl: string;
+  prerelease?: boolean;
   summary: string;
   bodyHtml: string;
 }
@@ -36,6 +37,7 @@ export interface ReleaseItem {
   publishedAt: Date;
   url: string;
   dmgUrl: string;
+  prerelease?: boolean;
   summary: string;
   bodyHtml: string;
 }
@@ -61,7 +63,12 @@ export function parseReleaseNotes(html: string): { summary: string; bodyHtml: st
   return { summary, bodyHtml: body };
 }
 
-export interface LoadReleasesOptions {
+export interface ReleaseFilterOptions {
+  includePrereleases?: boolean;
+  tagPattern?: RegExp;
+}
+
+export interface LoadReleasesOptions extends ReleaseFilterOptions {
   repo: string;
   name: string;
   app?: string;
@@ -113,9 +120,14 @@ export function parseNextLink(linkHeader: string | null): string | null {
 export function filterPublishedReleases(
   releases: ReadonlyArray<GitHubRelease>,
   tagPrefix?: string,
+  { includePrereleases = false, tagPattern }: ReleaseFilterOptions = {},
 ): GitHubRelease[] {
   return releases.filter(
-    (r) => !r.draft && !r.prerelease && (!tagPrefix || r.tag_name.startsWith(tagPrefix)),
+    (r) =>
+      !r.draft &&
+      (includePrereleases || !r.prerelease) &&
+      (!tagPrefix || r.tag_name.startsWith(tagPrefix)) &&
+      (!tagPattern || r.tag_name.search(tagPattern) !== -1),
   );
 }
 
@@ -210,6 +222,8 @@ export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<
     app,
     appShort,
     tagPrefix,
+    includePrereleases,
+    tagPattern,
     assetSuffix = '.dmg',
     token = process.env.GITHUB_TOKEN,
     strictRateLimit = process.env.ONMAC_STRICT_RELEASES === '1' ||
@@ -218,7 +232,7 @@ export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<
 
   const releases = await fetchRepoReleases(repo, token, strictRateLimit);
 
-  return filterPublishedReleases(releases, tagPrefix)
+  return filterPublishedReleases(releases, tagPrefix, { includePrereleases, tagPattern })
     .filter((r) => isHttpsUrl(r.html_url))
     .map((r) => {
       const version = tagPrefix
@@ -237,6 +251,7 @@ export async function loadGitHubReleases(options: LoadReleasesOptions): Promise<
         publishedAt: r.published_at,
         url: r.html_url,
         dmgUrl: dmg?.browser_download_url ?? r.html_url,
+        prerelease: r.prerelease,
         ...parseReleaseNotes(r.body_html ?? ''),
       };
     });
