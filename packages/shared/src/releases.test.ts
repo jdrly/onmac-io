@@ -402,4 +402,21 @@ describe('loadGitHubReleases', () => {
       /Refusing redirected GitHub releases response/,
     );
   });
+
+  it('never enables includePrereleases in public site release collections', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const sitesRoot = path.resolve(import.meta.dirname, '../../../sites');
+    for (const entry of fs.readdirSync(sitesRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const cfg = path.join(sitesRoot, entry.name, 'src', 'content.config.ts');
+      if (!fs.existsSync(cfg)) continue;
+      const src = fs.readFileSync(cfg, 'utf8');
+      assert.equal(
+        /includePrereleases\s*:\s*true/.test(src),
+        false,
+        `${entry.name} must not expose prereleases on a public site`,
+      );
+    }
+  });
 });

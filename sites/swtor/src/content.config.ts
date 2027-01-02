@@ -8,8 +8,7 @@ const releases = defineCollection({
     loadGitHubReleases({
       repo: REPO,
       name: APP_NAME,
-      includePrereleases: true,
-      tagPattern: /^v?\d+(\.\d+)+(-rc\.\d+)?$/,
+      tagPattern: /^v?\d+(\.\d+)+$/,
     }),
   schema: z.object({
     version: z.string(),
