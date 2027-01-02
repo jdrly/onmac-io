@@ -31,6 +31,7 @@ export async function getReleases() {
     releases,
     latest,
     candidate,
+    modified: all.at(0)?.publishedAt,
     downloadUrl: latestDmgUrl(releases) ?? `${RELEASES_URL}/latest`,
   };
 }

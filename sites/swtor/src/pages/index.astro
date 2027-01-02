@@ -24,7 +24,7 @@ import {
 import { formatShortDate, getReleases, withHeadingLevel } from '../releases';
 import { structuredData } from '../seo';
 
-const { releases, latest, candidate, downloadUrl } = await getReleases();
+const { releases, latest, candidate, downloadUrl, modified } = await getReleases();
 const macOS = minMacOS(latest?.version);
 const requirements = [
   ['cpu', 'Apple silicon'],
@@ -39,7 +39,6 @@ const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice
     title: release.title,
     date: formatShortDate(release.publishedAt),
     badge: release === candidate ? 'Release candidate' : release === latest ? 'Latest' : undefined,
-    url: release.url,
     summary: release.summary,
     bodyHtml: withHeadingLevel(release.bodyHtml, 5),
   }),
@@ -65,7 +64,7 @@ const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice
     />
     <link rel="preload" href={barlowUrl} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <script type="application/ld+json" is:inline set:html={structuredData(latest, (candidate ?? latest)?.publishedAt)} />
+    <script type="application/ld+json" is:inline set:html={structuredData(latest, modified)} />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -205,7 +204,7 @@ const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice
           )
         }
         {releases.slice(1, 4).map((release) => <ReleaseCard release={release} />)}
-        {!latest && <p>Find every release and its notes on <a href={RELEASES_URL}>GitHub</a>.</p>}
+        {!latest && !candidate && <p>Find every release and its notes on <a href={RELEASES_URL}>GitHub</a>.</p>}
       </section>
 
       <section class="faq" id="faq">
@@ -255,6 +254,7 @@ const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice
       });
       document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || menu.hidden) return;
+        event.preventDefault();
         toggle(false);
         button.focus();
       });

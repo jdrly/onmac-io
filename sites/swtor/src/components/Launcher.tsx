@@ -10,7 +10,6 @@ export interface LauncherNote {
   title: string;
   date: string;
   badge?: string;
-  url: string;
   summary: string;
   bodyHtml: string;
 }
@@ -610,14 +609,18 @@ export default function Launcher({ downloadUrl, stableVersion, previewVersion, n
   };
 
   useEffect(() => {
-    if (covered) closeButton.current?.focus({ preventScroll: true });
-    else opener.current?.focus({ preventScroll: true });
+    if (covered) {
+      closeButton.current?.focus({ preventScroll: true });
+    } else {
+      opener.current?.focus({ preventScroll: true });
+      opener.current = null;
+    }
   }, [covered, drawer]);
 
   useEffect(() => {
     if (!covered) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (license) setLicense(null);
       else close();
     };
