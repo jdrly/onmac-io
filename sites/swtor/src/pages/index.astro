@@ -24,7 +24,7 @@ import {
 import { formatShortDate, getReleases, withHeadingLevel } from '../releases';
 import { structuredData } from '../seo';
 
-const { releases, latest, candidate, downloadUrl, modified } = await getReleases();
+const { releases, latest, downloadUrl, modified } = await getReleases();
 const macOS = minMacOS(latest?.version);
 const requirements = [
   ['cpu', 'Apple silicon'],
@@ -33,12 +33,12 @@ const requirements = [
   ['user-round', 'SWTOR account'],
 ] as const;
 const sections = ['Performance', 'Launcher', 'Setup', 'Releases', 'FAQ'];
-const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice(0, 5)).map(
+const notes = releases.slice(0, 5).map(
   (release) => ({
     version: release.version,
     title: release.title,
     date: formatShortDate(release.publishedAt),
-    badge: release === candidate ? 'Release candidate' : release === latest ? 'Latest' : undefined,
+    badge: release === latest ? 'Latest' : undefined,
     summary: release.summary,
     bodyHtml: withHeadingLevel(release.bodyHtml, 5),
   }),
@@ -152,17 +152,9 @@ const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice
           client:visible={{ rootMargin: '400px' }}
           downloadUrl={downloadUrl}
           stableVersion={latest?.version}
-          previewVersion={(candidate ?? latest)?.version}
+          previewVersion={latest?.version}
           notes={notes}
         />
-        {
-          candidate && latest && (
-            <p class="preview-note">
-              You’re looking at the 1.0 launcher. The Download button gets the stable {latest.version}, or{' '}
-              <a href={candidate.dmgUrl}>try {candidate.version}</a> on macOS {minMacOS(candidate.version)}.
-            </p>
-          )
-        }
       </section>
 
       <section class="setup" id="setup">
@@ -194,17 +186,8 @@ const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice
           <a class="link" href={RELEASES_URL}>GitHub releases <Icon name="arrow-up-right" size={16} /></a>
         </div>
         {latest && <ReleaseCard release={latest} badge="Latest" />}
-        {
-          candidate && (
-            <ReleaseCard
-              release={candidate}
-              badge="Release candidate"
-              note={`For testing before the final release. Needs macOS ${minMacOS(candidate.version)}.`}
-            />
-          )
-        }
-        {releases.slice(1, 4).map((release) => <ReleaseCard release={release} />)}
-        {!latest && !candidate && <p>Find every release and its notes on <a href={RELEASES_URL}>GitHub</a>.</p>}
+        {releases.slice(1, 5).map((release) => <ReleaseCard release={release} />)}
+        {!latest && <p>Find every release and its notes on <a href={RELEASES_URL}>GitHub</a>.</p>}
       </section>
 
       <section class="faq" id="faq">

@@ -51,7 +51,7 @@ export const structuredData = (latest: ReleaseItem | undefined, dateModified: Da
   });
 
 export async function llmsResponse(variant: LlmsVariant): Promise<Response> {
-  const { releases, latest, candidate } = await getReleases();
+  const { releases, latest } = await getReleases();
   const markdown = renderStandaloneGameLlms(
     {
       game: standaloneGame(latest?.version),
@@ -59,7 +59,6 @@ export async function llmsResponse(variant: LlmsVariant): Promise<Response> {
       requirements: [
         'Official SWTOR Mac app from [swtor.com](https://www.swtor.com/), opened once',
         'SWTOR account',
-        ...(candidate ? [`macOS ${minMacOS(candidate.version)} for ${candidate.version}`] : []),
       ],
       engineStack: [
         ['DirectX 9', '[d9mt](https://github.com/jdrly/d9mt) translates Direct3D 9 to Metal. This is the default renderer and supports MetalFX Upscaling.'],
@@ -68,7 +67,7 @@ export async function llmsResponse(variant: LlmsVariant): Promise<Response> {
       ],
       installSteps: steps.map(([title, body]) => [title, body]),
       questions: questions(latest?.version),
-      releases: candidate ? [candidate, ...releases] : releases,
+      releases,
       legalNotes: [
         DISCLAIMER,
         `${APP_NAME} is not made, endorsed or supported by Broadsword, EA, Lucasfilm or Disney.`,

@@ -6,7 +6,7 @@ import Icon from './Icon';
 
 interface Props {
   release: ReleaseItem;
-  badge?: 'Latest' | 'Release candidate';
+  badge?: 'Latest';
   note?: string;
 }
 
@@ -16,7 +16,7 @@ const { release, badge, note } = Astro.props;
 <details class:list={['release', badge && 'is-featured']} open={Boolean(badge)}>
   <summary>
     <h3>{release.title}</h3>
-    {badge && <span class:list={['badge', badge !== 'Latest' && 'badge-candidate']}>{badge}</span>}
+    {badge && <span class="badge">{badge}</span>}
     <time datetime={release.publishedAt.toISOString()}>{formatShortDate(release.publishedAt)}</time>
     <span class="toggle"><Icon name="plus" size={22} /><Icon name="minus" size={22} /></span>
   </summary>

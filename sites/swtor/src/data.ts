@@ -58,9 +58,7 @@ export function questions(stable: string | undefined): [string, string][] {
     ],
     [
       'Can I use macOS 26?',
-      minMacOS(stable) === '26'
-        ? `Yes. SWTOR on Mac ${stable ?? '0.1.19'} runs on macOS 26 or later. DirectX 12 needs macOS 26.4. Version 1.0 and its release candidates need macOS 27.`
-        : 'Use SWTOR on Mac 0.1.19 on macOS 26. Version 1.0 and later need macOS 27.',
+      `Yes. SWTOR on Mac ${stable ?? '0.1.19'} runs on macOS 26 or later. DirectX 12 needs macOS 26.4.`,
     ],
     [
       'Where can I get help?',
