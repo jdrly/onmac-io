@@ -1,0 +1,237 @@
+diff --git a/src/game/bots/Duel.h b/src/game/bots/Duel.h
+index 729beb8..7d1220f 100644
+--- a/src/game/bots/Duel.h
++++ b/src/game/bots/Duel.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "DuelMotionLead.h"
+ #include "DuelOccupancy.h"
+ #include "Q4Policy.h"
+ 
+@@ -72,6 +73,7 @@ struct DuelObservation {
+ struct DuelMemory {
+ 	q4ntum::Memory policy;
+ 	DuelOccupancy occ;
++	DuelMotionLead::History motion;
+ 	int regime = 0;
+ 	std::vector<DuelNodeMeta> meta;
+ 	std::vector<DuelItemStage> stageCache;
+diff --git a/src/game/bots/DuelCombat.inc b/src/game/bots/DuelCombat.inc
+index 26f3198..c9ad6ed 100644
+--- a/src/game/bots/DuelCombat.inc
++++ b/src/game/bots/DuelCombat.inc
+@@ -26,8 +26,21 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 	const float trackErrGain = skillLevel >= 5 ? 0.023f : skillLevel == 4 ? 0.032f : 0.042f;
+ 	const float tremorDeg = skillLevel >= 5 ? 0.80f : skillLevel == 4 ? 1.18f : 1.65f;
+ 
++	if ( !foe || !duel.enemyVisible || now != enemyLastSeenTime || !aimBeliefValid ) {
++		duel.motion = {};
++	}
+ 	if ( foe ) {
+ 		const bool foeVisible = duel.enemyVisible && ( now == enemyLastSeenTime );
++		if ( foeVisible ) {
++			duel.motion.observe( now, foe->entityNumber, enemyLastSeenOrigin.ToFloatPtr(),
++				enemyLastSeenVelocity.ToFloatPtr(), foe->pfl.onGround, foe->IsCrouching() );
++		}
++		const bool learned = foeVisible && duel.motion.ready;
++		auto displacement = [&]( float seconds ) {
++			idVec3 move;
++			duel.motion.predict( seconds * 1000.f, beliefTau * ( 1.f - anticipation ) * 1000.f, move.ToFloatPtr() );
++			return move;
++		};
+ 		const botWeaponProjCache_t &aimProj = WeaponProjData( self );
+ 		const bool heavySplash = aimProj.splashRadius >= 100.f && aimProj.detonateOnWorld;
+ 		if ( foeVisible ) {
+@@ -73,6 +86,7 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 
+ 		aimPoint = aimBelief;
+ 		const float speed = ProjectileSpeed( self );
++		if ( learned && speed <= 0.f ) aimPoint += displacement( 0.f );
+ 		if ( speed > 0.f ) {
+ 			const idVec3 foeVel = foeVisible ? aimPerceivedVelocity : enemyLastSeenVelocity;
+ 			const idVec3 pushVel = self->GetPhysics()->GetPushedLinearVelocity();
+@@ -97,7 +111,7 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 				if ( groundedSplash ) {
+ 					const float damp = 1.f / ( 1.f + groundDamp * flight );
+ 					const float leadTime = flight * aimLeadRoll * groundScale * damp;
+-					lead = relVel * leadTime;
++					lead = learned ? displacement( leadTime ) - pushVel * leadTime : relVel * leadTime;
+ 					lead.z = 0.f;
+ 					const float lxy = lead.ToVec2().Length();
+ 					if ( lxy > groundCap ) {
+@@ -107,9 +121,9 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 					}
+ 				} else {
+ 					const float leadTime = flight * aimLeadRoll;
+-					lead = relVel * leadTime;
++					lead = learned ? displacement( leadTime ) - pushVel * leadTime : relVel * leadTime;
+ 					if ( airborneLead && targetGravityZ < -1.f ) {
+-						lead.z += 0.5f * targetGravityZ * leadTime * leadTime;
++						if ( !learned ) lead.z += 0.5f * targetGravityZ * leadTime * leadTime;
+ 						if ( aimBelief.z + lead.z < minAirZ ) lead.z = minAirZ - aimBelief.z;
+ 					}
+ 				}
+@@ -159,10 +173,18 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 	pointAngles.roll = 0.f;
+ 
+ 	const bool trackingTarget = ( foe != NULL );
++	const bool flowing = !trackingTarget && duel.denyUntil <= now;
++	const bool spawnSnap = flowing && duel.spawnTime > 0 && now - duel.spawnTime <= 500;
++	if ( flowing && !spawnSnap && aimTrackValid ) {
++		const float turn = idMath::AngleDelta( pointAngles.yaw, aimTrackAngles.yaw );
++		const float step = DuelMotionLead::bound( turn, BOT_AIM_RATE_JUMP * dt );
++		if ( turn != step ) pointAngles.yaw = idMath::AngleNormalize180( aimTrackAngles.yaw + step );
++	}
++	const idAngles trackAngles = trackingTarget ? ( aimBelief - eye ).ToAngles() : pointAngles;
+ 	float errPitch = 0.f, errYaw = 0.f;
+ 	if ( aimTrackValid ) {
+-		const float dp = idMath::AngleDelta( pointAngles.pitch, aimTrackAngles.pitch );
+-		const float dy = idMath::AngleDelta( pointAngles.yaw, aimTrackAngles.yaw );
++		const float dp = idMath::AngleDelta( trackAngles.pitch, aimTrackAngles.pitch );
++		const float dy = idMath::AngleDelta( trackAngles.yaw, aimTrackAngles.yaw );
+ 		const float mag = idMath::Sqrt( dp * dp + dy * dy );
+ 		if ( mag / dt > BOT_AIM_RATE_JUMP ) {
+ 			aimAngVel = 0.f;
+@@ -180,7 +202,7 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 	} else {
+ 		aimTargetRate.Zero();
+ 	}
+-	aimTrackAngles = pointAngles;
++	aimTrackAngles = trackAngles;
+ 	aimTrackValid = true;
+ 
+ 	const float t = MS2SEC( now );
+@@ -194,8 +216,6 @@ void rvBot::DuelUpdateAim( idPlayer *self, usercmd_t &cmd ) {
+ 	desired.pitch += errPitch + tremorPitch;
+ 	desired.yaw += errYaw + tremorYaw;
+ 
+-	const bool flowing = !trackingTarget && duel.denyUntil <= now;
+-	const bool spawnSnap = flowing && duel.spawnTime > 0 && now - duel.spawnTime <= 500;
+ 	float wn = spawnSnap ? 42.f : flowing ? 26.f : combatWn;
+ 	wn = Min( wn, BOT_TURN_STABLE_WN / dt );
+ 	const float damp = flowing ? 1.f : combatDamp;
+diff --git a/src/game/bots/DuelMotionLead.h b/src/game/bots/DuelMotionLead.h
+new file mode 100644
+index 0000000..f226af8
+--- /dev/null
++++ b/src/game/bots/DuelMotionLead.h
+@@ -0,0 +1,83 @@
++#pragma once
++#include <cmath>
++
++namespace DuelMotionLead {
++
++constexpr float ms[] = { 50, 100, 150, 250, 400 };
++constexpr float weights[][2][8] = {
++    {{5.26474826e-02f, 3.87190655e-02f, -2.95898435e-03f, -4.40460350e-03f, -2.37467866e-02f, 1.39062693e-02f, 0.00000000e+00f, 0.00000000e+00f},
++     {4.17965613e-02f, 1.43326493e-02f, 5.12868213e-03f, -2.12487355e-02f, -1.85825769e-02f, -1.12915449e-02f, -1.27256131e-02f, 4.33978997e-03f}},
++    {{9.57930237e-02f, 1.07141435e-01f, 2.00740271e-03f, -3.38605349e-03f, -6.46408871e-02f, 4.53729630e-02f, 0.00000000e+00f, 0.00000000e+00f},
++     {7.72369877e-02f, 3.16841379e-02f, 9.66579560e-03f, -3.88179719e-02f, -3.80194671e-02f, -2.42658705e-02f, -4.59433161e-02f, 1.58738885e-02f}},
++    {{1.28479436e-01f, 1.74291253e-01f, 1.51627660e-02f, 2.84434808e-03f, -8.43423605e-02f, 1.04623996e-01f, 0.00000000e+00f, 0.00000000e+00f},
++     {1.06319606e-01f, 4.87156101e-02f, 1.33873532e-02f, -5.29385023e-02f, -5.63850850e-02f, -3.55001874e-02f, -9.65476483e-02f, 3.32680196e-02f}},
++    {{1.69623896e-01f, 2.76716858e-01f, 5.61802648e-02f, 2.34658141e-02f, -5.85055500e-02f, 2.84247786e-01f, 0.00000000e+00f, 0.00000000e+00f},
++     {1.44467905e-01f, 8.10778737e-02f, 1.93854123e-02f, -6.41353279e-02f, -8.70513469e-02f, -4.74895425e-02f, -2.28049934e-01f, 7.65106454e-02f}},
++    {{1.97493687e-01f, 3.48985106e-01f, 1.23784192e-01f, 5.54241985e-02f, 8.74981135e-02f, 6.07762218e-01f, 0.00000000e+00f, 0.00000000e+00f},
++     {1.67721495e-01f, 1.13003038e-01f, 1.37854628e-02f, -5.60877211e-02f, -9.66100618e-02f, -3.00371293e-02f, -4.21070337e-01f, 1.27144784e-01f}}
++};
++
++inline float bound(float x, float limit) {
++    return x < -limit ? -limit : x > limit ? limit : x;
++}
++
++struct History {
++    int time = -1, target = -1, anchor = -1;
++    float position[3] = {}, velocity[3] = {}, previous[3] = {}, dv[3] = {};
++    bool ready = false, airborne = false, slide = false;
++    unsigned char padding = 0;
++
++    void observe(int now, int id, const float *pos, const float *vel, bool ground, bool crouch) {
++        float distance2 = 0;
++        for (int k = 0; k < 3; ++k) {
++            if (!std::isfinite(pos[k]) || !std::isfinite(vel[k])) {
++                *this = {};
++                return;
++            }
++            float d = pos[k] - position[k];
++            distance2 += d * d;
++        }
++        bool reset = time < 0 || target != id || now <= time || now - time > 22 || distance2 > 128*128;
++        bool sample = !reset && (now - time >= 11 || now - anchor >= 16);
++        for (int k = 0; k < 3; ++k) {
++            position[k] = pos[k];
++            velocity[k] = bound(vel[k], 1200);
++            if (reset) dv[k] = 0;
++            if (sample) dv[k] = bound((velocity[k] - previous[k]) * (16.f / (now - anchor)), 96);
++            if (reset || sample) previous[k] = velocity[k];
++        }
++        if (reset || sample) anchor = now;
++        ready = !reset && (sample || ready);
++        airborne = !ground;
++        slide = ground && crouch;
++        time = now;
++        target = id;
++    }
++
++    void predict(float flightMs, float lagMs, float *out) const {
++        float t = flightMs + lagMs;
++        if (!ready || !std::isfinite(t) || t <= 0) {
++            out[0] = out[1] = out[2] = 0;
++            return;
++        }
++        t = bound(t, 400);
++        int i = 0;
++        while (t > ms[i]) ++i;
++        float start = i ? ms[i-1] : 0;
++        float f = (t - start) / (ms[i] - start);
++        for (int k = 0; k < 3; ++k) {
++            float v = velocity[k], a = dv[k];
++            float x[] = {v, a, v*airborne, v*slide, a*airborne, a*slide,
++                         k == 2 && airborne ? 100.f : 0.f, k == 2 && airborne ? std::fabs(v) : 0.f};
++            float y = 0;
++            for (int j = 0; j < 8; ++j) {
++                float w = weights[i][k == 2][j] * f;
++                if (i) w += weights[i-1][k == 2][j] * (1-f);
++                y += x[j] * w;
++            }
++            out[k] = bound(y, 480);
++        }
++    }
++};
++
++}
+diff --git a/src/game/bots/DuelPerception.inc b/src/game/bots/DuelPerception.inc
+index 4c71e1a..c77d1a9 100644
+--- a/src/game/bots/DuelPerception.inc
++++ b/src/game/bots/DuelPerception.inc
+@@ -474,6 +474,7 @@ void rvBot::WitnessPickup( idItem *item, idPlayer *player, int delay ) {
+ 			duel.nextPlan = 0;
+ 			if ( self == player ) {
+ 				duel.lastOwnPickupTime = now;
++				if ( node.kind <= q4ntum::Red ) duel.decision = 0;
+ 				duel.reconsider = 0;
+ 				if ( node.kind == q4ntum::Red ) {
+ 					duel.enemyRaControlUntil = 0;
+@@ -829,6 +830,10 @@ void rvBot::ObserveDuel( idPlayer *self ) {
+ 			duel.estimate = idMath::ClampInt( minEst, 400, int( duel.occ.estHp + duel.occ.estArmor ) );
+ 		}
+ 	}
++	if ( wasVisible != duel.enemyVisible || duel.lastHitTime == obs.now ||
++		 ( duel.policy.marginKnown && obs.margin != duel.policy.lastMargin ) ) {
++		duel.decision = 0;
++	}
+ 	if ( obs.now >= duel.decision ) {
+ 		const bool padLaunching = !self->pfl.onGround && self->GetPhysics()->GetLinearVelocity().z > 400.f;
+ 		const float flatSpd = self->GetPhysics()->GetLinearVelocity().ToVec2().Length();
+diff --git a/src/game/bots/DuelTrace.inc b/src/game/bots/DuelTrace.inc
+index 9f6eb8f..5ca815c 100644
+--- a/src/game/bots/DuelTrace.inc
++++ b/src/game/bots/DuelTrace.inc
+@@ -81,7 +81,7 @@ static void AuditAfterThink( FILE *f, idPlayer *p, const usercmd_t &cmd, const D
+ 	auto &a = audits[p->entityNumber];
+ 	if ( now < a.next - 200 ) a = DecisionAudit{};
+ 	const bool alive = p->health > 0, foe = other->health > 0;
+-	if ( alive && ( cmd.forwardmove || cmd.rightmove ) && p->GetPhysics()->GetLinearVelocity().ToVec2().Length() < 40 ) {
++	if ( alive && ( cmd.forwardmove || cmd.rightmove ) && p->GetPhysics()->GetLinearVelocity().Length() < 40 ) {
+ 		if ( !a.stall ) a.stall = now;
+ 	} else a.stall = 0;
+ 	const int stuck = a.stall ? now - a.stall : 0;
