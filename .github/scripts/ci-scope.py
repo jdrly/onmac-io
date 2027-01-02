@@ -90,9 +90,9 @@ ENGINES = {'full', 'release', 'engine', 'ironwail', 'ezquake', 'linux'}
 WHOLE = ('full', 'release')
 FORCE = 'ci:full'
 
-SITES = ('hub', 'quake', 'quake1', 'quake2', 'quake3', 'quake4', 'quakelive')
+SITES = ('hub', 'quake', 'quake1', 'quake2', 'quake3', 'quake4', 'quakelive', 'swtor', 'gw2')
 TAGS = ('quake1', 'quake2', 'quake3', 'quake4', 'quakelive')
-SITE_REPOS = {'jdrly/ql-on-mac': 'quakelive'}
+SITE_REPOS = {'jdrly/ql-on-mac': 'quakelive', 'jdrly/swtor-on-mac': 'swtor', 'jdrly/gw2-on-mac': 'gw2'}
 
 
 def matches(path, patterns):
@@ -179,7 +179,9 @@ def select_sites(event_name, event, files):
             tag = payload.get('tag') or ''
             game = SITE_REPOS.get(payload.get('repo'))
         game = next((name for name in TAGS if tag.startswith(name + '-v')), game)
-        return [game, 'quake', 'hub'] if game else []
+        if game in TAGS:
+            return [game, 'quake', 'hub']
+        return [game, 'hub'] if game else []
     shared = ['packages/*', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
     if event_name == 'pull_request':
         shared += ['.github/workflows/deploy.yml', '.github/scripts/ci-scope.py']

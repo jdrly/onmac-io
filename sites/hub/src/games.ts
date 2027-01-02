@@ -13,13 +13,13 @@ export const games = [
   {
     title: 'Guild Wars 2',
     image: tyria,
-    url: 'https://gw2onmac.com/',
+    url: 'https://gw2.onmac.io/',
     description: 'Play through Steam or ArenaNet’s launcher,\nwith Metal graphics on Apple silicon.',
   },
   {
     title: 'Star Wars: The Old Republic',
     image: republic,
-    url: 'https://swonmac.com/#swtor',
+    url: 'https://swtor.onmac.io/',
     description: 'Give the official Mac client a faster graphics\npath with DirectX 9 running on Metal.',
   },
   {

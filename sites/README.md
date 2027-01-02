@@ -13,6 +13,8 @@ Static Astro + React websites in this `pnpm` workspace, sharing components, styl
 | `sites/quake3/` | `@onmac/quake3` | Quake III Arena native Metal port site |
 | `sites/quake4/` | `@onmac/quake4` | Quake 4 native Metal 3 port site |
 | `sites/quakelive/` | `@onmac/quakelive` | Quake Live native Metal port site |
+| `sites/swtor/` | `@onmac/swtor` | Star Wars: The Old Republic on Mac site |
+| `sites/gw2/` | `@onmac/gw2` | Guild Wars 2 on Mac site |
 
 ## Commands
 
@@ -27,6 +29,8 @@ pnpm dev:quake2
 pnpm dev:quake3
 pnpm dev:quake4
 pnpm dev:quakelive
+pnpm dev:swtor
+pnpm dev:gw2
 pnpm -r build
 pnpm check
 pnpm test

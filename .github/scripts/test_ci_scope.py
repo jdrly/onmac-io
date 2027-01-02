@@ -403,6 +403,8 @@ class Sites(unittest.TestCase):
         for name in ('push', 'pull_request'):
             self.assertEqual(self.select(name, files=['sites/quake1/a.ts', 'games/quake/a']), ['quake1'])
             self.assertEqual(self.select(name, files=['sites/quake/a.ts', 'sites/hub/a.ts']), ['hub', 'quake'])
+            for site in ('swtor', 'gw2'):
+                self.assertEqual(self.select(name, files=[f'sites/{site}/src/a.ts', 'games/quake/a']), [site])
             self.assertEqual(self.select(name, files=['sites/README.md', 'games/quake/a']), [])
             self.assertEqual(self.select(name, files=None), everything)
             for path in ('packages/shared/src/a.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'):
@@ -417,10 +419,15 @@ class Sites(unittest.TestCase):
             self.assertEqual(self.select('release', {'release': {**release, **change}}), [])
         for payload, expected in (({'repo': 'jdrly/ql-on-mac'}, ['quakelive', 'quake', 'hub']),
                                   ({'tag': 'quake4-v1.0.0', 'repo': 'x/y'}, ['quake4', 'quake', 'hub']),
+                                  ({'repo': 'jdrly/swtor-on-mac', 'tag': 'v1.0.0'}, ['swtor', 'hub']),
+                                  ({'repo': 'jdrly/gw2-on-mac', 'tag': 'v1.0.0'}, ['gw2', 'hub']),
                                   ({'repo': 'x/y'}, []), (None, [])):
             self.assertEqual(self.select('repository_dispatch', {'client_payload': payload}), expected)
-        self.assertEqual(self.select('workflow_dispatch', {'inputs': {'site': 'hub'}}), ['hub'])
-        self.assertEqual(self.select('workflow_dispatch', {'inputs': {'site': 'all'}}), list(ci.SITES))
+        for site in ('hub', 'swtor', 'gw2'):
+            self.assertEqual(self.select('workflow_dispatch', {'inputs': {'site': site}}), [site])
+        everything = self.select('workflow_dispatch', {'inputs': {'site': 'all'}})
+        self.assertEqual(everything, list(ci.SITES))
+        self.assertLessEqual({'swtor', 'gw2'}, set(everything))
 
 
 if __name__ == '__main__':

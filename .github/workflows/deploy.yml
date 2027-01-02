@@ -38,6 +38,8 @@ on:
           - quake3
           - quake4
           - quakelive
+          - swtor
+          - gw2
   repository_dispatch:
     types: [release]
 
