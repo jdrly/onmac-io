@@ -79,11 +79,10 @@ const linkify = (text: string) =>
       <div class="nav-mobile">
         <a class="cta nav-cta" href={downloadUrl}>Download</a>
         <button id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-          <Icon name="menu" size={18} class="when-closed" />
-          <Icon name="close" size={18} class="when-open" />
+          <Icon name="menu" size={18} />
         </button>
       </div>
-      <nav id="mobile-menu" aria-label="Mobile" hidden>
+      <nav id="mobile-menu" aria-label="Mobile" inert>
         {sections.map(([label, href]) => <a class="menu-row" href={href}>{label} <Icon name="right" size={15} /></a>)}
         <div class="menu-links">
           <a href={`${ONMAC_HUB_URL}/`}>onmac.io <Icon name="external" size={13} /></a>
@@ -203,8 +202,7 @@ const linkify = (text: string) =>
                 <h3>{release.title}</h3>
                 {index === 0 && <span class="badge">Latest</span>}
                 <time datetime={release.publishedAt.toISOString()}>{shortDate(release.publishedAt)}</time>
-                <Icon name="plus" size={22} class="when-closed" />
-                <Icon name="minus" size={22} class="when-open" />
+                <Icon name="plus" size={22} />
               </summary>
               <div class="release-body">
                 <p>{release.summary}</p>
@@ -238,10 +236,9 @@ const linkify = (text: string) =>
               <details open={index === 0}>
                 <summary>
                   <h3>{q}</h3>
-                  <Icon name="plus" size={21} class="when-closed" />
-                  <Icon name="minus" size={21} class="when-open" />
+                  <Icon name="plus" size={21} />
                 </summary>
-                {a.map((text) => <p set:html={linkify(text)} />)}
+                <div>{a.map((text) => <p set:html={linkify(text)} />)}</div>
               </details>
             ))}
           </div>
@@ -261,6 +258,7 @@ const linkify = (text: string) =>
     </footer>
     <script>
       import '@onmac/shared/scripts/smooth-scroll';
+      import '../scripts/accordion.ts';
       import '../scripts/menu.ts';
     </script>
   </body>
