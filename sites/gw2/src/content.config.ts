@@ -4,7 +4,7 @@ import { loadGitHubReleases } from '@onmac/shared';
 import { REPO, SITE_NAME } from './data.ts';
 
 const releases = defineCollection({
-  loader: () => loadGitHubReleases({ repo: REPO, name: SITE_NAME }),
+  loader: () => loadGitHubReleases({ repo: REPO, name: SITE_NAME, tagPrefix: 'v' }),
   schema: z.object({
     version: z.string(),
     title: z.string(),
