@@ -1,0 +1,51 @@
+---
+import type { ReleaseItem } from '@onmac/shared';
+import { hasDirectDmg } from '@onmac/shared';
+import { formatShortDate, withHeadingLevel } from '../releases';
+import Icon from './Icon';
+
+interface Props {
+  release: ReleaseItem;
+  badge?: 'Latest' | 'Release candidate';
+  note?: string;
+}
+
+const { release, badge, note } = Astro.props;
+---
+
+<details class:list={['release', badge && 'is-featured']} open={Boolean(badge)}>
+  <summary>
+    <h3>{release.title}</h3>
+    {badge && <span class:list={['badge', badge !== 'Latest' && 'badge-candidate']}>{badge}</span>}
+    <time datetime={release.publishedAt.toISOString()}>{formatShortDate(release.publishedAt)}</time>
+    <span class="toggle"><Icon name="plus" size={22} /><Icon name="minus" size={22} /></span>
+  </summary>
+  <div class="release-body">
+    {release.summary && <p>{release.summary}</p>}
+    {note && <p>{note}</p>}
+    <div class="release-actions">
+      {
+        hasDirectDmg(release) && (
+          <a
+            class:list={['cta', badge !== 'Latest' && 'cta-quiet']}
+            href={release.dmgUrl}
+            aria-label={`Download ${release.title}`}
+          >
+            <Icon name="download" size={18} />Download
+          </a>
+        )
+      }
+      <a class="link" href={release.url} aria-label={`View ${release.title} on GitHub`}>
+        View on GitHub <Icon name="arrow-up-right" size={16} />
+      </a>
+    </div>
+    {
+      release.bodyHtml && (
+        <details class="full-notes">
+          <summary>Full release notes <Icon name="chevron-down" size={15} /></summary>
+          <div class="prose" set:html={withHeadingLevel(release.bodyHtml, 4)} />
+        </details>
+      )
+    }
+  </div>
+</details>
