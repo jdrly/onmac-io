@@ -627,7 +627,7 @@ export default function Launcher({ downloadUrl, stableVersion, previewVersion, n
   const reveal = (layer: HTMLElement, key: number) => {
     layer.dataset.loaded = '';
     Promise.allSettled(layer.getAnimations().map(({ finished }) => finished)).then(() => {
-      setLayers((current) => current.slice(current.findIndex((item) => item.key === key)));
+      setLayers((current) => current.filter((item) => item.key >= key));
     });
   };
 
@@ -668,10 +668,10 @@ export default function Launcher({ downloadUrl, stableVersion, previewVersion, n
     <div className={values.animations ? 'launcher' : 'launcher is-still'}>
       <div className="window" role="group" aria-label="SWTOR on Mac launcher preview">
         <div className="backdrop" aria-hidden="true">
-          {layers.map(({ key, id }) => {
+          {layers.map(({ key, id }, index) => {
             const focus = wallpapers.find((wallpaper) => wallpaper.id === id)?.focus;
             return (
-              <div key={key} className={key === 0 ? 'layer' : 'layer fade'} data-wallpaper={id}>
+              <div key={key} className={index === 0 ? 'layer' : 'layer fade'} data-wallpaper={id}>
                 <img
                   src={art(`wallpaper-${id}.webp`)}
                   alt=""

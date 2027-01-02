@@ -863,6 +863,10 @@ details:is(:not([open]), [data-motion="closing"]) > summary .icon-minus {
   }
 
   .mobile-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
     display: flex;
     flex-direction: column;
     margin-top: 10px;
