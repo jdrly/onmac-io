@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createHubLlmsResponse,
+  createStandaloneGameLlmsResponse,
   htmlToMarkdown,
   renderHubLlms,
   renderQuakeGameLlms,
   renderQuakeHubLlms,
+  renderStandaloneGameLlms,
+  type StandaloneGameLlmsOptions,
 } from './llms.ts';
 import { type QuakeId } from './quake-catalog.ts';
 import type { ReleaseItem } from './releases.ts';
@@ -47,8 +50,10 @@ describe('llms.txt generators', () => {
       assert.match(md, /^# onmac\.io/);
       assert.match(md, /\n> .+/);
       assert.match(md, /https:\/\/quake\.onmac\.io\//);
-      assert.match(md, /https:\/\/gw2onmac\.com\//);
-      assert.match(md, /https:\/\/swonmac\.com\/#swtor/);
+      assert.match(md, /\[Guild Wars 2\]\(https:\/\/gw2\.onmac\.io\/\)/);
+      assert.match(md, /\[Star Wars: The Old Republic\]\(https:\/\/swtor\.onmac\.io\/\)/);
+      assert.match(md, /\[Star Wars Galaxies: Legends\]\(https:\/\/swonmac\.com\/#swgl\)/);
+      assert.doesNotMatch(md, /gw2onmac\.com|swonmac\.com\/#swtor/);
       assert.match(md, /https:\/\/www\.jandrly\.cz\/en\//);
       assert.match(md, /jd@jandrly\.cz/);
       assert.match(md, /https:\/\/x\.com\/jdrly_dev/);
@@ -131,5 +136,121 @@ describe('llms.txt generators', () => {
     );
     assert.match(q1Summary, /macOS 15 or later/);
     assert.match(q1Summary, /Quake-1\.0\.0\.dmg/);
+  });
+});
+
+describe('standalone game llms.txt', () => {
+  const swtorRelease = (version: string, date: string, prerelease: boolean): ReleaseItem => ({
+    id: version,
+    version,
+    title: `SWTOR on Mac ${version}`,
+    publishedAt: new Date(date),
+    url: `https://github.com/jdrly/swtor-on-mac/releases/tag/v${version}`,
+    dmgUrl: `https://github.com/jdrly/swtor-on-mac/releases/download/v${version}/SWTOR-${version}.dmg`,
+    prerelease,
+    summary: `Summary of ${version}.`,
+    bodyHtml: '<ul><li>Fixed <strong>frame pacing</strong></li></ul>',
+  });
+  const older = swtorRelease('0.1.18', '2026-12-24T00:00:00Z', false);
+  const stable = swtorRelease('0.1.19', '2026-12-29T15:00:00Z', false);
+  const candidate = swtorRelease('1.0.0-rc.1', '2027-01-01T22:00:00Z', true);
+  const options: StandaloneGameLlmsOptions = {
+    game: {
+      id: 'swtor',
+      name: 'SWTOR on Mac',
+      url: 'https://swtor.onmac.io',
+      repo: 'jdrly/swtor-on-mac',
+      tagline: 'The Old Republic on Apple silicon.',
+      description: 'A Mac launcher for SWTOR.',
+      minMacOS: '26',
+      processorRequirements: 'Apple Silicon (arm64)',
+      requirements: 'Apple Silicon, macOS 26+',
+      features: [{ title: 'Metal graphics', body: 'DirectX 9 on Metal.' }],
+      keywords: 'SWTOR, macOS',
+      applicationSubCategory: 'MMORPG',
+    },
+    intro: 'Play SWTOR on your Mac.',
+    requirements: ['A SWTOR account'],
+    engineStack: [['d9mt', 'DirectX 9 to Metal.']],
+    installSteps: [
+      ['Install the app', 'Drag it to Applications.'],
+      ['Play', 'Sign in.'],
+    ],
+    questions: [['Is it official?', 'No, it is a fan project.']],
+    releases: [older, candidate, stable],
+    legalNotes: ['Unofficial fan project.'],
+  };
+
+  it('renders the summary with stable and newer pre-release downloads', () => {
+    const md = renderStandaloneGameLlms(options, 'summary');
+    assert.match(md, /^# SWTOR on Mac\n\n> Play SWTOR on your Mac\. A Mac launcher for SWTOR\.\n/);
+    assert.match(md, /- Operating System: macOS 26 or later\n- A SWTOR account/);
+    assert.match(md, /- \*\*d9mt\*\*: DirectX 9 to Metal\./);
+    assert.match(md, /- Latest stable: v0\.1\.19 .*SWTOR-0\.1\.19\.dmg/);
+    assert.match(md, /- Latest pre-release: v1\.0\.0-rc\.1 .*SWTOR-1\.0\.0-rc\.1\.dmg/);
+    assert.match(md, /1\. \*\*Install the app\*\*.*\n2\. \*\*Play\*\*/);
+    assert.match(md, /- \*\*Metal graphics\*\*/);
+    assert.match(md, /https:\/\/swtor\.onmac\.io\/llms-full\.txt/);
+    assert.match(md, /https:\/\/discord\.gg\//);
+    assert.match(md, /jd@jandrly\.cz/);
+    assert.doesNotMatch(md, /## FAQ|## Release History|## Legal Notes/);
+  });
+
+  it('renders the full variant with FAQ, legal notes, and sorted release history', () => {
+    const md = renderStandaloneGameLlms(options, 'full');
+    assert.match(md, /^# SWTOR on Mac - Full Documentation/);
+    assert.match(md, /### Is it official\?\n\nNo, it is a fan project\./);
+    assert.match(md, /## Legal Notes\n\n- Unofficial fan project\./);
+    assert.match(md, /- Fixed \*\*frame pacing\*\*/);
+    assert.deepEqual(md.match(/^### SWTOR on Mac .*$/gm), [
+      '### SWTOR on Mac 1.0.0-rc.1 (Pre-release)',
+      '### SWTOR on Mac 0.1.19 (Latest)',
+      '### SWTOR on Mac 0.1.18',
+    ]);
+    assert.doesNotMatch(md, /\n{3,}/);
+  });
+
+  it('hides a pre-release that is older than the latest stable release', () => {
+    const superseded = swtorRelease('0.1.19-rc.1', '2026-12-28T00:00:00Z', true);
+    const md = renderStandaloneGameLlms({ ...options, releases: [superseded, stable] }, 'summary');
+    assert.match(md, /- Latest stable: v0\.1\.19 /);
+    assert.doesNotMatch(md, /Latest pre-release/);
+  });
+
+  it('handles pre-release-only, DMG-less, and empty release lists', () => {
+    const only = renderStandaloneGameLlms({ ...options, releases: [candidate] }, 'full');
+    assert.match(only, /- Latest stable: No stable release listed yet/);
+    assert.match(only, /- Latest pre-release: v1\.0\.0-rc\.1/);
+    assert.doesNotMatch(only, /\(Latest\)/);
+
+    const noDmg = renderStandaloneGameLlms(
+      { ...options, releases: [{ ...stable, dmgUrl: stable.url }] },
+      'full',
+    );
+    assert.doesNotMatch(noDmg, /Download DMG|Direct DMG Download/);
+
+    const empty = renderStandaloneGameLlms({ ...options, releases: [], legalNotes: undefined }, 'full');
+    assert.match(empty, /No releases are listed yet\. Follow https:\/\/github\.com\/jdrly\/swtor-on-mac\/releases\./);
+    assert.doesNotMatch(empty, /Latest pre-release|## Legal Notes/);
+  });
+
+  it('links every sister site except itself, with or without a trailing slash in the URL', () => {
+    for (const url of ['https://swtor.onmac.io', 'https://swtor.onmac.io/']) {
+      const md = renderStandaloneGameLlms({ ...options, game: { ...options.game, url } }, 'summary');
+      assert.match(md, /\[onmac\.io\]\(https:\/\/onmac\.io\/\)/);
+      assert.match(md, /\(https:\/\/quake\.onmac\.io\/\)/);
+      assert.match(md, /\(https:\/\/gw2\.onmac\.io\/\)/);
+      assert.match(md, /\(https:\/\/swonmac\.com\/#swgl\)/);
+      assert.equal(md.match(/\(https:\/\/swtor\.onmac\.io\/\)/g)?.length, 1);
+      assert.doesNotMatch(md, /onmac\.io\/\//);
+    }
+  });
+
+  it('serves the requested variant as Markdown', async () => {
+    for (const variant of ['summary', 'full'] as const) {
+      const res = createStandaloneGameLlmsResponse(options, variant);
+      assert.equal(res.headers.get('Content-Type'), 'text/markdown; charset=utf-8');
+      assert.equal(await res.text(), renderStandaloneGameLlms(options, variant));
+    }
   });
 });

@@ -17,6 +17,7 @@ export {
   type GitHubReleaseAsset,
   type LoadReleasesOptions,
   type ParsedRelease,
+  type ReleaseFilterOptions,
   type ReleaseItem,
 } from './releases.ts';
 export {
@@ -69,6 +70,7 @@ export {
   buildStructuredData,
   serializeStructuredData,
   type BreadcrumbItem,
+  type StandaloneGame,
   type StructuredDataApp,
   type StructuredDataInput,
   type StructuredDataListItem,
@@ -78,12 +80,15 @@ export {
   createMarkdownResponse,
   createQuakeGameLlmsResponse,
   createQuakeHubLlmsResponse,
+  createStandaloneGameLlmsResponse,
   htmlToMarkdown,
   renderHubLlms,
   renderQuakeGameLlms,
   renderQuakeHubLlms,
+  renderStandaloneGameLlms,
   type LlmsVariant,
   type QuakeGameLlmsOptions,
   type QuakeHubLlmsOptions,
   type QuakeLaunchPreview,
+  type StandaloneGameLlmsOptions,
 } from './llms.ts';

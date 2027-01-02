@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { QUAKE_GAMES, QUAKE_LIST } from './quake-catalog.ts';
 import type { ReleaseItem } from './releases.ts';
-import { buildStructuredData, serializeStructuredData } from './structured-data.ts';
+import { buildStructuredData, serializeStructuredData, type StandaloneGame } from './structured-data.ts';
 
 const sampleRelease: ReleaseItem = {
   id: 'quake4-1.0.0',
@@ -94,12 +94,12 @@ describe('structured data', () => {
       itemList: [
         {
           name: 'Guild Wars 2',
-          url: 'https://gw2onmac.com/',
+          url: 'https://gw2.onmac.io/',
           description: 'Play through Steam or ArenaNet launcher.',
         },
         {
           name: 'Star Wars: The Old Republic',
-          url: 'https://swonmac.com/#swtor',
+          url: 'https://swtor.onmac.io/',
           description: 'DirectX 9 running on Metal.',
         },
         {
@@ -123,8 +123,8 @@ describe('structured data', () => {
     assert.deepEqual(
       items.map((item) => [item.position, item.name, item.url]),
       [
-        [1, 'Guild Wars 2', 'https://gw2onmac.com/'],
-        [2, 'Star Wars: The Old Republic', 'https://swonmac.com/#swtor'],
+        [1, 'Guild Wars 2', 'https://gw2.onmac.io/'],
+        [2, 'Star Wars: The Old Republic', 'https://swtor.onmac.io/'],
         [3, 'Star Wars Galaxies: Legends', 'https://swonmac.com/#swgl'],
       ],
     );
@@ -175,6 +175,67 @@ describe('structured data', () => {
       items.map((entry) => entry.item),
       QUAKE_LIST.map((game) => ({ '@id': `https://quake.onmac.io/#${game.id}` })),
     );
+  });
+
+  it('describes standalone games with their own category, license, and release overrides', () => {
+    const game: StandaloneGame = {
+      id: 'gw2',
+      name: 'GW2 on Mac',
+      url: 'https://gw2.onmac.io',
+      repo: 'jdrly/gw2-on-mac',
+      tagline: 'Guild Wars 2 on Apple silicon.',
+      description: 'A Mac launcher for Guild Wars 2.',
+      minMacOS: '26.1',
+      processorRequirements: 'Apple Silicon (arm64)',
+      requirements: 'Apple Silicon, macOS 26.1+',
+      features: [{ title: 'Metal', body: 'DirectX 11 on Metal.' }],
+      keywords: 'Guild Wars 2, macOS',
+      applicationSubCategory: 'MMORPG',
+    };
+    const appNode = (overrides: Partial<StandaloneGame>, latest?: ReleaseItem) => {
+      const doc = buildStructuredData({
+        siteName: 'GW2 on Mac',
+        siteDescription: game.description,
+        siteUrl: 'https://gw2.onmac.io',
+        apps: [{ game: { ...game, ...overrides }, latest }],
+      });
+      const graph = doc['@graph'] as Record<string, unknown>[];
+      return graph.find((n) => n['@type'] === 'SoftwareApplication')!;
+    };
+
+    const bare = appNode({});
+    assert.equal(bare['@id'], 'https://gw2.onmac.io/#gw2');
+    assert.equal(bare.applicationSubCategory, 'MMORPG');
+    assert.equal(bare.operatingSystem, 'macOS 26.1 or later');
+    for (const key of ['license', 'softwareVersion', 'downloadUrl', 'releaseNotes']) {
+      assert.equal(key in bare, false);
+    }
+
+    assert.equal(
+      appNode({ applicationSubCategory: undefined }).applicationSubCategory,
+      'First-Person Shooter',
+    );
+    assert.equal(appNode({ url: 'https://gw2.onmac.io/' }).url, 'https://gw2.onmac.io/');
+    assert.equal(
+      appNode({ licensePath: 'LICENSE' }).license,
+      'https://github.com/jdrly/gw2-on-mac/blob/main/LICENSE',
+    );
+    assert.equal(
+      appNode({ licensePath: 'LICENSE', licenseUrl: 'https://example.com/license' }).license,
+      'https://example.com/license',
+    );
+
+    const live = appNode({}, sampleRelease);
+    assert.equal(live.softwareVersion, '1.0.0');
+    assert.equal(live.downloadUrl, sampleRelease.dmgUrl);
+    assert.equal('downloadUrl' in appNode({}, { ...sampleRelease, dmgUrl: sampleRelease.url }), false);
+
+    const pinned = appNode(
+      { softwareVersion: '0.2.4', downloadUrl: 'https://example.com/GW2.dmg' },
+      sampleRelease,
+    );
+    assert.equal(pinned.softwareVersion, '0.2.4');
+    assert.equal(pinned.downloadUrl, 'https://example.com/GW2.dmg');
   });
 
   it('escapes script-breaking characters in serialized JSON-LD', () => {

@@ -13,7 +13,18 @@ import {
   getQuakeInstallPaths,
   type QuakeId,
 } from './quake-catalog.ts';
-import { formatDate, hasDirectDmg, latestDmgUrl, type ReleaseItem } from './releases.ts';
+import {
+  formatDate,
+  hasDirectDmg,
+  latestDmgUrl,
+  sortReleasesDesc,
+  type ReleaseItem,
+} from './releases.ts';
+import { gameHomeUrl, type StandaloneGame } from './structured-data.ts';
+
+const GW2_SITE_URL = 'https://gw2.onmac.io';
+const SWTOR_SITE_URL = 'https://swtor.onmac.io';
+const SWGL_SITE_URL = 'https://swonmac.com/#swgl';
 
 export type LlmsVariant = 'summary' | 'full';
 
@@ -41,6 +52,17 @@ export interface QuakeHubLlmsOptions {
   modes: Record<QuakeId, string>;
   questions: [string, string][];
   installSteps: [string, string][];
+}
+
+export interface StandaloneGameLlmsOptions {
+  game: StandaloneGame;
+  intro: string;
+  requirements: string[];
+  engineStack: [string, string][];
+  installSteps: [string, string][];
+  questions: [string, string][];
+  releases: ReleaseItem[];
+  legalNotes?: string[];
 }
 
 function decodeHtmlEntities(text: string): string {
@@ -189,8 +211,9 @@ function renderReleaseHistory(
   }
 
   const lines: string[] = [];
+  const latestStable = releases.find((r) => !r.prerelease);
   for (const [index, release] of releases.entries()) {
-    const badge = index === 0 ? ' (Latest)' : '';
+    const badge = release.prerelease ? ' (Pre-release)' : release === latestStable ? ' (Latest)' : '';
     lines.push(`### ${release.title}${badge}`);
     lines.push('');
     lines.push(`- Published: ${formatDate(release.publishedAt)}`);
@@ -223,9 +246,9 @@ export function renderHubLlms(variant: LlmsVariant): string {
     '## Available Games',
     '',
     `- [Quake](${QUAKE_HUB_URL}/): All five Quake games ported natively to Apple silicon with Metal 3 graphics and a unified Mac launcher`,
-    '- [Guild Wars 2](https://gw2onmac.com/): Play through Steam or ArenaNet launcher with Metal graphics on Apple silicon',
-    '- [Star Wars: The Old Republic](https://swonmac.com/#swtor): Faster DirectX 9 on Metal graphics path for the official Mac client',
-    '- [Star Wars Galaxies: Legends](https://swonmac.com/#swgl): Native Mac launcher for the SWG Legends community',
+    `- [Guild Wars 2](${GW2_SITE_URL}/): Play through Steam or ArenaNet launcher with Metal graphics on Apple silicon`,
+    `- [Star Wars: The Old Republic](${SWTOR_SITE_URL}/): Faster DirectX 9 on Metal graphics path for the official Mac client`,
+    `- [Star Wars Galaxies: Legends](${SWGL_SITE_URL}): Native Mac launcher for the SWG Legends community`,
     '',
     '## Platform & Engine Highlights',
     '',
@@ -261,9 +284,9 @@ export function renderHubLlms(variant: LlmsVariant): string {
     '## Available Games',
     '',
     `- [Quake](${QUAKE_HUB_URL}/): Native Apple Silicon Metal 3 ports of Quake, Quake II, Quake III Arena, Quake 4, and Quake Live`,
-    '- [Guild Wars 2](https://gw2onmac.com/): Play through Steam or ArenaNet launcher with Metal graphics on Apple silicon',
-    '- [Star Wars: The Old Republic](https://swonmac.com/#swtor): Faster DirectX 9 on Metal graphics path for the official Mac client',
-    '- [Star Wars Galaxies: Legends](https://swonmac.com/#swgl): Native Mac launcher for the SWG Legends community',
+    `- [Guild Wars 2](${GW2_SITE_URL}/): Play through Steam or ArenaNet launcher with Metal graphics on Apple silicon`,
+    `- [Star Wars: The Old Republic](${SWTOR_SITE_URL}/): Faster DirectX 9 on Metal graphics path for the official Mac client`,
+    `- [Star Wars Galaxies: Legends](${SWGL_SITE_URL}): Native Mac launcher for the SWG Legends community`,
     '',
     '## Architecture & Requirements',
     '',
@@ -596,6 +619,97 @@ export function renderQuakeGameLlms(options: QuakeGameLlmsOptions, variant: Llms
   return `${lines.join('\n')}\n`;
 }
 
+const STANDALONE_SISTER_SITES: [string, string, string][] = [
+  ['onmac.io', `${ONMAC_HUB_URL}/`, 'Parent hub for Mac game ports and launchers'],
+  ['Quake on Mac', `${QUAKE_HUB_URL}/`, 'Native Metal ports of all five Quake games'],
+  ['Guild Wars 2 on Mac', `${GW2_SITE_URL}/`, 'Guild Wars 2 on Apple silicon'],
+  ['SWTOR on Mac', `${SWTOR_SITE_URL}/`, 'Star Wars: The Old Republic on Apple silicon'],
+  ['Star Wars Galaxies: Legends', SWGL_SITE_URL, 'Mac launcher for the SWG Legends community'],
+];
+
+function renderCurrentReleases(game: StandaloneGame, releases: ReleaseItem[]): string[] {
+  const stable = releases.find((r) => !r.prerelease);
+  const newest = releases[0];
+  return [
+    `- Latest stable: ${stable ? formatReleaseLine(game.name, stable) : 'No stable release listed yet'}`,
+    ...(newest?.prerelease ? [`- Latest pre-release: ${formatReleaseLine(game.name, newest)}`] : []),
+    `- [All releases](https://github.com/${game.repo}/releases): Downloads and changelogs on GitHub`,
+  ];
+}
+
+export function renderStandaloneGameLlms(
+  options: StandaloneGameLlmsOptions,
+  variant: LlmsVariant,
+): string {
+  const { game, intro, requirements, engineStack, installSteps, questions, legalNotes = [] } = options;
+  const releases = sortReleasesDesc(options.releases);
+  const home = gameHomeUrl(game);
+  const repoUrl = `https://github.com/${game.repo}`;
+  const isFull = variant === 'full';
+  const sisterSites = STANDALONE_SISTER_SITES.filter(([, url]) => url !== home);
+
+  const lines = [
+    `# ${game.name}${isFull ? ' - Full Documentation' : ''}`,
+    '',
+    `> ${intro} ${game.description}`,
+    '',
+    '## Requirements',
+    '',
+    `- Processor: ${game.processorRequirements}`,
+    `- Operating System: macOS ${game.minMacOS} or later`,
+    ...requirements.map((requirement) => `- ${requirement}`),
+    '',
+    '## Engine Stack',
+    '',
+    ...engineStack.map(([name, body]) => `- **${name}**: ${body}`),
+    '',
+    '## Current Releases',
+    '',
+    ...renderCurrentReleases(game, releases),
+    '',
+    '## Setup Steps',
+    '',
+    ...installSteps.map(([heading, body], index) => `${index + 1}. **${heading}**: ${body}`),
+    '',
+    '## Highlights',
+    '',
+    ...game.features.map((f) => `- **${f.title}**: ${f.body}`),
+    '',
+    ...(isFull
+      ? [
+          '## FAQ',
+          '',
+          ...questions.flatMap(([q, a]) => [`### ${q}`, '', a, '']),
+          '## Release History',
+          '',
+          ...(releases.length > 0
+            ? renderReleaseHistory(game.name, releases)
+            : [`No releases are listed yet. Follow ${repoUrl}/releases.`]),
+          '',
+          ...(legalNotes.length > 0
+            ? ['## Legal Notes', '', ...legalNotes.map((note) => `- ${note}`), '']
+            : []),
+        ]
+      : []),
+    '## Documentation & Sister Sites',
+    '',
+    `- [Homepage](${home}): Live landing page`,
+    `- [LLM Summary](${home}llms.txt): Concise index following llmstxt.org`,
+    `- [Full Markdown Documentation](${home}llms-full.txt): Setup, FAQ, and full release history in one file`,
+    `- [Sitemap](${home}sitemap.xml): XML sitemap`,
+    ...sisterSites.map(([name, url, description]) => `- [${name}](${url}): ${description}`),
+    '',
+    '## Source & Contact',
+    '',
+    `- [GitHub Repository](${repoUrl}): Source code and releases`,
+    `- [GitHub Issues](${repoUrl}/issues): Bug reports and feature requests`,
+    `- [Support Discord](${SUPPORT_DISCORD_URL}): onmac.io support community`,
+    ...contactLinksSection(),
+  ];
+
+  return `${lines.join('\n')}\n`;
+}
+
 export function createMarkdownResponse(markdown: string): Response {
   return new Response(markdown, {
     headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
@@ -618,4 +732,11 @@ export function createQuakeGameLlmsResponse(
   variant: LlmsVariant,
 ): Response {
   return createMarkdownResponse(renderQuakeGameLlms(options, variant));
+}
+
+export function createStandaloneGameLlmsResponse(
+  options: StandaloneGameLlmsOptions,
+  variant: LlmsVariant,
+): Response {
+  return createMarkdownResponse(renderStandaloneGameLlms(options, variant));
 }

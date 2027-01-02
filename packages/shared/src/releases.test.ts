@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import {
   clearReleaseCache,
+  filterPublishedReleases,
   hasDirectDmg,
   isHttpsUrl,
   latestDmgUrl,
@@ -71,6 +72,72 @@ describe('releases helpers', () => {
     assert.equal(hasDirectDmg(fallback), false);
     assert.equal(latestDmgUrl([fallback, direct]), direct.dmgUrl);
     assert.equal(latestDmgUrl([fallback]), undefined);
+  });
+});
+
+describe('standalone release filters', () => {
+  const release = (tag_name: string, prerelease: boolean, draft = false): GitHubRelease => ({
+    tag_name,
+    html_url: `https://github.com/jdrly/swtor-on-mac/releases/tag/${tag_name}`,
+    draft,
+    prerelease,
+    published_at: '2027-01-01T00:00:00Z',
+    assets: [],
+  });
+  const payload = [
+    release('v1.0.0', false, true),
+    release('v1.0.0-rc.1', true),
+    release('components-2026-12-23', true),
+    release('components-2026-12-01', false),
+    release('v0.1.19', false),
+    release('v0.1.18', false),
+  ];
+  const tags = (releases: GitHubRelease[]) => releases.map((r) => r.tag_name);
+
+  it('excludes prereleases by default and never includes drafts', () => {
+    assert.deepEqual(tags(filterPublishedReleases(payload)), [
+      'components-2026-12-01',
+      'v0.1.19',
+      'v0.1.18',
+    ]);
+    assert.deepEqual(
+      tags(filterPublishedReleases(payload, undefined, { includePrereleases: true })),
+      ['v1.0.0-rc.1', 'components-2026-12-23', 'components-2026-12-01', 'v0.1.19', 'v0.1.18'],
+    );
+  });
+
+  it('keeps only tags matching tagPattern, including with a global regex', () => {
+    for (const tagPattern of [/^v\d/, /^v\d/g]) {
+      assert.deepEqual(tags(filterPublishedReleases(payload, undefined, { tagPattern })), [
+        'v0.1.19',
+        'v0.1.18',
+      ]);
+    }
+    assert.deepEqual(
+      tags(filterPublishedReleases(payload, 'v1', { includePrereleases: true, tagPattern: /^v\d/ })),
+      ['v1.0.0-rc.1'],
+    );
+  });
+
+  it('passes the filters through loadGitHubReleases and reports prerelease status', async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(payload), { status: 200 })) as typeof fetch;
+    const base = { repo: 'jdrly/swtor-on-mac', name: 'SWTOR on Mac', tagPattern: /^v\d/, token: '' };
+
+    const all = await loadGitHubReleases({ ...base, includePrereleases: true });
+    assert.deepEqual(
+      all.map((r) => [r.version, r.prerelease]),
+      [
+        ['1.0.0-rc.1', true],
+        ['0.1.19', false],
+        ['0.1.18', false],
+      ],
+    );
+    const stable = await loadGitHubReleases(base);
+    assert.deepEqual(
+      stable.map((r) => r.version),
+      ['0.1.19', '0.1.18'],
+    );
   });
 });
 

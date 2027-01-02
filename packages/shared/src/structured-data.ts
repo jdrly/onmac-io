@@ -5,7 +5,7 @@ import {
   AUTHOR_X_URL,
   GITHUB_PROFILE_URL,
   type QuakeFaqItem,
-  type QuakeGame,
+  type QuakeFeature,
 } from './quake-catalog.ts';
 import { hasDirectDmg, type ReleaseItem } from './releases.ts';
 
@@ -14,8 +14,27 @@ export interface BreadcrumbItem {
   url: string;
 }
 
+export interface StandaloneGame {
+  id: string;
+  name: string;
+  url: string;
+  repo: string;
+  tagline: string;
+  description: string;
+  minMacOS: string;
+  processorRequirements: string;
+  requirements: string;
+  features: QuakeFeature[];
+  keywords: string;
+  applicationSubCategory?: string;
+  licensePath?: string;
+  licenseUrl?: string;
+  softwareVersion?: string;
+  downloadUrl?: string;
+}
+
 export interface StructuredDataApp {
-  game: QuakeGame;
+  game: StandaloneGame;
   latest?: ReleaseItem;
   screenshot?: string;
 }
@@ -41,7 +60,15 @@ export interface StructuredDataInput {
   breadcrumbs?: BreadcrumbItem[];
 }
 
-function formatOperatingSystem(game: QuakeGame): string {
+export function gameHomeUrl(game: Pick<StandaloneGame, 'url'>): string {
+  return `${game.url.replace(/\/+$/, '')}/`;
+}
+
+function resolveLicenseUrl({ repo, licensePath, licenseUrl }: StandaloneGame): string | undefined {
+  return licenseUrl ?? (licensePath && `https://github.com/${repo}/blob/main/${licensePath}`);
+}
+
+function formatOperatingSystem(game: StandaloneGame): string {
   const version = game.minMacOS.includes('.') ? game.minMacOS : `${game.minMacOS}.0`;
   return `macOS ${version} or later`;
 }
@@ -127,7 +154,11 @@ export function buildStructuredData({
     },
     webPageNode,
     ...apps.map(({ game, latest, screenshot }) => {
-      const gameHome = `${game.url}/`;
+      const gameHome = gameHomeUrl(game);
+      const license = resolveLicenseUrl(game);
+      const softwareVersion = game.softwareVersion ?? latest?.version;
+      const downloadUrl =
+        game.downloadUrl ?? (latest && hasDirectDmg(latest) ? latest.dmgUrl : undefined);
       const gameOgImage = new URL('/og.png', gameHome).href;
       const screenshotUrl = screenshot ? new URL(screenshot, gameHome).href : gameOgImage;
       return {
@@ -139,7 +170,7 @@ export function buildStructuredData({
         image: gameOgImage,
         screenshot: screenshotUrl,
         applicationCategory: 'GameApplication',
-        applicationSubCategory: 'First-Person Shooter',
+        applicationSubCategory: game.applicationSubCategory ?? 'First-Person Shooter',
         operatingSystem: formatOperatingSystem(game),
         processorRequirements: game.processorRequirements,
         softwareRequirements: game.requirements,
@@ -151,14 +182,14 @@ export function buildStructuredData({
         creator: author,
         publisher: author,
         softwareHelp: `https://github.com/${game.repo}/issues`,
-        license: `https://github.com/${game.repo}/blob/main/${game.licensePath}`,
+        ...(license && { license }),
         sameAs: [`https://github.com/${game.repo}`],
+        ...(softwareVersion && { softwareVersion }),
         ...(latest && {
-          softwareVersion: latest.version,
           datePublished: latest.publishedAt.toISOString(),
           releaseNotes: latest.url,
-          ...(hasDirectDmg(latest) && { downloadUrl: latest.dmgUrl }),
         }),
+        ...(downloadUrl && { downloadUrl }),
       };
     }),
   ];
@@ -187,7 +218,7 @@ export function buildStructuredData({
         '@type': 'ListItem',
         position: index + 1,
         name: game.name,
-        url: `${game.url}/`,
+        url: gameHomeUrl(game),
         item: { '@id': `${home}#${game.id}` },
       })),
     });
