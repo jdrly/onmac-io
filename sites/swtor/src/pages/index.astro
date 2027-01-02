@@ -1,0 +1,263 @@
+---
+import '../styles/global.css';
+import barlowUrl from '@onmac/shared/assets/BarlowCondensed-Bold.woff2?url';
+import { ONMAC_HUB_URL, SUPPORT_DISCORD_URL, readSiteRobotsMeta } from '@onmac/shared';
+import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
+import BrandHead from '@onmac/shared/components/BrandHead.astro';
+import Icon from '../components/Icon';
+import Launcher from '../components/Launcher';
+import ReleaseCard from '../components/ReleaseCard.astro';
+import {
+  APP_NAME,
+  DISCLAIMER,
+  IMAGE_ALT,
+  RELEASES_URL,
+  REPO_URL,
+  SITE_DESCRIPTION,
+  SITE_TITLE,
+  SITE_URL,
+  features,
+  minMacOS,
+  questions,
+  steps,
+} from '../data';
+import { formatShortDate, getReleases, withHeadingLevel } from '../releases';
+import { structuredData } from '../seo';
+
+const { releases, latest, candidate, downloadUrl, modified } = await getReleases();
+const macOS = minMacOS(latest?.version);
+const requirements = [
+  ['cpu', 'Apple silicon'],
+  ['monitor', `macOS ${macOS} or later`],
+  ['app-window', 'Official Mac app'],
+  ['user-round', 'SWTOR account'],
+] as const;
+const sections = ['Performance', 'Launcher', 'Setup', 'Releases', 'FAQ'];
+const notes = (candidate ? [candidate, ...releases.slice(0, 4)] : releases.slice(0, 5)).map(
+  (release) => ({
+    version: release.version,
+    title: release.title,
+    date: formatShortDate(release.publishedAt),
+    badge: release === candidate ? 'Release candidate' : release === latest ? 'Latest' : undefined,
+    summary: release.summary,
+    bodyHtml: withHeadingLevel(release.bodyHtml, 5),
+  }),
+);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>{SITE_TITLE}</title>
+    <meta name="description" content={SITE_DESCRIPTION} />
+    <AgentMeta siteUrl={SITE_URL} robots={readSiteRobotsMeta('swtor')} />
+    <BrandHead
+      siteName={APP_NAME}
+      title={SITE_TITLE}
+      description={SITE_DESCRIPTION}
+      url={`${SITE_URL}/`}
+      themeColor="#0b0a0d"
+      imageAlt={IMAGE_ALT}
+    />
+    <link rel="preload" href={barlowUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="application/ld+json" is:inline set:html={structuredData(latest, modified)} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav">
+      <div class="nav-bar">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" width="34" height="34" />{APP_NAME}</a>
+        <nav class="nav-links" aria-label="Main">
+          {sections.map((name) => <a href={`#${name.toLowerCase()}`}>{name}</a>)}
+        </nav>
+        <div class="nav-external">
+          <a href={ONMAC_HUB_URL}>onmac.io <Icon name="arrow-up-right" size={15} /></a>
+          <a href={SUPPORT_DISCORD_URL}>Discord <Icon name="brand-discord-filled" size={19} /></a>
+          <a href={REPO_URL}>GitHub <Icon name="brand-github" size={18} /></a>
+        </div>
+        <a class="cta nav-download" href={downloadUrl}>Download</a>
+        <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+          <Icon name="menu" size={18} /><Icon name="x" size={18} />
+        </button>
+      </div>
+      <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile" hidden>
+        {
+          sections.map((name) => (
+            <a href={`#${name.toLowerCase()}`}>{name} <Icon name="chevron-right" size={15} /></a>
+          ))
+        }
+        <div>
+          <a href={ONMAC_HUB_URL}>onmac.io</a>
+          <a href={SUPPORT_DISCORD_URL}>Discord</a>
+          <a href={REPO_URL}>GitHub</a>
+        </div>
+        <a class="cta" href={downloadUrl}><Icon name="download" size={15} />Download for Mac</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <img
+          class="hero-art"
+          src="/art/hero-jadus-1600.webp"
+          srcset="/art/hero-jadus-900.webp 900w, /art/hero-jadus-1600.webp 1600w, /art/hero-jadus-2240.webp 2240w"
+          sizes="(max-width: 767px) 730px, max(100vw, 1187px)"
+          width="2240"
+          height="1397"
+          alt=""
+          fetchpriority="high"
+        />
+        <div class="hero-copy">
+          <h1>
+            <img src="/art/swtor-logo.webp" alt="Star Wars: The Old Republic" width="1092" height="310" />
+            <span>on Mac</span>
+          </h1>
+          <p>Get up to 2× the FPS on Apple silicon compared with the official SWTOR Mac app.</p>
+          <div class="hero-actions">
+            <a class="cta" href={downloadUrl}><Icon name="download" size={21} />Download for Mac</a>
+            <a class="link" href="#setup">Setup guide <Icon name="arrow-down" size={16} /></a>
+          </div>
+          <small>Free download · Apple silicon · macOS {macOS}+</small>
+        </div>
+      </section>
+
+      <section class="performance" id="performance">
+        <div>
+          <p class="eyebrow">Performance</p>
+          <h2>Up to <em>2×</em><br />the frame rate</h2>
+          <p>Compared with the official SWTOR Mac app. Results vary by Mac, graphics settings and in-game location.</p>
+        </div>
+        <ul>
+          {
+            features.map(({ icon, title, body }) => (
+              <li>
+                <Icon name={icon} size={28} />
+                <div>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="preview" id="launcher">
+        <h2>Launcher preview</h2>
+        <Launcher
+          client:visible={{ rootMargin: '400px' }}
+          downloadUrl={downloadUrl}
+          stableVersion={latest?.version}
+          previewVersion={(candidate ?? latest)?.version}
+          notes={notes}
+        />
+        {
+          candidate && latest && (
+            <p class="preview-note">
+              You’re looking at the 1.0 launcher. The Download button gets the stable {latest.version}, or{' '}
+              <a href={candidate.dmgUrl}>try {candidate.version}</a> on macOS {minMacOS(candidate.version)}.
+            </p>
+          )
+        }
+      </section>
+
+      <section class="setup" id="setup">
+        <div class="heading">
+          <h2>Setup</h2>
+          <a class="link" href="#releases">Releases <Icon name="arrow-down" size={16} /></a>
+        </div>
+        <ul class="requirements">
+          {requirements.map(([icon, label]) => <li><Icon name={icon} size={21} />{label}</li>)}
+        </ul>
+        <ol class="steps">
+          {
+            steps.map(([title, body], index) => (
+              <li>
+                <span class="number">0{index + 1}</span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+
+      <section class="releases" id="releases">
+        <div class="heading">
+          <h2>Releases</h2>
+          <a class="link" href={RELEASES_URL}>GitHub releases <Icon name="arrow-up-right" size={16} /></a>
+        </div>
+        {latest && <ReleaseCard release={latest} badge="Latest" />}
+        {
+          candidate && (
+            <ReleaseCard
+              release={candidate}
+              badge="Release candidate"
+              note={`For testing before the final release. Needs macOS ${minMacOS(candidate.version)}.`}
+            />
+          )
+        }
+        {releases.slice(1, 4).map((release) => <ReleaseCard release={release} />)}
+        {!latest && !candidate && <p>Find every release and its notes on <a href={RELEASES_URL}>GitHub</a>.</p>}
+      </section>
+
+      <section class="faq" id="faq">
+        <div>
+          <h2>FAQ</h2>
+          <p>Still have questions?</p>
+          <a href={SUPPORT_DISCORD_URL}><Icon name="brand-discord-filled" size={19} />Join Discord</a>
+        </div>
+        <div>
+          {
+            questions(latest?.version).map(([question, answer], index) => (
+              <details open={index === 0}>
+                <summary>
+                  <h3>{question}</h3>
+                  <span class="toggle"><Icon name="plus" size={21} /><Icon name="minus" size={21} /></span>
+                </summary>
+                <p>{answer}</p>
+              </details>
+            ))
+          }
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="34" height="34" />{APP_NAME}</a>
+      <p>{DISCLAIMER}</p>
+      <nav aria-label="Footer">
+        <a href={ONMAC_HUB_URL}>onmac.io <Icon name="arrow-up-right" size={14} /></a>
+        <a href={SUPPORT_DISCORD_URL}>Discord <Icon name="arrow-up-right" size={14} /></a>
+        <a href={REPO_URL}>GitHub <Icon name="arrow-up-right" size={14} /></a>
+      </nav>
+    </footer>
+
+    <script>
+      import '@onmac/shared/scripts/smooth-scroll';
+
+      const button = document.querySelector<HTMLButtonElement>('.menu-button')!;
+      const menu = document.querySelector<HTMLElement>('.mobile-menu')!;
+      const toggle = (open: boolean) => {
+        menu.hidden = !open;
+        button.setAttribute('aria-expanded', String(open));
+      };
+      button.addEventListener('click', () => toggle(Boolean(menu.hidden)));
+      menu.addEventListener('click', (event) => {
+        if ((event.target as Element).closest('a')) toggle(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || menu.hidden) return;
+        event.preventDefault();
+        toggle(false);
+        button.focus();
+      });
+    </script>
+  </body>
+</html>
