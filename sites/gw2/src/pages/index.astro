@@ -1,0 +1,267 @@
+---
+import '../styles/global.css';
+import barlowBoldUrl from '@onmac/shared/assets/BarlowCondensed-Bold.woff2?url';
+import AgentMeta from '@onmac/shared/components/AgentMeta.astro';
+import BrandHead from '@onmac/shared/components/BrandHead.astro';
+import { ONMAC_HUB_URL, SUPPORT_DISCORD_URL, hasDirectDmg, latestDmgUrl, readSiteRobotsMeta } from '@onmac/shared';
+import Icon from '../components/Icon.astro';
+import {
+  DESCRIPTION,
+  DISCLAIMER,
+  IMAGE_ALT,
+  LEGACY_URL,
+  LEGACY_VERSION,
+  PAGE_TITLE,
+  RELEASES_URL,
+  REPO_URL,
+  SITE_NAME,
+  SITE_URL,
+  TAGLINE,
+  faq,
+  features,
+  requirements,
+  steps,
+} from '../data.ts';
+import { getReleases } from '../releases.ts';
+import { gw2StructuredData } from '../structured-data.ts';
+
+const releases = await getReleases();
+const shown = releases.slice(0, 3);
+const downloadUrl = latestDmgUrl(releases) ?? `${RELEASES_URL}/latest`;
+const shortDate = (date: Date) =>
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const sections = [
+  ['Performance', '#performance'],
+  ['Launcher', '#launcher'],
+  ['Setup', '#setup'],
+  ['Releases', '#releases'],
+  ['FAQ', '#faq'],
+];
+const linkify = (text: string) =>
+  text.replace(/ \((https:[^)]+)\)/g, '').replace('Discord', `<a href="${SUPPORT_DISCORD_URL}">Discord</a>`).replace('GitHub issue', `<a href="${REPO_URL}/issues">GitHub issue</a>`);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="preload" href={barlowBoldUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <title>{PAGE_TITLE}</title>
+    <meta name="description" content={DESCRIPTION} />
+    <AgentMeta siteUrl={SITE_URL} robots={readSiteRobotsMeta('gw2')} />
+    <BrandHead
+      siteName={SITE_NAME}
+      title={PAGE_TITLE}
+      description={DESCRIPTION}
+      url={`${SITE_URL}/`}
+      themeColor="#0b0a0d"
+      imageAlt={IMAGE_ALT}
+    />
+    <script type="application/ld+json" is:inline set:html={gw2StructuredData(releases[0])} />
+  </head>
+  <body id="top">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-nav">
+      <a class="brand" href="#top"><img src="/favicon.svg" width="34" height="34" alt="" />GW2 on Mac</a>
+      <span class="rule"></span>
+      <nav class="nav-sections" aria-label="Main">
+        {sections.map(([label, href]) => <a href={href}>{label}</a>)}
+      </nav>
+      <div class="nav-links">
+        <a href={`${ONMAC_HUB_URL}/`}>onmac.io <Icon name="external" size={15} /></a>
+        <span class="rule"></span>
+        <a href={SUPPORT_DISCORD_URL}>Discord <Icon name="discord" size={19} /></a>
+        <a href={REPO_URL}>GitHub <Icon name="github" size={18} /></a>
+      </div>
+      <div class="nav-mobile">
+        <a class="cta nav-cta" href={downloadUrl}>Download</a>
+        <button id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
+          <Icon name="menu" size={18} class="when-closed" />
+          <Icon name="close" size={18} class="when-open" />
+        </button>
+      </div>
+      <nav id="mobile-menu" aria-label="Mobile" hidden>
+        {sections.map(([label, href]) => <a class="menu-row" href={href}>{label} <Icon name="right" size={15} /></a>)}
+        <div class="menu-links">
+          <a href={`${ONMAC_HUB_URL}/`}>onmac.io <Icon name="external" size={13} /></a>
+          <a href={SUPPORT_DISCORD_URL}>Discord</a>
+          <a href={REPO_URL}>GitHub</a>
+        </div>
+        <a class="cta menu-cta" href={downloadUrl}><Icon name="download" size={15} />Download for Mac</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero" aria-labelledby="headline">
+        <img
+          class="hero-art"
+          src="/art/charr-1440.webp"
+          srcset="/art/charr-960.webp 960w, /art/charr-1440.webp 1440w, /art/charr-2160.webp 2160w, /art/charr-2880.webp 2880w"
+          sizes="(max-width: 767px) 736px, max(100vw, 1440px)"
+          width="1440"
+          height="900"
+          alt=""
+          fetchpriority="high"
+        />
+        <div class="hero-shade"></div>
+        <div class="wrap">
+          <div class="hero-copy">
+            <h1 id="headline">
+              <img src="/art/gw2-logo.webp" width="868" height="426" alt="Guild Wars 2" />
+              <span class="on-mac">on Mac</span>
+            </h1>
+            <p class="tagline">{TAGLINE}</p>
+            <div class="hero-actions">
+              <a class="cta hero-cta" href={downloadUrl}><Icon name="download" size={21} />Download for Mac</a>
+              <a class="link" href="#setup">Setup guide <Icon name="arrow" class="wide" /><Icon name="down" size={15} class="narrow" /></a>
+            </div>
+            <p class="fine">
+              Free download · Apple silicon · <span class="wide">See releases for compatibility</span><span class="narrow">macOS 26.5+</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="performance" aria-labelledby="performance-title">
+        <img class="trails" src="/art/trails.svg" width="810" height="420" alt="" />
+        <div class="wrap performance">
+          <div class="performance-head">
+            <p class="eyebrow">Performance</p>
+            <h2 id="performance-title">Tyria on <span>Apple silicon</span></h2>
+            <p>Play without installing Windows or Rosetta. Keep your characters, mounts and gear on your existing account.</p>
+          </div>
+          <ul class="features">
+            {features.map((feature) => (
+              <li>
+                <Icon name={feature.icon} size={28} />
+                <div>
+                  <h3>{feature.title}</h3>
+                  {'short' in feature ? (
+                    <><p class="wide">{feature.text}</p><p class="narrow">{feature.short}</p></>
+                  ) : (
+                    <p>{feature.text}</p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section id="launcher" aria-labelledby="launcher-title">
+        <div class="wrap">
+          <h2 id="launcher-title">Launcher preview</h2>
+          <figure>
+            <img
+              src="/art/launcher-1360.webp"
+              srcset="/art/launcher-720.webp 720w, /art/launcher-1360.webp 1360w, /art/launcher-1922.webp 1922w"
+              sizes="(max-width: 767px) calc(100vw - 40px), min(1100px, calc(100vw - 80px))"
+              width="1922"
+              height="1306"
+              loading="lazy"
+              decoding="async"
+              alt="The GW2 on Mac window in dark mode, with six system checks, a feature list and the Play Guild Wars 2 button"
+            />
+            <figcaption>Screenshot from version 0.1.0. Versions 0.2 and later don’t use Rosetta.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="setup" aria-labelledby="setup-title">
+        <div class="wrap">
+          <div class="heading">
+            <h2 id="setup-title">Setup</h2>
+            <a class="link" href="#releases">Releases <Icon name="external" /></a>
+          </div>
+          <ul class="requirements" aria-label="Requirements">
+            {requirements.map(({ icon, text, short }) => (
+              <li><Icon name={icon} size={21} /><span class="wide">{text}</span><span class="narrow">{short}</span></li>
+            ))}
+          </ul>
+          <ol class="steps">
+            {steps.map(({ title, text }, index) => (
+              <li>
+                <span class="number" aria-hidden="true">{`0${index + 1}`}</span>
+                <div><h3>{title}</h3><p>{text}</p></div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section id="releases" aria-labelledby="releases-title">
+        <div class="wrap">
+          <div class="heading">
+            <h2 id="releases-title">Releases</h2>
+            <a class="link" href={RELEASES_URL}><span>GitHub<span class="wide"> releases</span></span> <Icon name="external" /></a>
+          </div>
+          {shown.map((release, index) => (
+            <details class:list={['release', { latest: index === 0 }]} open={index === 0}>
+              <summary>
+                <h3>{release.title}</h3>
+                {index === 0 && <span class="badge">Latest</span>}
+                <time datetime={release.publishedAt.toISOString()}>{shortDate(release.publishedAt)}</time>
+                <Icon name="plus" size={22} class="when-closed" />
+                <Icon name="minus" size={22} class="when-open" />
+              </summary>
+              <div class="release-body">
+                <p>{release.summary}</p>
+                {index === 0 && (
+                  <p>On macOS 26.0 through 26.4, use <a href={LEGACY_URL}>version {LEGACY_VERSION}</a>.</p>
+                )}
+                <div class="release-actions">
+                  {hasDirectDmg(release) && (
+                    <a class="cta release-cta" href={release.dmgUrl} aria-label={`Download ${release.title}`}><Icon name="download" size={18} />Download</a>
+                  )}
+                  <a class="link" href={release.url} aria-label={`View ${release.title} on GitHub`}><span><span class="wide">View on </span>GitHub</span> <Icon name="external" /></a>
+                </div>
+              </div>
+            </details>
+          ))}
+          {shown.length === 0 && (
+            <p class="release">See every version on <a href={RELEASES_URL}>GitHub releases</a>.</p>
+          )}
+        </div>
+      </section>
+
+      <section id="faq" aria-labelledby="faq-title">
+        <div class="wrap faq">
+          <div class="faq-head">
+            <h2 id="faq-title">FAQ</h2>
+            <p>Still have questions?</p>
+            <a href={SUPPORT_DISCORD_URL}><Icon name="discord" size={19} />Join Discord</a>
+          </div>
+          <div class="questions">
+            {faq.map(({ q, a }, index) => (
+              <details open={index === 0}>
+                <summary>
+                  <h3>{q}</h3>
+                  <Icon name="plus" size={21} class="when-closed" />
+                  <Icon name="minus" size={21} class="when-open" />
+                </summary>
+                {a.map((text) => <p set:html={linkify(text)} />)}
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="#top"><img src="/favicon.svg" width="34" height="34" alt="" />GW2 on Mac</a>
+        <p>{DISCLAIMER}</p>
+        <nav aria-label="Footer">
+          <a class="link" href={`${ONMAC_HUB_URL}/`}>onmac.io <Icon name="external" size={14} /></a>
+          <a class="link" href={SUPPORT_DISCORD_URL}>Discord <Icon name="external" size={14} /></a>
+          <a class="link" href={REPO_URL}>GitHub <Icon name="external" size={14} /></a>
+        </nav>
+      </div>
+    </footer>
+    <script>
+      import '@onmac/shared/scripts/smooth-scroll';
+      import '../scripts/menu.ts';
+    </script>
+  </body>
+</html>
