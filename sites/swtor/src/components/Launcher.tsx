@@ -3,7 +3,8 @@ import { SUPPORT_DISCORD_URL } from '@onmac/shared/quake-catalog';
 import { APP_NAME, RELEASES_URL, REPO_URL, SITE_DOMAIN, SITE_URL } from '../data';
 import type { IconName } from '../icons';
 import Icon from './Icon';
-import { appIcons, defaults, licenses, licenseText, wallpapers, type AppIconId } from './launcher-data';
+import { appIcons, defaults, licenses, licenseText, wallpapers, type AppIconId, type WallpaperId } from './launcher-data';
+import { loopUrl, playLoop } from '../wallpaper-loop';
 
 export interface LauncherNote {
   version: string;
@@ -443,7 +444,7 @@ function PatchBody({ notes, stableVersion }: { notes: LauncherNote[]; stableVers
   return (
     <>
       <div className="drawer-body notes" data-lenis-prevent tabIndex={0} role="region" aria-label="Release notes">
-        {notes.map((note) => (
+        {notes.map((note, index) => (
           <article key={note.version}>
             <h4>
               {note.title}
@@ -451,7 +452,12 @@ function PatchBody({ notes, stableVersion }: { notes: LauncherNote[]; stableVers
             </h4>
             <time>{note.date}</time>
             {note.summary && <p>{note.summary}</p>}
-            <div className="prose" dangerouslySetInnerHTML={{ __html: note.bodyHtml }} />
+            {note.bodyHtml && (
+              <details className="full-notes" open={index === 0}>
+                <summary>Full release notes <Icon name="chevron-down" size={15} /></summary>
+                <div className="prose" dangerouslySetInnerHTML={{ __html: note.bodyHtml }} />
+              </details>
+            )}
           </article>
         ))}
         {notes.length === 0 && <p>Read the release notes on GitHub.</p>}
@@ -571,6 +577,27 @@ function LegalBody({ license, openLicense, openSettings }: {
   );
 }
 
+function WallpaperLoop({ id, focus }: { id: WallpaperId; focus?: string }) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => playLoop(video.current!, loopUrl(id)), [id]);
+  return (
+    <video
+      ref={video}
+      className="loop"
+      width="2240"
+      height="1400"
+      style={{ objectPosition: focus }}
+      muted
+      loop
+      autoPlay
+      playsInline
+      disableRemotePlayback
+      disablePictureInPicture
+      aria-hidden="true"
+    />
+  );
+}
+
 const drawerTitles: Record<DrawerKind, string> = {
   settings: 'Settings',
   patch: 'Patch notes',
@@ -593,8 +620,15 @@ export default function Launcher({ downloadUrl, stableVersion, previewVersion, n
     setValues((current) => ({ ...current, [key]: value }));
     if (key === 'wallpaper' && value !== values.wallpaper) {
       const id = value as Settings['wallpaper'];
-      setLayers((current) => [...current.slice(-1), { key: current[current.length - 1].key + 1, id }]);
+      setLayers((current) => [...current, { key: current[current.length - 1].key + 1, id }]);
     }
+  };
+
+  const reveal = (layer: HTMLElement, key: number) => {
+    layer.dataset.loaded = '';
+    Promise.allSettled(layer.getAnimations().map(({ finished }) => finished)).then(() => {
+      setLayers((current) => current.slice(current.findIndex((item) => item.key === key)));
+    });
   };
 
   const open = (kind: DrawerKind) => {
@@ -634,19 +668,22 @@ export default function Launcher({ downloadUrl, stableVersion, previewVersion, n
     <div className={values.animations ? 'launcher' : 'launcher is-still'}>
       <div className="window" role="group" aria-label="SWTOR on Mac launcher preview">
         <div className="backdrop" aria-hidden="true">
-          {layers.map(({ key, id }) => (
-            <img
-              key={key}
-              className={key === 0 ? undefined : 'fade'}
-              data-wallpaper={id}
-              src={art(`wallpaper-${id}.webp`)}
-              alt=""
-              width="1680"
-              height="1048"
-              style={{ objectPosition: wallpapers.find((wallpaper) => wallpaper.id === id)?.focus }}
-              onLoad={(event) => { event.currentTarget.dataset.loaded = ''; }}
-            />
-          ))}
+          {layers.map(({ key, id }) => {
+            const focus = wallpapers.find((wallpaper) => wallpaper.id === id)?.focus;
+            return (
+              <div key={key} className={key === 0 ? 'layer' : 'layer fade'} data-wallpaper={id}>
+                <img
+                  src={art(`wallpaper-${id}.webp`)}
+                  alt=""
+                  width="1680"
+                  height="1048"
+                  style={{ objectPosition: focus }}
+                  onLoad={(event) => reveal(event.currentTarget.parentElement!, key)}
+                />
+                {values.animations && <WallpaperLoop id={id} focus={focus} />}
+              </div>
+            );
+          })}
         </div>
         <div className="lights" aria-hidden="true"><i /><i /><i /></div>
         <div className="stage" inert={covered}>

@@ -18,26 +18,27 @@
 }
 
 .backdrop,
-.backdrop img,
+.layer,
+.layer > *,
 .backdrop::after,
 .shade {
   position: absolute;
   inset: 0;
 }
 
-.backdrop img {
+.layer > * {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.backdrop .fade {
+.layer.fade {
   opacity: 0;
-  transition: opacity 0.4s ease;
 }
 
-.backdrop .fade[data-loaded] {
+.layer.fade[data-loaded] {
   opacity: 1;
+  animation: fade-in 0.4s ease;
 }
 
 .backdrop::after {
@@ -230,7 +231,7 @@
 
 .shade {
   background: #00000066;
-  animation: shade-in 0.2s;
+  animation: fade-in 0.2s;
 }
 
 .shade.is-closing {
@@ -272,7 +273,7 @@
   }
 }
 
-@keyframes shade-in {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
@@ -829,8 +830,12 @@ button.pill {
   font-size: 12.5px;
 }
 
-.notes article > :is(p, .prose) {
+.notes article > :is(p, .full-notes) {
   margin-top: 10px;
+}
+
+.notes .full-notes .prose {
+  font-size: inherit;
 }
 
 .notes article + article {
@@ -870,7 +875,7 @@ button.pill {
     height: 620px;
   }
 
-  .backdrop img {
+  .layer > * {
     height: 66%;
   }
 
@@ -1024,7 +1029,8 @@ button.pill {
 
 @media (prefers-reduced-motion: reduce) {
   .drawer,
-  .shade {
+  .shade,
+  .layer {
     animation: none !important;
   }
 }

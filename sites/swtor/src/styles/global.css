@@ -274,6 +274,16 @@ main > section:not(.hero) {
   object-position: 56% 10%;
 }
 
+.loop {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loop[data-playing] {
+  opacity: 1;
+  transition: opacity 0.6s ease;
+}
+
 .hero::after {
   content: "";
   position: absolute;
@@ -532,17 +542,33 @@ summary::-webkit-details-marker {
   display: none;
 }
 
-.toggle {
-  color: #c4bdbe;
+details[data-motion] {
+  overflow: clip;
 }
 
-details[open] > summary .toggle {
+.toggle {
+  display: grid;
+  color: #c4bdbe;
+  transition: color 0.3s;
+}
+
+.toggle svg {
+  grid-area: 1 / 1;
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+details[open]:not([data-motion="closing"]) > summary .toggle {
   color: #ff7162;
 }
 
-details[open] > summary .icon-plus,
-details:not([open]) > summary .icon-minus {
-  display: none;
+details[open]:not([data-motion="closing"]) > summary .icon-plus {
+  opacity: 0;
+  transform: rotate(90deg);
+}
+
+details:is(:not([open]), [data-motion="closing"]) > summary .icon-minus {
+  opacity: 0;
+  transform: rotate(-90deg);
 }
 
 .release {
@@ -628,7 +654,11 @@ details:not([open]) > summary .icon-minus {
   color: var(--text);
 }
 
-.full-notes[open] > summary svg {
+.full-notes > summary svg {
+  transition: transform 0.3s;
+}
+
+.full-notes[open]:not([data-motion="closing"]) > summary svg {
   transform: rotate(180deg);
 }
 
@@ -727,10 +757,6 @@ details:not([open]) > summary .icon-minus {
   padding-block: 23px;
 }
 
-.faq details[open] summary {
-  padding-bottom: 14px;
-}
-
 .faq h3 {
   font: 600 19px/25px Inter, system-ui, sans-serif;
   letter-spacing: -0.02em;
@@ -739,6 +765,7 @@ details:not([open]) > summary .icon-minus {
 
 .faq details p {
   max-width: 760px;
+  margin-top: -9px;
   padding-bottom: 23px;
   color: #bfb9bb;
   line-height: 26px;
@@ -802,10 +829,12 @@ details:not([open]) > summary .icon-minus {
     box-shadow: none;
     font-size: 13px;
     letter-spacing: 0.8px;
+    transition: filter 0.15s, transform 0.15s, opacity 0.24s, visibility 0.24s;
   }
 
   .nav-bar:has([aria-expanded="true"]) .nav-download {
-    display: none;
+    visibility: hidden;
+    opacity: 0;
   }
 
   .menu-button {
@@ -818,9 +847,19 @@ details:not([open]) > summary .icon-minus {
     background: #ffffff12;
   }
 
-  .menu-button[aria-expanded="true"] .icon-menu,
+  .menu-button svg {
+    grid-area: 1 / 1;
+    transition: opacity 0.24s, transform 0.24s;
+  }
+
+  .menu-button[aria-expanded="true"] .icon-menu {
+    opacity: 0;
+    transform: rotate(90deg);
+  }
+
   .menu-button[aria-expanded="false"] .icon-x {
-    display: none;
+    opacity: 0;
+    transform: rotate(-90deg);
   }
 
   .mobile-menu {
@@ -832,6 +871,14 @@ details:not([open]) > summary .icon-minus {
     border-radius: 20px;
     background: linear-gradient(155deg, #18151c, #100e13);
     box-shadow: 0 20px 50px #00000080;
+    transform-origin: top right;
+    transition: opacity 0.28s, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s;
+  }
+
+  .mobile-menu[inert] {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
   }
 
   .mobile-menu > a:not(.cta) {
@@ -1206,6 +1253,7 @@ details:not([open]) > summary .icon-minus {
   }
 
   .faq details p {
+    margin-top: -2px;
     padding-bottom: 16px;
     font-size: 13.5px;
     line-height: 20px;
