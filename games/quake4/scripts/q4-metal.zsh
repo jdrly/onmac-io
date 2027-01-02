@@ -131,6 +131,7 @@ typeset -a Q4M_PATCH_ALLOWLIST=(
   src/game/bots/DuelZoneGraph.inc
   src/game/bots/DuelOccupancy.h
   src/game/bots/DuelChainPlanner.h
+  src/game/bots/DuelMotionLead.h
   src/game/bots/Q4Policy.h
   src/game/bots/brain_v1.cpp
   src/game/bots/brain_v1.h

@@ -25,7 +25,7 @@ Native Apple Silicon macOS port of [Quake 4](https://store.steampowered.com/app/
 
 ## Features
 
-- **Pinned upstream engine:** [`themuffinator/openQ4`](https://github.com/themuffinator/openQ4) pinned at `a7de5978` (`a7de5978281600b10821c805e38d9af1ff769cb9`) with 52 patches under `patches/openq4/`, dynamically linked Metal-only [SDL3](https://github.com/libsdl-org/SDL) `3.4.18`, and [OpenAL Soft](https://openal-soft.org/) `1.25.2`.
+- **Pinned upstream engine:** [`themuffinator/openQ4`](https://github.com/themuffinator/openQ4) pinned at `a7de5978` (`a7de5978281600b10821c805e38d9af1ff769cb9`) with 53 patches under `patches/openq4/`, dynamically linked Metal-only [SDL3](https://github.com/libsdl-org/SDL) `3.4.18`, and [OpenAL Soft](https://openal-soft.org/) `1.25.2`.
 - **Direct Metal 3 renderer ([`q4mtl`](q4mtl/README.md)):** native `renderer-mtl_arm64.dylib` with all 56 MSL 3.1 shader functions precompiled into `q4mtl.metallib` (zero runtime shader compilation), `MTLBinaryArchive` disk caching, in-place Apple Silicon tile gamma, 2x/4x MSAA, and an async hardware blit presenter.
 - **MetalFX & Retina display polish:** native Retina fullscreen, dynamic resolution scaling with Apple MetalFX spatial upscaling (`r_rendererDynamicResolution 1`), and frame-pacing hysteresis.
 - **Multiplayer & Q4Max compatibility:** native `openQ4` (`2.42`/`2.43`) and retail `1.4.2` (`2.85`, `q4mp`) plus Q4Max `0.82` `Duel240` (`250 Hz` / `4 ms` tick) wire support, HTTP/HTTPS `.pk4` auto-downloads, `.ndmo85` demo playback, HUD layout editor, and competitive duel bots.

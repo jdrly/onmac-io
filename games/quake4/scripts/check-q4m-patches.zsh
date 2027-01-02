@@ -32,6 +32,13 @@ q4_script = pathlib.Path(sys.argv[3])
 pin = sys.argv[4]
 
 DECLARED_PATCHES = {
+    "0053-q4ntum-motion-lead-and-interrupts.patch": {
+        "src/game/bots/Duel.h",
+        "src/game/bots/DuelCombat.inc",
+        "src/game/bots/DuelMotionLead.h",
+        "src/game/bots/DuelPerception.inc",
+        "src/game/bots/DuelTrace.inc",
+    },
     "0052-list-unflagged-mp-maps.patch": {
         "src/framework/FileSystem.cpp",
         "src/game/MultiplayerGame.cpp",
